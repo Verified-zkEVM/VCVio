@@ -374,7 +374,7 @@ theorem bad_filler_law :
 
 /-- The interior interval still uses all four product projection laws. -/
 theorem interval_security :
-    let I : Interval 3 := ⟨3, 4, by decide⟩
+    let I : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 4), by decide⟩
     SyncSignatureAlg.strongUnforgeableAdvantage
       (Interval.PRFDerived.scheme hash enc prf projection 1 I)
       ProbCompRuntime.probComp adversary ≤
@@ -382,7 +382,7 @@ theorem interval_security :
         (by decide) (by decide) adversary := by
   obtain ⟨hseed, hstart, hretry, hfiller⟩ := projection_laws
   exact Interval.PRFDerived.Unforgeability.strong_unforgeability_reduction_bound
-    hash enc prf projection 1 1 ⟨3, 4, by decide⟩ (by decide) (by decide)
+    hash enc prf projection 1 1 ⟨(3, 4), by decide⟩ (by decide) (by decide)
     (enc.noMaximumOutput_of_two_codewords two_codewords) adversary one_signing_request
     hseed hstart hretry hfiller
 
@@ -405,7 +405,7 @@ theorem complete_security :
 theorem full_range_bad_filler_security :
     SyncSignatureAlg.strongUnforgeableAdvantage
       (Interval.PRFDerived.scheme hash enc prf badFillerProjection 1
-        (Interval.full 3)) ProbCompRuntime.probComp adversary ≤
+        ⊤) ProbCompRuntime.probComp adversary ≤
       Interval.PRFDerived.Unforgeability.fullRangeStrongUnforgeabilityBound hash enc prf
         badFillerProjection 1 1 (by decide) (by decide) adversary := by
   obtain ⟨hseed, hstart, hretry, _⟩ := projection_laws
@@ -417,14 +417,14 @@ theorem full_range_bad_filler_security :
 /-- The original-domain and full-range distinguishers each make at most eighteen function calls. -/
 theorem full_range_query_bounds :
     IsQueryBoundP (Interval.PRFDerived.Unforgeability.prfReduction hash enc
-      badFillerProjection 1 (Interval.full 3) adversary) (fun query => query.isRight = true) 18 ∧
+      badFillerProjection 1 ⊤ adversary) (fun query => query.isRight = true) 18 ∧
     IsQueryBoundP (PRFDerived.Unforgeability.randgenPRFReduction hash enc
       projection.toComplete 1 adversary) (fun query => query.isRight = true) 18 := by
   constructor
   · simpa [Interval.PRFDerived.Unforgeability.functionQueryCount,
       Interval.PRFDerived.Unforgeability.keyMaterialQueryCount] using
       Interval.PRFDerived.Unforgeability.prfReduction_functionQuery_bound hash enc
-        badFillerProjection 1 1 (Interval.full 3) adversary one_signing_request
+        badFillerProjection 1 1 ⊤ adversary one_signing_request
   · exact PRFDerived.Unforgeability.randgenPRFReduction_functionQuery_bound hash enc
       projection.toComplete 1 1 adversary one_signing_request
 

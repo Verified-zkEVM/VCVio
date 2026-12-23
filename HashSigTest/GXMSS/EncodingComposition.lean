@@ -55,17 +55,17 @@ theorem native_bound :
       ProbCompRuntime.probComp ActiveSecurityProbe.adversary ≤
       reductionBound 0 1 1
         (SM_DT_TCR_Advantage (merkleTargetCollisionAdversary ActiveSecurityProbe.hash bridge.enc
-          2 (Interval.full 0) ActiveSecurityProbe.adversary))
+          2 ⊤ ActiveSecurityProbe.adversary))
         (SM_DT_RTCR_Advantage (encodingHashTargetCollisionReduction ActiveSecurityProbe.hash bridge
-          1 2 (Interval.full 0) ActiveSecurityProbe.adversary))
+          1 2 ⊤ ActiveSecurityProbe.adversary))
         (SM_DT_TCR_Advantage (sameMessageRandomizerChainTargetCollisionReduction
-          ActiveSecurityProbe.hash bridge.enc 2 (Interval.full 0) ActiveSecurityProbe.adversary))
+          ActiveSecurityProbe.hash bridge.enc 2 ⊤ ActiveSecurityProbe.adversary))
         (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction ActiveSecurityProbe.hash bridge.enc
-          2 (Interval.full 0) ActiveSecurityProbe.adversary))
+          2 ⊤ ActiveSecurityProbe.adversary))
         (SM_DT_UD_Advantage (chainUndetectabilityReduction ActiveSecurityProbe.hash bridge.enc
-          2 (Interval.full 0) (by decide) (by decide) ActiveSecurityProbe.adversary))
+          2 ⊤ (by decide) (by decide) ActiveSecurityProbe.adversary))
         (SM_DT_PRE_Advantage (chainPreimageReduction ActiveSecurityProbe.hash bridge.enc
-          2 (Interval.full 0) (by decide) (by decide) ActiveSecurityProbe.adversary)) := by
+          2 ⊤ (by decide) (by decide) ActiveSecurityProbe.adversary)) := by
   exact strong_unforgeability_bound_of_bridge ActiveSecurityProbe.hash bridge
     (EvalDistEq.bind_const _ _).symm 2 1
     (by decide) (by decide) ActiveSecurityProbe.singleton_nonmaximum ActiveSecurityProbe.adversary
@@ -74,7 +74,7 @@ theorem native_bound :
 /-- The composed message-hash reduction has one record slot and two draws per query. -/
 private noncomputable def oneRecordTwoRetries :
     SM_DT_RTCR_Adversary (TargetCollisionReduction.hashProblem bridge 1 2) :=
-  encodingHashTargetCollisionReduction ActiveSecurityProbe.hash bridge 1 2 (Interval.full 0)
+  encodingHashTargetCollisionReduction ActiveSecurityProbe.hash bridge 1 2 ⊤
     ActiveSecurityProbe.adversary
 
 /-- The challenge oracle uses the first argument for records and the second for retries. -/
@@ -112,7 +112,7 @@ private noncomputable def composedBound {v : ℕ} {U Y : Type} [DecidableEq U] [
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool) (Fin 1) PUnit
       (GXMSS.Signature Bool Bool 0 v)) : ℝ≥0∞ :=
   let H := EncodingCompletenessTest.hash 0 2 v
-  let I := Interval.full 0
+  let I := ⊤
   reductionBound 0 2 v
     (SM_DT_TCR_Advantage (merkleTargetCollisionAdversary H b.enc 2 I A))
     (SM_DT_RTCR_Advantage (encodingHashTargetCollisionReduction H b 1 2 I A))

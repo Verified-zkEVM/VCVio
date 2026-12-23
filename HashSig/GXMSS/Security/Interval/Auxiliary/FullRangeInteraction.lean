@@ -28,10 +28,10 @@ still reject before calling either signer, and a failed fresh request is recorde
 theorem signingOracle_full [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (sk : IntervalSecretKey PP H h v (Interval.full h)) :
-    signingOracle (intervalScheme hash enc K (Interval.full h)) sk =
+    (sk : IntervalSecretKey PP H h v ⊤) :
+    signingOracle (intervalScheme hash enc K ⊤) sk =
       signingOracle (scheme hash enc K) sk.complete := by
-  have hsign : (intervalScheme hash enc K (Interval.full h)).sign sk =
+  have hsign : (intervalScheme hash enc K ⊤).sign sk =
       (scheme hash enc K).sign sk.complete := by
     funext ep msg
     exact intervalSign_full hash enc K sk ep msg
@@ -45,15 +45,15 @@ theorem interaction_full [SampleableType H] [SampleableType R] [DecidableEq H]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H)
       (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
-    interaction (intervalScheme hash enc K (Interval.full h)) adv =
+    interaction (intervalScheme hash enc K ⊤) adv =
       interaction (scheme hash enc K) adv := by
   rw [interaction_eq_keygen_bind, interaction_eq_keygen_bind]
-  change intervalKeygen hash (Interval.full h) >>= _ = keygen hash >>= _
+  change intervalKeygen hash ⊤ >>= _ = keygen hash >>= _
   rw [← intervalKeygen_full hash, bind_map_left]
   apply bind_congr
   intro ks
   unfold interactionWithKeys runWithSigningOracle
-  have hs : (intervalScheme hash enc K (Interval.full h)).sign ks.2 =
+  have hs : (intervalScheme hash enc K ⊤).sign ks.2 =
       (scheme hash enc K).sign ks.2.complete := by
     funext ep msg
     exact intervalSign_full hash enc K ks.2 ep msg
@@ -67,7 +67,7 @@ theorem strongUnforgeableExperiment_full [SampleableType H] [SampleableType R]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H)
       (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
-    strongUnforgeableExperiment (intervalScheme hash enc K (Interval.full h)) adv =
+    strongUnforgeableExperiment (intervalScheme hash enc K ⊤) adv =
       strongUnforgeableExperiment (scheme hash enc K) adv := by
   unfold strongUnforgeableExperiment
   rw [interaction_full]

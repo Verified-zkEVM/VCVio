@@ -43,7 +43,7 @@ private theorem startQueries_complete (p : GXMSS.PRFDerived.Interpretation PP H 
     (pp : PP) :
     AllQueriesSatisfy
       (GXMSS.Interval.PRFDerived.Unforgeability.startQueries (M := M) (v := v)
-        (Interval.full h) (intervalProjection p) pp) completeQuery := by
+        (⊤ : NonemptyInterval (Fin (2 ^ h))) (intervalProjection p) pp) completeQuery := by
   unfold GXMSS.Interval.PRFDerived.Unforgeability.startQueries PRFScheme.responseQueriesOfEquiv
   simp only [allQueriesSatisfy_map_iff]
   apply allQueriesSatisfy_fin_mOfFn _ completeQuery
@@ -55,11 +55,11 @@ private theorem startQueries_complete (p : GXMSS.PRFDerived.Interpretation PP H 
 private theorem oracleSign_complete (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (core : GXMSS.Interval.IntervalSecretKey PP H h v (Interval.full h))
+    (core : GXMSS.Interval.IntervalSecretKey PP H h v ⊤)
     (ep : Fin (2 ^ h)) (message : M) :
     AllQueriesSatisfy
       (GXMSS.Interval.PRFDerived.Unforgeability.oracleSign hash enc (intervalProjection p)
-        budget (Interval.full h) core ep message) completeQuery := by
+        budget ⊤ core ep message) completeQuery := by
   unfold GXMSS.Interval.PRFDerived.Unforgeability.oracleSign
   split
   · apply allQueriesSatisfy_bind _ (fun _ => allQueriesSatisfy_pure _ _)
@@ -76,14 +76,14 @@ private theorem oracleSign_complete (hash : HashInstance PP T X H h w v)
 private theorem handler_complete [DecidableEq H] (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (core : GXMSS.Interval.IntervalSecretKey PP H h v (Interval.full h))
+    (core : GXMSS.Interval.IntervalSecretKey PP H h v ⊤)
     (query : (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
       (Signature R H h v)).Domain)
     (history : SyncSignatureAlg.History (Fin (2 ^ h)) M (Signature R H h v)) :
     AllQueriesSatisfy
       ((SyncSignatureAlg.PRFSimulation.signingHandler
         (GXMSS.Interval.PRFDerived.Unforgeability.oracleScheme hash enc
-          (intervalProjection p) budget (Interval.full h)) core query).run history)
+          (intervalProjection p) budget ⊤) core query).run history)
       completeQuery := by
   cases query with
   | inl n =>
@@ -93,7 +93,7 @@ private theorem handler_complete [DecidableEq H] (hash : HashInstance PP T X H h
       rcases request with ⟨ep, message⟩
       change AllQueriesSatisfy (SyncSignatureAlg.signingOracle
         (GXMSS.Interval.PRFDerived.Unforgeability.oracleScheme hash enc
-          (intervalProjection p) budget (Interval.full h)) core (ep, message) history)
+          (intervalProjection p) budget ⊤) core (ep, message) history)
         completeQuery
       cases hused : history ep with
       | some previous =>
@@ -114,12 +114,12 @@ theorem fullRange_interaction_complete [DecidableEq H]
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     AllQueriesSatisfy
       (GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc
-        (intervalProjection p) budget (Interval.full h) adv)
+        (intervalProjection p) budget ⊤ adv)
       (fun query => ∀ input, query = Sum.inr input →
         GXMSS.Interval.PRFDerived.Query.complete (projectQuery input) = input) := by
   suffices hcomplete : AllQueriesSatisfy
       (GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc
-        (intervalProjection p) budget (Interval.full h) adv) completeQuery by
+        (intervalProjection p) budget ⊤ adv) completeQuery by
     apply hcomplete.mono
     rintro (n | input) hquery input' heq
     · cases heq
@@ -131,7 +131,7 @@ theorem fullRange_interaction_complete [DecidableEq H]
   unfold GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction
   apply allQueriesSatisfy_bind
   · change AllQueriesSatisfy (_ <$> GXMSS.Interval.PRFDerived.Unforgeability.keyMaterialQueries
-      (M := M) (Interval.full h) (intervalProjection p)) completeQuery
+      (M := M) ⊤ (intervalProjection p)) completeQuery
     rw [allQueriesSatisfy_map_iff]
     unfold GXMSS.Interval.PRFDerived.Unforgeability.keyMaterialQueries
     apply allQueriesSatisfy_bind
@@ -158,7 +158,7 @@ theorem fullRange_interaction_complete [DecidableEq H]
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :=
   simulateQ (inputMap projectQuery)
     (GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc
-      (intervalProjection p) budget (Interval.full h) adv)
+      (intervalProjection p) budget ⊤ adv)
 
 /-- Embedding the complete interaction recovers the entire full-range interval program. -/
 theorem adaptiveInteraction_fullRange [DecidableEq H]
@@ -170,7 +170,7 @@ theorem adaptiveInteraction_fullRange [DecidableEq H]
     simulateQ (inputMap GXMSS.Interval.PRFDerived.Query.complete)
       (adaptiveInteraction hash enc p budget adv) =
     GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc
-      (intervalProjection p) budget (Interval.full h) adv := by
+      (intervalProjection p) budget ⊤ adv := by
   exact inputMap_roundtrip _ _ _ (fullRange_interaction_complete hash enc p budget adv)
 
 /-- A Boolean observation of the original three-family interaction. -/
@@ -185,7 +185,7 @@ theorem adaptiveInteraction_fullRange [DecidableEq H]
   let run := adaptiveInteraction hash enc p budget adv
   ((SyncSignatureAlg.strongValid
     (GXMSS.Interval.PRFDerived.Unforgeability.oracleScheme hash enc
-      (intervalProjection p) budget (Interval.full h))) <$> run :
+      (intervalProjection p) budget ⊤)) <$> run :
       OracleComp (PRFScheme.PRFOracleSpec (GXMSS.PRFDerived.Query PP M h v) Response) Bool)
 
 /-- Embedding the native three-family distinguisher recovers its full-range interval program. -/
@@ -199,14 +199,14 @@ theorem randgenPRFReduction_fullRange [DecidableEq H] [DecidableEq M]
     simulateQ (inputMap GXMSS.Interval.PRFDerived.Query.complete)
       (randgenPRFReduction hash enc p budget adv) =
     GXMSS.Interval.PRFDerived.Unforgeability.prfReduction hash enc
-      (intervalProjection p) budget (Interval.full h) adv := by
+      (intervalProjection p) budget ⊤ adv := by
   let observe := SyncSignatureAlg.strongValid
     (GXMSS.Interval.PRFDerived.Unforgeability.oracleScheme hash enc
-      (intervalProjection p) budget (Interval.full h))
+      (intervalProjection p) budget ⊤)
   change simulateQ (inputMap GXMSS.Interval.PRFDerived.Query.complete)
       (observe <$> adaptiveInteraction hash enc p budget adv) =
     observe <$> GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc
-      (intervalProjection p) budget (Interval.full h) adv
+      (intervalProjection p) budget ⊤ adv
   rw [simulateQ_map, adaptiveInteraction_fullRange]
 
 /-- Retraction of the interval distinguisher is exactly the original-domain distinguisher. -/
@@ -220,16 +220,16 @@ theorem randgenPRFReduction_project [DecidableEq H] [DecidableEq M]
     randgenPRFReduction hash enc p budget adv =
       simulateQ (inputMap projectQuery)
         (GXMSS.Interval.PRFDerived.Unforgeability.prfReduction hash enc
-          (intervalProjection p) budget (Interval.full h) adv) := by
+          (intervalProjection p) budget ⊤ adv) := by
   let observe := SyncSignatureAlg.strongValid
     (GXMSS.Interval.PRFDerived.Unforgeability.oracleScheme hash enc
-      (intervalProjection p) budget (Interval.full h))
+      (intervalProjection p) budget ⊤)
   change observe <$> simulateQ (inputMap projectQuery)
       (GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc
-        (intervalProjection p) budget (Interval.full h) adv) =
+        (intervalProjection p) budget ⊤ adv) =
     simulateQ (inputMap projectQuery)
       (observe <$> GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc
-        (intervalProjection p) budget (Interval.full h) adv)
+        (intervalProjection p) budget ⊤ adv)
   exact (simulateQ_map _ _ _).symm
 
 /-- The original-domain ideal game is the full-range interval ideal game as a whole program. -/
@@ -245,7 +245,7 @@ theorem randgenPRFReduction_ideal_fullRange [DecidableEq H] [DecidableEq M]
     PRFScheme.prfIdealExperiment (randgenPRFReduction hash enc p budget adv) =
       PRFScheme.prfIdealExperiment
         (GXMSS.Interval.PRFDerived.Unforgeability.prfReduction hash enc
-          (intervalProjection p) budget (Interval.full h) adv) := by
+          (intervalProjection p) budget ⊤ adv) := by
   have hmap := ideal_experiment GXMSS.Interval.PRFDerived.Query.complete
     GXMSS.Interval.PRFDerived.Query.complete_injective
     (randgenPRFReduction hash enc p budget adv)
@@ -258,7 +258,7 @@ theorem scheme_fullRange [DecidableEq H] (hash : HashInstance PP T X H h w v)
     (prf : PRFScheme Key (GXMSS.PRFDerived.Query PP M h v) Response)
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ) :
     GXMSS.Interval.PRFDerived.scheme hash enc (pullback prf projectQuery) (intervalProjection p)
-        budget (Interval.full h) =
+        budget ⊤ =
       GXMSS.PRFDerived.scheme hash enc prf p budget := by
   exact GXMSS.Interval.PRFDerived.scheme_full hash enc (pullback prf projectQuery)
     (intervalProjection p) budget
@@ -291,7 +291,7 @@ theorem randgenPRFReduction_advantage_fullRange [DecidableEq H] [DecidableEq M]
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     prf.prfAdvantage
         (GXMSS.Interval.PRFDerived.Unforgeability.prfReduction hash enc
-          (intervalProjection p) budget (Interval.full h) adv) =
+          (intervalProjection p) budget ⊤ adv) =
       (pullback prf GXMSS.Interval.PRFDerived.Query.complete).prfAdvantage
         (randgenPRFReduction hash enc p budget adv) := by
   rw [← randgenPRFReduction_fullRange]
@@ -305,7 +305,7 @@ theorem randgenPRFReduction_advantage_fullRange [DecidableEq H] [DecidableEq M]
 /-- Full range removes all frontier calls from the named interval count, including height zero. -/
 theorem functionQueryCount_fullRange (h v qs budget : ℕ) :
     GXMSS.Interval.PRFDerived.Unforgeability.functionQueryCount
-        (Interval.full h) v qs budget = functionQueryCount h v qs budget := by
+        (⊤ : NonemptyInterval (Fin (2 ^ h))) v qs budget = functionQueryCount h v qs budget := by
   exact GXMSS.Interval.PRFDerived.Unforgeability.functionQueryCount_full h v qs budget
 
 /-- The cap counts setup once and a full retry budget for the first signing request at each
@@ -324,7 +324,7 @@ theorem randgenPRFReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
   rw [randgenPRFReduction_project, functionQuery_bound_iff]
   rw [← functionQueryCount_fullRange]
   exact GXMSS.Interval.PRFDerived.Unforgeability.prfReduction_functionQuery_bound
-    hash enc (intervalProjection p) qs budget (Interval.full h) adv hbound
+    hash enc (intervalProjection p) qs budget ⊤ adv hbound
 
 /-- The whole full-range interaction is independent of its unused filler projection. -/
 theorem adaptiveInteraction_fullRange_projection [DecidableEq H]
@@ -334,9 +334,9 @@ theorem adaptiveInteraction_fullRange_projection [DecidableEq H]
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc p budget
-        (Interval.full h) adv =
+        ⊤ adv =
       GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc
-        (intervalProjection p.toComplete) budget (Interval.full h) adv := by
+        (intervalProjection p.toComplete) budget ⊤ adv := by
   unfold GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction
   simp only [GXMSS.Interval.PRFDerived.Unforgeability.oracleScheme, bind_map_left]
   unfold GXMSS.Interval.PRFDerived.Unforgeability.keyMaterialQueries
@@ -359,14 +359,14 @@ theorem randgenPRFReduction_fullRange_projection [DecidableEq H] [DecidableEq M]
     simulateQ (inputMap GXMSS.Interval.PRFDerived.Query.complete)
         (randgenPRFReduction hash enc p.toComplete budget adv) =
       GXMSS.Interval.PRFDerived.Unforgeability.prfReduction hash enc p
-        budget (Interval.full h) adv := by
+        budget ⊤ adv := by
   rw [randgenPRFReduction_fullRange]
   let observe := SyncSignatureAlg.strongValid
-    (GXMSS.Interval.PRFDerived.Unforgeability.oracleScheme hash enc p budget (Interval.full h))
+    (GXMSS.Interval.PRFDerived.Unforgeability.oracleScheme hash enc p budget ⊤)
   change observe <$> GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc
-      (intervalProjection p.toComplete) budget (Interval.full h) adv =
+      (intervalProjection p.toComplete) budget ⊤ adv =
     observe <$> GXMSS.Interval.PRFDerived.Unforgeability.oracleInteraction hash enc p
-      budget (Interval.full h) adv
+      budget ⊤ adv
   rw [adaptiveInteraction_fullRange_projection hash enc p]
 
 /-- Full-range native advantage transport for an arbitrary interval response interpretation. -/
@@ -382,7 +382,7 @@ theorem randgenPRFReduction_advantage_fullRange_projection [DecidableEq H] [Deci
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     prf.prfAdvantage
         (GXMSS.Interval.PRFDerived.Unforgeability.prfReduction hash enc p
-          budget (Interval.full h) adv) =
+          budget ⊤ adv) =
       (pullback prf GXMSS.Interval.PRFDerived.Query.complete).prfAdvantage
         (randgenPRFReduction hash enc p.toComplete budget adv) := by
   rw [← randgenPRFReduction_fullRange_projection]

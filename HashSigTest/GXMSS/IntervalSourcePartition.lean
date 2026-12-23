@@ -26,7 +26,7 @@ open GXMSS GXMSS.IntervalMerkle GXMSS.Interval GXMSS.Interval.Filler
 open GXMSS.Interval.Unforgeability SyncSignatureAlg OracleSpec OracleComp
 
 /-- Active epochs three and four. -/
-def middle : Interval 3 := ⟨3, 4, by decide⟩
+def middle : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 4), by decide⟩
 
 inductive TestInput where
   | digest : Bool → TestInput
@@ -163,7 +163,7 @@ variable (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool) (Fin 8) 
   (GXMSS.Signature Unit Bool 3 1))
 
 /-- One run of the interaction with its secret key. -/
-noncomputable abbrev run (I : Interval 3) :=
+noncomputable abbrev run (I : NonemptyInterval (Fin (2 ^ 3))) :=
   (GXMSS.Interval.intervalScheme testHash testEncoding 0 I).interactionWithSecretKey A
 
 example : strongUnforgeableAdvantage (GXMSS.Interval.intervalScheme testHash testEncoding 0 middle)
@@ -179,13 +179,13 @@ example : strongUnforgeableAdvantage (GXMSS.Interval.intervalScheme testHash tes
 
 /-- On the full interval the filler terms of the bound vanish. -/
 example : strongUnforgeableAdvantage
-      (GXMSS.Interval.intervalScheme testHash testEncoding 0 (Interval.full 3))
+      (GXMSS.Interval.intervalScheme testHash testEncoding 0 ⊤)
       ProbCompRuntime.probComp A ≤
-    Pr{let p ← run A (Interval.full 3)}[
-        activeMatchingEvent testHash testEncoding 0 (Interval.full 3) p.1 p.2 = true] +
-      Pr{let p ← run A (Interval.full 3)}[
-        merkleObstructionEvent testHash testEncoding 0 (Interval.full 3) p.1 p.2 = true] := by
+    Pr{let p ← run A ⊤}[
+        activeMatchingEvent testHash testEncoding 0 ⊤ p.1 p.2 = true] +
+      Pr{let p ← run A ⊤}[
+        merkleObstructionEvent testHash testEncoding 0 ⊤ p.1 p.2 = true] := by
   simpa using
-    strongUnforgeableAdvantage_le_source_advantages testHash testEncoding 0 (Interval.full 3) A
+    strongUnforgeableAdvantage_le_source_advantages testHash testEncoding 0 ⊤ A
 
 end GXMSS.IntervalSourcePartitionTest

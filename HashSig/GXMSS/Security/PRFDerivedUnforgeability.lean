@@ -89,7 +89,7 @@ theorem adaptive_strong_additive_bound [SampleableType H] [SampleableType R]
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : ℝ≥0∞ :=
   prf.prfAdvantage (randgenPRFReduction hash enc p budget adv) +
     GXMSS.Interval.Unforgeability.strongUnforgeabilityBound
-      hash enc budget qs (Interval.full h) hv hw adv
+      hash enc budget qs ⊤ hv hw adv
 
 /-- The native original-domain PRF advantage plus the relaxed full-range direct bound. -/
 @[expose] noncomputable def powerOfTwoStrongUnforgeabilityBound
@@ -105,7 +105,7 @@ theorem adaptive_strong_additive_bound [SampleableType H] [SampleableType R]
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : ℝ≥0∞ :=
   prf.prfAdvantage (randgenPRFReduction hash enc p budget adv) +
     GXMSS.Interval.Unforgeability.powerOfTwoStrongUnforgeabilityBound
-      hash enc budget qs (Interval.full h) hv hw adv
+      hash enc budget qs ⊤ hv hw adv
 
 /-- Complete strong unforgeability under a pointwise nonmaximum-output encoding premise. -/
 theorem strong_unforgeability_reduction_bound
@@ -127,11 +127,11 @@ theorem strong_unforgeability_reduction_bound
       ProbCompRuntime.probComp adv ≤
       strongUnforgeabilityBound hash enc prf p budget qs hv hw adv := by
   have hbase := GXMSS.Interval.Unforgeability.strong_unforgeability_reduction_bound
-    hash enc budget qs (Interval.full h) hv hw hnonmax adv hqueries
+    hash enc budget qs ⊤ hv hw hnonmax adv hqueries
   have hcomplete : SyncSignatureAlg.strongUnforgeableAdvantage (GXMSS.scheme hash enc budget)
       ProbCompRuntime.probComp adv ≤
       GXMSS.Interval.Unforgeability.strongUnforgeabilityBound
-        hash enc budget qs (Interval.full h) hv hw adv := by
+        hash enc budget qs ⊤ hv hw adv := by
     simpa only [SyncSignatureAlg.strongUnforgeableAdvantage,
       GXMSS.Interval.strongUnforgeableExperiment_full] using hbase
   exact (adaptive_strong_additive_bound hash enc prf p budget adv hseed hstart hretry).trans
@@ -159,7 +159,7 @@ theorem strong_unforgeability_power_of_two_reduction_bound
   have hsharp := strong_unforgeability_reduction_bound hash enc prf p budget qs hv hw hnonmax adv
     hqueries hseed hstart hretry
   have hle := strongUnforgeabilityBound_le_powerOfTwoStrongUnforgeabilityBound
-    hash enc budget qs (Interval.full h) hv hw adv
+    hash enc budget qs ⊤ hv hw adv
   exact hsharp.trans (add_le_add_right hle _)
 
 /-- Two distinct global codewords derive all complete sharp-bound encoding premises. -/
@@ -238,7 +238,7 @@ theorem strong_unforgeability_combined_chain_bound [SampleableType Response]
         ProbCompRuntime.probComp A ≤
       prf.prfAdvantage (randgenPRFReduction P enc p K A) +
         GXMSS.Interval.Unforgeability.combinedChainStrongUnforgeabilityBound
-          P enc K qs (Interval.full h) hv hw A := by
+          P enc K qs ⊤ hv hw A := by
   exact (adaptive_strong_additive_bound P enc prf p K A hseed hstart hretry).trans
     (add_le_add_right (GXMSS.Unforgeability.strong_unforgeability_combined_chain_bound
       P enc K qs hv hw hnonmax A hq) _)

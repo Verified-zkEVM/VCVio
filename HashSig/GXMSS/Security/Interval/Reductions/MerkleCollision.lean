@@ -37,10 +37,10 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- An active raw endpoint vector is registered even when inactive subtrees are pruned. -/
 private theorem leafTarget_mem_prunedTargetsAt
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z t : ℕ) (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h)
-    (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep) (hlower : t * 2 ^ z ≤ ep.val)
+    (ep : Fin (2 ^ h)) (he : ep ∈ I) (hlower : t * 2 ^ z ≤ ep.val)
     (hupper : ep.val + 1 ≤ (t + 1) * 2 ^ z) :
     (P.treeTweak (0, ep), P.vectorInput (endpoints ep)) ∈
       prunedTargetsAt P I pp endpoints fillers z t hz ht := by
@@ -82,9 +82,9 @@ private theorem leafTarget_mem_prunedTargetsAt
           (by omega) (by rw [hpow] at hupper; nlinarith)))
 
 private theorem activeLeafTarget_mem_prunedTargets
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep) :
+    (ep : Fin (2 ^ h)) (he : ep ∈ I) :
     (P.treeTweak (0, ep), P.vectorInput (endpoints ep)) ∈
       prunedTargets P I pp endpoints fillers := by
   unfold prunedTargets
@@ -92,7 +92,7 @@ private theorem activeLeafTarget_mem_prunedTargets
     (by simp)
 
 private theorem nodeTarget_mem_prunedTargetsAt
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z t : ℕ) (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h)
     (level : Fin (h + 1)) (index : Fin (2 ^ h))
@@ -161,7 +161,7 @@ private theorem nodeTarget_mem_prunedTargetsAt
             hbelow hrightLower (by rw [hpow] at hupper; nlinarith)))
 
 private theorem nodeTarget_mem_prunedTargets
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (level : Fin (h + 1)) (index : Fin (2 ^ h)) (hpos : 0 < level.val)
     (hlegal : (index.val + 1) * 2 ^ level.val ≤ 2 ^ h)
@@ -176,9 +176,9 @@ private theorem nodeTarget_mem_prunedTargets
 
 /-- Every hash query made by the key's opening at an active epoch is a registered target. -/
 private theorem active_openingQueries_registered
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (e : Fin (2 ^ h)) (he : Epoch.IsActive I e) (target : T × X)
+    (e : Fin (2 ^ h)) (he : e ∈ I) (target : T × X)
     (htarget : target ∈ P.merkleOpeningQueries pp e (endpoints e)
       (GXMSS.IntervalMerkle.authPath P I pp endpoints fillers e)) :
     target ∈ prunedTargets P I pp endpoints fillers := by
@@ -252,7 +252,7 @@ private theorem active_openingQueries_registered
 /-- At an inactive epoch, the tree's pair of child digests at a node strictly above the frontier
 node on the epoch's path is a registered target. -/
 private theorem aboveFrontierTarget_mem_prunedTargets
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (e : Fin (2 ^ h)) (q : ℕ) (hq : 0 < q) (hle : frontierLevel I e + q ≤ h) :
     let level := frontierLevel I e + q
@@ -271,7 +271,7 @@ section reduction
 
 variable [SampleableType H] [SampleableType R] [DecidableEq T] [DecidableEq X] [DecidableEq H]
   (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-  (K : ℕ) (I : Interval h)
+  (K : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
 
 /-- On a Merkle obstruction, the candidate that `merkleTargetCollisionAdversary` extracts wins
 against the registered targets. -/
@@ -302,7 +302,7 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
     have hroot : P.recoverRoot pp e ys sig.path = root P I pp endpoints fillers := by
       simp only [GXMSS.verify, intervalKeys_eq, keys, hw] at hvfy
       exact of_decide_eq_true hvfy
-    by_cases he : Epoch.IsActive I e
+    by_cases he : e ∈ I
     · have hne : (endpoints e, authPath P I pp endpoints fillers e) ≠ (ys, sig.path) := by
         have hd := hsplit.2
         simp only [intervalKeys, hw, he, dite_true] at hd

@@ -39,7 +39,8 @@ variable
   [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
   [DecidableEq (GXMSS.Signature R H h v)]
   (P : HashInstance PP T X H h w v)
-  (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+  (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+  (I : NonemptyInterval (Fin (2 ^ h)))
 
 /-- The original-domain interval bound has four collision and six separate UD/PRE terms. -/
 @[expose] noncomputable def strongUnforgeabilityBound
@@ -134,9 +135,9 @@ theorem strong_unforgeability_reduction_bound
         (sameMessageRandomizerChainTargetCollisionReduction P enc K I A) +
       SM_DT_TCR_Advantage
         (chainCutTargetCollisionReduction P enc K I A) +
-      ((I.length * v * 2 ^ w : ℕ) : ℝ≥0∞) *
+      ((activeEpochCount I * v * 2 ^ w : ℕ) : ℝ≥0∞) *
         SM_DT_PRE_Advantage (chainPreimageReduction P enc K I hv hw A) +
-      ((I.length * v * (2 ^ w) ^ 2 : ℕ) : ℝ≥0∞) *
+      ((activeEpochCount I * v * (2 ^ w) ^ 2 : ℕ) : ℝ≥0∞) *
         SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K I hv hw A) +
       SM_DT_UD_Advantage (udAdversary P enc K I A .endpointVector) +
       SM_DT_PRE_Advantage (preAdversary P enc K I A .endpointVector) +
@@ -151,12 +152,12 @@ theorem strongUnforgeabilityBound_le_powerOfTwoStrongUnforgeabilityBound
     strongUnforgeabilityBound P enc K qs I hv hw A ≤
       powerOfTwoStrongUnforgeabilityBound P enc K qs I hv hw A := by
   unfold strongUnforgeabilityBound powerOfTwoStrongUnforgeabilityBound
-  have hp : GXMSS.Interval.activeChainPositionCount I w v ≤ I.length * v * 2 ^ w :=
+  have hp : GXMSS.Interval.activeChainPositionCount I w v ≤ activeEpochCount I * v * 2 ^ w :=
     Nat.mul_le_mul_left _ (Nat.sub_le _ _)
   have hu : GXMSS.Interval.activeChainPositionCount I w v * (2 ^ w - 1) ≤
-      I.length * v * (2 ^ w) ^ 2 := by
+      activeEpochCount I * v * (2 ^ w) ^ 2 := by
     calc
-      _ ≤ (I.length * v * 2 ^ w) * 2 ^ w := Nat.mul_le_mul hp (Nat.sub_le _ _)
+      _ ≤ (activeEpochCount I * v * 2 ^ w) * 2 ^ w := Nat.mul_le_mul hp (Nat.sub_le _ _)
       _ = _ := by ring
   gcongr
   exact_mod_cast hu

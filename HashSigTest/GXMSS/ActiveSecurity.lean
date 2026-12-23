@@ -72,7 +72,7 @@ theorem singleton_not_two :
   exact hne (hx'.trans hy'.symm)
 
 /-- The single available epoch is active. -/
-@[expose] def whole : Interval 0 := ⟨0, 0, by decide⟩
+@[expose] def whole : NonemptyInterval (Fin (2 ^ 0)) := ⟨(0, 0), by decide⟩
 
 private def starts (b : Bool) (_ : Fin 1) (_ : Fin 1) := b
 
@@ -139,7 +139,7 @@ private theorem actual_source (b : Bool) :
     dsimp only [StateT.run, StateT.bind, StateT.pure, signingKernelOracle] <;>
     simp [GXMSS.Interval.intervalScheme, GXMSS.Interval.intervalSign,
       IncomparableEncoding.retry_one, IncomparableEncoding.attempt, encoding, emptyHistory,
-      record, Epoch.IsActive, whole, source, honest, flip, GXMSS.Interval.intervalKeys,
+      record, NonemptyInterval.mem_def, whole, source, honest, flip, GXMSS.Interval.intervalKeys,
       map_eq_bind_pure_comp, bind_assoc]
 
 /-- The public core applies to this singleton code without a two-codeword witness. -/
@@ -159,9 +159,9 @@ theorem singleton_core_bound :
           (by decide) (by decide) adversary) := by
   have h := activeMatchingMass_le_advantages hash encoding 1 1 whole
     (by decide) (by decide) singleton_nonmaximum adversary one_request
-  simpa [GXMSS.Interval.activeChainPositionCount, Interval.length, whole] using h
+  simpa [GXMSS.Interval.activeChainPositionCount, activeEpochCount, whole] using h
 
-private def threeEpochs : Interval 3 := ⟨2, 4, by decide⟩
+private def threeEpochs : NonemptyInterval (Fin (2 ^ 3)) := ⟨(2, 4), by decide⟩
 
 /-- The three active epochs, two chains and seven positions give PRE coefficient 42.
 The signed hybrid has seven hops, giving UD coefficient 294. -/
@@ -187,7 +187,7 @@ private theorem signed_coefficients {PP T X H M R : Type}
         (𝒟[SM_DT_UD_Experiment .ideal ud] {true}).toReal) := by
   have h := activeMatchingMass_le_signed_fixedFallback_advantages P enc K qs threeEpochs
     (by decide) (by decide) hn A hq
-  norm_num [GXMSS.Interval.activeChainPositionCount, Interval.length, threeEpochs] at h ⊢
+  norm_num [GXMSS.Interval.activeChainPositionCount, activeEpochCount, threeEpochs] at h ⊢
   exact h
 
 end GXMSS.ActiveSecurityProbe

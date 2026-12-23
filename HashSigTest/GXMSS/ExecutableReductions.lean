@@ -34,16 +34,16 @@ variable {PP T X H M R Response : Type} {h w v : ℕ}
 
 /-! ## The five strategies at the complete tree
 
-Each example applies a strategy at `Interval.full h`. A strategy is compiled once for all
-intervals, so one example at `Interval.full h` checks it. The examples fail to build if a strategy
-becomes `noncomputable`. -/
+Each example applies a strategy at the full interval `⊤`. A strategy is compiled once for all
+intervals, so one example at `⊤` checks it. The examples fail to build if a strategy becomes
+`noncomputable`. -/
 
 example [SampleableType H] [SampleableType R] [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (K : ℕ)
     (A : UnforgeableAdversary unifSpec (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     SM_DT_TCR_Adversary (merkleTcrProblem P) :=
-  GXMSS.Interval.Unforgeability.merkleTargetCollisionAdversary P enc K (Interval.full h) A
+  GXMSS.Interval.Unforgeability.merkleTargetCollisionAdversary P enc K ⊤ A
 
 example [SampleableType H] [SampleableType R] [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
@@ -51,14 +51,14 @@ example [SampleableType H] [SampleableType R] [DecidableEq T] [DecidableEq X] [D
     (A : UnforgeableAdversary unifSpec (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     SM_DT_TCR_Adversary (chainTCRProblem P) :=
   GXMSS.Interval.Reductions.Chain.sameMessageRandomizerChainTargetCollisionReduction P enc K
-    (Interval.full h) A
+    ⊤ A
 
 example [SampleableType H] [SampleableType R] [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (K : ℕ)
     (A : UnforgeableAdversary unifSpec (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     SM_DT_TCR_Adversary (chainTCRProblem P) :=
-  GXMSS.Interval.Reductions.Chain.chainCutTargetCollisionReduction P enc K (Interval.full h) A
+  GXMSS.Interval.Reductions.Chain.chainCutTargetCollisionReduction P enc K ⊤ A
 
 example [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (Signature R H h v)]
@@ -66,7 +66,7 @@ example [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [D
     (K : ℕ) (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     SM_DT_PRE_Adversary (chainPREProblem P) :=
-  GXMSS.Interval.Reductions.Chain.chainPreimageReduction P enc K (Interval.full h) hv hw A
+  GXMSS.Interval.Reductions.Chain.chainPreimageReduction P enc K ⊤ hv hw A
 
 example [DecidableEq H] [DecidableEq M] [DecidableEq (Signature R H h v)]
     (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
@@ -78,14 +78,14 @@ example [DecidableEq H] [DecidableEq M] [DecidableEq (Signature R H h v)]
 /-! ## The PRF distinguisher at an interval
 
 `GXMSS.PRFDerived.Unforgeability.randgenPRFReduction` runs the interval interaction at
-`Interval.full h` only. This example compiles the distinguisher of the interval scheme, whose
+the full interval `⊤` only. This example compiles the distinguisher of the interval scheme, whose
 filler queries follow `Subtree.frontierNodes`. It fails to build if the distinguisher becomes
 `noncomputable`. -/
 
 example [DecidableEq H] [DecidableEq M] [DecidableEq (Signature R H h v)]
     (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (I : Interval h)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     PRFScheme.PRFAdversary (GXMSS.Interval.PRFDerived.Query PP M h v) Response :=
   GXMSS.Interval.PRFDerived.Unforgeability.prfReduction P enc p budget I A

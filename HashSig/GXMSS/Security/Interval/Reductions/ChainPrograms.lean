@@ -90,7 +90,8 @@ def intervalChainRemainderObservation
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (out : ChainSpliceResult PP H M R h v) : Bool :=
   let pk := out.pk
   let (epoch, message, signature) := out.forgery
@@ -113,7 +114,8 @@ private theorem intervalChainRemainder_endpoint_eq_forged
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (out : ChainSpliceResult PP H M R h v) (word : Codeword v (2 ^ w))
     (hword : let pk := out.pk
       let (epoch, message, signature) := out.forgery
@@ -213,7 +215,8 @@ private def intervalSelectedChainObservation
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (selector : Guess h w v)
     (out : ChainSpliceResult PP H M R h v) : Bool :=
   intervalChainRemainderObservation P enc K I fillers out && intervalSelectedCut enc selector out
@@ -222,7 +225,8 @@ private theorem intervalSelectedChainObservation_not_bad
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (selector : Guess h w v) (out : ChainSpliceResult PP H M R h v)
     (hwin : intervalSelectedChainObservation P enc K I fillers selector out = true) :
     let pk := out.pk
@@ -237,29 +241,31 @@ open OracleComp OracleSpec TweakableHash IncomparableEncoding GXMSS.IntervalMerk
     GXMSS.Reductions GXMSS.Interval.Reductions SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
-private abbrev ActiveSelector (I : Interval h) (w v : ℕ) :=
-  Fin (I.last.val - I.first.val + 1) × Fin v × Fin (2 ^ w - 1)
+private abbrev ActiveSelector (I : NonemptyInterval (Fin (2 ^ h))) (w v : ℕ) :=
+  Fin (I.snd.val - I.fst.val + 1) × Fin v × Fin (2 ^ w - 1)
 
-private def activeGuess (I : Interval h) (selector : ActiveSelector I w v) : Guess h w v :=
+private def activeGuess (I : NonemptyInterval (Fin (2 ^ h))) (selector : ActiveSelector I w v) :
+    Guess h w v :=
   (activeEpoch I selector.1, selector.2)
 
-private theorem activeGuess_isActive (I : Interval h) (selector : ActiveSelector I w v) :
-    Epoch.IsActive I (Guess.epoch (activeGuess I selector)) :=
+private theorem activeGuess_isActive (I : NonemptyInterval (Fin (2 ^ h)))
+    (selector : ActiveSelector I w v) :
+    Guess.epoch (activeGuess I selector) ∈ I :=
   activeEpoch_isActive I selector.1
 
-private theorem activeSelector_card (I : Interval h) :
+private theorem activeSelector_card (I : NonemptyInterval (Fin (2 ^ h))) :
     Fintype.card (ActiveSelector I w v) =
-      (I.last.val - I.first.val + 1) * v * (2 ^ w - 1) := by
+      (I.snd.val - I.fst.val + 1) * v * (2 ^ w - 1) := by
   simp [ActiveSelector, Nat.mul_assoc]
 
-private structure ChainUDState (H : Type) (h w v : ℕ) (I : Interval h) where
+private structure ChainUDState (H : Type) (h w v : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) where
   selector : ActiveSelector I w v
   hybrid : Fin (2 ^ w - 1)
   answer : Option H
   starts : Fin (2 ^ h) → Fin v → H
   fillers : Fillers I H
 
-private structure ChainPREState (H : Type) (h w v : ℕ) (I : Interval h) where
+private structure ChainPREState (H : Type) (h w v : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) where
   selector : ActiveSelector I w v
   answer : Option H
   starts : Fin (2 ^ h) → Fin v → H
@@ -267,10 +273,10 @@ private structure ChainPREState (H : Type) (h w v : ℕ) (I : Interval h) where
 
 private noncomputable def chainUDPick
     [SampleableType H] [NeZero v] [NeZero (2 ^ w - 1)]
-    (P : HashInstance PP T X H h w v) (I : Interval h) :
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) :
     OracleComp (unifSpec + (SM_DT_UD_challengeSpec T H +
       collectionSpec (chainUDProblem P).thColl)) (ChainUDState H h w v I) := by
-  letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
+  letI : NeZero (I.snd.val - I.fst.val + 1) := ⟨by omega⟩
   exact do
     let selector ← OracleComp.liftComp ($ᵗ (ActiveSelector I w v)) _
     let hybrid ← OracleComp.liftComp ($ᵗ (Fin (2 ^ w - 1))) _
@@ -289,7 +295,8 @@ noncomputable def chainUndetectabilityReduction
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
@@ -341,7 +348,8 @@ private def extractChainPreimageWithFallback
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (guess : Guess h w v) (fallback : H)
     (out : ChainSpliceResult PP H M R h v) : H :=
   let pk := out.pk
@@ -375,7 +383,8 @@ private noncomputable def extractChainPreimage
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (guess : Guess h w v) (starts : Fin (2 ^ h) → Fin v → H)
     (out : ChainSpliceResult PP H M R h v) : H :=
   extractChainPreimageWithFallback P enc K I fillers guess
@@ -383,10 +392,10 @@ private noncomputable def extractChainPreimage
 
 private def chainPREPick
     [SampleableType H] [NeZero v] [NeZero (2 ^ w - 1)]
-    (P : HashInstance PP T X H h w v) (I : Interval h) :
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) :
     OracleComp (unifSpec + (SM_DT_PRE_challengeSpec T H +
       collectionSpec (chainPREProblem P).thColl)) (ChainPREState H h w v I) := by
-  letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
+  letI : NeZero (I.snd.val - I.fst.val + 1) := ⟨by omega⟩
   exact do
     let selector ← OracleComp.liftComp ($ᵗ (ActiveSelector I w v)) _
     let starts ← OracleComp.liftComp (GXMSS.sampleStarts H h v) _
@@ -404,7 +413,8 @@ noncomputable def selectedChainPreimageReduction
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :

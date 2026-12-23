@@ -42,7 +42,8 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 section problems
 
-variable [SampleableType H] (P : HashInstance PP T X H h w v) (I : Interval h) (f : Family)
+variable [SampleableType H] (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h)))
+  (f : Family)
 
 /-- Undetectability of the scheme's hash on the inputs of family `f`, with one target for each
 frontier node of the family. -/
@@ -60,7 +61,7 @@ end problems
 
 section setup
 
-variable (f : Family) (I : Interval h)
+variable (f : Family) (I : NonemptyInterval (Fin (2 ^ h)))
 
 /-- The table whose value at each target is the entry of `ys` at the target's position, when
 `ys` has one entry for each target. -/
@@ -106,7 +107,7 @@ end setup
 variable [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
   [DecidableEq (GXMSS.Signature R H h v)]
   (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-  (K : ℕ) (I : Interval h)
+  (K : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
   (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
     (GXMSS.Signature R H h v)) (f : Family)
 
@@ -294,16 +295,16 @@ variable [DecidableEq T]
 /-- On the full interval there is no target and no filler, and the undetectability advantage
 is zero. -/
 @[simp] theorem udAdvantage_full :
-    SM_DT_UD_Advantage (udAdversary P enc K (Interval.full h) A f) = 0 := by
-  have h (world : SM_DT_UD_World) := (udExperiment_evalDistEq_hybrid P enc K (Interval.full h) A f
+    SM_DT_UD_Advantage (udAdversary P enc K (no_index ⊤) A f) = 0 := by
+  have h (world : SM_DT_UD_World) := (udExperiment_evalDistEq_hybrid P enc K ⊤ A f
     world).evalDist_eq (α := Bool)
   simp only [SM_DT_UD_Advantage, h, Fintype.mPi_of_isEmpty]
   exact MeasureTheory.Measure.boolDist_self _
 
 /-- On the full interval the preimage advantage is zero. -/
 @[simp] theorem preAdvantage_full :
-    SM_DT_PRE_Advantage (preAdversary P enc K (Interval.full h) A f) = 0 := by
-  rw [SM_DT_PRE_Advantage, (preExperiment_evalDistEq_hybrid P enc K (Interval.full h) A
+    SM_DT_PRE_Advantage (preAdversary P enc K (no_index ⊤) A f) = 0 := by
+  rw [SM_DT_PRE_Advantage, (preExperiment_evalDistEq_hybrid P enc K ⊤ A
     f).evalDist_eq (α := Bool), ← prEvent_eq_evalDist_singleton]
   refine prEvent_eq_zero_of_forall_mem_support _ _ fun b hb => ?_
   simp only [hybrid, observe, openingEvent_full, support_bind, support_pure, Set.mem_iUnion,

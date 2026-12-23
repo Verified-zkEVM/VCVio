@@ -78,7 +78,7 @@ theorem reduction_budget :
     PRFIntervalProbe.projection 3 2 PRFIntervalProbe.interior adversary three_requests
 
 /-- The interval whose only active epoch is the adversary's first epoch. -/
-@[expose] def oneEpoch : Interval 3 := ⟨2, 2, le_rfl⟩
+@[expose] def oneEpoch : NonemptyInterval (Fin (2 ^ 3)) := ⟨(2, 2), le_rfl⟩
 
 /-- At `oneEpoch` the three signing queries exceed the one active epoch, so the reduction is
 charged the retry budget two once: only the first request at epoch two makes function queries.
