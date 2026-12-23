@@ -236,111 +236,51 @@ theorem measure_adaptivePrefixRunFrom_le
         suffix prefixComp cache log] {z | win z.1} ≤
       (adaptivePrefixPotential targetCount overhead remaining cached : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
-  let C := (Nat.card Y : ENNReal)
   induction prefixComp using OracleComp.inductionOn generalizing remaining cached cache log with
   | pure x =>
-      have hsuffix := hterminal x remaining cached cache log (by simpa using hbound)
-        hno hcacheBound hlogCache hcacheLog
-      simp only [adaptivePrefixRunFrom, simulateQ_pure, StateT.run_pure, pure_bind]
-      refine hsuffix.trans ?_
-      change ((targetCount cached * (remaining + overhead) : ℕ) : ENNReal) * C⁻¹ ≤
-        (adaptivePrefixPotential targetCount overhead remaining cached : ENNReal) * C⁻¹
-      gcongr
-      exact adaptivePrefixPotential_terminal_le targetCount overhead remaining cached
+    simp only [adaptivePrefixRunFrom, simulateQ_pure, StateT.run_pure, pure_bind]
+    refine (hterminal x remaining cached cache log (by simpa using hbound) hno hcacheBound hlogCache
+      hcacheLog).trans ?_
+    gcongr
+    exact adaptivePrefixPotential_terminal_le ..
   | query_bind t next ih =>
-      have hqueryBound : IsTotalQueryBound
-          ((liftM ((ι →ₒ Y).query t) : OracleComp (ι →ₒ Y) _) >>= fun u =>
-            next u >>= continuation) remaining := by
-        simpa only [bind_assoc] using hbound
-      rw [isTotalQueryBound_query_bind_iff] at hqueryBound
-      obtain ⟨hremaining, hnext⟩ := hqueryBound
-      by_cases hhit : ∃ value, cache t = some value
-      · obtain ⟨value, hvalue⟩ := hhit
-        have hrun : adaptivePrefixRunFrom (ι := ι) (Y := Y) (X := X) (R := R) suffix
-            ((liftM ((ι →ₒ Y).query t) :
-              OracleComp (ι →ₒ Y) _) >>= next) cache log =
-            adaptivePrefixRunFrom (ι := ι) (Y := Y) (X := X) (R := R)
-              suffix (next value) cache (log ++ [⟨t, value⟩]) := by
-          simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
-            cachingLoggingOracle.run_some hvalue, pure_bind]
-        rw [hrun]
-        have hlogCache' : ∀ entry ∈ log ++ [⟨t, value⟩],
-            cache entry.1 = some entry.2 := by
-          exact QueryCache.log_consistent_append cache log t value hvalue hlogCache
-        have hcacheLog' : ∀ input output, cache input = some output →
-            ∃ entry ∈ log ++ [⟨t, value⟩], entry.1 = input ∧ entry.2 = output := by
-          exact QueryCache.cache_covered_append cache log _ hcacheLog
-        have hrec := ih value (remaining := remaining - 1) (cached := cached)
-          (hnext value) (cache := cache) (log := log ++ [⟨t, value⟩])
-          hno hcacheBound hlogCache' hcacheLog'
-        refine hrec.trans ?_
-        apply mul_le_mul_of_nonneg_right
-        · exact_mod_cast adaptivePrefixPotential_hit_le
-            targetCount overhead remaining cached
-        · exact zero_le
-      · push Not at hhit
-        have hnone : cache t = none := Option.eq_none_iff_forall_ne_some.mpr hhit
-        have hrun : adaptivePrefixRunFrom (ι := ι) (Y := Y) (X := X) (R := R) suffix
-            ((liftM ((ι →ₒ Y).query t) :
-              OracleComp (ι →ₒ Y) _) >>= next) cache log =
-            (liftM ((ι →ₒ Y).query t) :
-              OracleComp (ι →ₒ Y) _) >>= fun value =>
-              adaptivePrefixRunFrom (ι := ι) (Y := Y) (X := X) (R := R)
-                suffix (next value) (cache.cacheQuery t value)
-                (log ++ [⟨t, value⟩]) := by
-          simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
-            cachingLoggingOracle.run_none hnone]
-          rfl
-        rw [hrun]
-        have hcollision : 𝒟[(liftM ((ι →ₒ Y).query t) :
-              OracleComp (ι →ₒ Y) _)] {value | CacheHasCollision (cache.cacheQuery t value)} ≤
-              (cached : ENNReal) * C⁻¹ := by
-          classical
-          let : Fintype Y := Fintype.ofFinite Y
-          obtain ⟨keys, hkeysCard, hkeysMem⟩ := hcacheBound
-          rw [hquery, ProbabilityTheory.uniformOn_univ_apply_setOf]
-          have hbad := (OracleComp.card_responses_creating_cacheCollision_le
-            (t := t) hno hkeysMem).trans hkeysCard
-          calc
-            _ ≤ (cached : ENNReal) / Fintype.card Y :=
-              ENNReal.div_le_div_right (by exact_mod_cast hbad) _
-            _ = (cached : ENNReal) * C⁻¹ := by
-              rw [← Nat.card_eq_fintype_card, ENNReal.div_eq_inv_mul, mul_comm]
-        have hcontinuation : ∀ value,
-            ¬ CacheHasCollision (cache.cacheQuery t value) →
-            𝒟[adaptivePrefixRunFrom (ι := ι) (Y := Y) (X := X) (R := R)
-                suffix (next value) (cache.cacheQuery t value)
-                (log ++ [⟨t, value⟩])] {z | win z.1} ≤
-              (adaptivePrefixPotential targetCount overhead
-                (remaining - 1) (cached + 1) : ENNReal) * C⁻¹ := by
-          intro value hno'
-          have hcacheBound' : ∃ keys : Finset ι, keys.card ≤ cached + 1 ∧
-              ∀ input, (cache.cacheQuery t value) input ≠ none → input ∈ keys := by
-            exact QueryCache.domain_bound_cacheQuery cache t value cached hcacheBound
-          have hlogCache' : ∀ entry ∈ log ++ [⟨t, value⟩],
-              (cache.cacheQuery t value) entry.1 = some entry.2 := by
-            exact QueryCache.log_consistent_cacheQuery_append cache log t value hnone hlogCache
-          have hcacheLog' : ∀ input output,
-              (cache.cacheQuery t value) input = some output →
-              ∃ entry ∈ log ++ [⟨t, value⟩], entry.1 = input ∧ entry.2 = output := by
-            exact QueryCache.cache_covered_cacheQuery_append cache log t value hcacheLog
-          have hrec := ih value (remaining := remaining - 1) (cached := cached + 1)
-            (hnext value) (cache := cache.cacheQuery t value)
-            (log := log ++ [⟨t, value⟩]) hno' hcacheBound' hlogCache' hcacheLog'
-          exact hrec
-        have hcombined := evalDist_bind_apply_le_add_of_bad
-          (mx := (liftM ((ι →ₒ Y).query t) : OracleComp (ι →ₒ Y) Y))
-          (f := fun value : Y => adaptivePrefixRunFrom
-            (ι := ι) (Y := Y) (X := X) (R := R) suffix (next value)
-            (cache.cacheQuery t value) (log ++ [⟨t, value⟩]))
-          Measurable.of_discrete (bad := {value | CacheHasCollision (cache.cacheQuery t value)})
-          MeasurableSet.of_discrete hwin hcollision (fun value hsafe => hcontinuation value hsafe)
-        refine hcombined.trans ?_
-        rw [← add_mul]
-        apply mul_le_mul_of_nonneg_right
-        · exact_mod_cast adaptivePrefixPotential_miss_le
-            targetCount overhead remaining cached hremaining
-        · exact zero_le
+    rw [bind_assoc, isTotalQueryBound_query_bind_iff] at hbound
+    obtain ⟨hremaining, hnext⟩ := hbound
+    rcases ht : cache t with _ | v
+    · have hrun : adaptivePrefixRunFrom suffix ((liftM ((ι →ₒ Y).query t)) >>= next) cache log =
+          (liftM ((ι →ₒ Y).query t) : OracleComp (ι →ₒ Y) Y) >>= fun v =>
+            adaptivePrefixRunFrom suffix (next v) (cache.cacheQuery t v) (log ++ [⟨t, v⟩]) := by
+        simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
+          cachingLoggingOracle.run_none ht]
+        rfl
+      rw [hrun]
+      refine (evalDist_bind_apply_le_add_of_bad _ _ Measurable.of_discrete
+        (bad := {v | CacheHasCollision (cache.cacheQuery t v)})
+        (ε₁ := cached * (Nat.card Y : ENNReal)⁻¹) MeasurableSet.of_discrete hwin ?_ fun v hv =>
+          ih v _ (cached + 1) (hnext v) _ _ hv
+            (QueryCache.domain_bound_cacheQuery cache t v cached hcacheBound)
+            (QueryCache.log_consistent_cacheQuery_append cache log t v ht hlogCache)
+            (QueryCache.cache_covered_cacheQuery_append cache log t v hcacheLog)).trans ?_
+      · classical
+        let : Fintype Y := .ofFinite Y
+        obtain ⟨keys, hcard, hmem⟩ := hcacheBound
+        rw [hquery, ProbabilityTheory.uniformOn_univ_apply_setOf, Nat.card_eq_fintype_card,
+          ← div_eq_mul_inv]
+        gcongr
+        exact (card_responses_creating_cacheCollision_le (t := t) hno hmem).trans hcard
+      · rw [← add_mul]
+        gcongr
+        exact_mod_cast adaptivePrefixPotential_miss_le _ _ _ _ hremaining
+    · have hrun : adaptivePrefixRunFrom suffix ((liftM ((ι →ₒ Y).query t)) >>= next) cache log =
+          adaptivePrefixRunFrom suffix (next v) cache (log ++ [⟨t, v⟩]) := by
+        simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
+          cachingLoggingOracle.run_some ht, pure_bind]
+      rw [hrun]
+      refine (ih v _ cached (hnext v) cache _ hno hcacheBound
+        (QueryCache.log_consistent_append cache log t v ht hlogCache)
+        (QueryCache.cache_covered_append cache log _ hcacheLog)).trans ?_
+      gcongr
+      exact adaptivePrefixPotential_hit_le ..
 
 /-- The bound of `measure_adaptivePrefixRunFrom_le` for probabilities under the answer distribution
 `OracleSpec.UniformAnswerMeasure (ι →ₒ Y)`, which answers each query uniformly: the run wins with

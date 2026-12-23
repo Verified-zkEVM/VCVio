@@ -403,88 +403,34 @@ theorem evalDist_guardQueryBudget_eq_of_ae_caps
         (some result.1.1, (result.2, (result.1.2, false)))) <$> source] := by
   dsimp only
   let : MeasurableSpace (Option α × (Cache × (C × Bool))) := ⊤
-  let sourceRun := fun cache =>
-    (simulateQ (sourceCounted caps cost handler) program).run (cache, ((0 : C), false))
-  let guardedRun := fun cache =>
-    (simulateQ (guardQueryBudget caps cost handler fallback) program).run
-      (cache, ((0 : C), false))
-  let observedRun := fun cache =>
-    ((simulateQ (handler.withAddCost cost) program).runAdd).run cache
-  let final := fun result : α × (Cache × (C × Bool)) =>
-    (if result.2.2.2 then none else some result.1, result.2)
-  let tagged := fun result : (α × C) × Cache =>
-    (some result.1.1, (result.2, (result.1.2, false)))
-  let project := fun result : α × (Cache × (C × Bool)) =>
-    ((result.1, result.2.2.1), result.2.1)
-  let restore := fun result : (α × C) × Cache =>
-    (some result.1.1, (result.2, (result.1.2, false)))
-  have hbound := (prEvent_eq_one_iff _ _).mp hcap
-  have hsame := source_agrees caps cost handler fallback
-  obtain ⟨hguardBad, hsourceBad⟩ := source_bad_persists caps cost handler fallback
-  have hlocal : ∀ cache ∈ support initial,
-      final <$> guardedRun cache =ᵈ tagged <$> observedRun cache := by
-    intro cache hcache
-    have hcost : project <$> sourceRun cache =
-        (fun result => ((result.1.1, result.1.2), result.2)) <$>
-          observedRun cache := by
-      simpa only [project, sourceRun, observedRun,
-        zero_add] using
-        source_run_cost caps cost handler program cache (0 : C) false
-    have hgood : ∀ result ∈ support (sourceRun cache), result.2.2.2 ≠ true := by
-      intro result hresult hbad
-      have hproj : project result ∈ support (project <$> sourceRun cache) := by
-        rw [support_map]
-        exact ⟨result, hresult, rfl⟩
-      rw [hcost, support_map] at hproj
-      obtain ⟨value, hvalue, heq⟩ := hproj
-      have hvalueBound := hbound value
-        ((MonadAttach.mem_support_bind).mpr ⟨cache, hcache, hvalue⟩)
-      have hcounts : result.2.2.1 ≤ caps := by
-        have heqCounts := congrArg (fun out => out.1.2) heq
-        change value.1.2 = result.2.2.1 at heqCounts
-        rw [heqCounts] at hvalueBound
-        exact hvalueBound
-      exact simulateQ_run_preservesInv _ _ (source_bad_counts caps cost handler)
-        program (cache, ((0 : C), false)) (by simp) result hresult hbad hcounts
-    have hz : Pr{let result ← sourceRun cache}[result.2.2.2 = true] = 0 :=
-      prEvent_eq_zero_of_forall_mem_support _ _ hgood
-    have hgzero : Pr{let result ← guardedRun cache}[result.2.2.2 = true] = 0 :=
-      (hsame.prEvent_simulateQ_run_bad_eq hguardBad hsourceBad program
-        (cache, ((0 : C), false))).trans hz
-    have hggood := (prEvent_eq_zero_iff _ _).mp hgzero
-    have hraw : guardedRun cache =ᵈ sourceRun cache := by
-      apply EvalDistEq.of_forall_prEvent_eq
-      intro predicate
-      calc
-        _ = Pr{let result ← guardedRun cache}[predicate result ∧ result.2.2.2 ≠ true] :=
-          prEvent_congr_of_support _ _ _ fun result hr =>
-            (and_iff_left (hggood result hr)).symm
-        _ = Pr{let result ← sourceRun cache}[predicate result ∧ result.2.2.2 ≠ true] :=
-          hsame.prEvent_simulateQ_run_and_not_bad_eq hguardBad hsourceBad program
-            (cache, ((0 : C), false)) predicate
-        _ = _ := prEvent_congr_of_support _ _ _ fun result hr =>
-          and_iff_left (hgood result hr)
-    refine (hraw.map final).trans ?_
-    apply EvalDistEq.of_forall_prEvent_eq
-    intro predicate
-    rw [prEvent_map, prEvent_map]
-    have hfinal : Pr{let result ← sourceRun cache}[predicate (final result)] =
-        Pr{let result ← sourceRun cache}[predicate (restore (project result))] := by
-      apply prEvent_congr_of_support
-      intro result hr
-      rcases result with ⟨value, cache', counts, flag⟩
-      have hf : flag = false := Bool.eq_false_iff.mpr (hgood _ hr)
-      subst flag
-      rfl
-    rw [hfinal]
-    have hproject := congrArg (fun computation =>
-      Pr{let result ← computation}[predicate (restore result)]) hcost
-    simpa only [prEvent_map, restore, tagged] using hproject
-  change 𝒟[final <$> (initial >>= guardedRun)] = 𝒟[tagged <$> (initial >>= observedRun)]
   rw [map_bind, map_bind]
-  exact evalDist_bind_congr_of_support initial _ _ fun cache hcache =>
-    (hlocal cache hcache).evalDist_eq
-
+  refine evalDist_bind_congr_of_support initial _ _ fun cache hcache => ?_
+  have hsame := source_agrees caps cost handler fallback
+  obtain ⟨hguard, hsource⟩ := source_bad_persists caps cost handler fallback
+  have hcost := source_run_cost caps cost handler program cache 0 false
+  simp only [zero_add] at hcost
+  have hgood : ∀ r ∈ support ((simulateQ (sourceCounted caps cost handler) program).run
+      (cache, (0, false))), r.2.2.2 ≠ true := fun r hr hbad => by
+    refine simulateQ_run_preservesInv _ _ (source_bad_counts caps cost handler)
+      program (cache, (0, false)) (by simp) r hr hbad ?_
+    have hr' := Set.mem_image_of_mem (fun r => ((r.1, r.2.2.1), r.2.1)) hr
+    rw [← support_map, hcost, support_map] at hr'
+    obtain ⟨v, hv, he⟩ := hr'
+    have := (prEvent_eq_one_iff _ _).1 hcap v (MonadAttach.mem_support_bind.2 ⟨cache, hcache, hv⟩)
+    grind
+  have hggood := (prEvent_eq_zero_iff _ _).1 <|
+    (hsame.prEvent_simulateQ_run_bad_eq hguard hsource program (cache, (0, false))).trans
+      (prEvent_eq_zero_of_forall_mem_support _ _ hgood)
+  refine (EvalDistEq.of_forall_prEvent_eq fun p => ?_).evalDist_eq
+  have hcost' := congrArg (fun c => Pr{let r ← c}[p (some r.1.1, r.2, r.1.2, false)]) hcost
+  simp only [prEvent_map] at hcost' ⊢
+  refine .trans ?_ hcost'
+  refine (prEvent_congr_of_support _ _ _ fun r hr => ?_).trans
+    ((hsame.prEvent_simulateQ_run_and_not_bad_eq hguard hsource program (cache, (0, false))
+      fun r => p (some r.1, r.2.1, r.2.2.1, false)).trans
+        (prEvent_congr_of_support _ _ _ fun r hr => and_iff_left (hgood r hr)))
+  have := hggood r hr
+  rcases r with ⟨v, c, n, _ | _⟩ <;> simp_all
 
 /-! ## Event-restricted preservation -/
 
