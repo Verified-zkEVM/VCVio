@@ -23,10 +23,10 @@ exactly when the interval has more than `2 ^ h - 2 * h` epochs.
 The second bound counts a list of the frontier. At each height `k`, `Subtree.frontierNodes I` tests
 the indices `I.first / 2 ^ k - 1` and `I.last / 2 ^ k + 1` (natural subtraction) and keeps the
 frontier nodes among them. It contains every frontier node exactly once
-(`Subtree.mem_frontierNodes`, `Subtree.nodup_frontierNodes`), so it enumerates the frontier
-(`Subtree.FrontierNode.finEnum`). `Subtree.frontierNodes` and `Subtree.mem_frontierNodes` are
-adapted from the frontier enumeration of Matthias Meijers and Devon Tuma's prototype in
-dtumad/VCVio, commit `78ea4325`.
+(`Subtree.mem_frontierNodes`, `Subtree.nodup_frontierNodes`), so its length is their number
+(`Subtree.length_frontierNodes`) and it enumerates the frontier (`Subtree.FrontierNode.finEnum`).
+`Subtree.frontierNodes` and `Subtree.mem_frontierNodes` are adapted from the frontier enumeration of
+Matthias Meijers and Devon Tuma's prototype in dtumad/VCVio, commit `78ea4325`.
 -/
 
 public section
@@ -117,13 +117,13 @@ private theorem parent_bounds_of_isInactiveFrontier {I : Interval h} {height ind
 `I.first / 2 ^ k - 1` (natural subtraction) and `I.last / 2 ^ k + 1` and keeps those that are
 frontier nodes. -/
 @[expose] def Subtree.frontierNodes (I : Interval h) : List (Subtree.FrontierNode I) :=
-  ((List.finRange h).flatMap fun height =>
+  (List.finRange h).flatMap fun height =>
     [I.first.val / 2 ^ height.val - 1, I.last.val / 2 ^ height.val + 1].filterMap fun index =>
       if hindex : index < 2 ^ h then
         if hf : Subtree.IsInactiveFrontier I height.val index then
           some ⟨(height.castSucc, ⟨index, hindex⟩), hf⟩
         else none
-      else none).dedup
+      else none
 
 /-- A frontier node at height `height` has the index `I.first / 2 ^ height - 1` or
 `I.last / 2 ^ height + 1`. -/
@@ -140,35 +140,42 @@ private theorem index_eq_of_isInactiveFrontier {I : Interval h} {height index : 
       exact .inr rfl
 
 /-- Every frontier node of `I` is in `Subtree.frontierNodes I`. -/
-theorem Subtree.mem_frontierNodes {I : Interval h} (node : Subtree.FrontierNode I) :
+@[simp] theorem Subtree.mem_frontierNodes {I : Interval h} (node : Subtree.FrontierNode I) :
     node ∈ Subtree.frontierNodes I := by
   obtain ⟨⟨height, index⟩, hf⟩ := node
-  rw [Subtree.frontierNodes, List.mem_dedup, List.mem_flatMap]
+  rw [Subtree.frontierNodes, List.mem_flatMap]
   refine ⟨⟨height.val, hf.height_lt⟩, List.mem_finRange _,
     List.mem_filterMap.mpr ⟨index.val, ?_, ?_⟩⟩
   · simpa using index_eq_of_isInactiveFrontier hf
   · simp [index.isLt, hf]
 
 /-- `Subtree.frontierNodes I` lists no frontier node twice. -/
-theorem Subtree.nodup_frontierNodes (I : Interval h) : (Subtree.frontierNodes I).Nodup :=
-  List.nodup_dedup _
+theorem Subtree.nodup_frontierNodes (I : Interval h) : (Subtree.frontierNodes I).Nodup := by
+  refine List.nodup_flatMap.2 ⟨fun height _ => .filterMap ?_ ?_,
+    (List.nodup_finRange h).imp fun hne => ?_⟩
+  · grind
+  · have := Nat.div_le_div_right (c := 2 ^ height.val) I.ordered
+    simp
+    omega
+  · simp only [Function.onFun, List.disjoint_left, List.mem_filterMap]
+    grind
+
+/-- `Subtree.frontierNodes I` has one entry for each frontier node. -/
+theorem Subtree.length_frontierNodes (I : Interval h) :
+    (Subtree.frontierNodes I).length = Fintype.card (Subtree.FrontierNode I) := by
+  classical
+  simpa using Fintype.card_congr
+    ((Subtree.nodup_frontierNodes I).getEquivOfForallMemList _ Subtree.mem_frontierNodes)
 
 /-- There are at most `2 * h` frontier nodes: `Subtree.frontierNodes I` tests two indices at each
 height below the root. -/
 theorem frontier_card_le_two_mul (I : Interval h) :
     Fintype.card (Subtree.FrontierNode I) ≤ 2 * h := by
-  classical
-  calc Fintype.card (Subtree.FrontierNode I)
-      ≤ (Subtree.frontierNodes I).toFinset.card :=
-        Finset.card_le_card fun node _ => List.mem_toFinset.2 (Subtree.mem_frontierNodes node)
-    _ ≤ (Subtree.frontierNodes I).length := List.toFinset_card_le _
-    _ ≤ _ := (List.dedup_sublist _).length_le
-    _ ≤ 2 * h := by
-      rw [List.length_flatMap]
-      refine (List.sum_le_length_nsmul _ 2 ?_).trans (by simp [mul_comm])
-      simp only [List.mem_map]
-      rintro _ ⟨height, -, rfl⟩
-      exact List.length_filterMap_le _ _
+  rw [← Subtree.length_frontierNodes, Subtree.frontierNodes, List.length_flatMap]
+  refine (List.sum_le_length_nsmul _ 2 ?_).trans (by simp [mul_comm])
+  simp only [List.mem_map]
+  rintro _ ⟨height, -, rfl⟩
+  exact List.length_filterMap_le _ _
 
 /-- The frontier nodes of `I` in the order of `Subtree.frontierNodes I`. It is a definition, not an
 instance: the `FinEnum` instance of the subtype enumerates the frontier by testing every address. -/
