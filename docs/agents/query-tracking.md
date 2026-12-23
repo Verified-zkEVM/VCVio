@@ -273,8 +273,9 @@ only after a collision.
 For one common finite reply type, `prEvent_romImpl_collision_eq_stopped`
 uses the second Hasse derivative of `stoppedPolynomial`. The log scan includes
 the first colliding address, then ignores subsequent reads. The client itself
-can keep running. For `allThree`, the ordinary pair count is 3 and the stopped
-expectation is 11/4. Dividing by eight gives the exact probability 11/32.
+can keep running. For the [reader that always queries three keys](../../VCVioTest/OccupiedPolynomial.lean),
+the ordinary pair count is 3 and the stopped expectation is 11/4. Dividing by
+eight gives the exact probability 11/32.
 Use `prEvent_romImpl_collision_eq_of_stoppedMoment` to check this with rational
 arithmetic, even for an infinite address type.
 
