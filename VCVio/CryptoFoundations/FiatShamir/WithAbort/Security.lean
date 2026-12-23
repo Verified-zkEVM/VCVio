@@ -406,7 +406,7 @@ lemma simulatedNmaAdv_nmaHashQueryBound
             (fun u =>
               show FiatShamir.nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
                 (oa := pure (u, s)) 0 by
-                  trivial))
+                  exact isQueryBoundP_pure _ _ _))
     | inr mc =>
         simpa [fwd, QueryImpl.liftTarget_apply, HasQuery.toQueryImpl_apply,
           OracleComp.liftM_run_StateT] using
@@ -418,7 +418,7 @@ lemma simulatedNmaAdv_nmaHashQueryBound
             (fun u =>
               show FiatShamir.nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
                 (oa := pure (u, s)) 0 by
-                  trivial))
+                  exact isQueryBoundP_pure _ _ _))
   -- Step bound for `roSim`: a cache hit issues no live query, a miss issues exactly one.
   have hro :
       ∀ (mc : M × Commit) (s : spec.QueryCache),

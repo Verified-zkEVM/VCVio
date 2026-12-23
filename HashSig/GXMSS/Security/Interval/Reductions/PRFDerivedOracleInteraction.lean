@@ -219,7 +219,7 @@ theorem prfReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
         (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
           (SyncSignatureAlg.ExperimentResult (PublicKey PP H) (Fin (2 ^ h)) M
             (Signature R H h v)))
-      (fun query => query.isRight = true) 0 from trivial))
+      (fun query => query.isRight = true) 0 from isQueryBoundP_pure _ _ _))
   rw [Nat.add_zero, hcard] at hrun
   exact hrun
 

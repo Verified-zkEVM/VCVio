@@ -26,7 +26,7 @@ def adaptive : OracleComp (UnlinkOracleSpec Bool Bool Bool) Bool :=
     | some transcript => queryBind (.inr transcript) fun reply => pure reply.accepts
 
 theorem adaptive_reader_bound : IsQueryBoundP adaptive (·.isRight) 1 := by
-  change _ ∧ _
+  rw [isQueryBoundP_def]
   constructor
   · decide
   · intro transcript
@@ -35,7 +35,7 @@ theorem adaptive_reader_bound : IsQueryBoundP adaptive (·.isRight) 1 := by
     · exact ⟨by simp, fun _ => trivial⟩
 
 theorem adaptive_tag_bound : IsQueryBoundP adaptive (·.isLeft) 1 := by
-  change _ ∧ _
+  rw [isQueryBoundP_def]
   constructor
   · decide
   · intro transcript
