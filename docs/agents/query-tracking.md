@@ -15,9 +15,10 @@ A zero charge allows calls. For a restriction on requests use `p.CallsIn` or
 * `IsQueryBoundP` specializes the prefix bound to an indicator. Use
   `isQueryBoundP_query_bind_iff` for a step and `isQueryBoundP_pure` for a return.
   `IsTotalQueryBound` uses the constant unit charge. `IsPerIndexQueryBound` uses
-  `QueryCount.single`. Their `_pure`, `_query_bind_iff` and `_map_iff` lemmas handle returns,
-  steps and projections. For example, `rw [isTotalQueryBound_query_bind_iff] at h` gives
-  a positive remaining budget and a bound on each continuation.
+  `QueryCount.single`. Their `_pure`, `_query_iff`, `_query_bind_iff` and `_map_iff` lemmas handle
+  returns, single queries, steps and projections, and a bare `simp` or `grind` uses them. For
+  example, `rw [isTotalQueryBound_query_bind_iff] at h` gives a positive remaining budget and a
+  bound on each continuation.
 * `countingOracle.mem_support_simulate_zero_iff_path` gives one completed path witnessing both the
   output and all recorded counts. Prefix bounds imply bounds on every such path. The
   converse needs inhabited replies, since an unanswered call has no completed path.
