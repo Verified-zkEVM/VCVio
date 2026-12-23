@@ -51,7 +51,7 @@ theorem seven_requests : SigningQueryBound 7 adversary := by
         (fun q => q.isRight = true) 0 by
     simpa [adversary, signingQuery] using this
   intro a b c d e f g
-  trivial
+  exact isQueryBoundP_pure _ _ _
 
 /-- Fewer than seven calls does not bound this program, despite its two eligible records. -/
 theorem not_six_requests : ¬ SigningQueryBound 6 adversary := by

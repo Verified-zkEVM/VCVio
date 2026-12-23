@@ -357,6 +357,7 @@ public import VCVio.CryptoFoundations.SeededFork
 public import VCVio.CryptoFoundations.SigmaProtocol
 public import VCVio.CryptoFoundations.SigmaProtocol.ChallengeRestriction
 public import VCVio.CryptoFoundations.SignatureAlg
+public import VCVio.CryptoFoundations.SignatureAlg.Buff
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.CostMap
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Encoding
@@ -370,6 +371,7 @@ public import VCVio.CryptoFoundations.SignatureAlg.RomQueryCount
 public import VCVio.CryptoFoundations.SignatureAlg.RomWork
 public import VCVio.CryptoFoundations.SignatureAlg.Routed
 public import VCVio.CryptoFoundations.SignatureAlg.SigningHazard
+public import VCVio.CryptoFoundations.SignatureAlg.SigningOracle
 public import VCVio.CryptoFoundations.SignatureAlg.SigningView
 public import VCVio.CryptoFoundations.SignatureAlg.SigningView.Encoding
 public import VCVio.CryptoFoundations.SignatureAlg.Tagged
@@ -541,6 +543,7 @@ public import VCVio.OracleComp.QueryTracking.CountingOracle.Wald
 public import VCVio.OracleComp.QueryTracking.DeterminedCost
 public import VCVio.OracleComp.QueryTracking.Enforcement
 public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount
+public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount.Kernel
 public import VCVio.OracleComp.QueryTracking.HandlerSimp
 public import VCVio.OracleComp.QueryTracking.Instability.Basic
 public import VCVio.OracleComp.QueryTracking.Instability.Collision
@@ -606,6 +609,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Eager
 public import VCVio.OracleComp.QueryTracking.RandomOracle.EagerTable
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Encoded
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Encoded.Batch
+public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedBirthday
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedFreshQuery
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedFreshQueryInfinite
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedGraph

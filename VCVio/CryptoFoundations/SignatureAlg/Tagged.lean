@@ -8,6 +8,7 @@ module
 
 public import VCVio.CryptoFoundations.SignatureAlg.Transcript
 public import VCVio.OracleComp.QueryTracking.QueryBound.Tagged
+import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 import VCVio.OracleComp.QueryTracking.SubSpec
 
 /-!

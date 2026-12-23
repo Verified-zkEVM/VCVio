@@ -454,7 +454,7 @@ everything the extractor reads (`Rewinding.ResetPolicy.chargedAttempt`). -/
 theorem recover_bounds_honest_charged [Fintype R] [DecidableEq R] [∀ r, Fintype (C r)]
     [DecidableEq ((r : R) → C r)] {α Out W : Type}
     (run : ((r : R) → C r) → OracleComp spec α) (accept : ((r : R) → C r) → α → Bool)
-    (cm : CostModel spec ℕ) (c : ℕ) (hc : ∀ q, WorstCaseCostBound (run q) cm c)
+    (cm : spec.Domain → ℕ) (c : ℕ) (hc : ∀ q, WorstCaseCostBound (run q) cm c)
     {good : (((r : R) → C r) → Bool) → Out → Prop}
     {find : OracleComp (unifSpec + accSpec C) (Option Out)} {κ T : ℝ≥0∞}
     (h : IsFinder good find κ T) {I : Type} [FinEnum I] (points : Out → I → ((r : R) → C r))

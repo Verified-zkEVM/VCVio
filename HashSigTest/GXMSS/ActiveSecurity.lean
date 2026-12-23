@@ -122,7 +122,7 @@ theorem one_request : SigningQueryBound 1 adversary := by
         (fun q => q.isRight = true) 0 by
     simpa [adversary] using this
   intro sig
-  trivial
+  exact isQueryBoundP_pure _ _ _
 
 /-- The strong-forgery witness is returned by the actual shared signing runner. -/
 private theorem actual_source (b : Bool) :
