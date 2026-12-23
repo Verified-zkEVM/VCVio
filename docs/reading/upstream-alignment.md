@@ -1279,9 +1279,8 @@ other transitive pins are unchanged, and VCVio needed no source change.
 - **PolyFun #375** adds `IFreeM.fold_bind`, roll and charge bounds under state-carrying traversals
   (`PolyFun/IPFunctor/Free/Bound/Traversal.lean`), roll and charge bounds for `List.foldlM` and
   `Fin.dfoldlM` over `FreeM₂ P s s` (`Free/Bound/Loops.lean`), and the dependent-tuple sequencer
-  `FreeM₂.seqPi` with its bounds (`Free/Tuple.lean`). The loop bounds are the general form of the
-  hand-written `isQueryBound_foldlM` and `lossless_foldlM` inductions in
-  `VCVio/Quantum/Oracle/Classical.lean`, which can move onto them in a follow-up.
+  `FreeM₂.seqPi` with its bounds (`Free/Tuple.lean`). `Quantum.QComp.isQueryBound_allIn` and
+  `Quantum.QComp.lossless_allIn` (`VCVio/Quantum/Oracle/Classical.lean`) use the loop bounds.
 - **PolyFun #350** adds the optional `PolyFunIO` library, which the `PolyFun` umbrella does not
   import.
 - **PolyFun #373, #367, #368, #369** add composition of finite orbits with labelled traces,
