@@ -590,6 +590,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.StoppedPa
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AnnotatedRead
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AnswerRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
+public import VCVio.OracleComp.QueryTracking.RandomOracle.CacheOverlay
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Cost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Hint
