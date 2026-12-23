@@ -215,6 +215,15 @@ client without private randomness.
 `OracleComp.IsPotentialStep.passthrough_add` carries a potential argument for a stateful handler
 to the handler that also forwards uniform draws.
 
+The polynomial `occupiedPolynomialFrom p c` gives the distribution of new reads.
+It counts `newQueryKeys c` on paths of the logged run. The path type is finite
+even for byte strings, and the starting cache and return type may be infinite.
+The first derivative at one is the unit-price expected new-key charge.
+From the empty cache, `prEvent_romImpl_collision_le_hasseDeriv_of_card` divides
+the second Hasse derivative at one by the lower bound on reply counts.
+For finite tables, `occupiedPolynomial_eq_countWith` gives the same polynomial
+by weighting final caches with their probabilities.
+
 ## Association-list cache representation
 
 `ListCache.lean` supplies `QueryImpl.ListCache.handler` for an executable association-list
