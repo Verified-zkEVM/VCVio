@@ -297,6 +297,7 @@ public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineInvariant
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseExecution
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhasePolynomial
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Potential
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.ResourceBounds
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Sequential
@@ -645,6 +646,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.MixedCap
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Ordinary
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Presence
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.ProjectedHits
+public import VCVio.OracleComp.QueryTracking.RandomOracle.PhasePolynomial
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Presampling
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ProbeEps
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Programming

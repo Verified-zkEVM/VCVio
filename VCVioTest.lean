@@ -185,6 +185,7 @@ public import VCVioTest.PRFNetworkUnlinkability
 public import VCVioTest.PRFReductionBudgets
 public import VCVioTest.PRFResponseCache
 public import VCVioTest.PerfectMerkleTree
+public import VCVioTest.PhasePolynomial
 public import VCVioTest.PointerChainPuzzle.AsymptoticHiding
 public import VCVioTest.PointerChainPuzzle.Bad
 public import VCVioTest.PointerChainPuzzle.Basic
