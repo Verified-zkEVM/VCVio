@@ -6,18 +6,36 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
+public import VCVio.OracleComp.QueryTracking.RandomOracle.TableProjection
 public import VCVio.EvalDist.EvalDistEq
+public import VCVio.EvalDist.MeasureTVDist.Event
 import VCVio.OracleComp.EvalDist.Measure
 import VCVio.OracleComp.EvalDist.Sum
 
 /-!
 # Bounded observations of persistent tables
 
-An adaptive reader may use fresh private coins and repeat a request arbitrarily.
-The probability of a particular transcript only depends on the table entries
-it contains. Equality on small restrictions therefore suffices to preserve
-the joint law of the output, ordered log and populated cache.
+Two random tables `μ` and `ν` agree on restrictions of size `q` when they give the same joint law
+to every set of at most `q` keys (`AgreeOnRestrictions`). An adaptive program that reads at most `q`
+distinct keys of a table (`ReadsAtMost`) then has the same joint law of output, ordered log and
+final cache against both (`AgreeOnRestrictions.loggedRun`). It may draw private coins and repeat a
+request.
+
+When `ν` is a uniform table, agreement is `q`-wise independence of the function family `μ`, and the
+result says that `q`-wise independence resists adaptive distinguishers with `q` queries. The proof
+compares the probability of one transcript under both tables: it depends only on the entries that
+the transcript contains (`AgreeOnRestrictions.transcript`).
+
+A program with no such bound is covered up to the event that it reads more than `q` keys. This event
+has the same probability under both tables (`AgreeOnRestrictions.overflow`), and it bounds the total
+variation distance of every view of the run (`AgreeOnRestrictions.measureETVDist_le_overflow`).
+
+## References
+
+* Itay Berman, Iftach Haitner, Ilan Komargodski and Moni Naor, *Hardness-Preserving Reductions via
+  Cuckoo Hashing*, [arXiv:2105.01409](https://arxiv.org/abs/2105.01409), Section 2.3.3: `k`-wise
+  independent families look random to adaptive distinguishers with `k` queries, and almost `k`-wise
+  independent families are only guaranteed to resist non-adaptive ones.
 -/
 
 public section
@@ -28,19 +46,53 @@ namespace OracleComp
 
 variable {D α : Type} {R : D → Type}
 
-/-- Two table sources give identical joint laws on every set of at most `q` keys. -/
+/-! ## Agreement on small restrictions -/
+
+/-- Two random tables have the same joint law on every set of at most `q` keys. -/
 @[expose] def AgreeOnRestrictions (q : ℕ) (μ ν : ProbComp ((d : D) → R d)) : Prop :=
-  ∀ s : Finset D, s.card ≤ q →
-    (fun f (i : s) => f i.val) <$> μ =ᵈ (fun f (i : s) => f i.val) <$> ν
+  ∀ s : Finset D, s.card ≤ q → s.restrict <$> μ =ᵈ s.restrict <$> ν
+
+namespace AgreeOnRestrictions
+
+variable {q n : ℕ} {μ ν ρ : ProbComp ((d : D) → R d)}
+
+@[refl] protected theorem refl (μ : ProbComp ((d : D) → R d)) : AgreeOnRestrictions q μ μ :=
+  fun _ _ => .refl _
+
+@[symm] protected theorem symm (h : AgreeOnRestrictions q μ ν) : AgreeOnRestrictions q ν μ :=
+  fun s hs => (h s hs).symm
+
+@[trans] protected theorem trans (h : AgreeOnRestrictions q μ ν)
+    (h' : AgreeOnRestrictions q ν ρ) : AgreeOnRestrictions q μ ρ :=
+  fun s hs => (h s hs).trans (h' s hs)
+
+/-- Agreement at a budget gives agreement at every smaller one. -/
+theorem mono (h : AgreeOnRestrictions q μ ν) (hq : n ≤ q) : AgreeOnRestrictions n μ ν :=
+  fun s hs => h s (hs.trans hq)
+
+/-- Tables with the same law agree at every budget. -/
+theorem of_evalDistEq (h : μ =ᵈ ν) : AgreeOnRestrictions q μ ν := fun _ _ => h.map _
+
+end AgreeOnRestrictions
+
+/-- At a budget of the size of the domain, agreement is equality in distribution. -/
+theorem agreeOnRestrictions_iff_evalDistEq [Fintype D] {q : ℕ} (hq : Fintype.card D ≤ q)
+    {μ ν : ProbComp ((d : D) → R d)} : AgreeOnRestrictions q μ ν ↔ μ =ᵈ ν := by
+  refine ⟨fun h => ?_, .of_evalDistEq⟩
+  simpa [Functor.map_map] using
+    (h Finset.univ hq).map fun f d => f ⟨d, Finset.mem_univ d⟩
 
 variable [DecidableEq D]
 
-/-- A bound on distinct keys in every possible fixed-table execution. -/
+/-- Against every fixed table, every possible run of `p` from the empty cache reads at most `q`
+distinct keys. Repeated requests count once and private draws are free. -/
 @[expose] def ReadsAtMost (q : ℕ) (p : OracleComp (unifSpec + ofFn R) α) : Prop :=
   ∀ g, ∀ z ∈ support (fixedTableLoggedRun p g ∅), (freshKeysOfLog z.1.2).card ≤ q
 
-/-- An event supported on transcripts where two tables agree has the same probability
-against either table, starting from any common cache. -/
+/-! ## One transcript under two tables -/
+
+/-- If two tables agree on the keys of every run in the event `E`, then `E` has the same probability
+against either table, from any common cache. -/
 theorem prEvent_fixedTableLoggedRun_eq_of_agree
     (p : OracleComp (unifSpec + ofFn R) α) (f g : (d : D) → R d)
     (cache : (ofFn R).QueryCache)
@@ -49,80 +101,109 @@ theorem prEvent_fixedTableLoggedRun_eq_of_agree
     Pr{let z ← fixedTableLoggedRun p f cache}[E z] =
     Pr{let z ← fixedTableLoggedRun p g cache}[E z] := by
   induction p using OracleComp.inductionOn generalizing cache E with
-  | pure a => rfl
+  | pure a => simp
   | query_bind t k ih =>
-    rw [fixedTableLoggedRun_bind, fixedTableLoggedRun_bind]
     cases t with
     | inl n =>
-      rw [fixedTableLoggedRun_uniformQuery, fixedTableLoggedRun_uniformQuery]
-      simp only [bind_map_left, List.nil_append, Prod.mk.eta]
-      apply prEvent_bind_congr
-      intro u
-      rw [prEvent_map, prEvent_map]
-      exact ih u cache E h
+      rw [fixedTableLoggedRun_uniformQuery_bind, fixedTableLoggedRun_uniformQuery_bind]
+      exact prEvent_bind_congr _ _ _ _ _ fun u => ih u cache E h
     | inr d =>
-      rw [fixedTableLoggedRun_hashQuery, fixedTableLoggedRun_hashQuery]
-      simp only [bind_map_left]
+      rw [fixedTableLoggedRun_hashQuery_bind, fixedTableLoggedRun_hashQuery_bind, prEvent_map,
+        prEvent_map]
       by_cases hd : f d = g d
-      · have step :
-            (((QueryImpl.ofFn f).liftTarget ProbComp).withCaching d).run cache =
-            (((QueryImpl.ofFn g).liftTarget ProbComp).withCaching d).run cache := by
-          cases hc : cache d with
-          | none =>
-            rw [QueryImpl.withCaching_run_none _ hc, QueryImpl.withCaching_run_none _ hc]
-            simp [QueryImpl.ofFn_apply, hd]
-          | some r =>
-            rw [QueryImpl.withCaching_run_some _ hc, QueryImpl.withCaching_run_some _ hc]
-        rw [step]
-        apply prEvent_bind_congr
-        intro y
-        rw [prEvent_map, prEvent_map]
-        apply ih
-        intro z hz i hi
-        exact h _ hz i (by simpa only [List.singleton_append, freshKeysOfLog_cons,
-          Finset.mem_insert] using Or.inr hi)
-      · have zero (u : (d : D) → R d) :
-            Pr{let z ← ((((QueryImpl.ofFn u).liftTarget ProbComp).withCaching d).run cache >>=
-              fun y => (fun z => ((z.1.1, [⟨d, y.1⟩] ++ z.1.2), z.2)) <$>
-                fixedTableLoggedRun (k y.1) u y.2)}[E z] = 0 := by
-          rw [prEvent_bind_eq_tsum]
-          apply tsum_eq_zero_iff.mpr
-          intro y
-          rw [prEvent_map]
-          exact mul_eq_zero_of_right _ (prEvent_eq_zero_of_forall_not _ _ fun z hz =>
-            hd (h _ hz d (by simp)))
-        exact (zero f).trans (zero g).symm
+      · rw [show completeTable cache f d = completeTable cache g d by simp [completeTable, hd]]
+        exact ih _ _ _ fun z hz i hi => h _ hz i (by simp [hi])
+      · have zero (z : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache) (y : R d) :
+            ¬ E ((z.1.1, ⟨d, y⟩ :: z.1.2), z.2) := fun hz => hd (h _ hz d (by simp))
+        simp [zero]
 
-/-- Bounded adaptive observations agree, including repeated reads and fresh private draws. -/
-theorem AgreeOnRestrictions.loggedRun {q : ℕ} {μ ν : ProbComp ((d : D) → R d)}
-    (h : AgreeOnRestrictions q μ ν) {p : OracleComp (unifSpec + ofFn R) α}
-    (hp : ReadsAtMost q p) :
+namespace AgreeOnRestrictions
+
+variable {q : ℕ} {μ ν : ProbComp ((d : D) → R d)}
+    (h : AgreeOnRestrictions q μ ν) (p : OracleComp (unifSpec + ofFn R) α)
+
+include h
+
+/-- A transcript with at most `q` distinct keys has the same probability under both tables.
+Other runs of the program may read more keys. -/
+theorem transcript (z : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache)
+    (hs : (freshKeysOfLog z.1.2).card ≤ q) :
+    Pr{let y ← (μ >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] =
+    Pr{let y ← (ν >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] := by
+  let s := freshKeysOfLog z.1.2
+  obtain ⟨base, _⟩ := support_nonempty μ
+  let complete (u : (i : s) → R i.val) (i : D) : R i :=
+    if hi : i ∈ s then u ⟨i, hi⟩ else base i
+  let run := fun u => fixedTableLoggedRun p (complete u) ∅
+  have restrict (ρ : ProbComp ((d : D) → R d)) :
+      Pr{let y ← (ρ >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] =
+      Pr{let y ← (s.restrict <$> ρ >>= run)}[y = z] := by
+    rw [bind_map_left]
+    refine prEvent_bind_congr _ _ _ _ _ fun f =>
+      prEvent_fixedTableLoggedRun_eq_of_agree _ _ _ _ _ ?_
+    rintro _ rfl i hi
+    simp [complete, show i ∈ s from hi]
+  exact (restrict μ).trans ((((h s hs).bind_left run).prEvent_eq (· = z)).trans (restrict ν).symm)
+
+/-- Every event restricted to runs with at most `q` distinct keys has the same probability under
+both tables. -/
+theorem withinBudget (E : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache → Prop) :
+    Pr{let z ← (μ >>= fun f => fixedTableLoggedRun p f ∅)}[
+      E z ∧ (freshKeysOfLog z.1.2).card ≤ q] =
+    Pr{let z ← (ν >>= fun f => fixedTableLoggedRun p f ∅)}[
+      E z ∧ (freshKeysOfLog z.1.2).card ≤ q] := by
+  classical
+  rw [prEvent_eq_tsum_ite, prEvent_eq_tsum_ite]
+  refine tsum_congr fun z => ?_
+  split_ifs with hz
+  exacts [h.transcript p z hz.2, rfl]
+
+/-- The program reads more than `q` distinct keys with the same probability under both tables. -/
+theorem overflow :
+    Pr{let z ← (μ >>= fun f => fixedTableLoggedRun p f ∅)}[q < (freshKeysOfLog z.1.2).card] =
+    Pr{let z ← (ν >>= fun f => fixedTableLoggedRun p f ∅)}[q < (freshKeysOfLog z.1.2).card] := by
+  simp_rw [← not_le, prEvent_not_eq_one_sub]
+  simpa using congrArg (fun x : ENNReal => 1 - x) (h.withinBudget p (fun _ => True))
+
+/-- The total variation distance of any view of the run under the two tables is at most the
+probability, under `ν`, that the program reads more than `q` distinct keys. By `overflow`, this is
+also the probability under `μ`. -/
+theorem measureETVDist_le_overflow {β : Type} [MeasurableSpace β]
+    (view : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache → β) :
+    measureETVDist (view <$> (μ >>= fun f => fixedTableLoggedRun p f ∅))
+      (view <$> (ν >>= fun f => fixedTableLoggedRun p f ∅)) ≤
+      Pr{let z ← (ν >>= fun f => fixedTableLoggedRun p f ∅)}[
+        q < (freshKeysOfLog z.1.2).card] := by
+  rw [← h.overflow p]
+  refine measureETVDist_map_le_prEvent_of_agree _ _ view
+    (fun z => q < (freshKeysOfLog z.1.2).card) (fun E => ?_) (h.overflow p).ge
+  simpa only [not_lt] using h.withinBudget p E
+
+variable {p}
+
+/-- **Bounded adaptive programs cannot tell the tables apart.** A program that reads at most `q`
+distinct keys has the same joint law of output, ordered log and final cache under both tables. -/
+theorem loggedRun (hp : ReadsAtMost q p) :
     (μ >>= fun f => fixedTableLoggedRun p f ∅) =ᵈ
       (ν >>= fun f => fixedTableLoggedRun p f ∅) := by
   refine evalDistEq_of_forall_prEvent_eq_output fun z => ?_
-  let s := freshKeysOfLog z.1.2
-  by_cases hs : s.card ≤ q
-  · obtain ⟨base, _⟩ := support_nonempty μ
-    let complete (u : (i : s) → R i.val) (i : D) : R i :=
-      if hi : i ∈ s then u ⟨i, hi⟩ else base i
-    let run := fun u => fixedTableLoggedRun p (complete u) ∅
-    have restrict (ρ : ProbComp ((d : D) → R d)) :
-        Pr{let y ← (ρ >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] =
-        Pr{let y ← ((fun f (i : s) => f i.val) <$> ρ >>= run)}[y = z] := by
-      rw [bind_map_left]
-      apply prEvent_bind_congr
-      intro f
-      apply prEvent_fixedTableLoggedRun_eq_of_agree
-      rintro _ rfl i hi
-      simp [complete, show i ∈ s from hi]
-    exact (restrict μ).trans ((((h s hs).bind_left run).prEvent_eq (· = z)).trans (restrict ν).symm)
-  · have zero (ρ : ProbComp ((d : D) → R d)) :
-        Pr{let y ← (ρ >>= fun f => fixedTableLoggedRun p f ∅)}[y = z] = 0 := by
-      apply prEvent_eq_zero_of_not_mem_support
-      intro hz
-      rw [mem_support_bind_iff] at hz
-      obtain ⟨f, _, hf⟩ := hz
-      exact hs (hp f z hf)
-    exact (zero μ).trans (zero ν).symm
+  have hb (ρ : ProbComp ((d : D) → R d)) := prEvent_congr_of_support
+    (ρ >>= fun f => fixedTableLoggedRun p f ∅) (· = z)
+    (fun y => y = z ∧ (freshKeysOfLog y.1.2).card ≤ q) fun y hy => by
+      obtain ⟨f, -, hf⟩ := (mem_support_bind_iff _ _ _).1 hy
+      simp [hp f y hf]
+  rw [hb, hb, h.withinBudget]
+
+end AgreeOnRestrictions
+
+/-- A program that reads at most `q` distinct keys has the same output law when the tables answer
+its hash queries directly, with no log and no cache. -/
+theorem AgreeOnRestrictions.simulateQ {q : ℕ} {μ ν : ProbComp ((d : D) → R d)}
+    (h : AgreeOnRestrictions q μ ν) {p : OracleComp (unifSpec + ofFn R) α}
+    (hp : ReadsAtMost q p) :
+    (μ >>= fun f => simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn f)) p) =ᵈ
+      (ν >>= fun f => simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn f)) p) := by
+  simpa only [map_bind, fst_fst_map_fixedTableLoggedRun, completeTable_empty] using
+    (h.loggedRun hp).map (fun z => z.1.1)
 
 end OracleComp
