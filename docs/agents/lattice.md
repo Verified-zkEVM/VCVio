@@ -138,9 +138,12 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   gates still need quantitative estimates for a strict abort upper bound.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
-- `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
-  proves `Primitives.Laws` for `concretePrimitives` at every approved parameter set
-  (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at ML-DSA-44.
+  `Sampling.lean` defines the samplers and hash wrappers over any `Shake` backend and proves their
+  output bounds. `Instance.lean` assembles them into `Shake.primitives` and `Shake.encoding`.
+- `Extern/MLDSA/`: FFI bindings, and the samplers and instance at the native SHAKE backend
+  `nativeShake`. `Laws.lean` proves `Primitives.Laws` for `concretePrimitives` at every approved
+  parameter set (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at
+  ML-DSA-44.
   `SecurityCMA.lean` states `Concrete.euf_cma_mldsa44`, `65` and `87` and their `_bounded`
   versions at `concretePrimitives` with the laws discharged.
 
@@ -153,11 +156,20 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/MLKEM/Internal.lean`: deterministic internal algorithms following the FIPS
   decomposition.
 - `LatticeCrypto/MLKEM/KEM.lean`: top-level checked KEM interface.
-- `LatticeCrypto/MLKEM/Security.lean`: IND-CPA and IND-CCA theorem surfaces.
+- `LatticeCrypto/MLKEM/Security.lean`: IND-CCA theorem surfaces.
 - `LatticeCrypto/MLKEM/SecurityMLWE.lean`: the decisional Module-LWE problems of K-PKE with CBD
   noise, `mlkemMLWEKeys` (key generation) and `mlkemMLWEEnc` (encryption), the sampler `cbdVec`,
   and their supports are contained in the reference supports by
   `NoisyLearning.support_distr_subset_support_uniformDistr`; no hardness is proved.
+- `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the ideal K-PKE `idealKPKE` (uniform public matrix, CBD
+  noise, built on the `KPKE` cores), its one-time IND-CPA bound
+  `idealKPKE.IND_CPA_OneTime_Advantage_le` by the `mlkemMLWEKeys` and `mlkemMLWEEnc` advantages
+  of two named reductions, and its `q`-query bound `idealKPKE.IND_CPA_Advantage_le_sum` over the
+  step adversaries. Each complete path of `idealKPKE.keysReductionOpen` makes four queries and
+  each complete path of `idealKPKE.encReductionOpen` makes three. Only the key reduction requests
+  encryption noise. With an empty adversary state type both stop at the second query because
+  `chooseMessages` has no possible answer. Nothing is proved about the seed-expanded FIPS 203
+  K-PKE.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /

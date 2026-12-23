@@ -104,7 +104,7 @@ variable {m : Type u → Type v} [Monad m]
 
 section writerTMapBase
 
-variable {ι₀ ι₁ : Type u} {spec₀ : OracleSpec ι₀} {spec₁ : OracleSpec ι₁}
+variable {ι₀ : Type*} {ι₁ : Type*} {spec₀ : OracleSpec ι₀} {spec₁ : OracleSpec ι₁}
 variable {m₁ : Type u → Type v} [Monad m₁]
 variable {ω : Type u}
 
@@ -386,7 +386,7 @@ end inputLog
 /-- Local invariants on the actual service state and chronological log lift through a client.
 Ambient queries retain the log; every service reply contributes its full query-response entry. -/
 theorem holds_of_mem_support_run_add_stateful_withLogging
-    {ι κ World α : Type} {spec : OracleSpec ι} {loggedSpec : OracleSpec κ}
+    {ι : Type*} {κ World α : Type} {spec : OracleSpec ι} {loggedSpec : OracleSpec κ}
     (ambient : QueryImpl spec (StateT World ProbComp))
     (service : QueryImpl loggedSpec (StateT World ProbComp))
     (Allowed : spec.Domain → Prop)
@@ -443,7 +443,8 @@ theorem holds_of_mem_support_run_add_stateful_withLogging
 
 section logEntries
 
-variable {ι κ : Type} {spec : OracleSpec.{0, 0} ι} {sigSpec : OracleSpec.{0, 0} κ} {σ : Type}
+variable {ι : Type u} {κ : Type} {spec : OracleSpec.{u, 0} ι} {sigSpec : OracleSpec.{0, 0} κ}
+  {σ : Type}
   [Preorder σ]
 
 /-- Every entry of the log left by a `withLogging` handler for the right summand records the

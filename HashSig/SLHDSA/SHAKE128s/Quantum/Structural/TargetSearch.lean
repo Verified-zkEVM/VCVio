@@ -358,7 +358,8 @@ theorem meanPrefixSeparatedVerifierTargetHitMass_le
     (a : Adversary B E (PublicKeyCore FIPS205.core)) (D : Finset Bytes)
     (domain : canonicalDomain ⊆ D) (q s : ℕ) (cap : ∀ pk, (a.main pk).Within q s) :
     meanPrefixSeparatedVerifierTargetHitMass a D ≤
-      (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) := by
+      ((Bridge.verifierCap / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ) +
+            2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) := by
   classical
   unfold meanPrefixSeparatedVerifierTargetHitMass
   apply meanIndependentMemoMass_le_of_tables
@@ -374,7 +375,7 @@ theorem meanPrefixSeparatedVerifierTargetHitMass_le
       setup separated (closeRandomizerDomain D) (domain.trans (subset_closeRandomizerDomain D))
       memo (program a setup.pk) [] (a.initial.prod (SubState.basis ()))
       (fun leaf => (wireOutput B E leaf).1) q (wireProgram_queryBound _ [] (cap _))
-    simpa only [openWireTargetHitMass, openWireMass, Bridge.verifierCap_eq, Nat.cast_ofNat]
+    simpa only [openWireTargetHitMass, openWireMass]
       using hit
   · simp only [ite_eq_right separated, mul_zero, Finset.sum_const_zero, zero_le]
 
@@ -388,8 +389,9 @@ theorem advantage_le_freshCoveredDigestMass
     (q s : ℕ) (cap : ∀ pk, (a.main pk).Within q s) :
     advantage a ≤
       ((meanPrefixSeparatedFreshCoveredDigestMass a D +
-          (((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
-          3929 / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
+          ((Bridge.verifierCap / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ) +
+            2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
+          (Bridge.verifierCap : ℝ≥0∞) / 2 ^ 128 + ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) +
         2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
   have split := meanPrefixSeparatedFullVerifierNoHitWinMass_le_targetHit_add_freshCovered a D

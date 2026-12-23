@@ -21,6 +21,8 @@ the served digests, which determine which coordinates the oracle can read.
 
 public section
 
+open ProbabilityTheory.UniformTable
+
 open Quantum
 open scoped BigOperators
 
@@ -160,29 +162,27 @@ theorem expect_referencePrefix_unopenedMatch_le {L : LocalSig} (I : L.Interp)
       weight h ((referencePrefix address base memo I (setup s) (x (setup s).pk) served rank).post
         initial (arrival h))
     (𝔼 s : Cells, ∑ h, ∑ point,
-      if HiddenRelease.UnopenedMatch (opened (setup s) (arrival h).history) s
+      if UnopenedMatch (opened (setup s) (arrival h).history) s
           (locateGuess publicSeed (address point)) then mass s h point else 0) ≤
       (𝔼 s : Cells, ∑ h, ∑ point, mass s h point) / Fintype.card Digest := by
   intro setup mass
-  apply HiddenRelease.expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
-  · intro s h i v
+  apply expect_unopenedMatch_le_of_mask _ _ _ (fun _ h point => nonneg h _ point)
+  intro s h point i _ hi t off
+  let v := t i
+  rw [show t = Function.update s i v from Function.eq_update_iff.mpr ⟨rfl, off⟩]
+  have hi' : ¬ available (setup s) (arrival h).history i :=
+    fun havailable => hi ((mem_opened ..).2 havailable)
+  have hbranch := referencePrefix_branch_redraw address base memo I (setup s) x
+    served rank (arrival h) i v hi'
+  have hstate :
+      (referencePrefix address base memo I (setup (Function.update s i v))
+        (x (setup (Function.update s i v)).pk) served rank).post initial (arrival h) =
+      (referencePrefix address base memo I (setup s) (x (setup s).pk) served rank).post
+        initial (arrival h) := by
+    apply SubState.ext
+    rw [DSubInstrument.matrix_post, DSubInstrument.matrix_post]
     rw [show setup (Function.update s i v) = redraw (setup s) i v from
-      (redraw_mk prf publicSeed s padding i v).symm]
-    exact opened_redraw_self (setup s) (arrival h).history i v
-  · intro s h i v hi
-    have hi' : ¬ available (setup s) (arrival h).history i :=
-      fun havailable => hi ((mem_opened ..).2 havailable)
-    have hbranch := referencePrefix_branch_redraw address base memo I (setup s) x
-      served rank (arrival h) i v hi'
-    have hstate :
-        (referencePrefix address base memo I (setup (Function.update s i v))
-          (x (setup (Function.update s i v)).pk) served rank).post initial (arrival h) =
-        (referencePrefix address base memo I (setup s) (x (setup s).pk) served rank).post
-          initial (arrival h) := by
-      apply SubState.ext
-      rw [DSubInstrument.matrix_post, DSubInstrument.matrix_post]
-      rw [show setup (Function.update s i v) = redraw (setup s) i v from
-        (redraw_mk prf publicSeed s padding i v).symm, hbranch]
-    exact congrArg (weight h) hstate
+      (redraw_mk prf publicSeed s padding i v).symm, hbranch]
+  exact (congrFun (congrArg (weight h) hstate) point).ge
 
 end SLHDSA.SHAKE128s.CanonicalOverlay

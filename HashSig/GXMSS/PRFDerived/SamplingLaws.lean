@@ -28,20 +28,16 @@ generator. -/
 @[expose] def PublicSeedSamplingLaw [SampleableType Response]
     (hash : HashInstance PP T X H h w v)
     (projection : GXMSS.PRFDerived.Interpretation PP H R Response) : Prop :=
-  letI : MeasurableSpace PP := ⊤
-  𝒟[projection.publicParameter <$> ($ᵗ Response)] =
-    𝒟[(HashInstance.thf hash).seedGen]
+  projection.publicParameter <$> ($ᵗ Response) =ᵈ (HashInstance.thf hash).seedGen
 
 /-- A uniform response read as a chain start is uniform. -/
 @[expose] def ChainStartSamplingLaw [SampleableType Response] [SampleableType H]
     (projection : GXMSS.PRFDerived.Interpretation PP H R Response) : Prop :=
-  letI : MeasurableSpace H := ⊤
-  𝒟[projection.chainStart <$> ($ᵗ Response)] = 𝒟[$ᵗ H]
+  projection.chainStart <$> ($ᵗ Response) =ᵈ ($ᵗ H : ProbComp H)
 
 /-- A uniform response read as a randomizer is uniform. -/
 @[expose] def RetrySamplingLaw [SampleableType Response] [SampleableType R]
     (projection : GXMSS.PRFDerived.Interpretation PP H R Response) : Prop :=
-  letI : MeasurableSpace R := ⊤
-  𝒟[projection.retryRandomizer <$> ($ᵗ Response)] = 𝒟[$ᵗ R]
+  projection.retryRandomizer <$> ($ᵗ Response) =ᵈ ($ᵗ R : ProbComp R)
 
 end GXMSS.PRFDerived.Unforgeability

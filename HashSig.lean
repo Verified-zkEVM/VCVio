@@ -80,6 +80,7 @@ public import HashSig.SLHDSA.Encoding
 public import HashSig.SLHDSA.EncodingLemmas
 public import HashSig.SLHDSA.External
 public import HashSig.SLHDSA.External.Framing
+public import HashSig.SLHDSA.External.Wire
 public import HashSig.SLHDSA.FipsParams
 public import HashSig.SLHDSA.Fors
 public import HashSig.SLHDSA.ForsConformance
@@ -306,6 +307,7 @@ public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SetupCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SignatureReads
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Signer
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.SigningCore
+public import HashSig.SLHDSA.SHAKE128s.Quantum.ClassicalWindow
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.Acceptance
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.FaultCharge
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Classification.ForsDispatch

@@ -115,6 +115,13 @@ check that every answer passes. -/
 @[expose] def game (init : ProbComp Nat) : OptionT ProbComp (Nat × Nat) :=
   OptionT.mk (do let s ← init; (simulateQ counterImpl twoQueries.run).run' s)
 
+/-- Positive probability gives a present value before the oracle is interpreted. -/
+example (init : ProbComp Nat) (p : Nat × Nat → Prop)
+    (h : 0 < Pr{let r ← game init}[p r]) :
+    ∃ r, some r ∈ support twoQueries.run ∧ p r :=
+  OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos (init := init)
+    (impl := counterImpl) h
+
 /-- A property of every present value of the unsimulated program holds with probability one in
 the simulated game, whatever the initial state and implementation. -/
 example (init : ProbComp Nat) :

@@ -95,6 +95,8 @@ instances for append-based writer logs still have local consumers. [Layer-cake f
 
 | VCVio | Upstream | At the pin? | Status |
 |---|---|---|---|
+| SLH-DSA tuple decompositions in `BlockViews` and `ForsLoadTail` | `Fin.consEquiv` in `Mathlib/Data/Fin/Tuple/Basic.lean` | yes | **done** — use `.bijective` to split a word into its head and tail |
+| SLH-DSA exchange of a finite sum with a `tsum` over `ℝ≥0∞` | `Summable.tsum_finsetSum` in `Mathlib/Topology/Algebra/InfiniteSum/Basic.lean` | yes | **done** — `CompleteLattice.summable` supplies summability for `ℝ≥0∞` |
 | `ToMathlib/Combinatorics/FinPairs.lean` (whole file; `Finset.card_filter_fst_lt_snd` :95) | `Fintype.card_product_filter_lt`, `Mathlib/Data/Fintype/Prod.lean:64`; `Finset.card_product_filter_lt`, `Mathlib/Data/Finset/Prod.lean:370` | yes | **done** (this PR) — one consumer, `VCVio/OracleComp/QueryTracking/Birthday.lean:263`; the whole file goes |
 | `ToMathlib/General.lean:430` `instance Fintype (BitVec n)` | `FinEnum (BitVec n)`, `Mathlib/Data/FinEnum.lean:299`, with the priority-100 `FinEnum → Fintype` instance at `:194` | yes | **done** (this PR): in the VCVio closure `#synth Fintype (BitVec 3)` returns the local instance while `SampleableType (BitVec 3)` already goes through `FinEnum`; two non-defeq `Fintype`s coexist today |
 | `ToMathlib/General.lean:419` `BitVec.toFin_bijective` | `BitVec.toFin_injective`, `Mathlib/Data/BitVec.lean:55`; `BitVec.equivFin`, `:107` | yes | **done** (this PR) — 0 consumers |
@@ -267,10 +269,11 @@ below.
 **Matrix conventions.** SIS states `A *ᵥ x` (column), `NoisyLearning` states `s ᵥ* A` (row), ML-DSA
 uses nested-`Vector` `matVecMul`; pick one and route through `PolyMatrix.toMatrix`.
 
-**Cost-instrumentation layers.** `CostModel`, `CountingOracle`, `WriterCost`, `QueryCost` are
-four presentations; `AddWriterT` (`WriterCost.lean`) is canonical and
-`CostModel.expectedCost` already delegates to `AddWriterT.expectedCost`. The odd one out is
-`CountingOracle.withCost` on the multiplicative `QueryCount` writer, blocked by the item above.
+**Query charges.** PolyFun owns the prefix predicate `PFunctor.FreeM.IsChargeBound` and
+the charge writer `PFunctor.Handler.withChargeW`. VCVio uses the same charge function for
+`QueryImpl.withAddCost`, `costDist` and `WorstCaseCostBound`. Per-index counts use a unit
+vector through `QueryImpl.withCounting`. The expectation in `CostModel.lean` delegates to
+`AddWriterT.expectedCost`. See [query tracking](../agents/query-tracking.md).
 
 **`OracleSpec` operations vs PolyFun**: `OracleSpec`'s
 `+`/`×`/`Σ`/`Π` are re-declared for `ι → Type` indexing but are `rfl`-bridged to

@@ -28,9 +28,11 @@ public import LatticeCrypto.MLDSA.Arithmetic
 public import LatticeCrypto.MLDSA.BoxSampling
 public import LatticeCrypto.MLDSA.CommitGuessing
 public import LatticeCrypto.MLDSA.Concrete.Encoding
+public import LatticeCrypto.MLDSA.Concrete.Instance
 public import LatticeCrypto.MLDSA.Concrete.LawBounds
 public import LatticeCrypto.MLDSA.Concrete.NTT
 public import LatticeCrypto.MLDSA.Concrete.Rounding
+public import LatticeCrypto.MLDSA.Concrete.Sampling
 public import LatticeCrypto.MLDSA.Encoding
 public import LatticeCrypto.MLDSA.LowPartBound
 public import LatticeCrypto.MLDSA.Params
@@ -57,6 +59,7 @@ public import LatticeCrypto.MLKEM.KPKE
 public import LatticeCrypto.MLKEM.Params
 public import LatticeCrypto.MLKEM.Primitives
 public import LatticeCrypto.MLKEM.Security
+public import LatticeCrypto.MLKEM.SecurityINDCPA
 public import LatticeCrypto.MLKEM.SecurityMLWE
 public import LatticeCrypto.Ring.Core
 public import LatticeCrypto.Ring.IntegralLift

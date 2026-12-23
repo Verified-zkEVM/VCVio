@@ -191,14 +191,8 @@ theorem simulateQ_bad_preserved_of_step
     (oa : OracleComp spec α) (p : σ × Bool) {z : α × σ × Bool}
     (hz : z ∈ support ((simulateQ impl oa).run p)) :
     z.2.2 = p.2 := by
-  induction oa using OracleComp.inductionOn generalizing p z with
-  | pure x => simp_all
-  | query_bind t k ih =>
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
-        OracleQuery.input_query, id_map, StateT.run_bind, support_bind,
-        Set.mem_iUnion, exists_prop] at hz
-      obtain ⟨up, hup, hz⟩ := hz
-      exact (ih up.1 up.2 hz).trans (hstep t p up hup)
+  exact simulateQ_run_preservesInv impl (fun s => s.2 = p.2)
+    (fun t s hs y hy => (hstep t s y hy).trans hs) oa p rfl z hz
 
 /-- Unified per-step structure of `cmaReal`: at every query, the bad flag is
 preserved, the `Valid` predicate is preserved on the data, and the random-oracle

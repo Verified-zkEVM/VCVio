@@ -296,16 +296,16 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
     simp only [strongValid, scheme, Bool.and_eq_true] at hs
     exact hs.1
   cases hw : enc.encode pp msg sig.randomizer e with
-  | none => simp [merkleObstructionEvent, keys, GXMSS.keys, hw] at hob
+  | none => simp [merkleObstructionEvent, keys, hw] at hob
   | some word =>
     let ys := fun i => P.chain pp e i (word i) (2 ^ w - 1 - (word i).val) (sig.ots i)
     have hroot : P.recoverRoot pp e ys sig.path = root P I pp endpoints fillers := by
-      simp only [GXMSS.verify, keys, GXMSS.keys, hw] at hvfy
+      simp only [GXMSS.verify, keys_eq, GXMSS.keys, hw] at hvfy
       exact of_decide_eq_true hvfy
     by_cases he : Epoch.IsActive I e
     · have hne : (endpoints e, authPath P I pp endpoints fillers e) ≠ (ys, sig.path) := by
         have hd := hsplit.2
-        simp only [keys, GXMSS.keys, hw, he, dite_true] at hd
+        simp only [keys, hw, he, dite_true] at hd
         exact of_decide_eq_true hd
       have hr := (recoverRoot_authPath_isActive P I pp endpoints fillers e he).trans hroot.symm
       obtain ⟨collision, hc⟩ := Option.isSome_iff_exists.mp
@@ -320,7 +320,7 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
         GXMSS.keys] using hwin
     · have hne : openingFrontierDigest P I pp e ys sig.path ≠ fillers (frontierOf I e he) := by
         have hd := hsplit.2
-        simp only [keys, GXMSS.keys, hw, he, dite_false] at hd
+        simp only [keys, hw, he, dite_false] at hd
         exact of_decide_eq_true hd
       obtain ⟨q, second, hq, hle, hc, hneq, hhash⟩ := findAboveFrontier_oriented_sound
         P I pp endpoints fillers e he ys sig.path hroot hne
@@ -366,6 +366,7 @@ private theorem merkleExperiment_eq_coupledWin :
   simp only [bind_assoc, pure_bind]
   refine bind_congr fun starts => ?_
   refine bind_congr fun fillers => ?_
+  rw [viewFromKeys, keys_eq]
   rfl
 
 /-- A forgery against the interval scheme is a Merkle obstruction, at the secret key of the

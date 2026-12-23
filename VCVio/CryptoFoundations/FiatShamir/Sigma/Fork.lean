@@ -1063,6 +1063,28 @@ private theorem inner_prefix_det_one_more_inr
                   exact ih w₁ (c₀.cacheQuery mc w₁) (l₀ ++ [mc])
                     hpw₁ hpw₂ p_tail htail₁ htail₂
 
+/-- A logged trace comes from the same logged simulation, with the verification
+flag determined by its final cache. -/
+private theorem runTrace_inv [SampleableType Chal]
+    (nmaAdv : SignatureAlg.ManagedRoNmaAdversary (FiatShamir.inROM σ hr M))
+    (pk : Stmt) {x : Trace Commit Chal Resp M} {outerLog : QueryLog (wrappedSpec Chal)}
+    (hx : (x, outerLog) ∈ support (replayFirstRun (runTrace σ hr M nmaAdv pk))) :
+    (((x.forgery, x.advCache), x.roCache, x.queryLog), outerLog) ∈ support
+      (replayFirstRun ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal)
+        (nmaAdv.main pk)).run (∅, []))) ∧
+    (x.verified = true → ∃ ω, x.roCache x.target = some ω ∧
+      σ.verify pk x.target.2 ω x.forgery.2.2 = true) := by
+  classical
+  unfold replayFirstRun withQueryLog runTrace at hx
+  simp only [bind_pure_comp, simulateQ_map, WriterT.run_map', support_map] at hx
+  obtain ⟨run, ha, he⟩ := hx
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+  refine ⟨ha, fun hv => ?_⟩
+  simp only [Trace.target] at hv ⊢
+  split at hv
+  · exact ⟨_, ‹_›, hv⟩
+  · contradiction
+
 /-- Specialization of `queryLog_length_eq_outer_inr_count` to `runTrace`'s initial state
 `(∅, [])`: the trace's `queryLog` has the same length as the count of `Sum.inr ()` outer
 queries in the recorded log. -/
@@ -1075,18 +1097,8 @@ lemma runTrace_queryLog_length_eq
     {outerLog : QueryLog (wrappedSpec Chal)}
     (hx : (x, outerLog) ∈ support (replayFirstRun (runTrace σ hr M nmaAdv pk))) :
     x.queryLog.length = outerLog.countQ (· = Sum.inr ()) := by
-  classical
-  unfold replayFirstRun withQueryLog runTrace at hx
-  simp only [bind_pure_comp, simulateQ_map, WriterT.run_map', support_map] at hx
-  obtain ⟨a, ha_mem, ha_eq⟩ := hx
-  have hxqueryLog : x.queryLog = a.1.2.2 := by
-    simpa [Prod.map_apply, Trace.queryLog] using
-      (congrArg Trace.queryLog (congrArg Prod.fst ha_eq)).symm
-  have hlog_eq : a.2 = outerLog := by simpa [Prod.map_apply] using congrArg Prod.snd ha_eq
-  rw [hxqueryLog, ← hlog_eq]
-  simpa using queryLog_length_eq_outer_inr_count (M := M) (Commit := Commit) (Chal := Chal)
-    (γ := (M × Commit × Resp) × (unifSpec + (M × Commit →ₒ Chal)).QueryCache)
-    (nmaAdv.main pk) ∅ [] (z := a.1) (outerLog := a.2) ha_mem
+  simpa using queryLog_length_eq_outer_inr_count M (nmaAdv.main pk) ∅ []
+    (runTrace_inv σ hr M nmaAdv pk hx).1
 
 /-- Specialization of `queryLog_cache_outer_lockstep` to `runTrace`'s initial state
 `(∅, [])`: the trace's `queryLog[i]` is cached in `x.roCache`, and the cached value matches
@@ -1102,26 +1114,10 @@ lemma runTrace_cache_outer_lockstep
     ∀ i, ∀ (h_hi : i < x.queryLog.length),
       ∃ ω, x.roCache (x.queryLog[i]'h_hi) = some ω ∧
         QueryLog.getQueryValue? outerLog (Sum.inr ()) i = some ω := by
-  classical
-  unfold replayFirstRun withQueryLog runTrace at hx
-  simp only [bind_pure_comp, simulateQ_map, WriterT.run_map', support_map] at hx
-  obtain ⟨a, ha_mem, ha_eq⟩ := hx
-  have hxqueryLog : x.queryLog = a.1.2.2 := by
-    simpa [Prod.map_apply, Trace.queryLog] using
-      (congrArg Trace.queryLog (congrArg Prod.fst ha_eq)).symm
-  have hxroCache : x.roCache = a.1.2.1 := by
-    simpa [Prod.map_apply, Trace.roCache] using
-      (congrArg Trace.roCache (congrArg Prod.fst ha_eq)).symm
-  have hlog_eq : a.2 = outerLog := by simpa [Prod.map_apply] using congrArg Prod.snd ha_eq
-  intro i h_hi
-  obtain ⟨_, _, hlock⟩ :=
-    queryLog_cache_outer_lockstep (M := M) (Commit := Commit) (Chal := Chal)
-      (γ := (M × Commit × Resp) × (unifSpec + (M × Commit →ₒ Chal)).QueryCache)
-      (nmaAdv.main pk) ∅ [] (z := a.1) (outerLog := a.2) ha_mem
-  obtain ⟨ω, hcache, hlog⟩ := hlock i (Nat.zero_le _) (hxqueryLog ▸ h_hi)
-  refine ⟨ω, ?_, ?_⟩
-  · rwa [hxroCache, List.getElem_of_eq hxqueryLog]
-  · simpa [← hlog_eq] using hlog
+  intro i hi
+  have h := (queryLog_cache_outer_lockstep M (nmaAdv.main pk) ∅ []
+    (runTrace_inv σ hr M nmaAdv pk hx).1).2.2
+  exact h i (Nat.zero_le _) hi
 
 /-- Decoding the `verified` flag of a trace produced by `runTrace`. If the trace's
 `verified` field is `true`, then there is a cached challenge `ω` for `x.target` and the
@@ -1137,24 +1133,7 @@ lemma exists_cached_verify_of_runTrace_verified
     (hv : x.verified = true) :
     ∃ ω, x.roCache x.target = some ω ∧
       σ.verify pk x.target.2 ω x.forgery.2.2 = true := by
-  classical
-  unfold replayFirstRun withQueryLog runTrace at hx
-  simp only [bind_pure_comp, simulateQ_map, WriterT.run_map', support_map] at hx
-  obtain ⟨⟨⟨⟨⟨msg, c, s⟩, advCache⟩, roCache, queryLog⟩, log_a⟩, _, ha_eq⟩ := hx
-  have hxeq : x =
-      ({ forgery := (msg, c, s),
-         advCache := advCache,
-         roCache := roCache,
-         queryLog := queryLog,
-         verified :=
-           match roCache (msg, c) with
-           | some ω => σ.verify pk c ω s
-           | none => false } :
-        Trace Commit Chal Resp M) := by
-    simpa using (congrArg Prod.fst ha_eq).symm
-  subst hxeq
-  simp only [Trace.target] at hv ⊢
-  split at hv <;> simp_all
+  exact (runTrace_inv σ hr M nmaAdv pk hx).2 hv
 
 /-- The `forkPoint`-based reachability invariant for `runTrace`: whenever
 `forkPoint qH x = some s`, the outer `QueryLog` of `replayFirstRun (runTrace ...)` has a
@@ -1195,30 +1174,9 @@ lemma runTrace_queryLog_take_eq
     (hlog₂ : outerLog₂ = p ++ (⟨Sum.inr (), v₂⟩ :: rest₂)) :
     x₁.queryLog.take (p.countQ (· = Sum.inr ()) + 1) =
       x₂.queryLog.take (p.countQ (· = Sum.inr ()) + 1) := by
-  classical
-  unfold replayFirstRun withQueryLog runTrace at h₁ h₂
-  simp only [bind_pure_comp, simulateQ_map, WriterT.run_map', support_map] at h₁ h₂
-  obtain ⟨a₁, ha_mem₁, ha_eq₁⟩ := h₁
-  obtain ⟨a₂, ha_mem₂, ha_eq₂⟩ := h₂
-  have hxqL₁ : x₁.queryLog = a₁.1.2.2 := by
-    simpa [Prod.map_apply, Trace.queryLog] using
-      (congrArg Trace.queryLog (congrArg Prod.fst ha_eq₁)).symm
-  have hxqL₂ : x₂.queryLog = a₂.1.2.2 := by
-    simpa [Prod.map_apply, Trace.queryLog] using
-      (congrArg Trace.queryLog (congrArg Prod.fst ha_eq₂)).symm
-  have hlog_eq₁ : a₁.2 = outerLog₁ := by
-    simpa [Prod.map_apply] using congrArg Prod.snd ha_eq₁
-  have hlog_eq₂ : a₂.2 = outerLog₂ := by
-    simpa [Prod.map_apply] using congrArg Prod.snd ha_eq₂
-  have hdet := inner_prefix_det_one_more_inr (M := M) (Commit := Commit) (Chal := Chal)
-    (γ := (M × Commit × Resp) × (unifSpec + (M × Commit →ₒ Chal)).QueryCache)
-    (nmaAdv.main pk) ∅ []
-    (z₁ := a₁.1) (z₂ := a₂.1)
-    (outerLog₁ := a₁.2) (outerLog₂ := a₂.2)
-    ha_mem₁ ha_mem₂ p (v₁ := v₁) (v₂ := v₂)
-    (rest₁ := rest₁) (rest₂ := rest₂)
-    (hlog_eq₁.trans hlog₁) (hlog_eq₂.trans hlog₂)
-  simpa [hxqL₁, hxqL₂] using hdet
+  simpa using inner_prefix_det_one_more_inr M (nmaAdv.main pk) ∅ []
+    (runTrace_inv σ hr M nmaAdv pk h₁).1 (runTrace_inv σ hr M nmaAdv pk h₂).1
+    p hlog₁ hlog₂
 
 end Coupling
 

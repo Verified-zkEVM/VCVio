@@ -91,7 +91,7 @@ theorem AdversaryRealization.eval_reduction (R : AdversaryRealization F desc adv
 handlers gives the output law of the three-request word implementation. -/
 theorem AdversaryRealization.eval_openOracle (R : AdversaryRealization F desc adv) (n : ℕ)
     (u v w : F.Carrier (desc n)) :
-    Cslib.ProbComp.eval (simulateQ (elGamalAsymmEnc.oneTimeINDCPAImpl (adv n) +
+    Cslib.ProbComp.eval (simulateQ (AsymmEncAlg.oneTimeINDCPAImpl (adv n) +
       elGamalAsymmEnc.oneTimeDDHFairCoinImpl)
       (elGamalAsymmEnc.IND_CPA_OneTime_DDHReduction_openOracle (State := (adv n).State)
         (F.generator (desc n)) u v w)) =
@@ -103,7 +103,7 @@ original open reduction with its two-stage adversary and independent fair coin i
 theorem AdversaryRealization.machine_output_openOracle (R : AdversaryRealization F desc adv)
     (n : ℕ) (u v w : F.Carrier (desc n)) :
     R.machine.output ⟨⟨n, desc n, u, v⟩, w⟩ =
-      (Cslib.ProbComp.eval (simulateQ (elGamalAsymmEnc.oneTimeINDCPAImpl (adv n) +
+      (Cslib.ProbComp.eval (simulateQ (AsymmEncAlg.oneTimeINDCPAImpl (adv n) +
         elGamalAsymmEnc.oneTimeDDHFairCoinImpl)
         (elGamalAsymmEnc.IND_CPA_OneTime_DDHReduction_openOracle (State := (adv n).State)
           (F.generator (desc n)) u v w))).map encBool := by
@@ -116,7 +116,7 @@ theorem AdversaryRealization.exists_halting_machine (R : AdversaryRealization F 
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : Turing.MultiTapePTM k Bool State) (c e : ℕ),
       (∀ n (u v w : F.Carrier (desc n)),
         let input := F.encDDHInput ⟨⟨n, desc n, u, v⟩, w⟩
-        (Cslib.ProbComp.eval (simulateQ (elGamalAsymmEnc.oneTimeINDCPAImpl (adv n) +
+        (Cslib.ProbComp.eval (simulateQ (AsymmEncAlg.oneTimeINDCPAImpl (adv n) +
           elGamalAsymmEnc.oneTimeDDHFairCoinImpl)
           (elGamalAsymmEnc.IND_CPA_OneTime_DDHReduction_openOracle (State := (adv n).State)
             (F.generator (desc n)) u v w))).map encBool =

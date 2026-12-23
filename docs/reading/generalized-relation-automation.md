@@ -21,8 +21,7 @@ Two production pilots have current callers:
 1. **Upper cost bounds.** Register `AddWriterT.pathwiseCostAtMost_mono` and
    `queryBoundedAboveBy_mono` with `gcongr`. Both tactics can now transport an inequality through
    these predicates using implication. Fischlin's search proof uses `grw` to weaken its unit and
-   weighted early-return bounds and the cost of its weighted query. The unit-cost model bridge
-   uses the same interface for its pure branch.
+   weighted early-return bounds and the cost of its weighted query.
 2. **Measure bind.** Add `Measure.bind_mono_right_of_forall`, with explicit `AEMeasurable`
    hypotheses and a pointwise continuation inequality. Register it for both `gcongr` and `grw`.
    `PFunctor.Resumption.outputMeasure_le_succ` now descends to the induction hypothesis using
