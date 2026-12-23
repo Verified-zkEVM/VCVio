@@ -22,7 +22,7 @@ import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 /-!
 # Additive query cost in a writer
 
-This file defines the handler transformer `QueryImpl.withAddCost`, which charges each oracle query
+This file studies the handler transformer `QueryImpl.withAddCost`, which charges each oracle query
 an additive cost, and proves facts about the cost an `AddWriterT` computation records: bounds that
 hold on every execution, and bounds on the expected cost. The charge for a query `t` is
 `costFn t`, a function of the query input alone. The recorded cost therefore counts or weighs
@@ -109,17 +109,6 @@ section addCost
 
 variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {m : Type u → Type*} [Monad m]
 
-
-/-- `impl.withAddCost costFn` answers each query `t` like `impl` and first adds the charge
-`costFn t` to an additive cost in an `AddWriterT ω` layer. The charge depends only on the query
-input; it does not measure the work the program does between queries. Read the result and the
-total cost with `(simulateQ (impl.withAddCost costFn) oa).runAdd : m (α × ω)`. The definition is
-`impl.withCost` with the charge `Multiplicative.ofAdd (costFn t)`. -/
-def withAddCost {ω : Type u} [AddMonoid ω]
-    (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
-    QueryImpl spec (AddWriterT ω m) :=
-  QueryImpl.withCost (spec := spec) (m := m) impl
-    (fun t ↦ Multiplicative.ofAdd (costFn t))
 
 /-- Over a lawful monad, additive cost instrumentation is PolyFun's charge writer: each query
 writes its charge before the implementation runs. -/

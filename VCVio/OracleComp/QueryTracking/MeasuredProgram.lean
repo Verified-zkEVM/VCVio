@@ -19,7 +19,7 @@ and each operation `op` has the price `M.cost op` in a cost type `ω`. Its budge
 view's program has total price at most the budget. At a view, the interface of a measured program
 is an `OracleSpec` and its program is an `OracleComp`. This file relates a measured program to the
 cost API of `VCVio/OracleComp/QueryTracking/CostModel.lean`, with the prices as the cost model
-`⟨M.cost⟩`. In the run with `QueryImpl.withAddCost`, each call of an operation is charged its
+`M.cost`. In the run with `QueryImpl.withAddCost`, each call of an operation is charged its
 price before it is answered. No distribution on the answers is involved.
 
 ## Main definitions
@@ -84,7 +84,7 @@ theorem run_eq_evalWithAnswerFn (input : Input) :
 
 /-- The all-path budget is a worst-case cost bound on the program of every view. -/
 theorem costAtMost_iff_worstCaseCostBound [AddCommMonoid ω] [Preorder ω] (budget : ω) :
-    M.CostAtMost budget ↔ ∀ v, WorstCaseCostBound (M.program v) ⟨M.cost⟩ budget := by
+    M.CostAtMost budget ↔ ∀ v, WorstCaseCostBound (M.program v) M.cost budget := by
   simp only [worstCaseCostBound_iff_forall_charge_le]
   rfl
 
@@ -100,7 +100,7 @@ variable {M} in
 /-- A budget is a worst-case cost bound on the program of each view. -/
 theorem CostAtMost.worstCaseCostBound [AddCommMonoid ω] [Preorder ω] {budget : ω}
     (h : M.CostAtMost budget) (v : M.View) :
-    WorstCaseCostBound (M.program v) ⟨M.cost⟩ budget :=
+    WorstCaseCostBound (M.program v) M.cost budget :=
   (M.costAtMost_iff_worstCaseCostBound budget).mp h v
 
 variable {M} in
@@ -119,7 +119,7 @@ theorem costAtMost_of_runAdd_le [AddCommMonoid ω] [Preorder ω] (budget : ω)
     M.CostAtMost budget :=
   (M.costAtMost_iff_worstCaseCostBound budget).mpr fun v ↦
     (worstCaseCostBound_iff_of_forall_eq_answer (M.queryImpl v) (hanswer v) (M.program v)
-      ⟨M.cost⟩ budget).mpr (hcost v)
+      M.cost budget).mpr (hcost v)
 
 /-- The instrumented run of a composite runs the instrumented inner program, then the
 instrumented outer program on the view of its actual result. Both price lists are kept. -/

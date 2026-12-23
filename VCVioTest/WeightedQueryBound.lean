@@ -30,7 +30,7 @@ theorem two_kind_cost_bound (c : Bool → ℕ) :
       let _ ← (unifSpec + unifSpec).query (.inr 2)
       let _ ← (unifSpec + unifSpec).query (.inl 3)
       pure ()
-    WorstCaseCostBound A ⟨fun t => c (t.isLeft)⟩ (c true * 2 + c false) := by
+    WorstCaseCostBound A (fun t => c (t.isLeft)) (c true * 2 + c false) := by
   dsimp only
   have h := worstCaseCostBound_of_per_kind (spec := unifSpec + unifSpec)
     Sum.isLeft c (fun k => if k then 2 else 1)
@@ -97,7 +97,7 @@ theorem empty_answer_separates :
     let A : OracleComp spec Unit := do
       let _ ← spec.query ()
       pure ()
-    WorstCaseCostBound A ⟨fun _ => 1⟩ 0 ∧
+    WorstCaseCostBound A (fun _ => 1) 0 ∧
       ¬ PFunctor.FreeM.IsChargeBound A (fun _ => 1) 0 := by
   dsimp only
   refine ⟨?_, ?_⟩

@@ -144,21 +144,13 @@ theorem isChargeBound_of_isTotalQueryBound {w : ι → ℕ} {B N : ℕ} {oa : Or
     rw [zero_add]
     exact hrest.mono (by rw [Nat.succ_mul]; omega)
 
-/-- A weighted budget bounds the charge of every completed instrumented path. -/
-theorem worstCaseCostBound_of_isChargeBound {ι : Type} {spec : OracleSpec ι} {α ω : Type}
-    [AddCommMonoid ω] [Preorder ω] {oa : OracleComp spec α} {w : ι → ω} {W : ω}
-    (h : PFunctor.FreeM.IsChargeBound oa w W) : WorstCaseCostBound oa ⟨w⟩ W := by
-  rw [worstCaseCostBound_iff_forall_charge_le]
-  intro p
-  simpa using PFunctor.FreeM.Path.charge_le_of_isChargeBound h p
-
 /-- Per-kind bounds imply the corresponding weighted worst-case cost bound. -/
 theorem worstCaseCostBound_of_per_kind
     {ι : Type} {spec : OracleSpec ι} {α : Type} {K : Type v}
     [Fintype K] [DecidableEq K] (κ : ι → K) (c n : K → ℕ)
     {oa : OracleComp spec α}
     (h : ∀ k, IsQueryBoundP oa (fun t => κ t = k) (n k)) :
-    WorstCaseCostBound oa ⟨fun t => c (κ t)⟩ (∑ k, c k * n k) :=
+    WorstCaseCostBound oa (fun t => c (κ t)) (∑ k, c k * n k) :=
   worstCaseCostBound_of_isChargeBound (isChargeBound_of_per_kind κ c n h)
 
 end OracleComp

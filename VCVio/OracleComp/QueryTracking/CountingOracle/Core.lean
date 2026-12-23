@@ -189,6 +189,23 @@ end costOracle
 
 end CostTrace
 
+namespace QueryImpl
+
+variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {m : Type u → Type v} [Monad m]
+
+/-- `impl.withAddCost costFn` answers each query `t` like `impl` and first adds the charge
+`costFn t` to an additive cost in an `AddWriterT ω` layer. The charge depends only on the query
+input; it does not measure the work the program does between queries. Read the result and the
+total cost with `(simulateQ (impl.withAddCost costFn) oa).runAdd : m (α × ω)`. The definition is
+`impl.withCost` with the charge `Multiplicative.ofAdd (costFn t)`. -/
+@[expose] def withAddCost {ω : Type u} [AddMonoid ω]
+    (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
+    QueryImpl spec (AddWriterT ω m) :=
+  QueryImpl.withCost (spec := spec) (m := m) impl
+    (fun t ↦ Multiplicative.ofAdd (costFn t))
+
+end QueryImpl
+
 /-! ## Per-index query counting
 
 A query count `QueryCount ι` is written into a writer over the response universe, so here the
@@ -203,13 +220,13 @@ namespace QueryImpl
 variable {m : Type u → Type v} [Monad m]
 
 /-- `so.withCounting` answers each query `t` like `so` and first adds one query at `t` to a count
-`QueryCount ι`, which maps each index to a natural number. It is `so.withCost` with the charge
-`Multiplicative.ofAdd (QueryCount.single t)`, written into `AddWriterT (QueryCount ι) m`. Read the
-count with `(simulateQ so.withCounting oa).runAdd : m (α × QueryCount ι)`. Counting happens before
+`QueryCount ι`, which maps each index to a natural number. It is `so.withAddCost QueryCount.single`,
+written into `AddWriterT (QueryCount ι) m`. Read the count
+with `(simulateQ so.withCounting oa).runAdd : m (α × QueryCount ι)`. Counting happens before
 the implementation runs; failure in the base monad can discard the writer result. -/
 @[expose] def withCounting [DecidableEq ι] (so : QueryImpl spec m) :
     QueryImpl spec (AddWriterT (QueryCount ι) m) :=
-  so.withCost (fun t => Multiplicative.ofAdd (QueryCount.single t))
+  so.withAddCost QueryCount.single
 
 @[simp, grind =]
 lemma withCounting_apply [DecidableEq ι] (so : QueryImpl spec m) (t : spec.Domain) :
