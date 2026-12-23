@@ -54,11 +54,7 @@ theorem evalDist_xor_uniform_right {m : Type → Type v} [Monad m] [LawfulMonad 
     (mx : m (BitVec n)) (msg : BitVec n)
     (huniform : 𝒟[mx] = uniformOn Set.univ) :
     𝒟[(fun k : BitVec n => k ^^^ msg) <$> mx] = uniformOn Set.univ := by
-  have hmap : (fun k : BitVec n => k ^^^ msg) = (msg ^^^ ·) := by
-    funext k
-    exact BitVec.xor_comm k msg
-  rw [hmap]
-  exact evalDist_xor_uniform mx msg huniform
+  simpa only [BitVec.xor_comm] using evalDist_xor_uniform mx msg huniform
 
 /-- Draw `a` from `mx`, then an independent key from a uniform `keys`, and return
 `(a, message a ^^^ key)`. The output measure is the product of `𝒟[mx]` and the uniform measure

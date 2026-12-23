@@ -5,8 +5,7 @@ Authors: Devon Tuma
 -/
 
 module
-public import VCVio.EvalDist.Monad.Measure
-public import ToMathlib.MeasureTheory.Measure.UniformTable
+public import VCVio.EvalDist.Monad.DependentTable
 
 /-!
 # Uniform table laws for measure-valued computations
@@ -46,15 +45,8 @@ continuation `f` may lose mass. -/
 theorem evalDist_bind_bind_update (value : m R) (table : m (D → R))
     (hvalue : 𝒟[value] = uniformOn Set.univ) (htable : 𝒟[table] = uniformOn Set.univ)
     (t : D) (f : (D → R) → m α) :
-    𝒟[value >>= fun u => table >>= fun g => f (Function.update g t u)] = 𝒟[table >>= f] := by
-  have hupdate : 𝒟[value >>= fun u => (fun g => Function.update g t u) <$> table] =
-      𝒟[table] := by
-    simp_rw [evalDist_bind_of_discrete, evalDist_map_of_discrete, hvalue, htable]
-    exact uniformOn_univ_bind_map_update t
-  have hbind : (value >>= fun u => table >>= fun g => f (Function.update g t u)) =
-      (value >>= fun u => (fun g => Function.update g t u) <$> table) >>= f := by
-    simp only [bind_assoc, bind_map_left]
-  rw [hbind, evalDist_bind_of_discrete _ f, hupdate, ← evalDist_bind_of_discrete]
+    𝒟[value >>= fun u => table >>= fun g => f (Function.update g t u)] = 𝒟[table >>= f] :=
+  evalDist_bind_bind_update_dependent t value table hvalue htable f
 
 /-- Independent uniform cell resampling preserves a pure observation of the table. -/
 theorem evalDist_bind_bind_update_map (value : m R) (table : m (D → R))
@@ -87,12 +79,8 @@ before the continuation `f` does not change the measure. `evalDist_bind_bijectiv
 theorem evalDist_bind_uniform_equiv [Finite α] [MeasurableSingletonClass α]
     {β : Type} [MeasurableSpace β] (draw : m α)
     (hdraw : 𝒟[draw] = uniformOn Set.univ) (e : α ≃ α) (f : α → m β) :
-    𝒟[draw >>= f] = 𝒟[draw >>= fun x => f (e x)] := by
-  calc
-    _ = 𝒟[(e <$> draw) >>= f] := by
-      rw [evalDist_bind_of_discrete _ f, evalDist_bind_of_discrete _ f,
-        evalDist_map_equiv_of_uniform draw hdraw e]
-    _ = _ := by rw [bind_map_left]
+    𝒟[draw >>= f] = 𝒟[draw >>= fun x => f (e x)] :=
+  (evalDist_bind_bijective_of_uniform draw hdraw e e.bijective f).symm
 
 /-- Independently resample two distinct table cells before observing the table. -/
 theorem evalDist_bind_bind_bind_update_two_map (value : m R) (table : m (D → R))
