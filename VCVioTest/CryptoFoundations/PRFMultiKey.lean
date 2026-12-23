@@ -9,6 +9,8 @@ module
 public import VCVio.CryptoFoundations.PRF.MultiKey
 public import VCVio.CryptoFoundations.PRF.Perfect
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
+public import VCVio.StateSeparating.Advantage.Measure
+import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
 # Independent instances of a PRF
@@ -19,6 +21,9 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 one query to the candidate function and is not bounded by zero queries. The hybrid bound
 also gives zero advantage for two independent uniform truth tables and a reader with
 repeated queries. A reader on natural numbers uses two names in three calls.
+
+For a biased function and a reader of two names, the advantage and both terms of the hybrid bound
+are computed exactly. The bound is attained, and no single term reaches the advantage.
 -/
 
 public section
@@ -144,5 +149,153 @@ example (prf : PRFScheme ℕ ℕ Bool) :
   have h : PRFScheme.UsesNames (N := ℕ) (D := ℕ) (R := Bool) (pure true) 0 := by
     simp [PRFScheme.UsesNames]
   exact le_antisymm (by simpa using prf.firstUse_advantage_le_sum _ h) bot_le
+
+/-! ## The definitions unfold in an importing file -/
+
+section Biased
+
+open PRFScheme
+
+example (prf : PRFScheme ℕ ℕ Bool) (A : PRFAdversary (ℕ × ℕ) Bool) :
+    prf.firstUseAdvantage A = prf.firstUseImpl.advantage ∅ prfIdealQueryImpl ∅ A := rfl
+
+example (prf : PRFScheme ℕ ℕ Bool) :
+    prf.firstUseReal (pure true : OracleComp (PRFOracleSpec (ℕ × ℕ) Bool) Bool) = pure true := by
+  simp [firstUseReal]
+
+/-! ## A loss that is attained -/
+
+/-- Three of the four keys give the constant `true`, and one gives the constant `false`. -/
+@[expose]
+def biased : PRFScheme (Fin 4) ℕ Bool where
+  keygen := $ᵗ (Fin 4)
+  eval k _ := k != 0
+
+/-- Read one input under each of two names, and accept if both answers are `true`. -/
+@[expose]
+def conj : OracleComp (PRFOracleSpec (ℕ × ℕ) Bool) Bool := do
+  let a ← functionQuery (R := Bool) (0, 5)
+  let b ← functionQuery (R := Bool) (1, 5)
+  return a && b
+
+/-- The probability of a test on a uniform sample, by counting. -/
+private theorem prEvent_uniform {α : Type} [SampleableType α] [Fintype α] {f : α → Bool}
+    (k n : ℕ) (hn : n ≠ 0)
+    (h : (Finset.univ.filter (f · = true)).card * n = k * Fintype.card α) :
+    Pr{let x ← f <$> ($ᵗ α)}[x = true] = k / n := by
+  have : Nonempty α := SampleableType.nonempty α
+  rw [prEvent_map, SampleableType.prEvent_uniformSample,
+    ENNReal.div_eq_div_iff (by simpa using hn) (by simp) (by simp) (by simp)]
+  exact_mod_cast (by linarith)
+
+/-- Tests of probability `(b + d) / n` and `b / n` are at distance `d / n`. -/
+private theorem boolDist_uniform {α β : Type} [SampleableType α] [SampleableType β]
+    [Fintype α] [Fintype β] {f : α → Bool} {g : β → Bool} (b d n : ℕ) (hn : n ≠ 0)
+    (hf : (Finset.univ.filter (f · = true)).card * n = (b + d) * Fintype.card α)
+    (hg : (Finset.univ.filter (g · = true)).card * n = b * Fintype.card β) :
+    𝒟[f <$> ($ᵗ α)].boolDist 𝒟[g <$> ($ᵗ β)] = d / n := by
+  have : (b / n : ℝ≥0∞) ≠ ⊤ := ENNReal.div_ne_top (by simp) (by simpa using hn)
+  rw [boolDist_evalDist_eq_absDiff, prEvent_uniform _ n hn hf, prEvent_uniform _ n hn hg,
+    ENNReal.absDiff, Nat.cast_add, ENNReal.add_div, ENNReal.add_sub_cancel_left this,
+    tsub_eq_zero_of_le le_self_add, add_zero]
+
+/-- Both keys are good with probability `9/16`, and two coins agree on `true` with `1/4`. -/
+theorem conj_advantage : biased.firstUseAdvantage conj = 5 / 16 := by
+  have real : biased.firstUseReal conj =
+      (fun k => k.1 != 0 && k.2 != 0) <$> ($ᵗ (Fin 4 × Fin 4)) := by
+    simp [firstUseReal, conj, biased, QueryImpl.Stateful.run, functionQuery,
+      SampleableType.uniformSample_prod_eq_bind, map_eq_bind_pure_comp]
+  have ideal : prfIdealExperiment conj = (fun k => k.1 && k.2) <$> ($ᵗ (Bool × Bool)) := by
+    simp [prfIdealExperiment, prfIdealQueryImpl, conj, functionQuery,
+      SampleableType.uniformSample_prod_eq_bind, map_eq_bind_pure_comp]
+  rw [firstUseAdvantage, real, ideal]
+  exact boolDist_uniform 4 5 16 (by decide) (by decide) (by decide)
+
+/-- The first reduction forwards the first name and draws a key for the second. -/
+theorem conj_step_zero : biased.firstUseStep conj 0 = (do
+    let a ← functionQuery (R := Bool) 5
+    let k ← liftM ($ᵗ (Fin 4))
+    return a && k != 0 : OracleComp (PRFOracleSpec ℕ Bool) Bool) := by
+  simp [firstUseStep, conj, biased, QueryImpl.Stateful.run, QueryImpl.Stateful.shiftLeft,
+    functionQuery, map_eq_bind_pure_comp]
+
+/-- The second reduction answers the first name with a coin and forwards the second. -/
+theorem conj_step_one : biased.firstUseStep conj 1 = (do
+    let a ← liftM ($ᵗ Bool)
+    let b ← functionQuery (R := Bool) 5
+    return a && b : OracleComp (PRFOracleSpec ℕ Bool) Bool) := by
+  simp [firstUseStep, conj, biased, QueryImpl.Stateful.run, QueryImpl.Stateful.shiftLeft,
+    functionQuery, map_eq_bind_pure_comp]
+
+private theorem real_private {α : Type} (k : Fin 4) (p : ProbComp α) :
+    simulateQ (biased.prfRealQueryImpl k) (liftM p : OracleComp (PRFOracleSpec ℕ Bool) α) = p :=
+  biased.simulateQ_prfRealQueryImpl_liftComp k p
+
+private theorem ideal_private {α : Type} (p : ProbComp α) :
+    simulateQ prfIdealQueryImpl (liftM p : OracleComp (PRFOracleSpec ℕ Bool) α) = liftM p :=
+  simulateQ_prfIdealQueryImpl_liftComp p
+
+theorem conj_step_zero_advantage :
+    biased.prfAdvantage (biased.firstUseStep conj 0) = 3 / 16 := by
+  have real : biased.prfRealExperiment (biased.firstUseStep conj 0) =
+      (fun k => k.1 != 0 && k.2 != 0) <$> ($ᵗ (Fin 4 × Fin 4)) := by
+    rw [conj_step_zero]
+    simp [prfRealExperiment, real_private, SampleableType.uniformSample_prod_eq_bind,
+      map_eq_bind_pure_comp]
+    simp [biased]
+  have ideal : prfIdealExperiment (biased.firstUseStep conj 0) =
+      (fun k => k.1 && k.2 != 0) <$> ($ᵗ (Bool × Fin 4)) := by
+    rw [conj_step_zero]
+    simp [prfIdealExperiment, ideal_private, SampleableType.uniformSample_prod_eq_bind,
+      map_eq_bind_pure_comp]
+  rw [prfAdvantage, real, ideal]
+  exact boolDist_uniform 6 3 16 (by decide) (by decide) (by decide)
+
+theorem conj_step_one_advantage :
+    biased.prfAdvantage (biased.firstUseStep conj 1) = 2 / 16 := by
+  have real : biased.prfRealExperiment (biased.firstUseStep conj 1) =
+      (fun k => k.2 && k.1 != 0) <$> ($ᵗ (Fin 4 × Bool)) := by
+    rw [conj_step_one]
+    simp [prfRealExperiment, real_private, SampleableType.uniformSample_prod_eq_bind,
+      map_eq_bind_pure_comp]
+    simp [biased]
+  have ideal : prfIdealExperiment (biased.firstUseStep conj 1) =
+      (fun k => k.1 && k.2) <$> ($ᵗ (Bool × Bool)) := by
+    rw [conj_step_one]
+    simp [prfIdealExperiment, ideal_private, SampleableType.uniformSample_prod_eq_bind,
+      map_eq_bind_pure_comp]
+  rw [prfAdvantage, real, ideal]
+  exact boolDist_uniform 4 2 16 (by decide) (by decide) (by decide)
+
+theorem conj_names : UsesNames conj 2 := by
+  simp [conj, functionQuery, UsesNames, recordName]
+
+/-- The sum over the names used is attained. -/
+example : biased.firstUseAdvantage conj =
+    ∑ i : Fin 2, biased.prfAdvantage (biased.firstUseStep conj i) := by
+  rw [Fin.sum_univ_two, conj_advantage]
+  change _ = biased.prfAdvantage (biased.firstUseStep conj 0) +
+    biased.prfAdvantage (biased.firstUseStep conj 1)
+  rw [conj_step_zero_advantage, conj_step_one_advantage, ENNReal.div_add_div_same]
+  norm_num
+
+/-- Bounding each reduction by `ε = 3/16` gives `3/8`. The factor two is needed, because the
+advantage exceeds `ε`. -/
+example : biased.firstUseAdvantage conj ≤ 2 * (3 / 16) ∧ 2 * (3 / 16) < (1 : ℝ≥0∞) ∧
+    3 / 16 < biased.firstUseAdvantage conj := by
+  refine ⟨?_, ?_, ?_⟩
+  · refine biased.firstUse_advantage_le_mul conj (q := 2) conj_names
+      (by simp [conj, functionQuery]) fun i _ => ?_
+    fin_cases i
+    · exact conj_step_zero_advantage.le
+    · refine conj_step_one_advantage.trans_le ?_
+      gcongr
+      norm_num
+  · rw [← mul_div_assoc, ENNReal.div_lt_iff (by simp) (by simp)]
+    norm_num
+  · rw [conj_advantage]
+    exact ENNReal.div_lt_div_right (by simp) (by simp) (by norm_num)
+
+end Biased
 
 end PRFMultiKeyTest

@@ -59,6 +59,21 @@ Each handler forwards private coins and answers the calls to the candidate funct
 
 section Handlers
 
+/-- A handler that forwards each coin forwards every private computation. -/
+private theorem simulateQ_liftM_of_coin {Y S α : Type}
+    {h : QueryImpl.Stateful (PRFOracleSpec Y R) (PRFOracleSpec X R) S}
+    (hc : ∀ i, h (.inl i) =
+      liftM (liftM ((PRFOracleSpec Y R).query (.inl i)) : OracleComp (PRFOracleSpec Y R) _))
+    (p : ProbComp α) :
+    simulateQ h (liftM p : OracleComp (PRFOracleSpec X R) α) =
+      liftM (liftM p : OracleComp (PRFOracleSpec Y R) α) := by
+  induction p using OracleComp.inductionOn with
+  | pure => simp
+  | query_bind i f ih =>
+    simp only [liftM_bind, simulateQ_bind, ih]
+    exact congrArg (· >>= _)
+      ((simulateQ_spec_query (spec := PRFOracleSpec X R) h (.inl i)).trans (hc i))
+
 variable [DecidableEq N]
 
 /-- Answer a call under a name with that name's key. The key is drawn on the first call under the
@@ -76,6 +91,11 @@ name and kept in the state for later ones. -/
 @[simp] theorem firstUseImpl_apply_inr (x : N × D) :
     prf.firstUseImpl (.inr x) = (prf.eval · x.2) <$>
       (⟨fun _ => prf.keygen⟩ : QueryImpl (N →ₒ K) ProbComp).withCaching x.1 := rfl
+
+@[simp] theorem simulateQ_firstUseImpl_liftM {α : Type} (p : ProbComp α) :
+    simulateQ (prf.firstUseImpl (N := N)) (liftM p : OracleComp (PRFOracleSpec (N × D) R) α) =
+      liftM p := by
+  simp [firstUseImpl, QueryImpl.simulateQ_add_liftM_left]
 
 /-- Forward the calls under the first name to a single-key challenge, and draw keys for the other
 names as `firstUseImpl` does. The state holds the first name and the keys of the others. -/
@@ -102,6 +122,12 @@ names as `firstUseImpl` does. The state holds the first name and the keys of the
       else (fun z => (z.1, some (s.1.getD x.1), z.2)) <$>
         liftM ((prf.firstUseImpl (.inr x)).run s.2) := rfl
 
+@[simp] theorem simulateQ_firstUseChallengeImpl_liftM {α : Type} (p : ProbComp α) :
+    simulateQ (prf.firstUseChallengeImpl (N := N))
+        (liftM p : OracleComp (PRFOracleSpec (N × D) R) α) =
+      liftM (liftM p : OracleComp (PRFOracleSpec D R) α) :=
+  simulateQ_liftM_of_coin prf.firstUseChallengeImpl_apply_inl p
+
 /-- Answer the calls under the first name with a lazy random function, and forward the calls under
 the other names. The state holds the first name and the answers given under it. -/
 @[expose] def firstUseIdealImpl [DecidableEq D] [SampleableType R] :
@@ -127,6 +153,12 @@ the other names. The state holds the first name and the answers given under it. 
         liftM (((D →ₒ R).randomOracle x.2).run s.2)
       else (fun r => (r, some (s.1.getD x.1), s.2)) <$> functionQuery x := rfl
 
+@[simp] theorem simulateQ_firstUseIdealImpl_liftM [DecidableEq D] [SampleableType R] {α : Type}
+    (p : ProbComp α) :
+    simulateQ (firstUseIdealImpl (N := N)) (liftM p : OracleComp (PRFOracleSpec (N × D) R) α) =
+      liftM (liftM p : OracleComp (PRFOracleSpec (N × D) R) α) :=
+  simulateQ_liftM_of_coin firstUseIdealImpl_apply_inl p
+
 end Handlers
 
 /-! ## Running a handler one query at a time -/
@@ -145,17 +177,12 @@ private theorem run_coin {ι S : Type} {σ : OracleSpec ι}
   rw [run_query, hc]
   simp
 
-/-- A handler that forwards each coin forwards a lifted computation. -/
 private theorem run_lift {S α : Type} {h : QueryImpl.Stateful unifSpec (PRFOracleSpec X R) S}
-    (hc : ∀ i, h (.inl i) = liftM (liftM (unifSpec.query i) : ProbComp _))
-    (p : ProbComp α) (g : α → OracleComp (PRFOracleSpec X R) Bool) (s : S) :
+    {p : ProbComp α} (hp : simulateQ h (liftM p : OracleComp (PRFOracleSpec X R) α) = liftM p)
+    (g : α → OracleComp (PRFOracleSpec X R) Bool) (s : S) :
     h.run s ((liftM p : OracleComp (PRFOracleSpec X R) α) >>= g) =
       p >>= fun u => h.run s (g u) := by
-  induction p using OracleComp.inductionOn with
-  | pure => simp
-  | query_bind i f ih =>
-    rw [liftM_bind, bind_assoc, bind_assoc]
-    exact (run_coin (hc i) _ s).trans (bind_congr ih)
+  simp [QueryImpl.Stateful.run, hp]
 
 /-- The ideal experiment from an arbitrary table of answers. -/
 private abbrev ideal [DecidableEq X] [SampleableType R] (t : (X →ₒ R).QueryCache)
@@ -165,7 +192,7 @@ private abbrev ideal [DecidableEq X] [SampleableType R] (t : (X →ₒ R).QueryC
 private theorem ideal_lift [DecidableEq X] [SampleableType R] {α : Type} (p : ProbComp α)
     (g : α → OracleComp (PRFOracleSpec X R) Bool) (t : (X →ₒ R).QueryCache) :
     ideal t ((liftM p : OracleComp (PRFOracleSpec X R) α) >>= g) = p >>= fun u => ideal t (g u) :=
-  run_lift (fun _ => rfl) p g t
+  run_lift (simulateQ_prfIdealQueryImpl_liftComp p) g t
 
 private theorem ideal_call [DecidableEq X] [SampleableType R] (x : X)
     (g : R → OracleComp (PRFOracleSpec X R) Bool) (t : (X →ₒ R).QueryCache) :
@@ -191,7 +218,7 @@ private theorem step_ideal (A : PRFAdversary (N × D) R)
       exact bind_congr fun u => ih u o c t
     · rw [run_query, run_query, firstUseChallengeImpl_apply_inr, firstUseIdealImpl_apply_inr,
         StateT.run_mk, StateT.run_mk]
-      split <;> simp only [bind_map_left, ideal_lift, run_lift prf.firstUseImpl_apply_inl]
+      split <;> simp only [bind_map_left, ideal_lift, run_lift (prf.simulateQ_firstUseImpl_liftM _)]
       · rw [functionQuery, ideal_call]
         exact bind_congr fun z => ih z.1 _ c z.2
       · rw [functionQuery, run_query]
