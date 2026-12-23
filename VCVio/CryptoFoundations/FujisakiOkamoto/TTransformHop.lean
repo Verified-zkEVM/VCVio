@@ -297,13 +297,7 @@ private lemma run_simulateQ_liftTarget_unit {ι ι' α : Type} {spec : OracleSpe
     (impl : QueryImpl spec (OracleComp spec')) (oa : OracleComp spec α) :
     (simulateQ (impl.liftTarget (StateT Unit (OracleComp spec'))) oa).run () =
       (fun a => (a, ())) <$> simulateQ impl oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => simp
-  | query_bind t k ih =>
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, id_map,
-      OracleQuery.input_query, StateT.run_bind, QueryImpl.liftTarget_apply_run, bind_map_left,
-      map_bind]
-    exact congrArg _ (funext fun u => ih u)
+  simp [simulateQ_liftTarget]
 
 variable [SampleableType M]
 

@@ -191,39 +191,11 @@ lemma length_le_of_mem_support_simImpl_run {α : Type}
     (hb : oa.IsQueryBoundP (· matches .inr (.inl _)) b) :
     ∀ s : SimState M C, ∀ z ∈ support ((simulateQ (simImpl pke pk cStar) oa).run s),
       z.2.1.length ≤ s.1.length + a + b := by
-  induction oa using OracleComp.inductionOn generalizing a b with
-  | pure x =>
-    intro s z hz
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    dsimp only
-    omega
-  | query_bind t k ih =>
-    intro s z hz
-    rw [isQueryBoundP_query_bind_iff] at ha hb
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, id_map,
-      OracleQuery.input_query, StateT.run_bind, mem_support_bind_iff] at hz
-    obtain ⟨y, hy, hz⟩ := hz
-    have hy1 := simImpl_run_fst pke pk cStar t s y hy
-    rcases t with (n | msg) | (⟨c, msg⟩ | c)
-    · have := ih y.1 a b (ha.2 y.1) (hb.2 y.1) y.2 z hz
-      simp only [simAppended, List.append_nil] at hy1
-      rw [hy1] at this
-      exact this
-    · have ha0 : 0 < a := by simpa using ha.1
-      have := ih y.1 (a - 1) b (by simpa using ha.2 y.1) (by simpa using hb.2 y.1) y.2 z hz
-      simp only [simAppended] at hy1
-      rw [hy1, List.length_append, List.length_singleton] at this
-      omega
-    · have hb0 : 0 < b := by simpa using hb.1
-      have := ih y.1 a (b - 1) (by simpa using ha.2 y.1) (by simpa using hb.2 y.1) y.2 z hz
-      simp only [simAppended] at hy1
-      rw [hy1, List.length_append, List.length_singleton] at this
-      omega
-    · have := ih y.1 a b (by simpa using ha.2 y.1) (by simpa using hb.2 y.1) y.2 z hz
-      simp only [simAppended, List.append_nil] at hy1
-      rw [hy1] at this
-      exact this
+  intro s z hz
+  refine (OracleComp.IsQueryBoundP.cost_le_of_mem_support_run_simulateQ (fun s => s.1.length)
+    ?_ ?_ (ha.or hb) s z hz).trans_eq (Nat.add_assoc ..).symm <;>
+  · rintro ((n | msg) | (⟨c, msg⟩ | c)) ht s z hz <;>
+      simp_all [simImpl_run_fst pke pk cStar _ s z hz, simAppended]
 
 omit [DecidableEq C] in
 /-- At a list of length at most `q` that contains `a`, or whose default is `a`, an index drawn
@@ -473,11 +445,6 @@ lemma programmedRun_eq (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
   simp [programmedRun]
 
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] in
-/-- A `ProbComp` never fails. -/
-private lemma prEvent_true_eq_one {α : Type} (mx : ProbComp α) : Pr{let _ ← mx}[True] = 1 := by
-  simp
-
 omit [SampleableType M] in
 /-- Programming the challenge coins can only lower the probability that the adversary guesses or
 records the challenge message: until it is recorded, the programmed entry is invisible. -/
@@ -507,7 +474,7 @@ private lemma prEvent_cacheQuery_le (pke : AsymmEncAlg.ExplicitCoins ProbComp M 
     (fun z => z.1.1 = msg ∨ msg ∈ z.1.2.1)
   have hb := prEvent_add_prEvent_not_eq_prEvent_true ((simulateQ (M →ₒ R).romImpl Y).run ∅)
     (fun z => z.1.1 = msg ∨ msg ∈ z.1.2.1)
-  rw [prEvent_true_eq_one] at ha hb
+  rw [OracleComp.prEvent_true_eq_one] at ha hb
   simp only [StateT.run'_eq, prEvent_norm]
   have hne := ne_top_of_le_ne_top one_ne_top (ha.symm ▸ le_add_self)
   refine ENNReal.le_of_add_le_add_right hne ?_
