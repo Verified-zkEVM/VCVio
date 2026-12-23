@@ -175,6 +175,22 @@ lemma fst_map_run_withLogging [LawfulMonad m] (so : QueryImpl spec m) (mx : Orac
     simulateQ so mx :=
   so.fst_map_run_withTraceAppend (fun (t : spec.Domain) u => ([⟨t, u⟩] : QueryLog spec)) mx
 
+/-- Logging one side of a sum and passing the other side through does not change the run. -/
+lemma fst_map_run_passthrough_add_withLogging {κ : Type w} {I : OracleSpec.{w, u} κ}
+    [LawfulMonad m] [MonadLiftT (OracleComp I) m] (so : QueryImpl spec m)
+    (mx : OracleComp (I + spec) α) :
+    Prod.fst <$> (simulateQ (I.passthrough + so.withLogging) mx).run =
+      simulateQ (I.passthrough + so) mx := by
+  induction mx using OracleComp.inductionOn with
+  | pure a => simp
+  | query_bind t k ih =>
+    rw [simulateQ_bind, WriterT.run_bind', simulateQ_bind, simulateQ_spec_query,
+      simulateQ_spec_query, map_bind]
+    simp only [Functor.map_map, Prod.map_fst, id_eq, ih]
+    cases t with
+    | inl i => exact bind_map_left ..
+    | inr i => simp [passthrough_add]
+
 variable {κ : Type} {loggedSpec : OracleSpec κ}
 
 section inputLog
