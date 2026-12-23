@@ -208,6 +208,20 @@ The footprint theorem charges the caller for the calls it made on the particular
 For the meter that counts individual keys forwarded by a memoizing handler, see
 [PolyFun's cache-meter law](https://github.com/Verified-zkEVM/PolyFun/pull/499).
 
+### Charging pairs at a stopping time
+
+`OracleComp.prEvent_romImpl_collision_le_expected_pairs` bounds the collision probability of a
+random oracle by the expectation of `K.choose 2 / N`. Here `K` is the final number of cached
+keys, and every reply type has at least `N` elements. The key type may be infinite, as for byte
+strings. Each miss adds one pair with each earlier key, and the client may stop based on the new
+reply. `OracleComp.prEvent_romImpl_collision_le_choose` takes a bound on `K` over the possible
+final states. `OracleComp.enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle` derives that
+bound from a bound on the number of hash queries. The `prEvent_randomOracle_…` forms are for a
+client without private randomness.
+
+`OracleComp.IsPotentialStep.passthrough_add` carries a potential argument for a stateful handler
+to the handler that also forwards uniform draws.
+
 ## Association-list cache representation
 
 `ListCache.lean` supplies `QueryImpl.ListCache.handler` for an executable association-list
