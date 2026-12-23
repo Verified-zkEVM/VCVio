@@ -53,7 +53,6 @@ theorem evalDist_bind_prop {β : Type} [MeasurableSpace β]
     (selector : m Prop) (yes no : m β) :
     𝒟[selector >>= fun p ↦ if p then yes else no] =
       𝒟[selector] {True} • 𝒟[yes] + 𝒟[selector] {False} • 𝒟[no] := by
-  classical
   rw [evalDist_bind_of_discrete]
   ext s hs
   rw [Measure.bind_apply hs Measurable.of_discrete.aemeasurable, lintegral_fintype]

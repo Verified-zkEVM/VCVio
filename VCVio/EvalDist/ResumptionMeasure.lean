@@ -146,17 +146,14 @@ theorem outputMeasure_le_succ [∀ a, DiscreteMeasurableSpace (P.B a)]
     outputMeasure k computation ≤ outputMeasure (k + 1) computation := by
   induction k generalizing computation with
   | zero =>
-      obtain ⟨_, rfl⟩ | ⟨_, _, rfl⟩ := eq_pure_or_eq_query computation
-      · simp
-      · exact (outputMeasure_query_zero _ _).trans_le bot_le
+      obtain ⟨_, rfl⟩ | ⟨_, _, rfl⟩ := eq_pure_or_eq_query computation <;>
+        simp [outputMeasure_query_zero, Measure.zero_le]
   | succ k ih =>
       obtain ⟨_, rfl⟩ | ⟨_, next, rfl⟩ := eq_pure_or_eq_query computation
       · simp
       · rw [outputMeasure_query_succ, outputMeasure_query_succ]
-        gcongr with direction
-        · exact Measurable.of_discrete.aemeasurable
-        · exact Measurable.of_discrete.aemeasurable
-        · exact ih (next direction)
+        exact Measure.bind_mono_right_of_forall Measurable.of_discrete.aemeasurable
+          Measurable.of_discrete.aemeasurable fun direction => ih (next direction)
 
 /-- The finite returned-output observations form an increasing sequence of measures. -/
 theorem monotone_outputMeasure [∀ a, DiscreteMeasurableSpace (P.B a)]

@@ -53,21 +53,10 @@ theorem evalDist_boolBias_bind_coin {m : Type → Type v} [Monad m]
       let b ← coin
       let z ← if b then real else rand
       pure (b == z)]).boolBias = (𝒟[real]).boolDist 𝒟[rand] := by
-  have hgame :
-      𝒟[do
-        let b ← coin
-        let z ← if b then real else rand
-        pure (b == z)] =
-        𝒟[coin].bind fun b ↦
-          (if b then 𝒟[real] else 𝒟[rand]).bind fun z ↦ Measure.dirac (b == z) := by
-    rw [evalDist_bind_of_discrete]
-    apply Measure.bind_congr_right
-    filter_upwards [] with b
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, evalDist_bind_of_discrete,
-      evalDist_pure]
-  rw [hgame]
-  exact Measure.boolBias_bind_coin 𝒟[coin] 𝒟[real] 𝒟[rand]
-    htrue hfalse (by simp) (by simp)
+  rw [← Measure.boolBias_bind_coin 𝒟[coin] 𝒟[real] 𝒟[rand] htrue hfalse (by simp) (by simp),
+    evalDist_bind_of_discrete]
+  congr 2 with b : 1
+  cases b <;> simp [evalDist_bind_of_discrete]
 
 /-- The Boolean distance of two computations is the absolute difference of their probabilities of
 returning `true`. -/

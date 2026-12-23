@@ -90,12 +90,9 @@ theorem evalDist_bind_bind_bind_update_two_map (value : m R) (table : m (D → R
       pure (f (Function.update (Function.update g t₁ u₁) t₂ u₂))] =
         𝒟[table >>= fun g => pure (f g)] := by
   simp_rw [Function.update_comm hne]
-  trans 𝒟[value >>= fun u₁ => table >>= fun g => pure (f (Function.update g t₁ u₁))]
-  · rw [evalDist_bind_of_discrete value, evalDist_bind_of_discrete value]
-    exact Measure.bind_congr_right (Filter.Eventually.of_forall fun u₁ =>
-      evalDist_bind_bind_update_map value table hvalue htable t₂
-        (fun g => f (Function.update g t₁ u₁)))
-  · exact evalDist_bind_bind_update_map value table hvalue htable t₁ f
+  exact (evalDist_bind_congr _ _ _ fun u₁ => evalDist_bind_bind_update_map value table hvalue
+    htable t₂ fun g => f (Function.update g t₁ u₁)).trans
+      (evalDist_bind_bind_update_map value table hvalue htable t₁ f)
 
 /-- If `large` is uniform on `B → R` and `small` is uniform on `A → R`, then restricting the
 table of `large` along an injection `e : A → B` gives the measure of `small`. -/
