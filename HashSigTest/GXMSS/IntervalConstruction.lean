@@ -12,11 +12,11 @@ public import HashSigTest.GXMSS.Chain
 /-!
 # Interval Merkle tree examples
 
-The height-three interval `[2, 4]` has frontier nodes `(1, 0)`, `(0, 5)` and `(1, 3)`. On the trace
-instance, which records every hash call, the tests evaluate the root, the pruned root and two
-authentication paths, and check that recovery succeeds at an active epoch and fails at an inactive
-one. They also evaluate the public root of `GXMSS.Interval.keys` on this interval, and check that
-`GXMSS.Interval.keygen` and `GXMSS.Interval.scheme` compile.
+The height-three interval `[2, 4]` has frontier nodes `(1, 0)`, `(0, 5)` and `(1, 3)`. The trace
+instance records the hashes that contribute to each result. The tests evaluate the root, the
+pruned root, the public root of `GXMSS.Interval.keys` and two authentication paths. They check
+that recovery succeeds at an active epoch and fails at an inactive one. They also
+check that `GXMSS.Interval.keygen` and `GXMSS.Interval.scheme` compile.
 -/
 
 public section
