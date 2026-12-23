@@ -20,12 +20,13 @@ The sparse tree of the leanSig implementation (`leanEthereum/leanSig`,
 random node on either side. Neither bound is always the smaller: `2 ^ h - I.length` is smaller
 exactly when the interval has more than `2 ^ h - 2 * h` epochs.
 
-The same fact gives a list of the frontier. At each height `k`, `Subtree.frontierNodes I` tests the
-indices `I.first / 2 ^ k - 1` and `I.last / 2 ^ k + 1` (natural subtraction) and keeps the frontier
-nodes among them. It contains every frontier node exactly once (`Subtree.mem_frontierNodes`,
-`Subtree.nodup_frontierNodes`), so it enumerates the frontier (`Subtree.FrontierNode.finEnum`).
-`Subtree.frontierNodes` and `Subtree.mem_frontierNodes` are adapted from the frontier enumeration of
-Matthias Meijers and Devon Tuma's prototype in dtumad/VCVio, commit `78ea4325`.
+The second bound counts a list of the frontier. At each height `k`, `Subtree.frontierNodes I` tests
+the indices `I.first / 2 ^ k - 1` and `I.last / 2 ^ k + 1` (natural subtraction) and keeps the
+frontier nodes among them. It contains every frontier node exactly once
+(`Subtree.mem_frontierNodes`, `Subtree.nodup_frontierNodes`), so it enumerates the frontier
+(`Subtree.FrontierNode.finEnum`). `Subtree.frontierNodes` and `Subtree.mem_frontierNodes` are
+adapted from the frontier enumeration of Matthias Meijers and Devon Tuma's prototype in
+dtumad/VCVio, commit `78ea4325`.
 -/
 
 public section
@@ -112,39 +113,6 @@ private theorem parent_bounds_of_isInactiveFrontier {I : Interval h} {height ind
   · calc 2 * parent * 2 ^ height = parent * (2 ^ height * 2) := by ring
       _ ≤ I.last.val := hp.2
 
-private def frontierSide (I : Interval h) (node : Subtree.FrontierNode I) : Fin h × Bool :=
-  match node with
-  | ⟨(height, index), hf⟩ =>
-    (⟨height.val, hf.height_lt⟩, decide ((index.val + 1) * 2 ^ height.val ≤ I.first.val))
-
-private theorem frontierSide_injective (I : Interval h) :
-    Function.Injective (frontierSide I) := by
-  rintro ⟨⟨height, index⟩, hf⟩ ⟨⟨height', index'⟩, hf'⟩ hside
-  simp only [frontierSide, Prod.mk.injEq, Fin.mk.injEq, decide_eq_decide] at hside
-  obtain ⟨hheight, hside⟩ := hside
-  obtain rfl : height = height' := Fin.ext hheight
-  have hb := parent_bounds_of_isInactiveFrontier hf
-  have hb' := parent_bounds_of_isInactiveFrontier hf'
-  have hindex : index.val = index'.val := by
-    by_cases hleft : (index.val + 1) * 2 ^ height.val ≤ I.first.val
-    · have h₁ := Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt hleft hb'.1)
-      have h₂ := Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt (hside.mp hleft) hb.1)
-      omega
-    · have hright := hf.disjoint.resolve_left hleft
-      have hright' := hf'.disjoint.resolve_left (mt hside.mpr hleft)
-      have h₁ := Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt hb'.2 hright)
-      have h₂ := Nat.lt_of_mul_lt_mul_right (lt_of_le_of_lt hb.2 hright')
-      omega
-  exact Subtype.ext (Prod.ext rfl (Fin.ext hindex))
-
-/-- There are at most `2 * h` frontier nodes: at each height below the root, at most one frontier
-node lies before the interval and at most one lies after it. -/
-theorem frontier_card_le_two_mul (I : Interval h) :
-    Fintype.card (Subtree.FrontierNode I) ≤ 2 * h := by
-  have hc := Fintype.card_le_of_injective _ (frontierSide_injective I)
-  simp only [Fintype.card_prod, Fintype.card_fin, Fintype.card_bool] at hc
-  omega
-
 /-- The frontier nodes of `I`, by increasing height. At height `k` the list tests the indices
 `I.first / 2 ^ k - 1` (natural subtraction) and `I.last / 2 ^ k + 1` and keeps those that are
 frontier nodes. -/
@@ -164,19 +132,12 @@ private theorem index_eq_of_isInactiveFrontier {I : Interval h} {height index : 
     index = I.first.val / 2 ^ height - 1 ∨ index = I.last.val / 2 ^ height + 1 := by
   have hb := parent_bounds_of_isInactiveFrontier hf
   rcases hf.disjoint with hleft | hright
-  · have hupper : I.first.val < (index + 1 + 1) * 2 ^ height :=
-      hb.1.trans_le (Nat.mul_le_mul_right _ (by omega))
-    have he : I.first.val / 2 ^ height = index + 1 := Nat.div_eq_of_lt_le hleft hupper
-    omega
-  · have hpos : 0 < index := by
-      by_contra hzero
-      rw [show index = 0 by omega, zero_mul] at hright
-      omega
-    have hlower : (index - 1) * 2 ^ height ≤ I.last.val :=
-      (Nat.mul_le_mul_right _ (by omega)).trans hb.2
-    have he : I.last.val / 2 ^ height = index - 1 :=
-      Nat.div_eq_of_lt_le hlower (by rwa [Nat.sub_add_cancel hpos])
-    omega
+  · rw [Nat.div_eq_of_lt_le hleft (hb.1.trans_le (Nat.mul_le_mul_right _ (by omega)))]
+    exact .inl rfl
+  · obtain _ | index := index
+    · simp at hright
+    · rw [Nat.div_eq_of_lt_le ((Nat.mul_le_mul_right _ (by omega)).trans hb.2) hright]
+      exact .inr rfl
 
 /-- Every frontier node of `I` is in `Subtree.frontierNodes I`. -/
 theorem Subtree.mem_frontierNodes {I : Interval h} (node : Subtree.FrontierNode I) :
@@ -191,6 +152,23 @@ theorem Subtree.mem_frontierNodes {I : Interval h} (node : Subtree.FrontierNode 
 /-- `Subtree.frontierNodes I` lists no frontier node twice. -/
 theorem Subtree.nodup_frontierNodes (I : Interval h) : (Subtree.frontierNodes I).Nodup :=
   List.nodup_dedup _
+
+/-- There are at most `2 * h` frontier nodes: `Subtree.frontierNodes I` tests two indices at each
+height below the root. -/
+theorem frontier_card_le_two_mul (I : Interval h) :
+    Fintype.card (Subtree.FrontierNode I) ≤ 2 * h := by
+  classical
+  calc Fintype.card (Subtree.FrontierNode I)
+      ≤ (Subtree.frontierNodes I).toFinset.card :=
+        Finset.card_le_card fun node _ => List.mem_toFinset.2 (Subtree.mem_frontierNodes node)
+    _ ≤ (Subtree.frontierNodes I).length := List.toFinset_card_le _
+    _ ≤ _ := (List.dedup_sublist _).length_le
+    _ ≤ 2 * h := by
+      rw [List.length_flatMap]
+      refine (List.sum_le_length_nsmul _ 2 ?_).trans (by simp [mul_comm])
+      simp only [List.mem_map]
+      rintro _ ⟨height, -, rfl⟩
+      exact List.length_filterMap_le _ _
 
 /-- The frontier nodes of `I` in the order of `Subtree.frontierNodes I`. It is a definition, not an
 instance: the `FinEnum` instance of the subtype enumerates the frontier by testing every address. -/
