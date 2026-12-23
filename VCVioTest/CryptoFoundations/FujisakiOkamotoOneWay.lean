@@ -120,13 +120,10 @@ example : lockedPKE.deltaCorrectPerMessage (1 / 2) := by
   refine (prEvent_bind_map_swap ($ᵗ Bool) ($ᵗ Unit) _).trans_le ?_
   cases msg <;> simp [Finset.filter_eq']
 
-/-- The largest failure probability over messages is one under every key, so per-message
-correctness does not give the `δ`-correctness of HHK17. -/
-example : ¬ lockedPKE.deltaCorrect (1 / 2) := by
-  have h : ∀ ks : Unit × Bool, (⨆ msg : Bool, Pr{let r ← $ᵗ Unit}[
-      lockedPKE.decrypt ks.2 (lockedPKE.encrypt ks.1 msg r) ≠ some msg]) = 1 := fun ks =>
-    le_antisymm (iSup_le fun _ => prEvent_le_one _) (le_iSup_of_le ks.2 (by simp))
-  simp only [AsymmEncAlg.ExplicitCoins.deltaCorrect, h]
-  simp
+/-- The message that the secret key locks never decrypts, so per-message correctness does not give
+the `δ`-correctness of HHK17. The public key does not reveal that message: `δ`-correctness also
+covers a plaintext chosen with the secret key. -/
+example : ¬ lockedPKE.deltaCorrect (1 / 2) := fun h => by
+  simpa using h.prEvent_decrypt_ne_le fun ks => pure ks.2
 
 end FujisakiOkamotoOneWayTest

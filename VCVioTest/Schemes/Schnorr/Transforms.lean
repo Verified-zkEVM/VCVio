@@ -96,14 +96,14 @@ example (Q : ℕ) :
           Unit prover () Q 3
       }[w • (1 : ZMod 7) = 3] := by
   simpa only [toySigma, smul_eq_mul] using Schnorr.fs_extraction (ZMod 7) (ZMod 7) 1
-    (Schnorr.boundedChallenge 7 3) Unit toy_embedding prover 3 () Q (by trivial)
+    (Schnorr.boundedChallenge 7 3) Unit toy_embedding prover 3 () Q (isQueryBoundP_pure _ _ _)
 
 example : IsQueryBoundP
     (FiatShamir.nmaForkExtract toySigma (DiffieHellman.dlogGenerable (ZMod 7) 1) Unit
       (FiatShamir.proverWithFinalQuery toySigma (DiffieHellman.dlogGenerable (ZMod 7) 1)
         Unit prover ()) 0 3) (· = .inr ()) 2 :=
   Schnorr.fs_extractor_challenge_queries (ZMod 7) (ZMod 7) 1
-    (Schnorr.boundedChallenge 7 3) Unit prover 3 () 0 (by trivial)
+    (Schnorr.boundedChallenge 7 3) Unit prover 3 () 0 (isQueryBoundP_pure _ _ _)
 
 example (ρ b S : ℕ) :
     ∫⁻ q, (q : ENNReal) ∂𝒟[Fischlin.signingQueryCount toySigma ρ b Unit

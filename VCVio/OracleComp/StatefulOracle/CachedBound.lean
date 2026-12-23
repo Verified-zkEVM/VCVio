@@ -88,7 +88,7 @@ theorem prEvent_cached_le_of_bad_queries (side : StatefulOracle unifSpec ambient
     (program : OracleComp (unifSpec + (ambient + keyed)) α) (error : D → ℝ≥0∞)
     (B : ℝ≥0∞)
     (hbound : WorstCaseCostBound program
-      ⟨Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) error)⟩ B)
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) error)) B)
     (event : α → Prop) (bad : D → (∀ q, keyed q) → Prop)
     (hbad : ∀ t g, Pr{let u ← $ᵗ (keyed t)}[bad t (Function.update g t u)] ≤ error t)
     (htrace : ∀ st ∈ support side.init, ∀ g (z : α × side.State × keyed.QueryCache),

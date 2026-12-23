@@ -385,8 +385,10 @@ structural and observation theory applies without duplicating wrapper-specific p
 | `withTraceBefore` (response-independent monoid trace) | `QueryTracking/Tracing/Core.lean` | `preInsert` |
 | `withTrace` (response-dependent monoid trace) | `QueryTracking/Tracing/Core.lean` | `postInsert` |
 | `withTraceAppendBefore` / `withTraceAppend` (`Append`-flavoured) | `QueryTracking/Tracing/Core.lean` | `preInsert` / `postInsert` |
-| `withCost`, `withCounting` | `QueryTracking/CountingOracle/Core.lean` | `withTraceBefore` |
-| `withAddCost`, `withUnitCost` | `QueryTracking/WriterCost.lean` | `withCost` |
+| `withCost` | `QueryTracking/CountingOracle/Core.lean` | `withTraceBefore` |
+| `withAddCost` | `QueryTracking/CountingOracle/Core.lean` | `withCost` |
+| `withCounting` | `QueryTracking/CountingOracle/Core.lean` | `withAddCost` with a unit vector |
+| `withUnitCost` | `QueryTracking/WriterCost.lean` | `withAddCost` with a constant one |
 | `withLogging` | `QueryTracking/LoggingOracle/Core.lean` | `withTraceAppend` |
 | `appendInputLog` (StateT input log) | `QueryTracking/LoggingOracle/Core.lean` | `preInsert` |
 

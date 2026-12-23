@@ -69,7 +69,7 @@ lemma isQueryBoundP_replicate {oa : OracleComp spec α} {p : ι → Prop}
     (h : IsQueryBoundP oa p k) (n : ℕ) :
     IsQueryBoundP (oa.replicate n) p (n * k) := by
   induction n with
-  | zero => rw [replicate_zero, Nat.zero_mul]; exact trivial
+  | zero => rw [replicate_zero, Nat.zero_mul]; exact isQueryBoundP_pure _ _ _
   | succ n ih =>
       rw [replicate_succ_bind, Nat.succ_mul, Nat.add_comm (n * k) k]
       refine isQueryBoundP_bind h fun x _ => ?_
