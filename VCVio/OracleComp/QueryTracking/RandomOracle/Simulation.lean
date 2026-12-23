@@ -280,12 +280,30 @@ noncomputable def rom (hashSpec : OracleSpec ι) [DecidableEq ι]
     (cache : hashSpec.QueryCache := ∅) : ProbCompRuntime (OracleComp (unifSpec + hashSpec)) :=
   withStateOracle hashSpec.randomOracle cache
 
+/-- The random-oracle-model runtime lifts a `ProbComp` computation into the uniform summand. -/
+@[simp]
+lemma rom_liftProbComp [DecidableEq ι] [∀ t : hashSpec.Domain, SampleableType (hashSpec.Range t)]
+    (cache : hashSpec.QueryCache) {α : Type} (mx : ProbComp α) :
+    (rom hashSpec cache).liftProbComp mx = (liftM mx : OracleComp (unifSpec + hashSpec) α) :=
+  rfl
+
 /-- The random-oracle-model runtime observes the simulation under `romImpl` from its cache. -/
 lemma rom_evalDist [DecidableEq ι] [∀ t : hashSpec.Domain, SampleableType (hashSpec.Range t)]
     (cache : hashSpec.QueryCache) {α : Type} [MeasurableSpace α]
     (oa : OracleComp (unifSpec + hashSpec) α) :
     (rom hashSpec cache).evalDist oa = 𝒟[(simulateQ hashSpec.romImpl oa).run' cache] :=
   rfl
+
+/-- The random-oracle-model runtime gives an output `x` the probability that the simulation under
+`romImpl` returns it, whatever the final cache. -/
+lemma rom_evalDist_singleton [DecidableEq ι]
+    [∀ t : hashSpec.Domain, SampleableType (hashSpec.Range t)] (cache : hashSpec.QueryCache)
+    {α : Type} [MeasurableSpace α] [MeasurableSingletonClass α]
+    (oa : OracleComp (unifSpec + hashSpec) α) (x : α) :
+    (rom hashSpec cache).evalDist oa {x} =
+      Pr{let z ← (simulateQ hashSpec.romImpl oa).run cache}[z.1 = x] := by
+  rw [rom_evalDist, ← prEvent_eq_evalDist_singleton, StateT.run'_eq]
+  simp
 
 /-- The random-oracle-model runtime commutes with a lifted `ProbComp` prefix: evaluating
 `liftM oa >>= rest` samples `oa` and then integrates the runtime measures of `rest x`. -/
