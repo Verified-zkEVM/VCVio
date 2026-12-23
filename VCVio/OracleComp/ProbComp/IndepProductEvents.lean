@@ -352,7 +352,12 @@ theorem evalDist_answerTape_setOf_forall_mem_le_prod_adapted :
       simp only [Set.mem_preimage, Set.mem_ofPred_eq]
       exact ⟨fun hv => ((hmem x rest).mp hv).2, fun hr => (hmem x rest).mpr ⟨hx, hr⟩⟩
     · rw [hpre x]
-      exact measure_mono_null (fun rest hv => hx ((hmem x rest).mp hv).1) measure_empty
+      have hempty : (fun rest : Fin n → α => (Fin.cons x rest : Fin (n + 1) → α)) ⁻¹'
+          {v | ∀ i, v i ∈ S i v} = ∅ := by
+        ext rest
+        simp only [Set.mem_preimage, Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false]
+        exact fun hv => hx ((hmem x rest).mp hv).1
+      rw [hempty, measure_empty]
 
 end Adapted
 
