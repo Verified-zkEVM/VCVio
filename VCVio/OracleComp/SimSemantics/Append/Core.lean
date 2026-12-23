@@ -264,21 +264,10 @@ lemma simulateQ_liftComp_left_eq_of_apply
     (h : ∀ t, impl (Sum.inl t) = impl₁ t) (oa : OracleComp spec₁' α) :
     simulateQ impl (OracleComp.liftComp oa (spec₁' + spec₂')) =
       simulateQ impl₁ oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t k ih =>
-      rw [OracleComp.liftComp_bind, simulateQ_bind, simulateQ_bind]
-      have hq :
-          simulateQ impl
-            (OracleComp.liftComp
-              (liftM (spec₁'.query t) : OracleComp spec₁' (spec₁'.Range t))
-              (spec₁' + spec₂')) = impl₁ t := by
-        rw [OracleComp.liftComp_query]
-        simp only [OracleQuery.cont_query, OracleQuery.input_query, id_map]
-        rw [OracleComp.liftM_eq_liftM_liftM, OracleQuery.liftM_add_left_query,
-          simulateQ_spec_query, h]
-      rw [hq, simulateQ_spec_query]
-      exact bind_congr ih
+  rw [OracleComp.liftComp_def]
+  refine simulateQ_simulateQ_eq_of_apply (fun t ↦ ?_) oa
+  change simulateQ impl (liftM (spec₁'.query t)) = _
+  rw [OracleComp.liftM_eq_liftM_liftM, OracleQuery.liftM_add_left_query, simulateQ_spec_query, h]
 
 /-- If a handler `impl` of the sum answers every right query `.inr t` as `impl₂` answers `t`, then
 a computation over the right summand, lifted into the sum, is simulated by `impl` as by
@@ -288,21 +277,10 @@ lemma simulateQ_liftComp_right_eq_of_apply
     (h : ∀ t, impl (Sum.inr t) = impl₂ t) (oa : OracleComp spec₂' α) :
     simulateQ impl (OracleComp.liftComp oa (spec₁' + spec₂')) =
       simulateQ impl₂ oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t k ih =>
-      rw [OracleComp.liftComp_bind, simulateQ_bind, simulateQ_bind]
-      have hq :
-          simulateQ impl
-            (OracleComp.liftComp
-              (liftM (spec₂'.query t) : OracleComp spec₂' (spec₂'.Range t))
-              (spec₁' + spec₂')) = impl₂ t := by
-        rw [OracleComp.liftComp_query]
-        simp only [OracleQuery.cont_query, OracleQuery.input_query, id_map]
-        rw [OracleComp.liftM_eq_liftM_liftM, OracleQuery.liftM_add_right_query,
-          simulateQ_spec_query, h]
-      rw [hq, simulateQ_spec_query]
-      exact bind_congr ih
+  rw [OracleComp.liftComp_def]
+  refine simulateQ_simulateQ_eq_of_apply (fun t ↦ ?_) oa
+  change simulateQ impl (liftM (spec₂'.query t)) = _
+  rw [OracleComp.liftM_eq_liftM_liftM, OracleQuery.liftM_add_right_query, simulateQ_spec_query, h]
 
 end simulateQ_add_liftComp
 
@@ -374,8 +352,8 @@ variable {ι' ι₁' ι₂'} {spec : OracleSpec ι'} {spec₁ : OracleSpec ι₁
 lemma simulateQ_add_add_liftM_query_base (t : spec.Domain) :
     simulateQ (implA + implB)
       (liftM (spec.query t) : OracleComp (spec + (spec₁ + spec₂)) (spec.Range t)) =
-      implA t := by
-  exact simulateQ_add_liftM_query_left implA implB t
+      implA t :=
+  simulateQ_add_liftM_query_left implA implB t
 
 @[simp]
 lemma simulateQ_add_add_liftM_query_left (t : spec₁.Domain) :
@@ -656,40 +634,14 @@ namespace OracleComp
 variable {ι κ ν α : Type} {a : OracleSpec ι} {b : OracleSpec κ} {c : OracleSpec ν}
   {m : Type → Type} [Monad m] [LawfulMonad m]
 
-/-- Discard an unused right-hand handler when the source interface is itself a sum: a computation
-over `a + b`, lifted into `(a + b) + c` with `liftComp`, is simulated by `hab + hc` as by `hab`
-alone. -/
-theorem simulateQ_add_liftComp_sum_left
-    (hab : QueryImpl (a + b) m) (hc : QueryImpl c m) (p : OracleComp (a + b) α) :
-    simulateQ (hab + hc) (liftComp p ((a + b) + c)) = simulateQ hab p := by
-  rw [liftComp_def]
-  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
-  intro q
-  cases q <;> change simulateQ _ (liftM (((a + b) + c).query _)) = _
-  all_goals rw [simulateQ_spec_query]; rfl
-
-/-- A computation over `a + b` lifts to `(a + b) + c` the same way through `liftComp` and through
-`liftM`. This holds by `rfl` because the direct embedding wins over reassociation. -/
-theorem liftComp_eq_liftM_add_add (p : OracleComp (a + b) α) :
-    liftComp p ((a + b) + c) = (liftM p : OracleComp ((a + b) + c) α) := rfl
-
-/-- Discard an unused right-hand handler for a computation over a sum lifted by `liftM`. -/
-theorem simulateQ_add_liftM_sum_left
-    (hab : QueryImpl (a + b) m) (hc : QueryImpl c m) (p : OracleComp (a + b) α) :
-    simulateQ (hab + hc) (liftM p : OracleComp ((a + b) + c) α) = simulateQ hab p :=
-  simulateQ_add_liftComp_sum_left hab hc p
-
 /-- Discard two unused right-hand handlers when lifting into a nested sum interface. -/
 theorem simulateQ_add_add_liftComp_left
     (ha : QueryImpl a m) (hb : QueryImpl b m) (hc : QueryImpl c m)
     (p : OracleComp a α) :
     simulateQ ((ha + hb) + hc) (liftComp p ((a + b) + c)) = simulateQ ha p := by
   rw [liftComp_def]
-  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
-  intro q
-  change simulateQ _ (liftM (((a + b) + c).query (.inl (.inl q)))) = _
-  rw [simulateQ_spec_query]
-  rfl
+  exact QueryImpl.simulateQ_simulateQ_eq_of_apply
+    (fun q ↦ simulateQ_spec_query (spec := (a + b) + c) _ (.inl (.inl q))) p
 
 end OracleComp
 
@@ -705,16 +657,10 @@ theorem simulateQ_add_add_liftComp_assoc {m : Type u → Type*} [Monad m] [Lawfu
     (p : OracleComp (a + (b + c)) α) :
     simulateQ ((ha + hb) + hc) (liftComp p ((a + b) + c)) = simulateQ (ha + (hb + hc)) p := by
   rw [liftComp_def]
-  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
+  refine QueryImpl.simulateQ_simulateQ_eq_of_apply ?_ p
   rintro (q | q | q)
-  · change simulateQ _ (liftM (((a + b) + c).query (.inl (.inl q)))) = _
-    rw [simulateQ_spec_query]
-    rfl
-  · change simulateQ _ (liftM (((a + b) + c).query (.inl (.inr q)))) = _
-    rw [simulateQ_spec_query]
-    rfl
-  · change simulateQ _ (liftM (((a + b) + c).query (.inr q))) = _
-    rw [simulateQ_spec_query]
-    rfl
+  exacts [simulateQ_spec_query (spec := (a + b) + c) _ (.inl (.inl q)),
+    simulateQ_spec_query (spec := (a + b) + c) _ (.inl (.inr q)),
+    simulateQ_spec_query (spec := (a + b) + c) _ (.inr q)]
 
 end OracleComp

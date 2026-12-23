@@ -102,9 +102,7 @@ theorem evalDistEq_simulateQ_run
     (program : OracleComp spec α) (state : S) :
     (simulateQ left program).run state =ᵈ (simulateQ right program).run state := by
   induction program using OracleComp.inductionOn generalizing state with
-  | pure value =>
-    simp only [simulateQ_pure, StateT.run_pure]
-    exact evalDistEq_iff_evalDist_eq.mpr (by simp)
+  | pure value => exact evalDistEq_iff_evalDist_eq.mpr (by simp)
   | query_bind operation next ih =>
     simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, id_map,
       OracleQuery.input_query, StateT.run_bind]
@@ -189,14 +187,11 @@ theorem evalDist_simulateQ_run_restrict_eq_of_good
     simp only [hih]
     have hbad : (Function.support fun z : spec.Range q × σ =>
         𝒟[(simulateQ right (next z.1)).run z.2] (T ∩ {z | good z.2})) ⊆
-          {z | good z.2} := by
-      intro z hz
+          {z | good z.2} := fun z hz => by
       by_contra hg
-      apply hz
-      refine measure_mono_null Set.inter_subset_right
-        (evalDist.apply_eq_zero_of_disjoint_support _ MeasurableSet.of_discrete ?_)
-      intro y hy hgy
-      exact simulateQ_run_preservesInv right (fun s => ¬good s) hmono (next z.1) z.2 hg y hy hgy
+      exact hz <| measure_mono_null Set.inter_subset_right <|
+        evalDist.apply_eq_zero_of_disjoint_support _ MeasurableSet.of_discrete fun y hy hgy =>
+          simulateQ_run_preservesInv right (fun s => ¬good s) hmono (next z.1) z.2 hg y hy hgy
     rw [← setLIntegral_eq_of_support_subset hbad, hstep q s]
     exact setLIntegral_eq_of_support_subset hbad
 
@@ -407,7 +402,7 @@ theorem OptionT.prEvent_mk_simulateQ_run'_eq_zero_of_support
     (oa : OracleComp spec (Option α)) (p : α → Prop)
     (h : ∀ a, some a ∈ support oa → ¬ p a) :
     Pr{let a ← OptionT.mk (do let s ← init; (simulateQ impl oa).run' s)}[p a] = 0 := by
-  by_contra! hpos
+  by_contra hpos
   obtain ⟨a, ha, hp⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos
     (pos_iff_ne_zero.mpr hpos)
   exact h a ha hp
@@ -450,22 +445,7 @@ theorem evalDistEq_simulateQ_run_map :
       (simulateQ left program).run (project state) =ᵈ
         Prod.map id project <$> (simulateQ right program).run state := by
   intro ι spec σ τ α left right project hstep program state
-  have hfill : QueryImpl.Intertwines (fun s => pure (project s)) right left := by
-    intro input current γ _ continuation
-    have h := ((hstep input current).symm.bind_left
-      (fun output => continuation output.1 output.2)).evalDist_eq
-    simpa only [pure_bind, bind_map_left, Function.comp_def, Prod.map, id_eq] using h
-  let : MeasurableSpace (α × τ) := ⊤
-  apply EvalDistEq.of_evalDist_eq
-  have h := hfill.evalDist_simulateQ_run program state
-    (fun value finalState => pure (value, finalState))
-  have hmap : (Prod.map id project : α × σ → α × τ) =
-      (fun output => (output.1, project output.2)) := by
-    funext output
-    cases output
-    rfl
-  rw [hmap]
-  simpa only [pure_bind, map_pure, bind_pure, bind_pure_comp, Prod.mk.eta, id_map,
-    Function.comp_def, Prod.map, id_eq] using h.symm
+  exact (evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq right left project
+    (fun t s ↦ (hstep t s).symm) program state).symm
 
 end OracleComp

@@ -185,9 +185,8 @@ theorem evalWithAnswerFn_pure {ι} {spec : OracleSpec ι} (f : QueryImpl spec Id
 @[simp]
 theorem evalWithAnswerFn_bind {ι} {spec : OracleSpec ι} (f : QueryImpl spec Id)
     (mx : OracleComp spec α) (my : α → OracleComp spec β) :
-    evalWithAnswerFn f (mx >>= my) = evalWithAnswerFn f (my (evalWithAnswerFn f mx)) := by
-  change simulateQ f (mx >>= my) = simulateQ f (my (simulateQ f mx))
-  rw [simulateQ_bind]; rfl
+    evalWithAnswerFn f (mx >>= my) = evalWithAnswerFn f (my (evalWithAnswerFn f mx)) :=
+  simulateQ_bind f mx my
 
 theorem evalWithAnswerFn_query {ι} {spec : OracleSpec ι} (f : QueryImpl spec Id)
     (t : spec.Domain) :
@@ -224,9 +223,8 @@ lemma simulateQ_map [LawfulMonad r] (mx : OracleComp spec α) (f : α → β) :
 @[simp]
 theorem evalWithAnswerFn_map {ι} {spec : OracleSpec ι} (f : QueryImpl spec Id)
     (g : α → β) (mx : OracleComp spec α) :
-    evalWithAnswerFn f (g <$> mx) = g (evalWithAnswerFn f mx) := by
-  change simulateQ f (g <$> mx) = g (simulateQ f mx)
-  rw [simulateQ_map]; rfl
+    evalWithAnswerFn f (g <$> mx) = g (evalWithAnswerFn f mx) :=
+  simulateQ_map f mx g
 
 /-- Two `simulateQ`'d binds whose bodies agree up to a pure post-map `f` agree up to mapping
 `f` over the whole simulation. Companion to `simulateQ_bind` for establishing map-relations
@@ -236,12 +234,7 @@ lemma simulateQ_bind_map_eq_of_body [LawfulMonad r]
     (body₂ : α → OracleComp spec γ) (f : γ → β)
     (hBody : ∀ a, simulateQ impl (body₁ a) = f <$> simulateQ impl (body₂ a)) :
     simulateQ impl (oa >>= body₁) = f <$> simulateQ impl (oa >>= body₂) := by
-  rw [← simulateQ_map]
-  simp only [map_eq_bind_pure_comp, simulateQ_bind, simulateQ_pure, bind_assoc,
-    Function.comp]
-  congr 1
-  funext a
-  exact (hBody a).trans (map_eq_bind_pure_comp _ _ _)
+  simp [hBody]
 
 @[simp]
 lemma simulateQ_seq [LawfulMonad r] (og : OracleComp spec (α → β)) (mx : OracleComp spec α) :
@@ -367,13 +360,13 @@ section List
 mapping the simulated function over the list. -/
 @[simp]
 lemma simulateQ_list_mapM (f : α → OracleComp spec β) (xs : List α) :
-    simulateQ impl (xs.mapM f) = xs.mapM (fun a => simulateQ impl (f a)) := by
-  exact (simulateQ_isMonadHom impl).map_listMapM f xs
+    simulateQ impl (xs.mapM f) = xs.mapM (fun a => simulateQ impl (f a)) :=
+  (simulateQ_isMonadHom impl).map_listMapM f xs
 
 /-- `simulateQ` distributes over `List.forM`. -/
 lemma simulateQ_list_forM (f : α → OracleComp spec PUnit) (xs : List α) :
-    simulateQ impl (xs.forM f) = xs.forM (fun a => simulateQ impl (f a)) := by
-  exact (simulateQ_isMonadHom impl).map_listForM xs f
+    simulateQ impl (xs.forM f) = xs.forM (fun a => simulateQ impl (f a)) :=
+  (simulateQ_isMonadHom impl).map_listForM xs f
 
 /-- `simulateQ` distributes over `forIn` on a list: a monad morphism commutes with `forIn`.
 
@@ -384,8 +377,8 @@ individual simulated query steps can be discharged. -/
 @[simp]
 lemma simulateQ_list_forIn {β : Type u} (xs : List α) (init : β)
     (f : α → β → OracleComp spec (ForInStep β)) :
-    simulateQ impl (forIn xs init f) = forIn xs init (fun a b => simulateQ impl (f a b)) := by
-  exact (simulateQ_isMonadHom impl).map_listForIn xs init f
+    simulateQ impl (forIn xs init f) = forIn xs init (fun a b => simulateQ impl (f a b)) :=
+  (simulateQ_isMonadHom impl).map_listForIn xs init f
 
 end List
 
@@ -439,10 +432,9 @@ theorem simulateQ_StateT_compose
     {α : Type u'} (oa : OracleComp spec₁ α) (s : σ) :
     simulateQ impl ((simulateQ red oa).run s) = (simulateQ game oa).run s := by
   induction oa using OracleComp.inductionOn generalizing s with
-  | pure x => simp [StateT.run_pure]
+  | pure x => simp
   | query_bind t f ih =>
-    simp only [simulateQ_bind, StateT.run_bind, simulateQ_spec_query, bridge t s]
-    exact bind_congr fun p => ih p.1 p.2
+    simp only [simulateQ_bind, StateT.run_bind, simulateQ_spec_query, bridge, ih]
 
 /-- Three-layer simulation collapse: if a "reduction" `red : QueryImpl spec₁ (StateT σ
 (OracleComp spec₂))` followed by an inner cached `impl : QueryImpl spec₂ (StateT τ n)` agrees
@@ -462,10 +454,10 @@ theorem simulateQ_StateT_StateT_compose
     (simulateQ impl ((simulateQ red oa).run s)).run c =
       (fun r : α × σ × τ => ((r.1, r.2.1), r.2.2)) <$> (simulateQ combined oa).run (s, c) := by
   induction oa using OracleComp.inductionOn generalizing s c with
-  | pure x => simp [StateT.run_pure]
+  | pure x => simp
   | query_bind t f ih =>
-    simp only [simulateQ_bind, StateT.run_bind, simulateQ_spec_query]
-    rw [bridge t s c, bind_map_left, map_bind]
-    exact bind_congr fun r => ih r.1 r.2.1 r.2.2
+    simp only [simulateQ_bind, StateT.run_bind, simulateQ_spec_query, bridge, bind_map_left,
+      map_bind, ih]
+    rfl
 
 end Compose

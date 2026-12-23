@@ -286,10 +286,7 @@ lemma withCaching_batch_le_and_isSome_iff (so : QueryImpl spec m) {ts : List ι}
     (hz : z ∈ support ((so.withCaching.batch ts).run cache₀)) :
     cache₀ ≤ z.2 ∧ ∀ t, (z.2 t).isSome ↔ (cache₀ t).isSome ∨ t ∈ ts := by
   induction ts generalizing cache₀ with
-  | nil =>
-    simp only [batch_nil, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    simp
+  | nil => simp_all
   | cons t ts ih =>
     simp only [batch_cons, StateT.run_bind, StateT.run_pure, mem_support_bind_iff, support_pure,
       Set.mem_singleton_iff] at hz
@@ -349,25 +346,17 @@ instance [h : spec ⊂ₒ superSpec] [LawfulSubSpec spec superSpec] :
   onResponse_bijective ts := by
     induction ts with
     | nil =>
-        refine ⟨fun _ _ _ => funext fun j => j.elim0, fun us => ⟨batchNil, ?_⟩⟩
-        exact funext fun j => j.elim0
+        exact ⟨fun _ _ _ => funext fun j => j.elim0, fun _ => ⟨batchNil, funext fun j => j.elim0⟩⟩
     | cons t ts ih =>
         obtain ⟨hinj, hsurj⟩ := LawfulSubSpec.onResponse_bijective (spec := spec)
           (superSpec := superSpec) t
         refine ⟨fun us vs huv => ?_, fun ws => ?_⟩
         · rw [eq_batchCons us, eq_batchCons vs]
-          have h0 := congrFun huv ⟨0, Nat.zero_lt_succ _⟩
-          have hs := fun j : Fin ts.length => congrFun huv j.succ
-          change h.onResponse t _ = h.onResponse t _ at h0
-          rw [hinj h0]
-          congr 1
-          funext j
-          exact congrFun (ih.1 (funext hs)) j
+          exact congrArg₂ batchCons (hinj (congrFun huv ⟨0, Nat.zero_lt_succ _⟩))
+            (ih.1 (funext fun j => congrFun huv j.succ))
         · obtain ⟨u, hu⟩ := hsurj (ws ⟨0, Nat.zero_lt_succ _⟩)
           obtain ⟨us, hus⟩ := ih.2 fun j => ws j.succ
-          refine ⟨batchCons u us, funext fun j => Fin.cases ?_ (fun j => ?_) j⟩
-          · exact hu
-          · exact congrFun hus j
+          exact ⟨batchCons u us, funext fun j => Fin.cases hu (congrFun hus) j⟩
 
 end OracleSpec.SubSpec
 

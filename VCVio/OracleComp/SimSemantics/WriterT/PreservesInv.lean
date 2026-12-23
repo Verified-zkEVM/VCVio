@@ -114,8 +114,8 @@ theorem simulateQ_run_writerPreservesInv
   induction oa using OracleComp.inductionOn with
   | pure a =>
       intro s₀ hs₀ z hz
-      obtain rfl : z = (a, (1 : ω)) := by simpa [simulateQ_pure, WriterT.run_pure] using hz
-      simpa only [mul_one] using hs₀
+      obtain rfl : z = (a, 1) := by simpa using hz
+      simpa using hs₀
   | query_bind t oa ih =>
       intro s₀ hs₀ z hz
       simp only [simulateQ_bind, simulateQ_spec_query, WriterT.run_bind, support_bind,

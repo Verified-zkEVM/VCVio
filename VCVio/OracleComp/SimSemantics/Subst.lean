@@ -71,8 +71,7 @@ theorem subst_freeM_bind {α : Type w} {β : Type w'} (oa : OracleComp spec α)
     change PFunctor.FreeM.bind (impl t) (fun u => subst impl (PFunctor.FreeM.bind (k u) ob)) =
       PFunctor.FreeM.bind (PFunctor.FreeM.bind (impl t) fun u => subst impl (k u))
         fun x => subst impl (ob x)
-    rw [PFunctor.FreeM.bind_assoc]
-    simp only [ih]
+    simp only [PFunctor.FreeM.bind_assoc, ih]
 
 /-- Substitution commutes with mapping the output, also when the source and target output types
 lie in different universes. -/
@@ -83,8 +82,7 @@ theorem subst_freeM_map {α : Type w} {β : Type w'} (f : α → β) (oa : Oracl
   | queryBind t k ih =>
     change PFunctor.FreeM.bind (impl t) (fun u => subst impl (PFunctor.FreeM.map f (k u))) =
       PFunctor.FreeM.map f (PFunctor.FreeM.bind (impl t) fun u => subst impl (k u))
-    rw [PFunctor.FreeM.map_bind]
-    simp only [ih]
+    simp only [PFunctor.FreeM.map_bind, ih]
 
 @[simp]
 theorem subst_bind {α β : Type w} (oa : OracleComp spec α) (ob : α → OracleComp spec β) :
