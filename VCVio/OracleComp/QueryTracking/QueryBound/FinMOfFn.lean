@@ -7,6 +7,7 @@ Authors: Matthias Meijers
 module
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import ToMathlib.Control.Monad.Fold
+import PolyFun.PFunctor.Free.Cost.Loops
 
 /-!
 # Structural query bounds for finite sequencing
@@ -30,19 +31,7 @@ variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u}
 theorem isTotalQueryBound_fin_mOfFn {n k : ℕ} (f : Fin n → OracleComp spec α)
     (hf : ∀ i, IsTotalQueryBound (f i) k) :
     IsTotalQueryBound (Fin.mOfFn n f) (n * k) := by
-  induction n with
-  | zero => simp [Fin.mOfFn, isTotalQueryBound_def]
-  | succ n ih =>
-    simp only [Fin.mOfFn, Nat.succ_mul]
-    rw [Nat.add_comm (n * k) k]
-    apply isTotalQueryBound_bind (hf 0)
-    intro value
-    have htail := isTotalQueryBound_bind (n₂ := 0)
-      (ih (fun i => f i.succ) (fun i => hf i.succ))
-      (fun values : Fin n → α => (show IsTotalQueryBound
-        (pure (Fin.cons (α := fun _ : Fin (n + 1) => α) value values) : OracleComp spec _)
-          0 from isTotalQueryBound_pure _ _))
-    simpa using htail
+  simpa [IsTotalQueryBound] using PFunctor.FreeM.isChargeBound_mOfFn (B := fun _ => k) hf
 
 /-- Every query in a finite traversal satisfies a predicate when each component does. -/
 theorem allQueriesSatisfy_fin_mOfFn {n : ℕ} (f : Fin n → OracleComp spec α)

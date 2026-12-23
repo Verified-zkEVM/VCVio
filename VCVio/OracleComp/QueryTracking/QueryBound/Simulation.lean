@@ -152,19 +152,9 @@ theorem IsQueryBoundP.simulateQ_of_step_le {ι' : Type*} {spec' : OracleSpec ι'
     (hstep_p : ∀ t, p t → IsQueryBoundP (impl t) q cost)
     (hstep_np : ∀ t, ¬ p t → IsQueryBoundP (impl t) q 0) :
     IsQueryBoundP (simulateQ impl oa) q (n * cost) := by
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure x => simp
-  | query_bind t mx ih =>
-      rw [isQueryBoundP_query_bind_iff] at h
-      rw [simulateQ_bind, simulateQ_spec_query]
-      by_cases hp : p t
-      · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero
-          (Nat.pos_iff_ne_zero.1 (h.1.resolve_left (not_not.2 hp)))
-        refine (isQueryBoundP_bind (hstep_p t hp)
-          fun u _ => ih u (by simpa [hp] using h.2 u)).mono ?_
-        rw [Nat.add_mul, one_mul, add_comm]
-      · simpa using isQueryBoundP_bind (hstep_np t hp)
-          fun u _ => ih u (by simpa [hp] using h.2 u)
+  have h' : oa.IsChargeBound (fun t => if p t then cost else 0) (n * cost) := by
+    simpa [Nat.mul_comm] using PFunctor.FreeM.IsChargeBound.nsmul h cost
+  exact h'.liftM impl fun t => by split; exacts [hstep_p t ‹_›, hstep_np t ‹_›]
 
 /-- Predicated version of `IsTotalQueryBound.simulateQ_of_step_le`: a total bound on the source
 plus a predicated step bound transfers to a predicated bound on the simulation. -/
@@ -370,9 +360,7 @@ theorem IsTotalQueryBound.of_perIndex [DecidableEq ι] [Fintype ι]
     {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) :
     IsTotalQueryBound oa (∑ i, qb i) := by
-  rw [isPerIndexQueryBound_iff_isChargeBound] at h
-  simpa [IsTotalQueryBound, Pi.single_apply] using
-    h.price (fun _ => 1) (fun _ => Nat.zero_le _)
+  simpa [IsTotalQueryBound, QueryCount.single] using PFunctor.FreeM.IsChargeBound.sum h
 
 /-! ### Conversions and soundness for `IsQueryBoundP` -/
 
@@ -384,11 +372,8 @@ variable {p : ι → Prop} [DecidablePred p]
 @[simp]
 lemma isQueryBoundP_false (oa : OracleComp spec α) (n : ℕ) :
     IsQueryBoundP oa (fun _ => False) n := by
-  induction oa using OracleComp.inductionOn with
-  | pure _ => exact isQueryBoundP_pure _ _ _
-  | query_bind t mx ih =>
-      rw [isQueryBoundP_query_bind_iff]
-      exact ⟨Or.inl id, fun u => by simpa using ih u⟩
+  simpa only [not_true_eq_false] using ((isQueryBoundP_zero_iff oa fun _ => True).2
+    (allQueriesSatisfy_of_forall (fun _ => trivial) oa)).mono n.zero_le
 
 /-- A per-index bound implies a predicate-targeted bound at the sum of the per-index budgets
 over the indices satisfying `p`. -/
@@ -540,29 +525,10 @@ theorem IsQueryBoundP.simulateQ_run_of_step_le {ι' : Type*} {spec' : OracleSpec
     (hstep_p : ∀ t, p t → ∀ s, IsQueryBoundP ((impl t).run s) q cost)
     (hstep_np : ∀ t, ¬ p t → ∀ s, IsQueryBoundP ((impl t).run s) q 0)
     (s : σ) : IsQueryBoundP ((simulateQ impl oa).run s) q (n * cost) := by
-  induction oa using OracleComp.inductionOn generalizing n s with
-  | pure value => simp
-  | query_bind t next ih =>
-    rw [isQueryBoundP_query_bind_iff] at h
-    rw [simulateQ_query_bind, StateT.run_bind]
-    simp only [OracleQuery.input_query, OracleQuery.cont_query, monadLift_self, id_eq]
-    by_cases hp : p t
-    · have hn : 0 < n := h.1.resolve_left (not_not.mpr hp)
-      have hrest : ∀ output : spec.Range t × σ,
-          IsQueryBoundP ((simulateQ impl (next output.1)).run output.2) q ((n - 1) * cost) :=
-        fun output => ih output.1 (n := n - 1)
-          (by simpa [hp] using h.2 output.1) output.2
-      have hbound := isQueryBoundP_bind (hstep_p t hp s) (fun output _ => hrest output)
-      have hcost : cost + (n - 1) * cost = n * cost := by
-        calc
-          cost + (n - 1) * cost = ((n - 1) + 1) * cost := by
-            simp [Nat.add_mul, Nat.add_comm]
-          _ = n * cost := by rw [Nat.sub_add_cancel hn]
-      simpa only [hcost] using hbound
-    · have hrest : ∀ output : spec.Range t × σ,
-          IsQueryBoundP ((simulateQ impl (next output.1)).run output.2) q (n * cost) :=
-        fun output => ih output.1 (n := n) (by simpa [hp] using h.2 output.1) output.2
-      simpa using isQueryBoundP_bind (hstep_np t hp s) (fun output _ => hrest output)
+  have h' : oa.IsChargeBound (fun t => if p t then cost else 0) (n * cost) := by
+    simpa [Nat.mul_comm] using PFunctor.FreeM.IsChargeBound.nsmul h cost
+  exact h'.run_liftM impl.toHandler
+    (fun t s => by split; exacts [hstep_p t ‹_› s, hstep_np t ‹_› s]) s
 
 /-- Transfer a predicate-targeted query bound through `simulateQ` into a stateful target
 semantics, provided each simulated source query step is itself `q`-bounded (by `1` on
