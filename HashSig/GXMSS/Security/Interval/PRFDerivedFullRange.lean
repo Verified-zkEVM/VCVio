@@ -8,10 +8,10 @@ module
 public import HashSig.GXMSS.Security.PRFDerivedUnforgeability
 
 /-!
-# Three-law full-range interval PRF security
+# Two-law full-range interval PRF security
 
-The actual interval evaluator and its captured key sampler transport to the original complete
-domain. No frontier coordinate is queried, so no filler projection law is required.
+The actual interval evaluator and its captured key sampler transport to the complete-tree domain.
+No frontier coordinate is queried, so no filler projection law is required.
 -/
 
 public section
@@ -23,12 +23,12 @@ open GXMSS.PRFDerived.Unforgeability
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- The entire native real program agrees after restricting the actual evaluator's domain. -/
-theorem fullRangeRealCorrespondence [DecidableEq H] [DecidableEq M]
+theorem fullRangeRealCorrespondence [DecidableEq H] [DecidableEq M] [Inhabited M]
     [DecidableEq (Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
+    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query M h v) Response)
+    (p : GXMSS.Interval.PRFDerived.Interpretation H R Response) (budget : ℕ)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     prf.prfRealExperiment (prfReduction hash enc p budget ⊤ adv) =
@@ -37,14 +37,14 @@ theorem fullRangeRealCorrespondence [DecidableEq H] [DecidableEq M]
   rw [← randgenPRFReduction_fullRange_projection]
   exact real_experiment _ _ _
 
-/-- The entire native ideal program agrees on the original three-family domain. -/
-theorem fullRangeIdealCorrespondence [DecidableEq H] [DecidableEq M]
+/-- The entire native ideal program agrees on the complete-tree domain. -/
+theorem fullRangeIdealCorrespondence [DecidableEq H] [DecidableEq M] [Inhabited M]
     [DecidableEq (Signature R H h v)] [SampleableType Response]
-    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
-    [DecidableEq (GXMSS.PRFDerived.Query PP M h v)]
+    [DecidableEq (GXMSS.Interval.PRFDerived.Query M h v)]
+    [DecidableEq (GXMSS.PRFDerived.Query M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
+    (p : GXMSS.Interval.PRFDerived.Interpretation H R Response) (budget : ℕ)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     PRFScheme.prfIdealExperiment (prfReduction hash enc p budget ⊤ adv) =
@@ -53,13 +53,13 @@ theorem fullRangeIdealCorrespondence [DecidableEq H] [DecidableEq M]
   rw [← randgenPRFReduction_fullRange_projection]
   exact ideal_experiment _ GXMSS.Interval.PRFDerived.Query.complete_injective _
 
-/-- Full-range seed-only schemes have equal entire strong-experiment measures. -/
+/-- Full-range PRF-derived schemes have equal entire strong-experiment measures. -/
 theorem fullRangeStrongExperiment [DecidableEq H] [DecidableEq M]
     [DecidableEq (Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
+    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query M h v) Response)
+    (p : GXMSS.Interval.PRFDerived.Interpretation H R Response) (budget : ℕ)
     (runtime : ProbCompRuntime ProbComp)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
@@ -76,11 +76,11 @@ theorem fullRangeStrongExperiment [DecidableEq H] [DecidableEq M]
     [SampleableType H] [SampleableType R] [SampleableType Response]
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (Signature R H h v)]
-    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
+    [DecidableEq (GXMSS.Interval.PRFDerived.Query M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget qs : ℕ)
+    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query M h v) Response)
+    (p : GXMSS.Interval.PRFDerived.Interpretation H R Response) (budget qs : ℕ)
     (hv : 0 < v) (hw : 0 < w)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : ℝ≥0∞ :=
@@ -89,14 +89,15 @@ theorem fullRangeStrongExperiment [DecidableEq H] [DecidableEq M]
 /-- The sharp displayed bound is identical on the two native domains. -/
 theorem fullRangeDisplayedBound
     [SampleableType H] [SampleableType R] [SampleableType Response]
-    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
+    [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [Inhabited M]
+    [DecidableEq R]
     [DecidableEq (Signature R H h v)]
-    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
-    [DecidableEq (GXMSS.PRFDerived.Query PP M h v)]
+    [DecidableEq (GXMSS.Interval.PRFDerived.Query M h v)]
+    [DecidableEq (GXMSS.PRFDerived.Query M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget qs : ℕ)
+    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query M h v) Response)
+    (p : GXMSS.Interval.PRFDerived.Interpretation H R Response) (budget qs : ℕ)
     (hv : 0 < v) (hw : 0 < w)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
@@ -108,46 +109,44 @@ theorem fullRangeDisplayedBound
     GXMSS.PRFDerived.Unforgeability.strongUnforgeabilityBound
   rw [randgenPRFReduction_advantage_fullRange_projection]
 
-/-- Three-law full-range interval security under a pointwise nonmaximum-output premise. -/
+/-- Two-law full-range interval security under a pointwise nonmaximum-output premise. -/
 theorem fullRangeStrongReductionBound
     [SampleableType H] [SampleableType R] [SampleableType Response]
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (Signature R H h v)]
-    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
+    [DecidableEq (GXMSS.Interval.PRFDerived.Query M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget qs : ℕ)
+    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query M h v) Response)
+    (p : GXMSS.Interval.PRFDerived.Interpretation H R Response) (budget qs : ℕ)
     (hv : 0 < v) (hw : 0 < w) (hnonmax : enc.NoMaximumOutput)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hqueries : SyncSignatureAlg.SigningQueryBound qs adv)
-    (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
-    (hretry : RetrySamplingLaw p) :
+    (hstart : ChainStartSamplingLaw p) (hretry : RetrySamplingLaw p) :
     SyncSignatureAlg.strongUnforgeableAdvantage
       (GXMSS.Interval.PRFDerived.scheme hash enc prf p budget ⊤)
       ProbCompRuntime.probComp adv ≤
       fullRangeStrongUnforgeabilityBound hash enc prf p budget qs hv hw adv := by
   exact strong_unforgeability_reduction_bound_of_used_frontier hash enc prf p budget qs
-    ⊤ hv hw hnonmax adv hqueries hseed hstart hretry (usedFillerSamplingLaw_full p)
+    ⊤ hv hw hnonmax adv hqueries hstart hretry (usedFillerSamplingLaw_full p)
 
 /-- Two global codewords derive all full-range interval encoding premises. -/
 theorem fullRangeStrongReductionBound_of_two_codewords
     [SampleableType H] [SampleableType R] [SampleableType Response]
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (Signature R H h v)]
-    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
+    [DecidableEq (GXMSS.Interval.PRFDerived.Query M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-    (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
+    (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query M h v) Response)
+    (projection : GXMSS.Interval.PRFDerived.Interpretation H R Response)
     (budget qs : ℕ)
     (htwo : ∃ x y : Codeword v (2 ^ w), x ∈ enc.code ∧ y ∈ enc.code ∧ x ≠ y)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hqueries : SyncSignatureAlg.SigningQueryBound qs adv)
-    (hseed : PublicSeedSamplingLaw hash projection) (hstart : ChainStartSamplingLaw projection)
-    (hretry : RetrySamplingLaw projection) :
+    (hstart : ChainStartSamplingLaw projection) (hretry : RetrySamplingLaw projection) :
     let hv : 0 < v := lt_of_lt_of_le (by decide : 0 < 2) (enc.two_le_length_of_two_codewords htwo)
     let hw : 0 < w := Nat.pos_of_ne_zero fun hz => by
       simpa [hz] using enc.two_le_radix_of_two_codewords htwo
@@ -158,6 +157,6 @@ theorem fullRangeStrongReductionBound_of_two_codewords
       fullRangeStrongUnforgeabilityBound hash enc prf projection budget qs hv hw adv := by
   intro hv hw
   exact fullRangeStrongReductionBound hash enc prf projection budget qs hv hw
-    (enc.noMaximumOutput_of_two_codewords htwo) adv hqueries hseed hstart hretry
+    (enc.noMaximumOutput_of_two_codewords htwo) adv hqueries hstart hretry
 
 end GXMSS.Interval.PRFDerived.Unforgeability

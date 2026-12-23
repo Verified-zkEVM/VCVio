@@ -105,11 +105,11 @@ example [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [D
     SM_DT_PRE_Adversary (chainPREProblem P) :=
   GXMSS.Interval.Reductions.Chain.chainPreimageReduction P enc K ⊤ hv hw A
 
-example [DecidableEq H] [DecidableEq M] [DecidableEq (Signature R H h v)]
+example [DecidableEq H] [DecidableEq M] [Inhabited M] [DecidableEq (Signature R H h v)]
     (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
+    (p : GXMSS.PRFDerived.Interpretation H R Response) (budget : ℕ)
     (A : UnforgeableAdversary unifSpec (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
-    PRFScheme.PRFAdversary (GXMSS.PRFDerived.Query PP M h v) Response :=
+    PRFScheme.PRFAdversary (GXMSS.PRFDerived.Query M h v) Response :=
   GXMSS.PRFDerived.Unforgeability.randgenPRFReduction P enc p budget A
 
 /-! ## The PRF distinguisher at an interval
@@ -121,10 +121,10 @@ filler queries follow `Subtree.frontierNodes`. It fails to build if the distingu
 
 example [DecidableEq H] [DecidableEq M] [DecidableEq (Signature R H h v)]
     (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
+    (p : GXMSS.Interval.PRFDerived.Interpretation H R Response) (budget : ℕ)
     (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
-    PRFScheme.PRFAdversary (GXMSS.Interval.PRFDerived.Query PP M h v) Response :=
+    PRFScheme.PRFAdversary (GXMSS.Interval.PRFDerived.Query M h v) Response :=
   GXMSS.Interval.PRFDerived.Unforgeability.prfReduction P enc p budget I A
 
 end GXMSS.ExecutableReductionsProbe

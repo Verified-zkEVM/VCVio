@@ -10,9 +10,9 @@ public import HashSig.GXMSS.Security.Interval.Auxiliary.PRFDerivedIdealization
 public import HashSig.GXMSS.Security.Interval.Auxiliary.FullRangeInteraction
 
 /-!
-# Complete PRF idealization with three projection laws
+# Complete PRF idealization with two projection laws
 
-Injective cache transport and the absence of frontier calls identify the original three-family
+Injective cache transport and the absence of frontier calls identify the complete-tree
 interaction with the direct complete scheme, retaining its entire returned view.
 -/
 
@@ -24,13 +24,13 @@ open GXMSS.Interval.PRFDerived.Unforgeability
   (ideal_interaction_correspondence_of_used_frontier usedFillerSamplingLaw_full)
 variable {PP T X H M R Response : Type} {h w v : ℕ}
 
-/-- The whole-view idealization property on the original three-family oracle domain. -/
+/-- The whole-view idealization property on the complete-tree oracle domain. -/
 @[expose] def IdealInteractionCorrespondence [SampleableType H] [SampleableType R]
-    [SampleableType Response] [DecidableEq H]
-    [DecidableEq (GXMSS.PRFDerived.Query PP M h v)]
+    [SampleableType Response] [DecidableEq H] [Inhabited M]
+    [DecidableEq (GXMSS.PRFDerived.Query M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
+    (p : GXMSS.PRFDerived.Interpretation H R Response) (budget : ℕ)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : Prop :=
   let : MeasurableSpace (SyncSignatureAlg.ExperimentResult
@@ -39,17 +39,16 @@ variable {PP T X H M R Response : Type} {h w v : ℕ}
     (adaptiveInteraction hash enc p budget adv)).run' ∅] =
     𝒟[SyncSignatureAlg.interaction (GXMSS.scheme hash enc budget) adv]
 
-/-- Three sampling laws suffice on the original domain; the filler premise is vacuous. -/
+/-- Two sampling laws suffice on the complete-tree domain; the filler premise is vacuous. -/
 theorem ideal_interaction_correspondence [SampleableType H] [SampleableType R]
-    [SampleableType Response] [DecidableEq H]
-    [DecidableEq (GXMSS.PRFDerived.Query PP M h v)]
+    [SampleableType Response] [DecidableEq H] [Inhabited M]
+    [DecidableEq (GXMSS.PRFDerived.Query M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
+    (p : GXMSS.PRFDerived.Interpretation H R Response) (budget : ℕ)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
-    (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
-    (hretry : RetrySamplingLaw p) :
+    (hstart : ChainStartSamplingLaw p) (hretry : RetrySamplingLaw p) :
     IdealInteractionCorrespondence hash enc p budget adv := by
   classical
   let : MeasurableSpace (SyncSignatureAlg.ExperimentResult
@@ -59,7 +58,7 @@ theorem ideal_interaction_correspondence [SampleableType H] [SampleableType R]
     (adaptiveInteraction hash enc p budget adv) ∅
   rw [adaptiveInteraction_fullRange, pullbackCache_empty] at htransport
   have hcorr := ideal_interaction_correspondence_of_used_frontier hash enc (intervalProjection p)
-      budget ⊤ adv hseed hstart hretry
+      budget ⊤ adv hstart hretry
       (usedFillerSamplingLaw_full _)
   dsimp only [GXMSS.Interval.PRFDerived.Unforgeability.IdealInteractionCorrespondence] at hcorr
   change 𝒟[(simulateQ PRFScheme.prfIdealQueryImpl

@@ -25,7 +25,7 @@ open OracleComp OracleSpec SyncSignatureAlg GXMSS.Probe GXMSS.IntervalMerkle
 open GXMSS.Interval.PRFDerived.Unforgeability
 
 /-- The captured key sampler derives a Boolean from a uniform three-way draw. -/
-@[expose] def prf : PRFScheme Bool (GXMSS.Interval.PRFDerived.Query Unit Unit 3 1)
+@[expose] def prf : PRFScheme Bool (GXMSS.Interval.PRFDerived.Query Unit 3 1)
     (List ℕ × Bool) where
   keygen := do
     let i ← $ᵗ (Fin 3)
@@ -91,24 +91,23 @@ theorem one_active_epoch_budget :
   prfReduction_functionQuery_bound (ChainProbe.traceInstance 3 3) enc
     PRFIntervalProbe.projection 3 2 oneEpoch adversary three_requests
 
-private abbrev Input := GXMSS.Interval.PRFDerived.Query Unit Unit 3 1
+private abbrev Input := GXMSS.Interval.PRFDerived.Query Unit 3 1
 
 private def emptyAnswers : OracleHandler (PRFScheme.PRFOracleSpec Input (List ℕ × Bool)) :=
   OracleHandler.ofFn fun
     | .inl n => (0 : Fin (n + 1))
     | .inr _ => ([], false)
 
-/-- The reduction asks for the public seed, the starts at the active epochs two to four and the
-fillers in the order of `Subtree.frontierNodes`. The first request at epoch two then asks for both
-randomizers of its budget, and the repeated and the inactive request ask for nothing. The bounds
-and laws of `fillerQueries` leave the order of the fillers open. -/
+/-- The reduction asks for the starts at the active epochs two to four and the fillers in the order
+of `Subtree.frontierNodes`. The first request at epoch two then asks for both randomizers of its
+budget, and the repeated and the inactive request ask for nothing. The bounds and laws of
+`fillerQueries` leave the order of the fillers open. -/
 private theorem function_query_order :
     (transcript emptyAnswers (prfReduction (ChainProbe.traceInstance 3 3) enc
       PRFIntervalProbe.projection 2 PRFIntervalProbe.interior adversary)).map Sigma.fst =
-      [.inr (.complete .publicSeed), .inr (.complete (.start () 2 0)),
-        .inr (.complete (.start () 3 0)), .inr (.complete (.start () 4 0)),
-        .inr (.filler () 0 5), .inr (.filler () 1 0), .inr (.filler () 1 3),
-        .inr (.complete (.retry () 2 () 0)), .inr (.complete (.retry () 2 () 1))] :=
+      [.inr (.complete (.start 2 0)), .inr (.complete (.start 3 0)),
+        .inr (.complete (.start 4 0)), .inr (.filler 0 5), .inr (.filler 1 0), .inr (.filler 1 3),
+        .inr (.complete (.retry 2 () 0)), .inr (.complete (.retry 2 () 1))] :=
   rfl
 
 /-- Against the real PRF with a non-uniform key generator, the reduction for this adversary is

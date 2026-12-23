@@ -22,17 +22,11 @@ namespace GXMSS.PRFIdealizationProbe
 open OracleComp OracleSpec GXMSS.IntervalMerkle
 open GXMSS.Interval.PRFDerived.Unforgeability
 
-/-- Uniform Boolean starts, unit seed/retry projections and a constant false filler. -/
-@[expose] def projection : GXMSS.Interval.PRFDerived.Interpretation Unit Bool Unit Bool where
-  publicParameter := fun _ => ()
+/-- Uniform Boolean starts, a unit retry projection and a constant false filler. -/
+@[expose] def projection : GXMSS.Interval.PRFDerived.Interpretation Bool Unit Bool where
   chainStart := id
   retryRandomizer := fun _ => ()
   fillerDigest := fun _ => false
-
-/-- The actual seed sampler is the unit projection. -/
-theorem seed_law : PublicSeedSamplingLaw ActiveSecurityProbe.hash projection := by
-  apply evalDistEq_iff_evalDist_eq.mpr
-  simp [projection, ActiveSecurityProbe.hash]
 
 /-- The queried start projection has exactly the native Boolean law. -/
 theorem start_law : ChainStartSamplingLaw projection := by
@@ -65,7 +59,7 @@ theorem native_interaction :
       projection 1 ⊤ ActiveSecurityProbe.adversary := by
   exact ideal_interaction_correspondence_of_used_frontier ActiveSecurityProbe.hash
     ActiveSecurityProbe.encoding projection 1 ⊤ ActiveSecurityProbe.adversary
-    seed_law start_law retry_law used_filler
+    start_law retry_law used_filler
 
 /-- The whole returned strong-game measure also needs no global filler law at full range. -/
 theorem native_strong_measure :
@@ -75,7 +69,7 @@ theorem native_strong_measure :
         1 ⊤).strongUnforgeableExperiment ActiveSecurityProbe.adversary] := by
   exact ideal_adaptive_strong_correspondence_of_used_frontier ActiveSecurityProbe.hash
     ActiveSecurityProbe.encoding projection 1 ⊤ ActiveSecurityProbe.adversary
-    seed_law start_law retry_law used_filler
+    start_law retry_law used_filler
 
 /-- Epoch two is an inactive boundary leaf of the interval from three to four. -/
 private theorem biased_filler_rejected :
@@ -83,7 +77,7 @@ private theorem biased_filler_rejected :
   fun h => no_global_filler (h ⟨(0, 2), by decide⟩)
 
 /-- Both the chain-start and the filler projections return the full uniform Boolean response. -/
-private def uniformFillers : GXMSS.Interval.PRFDerived.Interpretation Unit Bool Unit Bool :=
+private def uniformFillers : GXMSS.Interval.PRFDerived.Interpretation Bool Unit Bool :=
   { projection with fillerDigest := id }
 
 /-- A nonempty frontier requires the filler law even though the signing queries remain adaptive. -/
@@ -91,7 +85,6 @@ private theorem interior_interaction :
     IdealInteractionCorrespondence SplicedViewProbe.hash SplicedViewProbe.enc uniformFillers
       1 SplicedViewProbe.middle SplicedViewProbe.adversary := by
   apply ideal_interaction_correspondence_of_used_frontier
-  · exact seed_law
   · exact start_law
   · exact retry_law
   · intro _
