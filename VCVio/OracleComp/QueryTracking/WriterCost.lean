@@ -22,11 +22,12 @@ import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 /-!
 # Additive query cost in a writer
 
-This file studies the handler transformer `QueryImpl.withAddCost`, which charges each oracle query
-an additive cost, and proves facts about the cost an `AddWriterT` computation records: bounds that
-hold on every execution, and bounds on the expected cost. The charge for a query `t` is
-`costFn t`, a function of the query input alone. The recorded cost therefore counts or weighs
-oracle queries; it does not measure the time a computation spends between queries.
+This file studies the handler transformer `QueryImpl.withAddCost` of `CountingOracle/Core.lean`,
+which charges each oracle query an additive cost, and proves facts about the cost an `AddWriterT`
+computation records: bounds that hold on every execution, and bounds on the expected cost. The
+charge for a query `t` is `costFn t`, a function of the query input alone. The recorded cost
+therefore counts or weighs oracle queries; it does not measure the time a computation spends
+between queries.
 
 `impl.withAddCost costFn` answers each query `t` like `impl` and first adds `costFn t` to the cost
 in an `AddWriterT ω` layer. `QueryImpl.withUnitCost` charges `1` per query; the cost of a run is
@@ -46,8 +47,6 @@ and the tail-sum formula relate the expected cost to the probability of a large 
 
 ## Main definitions
 
-* `QueryImpl.withAddCost`: answers each query `t` like the given handler and first adds
-  `costFn t` to an additive cost in an `AddWriterT ω` layer.
 * `QueryImpl.withUnitCost`: `QueryImpl.withAddCost` with charge `1` per query; the cost counts
   queries.
 * `AddWriterT.PathwiseCostAtMost`, `AddWriterT.PathwiseCostAtLeast`: every reachable result of the
@@ -108,7 +107,6 @@ namespace QueryImpl
 section addCost
 
 variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {m : Type u → Type*} [Monad m]
-
 
 /-- Over a lawful monad, additive cost instrumentation is PolyFun's charge writer: each query
 writes its charge before the implementation runs. -/

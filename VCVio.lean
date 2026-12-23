@@ -569,7 +569,6 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.StepWeight
 public import VCVio.OracleComp.QueryTracking.QueryBound.Tagged
 public import VCVio.OracleComp.QueryTracking.QueryBound.Truncate
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
-public import VCVio.OracleComp.QueryTracking.QueryBound.Writer
 public import VCVio.OracleComp.QueryTracking.QueryCost
 public import VCVio.OracleComp.QueryTracking.QueryLog
 public import VCVio.OracleComp.QueryTracking.QueryLogCheck

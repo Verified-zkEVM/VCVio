@@ -156,7 +156,7 @@ lemma isQueryBoundP_preprocessImpl (t : (unifSpec + (D →ₒ M)).Domain)
     rw [← Nat.zero_add 1]
     refine isQueryBoundP_bind (isQueryBoundP_liftM_isRight _) fun z _ => ?_
     rcases E.route x with _ | q
-    · exact (isQueryBoundP_pure _ _ _)
+    · exact isQueryBoundP_pure _ _ _
     · simp only [StateT.run_map, StateT.run_lift, isQueryBoundP_map_iff]
       rw [← Nat.add_zero 1]
       exact isQueryBoundP_bind (by simp) fun _ _ => isQueryBoundP_pure _ _ _

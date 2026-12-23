@@ -92,7 +92,7 @@ theorem signingHandler_query_bound
             (show IsQueryBoundP (pure
               (answer, Function.update history ep (some (msg, answer))) :
                 OracleComp (PRFScheme.PRFOracleSpec D Response) _)
-              (fun q => q.isRight = true) 0 from (isQueryBoundP_pure _ _ _)))
+              (fun q => q.isRight = true) 0 from isQueryBoundP_pure _ _ _))
 
 /-- A program that makes at most `qs` signing queries, run through `signingHandler` with a signer
 that makes at most `budget` function queries per call, makes at most `qs * budget` function
@@ -178,7 +178,7 @@ theorem signingHandler_run_query_bound_min_unused
     cases hused : history ep with
     | some previous =>
       rw [signingOracle_used (h := hused)]
-      exact ⟨0, Nat.zero_le _, (isQueryBoundP_pure _ _ _), by simp⟩
+      exact ⟨0, Nat.zero_le _, isQueryBoundP_pure _ _ _, by simp⟩
     | none =>
       rw [signingOracle_unused (h := hused)]
       have hcard (answer : Option Sig) : (if ep ∈ S then budget else 0) +

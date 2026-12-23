@@ -18,8 +18,8 @@ and each operation `op` has the price `M.cost op` in a cost type `ω`. Its budge
 `PFunctor.FreeM.MeasuredProgram.CostAtMost` is a worst-case bound: every completed path of every
 view's program has total price at most the budget. At a view, the interface of a measured program
 is an `OracleSpec` and its program is an `OracleComp`. This file relates a measured program to the
-cost API of `VCVio/OracleComp/QueryTracking/CostModel.lean`, with the prices as the cost model
-`M.cost`. In the run with `QueryImpl.withAddCost`, each call of an operation is charged its
+cost API of `VCVio/OracleComp/QueryTracking/CostModel.lean`, with the prices `M.cost` as
+the charge. In the run with `QueryImpl.withAddCost`, each call of an operation is charged its
 price before it is answered. No distribution on the answers is involved.
 
 ## Main definitions

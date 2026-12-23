@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 module
 
+public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount.Kernel
 
@@ -14,6 +15,9 @@ public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount.Kernel
 Two copies of the uniform oracle give two kinds independently of their query arguments.
 The handler test charges three target queries for the left kind and none for the right. A query
 with no possible answer separates the weighted budget from the completed-path bound.
+
+The mixed-universe examples put the query index above the answers. They fail to elaborate if a
+budget, its transfer or the unit-charge bridge ties the two universes.
 -/
 
 public section
@@ -89,6 +93,23 @@ theorem unit_weight_transfer {ι ι' : Type*} {spec : OracleSpec.{_, u} ι}
   by_cases ht : p t
   · simpa [ht] using hp t ht st
   · simpa [ht] using hnp t ht st
+
+section MixedUniverses
+
+variable {ι : Type 1} {ι' : Type 2} {spec : OracleSpec.{1, 0} ι} {spec' : OracleSpec.{2, 0} ι'}
+  {α : Type} {oa : OracleComp spec α} {n : ℕ}
+
+example {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
+    {impl : QueryImpl spec (OracleComp spec')} (h : IsQueryBoundP oa p n)
+    (hp : ∀ t, p t → IsQueryBoundP (impl t) q 1) (hnp : ∀ t, ¬ p t → IsQueryBoundP (impl t) q 0) :
+    IsQueryBoundP (simulateQ impl oa) q n :=
+  h.simulateQ_of_step hp hnp
+
+example [∀ t, Nonempty (spec.Range t)] (h : WorstCaseCostBound oa (fun _ => (1 : ℕ)) n) :
+    IsTotalQueryBound oa n :=
+  h.toIsTotalQueryBound_unit
+
+end MixedUniverses
 
 /-- A query with no possible answer completes no path, so its worst-case cost is `0`, but it still
 spends its weight: the weighted budget `0` fails. So `WorstCaseCostBound` does not supply the

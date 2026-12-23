@@ -10,7 +10,7 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import VCVio.OracleComp.QueryTracking.QueryCost
 
 /-!
-# Cost Models for Oracle Computations
+# Charges of completed paths and expected charges
 
 The function `cm : spec.Domain → ω` assigns `cm t : ω` for each query `t` that a
 computation `oa : OracleComp spec α` makes, and the charges of successive queries add up in the
@@ -34,8 +34,6 @@ together with the total charge.
 
 ## Main definitions
 
-* `spec.Domain → ω`: a charge `cm t : ω` for each query input `t`.
-* `(fun _ => (1 : ℕ))`: the charge `1` for every query. Its total cost is the number of queries.
 * `WorstCaseCostBound oa cm B`: every completed path of `oa` has total charge at most `B`.
 * `addCostOracle costFn`: the oracle that makes each query `t` of a computation unchanged after
   adding `costFn t` to an `AddWriterT ω` cost.
@@ -55,6 +53,9 @@ together with the total charge.
 * `fst_map_costDist`: dropping the charge from `costDist oa cm` gives back `oa`.
 * `costDist_pure`, `costDist_bind`, `costDist_query`, `costDist_map`: the equations of `costDist`.
 * `WorstCaseCostBound.bind`: worst-case bounds add under sequencing.
+* `worstCaseCostBound_of_isChargeBound`, `WorstCaseCostBound.toIsChargeBound`: a bound on every
+  prefix of `oa` gives a worst-case bound, and the converse holds for nonnegative charges when
+  every reachable query has an answer.
 * `WorstCaseCostBound.toExpectedCostBound`: a worst-case bound `B` gives the expected bound
   `val B` for a monotone measurable valuation `val`.
 * `prEvent_costDist_gt_le_expectedCost_div`: Markov's inequality for the total charge.
@@ -76,9 +77,9 @@ and a bound on completed paths says nothing about their prefixes. Reversing the 
 upper bound into a lower bound. With idempotent addition (such as `max`) or saturating addition,
 many unit charges can add up to the value of one. A nonnegative, canonically ordered cost type is
 therefore not by itself a query counter. A cost bound counts operations only for counting
-arithmetic with a counting charge table, such as natural-number vectors with unit charges in the
-chosen coordinates. A nonnegative model may also leave work out or charge zero for a query, and
-each model must say what it does not charge. PolyFun's
+arithmetic with a counting charge, such as natural-number vectors with unit charges in the
+chosen coordinates. A nonnegative charge may also leave work out or be zero at a query, and
+each use must say what it does not charge. PolyFun's
 [cost guide](https://github.com/Verified-zkEVM/PolyFun/blob/main/docs/guides/cost.md) discusses
 these cases.
 
@@ -91,7 +92,8 @@ the response universe. The responses, the results and the cost type therefore sh
 there, and only the query index is independent. `worstCaseCostBound_iff_support_bound` and
 `worstCaseCostBound_iff_pathwiseCostAtMost` relate the two layers in that shared universe.
 Probability events (`Pr{…}[…]`, through PolyFun's `prEvent`, which evaluates a computation of
-`Prop`), natural-valued costs and the bridge to per-index query bounds are stated in `Type`.
+`Prop`) and expected natural-number costs are stated in `Type`. The bridge from unit charges to
+query bounds keeps the responses and results in one universe, as those bounds do.
 -/
 
 @[expose] public section
@@ -100,7 +102,7 @@ open OracleSpec OracleComp ENNReal
 
 universe uι v uα w u
 
-/-! ## Cost models and worst-case bounds -/
+/-! ## Worst-case bounds -/
 
 section Paths
 
@@ -181,10 +183,8 @@ theorem WorstCaseCostBound.bind [AddCommMonoid ω] [Preorder ω] [IsOrderedAddMo
 /-- A weighted budget bounds the charge of every completed instrumented path. -/
 theorem OracleComp.worstCaseCostBound_of_isChargeBound
     [AddCommMonoid ω] [Preorder ω] {oa : OracleComp spec α} {w : ι → ω} {W : ω}
-    (h : PFunctor.FreeM.IsChargeBound oa w W) : WorstCaseCostBound oa w W := by
-  rw [worstCaseCostBound_iff_forall_charge_le]
-  intro p
-  simpa using PFunctor.FreeM.Path.charge_le_of_isChargeBound h p
+    (h : PFunctor.FreeM.IsChargeBound oa w W) : WorstCaseCostBound oa w W :=
+  fun p => by simpa using PFunctor.FreeM.Path.charge_le_of_isChargeBound h p
 
 /-- For nonnegative charges, completed paths detect overspending when every reachable call
 has a reply. Without progress a charged call can have no completed path through it. -/
@@ -425,7 +425,7 @@ section TypeZero
 
 variable {ι : Type uι} {spec : OracleSpec.{uι, 0} ι} {α β : Type} {ω : Type}
 
-/-- The expected total charge of a cost model with costs in `ℕ`: `expectedCost` with the cast
+/-- The expected total charge for charges in `ℕ`: `expectedCost` with the cast
 `ℕ → ℝ≥0∞` as valuation. -/
 noncomputable abbrev expectedCostNat [AnswerMeasure spec] (oa : OracleComp spec α)
     (cm : spec.Domain → ℕ) : ℝ≥0∞ :=
@@ -461,10 +461,10 @@ end TypeZero
 
 section UnitCostBridge
 
-variable {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type} {ω : Type}
+variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {α : Type u}
 
-/-- A worst-case bound `bound` under the unit cost model gives `IsTotalQueryBound oa bound`: no
-path of `oa` makes more than `bound` queries. Every answer type must be nonempty. -/
+/-- A worst-case bound `bound` for the charge `1` on every query gives `IsTotalQueryBound oa bound`:
+no path of `oa` makes more than `bound` queries. Every answer type must be nonempty. -/
 theorem WorstCaseCostBound.toIsTotalQueryBound_unit
     [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {bound : ℕ}
@@ -472,7 +472,7 @@ theorem WorstCaseCostBound.toIsTotalQueryBound_unit
   rw [isTotalQueryBound_iff_isChargeBound]
   exact h.toIsChargeBound (PFunctor.FreeM.programProgress_of_nonempty oa)
 
-/-- A worst-case bound under the unit cost model yields a uniform per-index query bound:
+/-- A worst-case bound for the charge `1` on every query yields a uniform per-index query bound:
 if every completed path makes at most `bound` queries, then each oracle index is queried at most
 `bound` times on every path. Every answer type must be nonempty. -/
 theorem WorstCaseCostBound.toIsPerIndexQueryBound_unit
@@ -488,7 +488,7 @@ theorem WorstCaseCostBound.toIsPerIndexQueryBound_unit
   split <;> omega
 
 /-- If `oa` makes at most `qb i` queries to each oracle `i`, then its total query count
-(under the unit cost model) is at most `∑ i, qb i` on every execution path. -/
+is at most `∑ i, qb i` on every execution path. -/
 theorem IsPerIndexQueryBound.toWorstCaseCostBound_unit_sum
     [DecidableEq ι] [Fintype ι]
     {oa : OracleComp spec α} {qb : ι → ℕ}
@@ -502,9 +502,8 @@ theorem IsPerIndexQueryBound.toWorstCaseCostBound_unit_sum
 under any answer distribution `AnswerMeasure spec`, is at most `∑ i, qb i`. It follows from the
 worst-case bound `IsPerIndexQueryBound.toWorstCaseCostBound_unit_sum`. -/
 theorem IsPerIndexQueryBound.toExpectedCostBound_unit_sum
-    [DecidableEq ι] [Fintype ι]
-    [AnswerMeasure spec]
-    {oa : OracleComp spec α} {qb : ι → ℕ}
+    {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type} [DecidableEq ι] [Fintype ι]
+    [AnswerMeasure spec] {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) :
     ExpectedCostBound oa (fun _ => (1 : ℕ)) (fun n => (n : ENNReal)) (∑ i, qb i) := by
   simpa using (toWorstCaseCostBound_unit_sum h).toExpectedCostBound

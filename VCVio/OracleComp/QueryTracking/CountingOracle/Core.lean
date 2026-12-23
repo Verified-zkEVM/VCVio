@@ -30,6 +30,7 @@ execution.
 
 * `QueryImpl.withCost`: answers each query `t` like the given handler and first writes the charge
   `costFn t` into a `WriterT ω` layer.
+* `QueryImpl.withAddCost`: the same with additive charges, in an `AddWriterT ω` layer.
 * `costOracle`: `(QueryImpl.id' spec).withCost costFn`; runs a computation against its own oracles
   and records the product of its query charges.
 * `QueryImpl.withCounting`: answers each query `t` like the given handler and first adds one query

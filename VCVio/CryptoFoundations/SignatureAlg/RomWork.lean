@@ -7,7 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.CryptoFoundations.SignatureAlg.RomQueryCount
-import VCVio.OracleComp.QueryTracking.QueryBound.Writer
+import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 
 /-!
 # Hash queries of the whole unforgeability experiment
@@ -33,6 +33,8 @@ a random oracle would answer it from its cache.
 
 ## Main statements
 
+* `SignatureAlg.UnforgeableAdversary.romQueryBound_iff_isChargeBound`: the hash and signing
+  budgets of an adversary are one budget for a charge in `ℕ × ℕ`.
 * `SignatureAlg.isQueryBoundP_runWithSigningOracle`: an adversary that makes at most `qh` hash
   queries and `qs` signing queries, run with a signing oracle whose every call makes at most
   `sign` hash queries, makes at most `qh + qs * sign` hash queries in total.
@@ -102,11 +104,8 @@ theorem isQueryBoundP_runWithSigningOracle
   refine isChargeBound_writerT_run_simulateQ ?_ joint
   intro t
   rw [← isQueryBoundP_iff_isChargeBound]
-  rcases t with (n | t) | msg
-  · simp [IsHashQuery, IsSignQuery, IsAmbientHashQuery, QueryImpl.passthrough_add]
-  · simp [IsHashQuery, IsSignQuery, IsAmbientHashQuery, QueryImpl.passthrough_add]
-  · simpa [IsHashQuery, IsSignQuery, QueryImpl.passthrough_add, signingOracle] using
-      hsignAlg msg
+  rcases t with (_ | _) | msg <;>
+    simp [IsHashQuery, IsSignQuery, IsAmbientHashQuery, signingOracle, hsignAlg]
 
 /-- The SUF-CMA experiment makes at most `keygen + (qh + qs * sign) + verify` hash queries on
 every path: `keygen` for key generation, `qh` for the adversary's own hash queries, `sign` for

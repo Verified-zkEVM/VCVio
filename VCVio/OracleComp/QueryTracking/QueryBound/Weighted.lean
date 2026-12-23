@@ -6,9 +6,10 @@ Authors: Quang Dao
 
 module
 
-public import PolyFun.PFunctor.Handler.Demand
 public import VCVio.OracleComp.QueryTracking.CostModel
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
+import PolyFun.Control.Monad.Hom.Writer
+import PolyFun.PFunctor.Handler.Demand
 
 /-! # Weighted budgets through handlers
 
@@ -16,17 +17,20 @@ A weighted budget is PolyFun's prefix charge bound `PFunctor.FreeM.IsChargeBound
 every path, each prefix of `oa` spends at most `W`, where a query at `t` costs `w t`. It charges a
 query even when that query has no possible answer, so it is stronger than the completed-path bound
 `WorstCaseCostBound`, which it implies (`worstCaseCostBound_of_isChargeBound`); the converse needs
-every reachable query to have an answer (`PFunctor.FreeM.isChargeBound_of_forall_charge_le`).
+every reachable query to have an answer and nonnegative costs
+(`WorstCaseCostBound.toIsChargeBound`).
 Predicate-targeted budgets are its indicator case (`isQueryBoundP_iff_isChargeBound`), and
 budgets on several predicates, which may overlap, combine into one weighted budget
 (`isChargeBound_of_predicates`, with disjoint kinds as `isChargeBound_of_per_kind`).
 
 Through a handler whose every step stays within the charge of its query, the simulation stays
 within the same budget. `isChargeBound_run_simulateQ` covers stateful handlers,
-`isChargeBound_simulateQ` stateless ones, and `isChargeBound_run_run_simulateQ` stateful handlers
-that also write a log. The first two are PolyFun's `IsChargeBound.run_liftM` and
-`IsChargeBound.liftM`, stated for `simulateQ`. With counting steps, a weighted budget of the source
-program becomes a query count of the simulation (`isQueryBoundP_run_simulateQ_of_isChargeBound`).
+`isChargeBound_simulateQ` stateless ones, and `isChargeBound_run_run_simulateQ` and
+`isChargeBound_writerT_run_simulateQ` the handlers of each kind that also write a log. The first
+two are PolyFun's `IsChargeBound.run_liftM` and `IsChargeBound.liftM`, stated for `simulateQ`.
+Erasing a log changes only the result of a run, so the other two follow from them. With counting
+steps, a weighted budget of the source program becomes a query count of the simulation
+(`isQueryBoundP_run_simulateQ_of_isChargeBound`).
 A total count with a bound on each query's weight gives a weighted budget
 (`isChargeBound_of_isTotalQueryBound`).
 -/
@@ -66,20 +70,40 @@ theorem isChargeBound_simulateQ
   rw [simulateQ]
   exact PFunctor.FreeM.IsChargeBound.liftM impl hstep h
 
+/-- Suppose a handler writes a log, and each of its steps stays within the charge of its query.
+Then the simulation stays within the weighted budget of the source program. -/
+theorem isChargeBound_writerT_run_simulateQ {L : Type u} [EmptyCollection L] [Append L]
+    {impl : QueryImpl spec (WriterT L (OracleComp spec'))} {c : ι → ω} {d : ι' → ω}
+    (hstep : ∀ t, PFunctor.FreeM.IsChargeBound (impl t).run d (c t))
+    {oa : OracleComp spec α} {W : ω} (h : PFunctor.FreeM.IsChargeBound oa c W) :
+    PFunctor.FreeM.IsChargeBound (simulateQ impl oa).run d W := by
+  -- Erasing the log changes only the result, so the stateless rule applies.
+  let erase := WriterT.eraseHom (m := OracleComp spec') (∅ : L) (· ++ ·)
+  rw [← PFunctor.FreeM.isChargeBound_map_iff' Prod.fst, simulateQ]
+  change (erase (PFunctor.FreeM.liftM impl oa)).IsChargeBound d W
+  rw [PFunctor.FreeM.liftM_natural]
+  exact PFunctor.FreeM.IsChargeBound.liftM _
+    (fun t => (PFunctor.FreeM.isChargeBound_map_iff' Prod.fst _).2 (hstep t)) h
+
 /-- Suppose a stateful handler writes a log, and each of its steps stays within the charge of its
 query, from every state. Then the simulation stays within the weighted budget of the source
 program. -/
 theorem isChargeBound_run_run_simulateQ {σ L : Type u} [EmptyCollection L] [Append L]
-    [LawfulAppend L] {impl : QueryImpl spec (StateT σ (WriterT L (OracleComp spec')))}
+    {impl : QueryImpl spec (StateT σ (WriterT L (OracleComp spec')))}
     {c : ι → ω} {d : ι' → ω}
     (hstep : ∀ t s, PFunctor.FreeM.IsChargeBound ((impl t).run s).run d (c t))
     {oa : OracleComp spec α} {W : ω} (h : PFunctor.FreeM.IsChargeBound oa c W) (s : σ) :
     PFunctor.FreeM.IsChargeBound ((simulateQ impl oa).run s).run d W := by
-  -- Flatten the state and the log into one state, then transfer through the stateful handler.
-  rw [run_simulateQ_eq_map_flattenStateTWriterT, PFunctor.FreeM.isChargeBound_map_iff']
-  exact isChargeBound_run_simulateQ (fun t p => by
-    rw [QueryImpl.flattenStateTWriterT_apply, StateT.run_mk, PFunctor.FreeM.isChargeBound_map_iff']
-    exact hstep t p.1) h (s, ∅)
+  -- Erasing the log under the state changes only the result, so the stateful rule applies.
+  let erase := StateT.mapHom (σ := σ)
+    (WriterT.eraseHom (m := OracleComp spec') (∅ : L) (· ++ ·))
+  have herase : erase (simulateQ impl oa) = simulateQ ⟨fun t => erase (impl t)⟩ oa :=
+    PFunctor.FreeM.liftM_natural impl.toHandler erase oa
+  rw [← PFunctor.FreeM.isChargeBound_map_iff' Prod.fst]
+  change ((erase (simulateQ impl oa)).run s).IsChargeBound d W
+  rw [herase]
+  exact isChargeBound_run_simulateQ (impl := ⟨fun t => erase (impl t)⟩)
+    (fun t s => (PFunctor.FreeM.isChargeBound_map_iff' Prod.fst _).2 (hstep t s)) h s
 
 /-- Suppose each step of a stateful handler at `t` makes at most `cost t` queries that satisfy `p`,
 from every state. Then a weighted budget `N` of the source program bounds the number of such
@@ -94,6 +118,21 @@ theorem isQueryBoundP_run_simulateQ_of_isChargeBound {σ : Type u}
   rw [isQueryBoundP_iff_isChargeBound]
   exact isChargeBound_run_simulateQ
     (fun t s => (isQueryBoundP_iff_isChargeBound _ _ _).1 (hstep t s)) h s
+
+/-- Suppose each step of a handler that writes a log makes at most one query satisfying `q` at the
+queries satisfying `p`, and none at the others. Then a `p`-budget of the source program is a
+`q`-budget of the simulation. This is the `WriterT` counterpart of
+`IsQueryBoundP.simulateQ_run_of_step`. -/
+theorem IsQueryBoundP.simulateQ_run_writerT_of_step {L : Type u} [EmptyCollection L] [Append L]
+    {p : ι → Prop} [DecidablePred p] {q : ι' → Prop} [DecidablePred q]
+    {impl : QueryImpl spec (WriterT L (OracleComp spec'))} {oa : OracleComp spec α} {n : ℕ}
+    (h : IsQueryBoundP oa p n) (hstep_p : ∀ t, p t → IsQueryBoundP (impl t).run q 1)
+    (hstep_np : ∀ t, ¬ p t → IsQueryBoundP (impl t).run q 0) :
+    IsQueryBoundP (simulateQ impl oa).run q n :=
+  isChargeBound_writerT_run_simulateQ (fun t => by
+    by_cases ht : p t
+    · simpa [ht] using! hstep_p t ht
+    · simpa [ht] using! hstep_np t ht) h
 
 end Transfer
 
