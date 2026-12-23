@@ -230,6 +230,28 @@ the run has no entry for the query. Then
 factors a joint event on the preceding output and the answer. The answer can have any
 predicate on its type, and the initial cache may contain entries for other queries.
 
+## What can a bounded reader observe?
+
+`OracleComp.AgreeOnRestrictions q μ ν` compares two distributions of answer tables
+on every set of at most `q` distinct keys. Replies can depend in type on their keys.
+`OracleComp.ReadsAtMost q p` counts distinct keys in each supported execution
+from an empty cache, for **every** fixed table. Private draws are unrestricted.
+A repeat appears again in the ordered log and costs no extra distinct key.
+
+`OracleComp.agreeOnRestrictions_iff_loggedRun` identifies this criterion with equality
+in law of the result, ordered log and populated cache for every bounded adaptive reader.
+The proof fixes one transcript. Its probability depends only on what the table says at
+the keys in that transcript. In the opposite direction a fixed batch can read any small
+restriction. Even Boolean tests suffice by `OracleComp.agreeOnRestrictions_of_bool`.
+The cache records the answers seen so far. The theorem makes no claim about the
+conditional law of unseen entries.
+
+Use `ReadsAtMost.bind_of_remaining` to split the budget after a prefix.
+For each supported prefix and suffix on the same fixed table, add the distinct
+prefix keys to `newQueryKeys` of the suffix from the returned cache. A reread
+is free even across this boundary. `ReadsAtMost.bind` adds two constant budgets.
+Its proof uses `ReadsAtMost.of_cache` to replay a suffix against a completed table.
+
 ## Input Routing and Domain Separation
 
 [`RandomOracle/Routing.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Routing.lean)
