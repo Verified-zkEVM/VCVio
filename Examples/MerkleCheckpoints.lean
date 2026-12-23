@@ -316,14 +316,14 @@ theorem quietGame_eq :
 /-- One adversary's game, lifted into `unifSpec + (Query →ₒ Bool)` and run in the random oracle
 model from the empty cache. -/
 @[expose]
-noncomputable def romGame (adv : Adversary Unit Query Unit Bool config) :
+def romGame (adv : Adversary Unit Query Unit Bool config) :
     ProbComp (Transcript Unit Query Unit Bool config) :=
   (simulateQ (Query →ₒ Bool).romImpl
     (liftComp (extractabilityInner model config 1 adv) (unifSpec + (Query →ₒ Bool)))).run' ∅
 
 /-- The coin game in the random oracle model. -/
 @[expose]
-noncomputable def coinGame : ProbComp (Transcript Unit Query Unit Bool config) :=
+def coinGame : ProbComp (Transcript Unit Query Unit Bool config) :=
   (simulateQ (Query →ₒ Bool).romImpl
     (extractabilityInnerOfCoins model config 1 ($ᵗ Bool) coinAdversary)).run' ∅
 
@@ -331,9 +331,7 @@ theorem coinGame_eq :
     coinGame = ($ᵗ Bool >>= fun coin =>
       if coin then romGame adversary else romGame quietAdversary) := by
   rw [coinGame, extractabilityInnerOfCoins, simulateQ_bind, roSim.run'_liftM_bind]
-  congr 1
-  funext coin
-  cases coin <;> rfl
+  exact bind_congr fun coin => by cases coin <;> rfl
 
 /-- Each event has the average of its probabilities under the two adversaries. -/
 theorem coinGame_apply (s : Set (Transcript Unit Query Unit Bool config)) :
@@ -353,10 +351,7 @@ theorem coinGame_extractorState :
   have hgame : 𝒟[extractabilityExperiment model config 1 adversary]
       {tr | tr.extractorState = extractorState} = 1 := by
     rw [game_law, Measure.map_apply (measurable_of_countable _) (by trivial)]
-    have hevent : outcome ⁻¹' {tr | tr.extractorState = extractorState} = Set.univ := by
-      ext reply
-      simp [outcome]
-    rw [hevent, measure_univ]
+    rw [Set.eq_univ_of_forall (s := outcome ⁻¹' _) fun _ => by simp [outcome], measure_univ]
   rw [coinGame_apply, hgame, Measure.dirac_apply_of_mem (by simp [quietOutcome]),
     one_add_one_eq_two]
   exact ENNReal.div_self two_ne_zero ENNReal.ofNat_ne_top
@@ -386,12 +381,8 @@ theorem coinGame_lateFailure :
 theorem coinGame_drift :
     𝒟[coinGame] {tr | Drift model.view tr} = (1 : ENNReal) / 4 := by
   have hquiet : ¬ Drift model.view quietOutcome := by
-    simp only [Drift, HasCheckpointTerminalExtractionDisagreement, quietOutcome, extractorState,
-      CheckpointTerminalExtractionDisagreement]
-    rintro ⟨tag, checkpoint, hmem, hne⟩
-    cases tag
-    simp only [List.mem_singleton] at hmem
-    cases hmem
+    rintro ⟨⟨⟩, checkpoint, hmem, hne⟩
+    cases List.mem_singleton.mp hmem
     exact hne rfl
   rw [coinGame_apply, drift_probability, Measure.dirac_apply' _ (by trivial),
     Set.indicator_of_notMem hquiet]
@@ -418,7 +409,9 @@ theorem coinAdversary_verifierQueryBound (coin : Bool) :
   cases coin <;> simp [coinAdversary] at hclaims <;> simp [hclaims]
 
 /-- The bound for private coins applies to the coin game with a budget of one Merkle query. The
-coin draw is not charged. -/
+coin draw is not charged. With only two digests the right side is `6 / 2 = 3`, so this shows which
+hypotheses the bound needs and not a useful value. For 32-bit digests the same bound is
+`6 / 2 ^ 32`, as the test library checks. -/
 theorem coinGame_strongBound :
     Pr{let z ← coinGame}[Transcript.HasAnyCheckpointExtractionDisagreement model z] ≤
       (multiCheckpointROMErrorNumerator 3 1 1 1 : ENNReal) * (Nat.card Bool : ENNReal)⁻¹ :=

@@ -270,7 +270,8 @@ the same on both sides of the coin. The frozen-checkpoint failure and the drift 
 (`coinGame_publicFailure`, `coinGame_drift`), and the terminal-log observer still reports zero
 (`coinGame_lateFailure`). `coinGame_strongBound` applies
 `MerkleTreeMultiExtractability.anyCheckpointDisagreement_romImpl_bound_of_coins` with a budget of
-one Merkle query; the coin draw is not charged.
+one Merkle query; the coin draw is not charged. With two digests that bound is `3`, and
+`VCVioTest/MerkleCheckpoints.lean` has the same game with 32-bit digests, where it is `6 / 2 ^ 32`.
 
 ## Bounded Schnorr transform guarantees
 
