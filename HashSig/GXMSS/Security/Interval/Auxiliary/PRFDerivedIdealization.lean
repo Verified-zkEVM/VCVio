@@ -192,7 +192,7 @@ private theorem projectedFillers_sampling [SampleableType H] [SampleableType Res
     𝒟[projectedFillers I p] = 𝒟[sampleFillers I H] := by
   let : MeasurableSpace H := ⊤
   change 𝒟[Fintype.mPi fun _ : Subtree.FrontierNode I => p.fillerDigest <$> ($ᵗ Response)] = _
-  rw [evalDist_mPi, sampleFillers, evalDist_mPi]
+  rw [evalDist_mPi, evalDist_sampleFillers_eq_pi]
   exact congrArg Measure.pi (funext fun node => EvalDistEq.evalDist_eq (hfiller node))
 
 private theorem keyMaterial_ideal_projected [SampleableType Response]
