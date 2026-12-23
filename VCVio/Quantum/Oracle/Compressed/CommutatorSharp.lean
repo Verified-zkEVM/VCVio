@@ -311,6 +311,20 @@ private theorem isStarProjection_badProjector (π : Database X Y → ι) (t : �
     IsStarProjection (badProjector π t) :=
   ⟨diagonal_ite_mul_self _, conjTranspose_diagonal_ite _⟩
 
+private theorem badProjector_mul_apply (π : Database X Y → ι) (t : ℕ)
+    (A : Matrix ((X × AddChar Y ℂ) × Database X Y) ((X × AddChar Y ℂ) × Database X Y) ℂ)
+    (i j : (X × AddChar Y ℂ) × Database X Y) :
+    (badProjector π t * A) i j = if IsBad π t i then A i j else 0 := by
+  rw [badProjector, diagonal_mul]
+  split_ifs <;> simp
+
+private theorem mul_badProjector_apply (π : Database X Y → ι) (t : ℕ)
+    (A : Matrix ((X × AddChar Y ℂ) × Database X Y) ((X × AddChar Y ℂ) × Database X Y) ℂ)
+    (i j : (X × AddChar Y ℂ) × Database X Y) :
+    (A * badProjector π t) i j = if IsBad π t j then A i j else 0 := by
+  rw [badProjector, mul_diagonal]
+  split_ifs <;> simp
+
 end approx
 
 section labelChangingRows
