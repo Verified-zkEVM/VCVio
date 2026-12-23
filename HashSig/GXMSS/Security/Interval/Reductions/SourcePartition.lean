@@ -61,7 +61,7 @@ carries the key's authentication path. -/
 /-- A strongly valid forgery whose opening departs from the key's tree: at an active epoch its
 endpoint vector or its path differs from the key's, and at an inactive epoch its digest at the
 frontier node differs from the filler. -/
-@[expose] noncomputable def merkleObstructionEvent (sk : SecretKey PP H h v I)
+@[expose] def merkleObstructionEvent (sk : SecretKey PP H h v I)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     Bool :=
   let (_, (e, msg, sig), _) := out

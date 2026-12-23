@@ -84,7 +84,7 @@ private theorem chainCutPredecessor_sound [DecidableEq H]
   rw [hpos] at hstep
   exact ⟨preimage, hfind, hstep.symm.trans hcut⟩
 
-private noncomputable def chainUDExplicitProgram
+private def chainUDExplicitProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -110,7 +110,7 @@ private noncomputable def chainUDExplicitProgram
       pure (intervalSelectedChainObservation P enc K I fillers guess out)
     else pure false
 
-private noncomputable def chainUDFilteredProgram
+private def chainUDFilteredProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -136,7 +136,7 @@ private noncomputable def chainUDFilteredProgram
       pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
     else pure false
 
-private noncomputable def chainUDChainCutProgram
+private def chainUDChainCutProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -472,7 +472,7 @@ private theorem extractChainPreimageWithFallback_sound
             simp only [hi, hfind]
             exact heval'
 
-private noncomputable def chainPRESelectedProgram
+private def chainPRESelectedProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -495,7 +495,7 @@ private noncomputable def chainPRESelectedProgram
       A pp guess response starts
     pure (intervalSelectedChainObservation P enc K I fillers guess out)
 
-private noncomputable def chainPREFilteredProgram
+private def chainPREFilteredProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -518,7 +518,7 @@ private noncomputable def chainPREFilteredProgram
       A pp guess guess response starts
     pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
 
-private noncomputable def chainTerminalBackProgram
+private def chainTerminalBackProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -541,7 +541,7 @@ private noncomputable def chainTerminalBackProgram
       A pp guess guess response starts
     pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
 
-private noncomputable def chainPREExplicitProgram
+private def chainPREExplicitProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -613,7 +613,7 @@ private theorem chainPREExperiment_eq_explicit
 
 /-- The terminal selected experiment has one active target and one fixed private filler table.
 Hidden inputs are uniform on the original digest subspace. -/
-noncomputable def selectedPreimageExperiment
+def selectedPreimageExperiment
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
@@ -688,7 +688,7 @@ theorem selectedPreimageMass_le_advantage
   rw [chainPREExperiment_eq_explicit P enc K I hv hw A]
   exact chainPRESelectedMass_le_explicit P enc K I A _
 
-private noncomputable def jointZeroRealProgram
+private def jointZeroRealProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -704,7 +704,7 @@ private noncomputable def jointZeroRealProgram
     zero (P.chain pp guess.epoch guess.chain 0 1 x) starts
   pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
 
-private noncomputable def jointTerminalProgram
+private def jointTerminalProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -721,7 +721,7 @@ private noncomputable def jointTerminalProgram
     A pp guess guess response starts
   pure (out.elim false (intervalSelectedChainObservation P enc K I fillers guess))
 
-private noncomputable def jointUDFrontProgram
+private def jointUDFrontProgram
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
@@ -936,7 +936,7 @@ private theorem chainTerminalBack_mass_eq_front
 
 /-- The filtered first-cut experiment samples an independent real challenge input, one active
 selector and a fixed filler table. The observation retains returned false and unreturned mass. -/
-private noncomputable def zeroRealFilteredExperiment
+private def zeroRealFilteredExperiment
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
