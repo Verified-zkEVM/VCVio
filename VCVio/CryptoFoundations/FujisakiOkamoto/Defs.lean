@@ -134,10 +134,11 @@ theorem deltaCorrect.perMessage {delta : ℝ≥0∞} (h : pke.deltaCorrect delta
 
 end Correct
 
-/-- `gamma`-spread: no ciphertext occurs with probability more than `gamma` for any fixed public
-key and plaintext. -/
+/-- `gamma`-spread of HHK17, §2.1: for every key pair that key generation can output and every
+plaintext, no ciphertext occurs with probability more than `gamma` over the coins. HHK17 states it
+with the min-entropy, so its `γ`-spread is `gammaSpread (2 ^ (-γ))`. -/
 def gammaSpread [SampleableType R] (gamma : ℝ≥0∞) : Prop :=
-  ∀ pk msg c, Pr{let r ← $ᵗ R}[pke.encrypt pk msg r = c] ≤ gamma
+  ∀ ks ∈ support pke.keygen, ∀ msg c, Pr{let r ← $ᵗ R}[pke.encrypt ks.1 msg r = c] ≤ gamma
 
 section OW_CPA
 
