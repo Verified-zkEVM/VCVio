@@ -62,15 +62,11 @@ space, and `|S|` is the size of the salt space.
    exhibits the explicit log-scanning extractor `CMExtract` and proves
    `extractability_bound` for `t ≥ 3` via the same collision + fresh-query
    decomposition.
-4. **Hiding:** `Examples/CommitmentScheme/Hiding/` contains the
-   identical-until-bad chain. The split is `Defs` (adversary, four oracle
-   implementations including the simulator and the shared counted oracle),
-   `CountBounds` (per-salt counter invariants), `LoggingBounds/{Average,
-   QuerySalt}` (translation between per-salt and averaged experiments), and
-   `Main` (the packaged theorems `hiding_bound_avg` and `hiding_bound_finite`).
-   The bound is intrinsically *averaged* over the uniformly random salt: the
-   per-salt bound is false (a trivial adversary always querying the
-   challenge salt achieves `Pr[bad] = 1`).
+4. **Hiding.** `HidingAdversary.mixed_distance_le_budget` in
+   `Examples/CommitmentScheme/Hiding/Independent.lean` bounds the statistical
+   distance to an independent uniform challenge by `t / |S|`. Its proof counts
+   the distinct salts read across both phases. Redirecting cache misses alone
+   preserves the real distribution (`hidingReal_eq_redirect`).
 
 ## Framework machinery exercised
 

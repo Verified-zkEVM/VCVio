@@ -7,6 +7,7 @@ Authors: James Waters
 module
 public import VCVio.ProgramLogic.Unary.SimulateQ
 public import Examples.CommitmentScheme.Hiding.CountBounds
+import VCVio.OracleComp.SimSemantics.StateT.Measure
 
 /-!
 # Averaged logging bounds for commitment-scheme hiding
@@ -80,8 +81,7 @@ def hidingMixedReal {AUX : Type} {t : ℕ}
   let s ← (HidingAvgSpec M S C).query (Sum.inl ())
   OracleComp.liftComp (hidingReal A s) (HidingAvgSpec M S C)
 
-/-- Textbook-facing bounded simulator experiment: sample the hidden salt internally, then run the
-corresponding per-salt simulator game. -/
+/-- Sample a salt inside the experiment and run the corresponding cache-redirection game. -/
 def hidingMixedSim {AUX : Type} {t : ℕ}
     (A : HidingAdversary M S C AUX t) :
     OracleComp (HidingAvgSpec M S C) Bool := do
@@ -276,22 +276,14 @@ theorem hidingSim_eq_implSim [Inhabited M] [Inhabited S] {AUX : Type} {t : ℕ}
 
 variable [Finite C] [Inhabited C]
 
-/-- `hidingImpl₁` and `hidingImplSim` agree **distributionally** when `¬bad`.
-
-When `cnt < 2`, the two implementations differ only in the query point for
-salt-s cache misses: `hidingImpl₁` queries at `ms`, while `hidingImplSim`
-queries at `(default, default)`. Since the underlying oracle is memoryless
-(every query answers uniformly on `C`), the returned value has the same
-distribution. The cache update and counter increment are identical (both cache
-at `ms`, both increment when `ms.2 = s`), so the two runs have the same output
-measure. -/
-theorem hidingImpl_agree_dist [Inhabited M] [Inhabited S] (s : S) (ms : M × S)
-    (st : QueryCache (CMOracle M S C) × ℕ) (h : ¬hidingBad st) :
+/-- Redirecting a cache miss changes only the address of a fresh uniform draw.
+Both handlers preserve the same cache hits at every counter value. -/
+theorem hidingImpl_redirect_eq [Inhabited M] [Inhabited S] (s : S) (ms : M × S)
+    (st : QueryCache (CMOracle M S C) × ℕ) :
     (hidingImpl₁ s ms).run st =ᵈ (hidingImplSim s ms).run st := by
   let : MeasurableSpace (C × (QueryCache (CMOracle M S C) × ℕ)) := ⊤
   refine EvalDistEq.of_evalDist_eq ?_
   obtain ⟨cache, cnt⟩ := st
-  simp only [hidingBad, ge_iff_le, not_le] at h
   simp only [hidingImpl₁, hidingImplSim, StateT.run_bind, StateT.run_get, pure_bind]
   cases hcache : cache ms with
   | some u => rfl
@@ -299,6 +291,20 @@ theorem hidingImpl_agree_dist [Inhabited M] [Inhabited S] (s : S) (ms : M × S)
     simp only [StateT.run_bind]
     rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
     congr 1
+
+/-- Agreement on the states used by the counter bound. -/
+theorem hidingImpl_agree_dist [Inhabited M] [Inhabited S] (s : S) (ms : M × S)
+    (st : QueryCache (CMOracle M S C) × ℕ) (_h : ¬hidingBad st) :
+    (hidingImpl₁ s ms).run st =ᵈ (hidingImplSim s ms).run st :=
+  hidingImpl_redirect_eq s ms st
+
+/-- The redirected challenge has exactly the real distribution, including after a previous
+read of the challenge key. A simulator drawing an independent challenge needs a separate game. -/
+theorem hidingReal_eq_redirect [Inhabited M] [Inhabited S] {AUX : Type} {t : ℕ}
+    (A : HidingAdversary M S C AUX t) (s : S) :
+    hidingReal A s =ᵈ hidingSim A s := by
+  rw [hidingReal_eq_impl₁, hidingSim_eq_implSim, StateT.run'_eq, StateT.run'_eq]
+  exact (evalDistEq_simulateQ_run _ _ (hidingImpl_redirect_eq s) (hidingOa A s) (∅, 0)).map _
 
 /-- For fixed `s`, the total variation distance between the real and simulated games is bounded
 by the probability of the bad event under `hidingImpl₁`.
@@ -447,26 +453,12 @@ theorem sum_prEvent_hidingBad_le_sum_wp_countPred [Fintype S]
   rw [prEvent_hidingBad_eq_countAll]
   exact prEvent_countAll_bad_le_wp_countPred A s
 
-/-- Sum of `Pr[bad(s)]` over all salts is at most `t`.
+/-! ### Indicator bounds for counters
 
-The textbook (Claim cm-hiding-hit-query) samples `s` uniformly and independently
-of the adversary's queries.  The per-query argument is:
-- **Choose phase**: `A.choose` does not take `s` as input, so each choose-phase
-  query `(m_i, s_i)` has `s_i` independent of the uniform `s`.
-  Summing the indicator `[s_i = s]` over all `s ∈ S` gives exactly 1 per query.
-- **Distinguish phase**: `A.distinguish aux cm` receives `cm = H(m, s)`, but under
-  the caching oracle `cm` is a fresh uniform value independent of `s`.  By
-  symmetry, each distinguish-phase query's salt hits any particular `s` with
-  probability `1/|S|`, so the sum over all `s` is again 1 per query.
-- The adversary makes at most `t` queries total, so `∑ s, Pr[bad(s)] ≤ t`.
-
-The per-salt bound `Pr[bad(s)] ≤ t/|S|` does NOT hold for fixed `s` (a trivial
-adversary always querying salt `s` gives `Pr[bad] = 1`).  The correct statement
-is the sum/average version below.
-
-**Proof strategy**: Swap the sum over `s` inside the probability, express
-`∑_s Pr[bad(s)]` as `𝔼[#{adversary queries with salt = s}]`, then use linearity
-of expectation and the per-query bound. -/
+The event counts two cache misses at a salt. The indicator estimates below
+track cache insertions during each phase. For the bound summed over salts,
+`sum_prEvent_hidingBad_le` uses the distinct salts of the independent game.
+-/
 -- Pointwise arithmetic helper: event indicator is bounded by a natural count.
 theorem indicator_le_natCast_count (P : Prop) [Decidable P] (n : ℕ)
     (h : P → 1 ≤ n) : (if P then (1 : ℝ≥0∞) else 0) ≤ n := by
