@@ -24,3 +24,7 @@ pke.absDiff_OW_CPA_Advantage_le h adversary
 -- after
 pke.absDiff_OW_CPA_Advantage_le h.perMessage adversary
 ```
+
+`AsymmEncAlg.ExplicitCoins.gammaSpread` now ranges over the key pairs in the support of key
+generation instead of every public key, as in HHK17, §2.1. A proof `h` for every public key gives
+`fun ks _ => h ks.1`.
