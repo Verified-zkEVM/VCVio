@@ -38,7 +38,7 @@ An `OracleComp` only describes which queries are made. A handler (`QueryImpl`, r
 
 * `OracleComp.bind_eq_pure_iff`: `oa >>= ob = pure y` exactly when `oa = pure x` and
   `ob x = pure y` for some `x`.
-* `OracleComp.pure_ne_query`: a `pure` computation is never a query.
+* `OracleComp.pure_ne_liftM`, `OracleComp.liftM_ne_pure`: a `pure` computation is never a query.
 -/
 
 @[expose] public section
@@ -292,7 +292,7 @@ protected def construct {α}
 
 end construct
 
-section noConfusion
+section isPure
 
 variable (x : α) (t : spec.Domain) (ou : spec.Range t → OracleComp spec α)
 
@@ -305,8 +305,7 @@ def isPure {α : Type _} : OracleComp spec α → Bool
 @[simp] lemma isPure_query : isPure (query t : OracleComp spec _) = false := rfl
 @[simp] lemma isPure_query_bind : isPure (liftM (OracleSpec.query t) >>= ou) = false := rfl
 
-
-end noConfusion
+end isPure
 
 /-- Given a computation `oa : OracleComp spec α`, construct a value `x : α`,
 by assuming each query returns the `default` value given by the `Inhabited` instance. -/

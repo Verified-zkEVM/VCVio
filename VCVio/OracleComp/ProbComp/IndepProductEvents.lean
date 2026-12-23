@@ -278,13 +278,12 @@ theorem evalDist_answerTape_append (p q : ℕ) :
     𝒟[do let u ← answerTape α p
          let v ← answerTape α q
          (pure (Fin.append u v) : ProbComp (Fin (p + q) → α))] = 𝒟[answerTape α (p + q)] := by
-  refine EvalDistEq.evalDist_eq <|
-    (((evalDistEq_answerTape_uniformSample α p).bind_left _).trans <|
-      EvalDistEq.bind_right _ fun u =>
-        (evalDistEq_answerTape_uniformSample α q).bind_left _).trans <|
-    (SampleableType.evalDistEq_uniformSample_pair_of_bijective (f := Fin.append) ?_).trans
-      (evalDistEq_answerTape_uniformSample α (p + q)).symm
-  exact (Fin.appendEquiv p q).bijective
+  refine EvalDistEq.evalDist_eq ?_
+  refine ((evalDistEq_answerTape_uniformSample α p).bind_left _).trans ?_
+  refine (EvalDistEq.bind_right _ fun u =>
+    (evalDistEq_answerTape_uniformSample α q).bind_left _).trans ?_
+  exact (SampleableType.evalDistEq_uniformSample_pair_of_bijective (f := Fin.append)
+    (Fin.appendEquiv p q).bijective).trans (evalDistEq_answerTape_uniformSample α (p + q)).symm
 
 end Product
 

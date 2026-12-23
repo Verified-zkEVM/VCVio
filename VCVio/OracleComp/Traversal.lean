@@ -104,6 +104,14 @@ def someOutputSatisfiesWhen (outputPred : α → Prop)
 variable {queryPred : spec.Domain → Prop} {outputPred : α → Prop}
   {possibleOutputs : (x : spec.Domain) → Set (spec.Range x)}
 
+/-- Some path satisfies a demand exactly when not every path satisfies the negated demand. -/
+private lemma somePathSatisfies_iff_not_allPathsSatisfy {oa : OracleComp spec α} :
+    somePathSatisfies queryPred outputPred possibleOutputs oa ↔
+      ¬ allPathsSatisfy (fun q => ¬ queryPred q) (fun x => ¬ outputPred x) possibleOutputs oa := by
+  simp only [somePathSatisfies, allPathsSatisfy, not_forall, exists_prop]
+  refine exists_congr fun c => and_congr_right fun _ => ?_
+  cases c.residual <;> simp [PFunctor.FreeM.RootSatisfies]
+
 @[simp]
 lemma allPathsSatisfy_pure (x : α) :
     allPathsSatisfy queryPred outputPred possibleOutputs (pure x : OracleComp spec α) =
@@ -114,9 +122,7 @@ lemma allPathsSatisfy_pure (x : α) :
 lemma somePathSatisfies_pure (x : α) :
     somePathSatisfies queryPred outputPred possibleOutputs (pure x : OracleComp spec α) =
       outputPred x := by
-  refine propext <| not_iff_not.mp <| not_exists.trans <|
-    PFunctor.FreeM.Cursor.forall_pure_iff.trans ?_
-  simp
+  simp [somePathSatisfies_iff_not_allPathsSatisfy]
 
 lemma allPathsSatisfy_query_bind (q : spec.Domain)
     (oa : spec.Range q → OracleComp spec α) :
@@ -139,14 +145,8 @@ lemma somePathSatisfies_query_bind (q : spec.Domain)
       queryPred q ∨
         ∃ x ∈ possibleOutputs q,
           somePathSatisfies queryPred outputPred possibleOutputs (oa x) := by
-  change somePathSatisfies queryPred outputPred possibleOutputs
-      (PFunctor.FreeM.liftBind q oa) ↔ _
-  refine not_iff_not.mp <| not_exists.trans <|
-    PFunctor.FreeM.Cursor.forall_liftBind_iff.trans ?_
-  simp only [PFunctor.FreeM.Cursor.trace_down, TraceList.directionsWithin_cons, not_or]
-  refine and_congr (not_congr (and_iff_right (by simp))) ?_
-  simp only [somePathSatisfies, not_and, not_exists, and_imp]
-  exact forall_congr' fun _ => forall_comm
+  simp only [somePathSatisfies_iff_not_allPathsSatisfy, allPathsSatisfy_query_bind]
+  grind
 
 /-- Every output of `oa` reachable under `possibleOutputs` satisfies `outputPred` exactly when
 `outputPred` holds throughout `oa.reachableWhen ⟨possibleOutputs⟩`. -/
@@ -167,12 +167,9 @@ lemma someOutputSatisfiesWhen_iff_reachableWhen (outputPred : α → Prop)
     (possibleOutputs : (x : spec.Domain) → Set (spec.Range x)) (oa : OracleComp spec α) :
     someOutputSatisfiesWhen outputPred possibleOutputs oa ↔
       ∃ x ∈ oa.reachableWhen ⟨possibleOutputs⟩, outputPred x := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp [OracleComp.someOutputSatisfiesWhen]
-  | query_bind q oa ih =>
-      simp only [OracleComp.someOutputSatisfiesWhen, OracleComp.somePathSatisfies_query_bind,
-        false_or, OracleComp.reachableWhen_query_bind, Set.mem_iUnion, exists_prop] at ih ⊢
-      grind
+  have h := allOutputsSatisfyWhen_iff_reachableWhen (fun x => ¬ outputPred x) possibleOutputs oa
+  simp only [allOutputsSatisfyWhen] at h
+  simp [someOutputSatisfiesWhen, somePathSatisfies_iff_not_allPathsSatisfy, h]
 
 /-- A bind satisfies a universal path property exactly when every path of the first computation
 leads to a continuation that also satisfies that path property. -/
@@ -228,9 +225,7 @@ lemma somePathSatisfies_bind_iff
       somePathSatisfies queryPred
         (fun x => somePathSatisfies queryPred outputPred possibleOutputs (ob x))
         possibleOutputs oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp [pure_bind]
-  | query_bind q oa ih => simp [monad_norm, OracleComp.somePathSatisfies_query_bind, ih]
+  simp [somePathSatisfies_iff_not_allPathsSatisfy]
 
 /-- Output-only specialization of [`OracleComp.allPathsSatisfy_bind_iff`]. -/
 @[simp]

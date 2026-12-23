@@ -201,9 +201,7 @@ private theorem Fin.mOfFn_map_lists {α : Type} {ι : Type} [FinEnum ι]
       (∀ k k' c, c ∈ L k → c ∈ L k' → k = k') →
       ((fun T k => (L k).map T) <$> FinEnum.mPi f) =ᵈ Fin.mOfFn n fun k => (L k).mapM f
   | 0, L, _, _ => by
-      have : (fun T : ι → α => fun k : Fin 0 => (L k).map T) = fun _ => finZeroElim :=
-        funext fun _ => funext fun k => k.elim0
-      rw [this]
+      rw [Subsingleton.elim (fun T : ι → α => fun k : Fin 0 => (L k).map T) fun _ => finZeroElim]
       exact OracleComp.EvalDistEq.map_const _ _
   | n + 1, L, hnd, hdisj => by
       have hsplit : (fun T : ι → α => fun k : Fin (n + 1) => (L k).map T) =

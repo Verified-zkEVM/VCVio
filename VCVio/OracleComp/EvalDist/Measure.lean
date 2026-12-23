@@ -671,8 +671,8 @@ theorem OptionT.prEvent_mk_pos_iff (mx : OracleComp spec (Option α)) (p : α �
 theorem OptionT.isProbabilityMeasure_mk_iff (mx : OracleComp spec (Option α))
     [MeasurableSpace α] [DiscreteMeasurableSpace α] :
     IsProbabilityMeasure 𝒟[OptionT.mk mx] ↔ none ∉ support mx := by
-  rw [isProbabilityMeasure_iff, OptionT.evalDist_apply_univ, OptionT.run_mk]
-  rw [evalDist_apply_setOf_eq_one_iff_forall_mem_support]
+  rw [isProbabilityMeasure_iff, OptionT.evalDist_apply_univ, OptionT.run_mk,
+    evalDist_apply_setOf_eq_one_iff_forall_mem_support]
   simp [Option.forall]
 
 /-- Let `sample` be a computation in a monad `m` with lawful measure semantics whose output

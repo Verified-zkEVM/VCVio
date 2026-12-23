@@ -108,7 +108,6 @@ def input {α} (q : OracleQuery spec α) : spec.Domain := PFunctor.Obj.fst q
 @[simp] lemma input_mk {α} (t : spec.Domain) (f : spec.Range t → α) :
     input (OracleQuery.mk t f) = t := rfl
 
-
 @[simp] lemma input_map {α β} (q : OracleQuery spec α) (f : α → β) :
     (f <$> q).input = q.input := rfl
 
@@ -121,7 +120,6 @@ def cont {α} (q : OracleQuery spec α) : spec.Range q.input → α := PFunctor.
 
 @[simp] lemma cont_mk {α} (t : spec.Domain) (f : spec.Range t → α) :
     cont (OracleQuery.mk t f) = f := rfl
-
 
 @[simp] lemma cont_map {α β} (q : OracleQuery spec α) (f : α → β) :
     (f <$> q).cont = f ∘ q.cont := rfl
