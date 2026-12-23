@@ -51,9 +51,8 @@ union bound over the guesses (`SampleableType.prEvent_uniformSample_exists_eq_le
 example {α : Type} [SampleableType α] [Fintype α] {q : ℕ} (adv : ProbComp (Fin q → α)) :
     Pr{let g ← adv; let s ← $ᵗ α}[∃ i, g i = s] ≤ q / Fintype.card α := by
   fail_if_success (pvcgen; done)
-  simpa only [map_bind, id_map] using prEvent_bind_le_of_forall_le adv
-    (fun g => (fun s => ∃ i, g i = s) <$> ($ᵗ α : ProbComp α)) id
-    fun g => by simpa using SampleableType.prEvent_uniformSample_exists_eq_le g
+  refine prEvent_bind_le fun g => ?_
+  simpa using SampleableType.prEvent_uniformSample_exists_eq_le g
 
 /- gap(pvcgen, 2026-12-02): the birthday bound. A computation making at most `q` queries to
 uniform oracles sees two distinct inputs with equal answers in its log with probability at most

@@ -119,6 +119,8 @@ locations and measurements. [Lean release notes](https://lean-lang.org/doc/refer
 
 | VCVio | Upstream | At the pin? | Status |
 |---|---|---|---|
+| SLH-DSA tuple decompositions in `BlockViews` and `ForsLoadTail` | `Fin.consEquiv` in `Mathlib/Data/Fin/Tuple/Basic.lean` | yes | **done** — use `.bijective` to split a word into its head and tail |
+| SLH-DSA exchange of a finite sum with a `tsum` over `ℝ≥0∞` | `Summable.tsum_finsetSum` in `Mathlib/Topology/Algebra/InfiniteSum/Basic.lean` | yes | **done** — `CompleteLattice.summable` supplies summability for `ℝ≥0∞` |
 | `ToMathlib/Combinatorics/FinPairs.lean` (whole file; `Finset.card_filter_fst_lt_snd` :95) | `Fintype.card_product_filter_lt`, `Mathlib/Data/Fintype/Prod.lean:64`; `Finset.card_product_filter_lt`, `Mathlib/Data/Finset/Prod.lean:370` | yes | **done** (this PR) — one consumer, `VCVio/OracleComp/QueryTracking/Birthday.lean:263`; the whole file goes |
 | `ToMathlib/General.lean:430` `instance Fintype (BitVec n)` | `FinEnum (BitVec n)`, `Mathlib/Data/FinEnum.lean:299`, with the priority-100 `FinEnum → Fintype` instance at `:194` | yes | **done** (this PR): in the VCVio closure `#synth Fintype (BitVec 3)` returns the local instance while `SampleableType (BitVec 3)` already goes through `FinEnum`; two non-defeq `Fintype`s coexist today |
 | `ToMathlib/General.lean:419` `BitVec.toFin_bijective` | `BitVec.toFin_injective`, `Mathlib/Data/BitVec.lean:55`; `BitVec.equivFin`, `:107` | yes | **done** (this PR) — 0 consumers |

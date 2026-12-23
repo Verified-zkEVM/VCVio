@@ -381,18 +381,11 @@ theorem prEvent_privateExperiment_badK_le [Finite Ctx] [Fintype S] [Fintype L] [
       (E := E) (ε := ((Qpre + Qon : ℕ) : ℝ≥0∞) / Fintype.card S) fun out => ?_).trans
       (le_of_eq ?_)
     · set l := out.2.take (Qpre + Qon)
-      have h := SampleableType.prEvent_uniformSample_exists_eq_le
-        (fun i : Fin l.length => Sum.elim Prod.fst Prod.fst l[i])
-      refine le_trans (le_of_eq_of_le (prEvent_congr _ _ _ fun u => ?_) h) ?_
-      · change (∃ x ∈ l, _ = u) ↔ _
-        constructor
-        · rintro ⟨x, hx, rfl⟩
-          obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-          exact ⟨⟨i, hi⟩, rfl⟩
-        · rintro ⟨i, rfl⟩
-          exact ⟨_, List.getElem_mem _, rfl⟩
-      · gcongr
-        exact List.length_take_le _ _
+      have h := SampleableType.prEvent_uniformSample_mem_le (l.map (Sum.elim Prod.fst Prod.fst))
+      rw [List.length_map] at h
+      refine (prEvent_congr _ _ _ fun _ => List.mem_map.symm).trans_le (h.trans ?_)
+      gcongr
+      exact List.length_take_le _ _
     · rw [add_assoc _ (_ / _), ENNReal.div_add_div_same]
       push_cast
       ring_nf

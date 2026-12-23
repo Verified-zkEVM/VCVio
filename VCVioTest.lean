@@ -229,6 +229,7 @@ public import VCVioTest.ProgramLogic.OracleWP
 public import VCVioTest.ProgramLogic.PvcgenBijection
 public import VCVioTest.ProgramLogic.PvcgenLemmas
 public import VCVioTest.ProgramLogic.PvcgenSupport
+public import VCVioTest.ProgramLogic.StateProjectionCoupling
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
 public import VCVioTest.ProgramLogic.UntilBadCoupling

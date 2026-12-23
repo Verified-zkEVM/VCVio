@@ -104,8 +104,7 @@ generator. -/
 /-- A uniform response read as a filler is uniform. -/
 @[expose] def FillerSamplingLaw [SampleableType Response] [SampleableType H]
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) : Prop :=
-  letI : MeasurableSpace H := ⊤
-  𝒟[projection.fillerDigest <$> ($ᵗ Response)] = 𝒟[$ᵗ H]
+  projection.fillerDigest <$> ($ᵗ Response) =ᵈ ($ᵗ H : ProbComp H)
 
 /-- The public-seed coordinate incurs one function-oracle call. -/
 theorem publicSeedQuery_bound

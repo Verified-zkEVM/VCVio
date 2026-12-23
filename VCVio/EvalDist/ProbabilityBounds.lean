@@ -295,6 +295,13 @@ theorem prEvent_bind_le_of_forall_le (mx : m α) (f : α → m β) (q : β → P
     _ = ε * 𝒟[mx] Set.univ := lintegral_const ε
     _ ≤ ε := mul_le_of_le_one_right' (evalDist_apply_univ_le_one mx)
 
+/-- Bound an event over several draws by bounding the rest of the experiment for
+every output of the first draw. The first draw may fail. -/
+theorem prEvent_bind_le {mx : m α} {f : α → m Prop} {ε : ℝ≥0∞}
+    (h : ∀ a, prEvent (f a) ≤ ε) : prEvent (mx >>= f) ≤ ε := by
+  simpa only [id_map] using
+    prEvent_bind_le_of_forall_le mx f id (by simpa only [id_map] using h)
+
 /-- A pointwise comparison of continuation events survives a common draw. -/
 theorem prEvent_bind_mono_of_forall_le {γ : Type} (mx : m α) (f : α → m β) (g : α → m γ)
     (p : β → Prop) (q : γ → Prop) (h : ∀ a, Pr{let y ← f a}[p y] ≤ Pr{let y ← g a}[q y]) :
@@ -544,6 +551,13 @@ theorem prEvent_bind_le_of_forall_le_of_support (mx : m α) (f : α → m β) (q
     Pr{let y ← mx >>= f}[q y] ≤ ε := by
   rw [bind_eq_attach_bind mx f]
   exact prEvent_bind_le_of_forall_le _ _ q fun a ↦ h a.val a.property
+
+/-- Bound an event over several draws by bounding the rest of the experiment for
+every possible output of the first draw. The first draw may fail. -/
+theorem prEvent_bind_le_of_support {mx : m α} {f : α → m Prop} {ε : ℝ≥0∞}
+    (h : ∀ a ∈ support mx, prEvent (f a) ≤ ε) : prEvent (mx >>= f) ≤ ε := by
+  simpa only [id_map] using
+    prEvent_bind_le_of_forall_le_of_support mx f id (by simpa only [id_map] using h)
 
 /-- A comparison of continuation events on the possible outputs survives a common
 draw. -/
