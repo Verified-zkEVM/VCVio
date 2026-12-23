@@ -345,20 +345,11 @@ theorem OW_PCVA_DecryptionError_le [DecidableEq M] [SampleableType M] [Sampleabl
       have hcache : u.2 msg = some r :=
         OracleComp.le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl _ hu
           (QueryCache.cacheQuery_self _ _ _)
-      simp only [tt, TTransform, TTransform.decrypt, hdec, Prod.mk.eta, bind_pure_comp,
-        HasQuery.instOfMonadLift_query, simulateQ_map, roSim.simulateQ_liftM_spec_query,
-        QueryImpl.withCaching_apply, uniformSampleImpl_apply, map_bind, StateT.run_bind,
-        StateT.run_get, StateT.run_map, pure_bind, hcache, StateT.run_pure, map_pure,
-        ↓reduceIte, MonadAttach.support_pure, Set.mem_singleton_iff, ne_eq, decide_not,
-        simulateQ_pure, exists_eq_left, decide_true, Bool.not_true] at hz
-      simp [hz]
-    · simp only [hdec, ne_eq, not_false_eq_true]
-      exact (prEvent_le_one _).trans (by simp)
-  · have h := pke.prEvent_decrypt_ne_le hδ fun _ _ _ => (pure () : ProbComp Unit)
-    simp only [map_pure] at h
-    refine le_of_eq_of_le ?_ h
-    rw [hpre]
-    simp only [monad_norm]
+      simp_all [tt, TTransform, TTransform.decrypt, HasQuery.instOfMonadLift_query,
+        roSim.simulateQ_liftM_spec_query, QueryImpl.withCaching_apply]
+    · simp [hdec]
+  · simpa [hpre, monad_norm] using
+      pke.prEvent_decrypt_ne_le hδ fun _ _ _ => (pure () : ProbComp Unit)
 
 /-- **HHK17, p. 8, for the T transform.** For a per-message `δ`-correct scheme, the usual
 OW-PCVA advantage against `TTransform pke` in the random oracle model is at most its OW-PCVA

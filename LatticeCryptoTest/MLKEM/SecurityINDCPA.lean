@@ -16,7 +16,8 @@ public import VCVio.OracleComp.RunIO
 At ML-KEM-768 with the FIPS 203 NTT and encoding, a bound on the Module-LWE advantages of the two
 named reductions gives a bound on the one-time IND-CPA advantage of the ideal K-PKE. At
 ML-KEM-512 the encryption noise has the widths of FIPS 203, and decryption recovers the message
-(`run`, called by `lake exe algorithm_tests`).
+(`run`, called by `lake exe algorithm_tests`). The open reductions are also checked with an
+empty adversary state type and an arbitrary noise handler.
 -/
 
 public section
@@ -55,6 +56,39 @@ example (ε : ℝ≥0∞)
         idealKPKE.IND_CPA_OneTime_Advantage_le adv
     _ ≤ 2 * ε + 2 * ε := by gcongr
     _ = 4 * ε := by ring
+
+/-! ## Open reductions
+
+With no possible answer to `chooseMessages`, the key reduction can make only the first two
+queries. The encryption reduction cannot reach `distinguish`. Swapping the two adversary
+capabilities preserves their counts for nonempty states but breaks the zero budget here.
+-/
+
+section
+open idealKPKE
+variable {params : Params} {encoding : Encoding params} {ring : NTTRingOps}
+
+example (sample : TqMatrix params.k params.k × TqVec params.k) (n : ℕ) :
+    IsTotalQueryBound (keysReductionOpen (encoding := encoding) ring Empty sample) n ↔ 2 ≤ n := by
+  change (0 < n ∧ ∀ _ : Bool, 0 < n - 1 ∧ ∀ _ : Message × Message × Empty, _) ↔ _
+  simp
+  omega
+
+example (sample : (TqMatrix params.k params.k × TqVec params.k) × (RqVec params.k × Rq)) :
+    IsQueryBoundP (encReductionOpen (encoding := encoding) Empty sample)
+      (fun op => reductionCapability op = .adversary .distinguish) 0 := by
+  change _ ∧ ∀ _ : Bool, _ ∧ ∀ _ : Message × Message × Empty, _
+  simp [reductionCapability, OracleSpec.query]
+
+-- Closing the encryption reduction by `simp` must work even with an abstract noise handler.
+example (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (idealKPKE params ring encoding))
+    (noise : QueryImpl (Unit →ₒ (RqVec params.k × RqVec params.k × Rq)) ProbComp)
+    (sample : (TqMatrix params.k params.k × TqVec params.k) × (RqVec params.k × Rq)) :
+    simulateQ (AsymmEncAlg.oneTimeINDCPAImpl adv + uniformSampleImpl (spec := coinSpec) +
+        noise) (encReductionOpen adv.State sample) = encReduction adv sample := by
+  simp
+
+end
 
 /-! ## Encryption noise at ML-KEM-512
 

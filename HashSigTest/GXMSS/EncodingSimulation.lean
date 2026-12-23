@@ -99,7 +99,7 @@ private theorem source_program :
   dsimp only [StateT.run, StateT.bind, StateT.pure, intervalEncodingSourceImpl]
   simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, encoding,
     emptyHistory, Function.update, Epoch.IsActive, middle,
-    successSignature, sourceHistory, expectedRecords, GXMSS.Interval.keys, GXMSS.keys,
+    successSignature, sourceHistory, expectedRecords, GXMSS.Interval.keys,
     GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord, hots,
     map_eq_bind_pure_comp, bind_assoc]
 
@@ -108,7 +108,7 @@ private theorem source_collision :
     intervalEncodingCollision (w := 1) encoding middle sourceOutput = true := by
   simp [intervalEncodingCollision, sourceOutput, sourceHistory, successSignature,
     encoding, Epoch.IsActive, middle, Function.update,
-    GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord, GXMSS.Interval.keys, GXMSS.keys]
+    GXMSS.Interval.signatureOfWord, GXMSS.signatureOfWord, GXMSS.Interval.keys]
 
 /-- The native target predicate accepts the successful first record and exact pair freshness. -/
 theorem target_collision :

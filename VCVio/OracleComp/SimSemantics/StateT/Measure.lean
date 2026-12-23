@@ -41,10 +41,9 @@ fail with some probability.
   finitely many cached points, then still intertwines whole runs. A joint law of answer and mapped
   state at each query suffices.
 
-A stateful simulation from a sampled initial state satisfies an event with probability one
-whenever every possible output of the original computation satisfies it. This needs no property
-of the handler, because the possible outputs of the simulation are among those of the original
-computation.
+For handlers into `StateT σ ProbComp`, a positive event on an optional result gives a
+present output of the original computation satisfying the event. If every possible output
+is present and satisfies the event, the simulation satisfies it with probability one.
 
 ## Main definitions
 
@@ -72,6 +71,12 @@ computation.
 * `OracleComp.evalDistEq_simulateQ_run_map`: a deterministic state map that relates the query
   distributions of two handlers relates their run distributions.
 * `OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support`: the probability-one statement above.
+* `OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos` recovers a witness from a
+  positive event. `OptionT.prEvent_mk_simulateQ_run'_eq_zero_of_support` rules out an event
+  that no present source output satisfies.
+* For a fixed initial state, `OptionT.prEvent_mk_run'_eq_zero_of_forall_none` and
+  `OptionT.prEvent_mk_run'_eq_one_of_forall_isSome` give the successful mass when all
+  paths reject or all paths accept.
 -/
 
 public section
@@ -383,6 +388,47 @@ theorem OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support
     fun s _ ↦ ?_
   rw [OracleComp.OptionT.prEvent_mk_eq_one_iff]
   exact fun o ho ↦ h o (support_simulateQ_run'_subset impl oa s ho)
+
+/-- A positive event after sampling an initial state and running a handler has a witness
+among the original program's possible outputs. The handler may rule out some outputs. -/
+theorem OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos
+    {init : ProbComp σ} {impl : QueryImpl spec (StateT σ ProbComp)}
+    {oa : OracleComp spec (Option α)} {p : α → Prop}
+    (h : 0 < Pr{let a ← OptionT.mk (do let s ← init; (simulateQ impl oa).run' s)}[p a]) :
+    ∃ a, some a ∈ support oa ∧ p a := by
+  obtain ⟨a, ha, hp⟩ := (OptionT.prEvent_mk_pos_iff _ _).mp h
+  obtain ⟨s, _, hs⟩ := MonadAttach.mem_support_bind.mp ha
+  exact ⟨a, support_simulateQ_run'_subset impl oa s hs, hp⟩
+
+/-- Excluding an event on every present source output rules it out after simulation, even
+when the implementation restricts the possible answers. -/
+theorem OptionT.prEvent_mk_simulateQ_run'_eq_zero_of_support
+    (init : ProbComp σ) (impl : QueryImpl spec (StateT σ ProbComp))
+    (oa : OracleComp spec (Option α)) (p : α → Prop)
+    (h : ∀ a, some a ∈ support oa → ¬ p a) :
+    Pr{let a ← OptionT.mk (do let s ← init; (simulateQ impl oa).run' s)}[p a] = 0 := by
+  by_contra! hpos
+  obtain ⟨a, ha, hp⟩ := OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos
+    (pos_iff_ne_zero.mpr hpos)
+  exact h a ha hp
+
+/-- A program which rejects on every path has no successful mass under any handler. -/
+theorem OptionT.prEvent_mk_run'_eq_zero_of_forall_none
+    (s : σ) (impl : QueryImpl spec (StateT σ ProbComp)) (oa : OracleComp spec (Option α))
+    (h : ∀ o ∈ support oa, o = none) :
+    Pr{let _ ← OptionT.mk ((simulateQ impl oa).run' s)}[True] = 0 := by
+  simpa only [pure_bind] using
+    OptionT.prEvent_mk_simulateQ_run'_eq_zero_of_support (pure s) impl oa (fun _ => True)
+      (fun a ha _ => Option.some_ne_none a (h _ ha))
+
+/-- A program which succeeds on every path retains total mass under any handler. -/
+theorem OptionT.prEvent_mk_run'_eq_one_of_forall_isSome
+    (s : σ) (impl : QueryImpl spec (StateT σ ProbComp)) (oa : OracleComp spec (Option α))
+    (h : ∀ o ∈ support oa, o.isSome) :
+    Pr{let _ ← OptionT.mk ((simulateQ impl oa).run' s)}[True] = 1 := by
+  simpa only [pure_bind] using
+    OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support (pure s) impl oa (fun _ => True)
+      fun o ho => (Option.isSome_iff_exists.mp (h o ho)).imp fun _ ha => ⟨ha, trivial⟩
 
 end simulateQ
 

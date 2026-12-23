@@ -159,7 +159,7 @@ private theorem actual_source (a b msg changeOTS : Bool) :
     simp [GXMSS.Interval.scheme, GXMSS.Interval.sign, IncomparableEncoding.retry_one,
       IncomparableEncoding.attempt, encoding, emptyHistory,
       record, Epoch.IsActive, whole, source, honest, flip,
-      GXMSS.Interval.keys, GXMSS.keys, map_eq_bind_pure_comp, bind_assoc] <;> rfl
+      GXMSS.Interval.keys, map_eq_bind_pure_comp, bind_assoc] <;> rfl
 
 /-- Altering the signed OTS vector triggers the same-payload branch on the signed message
 and the cut branch on the other message. Exact replay triggers neither. -/

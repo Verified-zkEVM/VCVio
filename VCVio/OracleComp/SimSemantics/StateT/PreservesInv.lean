@@ -159,20 +159,8 @@ theorem simulateQ_run_preservesInv
     (himpl : QueryImpl.PreservesInv impl Inv) :
     ∀ oa : OracleComp spec α,
     ∀ σ0, Inv σ0 →
-      ∀ z ∈ support ((simulateQ impl oa).run σ0), Inv z.2 := by
-  intro oa
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-    intro σ0 hσ0 z hz
-    simp only [simulateQ_pure, StateT.run_pure, MonadAttach.mem_support] at hz
-    rw [← LawfulMonadAttach.eq_of_canReturn_pure hz]
-    exact hσ0
-  | query_bind t oa ih =>
-    intro σ0 hσ0 z hz
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, id_map,
-      OracleQuery.input_query, StateT.run_bind, MonadAttach.mem_support] at hz
-    obtain ⟨us, hus, hz⟩ := LawfulMonadAttach.canReturn_bind_imp' hz
-    exact ih us.1 us.2 (himpl t σ0 hσ0 us hus) z hz
+      ∀ z ∈ support ((simulateQ impl oa).run σ0), Inv z.2 :=
+  simulateQ_run_preserves_inv_of_query impl Inv himpl
 
 /-- A relation `Inv` between the state of an inner handler and the state of an outer handler is
 preserved by running a computation through the inner handler and then the result through the

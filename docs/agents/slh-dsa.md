@@ -55,6 +55,12 @@ Each row names what the caller knows and the entry point. After the table, a lis
 
 The shared native construction and forgery classification feed two quantitative arguments. The structural route charges events against separate caps. The actual-work route keeps the terminal result, cache, signing log and costs together and bounds events using the work paid on that execution. The paper's 240-bit presentation receives the native result by transport. These two arguments concern pure-mode signatures and classical random-oracle queries. HashSLH-DSA prehash framing has correctness and test coverage. A forgery bound for the external prehash interface remains open. [Joint-work proof guide](../design/slh-dsa-shake128s-suf-cma.md) · [Paper interface](../../HashSig/SLHDSA/SHAKE128s/Proof/WorkFinal.lean)
 
+### Recording oracle answers
+
+For a recorder with extra state, `mem_support_run_simulateQ_of_query_map_eq` drops the
+recording by checking the projection on a single query. To show that a recorder only
+appends to its log, apply `simulateQ_run_preservesInv` to the initial prefix.
+
 ## SHAKE-128s in the quantum random-oracle model
 
 The game allows coherent queries to the same oracle that serves honest key generation, signing,
@@ -99,6 +105,14 @@ The archived standard-model certificate accepts component adversaries supplied b
 - In `SHAKE128s`, start at `Statement/Theorems` for a result, `Statement/Game` for the success event and counts, and `Bridge` for representation and budget transport. `Proof/ActualWork` contains the execution accounting and probability argument. [Game](../../HashSig/SLHDSA/SHAKE128s/Statement/Game.lean) · [Proof families](../../HashSig/SLHDSA/SHAKE128s/Proof/ActualWork)
 - To adapt a component or a security result, start from the roadmap's table of customizations. Its rows cover request framing, a cost observation, a context or answer adapter, a scalar cost policy, the parameter set and signing mode, a FORS secret provider, and graph programming and sampling. For each change, the table names the API, usually an example, and the conditions to keep before choosing a numerical theorem. `WeightedPolicy` charges each signing attempt one and each adversary or verifier hash one plus its input length. It compares that policy event by event with the joint-work policy. `ContextRejection` keeps the reply and charge of a rejected signing attempt at the signing-view boundary. `ContextObservation` attaches a fixed context and converts public answers while the replies, verifier result, cost, query log and cache stay together. [Adaptation table](../design/slh-dsa-status-and-roadmap.md#reusing-slh-dsa-components-and-security-results) · [Weighted policy](../../Examples/SLHDSA/WeightedPolicy.lean) · [Its certificates](../../Examples/SLHDSA/WeightedPolicy/Certificates.lean) · [Context rejection](../../Examples/SLHDSA/ContextRejection.lean) · [Context observation](../../Examples/SLHDSA/ContextObservation.lean)
 - `C13` is a separate Keccak-based variant with WOTS+C and FORS+C. Its parameter choices and known-answer test belong to that construction. [C13 parameters](../../HashSig/SLHDSA/C13/Params.lean) · [C13 regression](../../HashSigTest/SLHDSA/C13KAT.lean)
+
+### Sampling an answer tape
+
+`DigestTape.padding` and `AnswerTape.iidTapeList` use `OracleComp.replicate`.
+`OracleComp.map_ofFn_mOfFn_const` identifies the same draws collected as a tuple and read
+back in order. The distribution of an independent uniform tuple follows from
+`AnswerTape.evalDistEq_answerTape_uniformSample`. The expected cost of reading a prefix
+uses the sum of the probabilities of reaching each position.
 
 ## Reproducing the evidence
 

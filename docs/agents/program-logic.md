@@ -120,6 +120,13 @@ before generating the remaining subgoals.
 
 ### Quantitative VCGen (`pvcgen`)
 
+A uniform pair splits into two draws by
+`SampleableType.prEvent_uniformSample_prod` in the tactic's `pvcgen_events` simp set.
+
+A mask can make a conditional probability constant on an event. After evaluation,
+`wp_ite_zero` proves the product of the event probability and that constant. This step
+runs only on product equalities and keeps the result only if it closes the goal.
+
 `pvcgen` is the primary unary tactic for new proofs. It accepts `Triple` goals, raw `wp` bounds,
 probability goals and support goals, and puts each into a form that core `Std.WP` handles: a
 triple for core `vcgen`, a `wp` of the necessary reading, or an expectation for the exact `wp`
@@ -226,20 +233,13 @@ only when it mentions `simulateQ`.
    hypothesis, inaccessible; splits the result of an `OptionT` or `ExceptT` program by its
    constructors; and runs `vcgen` again. A specification passed as an argument, such as
    `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The finish
-   closes the conditions it can. If some remain, `pvcgen` tries no later route, since the finish
-   has already simplified each condition, and runs only the finishing `simp` once on the goal as
-   stated, the step the `compute` route's finish begins with; when it does not close the goal, the
-   conditions are left. That `simp` meets each program before core `vcgen` unfolds its reducible
-   definitions. A lemma that evaluates the program, such as a simp lemma for a one-message
-   protocol run that needs an instance on the protocol's reducible specification, may apply only
-   to the folded form: once the definition is unfolded, the default simp set can rewrite its body
-   first, and the instance is no longer found. `pvcgen?` suggests `pvcgen compute` for a goal that
-   this `simp` closes. On the support tests, where conditions remain, the later routes would cost
-   two to three times the `support` route itself, and the `simp` adds a half to three times its
-   cost. Where the `simp` closes the goal, `pvcgen compute` costs about half as much as plain
-   `pvcgen`, which first runs the `support` route. A route named
-   explicitly runs alone: `pvcgen support` tries nothing else, and `pvcgen compute` runs on a
-   support goal.
+   closes the conditions it can. When the first call in a bind has a head and arity in the simp
+   index, `pvcgen` tries the finishing `simp` first. Primitive queries still go to core.
+   An equation about a one-message protocol run can require an instance on a reducible
+   protocol specification that `vcgen` would unfold.
+   On other support goals it tries this simplification only if the support route leaves
+   conditions. If both attempts fail the conditions remain. A simplification success replays
+   with `pvcgen compute`. Explicit `pvcgen support` runs the support route alone.
 2. `triple`: core `vcgen` with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`, on the goal as
    stated. Core steps binds, conditionals, matchers and transformer layers, and uses the triples
    in the local context as rules. A `List.foldlM` loop without an invariant tries the goal's

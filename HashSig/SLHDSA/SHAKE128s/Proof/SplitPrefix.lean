@@ -7,6 +7,7 @@ Authors: Tom Wambsgans
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Proof.DigestTape
+import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 
 /-!
 # A random oracle keeping two recordings
@@ -140,32 +141,13 @@ theorem mem_support_rom {α : Type} (leftKeep rightKeep : Bytes → QueryCache H
     (computation : OracleComp OracleWorld α) (state : SplitState) (result : α × SplitState)
     (hmem : result ∈ support ((simulateQ (recorder leftKeep rightKeep) computation).run state)) :
     (result.1, result.2.1) ∈ support ((simulateQ KeygenUniform.rom computation).run state.1) := by
-  classical
-  induction computation using OracleComp.inductionOn generalizing state result with
-  | pure value =>
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hmem
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff, hmem]
-  | query_bind queried next ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hmem
-    obtain ⟨step, hstep, hrest⟩ := hmem
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff]
-    refine ⟨(step.1, step.2.1), ?_, ih step.1 step.2 result hrest⟩
-    rcases queried with coin | input
-    · rw [recorder_run_inl, mem_support_bind_iff] at hstep
-      obtain ⟨value, hvalue, hpure⟩ := hstep
-      rw [support_pure, Set.mem_singleton_iff] at hpure
-      rw [DigestTape.rom_run_inl, mem_support_bind_iff]
-      refine ⟨value, hvalue, ?_⟩
-      rw [support_pure, Set.mem_singleton_iff, hpure]
-    · rw [recorder_run_inr, mem_support_bind_iff] at hstep
-      obtain ⟨inner, hinner, hpure⟩ := hstep
-      rw [support_pure, Set.mem_singleton_iff] at hpure
-      rw [DigestTape.rom_run_inr]
-      have hshape : (step.1, step.2.1) = inner := by
-        rw [hpure]
-        rfl
-      rw [hshape]
-      exact hinner
+  refine mem_support_run_simulateQ_of_query_map_eq (recorder leftKeep rightKeep) KeygenUniform.rom
+    Prod.fst ?_ computation state hmem
+  rintro (coin | input) s
+  · rw [recorder_run_inl, DigestTape.rom_run_inl, map_bind]
+    simp only [map_pure, Prod.map_apply, id_eq]
+  · rw [recorder_run_inr, DigestTape.rom_run_inr, map_bind]
+    simp only [map_pure, Prod.map_apply, id_eq, Prod.mk.eta, bind_pure]
 
 /-! ## The cache along a recorded run -/
 
@@ -176,46 +158,11 @@ theorem recorder_cache_value_persists {α : Type}
     (hmem : result ∈ support ((simulateQ (recorder leftKeep rightKeep) computation).run state))
     (input : Bytes) (answer : HashOutput) (hentry : state.1 input = some answer) :
     result.2.1 input = some answer := by
-  classical
-  induction computation using OracleComp.inductionOn generalizing state result with
-  | pure value =>
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hmem
-    rw [hmem]
-    exact hentry
-  | query_bind queried next ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hmem
-    obtain ⟨step, hstep, hrest⟩ := hmem
-    refine ih step.1 step.2 result hrest ?_
-    rcases queried with coin | queried
-    · rw [recorder_run_inl, mem_support_bind_iff] at hstep
-      obtain ⟨value, -, hpure⟩ := hstep
-      rw [support_pure, Set.mem_singleton_iff] at hpure
-      rw [hpure]
-      exact hentry
-    · rw [recorder_run_inr, mem_support_bind_iff] at hstep
-      obtain ⟨inner, hinner, hpure⟩ := hstep
-      rw [support_pure, Set.mem_singleton_iff] at hpure
-      rw [hpure]
-      cases hqueried : state.1 queried with
-      | none =>
-        rw [QueryImpl.withCaching_run_none _ hqueried, support_map] at hinner
-        obtain ⟨sampled, -, hpair⟩ := hinner
-        have hmid : inner.2 = state.1.cacheQuery queried sampled :=
-          (Prod.ext_iff.mp hpair).2.symm
-        change inner.2 input = some answer
-        rw [hmid]
-        have hne : input ≠ queried := by
-          intro hsame
-          rw [hsame, hqueried] at hentry
-          simp at hentry
-        rw [QueryCache.cacheQuery_of_ne state.1 sampled hne]
-        exact hentry
-      | some cached =>
-        rw [QueryImpl.withCaching_run_some _ hqueried, support_pure,
-          Set.mem_singleton_iff] at hinner
-        change inner.2 input = some answer
-        rw [hinner]
-        exact hentry
+  have hle : state.1 ≤ result.2.1 :=
+    le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl computation
+      (z := (result.1, result.2.1))
+      (mem_support_rom leftKeep rightKeep computation state result hmem)
+  exact QueryCache.le_def.mp hle hentry
 
 /-! ## What each recording holds
 

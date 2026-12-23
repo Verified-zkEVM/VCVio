@@ -13,9 +13,7 @@ public import VCVioTest.ComplementaryChecksum
 public import VCVioTest.Computability
 public import VCVioTest.CryptoFoundations.AsymmEncOneTime
 public import VCVioTest.CryptoFoundations.BR93Measure
-public import VCVioTest.CryptoFoundations.ComplexityAdapters
-public import VCVioTest.CryptoFoundations.ComplexityTactics
-public import VCVioTest.CryptoFoundations.ComputationalComplexitySoundness
+public import VCVioTest.CryptoFoundations.ComputationalComplexity
 public import VCVioTest.CryptoFoundations.DEMIndCpa
 public import VCVioTest.CryptoFoundations.DiscreteLogRelation
 public import VCVioTest.CryptoFoundations.FiatShamirStateSteps
@@ -27,7 +25,6 @@ public import VCVioTest.CryptoFoundations.KeyedHashCovering
 public import VCVioTest.CryptoFoundations.LeftOrRight
 public import VCVioTest.CryptoFoundations.MerkleTreeCacheRefinement
 public import VCVioTest.CryptoFoundations.MerkleTreeCostRefinement
-public import VCVioTest.CryptoFoundations.OracleClosure
 public import VCVioTest.CryptoFoundations.PRFDomainTransport
 public import VCVioTest.CryptoFoundations.PRFIdealHops
 public import VCVioTest.CryptoFoundations.PRFMultiKey
@@ -232,6 +229,7 @@ public import VCVioTest.ProgramLogic.OracleWP
 public import VCVioTest.ProgramLogic.PvcgenBijection
 public import VCVioTest.ProgramLogic.PvcgenLemmas
 public import VCVioTest.ProgramLogic.PvcgenSupport
+public import VCVioTest.ProgramLogic.StateProjectionCoupling
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
 public import VCVioTest.ProgramLogic.UntilBadCoupling
@@ -250,8 +248,10 @@ public import VCVioTest.Quantum.MultiExtractableModule
 public import VCVioTest.Quantum.Oracle
 public import VCVioTest.Quantum.Parallel
 public import VCVioTest.Quantum.ParallelBridges
+public import VCVioTest.Quantum.ParallelPlantedPreimage
 public import VCVioTest.Quantum.ParallelPreimage
 public import VCVioTest.Quantum.ParallelSearch
+public import VCVioTest.Quantum.ParallelSecurity
 public import VCVioTest.Quantum.Pure
 public import VCVioTest.Quantum.RankPrefix
 public import VCVioTest.Quantum.SaltedMerkleMultiExtractable
@@ -381,6 +381,7 @@ public import VCVioTest.ToMathlib.AbsDiff
 public import VCVioTest.ToMathlib.Data.List.GetD
 public import VCVioTest.ToMathlib.Data.Nat.Max
 public import VCVioTest.ToMathlib.NatLog
+public import VCVioTest.ToMathlib.UniformTableDisclosure
 public import VCVioTest.TweakableHash
 public import VCVioTest.UniformOn
 public import VCVioTest.UniversePolymorphism

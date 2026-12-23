@@ -67,13 +67,14 @@ theorem slhDsa_qrom_sufCma_lt_half {B : ℕ} {E : QReg}
   have direct : 2 * (qromHalfSuccessQueryCap : ℝ≥0∞) / 2 ^ 64 ≤ 344072 / 10 ^ 6 := by
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
     norm_num [qromHalfSuccessQueryCap]
-  have verifier : ((3929 : ℝ≥0∞) / 2 ^ 128) ^ (2⁻¹ : ℝ) ≤ 1 / 2 ^ 48 := by
+  let verify := (Bridge.verifierCap : ℝ≥0∞) / 2 ^ 128
+  have verifier : verify ^ (2⁻¹ : ℝ) ≤ 1 / 2 ^ 48 := by
     refine (ENNReal.rpow_inv_le_iff two_pos).2 ?_
     rw [ENNReal.rpow_ofNat]
     apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
-    norm_num
+    norm_num [verify, Bridge.verifierCap_eq]
   have residual :
-      (13395 / 10 ^ 6 + (1 / 2 ^ 48 + 344072 / 10 ^ 6) ^ (2 : ℕ) + 3929 / 2 ^ 128 +
+      (13395 / 10 ^ 6 + (1 / 2 ^ 48 + 344072 / 10 ^ 6) ^ (2 : ℕ) + verify +
         (((2 ^ 64 : ℕ) : ℝ≥0∞) + 1) / 2 ^ 128 : ℝ≥0∞) ^ (2⁻¹ : ℝ) ≤ 36302 / 10 ^ 5 := by
     refine (ENNReal.rpow_inv_le_iff two_pos).2 ?_
     rw [ENNReal.rpow_ofNat]
@@ -81,7 +82,7 @@ theorem slhDsa_qrom_sufCma_lt_half {B : ℕ} {E : QReg}
     repeat first
     | rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
     | rw [ENNReal.toReal_pow]
-    norm_num
+    norm_num [verify, Bridge.verifierCap_eq]
   have bound := slhDsa_qrom_sufCma_le_closed adv (fun pk => (cap pk).mono hq hs) le_rfl
   dsimp only at bound
   refine bound.trans_lt ?_
