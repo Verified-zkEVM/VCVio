@@ -131,7 +131,7 @@ lemma isQueryBoundP_run_withPregen
       exact (OracleComp.isQueryBoundP_map_iff (p := p) _ _ _).mpr h
   | cons u us =>
       rw [withPregen_run_cons _ hseed]
-      trivial
+      exact OracleComp.isQueryBoundP_pure _ _ _
 
 lemma isTotalQueryBound_run_withPregen
     (so : QueryImpl spec (OracleComp spec')) (t : spec.Domain) {n : ℕ}

@@ -14,6 +14,14 @@ Machine-checked cryptographic proofs in Lean, built on Mathlib.
 
 `AGENTS.md` is the canonical guide. `CLAUDE.md` is a symlink to this file.
 
+## Choosing a query budget
+
+Use a charge `c : spec.Domain → ω` for both proofs and instrumentation. Start with
+`p.IsChargeBound c B` for a prefix budget, and `QueryImpl.withAddCost` to record a run.
+An unanswered call spends prefix budget and yields no completed path. For predicate counts,
+stateful budgets and expected costs see [query tracking](docs/agents/query-tracking.md).
+A query bound alone says nothing about [polynomial time](docs/design/computational-complexity.md).
+
 ## Attribution, Headers, And Docstrings
 
 Follow [`CONTRIBUTING.md`](CONTRIBUTING.md) for the repo's explicit attribution policy.
@@ -195,7 +203,7 @@ Security notions, experiments, games, and advantages follow
   `VCVio/OracleComp/StatefulOracle/Basic.lean`, `VCVio/OracleComp/StatefulOracle/Stages.lean`.
 - `QueryImpl` instrumentation primitives (`preInsert` / `postInsert` and their bridge lemmas): `VCVio/OracleComp/SimSemantics/QueryImpl/Constructions/Core.lean`. Prefer these (or their downstream wrappers `withTraceBefore` / `withTrace` / `withCost` / `withLogging`) when wrapping a `QueryImpl` with a per-query side effect, so the generic theory in that file applies.
 - DLog / CDH / DDH via HHS: `VCVio/CryptoFoundations/HardnessAssumptions/DiffieHellman.lean`
-- Cost model / polynomial time: `VCVio/OracleComp/QueryTracking/CostModel.lean`
+- Completed paths and instrumented cost: `VCVio/OracleComp/QueryTracking/CostModel.lean`
 - Query cost / weighted expected cost: `VCVio/OracleComp/QueryTracking/QueryCost.lean`, `VCVio/OracleComp/QueryTracking/WriterCost.lean`
 - Polynomial runs of oracle programs, and their rules for binds, calls, branches and loops:
   `PolyFun/Realizability/PolyRun.lean`, `PolyFun/Realizability/Silent.lean`

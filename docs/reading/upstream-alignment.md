@@ -292,10 +292,11 @@ below.
 **Matrix conventions.** SIS states `A *ᵥ x` (column), `NoisyLearning` states `s ᵥ* A` (row), ML-DSA
 uses nested-`Vector` `matVecMul`; pick one and route through `PolyMatrix.toMatrix`.
 
-**Cost-instrumentation layers.** `CostModel`, `CountingOracle`, `WriterCost`, `QueryCost` are
-four presentations; `AddWriterT` (`WriterCost.lean`) is canonical and
-`CostModel.expectedCost` already delegates to `AddWriterT.expectedCost`. The odd one out is
-`CountingOracle.withCost` on the multiplicative `QueryCount` writer, blocked by the item above.
+**Query charges.** PolyFun owns the prefix predicate `PFunctor.FreeM.IsChargeBound` and
+the charge writer `PFunctor.Handler.withChargeW`. VCVio uses the same charge function for
+`QueryImpl.withAddCost`, `costDist` and `WorstCaseCostBound`. Per-index counts use a unit
+vector through `QueryImpl.withCounting`. The expectation in `CostModel.lean` delegates to
+`AddWriterT.expectedCost`. See [query tracking](../agents/query-tracking.md).
 
 **`OracleSpec` operations vs PolyFun**: `OracleSpec`'s
 `+`/`×`/`Σ`/`Π` are re-declared for `ι → Type` indexing but are `rfl`-bridged to
