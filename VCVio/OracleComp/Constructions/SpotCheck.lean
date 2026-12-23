@@ -7,7 +7,7 @@ Authors: Devon Tuma
 module
 
 public import PolyFun.PFunctor.Derivative.Count
-public import VCVio.OracleComp.Constructions.SampleableType.Measure
+public import VCVio.OracleComp.Constructions.SampleableType.Subset
 
 /-!
 # Spot checks of a frozen object
@@ -35,16 +35,7 @@ theorem distinct_pass (good : Finset I) (k : ℕ)
     [SampleableType {s : Finset I // s.card = k}] :
     Pr{let s ← $ᵗ {s : Finset I // s.card = k}}[verify good s.val = true] =
       (good.card.choose k : ℝ≥0∞) / (Fintype.card I).choose k := by
-  rw [SampleableType.prEvent_uniformSample, Fintype.card_finset_len,
-    ← card_powersetCard k good]
-  congr 2
-  apply card_bij (fun s _ => s.val)
-  · intro s hs
-    exact mem_powersetCard.mpr ⟨by simpa [verify] using hs, s.property⟩
-  · exact fun _ _ _ _ h => Subtype.ext h
-  · intro s hs
-    obtain ⟨h, hk⟩ := mem_powersetCard.mp hs
-    exact ⟨⟨s, hk⟩, by simp [verify, h], rfl⟩
+  simpa [verify] using SampleableType.prEvent_uniformSample_subset good k
 
 /-- A direction records the actual position that passed. -/
 abbrev positions (good : H → Finset I) : PFunctor :=
