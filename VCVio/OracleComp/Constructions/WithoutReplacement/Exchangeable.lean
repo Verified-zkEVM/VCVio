@@ -113,6 +113,10 @@ private theorem evalDist_cons_map_of_ne {y z : S} (hyz : y ≠ z) (mx : ProbComp
     (d : List S) : 𝒟[(y :: ·) <$> mx] {z :: d} = 0 :=
   evalDist_singleton_eq_zero (by simp [hyz])
 
+private theorem evalDist_cons_map_nil (y : S) (mx : ProbComp (List S)) :
+    𝒟[(y :: ·) <$> mx] {([] : List S)} = 0 :=
+  evalDist_singleton_eq_zero (by simp)
+
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 theorem ne_nil_of_mem_support_drawUntil_cons (accept : S → Bool) (r : ℕ) (x : S) (xs : List S)
     {d : List S} (hd : d ∈ support (drawUntil accept (r + 1) (x :: xs))) : d ≠ [] := by
