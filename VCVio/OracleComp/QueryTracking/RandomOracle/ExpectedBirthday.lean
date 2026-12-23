@@ -29,7 +29,9 @@ variable {D R α : Type} [Fintype D] [DecidableEq D]
 @[expose] def occupied (c : (D →ₒ R).QueryCache) : Finset D :=
   Finset.univ.filter fun d => (c d).isSome
 
-private theorem occupied_miss (c : (D →ₒ R).QueryCache) (i : D) (u : R) (h : c i = none) :
+/-- Populating a missing key increases the number of occupied cells by one. -/
+theorem card_occupied_cacheQuery_of_none (c : (D →ₒ R).QueryCache) (i : D) (u : R)
+    (h : c i = none) :
     (occupied (c.cacheQuery i u)).card = (occupied c).card + 1 := by
   have step : occupied (c.cacheQuery i u) = insert i (occupied c) := by
     ext d
@@ -50,8 +52,8 @@ theorem randomOracle_pairPotential :
   let Φ := pairPotential (D := D) (R := R)
   have fee (c : (D →ₒ R).QueryCache) (i : D) (u : R) (h : c i = none) :
       (occupied c).card / (Fintype.card R : ℝ≥0∞) + Φ c = Φ (c.cacheQuery i u) := by
-    simp only [Φ, pairPotential, occupied_miss c i u h, Nat.choose_succ_succ, Nat.choose_one_right,
-      Nat.cast_add, ENNReal.div_eq_inv_mul, mul_add]
+    simp only [Φ, pairPotential, card_occupied_cacheQuery_of_none c i u h, Nat.choose_succ_succ,
+      Nat.choose_one_right, Nat.cast_add, ENNReal.div_eq_inv_mul, mul_add]
   constructor
   · intro i c z hz
     rw [randomOracle.run_eq] at hz
