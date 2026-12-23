@@ -32,6 +32,11 @@ output distribution of sampling a full table `g` and running under `unifFwdAnswe
 answers every random-oracle query from `completeTable c g` and samples each uniform query when it
 is made.
 
+Uniform answers are one case of `QueryImpl.withCaching`, which draws each answer with a given
+sampler on first use. Its answers can have any laws, a different one for each input. The eager side
+is then a table of independent draws from those laws, `FinEnum.mPi draw`, or any other table whose
+law is unchanged when one cell is drawn again.
+
 ## Main definitions
 
 * `OracleComp.completeTable c g`: the table that answers from the cache `c` where it has an entry
@@ -39,6 +44,10 @@ is made.
 
 ## Main statements
 
+* `OracleComp.evalDist_simulateQ_withCaching_run'_eq_table`: caching answers drawn by any sampler
+  has the output distribution of a table that is invariant under drawing one cell again.
+* `OracleComp.evalDist_simulateQ_withCaching_run'_eq_mPi`: the same for the table that draws every
+  answer independently.
 * `OracleComp.evalDist_simulateQ_randomOracle_run'_eq_completeTable`: the lazy random oracle
   started from `c` has the output distribution of the uniform table `g` completed by `c`.
 * `OracleComp.evalDist_simulateQ_romImpl_run'_eq_completeTable`: the same for `romImpl`, with
@@ -101,122 +110,18 @@ theorem completeTable_update_of_some [DecidableEq D]
     simp [completeTable, hc]
   · simp [completeTable, Function.update_of_ne ht]
 
-
-/-- Pure-case base step for `evalDist_simulateQ_randomOracle_run'_eq_completeTable`: running
-`pure a` under the lazy oracle ignores the table, so its distribution is the constant `pure a`,
-matching the eager side after the (discarded) uniform table draw. -/
-private lemma evalDist_simulateQ_randomOracle_run'_pure_eq_completeTable
-    [DecidableEq D] [∀ d, SampleableType (R d)] [SampleableType (∀ d, R d)]
-    {α : Type} [MeasurableSpace α] (a : α) (c : (OracleSpec.ofFn R).QueryCache) :
-    𝒟[(simulateQ randomOracle (pure a : OracleComp (OracleSpec.ofFn R) α)).run' c] =
-      𝒟[do let g ← $ᵗ (∀ d, R d);
-            pure (evalWithAnswerFn (QueryImpl.ofFn (completeTable c g)) (pure a))] := by
-  let : MeasurableSpace (∀ d, R d) := ⊤
-  simp only [simulateQ_pure, StateT.run'_eq, StateT.run_pure, map_pure,
-    evalWithAnswerFn_pure]
-  rw [OracleComp.evalDist_bind_const]
-
-variable [DecidableEq D] [Finite D]
-  [∀ d, SampleableType (R d)] [SampleableType (∀ d, R d)]
-
-/-- Inductive `query`/`bind` step for `evalDist_simulateQ_randomOracle_run'_eq_completeTable`:
-given the eager-table identity for every continuation `k u`, it holds for `liftM (query t) >>= k`.
-On a cache miss the fresh uniform draw is absorbed into the table by
-`evalDist_bind_bind_update_map_dependent`; on a cache hit the table already answers with `c t`. -/
-private lemma evalDist_simulateQ_randomOracle_run'_query_bind_eq_completeTable
-    {α : Type} [MeasurableSpace α] (t : D)
-    (k : R t → OracleComp (OracleSpec.ofFn R) α)
-    (ih : ∀ (u : R t) (c : (OracleSpec.ofFn R).QueryCache),
-      𝒟[(simulateQ randomOracle (k u)).run' c] =
-        𝒟[do let g ← $ᵗ (∀ d, R d);
-              pure (evalWithAnswerFn (QueryImpl.ofFn (completeTable c g)) (k u))])
-    (c : (OracleSpec.ofFn R).QueryCache) :
-    𝒟[(simulateQ randomOracle (liftM ((OracleSpec.ofFn R).query t) >>= k)).run' c] =
-      𝒟[do let g ← $ᵗ (∀ d, R d);
-            pure (evalWithAnswerFn (QueryImpl.ofFn (completeTable c g))
-              (liftM ((OracleSpec.ofFn R).query t) >>= k))] := by
-  classical
-  let : ∀ d, Fintype (R d) := fun d => Fintype.ofFinite (R d)
-  have : Nonempty (∀ d, R d) := ⟨fun d => Classical.arbitrary (R d)⟩
-  let : ∀ d, MeasurableSpace (R d) := fun _ => ⊤
-  have hred :
-      (simulateQ randomOracle (liftM ((OracleSpec.ofFn R).query t) >>= k)).run' c
-        = ((randomOracle (spec := (OracleSpec.ofFn R)) t).run c) >>=
-          fun p : R t × (OracleSpec.ofFn R).QueryCache =>
-            (simulateQ randomOracle (k p.1)).run' p.2 := by
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run'_eq, StateT.run_bind, map_bind]
-    rfl
-  have heval : ∀ g : (d : D) → R d,
-      evalWithAnswerFn (QueryImpl.ofFn (completeTable c g))
-          (liftM ((OracleSpec.ofFn R).query t) >>= k)
-        = evalWithAnswerFn (QueryImpl.ofFn (completeTable c g))
-            (k (completeTable c g t)) := by
-    intro g
-    rw [evalWithAnswerFn_bind]
-    simp only [evalWithAnswerFn, simulateQ_spec_query, QueryImpl.ofFn_apply]
-  rw [hred]
-  simp_rw [heval]
-  rcases hc : c t with _ | u
-  · rw [QueryImpl.withCaching_run_none _ hc, map_eq_bind_pure_comp]
-    simp only [Function.comp, bind_assoc, pure_bind]
-    set ψ : (∀ d, R d) → α := fun g' =>
-      evalWithAnswerFn (QueryImpl.ofFn (completeTable c g')) (k (completeTable c g' t))
-      with hψ
-    have hfun : ∀ u : R t, (fun g : (d : D) → R d =>
-          evalWithAnswerFn (QueryImpl.ofFn (completeTable (c.cacheQuery t u) g)) (k u))
-        = fun g : (d : D) → R d => ψ (Function.update g t u) := by
-      intro u
-      funext g
-      simp only [hψ]
-      rw [completeTable_cacheQuery, ← completeTable_update_of_none c g hc u]
-      simp only [Function.update_self]
-    trans 𝒟[do let u ← $ᵗ (R t); let g ← $ᵗ (∀ d, R d); pure (ψ (Function.update g t u))]
-    · rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-      apply Measure.bind_congr_right
-      filter_upwards [] with u
-      rw [ih u (c.cacheQuery t u), bind_pure_comp, bind_pure_comp, hfun u]
-    · exact evalDist_bind_bind_update_map_dependent t ($ᵗ (R t)) ($ᵗ (∀ d, R d))
-        SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample ψ
-  · rw [QueryImpl.withCaching_run_some _ hc, pure_bind, ih u c]
-    have h : ∀ g : (d : D) → R d, completeTable c g t = u := fun g => by simp [completeTable, hc]
-    simp_rw [h]
-
-/-- **Lazy random oracle equals eager full-table sampling, from any cache.**
-
-Running `oa` under the lazy random oracle from the cache `c` and discarding the final cache gives
-the same output distribution as sampling a full table `g : (d : D) → R d` uniformly and evaluating
-`oa` deterministically against `completeTable c g`, the table that overlays `c` on `g`.
-
-The statement holds for every cache `c` so that the proof can go by induction on `oa`: after a
-query at `t`, the continuation starts from the cache `c.cacheQuery t u`. -/
-theorem evalDist_simulateQ_randomOracle_run'_eq_completeTable
-    {α : Type} [MeasurableSpace α] (oa : OracleComp (OracleSpec.ofFn R) α)
-    (c : (OracleSpec.ofFn R).QueryCache) :
-    𝒟[(simulateQ randomOracle oa).run' c] =
-      𝒟[do let g ← $ᵗ (∀ d, R d);
-            pure (evalWithAnswerFn (QueryImpl.ofFn (completeTable c g)) oa)] := by
-  induction oa using OracleComp.inductionOn generalizing c with
-  | pure a => exact evalDist_simulateQ_randomOracle_run'_pure_eq_completeTable a c
-  | query_bind t k ih =>
-    exact evalDist_simulateQ_randomOracle_run'_query_bind_eq_completeTable t k ih c
-
-
-
-end OracleComp
-
-namespace OracleComp
-
-/-! ### Uniform forwarding against a full table -/
+/-! ### Lazy caching against a full table -/
 
 section Table
 
-/-- A table that is invariant under independent resampling of any one cell implements
-the same oracle as caching each first draw. Private uniform queries pass through unchanged. -/
+/-- Drawing each answer with `draw` on first use and caching it has the output distribution of
+drawing `table` once and answering from it, completed by the initial cache `c`. The table must be
+one whose law is unchanged when any one cell is drawn again, so its cells are independent with laws
+`draw t`. Uniform-sampling queries are sampled as they come. -/
 theorem evalDist_simulateQ_withCaching_run'_eq_table
     {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type} [MeasurableSpace α]
     (draw : QueryImpl spec ProbComp) (table : ProbComp ((t : ι) → spec.Range t))
-    (resample : ∀ (t : ι) (ψ : ((i : ι) → spec.Range i) → ProbComp α),
-      𝒟[do let u ← draw t; let g ← table; ψ (Function.update g t u)] = 𝒟[table >>= ψ])
+    (resample : ∀ t, (do let g ← table; let u ← draw t; pure (Function.update g t u)) =ᵈ table)
     (oa : OracleComp (unifSpec + spec) α) (c : spec.QueryCache) :
     𝒟[(simulateQ (unifFwdImpl spec + draw.withCaching) oa).run' c] =
       𝒟[table >>= fun g =>
@@ -278,14 +183,18 @@ theorem evalDist_simulateQ_withCaching_run'_eq_table
               Function.update_self]
           refine (evalDist_bind_congr_of_support _ _ _ fun u _ =>
             (ih u (c.cacheQuery t u)).trans (by rw [hfun u])).trans ?_
-          exact resample t ψ
+          have h := ((resample t).bind_left ψ).evalDist_eq
+          simp only [bind_assoc, pure_bind] at h
+          exact (OracleComp.EvalDistEq.bind_bind_swap (draw t) table
+            (fun u g => ψ (Function.update g t u))).evalDist_eq.trans h
         · rw [QueryImpl.withCaching_run_some _ hc, pure_bind, ih u c]
           have h : ∀ g : (t : ι) → spec.Range t, completeTable c g t = u :=
             fun g => by simp [completeTable, hc]
           simp_rw [h]
 
-/-- Eager independent per-key draws, including biased draws, agree with lazy caching from
-any initial cache. The eager table supplies only those entries absent from the initial cache. -/
+/-- Drawing each answer on first use and caching it has the output distribution of drawing a table
+of independent answers first. The laws `draw d` can differ and need not be uniform. The table
+supplies only the entries absent from the initial cache `c`. -/
 theorem evalDist_simulateQ_withCaching_run'_eq_mPi
     {D R α : Type} [FinEnum D] [DecidableEq D] [MeasurableSpace α]
     (draw : D → ProbComp R) (oa : OracleComp (unifSpec + (D →ₒ R)) α)
@@ -293,13 +202,8 @@ theorem evalDist_simulateQ_withCaching_run'_eq_mPi
     𝒟[(simulateQ (unifFwdImpl (D →ₒ R) +
       (⟨draw⟩ : QueryImpl (D →ₒ R) ProbComp).withCaching) oa).run' c] =
       𝒟[FinEnum.mPi draw >>= fun g =>
-        simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (completeTable c g))) oa] := by
-  apply evalDist_simulateQ_withCaching_run'_eq_table
-  intro t ψ
-  have h := ((FinEnum.mPi_resample draw t).bind_left ψ).evalDist_eq
-  simp only [bind_assoc, pure_bind] at h
-  exact (OracleComp.EvalDistEq.bind_bind_swap (draw t) (FinEnum.mPi draw)
-    (fun u g => ψ (Function.update g t u))).evalDist_eq.trans h
+        simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (completeTable c g))) oa] :=
+  evalDist_simulateQ_withCaching_run'_eq_table ⟨draw⟩ _ (FinEnum.mPi_resample draw) oa c
 
 variable {ι : Type} [DecidableEq ι] [Finite ι] {spec : OracleSpec.{0, 0} ι}
   [∀ t, SampleableType (spec.Range t)] [SampleableType ((t : ι) → spec.Range t)]
@@ -313,12 +217,31 @@ theorem evalDist_simulateQ_romImpl_run'_eq_completeTable {α : Type} [Measurable
     𝒟[(simulateQ spec.romImpl oa).run' c] =
       𝒟[$ᵗ ((t : ι) → spec.Range t) >>= fun g =>
           simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (completeTable c g))) oa] := by
-  classical
   let : ∀ t, MeasurableSpace (spec.Range t) := fun _ => ⊤
-  apply evalDist_simulateQ_withCaching_run'_eq_table
-  exact fun t ψ => evalDist_bind_bind_update_dependent t _ _
-    SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample ψ
+  refine evalDist_simulateQ_withCaching_run'_eq_table _ _ (fun t => ?_) oa c
+  refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans (EvalDistEq.of_evalDist_eq ?_)
+  simpa using evalDist_bind_bind_update_dependent t _ _
+    SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample pure
 
 end Table
+
+/-- **Lazy random oracle equals eager full-table sampling, from any cache.**
+
+Running `oa` under the lazy random oracle from the cache `c` and discarding the final cache gives
+the same output distribution as sampling a full table `g : (d : D) → R d` uniformly and evaluating
+`oa` deterministically against `completeTable c g`, the table that overlays `c` on `g`. -/
+theorem evalDist_simulateQ_randomOracle_run'_eq_completeTable
+    [DecidableEq D] [Finite D] [∀ d, SampleableType (R d)] [SampleableType (∀ d, R d)]
+    {α : Type} [MeasurableSpace α] (oa : OracleComp (OracleSpec.ofFn R) α)
+    (c : (OracleSpec.ofFn R).QueryCache) :
+    𝒟[(simulateQ randomOracle oa).run' c] =
+      𝒟[do let g ← $ᵗ (∀ d, R d);
+            pure (evalWithAnswerFn (QueryImpl.ofFn (completeTable c g)) oa)] := by
+  have h := evalDist_simulateQ_romImpl_run'_eq_completeTable
+    (spec := OracleSpec.ofFn R) (oa.liftComp (unifSpec + OracleSpec.ofFn R)) c
+  simp only [romImpl, unifFwdAnswerImpl, QueryImpl.simulateQ_add_liftComp_right,
+    QueryImpl.passthrough_add] at h
+  exact h.trans (congrArg _ (bind_congr fun g =>
+    simulateQ_pure_eq_evalWithAnswerFn (QueryImpl.ofFn (completeTable c g)) oa))
 
 end OracleComp
