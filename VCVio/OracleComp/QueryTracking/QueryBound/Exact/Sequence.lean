@@ -41,27 +41,12 @@ theorem fin_mOfFn.{i, a, r} {ι : Type i} {spec : OracleSpec.{i, a} ι} {α : Ty
   induction size with
   | zero =>
       intro f count hcount
-      simpa only [Fin.mOfFn_zero, Fin.sum_univ_zero] using
-        ExactQueryCount.pure (Fin.elim0 : Fin 0 → α)
+      exact ExactQueryCount.pure (Fin.elim0 : Fin 0 → α)
   | succ size ih =>
       intro f count hcount
       rw [Fin.mOfFn_succ, Fin.sum_univ_succ]
-      have htail := ih (fun index => f index.succ) (fun index => count index.succ)
-        (fun index => hcount index.succ)
-      have hmap (first : α) : ExactQueryCount
-          (Fin.mOfFn size (fun index => f index.succ) >>= fun rest =>
-            Pure.pure (Fin.cons first rest : Fin (size + 1) → α))
-          (∑ index : Fin size, count index.succ) := by
-        simpa only [OracleComp.ofFreeM, OracleComp.toFreeM,
-          PFunctor.FreeM.map_eq_map, map_eq_bind_pure_comp, Function.comp_def] using
-          ExactQueryCount.map htail
-            (fun rest => (Fin.cons first rest : Fin (size + 1) → α))
-      simpa only [OracleComp.ofFreeM, OracleComp.toFreeM,
-        PFunctor.FreeM.bind_eq_bind] using
-        ExactQueryCount.bind (hcount 0)
-          (fun first => Fin.mOfFn size (fun index => f index.succ) >>= fun rest =>
-            Pure.pure (Fin.cons first rest : Fin (size + 1) → α))
-          (∑ index : Fin size, count index.succ) hmap
+      exact (hcount 0).bind _ _ fun first =>
+        (ih _ _ fun index => hcount index.succ).bind _ 0 fun rest => .pure _
 
 /-- If every step `f state item` makes exactly `count` queries, the fold
 `items.foldlM f initial` makes exactly `items.length * count` queries: each item of the list,
@@ -75,15 +60,11 @@ theorem foldlM.{i, a, r, t} {ι : Type i} {spec : OracleSpec.{i, a} ι}
   induction items with
   | nil =>
       intro initial
-      simpa only [List.foldlM_nil, List.length_nil, Nat.zero_mul] using
-        ExactQueryCount.pure initial
+      rw [List.length_nil, Nat.zero_mul]
+      exact .pure initial
   | cons item items ih =>
       intro initial
-      simpa only [List.foldlM_cons, List.length_cons, Nat.add_mul, Nat.one_mul,
-        Nat.add_comm, OracleComp.ofFreeM, OracleComp.toFreeM,
-        PFunctor.FreeM.bind_eq_bind] using
-        ExactQueryCount.bind (hcount initial item)
-          (fun state => items.foldlM f state) (items.length * count) ih
-
+      rw [List.foldlM_cons, List.length_cons, Nat.succ_mul, Nat.add_comm]
+      exact (hcount initial item).bind _ _ ih
 
 end OracleComp.QueryBound.ExactQueryCount

@@ -159,11 +159,8 @@ theorem worstCaseCostBound_map_iff [AddCommMonoid ω] [Preorder ω]
     (program : OracleComp spec α) (f : α → β) (cm : spec.Domain → ω) (budget : ω) :
     WorstCaseCostBound (f <$> program) cm budget ↔ WorstCaseCostBound program cm budget := by
   rw [map_eq_bind_pure_comp, worstCaseCostBound_bind_iff]
-  constructor
-  · intro h p
-    simpa using h p ⟨⟩
-  · intro h p _
-    simpa using h p
+  exact forall_congr' fun p =>
+    ⟨fun h => by simpa using h ⟨⟩, fun h _ => by simpa using h⟩
 
 /-- Every completed response of a single query has its designated charge. -/
 theorem worstCaseCostBound_query [AddCommMonoid ω] [Preorder ω] (query : spec.Domain)
@@ -258,11 +255,7 @@ theorem costDist_bind [AddCommMonoid ω] (first : OracleComp spec α)
       let left ← costDist first cm
       let right ← costDist (next left.1) cm
       return (right.1, left.2 * right.2)) := by
-  simp only [costDist, instrumentedRun, simulateQ_bind, WriterT.run_bind]
-  apply bind_congr
-  intro left
-  rw [map_eq_bind_pure_comp]
-  rfl
+  simp [costDist, instrumentedRun, WriterT.run_bind]
 
 /-- A single query records its designated charge and retains the response. -/
 theorem costDist_query [AddCommMonoid ω] (query : spec.Domain) (cm : spec.Domain → ω) :
@@ -330,12 +323,8 @@ theorem worstCaseCostBound_query_bind_iff [AddCommMonoid ω] [Preorder ω]
   rw [worstCaseCostBound_iff_support_bound, costDist_query_bind]
   simp only [support_bind, support_liftM_query, Set.mem_iUnion, Set.mem_univ,
     support_map, Set.mem_image]
-  constructor
-  · intro h u z hz
-    exact h _ ⟨u, trivial, z, hz, rfl⟩
-  · intro h z hz
-    obtain ⟨u, _, w, hw, rfl⟩ := hz
-    exact h u w hw
+  exact ⟨fun h u z hz => h _ ⟨u, trivial, z, hz, rfl⟩,
+    by rintro h _ ⟨u, _, w, hw, rfl⟩; exact h u w hw⟩
 
 /-! ## Expected Cost -/
 
@@ -378,9 +367,7 @@ theorem expectedCost_le_of_support_bound (oa : OracleComp spec α) (cm : spec.Do
     (val : ω → ℝ≥0∞) (c : ℝ≥0∞) (hval : Measurable val)
     (h : ∀ z ∈ support (costDist oa cm), val (Multiplicative.toAdd z.2) ≤ c) :
     expectedCost oa cm val ≤ c := by
-  apply AddWriterT.expectedCost_le_of_ae_le
-  apply evalDist.ae_of_forall_mem_support _ _ (measurableSet_le hval measurable_const)
-  intro w hw
+  refine AddWriterT.expectedCost_le_of_support_bound _ val c hval fun w hw => ?_
   rw [AddWriterT.costs_def, support_map] at hw
   obtain ⟨z, hz, rfl⟩ := hw
   exact h z hz
@@ -481,11 +468,9 @@ theorem WorstCaseCostBound.toIsPerIndexQueryBound_unit
     (h : WorstCaseCostBound oa (fun _ => (1 : ℕ)) bound) :
     IsPerIndexQueryBound oa (fun _ => bound) := by
   rw [isPerIndexQueryBound_iff_isChargeBound]
-  have total := h.toIsChargeBound (PFunctor.FreeM.programProgress_of_nonempty oa)
-  refine (total.const ι).mono_charge ?_
-  intro t j
-  simp [Pi.single_apply]
-  split <;> omega
+  refine (((isTotalQueryBound_iff_isChargeBound oa bound).1
+    h.toIsTotalQueryBound_unit).const ι).mono_charge fun t j => ?_
+  by_cases hj : j = t <;> simp [hj]
 
 /-- If `oa` makes at most `qb i` queries to each oracle `i`, then its total query count
 is at most `∑ i, qb i` on every execution path. -/

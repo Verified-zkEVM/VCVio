@@ -76,10 +76,10 @@ theorem prEvent_fresh_cachingOracle_query
     Pr{let z ← (cachingOracle t).run cache₀}[z = (u, cache₀.cacheQuery t u)] =
       (Fintype.card (spec.Range t) : ℝ≥0∞)⁻¹ := by
   classical
+  have hevent (u' : spec.Range t) :
+      (u', cache₀.cacheQuery t u') = (u, cache₀.cacheQuery t u) ↔ u' = u :=
+    ⟨congrArg Prod.fst, fun h => h ▸ rfl⟩
   rw [cachingOracle.run_none hfresh, prEvent_map]
-  have hevent : ∀ u' : spec.Range t,
-      ((u', cache₀.cacheQuery t u') = (u, cache₀.cacheQuery t u)) ↔ u' = u := fun u' =>
-    ⟨fun h => (Prod.ext_iff.mp h).1, fun h => h ▸ rfl⟩
   simp only [hevent]
   rw [prEvent_liftM_query_eq_card_div, Finset.filter_eq' Finset.univ u]
   simp
@@ -234,10 +234,9 @@ theorem prEvent_cache_has_value_le_of_noCollision {α : Type}
     Pr{let z ← (simulateQ cachingOracle oa).run cache₀}[∃ t₀ : spec.Domain,
         ∃ v : spec.Range t₀, z.2 t₀ = some v ∧ cache₀ t₀ = none ∧ HEq v v₀] ≤
       (n : ℝ≥0∞) * (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ :=
-  prEvent_cache_has_value_le_of_unique_preimage
-    (oa := oa) (n := n) hbound hrange v₀ cache₀
-    fun t₀ t₁ v₁ v₂ hcache₀ hcache₁ hheq₀ hheq₁ => not_not.1 fun hne =>
-      hno ⟨t₀, t₁, v₁, v₂, hne, hcache₀, hcache₁, hheq₀.trans hheq₁.symm⟩
+  prEvent_cache_has_value_le_of_unique_preimage oa n hbound hrange v₀ cache₀
+    fun _ _ _ v₂ hcache₀ hcache₁ hheq₀ hheq₁ =>
+      cache_lookup_eq_of_noCollision hno hcache₀ ⟨v₂, hcache₁, hheq₁.trans hheq₀.symm⟩
 
 /-- The fresh-hit bound `n / |Range default|` of `prEvent_cache_has_value_le_of_unique_preimage`
 for an initial cache that caches no answer equal to `v₀`. -/
@@ -252,8 +251,7 @@ theorem prEvent_cache_has_value_le {α : Type}
     Pr{let z ← (simulateQ cachingOracle oa).run cache₀}[∃ t₀ : spec.Domain,
         ∃ v : spec.Range t₀, z.2 t₀ = some v ∧ cache₀ t₀ = none ∧ HEq v v₀] ≤
       (n : ℝ≥0∞) * (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ :=
-  prEvent_cache_has_value_le_of_unique_preimage
-    (oa := oa) (n := n) hbound hrange v₀ cache₀
+  prEvent_cache_has_value_le_of_unique_preimage oa n hbound hrange v₀ cache₀
     fun t₀ _ v₁ _ hcache₁ _ hheq₁ _ => (hno_v₀ t₀ v₁ hcache₁ hheq₁).elim
 
 /-- **Fresh-hit bound for a finite set of targets.** Let `oa` make at most `n` queries in total,
@@ -284,21 +282,10 @@ theorem prEvent_cache_hits_targets_le_of_unique_preimage {α : Type}
         ∃ v : spec.Range t₀, z.2 t₀ = some v ∧ cache₀ t₀ = none ∧ HEq v v₀] ≤
       ((targets.card * n : ℕ) : ℝ≥0∞) *
         (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
-  calc
-    Pr{let z ← (simulateQ cachingOracle oa).run cache₀}[∃ v₀ ∈ targets, ∃ t₀ : spec.Domain,
-        ∃ v : spec.Range t₀, z.2 t₀ = some v ∧ cache₀ t₀ = none ∧ HEq v v₀]
-      ≤ ∑ v₀ ∈ targets,
-          Pr{let z ← (simulateQ cachingOracle oa).run cache₀}[∃ t₀ : spec.Domain,
-            ∃ v : spec.Range t₀, z.2 t₀ = some v ∧ cache₀ t₀ = none ∧ HEq v v₀] :=
-        prEvent_exists_finset_le targets _ _
-    _ ≤ ∑ _v₀ ∈ targets,
-          (n : ℝ≥0∞) * (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
-        refine Finset.sum_le_sum fun v₀ hv₀ => ?_
-        exact prEvent_cache_has_value_le_of_unique_preimage
-          oa n hbound hrange v₀ cache₀ (hunique v₀ hv₀)
-    _ = ((targets.card * n : ℕ) : ℝ≥0∞) *
-          (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
-        simp [Nat.cast_mul, mul_assoc]
+  refine (prEvent_exists_finset_le targets _ _).trans <|
+    (Finset.sum_le_card_nsmul _ _ _ fun v₀ hv₀ => prEvent_cache_has_value_le_of_unique_preimage
+      oa n hbound hrange v₀ cache₀ (hunique v₀ hv₀)).trans_eq ?_
+  simp [mul_assoc]
 
 /-- The bound `targets.card * n / |Range default|` of
 `prEvent_cache_hits_targets_le_of_unique_preimage` for an initial cache without collisions, which
@@ -316,8 +303,8 @@ theorem prEvent_cache_hits_targets_le_of_noCollision {α : Type}
       ((targets.card * n : ℕ) : ℝ≥0∞) *
         (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ :=
   prEvent_cache_hits_targets_le_of_unique_preimage oa n hbound hrange targets cache₀
-    fun _ _ t₀ t₁ v₁ v₂ hcache₀ hcache₁ hheq₀ hheq₁ => not_not.1 fun hne =>
-      hno ⟨t₀, t₁, v₁, v₂, hne, hcache₀, hcache₁, hheq₀.trans hheq₁.symm⟩
+    fun _ _ _ _ _ v₂ hcache₀ hcache₁ hheq₀ hheq₁ =>
+      cache_lookup_eq_of_noCollision hno hcache₀ ⟨v₂, hcache₁, hheq₁.trans hheq₀.symm⟩
 
 end Unpredictability
 
@@ -343,15 +330,14 @@ theorem prEvent_cache_hits_targets_le_of_noCollision_homogeneous
   classical
   let _ : Fintype Y := Fintype.ofFinite Y
   cases isEmpty_or_nonempty ι with
-  | inl hempty =>
-      refine le_of_eq_of_le (prEvent_eq_zero_of_forall_not _ _ fun z hhit => ?_) bot_le
-      obtain ⟨_, _, input, _⟩ := hhit
-      exact isEmptyElim input
+  | inl _ =>
+      exact (prEvent_eq_zero_of_forall_not _ _ fun _ ⟨_, _, input, _⟩ => isEmptyElim input).trans_le
+        zero_le
   | inr hnonempty =>
       let _ : Inhabited ι := Classical.inhabited_of_nonempty hnonempty
-      have hbase := prEvent_cache_hits_targets_le_of_noCollision
-        (spec := ι →ₒ Y) oa n hbound (fun _ => le_rfl) targets cache₀ hno
-      simpa only [Nat.card_eq_fintype_card, heq_eq_eq] using hbase
+      simpa only [Nat.card_eq_fintype_card, heq_eq_eq] using
+        prEvent_cache_hits_targets_le_of_noCollision
+          (spec := ι →ₒ Y) oa n hbound (fun _ => le_rfl) targets cache₀ hno
 
 /-! ## `HasUnpredictableSample` -/
 

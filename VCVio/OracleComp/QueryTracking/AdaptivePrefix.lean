@@ -152,23 +152,16 @@ private lemma adaptivePrefixPotential_terminal_le
 private lemma adaptivePrefixPotential_hit_le
     (targetCount : ℕ → ℕ) (overhead remaining cached : ℕ) :
     adaptivePrefixPotential targetCount overhead (remaining - 1) cached ≤
-      adaptivePrefixPotential targetCount overhead remaining cached := by
-  unfold adaptivePrefixPotential
-  apply Finset.sup_le
-  intro prefixMisses hprefix
-  apply (adaptivePrefixEnergy_hit_le targetCount overhead remaining cached prefixMisses).trans
-  apply Finset.le_sup
-  simp only [Finset.mem_range] at hprefix ⊢
-  omega
+      adaptivePrefixPotential targetCount overhead remaining cached :=
+  (Finset.sup_mono_fun fun _ _ => adaptivePrefixEnergy_hit_le ..).trans
+    (Finset.sup_mono (Finset.range_mono (by omega)))
 
 private lemma adaptivePrefixPotential_miss_le
     (targetCount : ℕ → ℕ) (overhead remaining cached : ℕ) (hremaining : 0 < remaining) :
     cached + adaptivePrefixPotential targetCount overhead (remaining - 1) (cached + 1) ≤
       adaptivePrefixPotential targetCount overhead remaining cached := by
-  unfold adaptivePrefixPotential
-  rw [Finset.add_sup (by simp)]
-  apply Finset.sup_le
-  intro prefixMisses hprefix
+  rw [adaptivePrefixPotential, Finset.add_sup (by simp)]
+  refine Finset.sup_le fun prefixMisses hprefix => ?_
   rw [adaptivePrefixEnergy_miss_eq]
   apply Finset.le_sup
   simp only [Finset.mem_range] at hprefix ⊢
@@ -386,16 +379,13 @@ theorem prEvent_adaptivePrefixRunFrom_le
         suffix prefixComp cache log}[win z.1] ≤
       (adaptivePrefixPotential targetCount overhead remaining cached : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
-  classical
   let : MeasurableSpace Y := ⊤
   let : MeasurableSpace (R × (ι →ₒ Y).QueryCache) := ⊤
   rw [prEvent_eq_evalDist_of_discrete]
-  refine measure_adaptivePrefixRunFrom_le
+  exact measure_adaptivePrefixRunFrom_le
     (hquery := fun t => evalDist_liftM_query_uniform (spec := ι →ₒ Y) t) suffix continuation win
     MeasurableSet.of_discrete targetCount overhead prefixComp remaining cached hbound
-    cache log hno hcacheBound hlogCache hcacheLog ?_
-  intro x terminalRemaining terminalCached terminalCache terminalLog hq hn hb hl hc
-  rw [← prEvent_eq_evalDist_of_discrete]
-  exact hterminal x terminalRemaining terminalCached terminalCache terminalLog hq hn hb hl hc
+    cache log hno hcacheBound hlogCache hcacheLog
+    (by simpa only [prEvent_eq_evalDist_of_discrete] using hterminal)
 
 end OracleComp

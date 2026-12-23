@@ -130,27 +130,22 @@ theorem run_simulateQ_sub_eq [DecidableLE (ι → ℕ)] (oa : OracleComp spec α
         (fun _ => default)) t).run spent =
       if spent + Pi.single t 1 ≤ qb then (·, spent + Pi.single t 1) <$> liftM (query t)
       else pure (default, spent) := rfl
+    have hpos : 0 < (qb - spent) t ↔ spent + Pi.single t 1 ≤ qb := by
+      refine ⟨fun hlt j => ?_, fun h => ?_⟩
+      · obtain rfl | hj := eq_or_ne j t
+        · simp at hlt ⊢; omega
+        · simpa [hj] using hspent j
+      · have := h t
+        simp at this ⊢; omega
+    have hupd : Function.update (qb - spent) t ((qb - spent) t - 1) =
+        qb - (spent + Pi.single t 1) := by
+      funext j
+      obtain rfl | hj := eq_or_ne j t <;> simp [*, Nat.sub_sub]
     rw [run_simulateQ_query_bind, run_simulateQ_query_bind, run_apply, hrun]
-    by_cases h : spent + Pi.single t 1 ≤ qb
-    · have hpos : 0 < (qb - spent) t := by
-        have := h t
-        simp at this ⊢
-        omega
-      have hupd : Function.update (qb - spent) t ((qb - spent) t - 1) =
-          qb - (spent + Pi.single t 1) := by
-        funext j
-        by_cases hj : j = t
-        · subst hj; simp; omega
-        · simp [hj]
-      simp only [ite_eq_left hpos, ite_eq_left h, hupd, bind_map_left, map_bind]
-      exact bind_congr fun u => ih u h
-    · have hpos : ¬ 0 < (qb - spent) t := by
-        refine fun hlt => h fun j => ?_
-        by_cases hj : j = t
-        · subst hj; simp at hlt ⊢; omega
-        · simpa [Pi.single_apply, hj] using hspent j
-      simp only [ite_eq_right hpos, ite_eq_right h, pure_bind]
-      exact ih default hspent
+    simp only [hpos, hupd]
+    split_ifs with h
+    · simp only [bind_map_left, map_bind, ih _ h]
+    · simpa only [pure_bind] using ih default hspent
 
 /-- If `oa` makes at most `qb t` queries at each index `t`, enforcement from the budget `qb`
 never answers a query with `default`: dropping the final budget gives back `oa` itself. -/
@@ -158,12 +153,9 @@ theorem fst_map_run_simulateQ {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) :
     Prod.fst <$> (simulateQ enforceOracle oa).run qb = oa := by
   classical
-  have hrun := run_simulateQ_sub_eq oa (qb := qb) (spent := 0) zero_le
-  rw [tsub_zero] at hrun
-  rw [hrun, Functor.map_map,
-    show (fun z : α × (ι → ℕ) => (Prod.map id (qb - ·) z).1) = Prod.fst from rfl,
-    simulateQ_ofHandler,
-    PFunctor.Handler.run_liftM_withBudgetOr_of_isChargeBound _ _ _
+  rw [← tsub_zero qb, run_simulateQ_sub_eq oa zero_le, Functor.map_map]
+  simp only [Prod.map_fst, id_eq]
+  rw [simulateQ_ofHandler, PFunctor.Handler.run_liftM_withBudgetOr_of_isChargeBound _ _ _
       ((isPerIndexQueryBound_iff_isChargeBound oa qb).1 h),
     PFunctor.Handler.fst_map_run_liftM_withCharge]
   exact simulateQ_id' oa
@@ -180,14 +172,9 @@ theorem prEvent_counting_budget_eq {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) (p : α → Prop) :
     Pr{let z ← countingOracle.simulate oa 0}[p z.1 ∧ z.2 ≤ qb] =
       Pr{let x ← oa}[p x] := by
-  rw [prEvent_congr_of_support (countingOracle.simulate oa 0)
-    (fun z => p z.1 ∧ z.2 ≤ qb) (fun z => p z.1)
-    (fun z hz => and_iff_left (h.counting_bounded hz))]
-  have hproj : Prod.fst <$> countingOracle.simulate oa 0 = oa := by
-    simp [countingOracle.simulate]
-  exact (prEvent_map (m := OracleComp spec) (countingOracle.simulate oa 0)
-    Prod.fst p).symm.trans
-      (congrArg (fun comp : OracleComp spec α => Pr{let x ← comp}[p x]) hproj)
+  rw [prEvent_congr_of_support _ _ (fun z => p z.1)
+    fun z hz => and_iff_left (h.counting_bounded hz), ← prEvent_map _ Prod.fst p]
+  simp [countingOracle.simulate]
 
 variable [∀ t, Inhabited (spec.Range t)]
 
@@ -205,8 +192,8 @@ theorem prEvent_counting_budget_eq_enforce {oa : OracleComp spec α} {qb : ι �
 theorem prEvent_counting_budget_le_enforce {oa : OracleComp spec α} {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) (p : α → Prop) :
     Pr{let z ← countingOracle.simulate oa 0}[p z.1 ∧ z.2 ≤ qb] ≤
-      Pr{let x ← Prod.fst <$> (simulateQ enforceOracle oa).run qb}[p x] := by
-  rw [prEvent_counting_budget_eq_enforce h p]
+      Pr{let x ← Prod.fst <$> (simulateQ enforceOracle oa).run qb}[p x] :=
+  (prEvent_counting_budget_eq_enforce h p).le
 
 end Probability
 
@@ -290,13 +277,11 @@ theorem guardQueryBudget_counts_le_caps
       ((simulateQ (guardQueryBudget caps cost handler fallback) program).run
         (initial, (0, false)))) :
     result.2.2.1 ≤ caps := by
-  let P : Cache × (C × Bool) → Prop :=
-    fun state => state.2.1 ≤ caps
-  have hinv : PreservesInv (guardQueryBudget caps cost handler fallback) P := by
-    intro input state hs result hr
-    exact guardQueryBudget_cases_of_mem_support (P := fun z => P z.2) hr
+  have hinv : PreservesInv (guardQueryBudget caps cost handler fallback)
+      (fun state => state.2.1 ≤ caps) := fun input state hs result hr =>
+    guardQueryBudget_cases_of_mem_support (P := fun z => z.2.2.1 ≤ caps) hr
       (fun _ => hs) (fun _ fits _ _ => fits)
-  exact simulateQ_run_preservesInv _ P hinv program _ (by simp [P]) result hresult
+  exact simulateQ_run_preservesInv _ _ hinv program _ (by simp) result hresult
 
 private def sourceCounted {ι Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [Add C] [LE C] [DecidableLE C]
@@ -307,6 +292,16 @@ private def sourceCounted {ι Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     let proposed := observed.1 + cost input
     (proposed, observed.2 || decide (¬(proposed ≤ caps)))
 
+private theorem snd_of_mem_support_sourceCounted {ι Cache C : Type} {spec : OracleSpec.{0, 0} ι}
+    [Add C] [LE C] [DecidableLE C]
+    {caps : C} {cost : spec.Domain → C} {handler : QueryImpl spec (StateT Cache ProbComp)}
+    {input : spec.Domain} {state : Cache × (C × Bool)}
+    {result : spec.Range input × (Cache × (C × Bool))}
+    (mem : result ∈ support ((sourceCounted caps cost handler input).run state)) :
+    result.2.2 = (state.2.1 + cost input,
+      state.2.2 || decide (¬(state.2.1 + cost input ≤ caps))) :=
+  ((mem_support_extendState_run_iff _ _ _ _ _).1 mem).2
+
 private theorem source_agrees {ι Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [Add C] [LE C] [DecidableLE C]
     (caps : C) (cost : spec.Domain → C)
@@ -316,23 +311,13 @@ private theorem source_agrees {ι Cache C : Type} {spec : OracleSpec.{0, 0} ι}
       (sourceCounted caps cost handler) (fun state => state.2.2 = true) := by
   apply AgreeUntilBad.of_run_eq_or_bad
   intro input state hgood
-  have hf : state.2.2 = false := by cases h : state.2.2 <;> simp_all
   by_cases hc : state.2.1 + cost input ≤ caps
   · left
-    simp [guardQueryBudget, sourceCounted, extendState_apply, hf, hc]
-  · right
-    constructor
-    · intro result hr
-      have heq : result = (fallback input, (state.1, (state.2.1, true))) := by
-        simpa [guardQueryBudget, hf, hc] using hr
-      rw [heq]
-    · intro result hr
-      unfold sourceCounted at hr
-      rw [mem_support_extendState_run_iff] at hr
-      have heq := congrArg Prod.snd hr.2
-      have hb : decide (¬(state.2.1 + cost input ≤ caps)) = true := by
-        simpa only [decide_eq_true_eq] using hc
-      simpa only [hf, hb, Bool.false_or] using heq
+    simp [guardQueryBudget, sourceCounted, extendState_apply, Bool.eq_false_iff.2 hgood, hc]
+  · refine .inr ⟨fun result hr => ?_, fun result hr => ?_⟩
+    · exact guardQueryBudget_cases_of_mem_support (P := fun z => z.2.2.2 = true) hr
+        (fun _ => rfl) (fun _ fits => absurd fits hc)
+    · simp [snd_of_mem_support_sourceCounted hr, hc]
 
 private theorem source_bad_persists {ι Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [Add C] [LE C] [DecidableLE C]
@@ -342,17 +327,10 @@ private theorem source_bad_persists {ι Cache C : Type} {spec : OracleSpec.{0, 0
     PreservesInv (guardQueryBudget caps cost handler fallback)
       (fun state => state.2.2 = true) ∧
     PreservesInv (sourceCounted caps cost handler) (fun state => state.2.2 = true) := by
-  constructor
-  · intro input state hs result hr
-    have heq : result = (fallback input, state) := by
-      simpa [guardQueryBudget, hs] using hr
-    rw [heq]
-    exact hs
-  · intro input state hs result hr
-    unfold sourceCounted at hr
-    rw [mem_support_extendState_run_iff] at hr
-    have equality := congrArg Prod.snd hr.2
-    simpa [hs] using equality
+  refine ⟨fun input state hs result hr => ?_, fun input state hs result hr => ?_⟩
+  · exact guardQueryBudget_cases_of_mem_support (P := fun z => z.2.2.2 = true) hr
+      (fun _ => rfl) (fun good => absurd hs (by simp [good]))
+  · simp [snd_of_mem_support_sourceCounted hr, show state.2.2 = true from hs]
 
 private theorem source_bad_counts {ι Cache C : Type} {spec : OracleSpec.{0, 0} ι}
     [AddMonoid C] [Preorder C] [CanonicallyOrderedAdd C] [DecidableLE C]
@@ -361,14 +339,10 @@ private theorem source_bad_counts {ι Cache C : Type} {spec : OracleSpec.{0, 0} 
     PreservesInv (sourceCounted caps cost handler)
       (fun state => state.2.2 = true → ¬(state.2.1 ≤ caps)) := by
   intro input state hs result hr
-  unfold sourceCounted at hr
-  rw [mem_support_extendState_run_iff] at hr
-  rw [hr.2]
-  intro hflag hcap
-  simp only [Bool.or_eq_true, decide_eq_true_eq] at hflag
-  rcases hflag with hold | hnew
-  · apply hs hold
-    exact le_self_add.trans hcap
+  rw [snd_of_mem_support_sourceCounted hr]
+  simp only [Bool.or_eq_true, decide_eq_true_eq]
+  rintro (hold | hnew) hcap
+  · exact hs hold (le_self_add.trans hcap)
   · exact hnew hcap
 
 private theorem source_run_cost {ι α Cache C : Type} {spec : OracleSpec.{0, 0} ι}
@@ -524,28 +498,12 @@ private theorem source_not_aborted_iff_caps
     (hr : result ∈ support ((simulateQ (sourceCounted caps cost handler) program).run
       (cache, ((0 : C), false)))) :
     result.2.2.2 = false ↔ result.2.2.1 ≤ caps := by
-  have hgood : PreservesInv (sourceCounted caps cost handler)
-      (fun state => state.2.2 = false →
-        state.2.1 ≤ caps) := by
-    intro input state _ next hnext
-    unfold sourceCounted at hnext
-    rw [mem_support_extendState_run_iff] at hnext
-    rw [hnext.2]
-    intro hf
-    by_contra hc
-    have hd : decide (¬(state.2.1 + cost input ≤ caps)) = true := by
-      simpa only [decide_eq_true_eq] using hc
-    change (state.2.2 || decide (¬(state.2.1 + cost input ≤ caps))) = false at hf
-    rw [hd] at hf
-    simp at hf
-  constructor
-  · exact simulateQ_run_preservesInv _ _ hgood program
-      (cache, ((0 : C), false)) (by simp) result hr
-  · intro hc
-    apply Bool.eq_false_iff.mpr
-    intro hf
-    exact simulateQ_run_preservesInv _ _ (source_bad_counts caps cost handler)
-      program (cache, ((0 : C), false)) (by simp) result hr hf hc
+  have hinv : PreservesInv (sourceCounted caps cost handler)
+      (fun state => state.2.2 = false ↔ state.2.1 ≤ caps) := by
+    intro input state hs next hnext
+    rw [snd_of_mem_support_sourceCounted hnext]
+    simpa [hs] using fun h => le_self_add.trans h
+  exact simulateQ_run_preservesInv _ _ hinv program _ (by simp) result hr
 
 /-- Sample the initial handler state with `initial`. The probability that the guarded run does
 not abort and `event` holds of its output, accumulated cost and handler state equals the
@@ -568,54 +526,28 @@ theorem prEvent_guardQueryBudget_and_not_aborted_eq_source_and_caps
       let cache ← initial
       ((simulateQ (handler.withAddCost cost) program).runAdd).run cache)}[
       event result ∧ result.1.2 ≤ caps] := by
-  let project : α × (Cache × (C × Bool)) → (α × C) × Cache :=
-    fun result => ((result.1, result.2.2.1), result.2.1)
-  let sourceRun := fun cache =>
-    (simulateQ (sourceCounted caps cost handler) program).run (cache, ((0 : C), false))
-  let guardedRun := fun cache =>
-    (simulateQ (guardQueryBudget caps cost handler fallback) program).run
-      (cache, ((0 : C), false))
-  let countedRun := fun cache =>
-    ((simulateQ (handler.withAddCost cost) program).runAdd).run cache
-  have hsame := source_agrees caps cost handler fallback
   obtain ⟨hguardBad, hsourceBad⟩ := source_bad_persists caps cost handler fallback
-  have hlocal : ∀ cache,
-      Pr{let result ← guardedRun cache}[event (project result) ∧ result.2.2.2 = false] =
-      Pr{let result ← countedRun cache}[
-        event result ∧ result.1.2 ≤ caps] := by
-    intro cache
-    have hcost : project <$> sourceRun cache =
-        (fun result => ((result.1.1, result.1.2), result.2)) <$> countedRun cache := by
-      simpa only [project, sourceRun, countedRun,
-        zero_add] using
-        source_run_cost caps cost handler program cache (0 : C) false
-    calc
-      _ = Pr{let result ← guardedRun cache}[
-          event (project result) ∧ result.2.2.2 ≠ true] := by
-        apply prEvent_congr
-        intro result
-        exact and_congr_right fun _ => Bool.eq_false_iff
-      _ = Pr{let result ← sourceRun cache}[
-          event (project result) ∧ result.2.2.2 ≠ true] :=
-        hsame.prEvent_simulateQ_run_and_not_bad_eq hguardBad hsourceBad program
-          (cache, ((0 : C), false)) (fun result => event (project result))
-      _ = Pr{let result ← sourceRun cache}[
-          event (project result) ∧ result.2.2.1 ≤ caps] := by
-        apply prEvent_congr_of_support
-        intro result hr
-        exact and_congr_right fun _ => Bool.eq_false_iff.symm.trans
-          (source_not_aborted_iff_caps caps cost handler program cache result hr)
-      _ = _ := by
-        have hproject := congrArg (fun computation =>
-          Pr{let result ← computation}[
-            event result ∧ result.1.2 ≤ caps]) hcost
-        simpa only [prEvent_map, project] using hproject
-  change prEvent ((fun result => event (project result) ∧ result.2.2.2 = false) <$>
-      (initial >>= guardedRun)) =
-    prEvent ((fun result => event result ∧ result.1.2 ≤ caps) <$>
-      (initial >>= countedRun))
   rw [map_bind, map_bind]
-  exact prEvent_bind_congr_of_support initial _ _ fun cache _ => hlocal cache
+  refine prEvent_bind_congr_of_support initial _ _ fun cache _ => ?_
+  calc
+    _ = Pr{let result ← ((simulateQ (guardQueryBudget caps cost handler fallback) program).run
+          (cache, (0, false)))}[
+        event ((result.1, result.2.2.1), result.2.1) ∧ ¬result.2.2.2 = true] := by
+      simp only [Bool.not_eq_true]
+    _ = Pr{let result ← ((simulateQ (sourceCounted caps cost handler) program).run
+          (cache, (0, false)))}[
+        event ((result.1, result.2.2.1), result.2.1) ∧ ¬result.2.2.2 = true] :=
+      (source_agrees caps cost handler fallback).prEvent_simulateQ_run_and_not_bad_eq
+        hguardBad hsourceBad program _ fun result => event ((result.1, result.2.2.1), result.2.1)
+    _ = Pr{let result ← ((simulateQ (sourceCounted caps cost handler) program).run
+          (cache, (0, false)))}[
+        event ((result.1, result.2.2.1), result.2.1) ∧ result.2.2.1 ≤ caps] :=
+      prEvent_congr_of_support _ _ _ fun result hr => and_congr_right fun _ => by
+        rw [Bool.not_eq_true, source_not_aborted_iff_caps caps cost handler program cache result hr]
+    _ = _ := by
+      simpa only [prEvent_map, zero_add] using congrArg (fun computation =>
+        Pr{let result ← computation}[event result ∧ result.1.2 ≤ caps])
+          (source_run_cost caps cost handler program cache 0 false)
 
 /-! ### Runs after a sampled prefix -/
 
@@ -648,8 +580,7 @@ theorem prEvent_bind_guardQueryBudget_and_not_aborted_eq_source_and_caps
       Pr{let out ← source}[event out.1 out.2 ∧ out.2.1.2 ≤ caps out.1] := by
   dsimp only
   simp only [map_bind, bind_pure_comp, Functor.map_map]
-  apply prEvent_bind_congr_of_support seedSampler
-  intro seed _
+  refine prEvent_bind_congr_of_support seedSampler _ _ fun seed _ => ?_
   simpa only [map_bind, bind_pure_comp, Functor.map_map, Function.comp_def, map_pure] using
     prEvent_guardQueryBudget_and_not_aborted_eq_source_and_caps
       (caps seed) (cost seed) (handler seed) (fallback seed)
@@ -683,14 +614,11 @@ theorem prEvent_bind_guardQueryBudget_and_not_aborted_eq_source_of_ae_event_caps
     Pr{let out ← guarded}[
       event out.1 ((out.2.1, out.2.2.2.1), out.2.2.1) ∧ out.2.2.2.2 = false] =
       Pr{let out ← source}[event out.1 out.2] := by
-  dsimp only
-  intro hcaps
-  rw [prEvent_bind_guardQueryBudget_and_not_aborted_eq_source_and_caps
-    seedSampler caps cost handler fallback program initial event]
-  apply prEvent_congr_of_support
-  intro out hout
-  exact ⟨And.left, fun hevent =>
-    ⟨hevent, (prEvent_eq_one_iff _ _).mp hcaps out hout hevent⟩⟩
+  intro _ hcaps
+  exact (prEvent_bind_guardQueryBudget_and_not_aborted_eq_source_and_caps
+    seedSampler caps cost handler fallback program initial event).trans
+    (prEvent_congr_of_support _ _ _ fun out hout =>
+      and_iff_left_of_imp ((prEvent_eq_one_iff _ _).mp hcaps out hout))
 
 /-- Guarding the forwarding handler `QueryImpl.id' spec` and then running the result with
 `handler` is the same as guarding `handler` directly: both give the same output, handler state,
@@ -724,32 +652,15 @@ theorem map_run_simulateQ_guardQueryBudget_free_eq
       Prod.map id project <$>
         (((handler.mapStateTBase inner).flattenStateT input).run state) =
         (guardQueryBudget caps cost handler fallback input).run (project state) := by
-    intro input state
-    rcases state with ⟨⟨token, counts, flag⟩, cache⟩
-    cases flag with
-    | false =>
-      by_cases hcap : counts + cost input ≤ caps
-      · simp [flattenStateT_mapStateTBase_apply_run, inner, guardQueryBudget, project,
-          hcap, forwarder, id'_apply, Functor.map_map]
-      · simp [flattenStateT_mapStateTBase_apply_run, inner, guardQueryBudget, project, hcap]
-    | true =>
-      simp [flattenStateT_mapStateTBase_apply_run, inner, guardQueryBudget, project]
-  have hfold := map_run_simulateQ_eq_of_query_map_eq
-    (handler.mapStateTBase inner).flattenStateT
+    rintro input ⟨⟨token, counts, _ | _⟩, cache⟩
+    · by_cases hcap : counts + cost input ≤ caps <;>
+        simp [flattenStateT_mapStateTBase_apply_run, inner, guardQueryBudget, project, hcap,
+          forwarder, id'_apply]
+    · simp [flattenStateT_mapStateTBase_apply_run, inner, guardQueryBudget, project]
+  rw [simulateQ_mapStateTBase_run_eq_map_flattenStateT, Functor.map_map]
+  exact map_run_simulateQ_eq_of_query_map_eq (handler.mapStateTBase inner).flattenStateT
     (guardQueryBudget caps cost handler fallback) project hstep program
     ((PUnit.unit, (initialCounts, initialAborted)), initialCache)
-  change (fun result : (α × (PUnit × (C × Bool))) × Cache =>
-      (result.1.1, (result.2, result.1.2.2))) <$>
-      (simulateQ handler ((simulateQ inner program).run
-        (PUnit.unit, (initialCounts, initialAborted)))).run initialCache = _
-  rw [simulateQ_mapStateTBase_run_eq_map_flattenStateT]
-  have hproject : Prod.map id project =
-      (fun result : α × ((PUnit × (C × Bool)) × Cache) =>
-        (result.1, (result.2.2, result.2.1.2))) := by
-    funext result
-    rfl
-  rw [hproject] at hfold
-  simpa only [Functor.map_map, Function.comp_def] using hfold
 
 /-- One guarded step commutes with a decoding of answers. Suppose the queries `inputA` of
 `specA` and `inputB` of `specB` have the same cost, that `handlerA` at `inputA` is `handlerB` at
@@ -782,12 +693,7 @@ theorem guarded_query_transport :
     fallbackA fallbackB costA costB hcost hstep hfallback caps initialCounts
     initialAborted initialCache
   dsimp only [QueryImpl.guardQueryBudget, StateT.run_mk]
-  rw [hcost]
-  split_ifs
-  · simp only [map_pure, hfallback, Prod.map_apply, id_eq]
-  · rw [hstep initialCache]
-    simp only [Functor.map_map, Prod.map_apply, Prod.map_fst, Prod.map_snd, id_eq]
-  · simp only [map_pure, hfallback, Prod.map_apply, id_eq]
+  split_ifs <;> simp_all [Functor.map_map]
 
 /-- Let the observation `event`, a query to `ObsSpec Event`, and the query `native` to `spec`
 both cost `0`, and let `handler` answer the observation with `()` and an unchanged state whenever
@@ -817,15 +723,12 @@ theorem guarded_inert_observation :
       (guarded (.inl native)).run (initialCache, (initialCounts, initialAborted)) := by
   intro ι Event Cache spec m _ _ C _ _ _ handler fallback cost event native
     hmarkerZero hnativeZero caps initialCounts initialAborted initialCache hinert guarded
-  rw [simulateQ_bind, simulateQ_spec_query]
-  simp only [StateT.run_bind, simulateQ_spec_query]
-  dsimp only [guarded]
+  simp only [guarded, simulateQ_bind, StateT.run_bind, simulateQ_spec_query]
   cases initialAborted with
   | true => simp [QueryImpl.guardQueryBudget]
   | false =>
-      by_cases fits : initialCounts ≤ caps
-      · have marker := hinert rfl fits
-        simp [QueryImpl.guardQueryBudget, hmarkerZero, hnativeZero, fits, marker]
-      · simp [QueryImpl.guardQueryBudget, hmarkerZero, hnativeZero, fits]
+    by_cases fits : initialCounts ≤ caps
+    · simp [QueryImpl.guardQueryBudget, hmarkerZero, hnativeZero, fits, hinert rfl fits]
+    · simp [QueryImpl.guardQueryBudget, hmarkerZero, hnativeZero, fits]
 
 end QueryImpl
