@@ -677,6 +677,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal.Frame
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal.Programming
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Undisclosed
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Wiring
+public import VCVio.OracleComp.QueryTracking.RandomOracle.WiseIndependence
 public import VCVio.OracleComp.QueryTracking.ResourceProfile
 public import VCVio.OracleComp.QueryTracking.RunLog
 public import VCVio.OracleComp.QueryTracking.SeededOracle
