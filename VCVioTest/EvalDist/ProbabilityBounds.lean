@@ -90,6 +90,19 @@ example (mx : m α) (p q : α → Prop) (hpq : ∀ x, p x → q x) {bound : ENNR
     (h : Pr{let x ← mx}[q x] ≤ bound) : Pr{let x ← mx}[p x] ≤ bound := by
   grw [prEvent_mono mx p q hpq, h]
 
+-- Both bounds allow a failing prefix and an event that depends on both draws.
+-- The support bound needs only weakly lawful attachment.
+example (mx : m α) (f : α → m β) (p : α → β → Prop) (ε : ENNReal)
+    (h : ∀ a, Pr{let b ← f a}[p a b] ≤ ε) :
+    Pr{let a ← mx; let b ← f a}[p a b] ≤ ε :=
+  prEvent_bind_le h
+
+example [MonadAttach m] [WeaklyLawfulMonadAttach m]
+    (mx : m α) (f : α → m β) (p : α → β → Prop) (ε : ENNReal)
+    (h : ∀ a ∈ support mx, Pr{let b ← f a}[p a b] ≤ ε) :
+    Pr{let a ← mx; let b ← f a}[p a b] ≤ ε :=
+  prEvent_bind_le_of_support h
+
 example [Fintype γ] (mx : m (Option α)) (select : α → Option γ) :
     ∑ k : γ, Pr{let r ← mx}[r.map select = some (some k)] ≤ Pr{let r ← mx}[r.isSome] :=
   sum_prEvent_option_map_eq_some_le_isSome mx select
