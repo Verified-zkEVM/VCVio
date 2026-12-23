@@ -95,8 +95,7 @@ theorem prEvent_uniformRange (n m : ℕ) (h : n < m) (p : Fin (m + 1) → Prop) 
   congr 2
   · refine Finset.card_nbij (fun i => ⟨i + n, by omega⟩) ?_ ?_ ?_
     · intro i hi
-      simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hi ⊢
-      exact ⟨Nat.le_add_left n i, hi⟩
+      simpa using hi
     · intro i _ j _ hij
       exact Fin.ext (by simpa using congrArg Fin.val hij)
     · intro x hx

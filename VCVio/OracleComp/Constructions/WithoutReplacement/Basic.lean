@@ -62,32 +62,17 @@ variable {α : Type u} {p : α → Bool}
 /-- Deleting an accepting position lowers the accepting count by one. -/
 theorem countP_eraseIdx_of_pos {l : List α} {i : ℕ} (hi : i < l.length) (hp : p l[i] = true) :
     (l.eraseIdx i).countP p + 1 = l.countP p := by
-  conv_rhs => rw [← List.take_append_drop i l]
-  rw [eraseIdx_eq_take_drop_succ, countP_append, countP_append, ← List.getElem_cons_drop hi,
-    countP_cons, hp]
-  simp
-  omega
+  simpa [hp] using (getElem_cons_eraseIdx_perm hi).countP_eq p
 
 /-- In a duplicate-free list, deleting a position removes that value entirely. -/
 theorem getElem_notMem_eraseIdx {l : List α} (hl : l.Nodup) {i : ℕ} (hi : i < l.length) :
-    l[i] ∉ l.eraseIdx i := by
-  have hsplit : l = l.take i ++ l[i] :: l.drop (i + 1) := by
-    conv_lhs => rw [← List.take_append_drop i l]
-    rw [← List.getElem_cons_drop hi]
-  rw [eraseIdx_eq_take_drop_succ, mem_append]
-  rw [hsplit, nodup_append] at hl
-  obtain ⟨-, htail, hdisj⟩ := hl
-  refine fun hmem => hmem.elim (fun htake => ?_) (fun hdrop => ?_)
-  · exact hdisj _ htake _ (mem_cons_self ..) rfl
-  · exact (nodup_cons.mp htail).1 hdrop
+    l[i] ∉ l.eraseIdx i :=
+  (nodup_cons.mp ((getElem_cons_eraseIdx_perm hi).nodup_iff.mpr hl)).1
 
 /-- Deleting a rejecting position leaves the accepting count alone. -/
 theorem countP_eraseIdx_of_neg {l : List α} {i : ℕ} (hi : i < l.length) (hp : p l[i] = false) :
     (l.eraseIdx i).countP p = l.countP p := by
-  conv_rhs => rw [← List.take_append_drop i l]
-  rw [eraseIdx_eq_take_drop_succ, countP_append, countP_append, ← List.getElem_cons_drop hi,
-    countP_cons, hp]
-  simp
+  simpa [hp] using (getElem_cons_eraseIdx_perm hi).countP_eq p
 
 end List
 
@@ -116,11 +101,7 @@ noncomputable def drawUntil (accept : S → Bool) : ℕ → List S → ProbComp 
       let y := (x :: xs)[(i : ℕ)]'(by simpa using i.isLt)
       (y :: ·) <$> drawUntil accept (if accept y then r else r + 1) ((x :: xs).eraseIdx i)
   termination_by _ l => l.length
-  decreasing_by
-    have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-    rw [List.length_eraseIdx_of_lt hi]
-    simp only [List.length_cons] at hi ⊢
-    omega
+  decreasing_by grind
 
 @[simp] theorem drawUntil_zero (accept : S → Bool) (l : List S) :
     drawUntil accept 0 l = pure [] := by rw [drawUntil]
@@ -149,37 +130,16 @@ the pool commutes with it, injective or not. -/
 theorem drawUntil_map {T : Type} (g : S → T) (accept : T → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n →
       drawUntil accept r (l.map g) = List.map g <$> drawUntil (accept ∘ g) r l := by
-  induction n with
-  | zero =>
-      intro r l hl
-      obtain rfl := List.length_eq_zero_iff.mp hl
-      simp
-  | succ n ih =>
-      intro r l hl
-      cases r with
-      | zero => simp
-      | succ r =>
-          obtain ⟨x, xs, rfl⟩ := List.exists_cons_of_length_eq_add_one hl
-          rw [List.map_cons, drawUntil_cons, drawUntil_cons, map_bind,
-            uniformFin_bind_congr (List.length_map g)]
-          refine bind_congr fun i => ?_
-          simp only [Fin.val_cast]
-          have hxs : xs.length = n := by simpa using hl
-          rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩
-          · simp only [Fin.val_zero, List.getElem_cons_zero, List.eraseIdx_cons_zero,
-              Function.comp_apply]
-            rw [ih _ _ hxs]
-            simp only [Functor.map_map, Function.comp_def]
-            rfl
-          · have hj : (j : ℕ) < xs.length := by simp
-            have hlen : (x :: xs.eraseIdx j).length = n := by
-              rw [List.length_cons, List.length_eraseIdx_of_lt hj]
-              omega
-            simp only [Fin.val_succ, List.getElem_cons_succ, List.eraseIdx_cons_succ,
-              List.getElem_map, List.eraseIdx_map, Function.comp_apply]
-            simp only [← List.map_cons, ih _ _ hlen]
-            simp only [Functor.map_map, Function.comp_def]
-            rfl
+  rintro r l -
+  induction r, l using drawUntil.induct (accept ∘ g) with
+  | case1 => simp
+  | case2 => simp
+  | case3 r x xs ih =>
+      rw [List.map_cons, drawUntil_cons, drawUntil_cons, map_bind,
+        uniformFin_bind_congr (List.length_map g)]
+      refine bind_congr fun i => ?_
+      simp only [← List.map_cons, List.getElem_map, List.eraseIdx_map, Fin.val_cast]
+      exact (congrArg _ (ih i)).trans (by simp)
 
 /-! ## What the loop returns
 
@@ -191,107 +151,58 @@ the pool, before running the loop, whether it will collect `r` accepting values.
 theorem mem_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → ∀ d ∈ support (drawUntil accept r l),
       ∀ y ∈ d, y ∈ l := by
-  induction n with
-  | zero =>
-      intro r l hl d hd
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      simp_all
-  | succ n ih =>
-      intro r l hl d hd
-      cases r with
-      | zero => simp_all
-      | succ r =>
-        obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-          cases l with
-          | nil => simp at hl
-          | cons x xs => exact ⟨x, xs, rfl⟩
-        have hxs : xs.length = n := by simpa using hl
-        rw [drawUntil_cons, mem_support_bind_iff] at hd
-        obtain ⟨i, -, hd⟩ := hd
-        rw [support_map] at hd
-        obtain ⟨rest, hrest, rfl⟩ := hd
-        have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-        have hlen : ((x :: xs).eraseIdx i).length = n := by
-          rw [List.length_eraseIdx_of_lt hi]; simpa using hxs
-        intro y hy
-        rcases List.mem_cons.mp hy with rfl | hy
-        · exact List.getElem_mem hi
-        · exact List.mem_of_mem_eraseIdx (ih _ _ hlen rest hrest y hy)
+  rintro r l -
+  induction r, l using drawUntil.induct accept with
+  | case1 => simp
+  | case2 => simp
+  | case3 r x xs ih =>
+      intro d hd y hy
+      rw [drawUntil_cons, mem_support_bind_iff] at hd
+      obtain ⟨i, -, hd⟩ := hd
+      rw [support_map] at hd
+      obtain ⟨rest, hrest, rfl⟩ := hd
+      rcases List.mem_cons.mp hy with rfl | hy
+      · exact List.getElem_mem _
+      · exact List.mem_of_mem_eraseIdx (ih i rest hrest y hy)
 
 /-- A run on a pool without duplicates draws no value twice. -/
 theorem nodup_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → l.Nodup → ∀ d ∈ support (drawUntil accept r l),
       d.Nodup := by
-  induction n with
-  | zero =>
-      intro r l hl _ d hd
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      simp_all
-  | succ n ih =>
-      intro r l hl hnd d hd
-      cases r with
-      | zero => simp_all
-      | succ r =>
-        obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-          cases l with
-          | nil => simp at hl
-          | cons x xs => exact ⟨x, xs, rfl⟩
-        have hxs : xs.length = n := by simpa using hl
-        rw [drawUntil_cons, mem_support_bind_iff] at hd
-        obtain ⟨i, -, hd⟩ := hd
-        rw [support_map] at hd
-        obtain ⟨rest, hrest, rfl⟩ := hd
-        have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-        have hlen : ((x :: xs).eraseIdx i).length = n := by
-          rw [List.length_eraseIdx_of_lt hi]; simpa using hxs
-        refine List.nodup_cons.mpr ⟨fun hmem => ?_, ih _ _ hlen (hnd.eraseIdx i) rest hrest⟩
-        exact List.getElem_notMem_eraseIdx hnd hi
-          (mem_of_mem_support_drawUntil accept _ _ _ hlen rest hrest _ hmem)
+  rintro r l -
+  induction r, l using drawUntil.induct accept with
+  | case1 => simp
+  | case2 => simp
+  | case3 r x xs ih =>
+      intro hnd d hd
+      rw [drawUntil_cons, mem_support_bind_iff] at hd
+      obtain ⟨i, -, hd⟩ := hd
+      rw [support_map] at hd
+      obtain ⟨rest, hrest, rfl⟩ := hd
+      exact List.nodup_cons.mpr ⟨fun hmem => List.getElem_notMem_eraseIdx hnd _
+        (mem_of_mem_support_drawUntil accept _ _ _ rfl rest hrest _ hmem),
+        ih i (hnd.eraseIdx i) rest hrest⟩
 
 /-- The loop collects `min r (accepting values in the pool)` of them: it stops either because it
 has enough or because the pool ran out. -/
 theorem countP_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → ∀ d ∈ support (drawUntil accept r l),
       d.countP accept = min r (l.countP accept) := by
-  induction n with
-  | zero =>
-      intro r l hl d hd
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      simp_all
-  | succ n ih =>
-      intro r l hl d hd
-      cases r with
-      | zero => simp_all
-      | succ r =>
-        obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-          cases l with
-          | nil => simp at hl
-          | cons x xs => exact ⟨x, xs, rfl⟩
-        have hxs : xs.length = n := by simpa using hl
-        rw [drawUntil_cons, mem_support_bind_iff] at hd
-        obtain ⟨i, -, hd⟩ := hd
-        rw [support_map] at hd
-        obtain ⟨rest, hrest, rfl⟩ := hd
-        have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-        have hlen : ((x :: xs).eraseIdx i).length = n := by
-          rw [List.length_eraseIdx_of_lt hi]; simpa using hxs
-        cases hacc : accept ((x :: xs)[(i : ℕ)]) with
-        | false =>
-            rw [hacc] at hrest
-            simp only [Bool.false_eq_true, ite_false] at hrest
-            have hcount := ih _ _ hlen rest hrest
-            have hneg := List.countP_eraseIdx_of_neg hi hacc
-            rw [List.countP_cons, hacc]
-            simp only [Bool.false_eq_true, ite_false]
-            omega
-        | true =>
-            rw [hacc] at hrest
-            simp only [ite_true] at hrest
-            have hcount := ih _ _ hlen rest hrest
-            have hpos := List.countP_eraseIdx_of_pos hi hacc
-            rw [List.countP_cons, hacc]
-            simp only [ite_true]
-            omega
+  rintro r l -
+  induction r, l using drawUntil.induct accept with
+  | case1 => simp
+  | case2 => simp
+  | case3 r x xs ih =>
+      intro d hd
+      rw [drawUntil_cons, mem_support_bind_iff] at hd
+      obtain ⟨i, -, hd⟩ := hd
+      rw [support_map] at hd
+      obtain ⟨rest, hrest, rfl⟩ := hd
+      have hcount := ih i rest hrest
+      have hi : (i : ℕ) < (x :: xs).length := i.isLt
+      cases hacc : accept (x :: xs)[(i : ℕ)] with
+      | false => grind [List.countP_eraseIdx_of_neg hi hacc]
+      | true => grind [List.countP_eraseIdx_of_pos hi hacc]
 
 /-! ## Expected number of draws -/
 

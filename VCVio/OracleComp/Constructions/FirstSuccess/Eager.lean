@@ -59,12 +59,9 @@ theorem findSome?_eager_evalDistEq_runWith {eager sample : OracleComp spec R}
     | succ n ih =>
         rw [runWith_succ]
         simp only [Fin.mOfFn, map_bind, map_pure, List.ofFn_cons]
-        apply EvalDistEq.bind_right
-        intro draw
+        refine EvalDistEq.bind_right _ fun draw => ?_
         cases h : accept draw with
-        | some value =>
-            refine evalDistEq_iff_evalDist_eq.mpr ?_
-            simp [h]
+        | some value => exact evalDistEq_iff_evalDist_eq.mpr (by simp [h])
         | none =>
             simpa [List.findSome?_cons, h, map_eq_bind_pure_comp, bind_assoc] using ih
   exact ((hdraws n).map _).map _ |>.trans (hlazy n)

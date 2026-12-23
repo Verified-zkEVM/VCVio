@@ -77,28 +77,15 @@ variable [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)]
 successful-output measure is a probability measure. -/
 theorem isProbabilityMeasure_evalDist_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → IsProbabilityMeasure 𝒟[drawUntil accept r l] := by
-  induction n with
-  | zero =>
-      intro r l hl
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      rw [drawUntil_nil]
-      infer_instance
-  | succ n ih =>
-      intro r l hl
-      obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-        cases l with
-        | nil => simp at hl
-        | cons x xs => exact ⟨x, xs, rfl⟩
-      have hxs : xs.length = n := by simpa using hl
-      cases r with
-      | zero => rw [drawUntil_zero]; infer_instance
-      | succ r =>
-          rw [drawUntil_cons]
-          refine evalDist.isProbabilityMeasure_bind _ _ fun i => ?_
-          have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-          have := ih (if accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) then r else r + 1)
-            ((x :: xs).eraseIdx i) (by rw [List.length_eraseIdx_of_lt hi]; simpa using hxs)
-          exact evalDist.isProbabilityMeasure_map _ Measurable.of_discrete
+  rintro r l -
+  induction r, l using drawUntil.induct accept with
+  | case1 => rw [drawUntil_zero]; infer_instance
+  | case2 => rw [drawUntil_nil]; infer_instance
+  | case3 r x xs ih =>
+      rw [drawUntil_cons]
+      refine evalDist.isProbabilityMeasure_bind _ _ fun i => ?_
+      have := ih i
+      exact evalDist.isProbabilityMeasure_map _ Measurable.of_discrete
 
 /-! ## The loop is uniform over its outcomes
 
@@ -109,6 +96,13 @@ records that: the weight of an outcome depends only on its length.
 This is what makes the loop's law a function of the pool's *set* of values rather than of the list
 presenting it, which the recursion on `List` otherwise hides. -/
 
+/-- An unreachable outcome has zero mass. -/
+private theorem evalDist_singleton_eq_zero {α : Type} [MeasurableSpace α]
+    [DiscreteMeasurableSpace α] {mx : ProbComp α} {d : α} (hd : d ∉ support mx) :
+    𝒟[mx] {d} = 0 :=
+  evalDist.apply_eq_zero_of_disjoint_support _ MeasurableSet.of_discrete
+    fun _ hx hmem => hd (hmem ▸ hx)
+
 private theorem evalDist_cons_map_self (y : S) (mx : ProbComp (List S)) (d : List S) :
     𝒟[(y :: ·) <$> mx] {y :: d} = 𝒟[mx] {d} := by
   rw [evalDist_map_apply_of_discrete mx _ MeasurableSet.of_discrete,
@@ -116,18 +110,8 @@ private theorem evalDist_cons_map_self (y : S) (mx : ProbComp (List S)) (d : Lis
       Set.ext fun l => by simp]
 
 private theorem evalDist_cons_map_of_ne {y z : S} (hyz : y ≠ z) (mx : ProbComp (List S))
-    (d : List S) : 𝒟[(y :: ·) <$> mx] {z :: d} = 0 := by
-  refine evalDist.apply_eq_zero_of_disjoint_support _ MeasurableSet.of_discrete fun l hl hmem => ?_
-  rw [support_map] at hl
-  obtain ⟨d', -, rfl⟩ := hl
-  exact hyz (List.cons_eq_cons.mp hmem).1
-
-private theorem evalDist_cons_map_nil (y : S) (mx : ProbComp (List S)) :
-    𝒟[(y :: ·) <$> mx] {([] : List S)} = 0 := by
-  refine evalDist.apply_eq_zero_of_disjoint_support _ MeasurableSet.of_discrete fun l hl hmem => ?_
-  rw [support_map] at hl
-  obtain ⟨d, -, rfl⟩ := hl
-  simp at hmem
+    (d : List S) : 𝒟[(y :: ·) <$> mx] {z :: d} = 0 :=
+  evalDist_singleton_eq_zero (by simp [hyz])
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- A run against a nonempty pool draws at some index, and what follows is a run against the pool
@@ -141,15 +125,7 @@ theorem mem_support_drawUntil_cons_iff (accept : S → Bool) (r : ℕ) (x : S) (
             (if accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) then r else r + 1)
             ((x :: xs).eraseIdx i)) := by
   rw [drawUntil_cons, mem_support_bind_iff]
-  constructor
-  · rintro ⟨i, -, hd⟩
-    rw [support_map] at hd
-    obtain ⟨rest, hrest, rfl⟩ := hd
-    exact ⟨i, rfl, hrest⟩
-  · rintro ⟨i, hd, hrest⟩
-    refine ⟨i, by simp, ?_⟩
-    rw [support_map]
-    exact ⟨d.tail, hrest, hd.symm⟩
+  grind
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 theorem ne_nil_of_mem_support_drawUntil_cons (accept : S → Bool) (r : ℕ) (x : S) (xs : List S)
@@ -157,13 +133,6 @@ theorem ne_nil_of_mem_support_drawUntil_cons (accept : S → Bool) (r : ℕ) (x 
   obtain ⟨i, hi, -⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
   rw [hi]
   exact List.cons_ne_nil _ _
-
-/-- An unreachable outcome has zero mass. -/
-private theorem evalDist_singleton_eq_zero {α : Type} [MeasurableSpace α]
-    [DiscreteMeasurableSpace α] {mx : ProbComp α} {d : α} (hd : d ∉ support mx) :
-    𝒟[mx] {d} = 0 :=
-  evalDist.apply_eq_zero_of_disjoint_support _ MeasurableSet.of_discrete
-    fun _ hx hmem => hd (hmem ▸ hx)
 
 /-- A uniform index draw averages its continuation's mass over the index. -/
 private theorem evalDist_uniformFin_bind_apply {α : Type} [MeasurableSpace α]
@@ -181,56 +150,23 @@ theorem evalDist_drawUntil_apply (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → l.Nodup →
       ∀ d ∈ support (drawUntil accept r l),
         𝒟[drawUntil accept r l] {d} = ((n.descFactorial d.length : ℕ) : ℝ≥0∞)⁻¹ := by
-  classical
-  induction n with
-  | zero =>
-      intro r l hl _ d hd
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      rw [drawUntil_nil] at hd ⊢
-      obtain rfl : d = [] := by simpa using hd
-      simp
-  | succ n ih =>
-      intro r l hl hnd d hd
-      obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-        cases l with
-        | nil => simp at hl
-        | cons x xs => exact ⟨x, xs, rfl⟩
-      have hxs : xs.length = n := by simpa using hl
-      subst hxs
-      cases r with
-      | zero =>
-          rw [drawUntil_zero] at hd ⊢
-          obtain rfl : d = [] := by simpa using hd
-          simp
-      | succ r =>
-          obtain ⟨i₀, hi₀, hrest⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
-          obtain ⟨z, d', rfl⟩ : ∃ z d', d = z :: d' := by
-            cases d with
-            | nil => exact absurd rfl (ne_nil_of_mem_support_drawUntil_cons accept r x xs hd)
-            | cons z d' => exact ⟨z, d', rfl⟩
-          have hz : ((x :: xs)[(i₀ : ℕ)]'(by simpa using i₀.isLt)) = z :=
-            ((List.cons_eq_cons.mp hi₀).1).symm
-          simp only [List.tail_cons] at hrest
-          have hlenEr : ((x :: xs).eraseIdx i₀).length = xs.length := by
-            have hi : (i₀ : ℕ) < (x :: xs).length := by simpa using i₀.isLt
-            rw [List.length_eraseIdx_of_lt hi]; simp
-          rw [hz] at hrest
-          rw [drawUntil_cons, evalDist_uniformFin_bind_apply _ _ MeasurableSet.of_discrete]
-          have hvanish : ∀ i ∈ (Finset.univ : Finset (Fin (xs.length + 1))), i ≠ i₀ →
-              𝒟[(((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) :: ·) <$>
-                  drawUntil accept
-                    (if accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) then r else r + 1)
-                    ((x :: xs).eraseIdx i)] {z :: d'} = 0 := by
-            intro i _ hne
-            refine evalDist_cons_map_of_ne (fun heq => ?_) _ _
-            exact hne (Fin.ext (hnd.getElem_inj_iff.mp (heq.trans hz.symm)))
-          rw [Finset.sum_eq_single i₀ hvanish (fun h => absurd (Finset.mem_univ _) h), hz,
-            evalDist_cons_map_self,
-            ih _ ((x :: xs).eraseIdx i₀) hlenEr (hnd.eraseIdx _) d' hrest,
-            List.length_cons, Nat.succ_descFactorial_succ]
-          push_cast
-          rw [ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl (by finiteness)),
-            ENNReal.div_eq_inv_mul, mul_comm]
+  rintro r l rfl
+  induction r, l using drawUntil.induct accept with
+  | case1 => simp +contextual
+  | case2 => simp +contextual
+  | case3 r x xs ih =>
+      intro hnd d hd
+      obtain ⟨i₀, hi₀, hrest⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
+      have ih := ih i₀ (hnd.eraseIdx _) _ hrest
+      simp only [dite_eq_ite] at ih
+      rw [hi₀, drawUntil_cons, evalDist_uniformFin_bind_apply _ _ MeasurableSet.of_discrete,
+        Finset.sum_eq_single i₀ (fun i _ hne => evalDist_cons_map_of_ne
+          (fun heq => hne (Fin.ext (hnd.getElem_inj_iff.mp heq))) _ _) (by simp),
+        evalDist_cons_map_self, ih, List.length_eraseIdx_of_lt i₀.isLt, List.length_cons,
+        List.length_cons, Nat.add_sub_cancel, Nat.succ_descFactorial_succ]
+      push_cast
+      rw [ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl (by finiteness)),
+        ENNReal.div_eq_inv_mul]
 
 /-! ## The law depends only on the pool's values
 
@@ -242,47 +178,35 @@ whole law is a function of the pool's set of values. -/
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 private theorem mem_eraseIdx_iff_of_nodup {l : List S} (hnd : l.Nodup) {i : ℕ}
     (hi : i < l.length) {y : S} : y ∈ l.eraseIdx i ↔ y ∈ l ∧ y ≠ l[i] := by
-  rw [List.mem_eraseIdx_iff_getElem]
-  constructor
-  · rintro ⟨j, hj, hne, rfl⟩
-    exact ⟨List.getElem_mem hj, fun h => hne (hnd.getElem_inj_iff.mp h)⟩
-  · rintro ⟨hy, hne⟩
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hy
-    exact ⟨j, hj, fun h => hne (by subst h; rfl), rfl⟩
+  have := (List.getElem_cons_eraseIdx_perm hi).mem_iff (a := y)
+  grind [List.getElem_notMem_eraseIdx hnd hi]
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
-private theorem support_drawUntil_subset (accept : S → Bool) (n : ℕ)
-    (ih : ∀ (r : ℕ) (l l' : List S), l.length = n → l'.length = n → l.Nodup → l'.Nodup →
-      (∀ y, y ∈ l ↔ y ∈ l') → support (drawUntil accept r l) = support (drawUntil accept r l'))
-    (r : ℕ) : ∀ (u v : List S), u.length = n + 1 → v.length = n + 1 → u.Nodup → v.Nodup →
-      (∀ y, y ∈ u ↔ y ∈ v) →
-        support (drawUntil accept (r + 1) u) ⊆ support (drawUntil accept (r + 1) v) := by
-  intro u v hu hv hndu hndv huv
-  obtain ⟨p, ps, rfl⟩ : ∃ p ps, u = p :: ps := by
-    cases u with
-    | nil => simp at hu
-    | cons p ps => exact ⟨p, ps, rfl⟩
-  obtain ⟨q, qs, rfl⟩ : ∃ q qs, v = q :: qs := by
-    cases v with
-    | nil => simp at hv
-    | cons q qs => exact ⟨q, qs, rfl⟩
-  intro d hd
-  obtain ⟨i, hdeq, hrest⟩ := (mem_support_drawUntil_cons_iff accept r p ps).mp hd
-  have hi : (i : ℕ) < (p :: ps).length := by simpa using i.isLt
-  obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem ((huv _).mp (List.getElem_mem hi))
-  have hjlt : j < qs.length + 1 := by simpa using hj
-  refine (mem_support_drawUntil_cons_iff accept r q qs).mpr ⟨⟨j, hjlt⟩, ?_, ?_⟩
-  · rw [hdeq]; congr 1; exact hjeq.symm
-  · rw [show (q :: qs)[((⟨j, hjlt⟩ : Fin (qs.length + 1)) : ℕ)] = (p :: ps)[(i : ℕ)] from hjeq]
-    have hsub : support (drawUntil accept
-          (if accept ((p :: ps)[(i : ℕ)]) then r else r + 1) ((p :: ps).eraseIdx i))
-        = support (drawUntil accept
-          (if accept ((p :: ps)[(i : ℕ)]) then r else r + 1) ((q :: qs).eraseIdx j)) := by
-      refine ih _ _ _ ?_ ?_ (hndu.eraseIdx _) (hndv.eraseIdx _) fun y => ?_
-      · rw [List.length_eraseIdx_of_lt hi]; simpa using hu
-      · rw [List.length_eraseIdx_of_lt hj]; simpa using hv
-      · rw [mem_eraseIdx_iff_of_nodup hndu hi, mem_eraseIdx_iff_of_nodup hndv hj, hjeq, huv y]
-    rwa [← hsub]
+/-- Relabelling the pool relabels its runs. Stated between two pools because the sub-pool a run
+descends into is not itself closed under the relabelling; only the correspondence between the two
+pools is. -/
+theorem map_mem_support_drawUntil (accept : S → Bool) (σ : Equiv.Perm S) (n : ℕ) :
+    ∀ (r : ℕ) (l l' : List S), l.length = n → l'.length = n → l.Nodup → l'.Nodup →
+      (∀ y, y ∈ l ↔ σ y ∈ l') →
+        ∀ d ∈ support (drawUntil (fun y => accept (σ y)) r l),
+          d.map σ ∈ support (drawUntil accept r l') := by
+  rintro r l l' rfl
+  induction r, l using drawUntil.induct (fun y => accept (σ y)) generalizing l' with
+  | case1 => simp
+  | case2 => simp +contextual
+  | case3 r x xs ih =>
+      intro hl' hnd hnd' hcorr d hd
+      obtain ⟨x', xs', rfl⟩ := List.exists_cons_of_length_eq_add_one hl'
+      obtain ⟨i, hdeq, hrest⟩ := (mem_support_drawUntil_cons_iff _ r x xs).mp hd
+      obtain ⟨j, hj, hjeq⟩ := List.getElem_of_mem ((hcorr _).mp (List.getElem_mem i.isLt))
+      refine (mem_support_drawUntil_cons_iff accept r x' xs').mpr ⟨⟨j, hj⟩, ?_, ?_⟩
+      · rw [hdeq, List.map_cons, List.tail_cons]
+        congr 1
+        exact hjeq.symm
+      · rw [hdeq, List.map_cons, List.tail_cons, hjeq]
+        refine ih i _ (by grind) (hnd.eraseIdx _) (hnd'.eraseIdx _) (fun y => ?_) _ hrest
+        rw [mem_eraseIdx_iff_of_nodup hnd i.isLt, mem_eraseIdx_iff_of_nodup hnd' hj, hjeq, hcorr y,
+          Ne, Ne, σ.injective.eq_iff]
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- Two nodup pools holding the same values admit the same runs. -/
@@ -290,21 +214,10 @@ theorem support_drawUntil_congr (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l l' : List S), l.length = n → l'.length = n → l.Nodup → l'.Nodup →
       (∀ y, y ∈ l ↔ y ∈ l') →
         support (drawUntil accept r l) = support (drawUntil accept r l') := by
-  induction n with
-  | zero =>
-      intro r l l' hl hl' _ _ _
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      obtain rfl : l' = [] := List.length_eq_zero_iff.mp hl'
-      rfl
-  | succ n ih =>
-      intro r l l' hl hl' hnd hnd' hmem
-      cases r with
-      | zero => rw [drawUntil_zero, drawUntil_zero]
-      | succ r =>
-          exact Set.Subset.antisymm
-            (support_drawUntil_subset accept n ih r l l' hl hl' hnd hnd' hmem)
-            (support_drawUntil_subset accept n ih r l' l hl' hl hnd' hnd
-              fun y => (hmem y).symm)
+  refine fun r l l' hl hl' hnd hnd' hmem => Set.Subset.antisymm (fun d hd => ?_) fun d hd => ?_
+  · simpa using map_mem_support_drawUntil accept (.refl S) n r l l' hl hl' hnd hnd' hmem d hd
+  · simpa using map_mem_support_drawUntil accept (.refl S) n r l' l hl' hl hnd' hnd
+      (fun y => (hmem y).symm) d hd
 
 /-- **The loop's law depends only on the pool's values.** -/
 theorem evalDist_drawUntil_congr [Countable S] (accept : S → Bool) (n : ℕ) (r : ℕ)
@@ -329,60 +242,6 @@ gives `evalDist_mem_drawUntil_congr`: two values of the pool that the acceptance
 alike are equally likely to be drawn. -/
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
-/-- Relabelling the pool relabels its runs. Stated between two pools because the sub-pool a run
-descends into is not itself closed under the relabelling; only the correspondence between the two
-pools is. -/
-theorem map_mem_support_drawUntil (accept : S → Bool) (σ : Equiv.Perm S) (n : ℕ) :
-    ∀ (r : ℕ) (l l' : List S), l.length = n → l'.length = n → l.Nodup → l'.Nodup →
-      (∀ y, y ∈ l ↔ σ y ∈ l') →
-        ∀ d ∈ support (drawUntil (fun y => accept (σ y)) r l),
-          d.map σ ∈ support (drawUntil accept r l') := by
-  induction n with
-  | zero =>
-      intro r l l' hl hl' _ _ _ d hd
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      obtain rfl : l' = [] := List.length_eq_zero_iff.mp hl'
-      rw [drawUntil_nil] at hd ⊢
-      obtain rfl : d = [] := by simpa using hd
-      simp
-  | succ n ih =>
-      intro r l l' hl hl' hnd hnd' hcorr d hd
-      cases r with
-      | zero =>
-          rw [drawUntil_zero] at hd ⊢
-          obtain rfl : d = [] := by simpa using hd
-          simp
-      | succ r =>
-          obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-            cases l with
-            | nil => simp at hl
-            | cons x xs => exact ⟨x, xs, rfl⟩
-          obtain ⟨x', xs', rfl⟩ : ∃ x' xs', l' = x' :: xs' := by
-            cases l' with
-            | nil => simp at hl'
-            | cons x' xs' => exact ⟨x', xs', rfl⟩
-          obtain ⟨i, hdeq, hrest⟩ :=
-            (mem_support_drawUntil_cons_iff (fun y => accept (σ y)) r x xs).mp hd
-          have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-          obtain ⟨j, hj, hjeq⟩ :=
-            List.getElem_of_mem ((hcorr _).mp (List.getElem_mem hi))
-          have hjlt : j < xs'.length + 1 := by simpa using hj
-          refine (mem_support_drawUntil_cons_iff accept r x' xs').mpr ⟨⟨j, hjlt⟩, ?_, ?_⟩
-          · rw [hdeq, List.map_cons, List.tail_cons]
-            congr 1
-            exact hjeq.symm
-          · rw [hdeq, List.map_cons, List.tail_cons,
-              show (x' :: xs')[((⟨j, hjlt⟩ : Fin (xs'.length + 1)) : ℕ)]
-                = σ ((x :: xs)[(i : ℕ)]) from hjeq]
-            refine ih _ ((x :: xs).eraseIdx i) ((x' :: xs').eraseIdx j) ?_ ?_
-              (hnd.eraseIdx _) (hnd'.eraseIdx _) (fun y => ?_) _ hrest
-            · rw [List.length_eraseIdx_of_lt hi]; simpa using hl
-            · rw [List.length_eraseIdx_of_lt hj]; simpa using hl'
-            · rw [mem_eraseIdx_iff_of_nodup hnd hi, mem_eraseIdx_iff_of_nodup hnd' hj, hjeq,
-                hcorr y]
-              exact and_congr_right fun _ => not_congr σ.injective.eq_iff.symm
-
-omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- A permutation preserving acceptance and the pool's values maps runs to runs, bijectively. -/
 theorem map_mem_support_drawUntil_iff (accept : S → Bool) (σ : Equiv.Perm S)
     (hacc : ∀ y, accept (σ y) = accept y) (r : ℕ) (l : List S) (hnd : l.Nodup)
@@ -404,27 +263,19 @@ theorem evalDist_drawUntil_map_perm [Countable S] (accept : S → Bool) (σ : Eq
     (hacc : ∀ y, accept (σ y) = accept y) (r : ℕ) (l : List S) (hnd : l.Nodup)
     (hmem : ∀ y, σ y ∈ l ↔ y ∈ l) :
     𝒟[(·.map σ) <$> drawUntil accept r l] = 𝒟[drawUntil accept r l] := by
-  classical
-  have hinj : Function.Injective (fun d : List S => d.map σ) :=
-    fun d₁ d₂ h => by simpa [List.map_map, Function.comp_def] using congrArg (·.map σ.symm) h
   refine Measure.ext_of_singleton fun d => ?_
   rw [evalDist_map_apply_of_discrete _ _ MeasurableSet.of_discrete,
     show (fun d : List S => d.map σ) ⁻¹' {d} = {d.map σ.symm} from
-      Set.ext fun e => by
-        simp only [Set.mem_preimage, Set.mem_singleton_iff]
-        exact ⟨fun h => by rw [← h]; simp [List.map_map, Function.comp_def],
-          fun h => by rw [h]; simp [List.map_map, Function.comp_def]⟩]
+      Set.ext fun e => ⟨by rintro rfl; simp, by rintro rfl; simp⟩]
   by_cases hd : d ∈ support (drawUntil accept r l)
-  · have hpre : (d.map σ.symm).map σ = d := by simp [List.map_map, Function.comp_def]
-    have hmem' : (d.map σ.symm) ∈ support (drawUntil accept r l) := by
-      refine (map_mem_support_drawUntil_iff accept σ hacc r l hnd hmem).mp ?_
-      rw [hpre]; exact hd
+  · have hmem' : d.map σ.symm ∈ support (drawUntil accept r l) :=
+      (map_mem_support_drawUntil_iff accept σ hacc r l hnd hmem).mp (by simpa using hd)
     rw [evalDist_drawUntil_apply accept l.length r l rfl hnd _ hmem',
       evalDist_drawUntil_apply accept l.length r l rfl hnd d hd, List.length_map]
   · refine (evalDist_singleton_eq_zero fun hmem' => hd ?_).trans
       (evalDist_singleton_eq_zero hd).symm
     have := (map_mem_support_drawUntil_iff accept σ hacc r l hnd hmem).mpr hmem'
-    simpa [List.map_map, Function.comp_def] using this
+    simpa using this
 
 /-! ## Exchangeability -/
 
@@ -436,34 +287,13 @@ theorem evalDist_mem_drawUntil_congr [Countable S] (accept : S → Bool) (r : �
     𝒟[drawUntil accept r l] {d | a ∈ d} = 𝒟[drawUntil accept r l] {d | b ∈ d} := by
   let _ : DecidableEq S := Classical.decEq S
   set σ : Equiv.Perm S := Equiv.swap a b with hσ
-  have hacc : ∀ y, accept (σ y) = accept y := by
-    intro y
-    rcases eq_or_ne y a with rfl | hya
-    · rw [hσ, Equiv.swap_apply_left, hab]
-    rcases eq_or_ne y b with rfl | hyb
-    · rw [hσ, Equiv.swap_apply_right, hab]
-    · rw [hσ, Equiv.swap_apply_of_ne_of_ne hya hyb]
-  have hmem : ∀ y, σ y ∈ l ↔ y ∈ l := by
-    intro y
-    rcases eq_or_ne y a with rfl | hya
-    · rw [hσ, Equiv.swap_apply_left]; exact ⟨fun _ => ha, fun _ => hb⟩
-    rcases eq_or_ne y b with rfl | hyb
-    · rw [hσ, Equiv.swap_apply_right]; exact ⟨fun _ => hb, fun _ => ha⟩
-    · rw [hσ, Equiv.swap_apply_of_ne_of_ne hya hyb]
-  have hpred : (fun d : List S => b ∈ d) ∘ (·.map σ) = fun d : List S => a ∈ d := by
-    funext d
-    refine propext ⟨fun h => ?_, fun h => ?_⟩
-    · obtain ⟨z, hz, hzb⟩ := List.mem_map.mp h
-      have hza : z = a := by
-        have hzz := congrArg σ hzb
-        rwa [hσ, Equiv.swap_apply_self, Equiv.swap_apply_right] at hzz
-      exact hza ▸ hz
-    · exact List.mem_map.mpr ⟨a, h, by rw [hσ, Equiv.swap_apply_left]⟩
+  have hacc : ∀ y, accept (σ y) = accept y := by grind
+  have hmem : ∀ y, σ y ∈ l ↔ y ∈ l := by grind
   have hlaw := evalDist_drawUntil_map_perm accept σ hacc r l hnd hmem
   conv_rhs => rw [← hlaw]
   rw [evalDist_map_apply_of_discrete _ _ MeasurableSet.of_discrete,
-    show (fun d : List S => d.map σ) ⁻¹' {d | b ∈ d} = {d | a ∈ d} from
-      Set.ext fun d => Iff.of_eq (congrFun hpred d)]
+    show (fun d : List S => d.map σ) ⁻¹' {d | b ∈ d} = {d | a ∈ d} from Set.ext fun d => by
+      simpa [hσ] using List.mem_map_of_injective σ.injective (a := a) (l := d)]
 
 /-! ## Per-element draw probabilities
 
@@ -491,8 +321,7 @@ theorem lintegral_sum_map_drawUntil [DecidableEq S] (accept : S → Bool) (r : �
     have hdn : d.Nodup := nodup_of_mem_support_drawUntil accept l.length r l rfl hnd d hd
     rw [← Finset.sum_filter, show l.toFinset.filter (fun x => x ∈ d) = d.toFinset from
       Finset.ext fun x => by
-        simp only [Finset.mem_filter, List.mem_toFinset]
-        exact ⟨fun h => h.2, fun h => ⟨hsub x h, h⟩⟩]
+        simpa using hsub x]
     exact (List.sum_toFinset g hdn).symm
   rw [lintegral_evalDist_congr_of_support _ hpt,
     lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
@@ -528,22 +357,13 @@ theorem sum_evalDist_mem_drawUntil_accept [DecidableEq S] (accept : S → Bool) 
   simp only [ite_mul, one_mul, zero_mul] at hg
   rw [← hg, lintegral_evalDist_congr_of_support _ (fun d hd => ?_), lintegral_const,
     (isProbabilityMeasure_evalDist_drawUntil accept l.length r l rfl).measure_univ, mul_one]
-  rw [show ((d.map fun x => if accept x then (1 : ℝ≥0∞) else 0).sum)
-      = ((d.countP accept : ℕ) : ℝ≥0∞) from ?_,
-    countP_of_mem_support_drawUntil accept l.length r l rfl d hd]
-  clear hd
-  induction d with
-  | nil => simp
-  | cons y ys ihd =>
-      rw [List.map_cons, List.sum_cons, ihd, List.countP_cons]
-      cases accept y
-      · simp
-      · simp; ring
+  rw [← countP_of_mem_support_drawUntil accept l.length r l rfl d hd, List.countP_eq_sum_map,
+    Nat.cast_list_sum, List.map_map]
+  exact congrArg List.sum (List.map_congr_left fun x _ => by simp)
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 private theorem card_filter_toFinset [DecidableEq S] (l : List S) (hnd : l.Nodup) (p : S → Bool) :
     (l.toFinset.filter (fun x => p x)).card = l.countP p := by
-  classical
   rw [← List.toFinset_filter, List.toFinset_card_of_nodup (hnd.filter _),
     List.countP_eq_length_filter]
 
@@ -574,11 +394,10 @@ theorem evalDist_mem_drawUntil_mul_countP_not [Countable S] (accept : S → Bool
     intro y hy
     rw [Finset.mem_filter, List.mem_toFinset] at hy
     exact evalDist_mem_drawUntil_congr accept r l hnd hy.1 hx
-      (by rw [hrej, Bool.eq_false_iff]; exact fun h => hy.2 h)
+      (by simpa [hrej] using hy.2)
   have hcard : (l.toFinset.filter (fun y => ¬ (accept y = true))).card
       = l.countP (fun y => !accept y) := by
-    rw [← card_filter_toFinset l hnd (fun y => !accept y)]
-    exact congrArg Finset.card (Finset.filter_congr fun y _ => by simp)
+    simpa using card_filter_toFinset l hnd (fun y => !accept y)
   rw [← sum_evalDist_mem_drawUntil accept r l hnd,
     ← Finset.sum_filter_add_sum_filter_not l.toFinset (fun y => accept y),
     sum_evalDist_mem_drawUntil_accept accept r l hnd, Finset.sum_congr rfl hconst,
@@ -610,16 +429,7 @@ omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- Removing an accepting value `v` from `S` leaves one accepting value fewer. -/
 theorem countP_toList_erase (a : S → Bool) {v : S} (hv : a v) :
     ((Finset.univ.erase v).toList).countP a = (Finset.univ.filter fun y => a y).card - 1 := by
-  classical
-  have hmem : v ∈ Finset.univ.filter (fun y => a y) :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv⟩
-  rw [Finset.countP_toList,
-    show (Finset.univ.erase v).filter (fun y => a y)
-      = (Finset.univ.filter fun y => a y).erase v from by
-        refine Finset.ext fun y => ?_
-        simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, true_and]
-        tauto,
-    Finset.card_erase_of_mem hmem]
+  rw [Finset.countP_toList, Finset.filter_erase, Finset.card_erase_of_mem (by simpa using hv)]
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- Removing one value from `S` leaves `Fintype.card S - 1` values. -/
@@ -638,10 +448,7 @@ theorem countP_not_toList_erase (a : S → Bool) {v : S} (hv : a v) :
     simpa using List.length_eq_countP_add_countP a (l := (Finset.univ.erase v).toList)
   rw [length_toList_erase, countP_toList_erase a hv] at hlen
   have hHpos : 0 < (Finset.univ.filter fun y => a y).card :=
-    Finset.card_pos.mpr ⟨v, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv⟩⟩
-  have hHle : (Finset.univ.filter fun y => a y).card ≤ Fintype.card S := by
-    rw [← Finset.card_univ]; exact Finset.card_le_card (Finset.filter_subset _ _)
-  have hNpos : 0 < Fintype.card S := lt_of_lt_of_le hHpos hHle
+    Finset.card_pos.mpr ⟨v, by simpa using hv⟩
   omega
 
 /-- **The column bound.** Summed over the accepting centres of a column, the chance that a
@@ -754,7 +561,6 @@ theorem sum_lintegral_sum_map_erase_le (a : S → Bool) (r : ℕ) (g : S → ℝ
     ∑ v ∈ Finset.univ.filter (fun v => a v),
         ∫⁻ d, (d.map g).sum ∂𝒟[drawUntil a r ((Finset.univ.erase v).toList)]
       ≤ (r : ℝ≥0∞) * ∑ x : S, g x := by
-  classical
   have hterm : ∀ v : S,
       ∫⁻ d, (d.map g).sum ∂𝒟[drawUntil a r ((Finset.univ.erase v).toList)]
         = ∑ x : S, g x * 𝒟[drawUntil a r ((Finset.univ.erase v).toList)] {d | x ∈ d} := by
@@ -762,10 +568,8 @@ theorem sum_lintegral_sum_map_erase_le (a : S → Bool) (r : ℕ) (g : S → ℝ
     rw [lintegral_sum_map_drawUntil a r _ (Finset.nodup_toList _) g,
       Finset.toList_toFinset]
     refine Finset.sum_subset (Finset.subset_univ _) fun x _ hx => ?_
-    have hxv : x = v := by
-      by_contra hne
-      exact hx (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩)
-    rw [hxv, evalDist_mem_drawUntil_eq_zero a r _ (by simp), mul_zero]
+    obtain rfl : x = v := by simpa using hx
+    rw [evalDist_mem_drawUntil_eq_zero a r _ (by simp), mul_zero]
   calc ∑ v ∈ Finset.univ.filter (fun v => a v),
         ∫⁻ d, (d.map g).sum ∂𝒟[drawUntil a r ((Finset.univ.erase v).toList)]
       = ∑ v ∈ Finset.univ.filter (fun v => a v), ∑ x : S,
