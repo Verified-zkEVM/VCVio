@@ -187,58 +187,31 @@ theorem prEvent_pair_collision_le {α : Type}
           (fun ej : (t : spec.Domain) × spec.Range t => ei.1 ≠ ej.1 ∧ HEq ei.2 ej.2)) =
             some true] ≤
       (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
-  refine le_trans (prEvent_mono _ _ _ fun z h => h.2.2) ?_
-  suffices h : ∀ (β : Type) (ob : OracleComp spec β) (i j : ℕ) (_ : i ≠ j),
-      Pr{let z ← (simulateQ loggingOracle ob).run}[z.2[i]?.bind
-        (fun ei : (t : spec.Domain) × spec.Range t => z.2[j]?.map
-          (fun ej : (t : spec.Domain) × spec.Range t => ei.1 ≠ ej.1 ∧ HEq ei.2 ej.2)) =
-            some true] ≤
-        (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ from
-    h α oa i.val j.val (Fin.val_ne_of_ne hij)
+  suffices h : ∀ (β : Type) (ob : OracleComp spec β) (i j : ℕ), i ≠ j →
+      Pr{let z ← (simulateQ loggingOracle ob).run}[∃ ei ej, z.2[i]? = some ei ∧
+        z.2[j]? = some ej ∧ HEq ei.2 ej.2] ≤ (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ by
+    refine (prEvent_mono _ _ _ fun z hz => ?_).trans (h α oa i j (Fin.val_ne_of_ne hij))
+    obtain ⟨ei, hi, h⟩ := Option.bind_eq_some_iff.1 hz.2.2
+    obtain ⟨ej, hj, h⟩ := Option.map_eq_some_iff.1 h
+    exact ⟨ei, ej, hi, hj, (h.mpr rfl).2⟩
   intro β ob
   induction ob using OracleComp.inductionOn with
   | pure x =>
-    intro i j _
-    refine le_of_eq_of_le (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz h => ?_) bot_le
-    simp only [simulateQ_pure, WriterT.run_pure', List.empty_eq, support_pure,
-      Set.mem_singleton_iff] at hz
-    subst hz; simp at h
+    exact fun i j _ => (prEvent_eq_zero_of_forall_mem_support _ _ (by simp)).trans_le zero_le
   | query_bind t mx ih =>
     intro i j hij
     rw [run_simulateQ_loggingOracle_query_bind]
-    -- The matched output lives at position `k` in the log; both end cases reduce to
-    -- `prEvent_log_output_match_le` after extracting the sigma entry.
-    have key : ∀ (u : spec.Range t) (k : ℕ) (e : β × QueryLog spec → Prop),
-        (∀ z, e z → ∃ s v, z.2[k]? = some ⟨s, v⟩ ∧ HEq u v) →
-        Pr{let z ← (simulateQ loggingOracle (mx u)).run}[e z] ≤
-          (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := fun u k e he =>
-      (prEvent_mono _ _ _ he).trans (prEvent_log_output_match_le hrange (mx u) k t u)
     refine prEvent_bind_le_of_forall_le _ _ _ fun u => ?_
     rw [prEvent_map]
-    match i, j, hij with
-    | 0, 0, hij => exact absurd rfl hij
-    | 0, j' + 1, _ =>
-      refine key u j' _ fun z hev => ?_
-      simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.bind_some] at hev
-      match hz : z.2[j']? with
-      | none => simp [hz] at hev
-      | some ⟨s, v⟩ =>
-        simp only [hz, Option.map_some] at hev
-        change some (t ≠ s ∧ HEq u v) = some (true = true) at hev
-        have hp : t ≠ s ∧ HEq u v := (Option.some.inj hev).symm ▸ rfl
-        exact ⟨s, v, rfl, hp.2⟩
-    | i' + 1, 0, _ =>
-      refine key u i' _ fun z hev => ?_
-      simp only [List.getElem?_cons_zero, List.getElem?_cons_succ] at hev
-      match hz : z.2[i']? with
-      | none => simp [hz] at hev
-      | some ⟨s, v⟩ =>
-        simp only [hz, Option.bind_some, Option.map_some] at hev
-        change some (s ≠ t ∧ HEq v u) = some (true = true) at hev
-        have hp : s ≠ t ∧ HEq v u := (Option.some.inj hev).symm ▸ rfl
-        exact ⟨s, v, rfl, hp.2.symm⟩
-    | i' + 1, j' + 1, hij =>
-      simpa only [List.getElem?_cons_succ] using ih u i' j' (by lia)
+    rcases i with _ | i <;> rcases j with _ | j
+    · exact absurd rfl hij
+    · refine (prEvent_mono _ _ _ fun z h => ?_).trans
+        (prEvent_log_output_match_le hrange (mx u) j t u)
+      simp at h; grind
+    · refine (prEvent_mono _ _ _ fun z h => ?_).trans
+        (prEvent_log_output_match_le hrange (mx u) i t u)
+      simp at h; grind
+    · simpa only [List.getElem?_cons_succ] using ih u i j (by lia)
 
 /-! ## Birthday bound for the log
 
@@ -379,73 +352,30 @@ private lemma prEvent_cacheCollision_run_le_sum_aux [Inhabited ι]
     Pr{let z ← (simulateQ cachingOracle ob).run cache₀}[CacheHasCollision z.2] ≤
       ∑ j ∈ range m, ((k + j : ℕ) : ℝ≥0∞) *
         (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
-  let C := (Fintype.card (spec.Range default) : ℝ≥0∞)
+  classical
   induction ob using OracleComp.inductionOn generalizing m k cache₀ with
   | pure x =>
-    rw [simulateQ_pure]
-    refine le_of_eq_of_le (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz h => ?_) bot_le
-    change z ∈ support (pure (x, cache₀) : OracleComp _ _) at hz
-    rw [support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact hnocoll h
+    exact (prEvent_eq_zero_of_forall_mem_support _ _ (by simpa using hnocoll)).trans_le zero_le
   | query_bind t mx ih =>
-    rw [isTotalQueryBound_query_bind_iff] at hm
-    obtain ⟨hpos, hrest⟩ := hm
-    by_cases ht : ∃ v, cache₀ t = some v
-    · obtain ⟨v, hv⟩ := ht
-      rw [run_simulateQ_cachingOracle_query_bind_of_hit hv]
-      calc Pr{let z ← (simulateQ cachingOracle (mx v)).run cache₀}[CacheHasCollision z.2]
-          ≤ ∑ j ∈ range (m - 1), ((k + j : ℕ) : ℝ≥0∞) * C⁻¹ :=
-            ih v (m - 1) k (hrest v) cache₀ hnocoll hbnd
-        _ ≤ ∑ j ∈ range m, ((k + j : ℕ) : ℝ≥0∞) * C⁻¹ :=
-            Finset.sum_le_sum_of_subset (Finset.range_mono (Nat.sub_le m 1))
-    · push Not at ht
-      have ht_none : cache₀ t = none := Option.eq_none_iff_forall_ne_some.mpr ht
-      rw [run_simulateQ_cachingOracle_query_bind_of_miss ht_none]
-      have hε₁ : Pr{let u ← (query t : OracleComp spec (spec.Range t))}[CacheHasCollision
-          (cache₀.cacheQuery t u)] ≤ (k : ℝ≥0∞) * C⁻¹ := by
-        classical
-        obtain ⟨S, hScard, hSmem⟩ := hbnd
-        rw [prEvent_liftM_query_eq_card_div]
-        have hbad_le_k :=
-          (card_responses_creating_cacheCollision_le (t := t) hnocoll hSmem).trans hScard
-        calc (↑(Finset.univ.filter (fun u => CacheHasCollision (cache₀.cacheQuery t u))).card :
-                ℝ≥0∞) / ↑(Fintype.card (spec.Range t))
-            ≤ (k : ℝ≥0∞) / ↑(Fintype.card (spec.Range t)) :=
-              ENNReal.div_le_div_right (by exact_mod_cast hbad_le_k) _
-          _ ≤ (k : ℝ≥0∞) * C⁻¹ := by
-              rw [ENNReal.div_eq_inv_mul, mul_comm]
-              gcongr
-              change (Fintype.card (spec.Range default) : ℝ≥0∞) ≤ ↑(Fintype.card (spec.Range t))
-              exact_mod_cast hrange t
-      have hε₂ : ∀ u ∈ support (query t : OracleComp spec (spec.Range t)),
-          ¬CacheHasCollision (cache₀.cacheQuery t u) →
-          Pr{let z ← (simulateQ cachingOracle (mx u)).run
-                 (cache₀.cacheQuery t u)}[CacheHasCollision z.2] ≤
-              ∑ j ∈ range (m - 1), ((k + 1 + j : ℕ) : ℝ≥0∞) * C⁻¹ := by
-        intro u _ hnocoll'
-        apply ih u (m - 1) (k + 1) (hrest u) _ hnocoll'
-        obtain ⟨S, hScard, hSmem⟩ := hbnd
-        exact ⟨insert t S,
-          le_trans (Finset.card_insert_le t S) (by lia),
-          fun t' ht' => by
-            by_cases heq : t' = t
-            · exact heq ▸ Finset.mem_insert_self _ S
-            · rw [QueryCache.cacheQuery_of_ne cache₀ _ heq] at ht'
-              exact Finset.mem_insert_of_mem (hSmem t' ht')⟩
-      calc Pr{let z ← (query t : OracleComp spec (spec.Range t)) >>= fun u =>
-              (simulateQ cachingOracle (mx u)).run
-                (cache₀.cacheQuery t u)}[CacheHasCollision z.2]
-          ≤ (k : ℝ≥0∞) * C⁻¹ + ∑ j ∈ range (m - 1), ((k + 1 + j : ℕ) : ℝ≥0∞) * C⁻¹ :=
-            (prEvent_bind_le_prEvent_add_of_support _ _
-              (fun u => CacheHasCollision (cache₀.cacheQuery t u)) _ hε₂).trans
-              (add_le_add hε₁ le_rfl)
-        _ = ∑ j ∈ range m, ((k + j : ℕ) : ℝ≥0∞) * C⁻¹ := by
-            conv_rhs => rw [show m = (m - 1) + 1 from by lia]
-            rw [Finset.sum_range_succ' (fun j => ((k + j : ℕ) : ℝ≥0∞) * C⁻¹)]
-            simp only [Nat.add_zero]
-            rw [add_comm, Finset.sum_congr rfl fun j _ => by
-              rw [show k + 1 + j = k + (j + 1) from by lia]]
+    obtain ⟨hpos, hrest⟩ := isTotalQueryBound_query_bind_iff.1 hm
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_one.2 hpos
+    obtain ⟨S, hS, hSmem⟩ := hbnd
+    rcases ht : cache₀ t with _ | v
+    · rw [run_simulateQ_cachingOracle_query_bind_of_miss ht, sum_range_succ', add_zero]
+      refine (prEvent_bind_le_prEvent_add_of_support _ _
+        (fun u => CacheHasCollision (cache₀.cacheQuery t u)) _ fun u _ hu =>
+          (ih u m (k + 1) (hrest u) _ hu ⟨insert t S, (card_insert_le t S).trans (by lia),
+            fun t' h => by grind⟩).trans_eq (sum_congr rfl fun j _ => by
+              rw [add_right_comm, add_assoc])).trans ?_
+      rw [add_comm]
+      gcongr
+      rw [prEvent_liftM_query_eq_card_div, div_eq_mul_inv]
+      gcongr
+      · exact (card_responses_creating_cacheCollision_le hnocoll hSmem).trans hS
+      · exact hrange t
+    · rw [run_simulateQ_cachingOracle_query_bind_of_hit ht]
+      exact (ih v m k (hrest v) cache₀ hnocoll ⟨S, hS, hSmem⟩).trans
+        (sum_le_sum_of_subset (range_mono m.le_succ))
 
 /-- **Birthday bound for the cache.** Let `oa` make at most `n` queries in total, counting
 repeated ones, and let `spec.Range default` be the smallest answer type. Run `oa` with

@@ -123,70 +123,16 @@ private lemma exists_cont_of_run_simulateQ_query_bind {α : Type u}
         zc ∈ support ((simulateQ cachingOracle
             ((simulateQ loggingOracle (mx u)).run)).run cache_mid) ∧
         z = ((zc.1.1, (⟨t, u⟩ : (i : spec.Domain) × spec.Range i) :: zc.1.2), zc.2) := by
-  rw [run_simulateQ_loggingOracle_query_bind] at hmem
-  rw [show simulateQ cachingOracle
-        ((query t : OracleComp spec _) >>= fun u =>
-          (fun p : α × QueryLog spec =>
-              (p.1, (⟨t, u⟩ : (i : spec.Domain) × spec.Range i) ::
-                p.2))
-            <$> (simulateQ loggingOracle (mx u)).run) =
-        ((cachingOracle t >>= fun u =>
-          simulateQ cachingOracle
-            ((fun p : α × QueryLog spec =>
-                (p.1, (⟨t, u⟩ : (i : spec.Domain) × spec.Range i) ::
-                  p.2))
-              <$> (simulateQ loggingOracle (mx u)).run)) :
-          StateT (QueryCache spec) (OracleComp spec) _)
-      from by simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, QueryImpl.withCaching_apply, QueryImpl.id'_apply, map_bind,
-        id_map, simulateQ_map, bind_assoc]] at hmem
-  rw [show (cachingOracle t >>= fun u =>
-          simulateQ cachingOracle
-            ((fun p : α × QueryLog spec =>
-                (p.1, (⟨t, u⟩ : (i : spec.Domain) × spec.Range i) ::
-                  p.2))
-              <$> (simulateQ loggingOracle (mx u)).run) :
-          StateT (QueryCache spec) (OracleComp spec) _) =
-        (cachingOracle t >>= fun u =>
-          StateT.map
-            (fun p : α × QueryLog spec =>
-              (p.1, (⟨t, u⟩ : (i : spec.Domain) × spec.Range i) ::
-                p.2))
-            (simulateQ cachingOracle ((simulateQ loggingOracle (mx u)).run)))
-      from by
-        congr 1; ext u s
-        simp only [StateT.map, StateT.run, map_eq_bind_pure_comp, simulateQ_bind,
-          simulateQ_pure, Function.comp_def]
-        rfl] at hmem
-  rw [StateT.run_bind, support_bind] at hmem; simp only [Set.mem_iUnion] at hmem
-  obtain ⟨⟨u, cache_mid⟩, hu_mem, hmem⟩ := hmem
-  change z ∈ support ((StateT.map
-    (fun p : α × QueryLog spec => (p.1, (⟨t, u⟩ : (i : spec.Domain) × spec.Range i) :: p.2))
-    (simulateQ cachingOracle ((simulateQ loggingOracle (mx u)).run))).run cache_mid) at hmem
-  rw [show (StateT.map
-    (fun p : α × QueryLog spec => (p.1, (⟨t, u⟩ : (i : spec.Domain) × spec.Range i) :: p.2))
-    (simulateQ cachingOracle ((simulateQ loggingOracle (mx u)).run))).run cache_mid =
-    (fun zz : (α × QueryLog spec) × QueryCache spec =>
-      ((zz.1.1, (⟨t, u⟩ : (i : spec.Domain) × spec.Range i) :: zz.1.2), zz.2)) <$>
-    ((simulateQ cachingOracle ((simulateQ loggingOracle (mx u)).run)).run cache_mid)
-    from by simp only [StateT.map, StateT.run, monad_norm,
-      Function.comp_def]] at hmem
-  rw [support_map] at hmem
-  obtain ⟨zc, hmem_cont, heq⟩ := hmem
-  have hne_eq : ∀ t₀ : spec.Domain, t₀ ≠ t → cache_mid t₀ = cache₀ t₀ := by
-    intro t₀ hne
-    cases hc : cache₀ t with
-    | some w =>
-      rw [cachingOracle.run_some hc, support_pure, Set.mem_singleton_iff] at hu_mem
-      rw [(Prod.mk.inj hu_mem).2]
-    | none =>
-      rw [cachingOracle.run_none hc, support_map] at hu_mem
-      obtain ⟨w, _, hw⟩ := hu_mem
-      rw [← (Prod.mk.inj hw).2, QueryCache.cacheQuery_of_ne _ _ hne]
-  exact ⟨u, cache_mid, zc,
-    QueryImpl.withCaching_cache_le
-      (QueryImpl.id' spec) t cache₀ (u, cache_mid) hu_mem,
-    cachingOracle_query_caches t cache₀ u cache_mid hu_mem, hne_eq, hmem_cont, heq.symm⟩
+  rw [run_simulateQ_loggingOracle_query_bind, run_simulateQ_query_bind, support_bind] at hmem
+  simp only [Set.mem_iUnion, simulateQ_map, StateT.run_map, support_map] at hmem
+  obtain ⟨⟨u, c⟩, hu, zc, hzc, rfl⟩ := hmem
+  refine ⟨u, c, zc, QueryImpl.withCaching_cache_le (QueryImpl.id' spec) t cache₀ (u, c) hu,
+    cachingOracle_query_caches t cache₀ u c hu, fun t₀ hne => ?_, hzc, rfl⟩
+  rcases hc : cache₀ t with _ | w
+  · rw [cachingOracle.run_none hc, support_map] at hu
+    grind
+  · rw [cachingOracle.run_some hc, support_pure] at hu
+    grind
 
 /-- Run `oa` with `loggingOracle` inside `cachingOracle` from the cache `cache₀`. For every
 reachable result, each log entry `⟨t, u⟩` is in the final cache (the final cache maps `t` to `u`),
