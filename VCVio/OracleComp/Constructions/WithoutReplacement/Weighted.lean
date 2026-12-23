@@ -178,14 +178,10 @@ theorem lintegral_listWeight_drawUntil (accept : S → Bool) (w : S → ℝ≥0)
   have hcons (y : S) (mx : ProbComp (List S)) :
       (∫⁻ t, (t : ENNReal) ∂𝒟[listWeight w <$> ((y :: ·) <$> mx)]) =
         w y + ∫⁻ t, (t : ENNReal) ∂𝒟[listWeight w <$> mx] := by
-    have hmap : listWeight w <$> ((y :: ·) <$> mx) =
-        (fun a : ℝ≥0 => w y + a) <$> (listWeight w <$> mx) := by
+    have hmap : listWeight w <$> ((y :: ·) <$> mx) = (w y + ·) <$> (listWeight w <$> mx) := by
       simp only [Functor.map_map, listWeight_cons]
-    rw [hmap, lintegral_evalDist_map _
-        (f := fun a : ℝ≥0 => w y + a) (g := fun a : ℝ≥0 => (a : ENNReal))
-        (measurable_const.add measurable_id) measurable_coe_nnreal_ennreal]
-    simp only [ENNReal.coe_add]
-    rw [lintegral_add_left measurable_const _, lintegral_const, measure_univ, mul_one]
+    rw [hmap, lintegral_evalDist_map _ (measurable_const_add _) measurable_coe_nnreal_ennreal]
+    simp [lintegral_add_left measurable_const]
   induction r, l using drawUntil.induct accept with
   | case1 | case2 => simp
   | case3 r x xs ih =>
@@ -200,11 +196,23 @@ theorem lintegral_listWeight_drawUntil (accept : S → Bool) (w : S → ℝ≥0)
 theorem listWeight_eq_ite_add_not (p : S → Bool) (w : S → ℝ≥0) (l : List S) :
     listWeight w l = listWeight (fun x => if p x then w x else 0) l +
       listWeight (fun x => if !p x then w x else 0) l := by
-  induction l with
-  | nil => simp
-  | cons x xs ih =>
-      simp only [listWeight_cons, ih]
-      cases p x <;> simp <;> ring
+  simp only [← sum_fin_listWeight, ← sum_fin_ite_add]
+  simp
+
+/-- The arithmetic of one draw in `drawWeight_eq`. The pool holds `g + 1` accepting positions of
+total weight `A` and `b` rejecting ones of total weight `D`. Averaging the closed form for the rest
+of the pool over a uniform first draw gives the closed form for the pool. -/
+private theorem average_closed_form (A D : ℝ≥0) {r g b n : ℕ} (hr : r ≤ g) (hn : n = g + b)
+    (hD : b = 0 → D = 0) :
+    (A + D + ((r : ℝ≥0) / g * g * A + (r : ℝ≥0) / (g + 1 : ℕ) * (g + 1 : ℕ) * D +
+      ((r + 1 : ℕ) : ℝ≥0) / (g + 1 : ℕ) * b * A +
+      ((r + 1 : ℕ) : ℝ≥0) / ((g + 1 : ℕ) + 1) * (b - 1 : ℕ) * D)) / (n + 1) =
+    ((r + 1 : ℕ) : ℝ≥0) / (g + 1 : ℕ) * A + ((r + 1 : ℕ) : ℝ≥0) / ((g + 1 : ℕ) + 1) * D := by
+  subst hn
+  rw [div_mul_cancel_of_imp (by simp only [Nat.cast_eq_zero]; omega)]
+  cases b with
+  | zero => simp only [hD]; push_cast; field_simp; ring
+  | succ b => push_cast [Nat.add_sub_cancel]; field_simp; ring
 
 /-- When the pool holds `G ≥ r` accepting positions, the expected total weight drawn is
 `r / G` times the weight of the accepting positions plus `r / (G + 1)` times the weight of the
@@ -216,108 +224,34 @@ theorem drawWeight_eq (accept : S → Bool) (w : S → ℝ≥0) (n : ℕ) :
           listWeight (fun x => if accept x then w x else 0) l +
         (r : ℝ≥0) / (l.countP accept + 1) *
           listWeight (fun x => if !accept x then w x else 0) l := by
-  induction n with
-  | zero =>
-      intro r l hl hr
-      obtain rfl := List.length_eq_zero_iff.mp hl
-      simp at hr
-      subst r
-      simp
-  | succ n ih =>
-      intro r l hl hr
-      cases r with
-      | zero => simp
-      | succ r =>
-        cases l with
-        | nil => simp
-        | cons x xs =>
-          have hstep : ∀ i : Fin (xs.length + 1),
-              drawWeight accept w (if accept (x :: xs)[(i : ℕ)] then r else r + 1)
-                  ((x :: xs).eraseIdx i) =
-              if accept (x :: xs)[(i : ℕ)] then
-                (r : ℝ≥0) / ((x :: xs).countP accept - 1 : ℕ) *
-                    listWeight (fun y => if accept y then w y else 0) ((x :: xs).eraseIdx i) +
-                  (r : ℝ≥0) / (x :: xs).countP accept *
-                    listWeight (fun y => if !accept y then w y else 0) ((x :: xs).eraseIdx i)
-              else
-                ((r + 1 : ℕ) : ℝ≥0) / (x :: xs).countP accept *
-                    listWeight (fun y => if accept y then w y else 0) ((x :: xs).eraseIdx i) +
-                  ((r + 1 : ℕ) : ℝ≥0) / ((x :: xs).countP accept + 1) *
-                    listWeight (fun y => if !accept y then w y else 0) ((x :: xs).eraseIdx i) := by
-            intro i
-            have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-            have hlen : ((x :: xs).eraseIdx i).length = n := by
-              rw [List.length_eraseIdx_of_lt hi]
-              omega
-            cases ha : accept (x :: xs)[(i : ℕ)] with
-            | false =>
-                simp only [Bool.false_eq_true, ite_false]
-                have hc := List.countP_eraseIdx_of_neg hi ha
-                rw [ih _ _ hlen (by omega), hc]
-            | true =>
-                simp only [ite_true]
-                have hc := List.countP_eraseIdx_of_pos hi ha
-                have hc' : ((x :: xs).eraseIdx i).countP accept =
-                    (x :: xs).countP accept - 1 := by omega
-                rw [ih _ _ hlen (by omega), hc']
-                have hcast : (((((x :: xs).countP accept - 1 : ℕ) : ℝ≥0)) + 1) =
-                    ((x :: xs).countP accept : ℝ≥0) := by
-                  exact_mod_cast (show (x :: xs).countP accept - 1 + 1 =
-                    (x :: xs).countP accept by omega)
-                rw [hcast]
-          rw [drawWeight]
-          simp only [hstep]
-          rw [Finset.sum_add_distrib]
-          have hs := sum_fin_listWeight w (x :: xs)
-          change (∑ i : Fin (xs.length + 1), w (x :: xs)[(i : ℕ)]) = _ at hs
-          rw [hs]
-          have he := sum_fin_weighted_eraseIdx accept w (x :: xs)
-            ((r : ℝ≥0) / ((x :: xs).countP accept - 1 : ℕ))
-            ((r : ℝ≥0) / (x :: xs).countP accept)
-            (((r + 1 : ℕ) : ℝ≥0) / (x :: xs).countP accept)
-            (((r + 1 : ℕ) : ℝ≥0) / ((x :: xs).countP accept + 1))
-          dsimp only [List.length_cons] at he
-          rw [he]
-          set G := (x :: xs).countP accept
-          set B := (x :: xs).countP (fun y => !accept y)
-          set A := listWeight (fun y => if accept y then w y else 0) (x :: xs)
-          set D := listWeight (fun y => if !accept y then w y else 0) (x :: xs)
-          have hGB : G + B = xs.length + 1 := by
-            simpa only [G, B, List.length_cons, decide_not, Bool.decide_eq_true] using
-              (List.length_eq_countP_add_countP accept (l := x :: xs)).symm
-          have hweight : listWeight w (x :: xs) = A + D :=
-            listWeight_eq_ite_add_not accept w (x :: xs)
-          rw [hweight]
-          have hG : (G : ℝ≥0) ≠ 0 := by
-            exact_mod_cast (show G ≠ 0 by omega)
-          have hG1 : (G + 1 : ℝ≥0) ≠ 0 := by positivity
-          have hN : (xs.length + 1 : ℝ≥0) ≠ 0 := by positivity
-          have hrG : r ≤ G - 1 := by omega
-          have hcancel : (r : ℝ≥0) / ((G - 1 : ℕ) : ℝ≥0) * ((G - 1 : ℕ) : ℝ≥0) = r := by
-            by_cases hz : G - 1 = 0
-            · have : r = 0 := by omega
-              simp [this]
-            · exact div_mul_cancel₀ _ (by exact_mod_cast hz)
-          rw [mul_assoc ((r : ℝ≥0) / ((G - 1 : ℕ) : ℝ≥0)),
-            ← mul_assoc ((r : ℝ≥0) / ((G - 1 : ℕ) : ℝ≥0)), hcancel]
-          have hBD : (((B - 1 : ℕ) : ℝ≥0) + 1) * D = (B : ℝ≥0) * D := by
-            cases hb : B with
-            | zero =>
-                have : D = 0 := listWeight_ite_eq_zero_of_countP_eq_zero
-                  (fun y => !accept y) w (x :: xs) hb
-                simp [this]
-            | succ b => simp
-          have hGB' : (G : ℝ≥0) + B = xs.length + 1 := by exact_mod_cast hGB
-          apply (div_eq_iff hN).2
-          field_simp
-          apply NNReal.eq
-          push_cast
-          have hBD' := congrArg (fun z : ℝ≥0 => (z : ℝ)) hBD
-          push_cast at hBD'
-          have hGB'' : (G : ℝ) + B = xs.length + 1 := by exact_mod_cast hGB
-          linear_combination
-            (G : ℝ) * (r + 1) * hBD' +
-              (r + 1) * ((A : ℝ) * (G + 1) + D * G) * hGB''
+  rintro r l -
+  induction r, l using drawUntil.induct accept with
+  | case1 | case2 => simp
+  | case3 r x xs ih =>
+      intro hr
+      obtain ⟨g, hg⟩ : ∃ g, (x :: xs).countP accept = g + 1 :=
+        Nat.exists_eq_succ_of_ne_zero (by omega)
+      simp only [dite_eq_ite] at ih
+      have hlen := List.length_eq_countP_add_countP accept (l := x :: xs)
+      simp only [List.length_cons, decide_not, Bool.decide_eq_true, hg] at hlen
+      have hs := sum_fin_listWeight w (x :: xs)
+      have he := sum_fin_weighted_eraseIdx accept w (x :: xs) ((r : ℝ≥0) / g)
+        ((r : ℝ≥0) / (g + 1 : ℕ)) (((r + 1 : ℕ) : ℝ≥0) / (g + 1 : ℕ))
+        (((r + 1 : ℕ) : ℝ≥0) / ((g + 1 : ℕ) + 1))
+      simp only [List.length_cons, hg, Nat.add_sub_cancel] at he hs
+      rw [drawWeight, hg, Finset.sum_add_distrib, hs, listWeight_eq_ite_add_not accept w (x :: xs),
+        ← average_closed_form _ _ (n := xs.length) (g := g) (b := (x :: xs).countP (!accept ·))
+          (by omega) (by omega) (listWeight_ite_eq_zero_of_countP_eq_zero _ w _), ← he]
+      congr! 3 with i
+      have hi : (i : ℕ) < (x :: xs).length := i.isLt
+      cases ha : accept (x :: xs)[(i : ℕ)] with
+      | false =>
+          have hc := List.countP_eraseIdx_of_neg hi ha
+          simpa [ha, hc, hg] using ih i (by simp [ha, hc, hr])
+      | true =>
+          have hc : ((x :: xs).eraseIdx i).countP accept = g := by
+            simpa [hg] using List.countP_eraseIdx_of_pos hi ha
+          simpa [ha, hc] using ih i (by simp [ha, hc]; omega)
 
 /-- The expected total weight drawn is at most the total weight of the pool. -/
 theorem drawWeight_le (accept : S → Bool) (w : S → ℝ≥0) (n : ℕ) :

@@ -116,9 +116,8 @@ private theorem evalDist_cons_map_of_ne {y z : S} (hyz : y ≠ z) (mx : ProbComp
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 theorem ne_nil_of_mem_support_drawUntil_cons (accept : S → Bool) (r : ℕ) (x : S) (xs : List S)
     {d : List S} (hd : d ∈ support (drawUntil accept (r + 1) (x :: xs))) : d ≠ [] := by
-  obtain ⟨i, hi, -⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
-  rw [hi]
-  exact List.cons_ne_nil _ _
+  rintro rfl
+  simpa using ((mem_support_drawUntil_cons_iff accept r x xs).mp hd).imp fun _ => And.left
 
 /-- A uniform index draw averages its continuation's mass over the index. -/
 private theorem evalDist_uniformFin_bind_apply {α : Type} [MeasurableSpace α]
@@ -419,14 +418,9 @@ omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 theorem countP_not_toList_erase (a : S → Bool) {v : S} (hv : a v) :
     ((Finset.univ.erase v).toList).countP (fun y => !a y)
       = Fintype.card S - (Finset.univ.filter fun y => a y).card := by
-  have hlen : ((Finset.univ.erase v).toList).length
-      = ((Finset.univ.erase v).toList).countP a
-        + ((Finset.univ.erase v).toList).countP (fun y => !a y) := by
-    simpa using List.length_eq_countP_add_countP a (l := (Finset.univ.erase v).toList)
-  rw [length_toList_erase, countP_toList_erase a hv] at hlen
-  have hHpos : 0 < (Finset.univ.filter fun y => a y).card :=
-    Finset.card_pos.mpr ⟨v, by simpa using hv⟩
-  omega
+  rw [Finset.countP_toList, Finset.filter_erase, Finset.erase_eq_of_notMem (by simp [hv]),
+    ← Finset.card_univ, ← Finset.card_filter_add_card_filter_not (s := Finset.univ) (fun y => a y)]
+  simp
 
 /-- **The column bound.** Summed over the accepting centres of a column, the chance that a
 resampling loop starting there draws a fixed value `x` is at most the loop's own budget. -/
@@ -434,99 +428,46 @@ theorem sum_evalDist_mem_erase_le (a : S → Bool) (r : ℕ) (x : S) :
     ∑ v ∈ Finset.univ.filter (fun v => a v),
         𝒟[drawUntil a r ((Finset.univ.erase v).toList)] {d | x ∈ d}
       ≤ (r : ℝ≥0∞) := by
-  classical
   set A : Finset S := Finset.univ.filter (fun v => a v) with hA
-  set H : ℕ := A.card with hH
-  set N : ℕ := Fintype.card S with hN
-  have hHle : H ≤ N := by
-    have hc : A.card ≤ (Finset.univ : Finset S).card :=
-      Finset.card_le_card (by rw [hA]; exact Finset.filter_subset _ _)
-    simpa [hH, hN] using hc
-  set P : ℝ≥0∞ :=
-    ∑ v ∈ A, 𝒟[drawUntil a r ((Finset.univ.erase v).toList)] {d | x ∈ d} with hP
+  -- It is enough that each term is at most `r` divided by the number of terms.
+  have hsum {B : Finset S} (h : ∀ v ∈ B, 𝒟[drawUntil a r ((Finset.univ.erase v).toList)]
+      {d | x ∈ d} ≤ (r : ℝ≥0∞) / B.card) :
+      ∑ v ∈ B, 𝒟[drawUntil a r ((Finset.univ.erase v).toList)] {d | x ∈ d} ≤ (r : ℝ≥0∞) :=
+    (Finset.sum_le_card_nsmul _ _ _ h).trans (by rw [nsmul_eq_mul]; exact ENNReal.mul_div_le)
   by_cases hax : a x
-  · -- `x` accepts: only the other `H - 1` accepting centres can draw it, and they share out the
-    -- loop's accepting draws.
-    have hxA : x ∈ A := Finset.mem_filter.mpr ⟨Finset.mem_univ _, hax⟩
-    rcases Nat.lt_or_ge H 2 with hH1 | hH2
-    · have hAx : A = {x} := Finset.eq_singleton_iff_unique_mem.mpr
-        ⟨hxA, fun y hy => Finset.card_le_one.mp (by omega) y hy x hxA⟩
-      rw [hP, hAx, Finset.sum_singleton, evalDist_mem_drawUntil_eq_zero a r _ (by simp)]
-      exact zero_le
-    · have hterm : ∀ v ∈ A,
-          𝒟[drawUntil a r ((Finset.univ.erase v).toList)] {d | x ∈ d}
-              * ((H - 1 : ℕ) : ℝ≥0∞)
-            = if v = x then 0 else ((min r (H - 1) : ℕ) : ℝ≥0∞) := by
-        intro v hv
-        have hav : a v := (Finset.mem_filter.mp hv).2
-        by_cases hvx : v = x
-        · rw [ite_eq_left hvx, hvx, evalDist_mem_drawUntil_eq_zero a r _ (by simp), zero_mul]
-        · rw [ite_eq_right hvx, ← countP_toList_erase a hav]
-          exact evalDist_mem_drawUntil_mul_countP a r _ (Finset.nodup_toList _)
-            (by simp [Ne.symm hvx]) hax
-      have hsum : P * ((H - 1 : ℕ) : ℝ≥0∞)
-          = ((H - 1 : ℕ) : ℝ≥0∞) * ((min r (H - 1) : ℕ) : ℝ≥0∞) := by
-        rw [hP, Finset.sum_mul, Finset.sum_congr rfl hterm, ← Finset.sum_erase_add A _ hxA,
-          ite_eq_left rfl, add_zero,
-          Finset.sum_congr rfl (fun v hv => ite_eq_right (Finset.ne_of_mem_erase hv)),
-          Finset.sum_const, Finset.card_erase_of_mem hxA, nsmul_eq_mul]
-      refine (ENNReal.mul_le_mul_iff_left
-        (show ((H - 1 : ℕ) : ℝ≥0∞) ≠ 0 by exact_mod_cast (by omega : (H - 1 : ℕ) ≠ 0))
-        (by finiteness)).mp ?_
-      rw [hsum, mul_comm]
-      exact mul_le_mul' (by exact_mod_cast Nat.min_le_left r (H - 1)) le_rfl
+  · -- `x` accepts: only the other accepting centres can draw it, and they share out the loop's
+    -- accepting draws.
+    have hxA : x ∈ A := by simpa [hA] using hax
+    rw [← Finset.sum_erase A (a := x) (evalDist_mem_drawUntil_eq_zero a r _ (by simp))]
+    refine hsum fun v hv => ?_
+    obtain ⟨hvx, hvA⟩ := Finset.mem_erase.mp hv
+    have h := evalDist_mem_drawUntil_mul_countP a r _ (Finset.nodup_toList (Finset.univ.erase v))
+      (by simp [hvx.symm]) hax
+    rw [countP_toList_erase a (by simpa [hA] using hvA), ← hA, ← Finset.card_erase_of_mem hxA] at h
+    rw [ENNReal.le_div_iff_mul_le (.inl (by simpa using Finset.ne_empty_of_mem hv))
+      (.inl (by finiteness)), h]
+    exact_mod_cast min_le_left ..
   · -- `x` rejects: every accepting centre can draw it.
-    have hxA : x ∉ A := fun h => hax (Finset.mem_filter.mp h).2
-    have hHlt : H < N := by
-      refine lt_of_le_of_ne hHle fun h => hxA ?_
-      have hAu : A = Finset.univ := Finset.eq_univ_of_card A (by rw [← hH, h, hN])
-      rw [hAu]
-      exact Finset.mem_univ _
-    rcases Nat.lt_or_ge r H with hrH | hHr
-    · have hterm : ∀ v ∈ A,
-          𝒟[drawUntil a r ((Finset.univ.erase v).toList)] {d | x ∈ d}
-              * ((N - H : ℕ) : ℝ≥0∞) + (r : ℝ≥0∞)
-            = NegHypergeom.expectedDraws (N - 1) (H - 1) r := by
-        intro v hv
-        have hav : a v := (Finset.mem_filter.mp hv).2
-        have h := evalDist_mem_drawUntil_mul_countP_not a r ((Finset.univ.erase v).toList)
-          (Finset.nodup_toList _) (x := x)
-          (by
-            have hne : x ≠ v := fun h => hax (by rw [h]; exact hav)
-            simp [hne])
-          (by simpa using hax)
-        rwa [countP_not_toList_erase a hav, countP_toList_erase a hav, length_toList_erase,
-          show min r (H - 1) = r from Nat.min_eq_left (by omega)] at h
-      have hED : (H : ℝ≥0∞) * NegHypergeom.expectedDraws (N - 1) (H - 1) r
-          = (r : ℝ≥0∞) * N := by
-        have h := NegHypergeom.mul_expectedDraws (N - 1) (H - 1) r (by omega) (by omega)
-        have hc1 : ((H - 1 : ℕ) : ℝ≥0∞) + 1 = (H : ℝ≥0∞) := by
-          have hh : (H - 1 : ℕ) + 1 = H := by omega
-          exact_mod_cast congrArg (fun n : ℕ => (n : ℝ≥0∞)) hh
-        have hc2 : ((N - 1 : ℕ) : ℝ≥0∞) + 1 = (N : ℝ≥0∞) := by
-          have hh : (N - 1 : ℕ) + 1 = N := by omega
-          exact_mod_cast congrArg (fun n : ℕ => (n : ℝ≥0∞)) hh
-        rwa [hc1, hc2] at h
-      have hstep : P * ((N - H : ℕ) : ℝ≥0∞) + (H : ℝ≥0∞) * (r : ℝ≥0∞) = (r : ℝ≥0∞) * N := by
-        have h1 := Finset.sum_congr rfl hterm
-        rw [Finset.sum_add_distrib, ← Finset.sum_mul, Finset.sum_const, Finset.sum_const,
-          nsmul_eq_mul, nsmul_eq_mul, ← hP, ← hH, hED] at h1
-        exact h1
-      have hrN : (r : ℝ≥0∞) * N
-          = (r : ℝ≥0∞) * ((N - H : ℕ) : ℝ≥0∞) + (H : ℝ≥0∞) * (r : ℝ≥0∞) := by
-        have hc : (N : ℝ≥0∞) = ((N - H : ℕ) : ℝ≥0∞) + (H : ℝ≥0∞) := by
-          have hh : N = (N - H : ℕ) + H := by omega
-          exact_mod_cast congrArg (fun n : ℕ => (n : ℝ≥0∞)) hh
-        rw [hc, mul_add, mul_comm (r : ℝ≥0∞) (H : ℝ≥0∞)]
-      rw [hrN] at hstep
-      have hP' : P * ((N - H : ℕ) : ℝ≥0∞) = (r : ℝ≥0∞) * ((N - H : ℕ) : ℝ≥0∞) :=
-        (ENNReal.add_left_inj (by finiteness)).mp hstep
-      refine (ENNReal.mul_le_mul_iff_left
-        (show ((N - H : ℕ) : ℝ≥0∞) ≠ 0 by exact_mod_cast (by omega : (N - H : ℕ) ≠ 0))
-        (by finiteness)).mp (le_of_eq hP')
-    · calc P ≤ ∑ _v ∈ A, (1 : ℝ≥0∞) := Finset.sum_le_sum fun v _ => evalDist_apply_le_one _ _
-        _ = (H : ℝ≥0∞) := by rw [Finset.sum_const, nsmul_eq_mul, mul_one, hH]
-        _ ≤ (r : ℝ≥0∞) := by exact_mod_cast hHr
+    have hHlt : A.card < Fintype.card S :=
+      Finset.card_lt_univ_of_notMem (x := x) (by simpa [hA] using hax)
+    rcases Nat.lt_or_ge r A.card with hrH | hHr
+    · refine hsum fun v hv => ?_
+      have hav : a v := by simpa [hA] using hv
+      have h := evalDist_mem_drawUntil_mul_countP_not a r _
+        (Finset.nodup_toList (Finset.univ.erase v)) (x := x)
+        (by simpa using fun h : x = v => hax (h ▸ hav)) (by simpa using hax)
+      rw [countP_not_toList_erase a hav, countP_toList_erase a hav, length_toList_erase, ← hA,
+        min_eq_left (by omega)] at h
+      have hle := h.trans_le (NegHypergeom.expectedDraws_le (by omega))
+      have hA0 : (A.card : ℝ≥0∞) ≠ 0 := by simpa using Finset.ne_empty_of_mem hv
+      have hc : ((A.card - 1 : ℕ) : ℝ≥0∞) + 1 = A.card := by exact_mod_cast (by omega)
+      have hN : ((Fintype.card S - 1 : ℕ) : ℝ≥0∞) + 1 = (Fintype.card S - A.card : ℕ) + A.card := by
+        exact_mod_cast (by omega)
+      rw [hc, hN, mul_add, ENNReal.add_div, ENNReal.mul_div_cancel_right hA0 (by finiteness),
+        ENNReal.add_le_add_iff_right (by finiteness), ENNReal.mul_div_right_comm] at hle
+      exact (ENNReal.mul_le_mul_iff_left (by exact_mod_cast (by omega)) (by finiteness)).mp hle
+    · calc _ ≤ ∑ _v ∈ A, (1 : ℝ≥0∞) := Finset.sum_le_sum fun v _ => evalDist_apply_le_one _ _
+        _ ≤ (r : ℝ≥0∞) := by simpa using hHr
 
 /-- **The weighted column bound.** Charge every drawn value a weight; summed over the accepting
 centres, a column's expected charge is at most `r` times the column's total weight, whatever the
@@ -538,27 +479,18 @@ theorem sum_lintegral_sum_map_erase_le (a : S → Bool) (r : ℕ) (g : S → ℝ
     ∑ v ∈ Finset.univ.filter (fun v => a v),
         ∫⁻ d, (d.map g).sum ∂𝒟[drawUntil a r ((Finset.univ.erase v).toList)]
       ≤ (r : ℝ≥0∞) * ∑ x : S, g x := by
-  have hterm : ∀ v : S,
+  have hterm (v : S) :
       ∫⁻ d, (d.map g).sum ∂𝒟[drawUntil a r ((Finset.univ.erase v).toList)]
         = ∑ x : S, g x * 𝒟[drawUntil a r ((Finset.univ.erase v).toList)] {d | x ∈ d} := by
-    intro v
-    rw [lintegral_sum_map_drawUntil a r _ (Finset.nodup_toList _) g,
-      Finset.toList_toFinset]
+    rw [lintegral_sum_map_drawUntil a r _ (Finset.nodup_toList _) g, Finset.toList_toFinset]
     refine Finset.sum_subset (Finset.subset_univ _) fun x _ hx => ?_
-    obtain rfl : x = v := by simpa using hx
-    rw [evalDist_mem_drawUntil_eq_zero a r _ (by simp), mul_zero]
-  calc ∑ v ∈ Finset.univ.filter (fun v => a v),
-        ∫⁻ d, (d.map g).sum ∂𝒟[drawUntil a r ((Finset.univ.erase v).toList)]
-      = ∑ v ∈ Finset.univ.filter (fun v => a v), ∑ x : S,
-          g x * 𝒟[drawUntil a r ((Finset.univ.erase v).toList)] {d | x ∈ d} :=
-        Finset.sum_congr rfl fun v _ => hterm v
-    _ = ∑ x : S, g x * ∑ v ∈ Finset.univ.filter (fun v => a v),
-          𝒟[drawUntil a r ((Finset.univ.erase v).toList)] {d | x ∈ d} := by
-        rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun x _ => (Finset.mul_sum ..).symm
-    _ ≤ ∑ x : S, g x * (r : ℝ≥0∞) :=
-        Finset.sum_le_sum fun x _ => mul_le_mul' le_rfl (sum_evalDist_mem_erase_le a r x)
-    _ = (r : ℝ≥0∞) * ∑ x : S, g x := by rw [← Finset.sum_mul, mul_comm]
+    rw [evalDist_mem_drawUntil_eq_zero a r _ (by simpa using hx), mul_zero]
+  simp_rw [hterm]
+  rw [Finset.sum_comm, Finset.mul_sum]
+  refine Finset.sum_le_sum fun x _ => ?_
+  rw [← Finset.mul_sum, mul_comm]
+  gcongr
+  exact sum_evalDist_mem_erase_le a r x
 
 end Column
 
