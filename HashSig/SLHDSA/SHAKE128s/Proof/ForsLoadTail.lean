@@ -148,19 +148,6 @@ private theorem fixed_head_eq (remaining cutoff : Nat) (first second : View) :
     (fun tail : Tape remaining => cutoff < ∑ i, loads (Fin.cons second tail) i ^ 14)]
   exact prEvent_congr _ _ _ fun tail => by rw [loadSum_swapTail]
 
-private theorem view_cons_bijective (remaining : Nat) :
-    Function.Bijective (fun pair : View × Tape remaining =>
-      (Fin.cons pair.1 pair.2 : Tape (remaining + 1))) := by
-  constructor
-  · intro left right hsame
-    have hhead := congrFun hsame 0
-    have htail : ∀ index : Fin remaining, left.2 index = right.2 index := fun index => by
-      have := congrFun hsame index.succ
-      simpa using this
-    exact Prod.ext (by simpa using hhead) (funext htail)
-  · intro word
-    exact ⟨(word 0, Fin.tail word), Fin.cons_self_tail word⟩
-
 /-- Fixing the first digest view leaves a symmetric load-tail probability unchanged. -/
 theorem prEvent_uniform_tail_load_gt_eq_uniform_tape
     (remaining cutoff : Nat) (first : View) :
@@ -185,7 +172,7 @@ theorem prEvent_uniform_tail_load_gt_eq_uniform_tape
     _ = _ := SampleableType.prEvent_uniformSample_pair_of_bijective
       (α := View) (β := Tape remaining) (γ := Tape (remaining + 1))
       (g := fun (head : View) (tail : Tape remaining) => Fin.cons head tail)
-      (view_cons_bijective remaining)
+      (Fin.consEquiv fun _ : Fin (remaining + 1) => View).bijective
       (fun tape : Tape (remaining + 1) => cutoff < ∑ i, loads tape i ^ 14)
 
 end SLHDSA.SHAKE128s.ForsDisclosureTape

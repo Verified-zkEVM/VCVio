@@ -96,12 +96,8 @@ theorem rom_run_inr (input : Bytes) (cache : QueryCache HashSpec) :
 
 /-- A block of `trials` independent uniform answers, used to pad a short recording out to a
 full tape. -/
-@[expose] noncomputable def padding : Nat → ProbComp (List HashOutput)
-  | 0 => pure []
-  | n + 1 => do
-      let value ← ($ᵗ HashOutput : ProbComp HashOutput)
-      let rest ← padding n
-      pure (value :: rest)
+@[expose] noncomputable def padding (n : Nat) : ProbComp (List HashOutput) :=
+  replicate n ($ᵗ HashOutput : ProbComp HashOutput)
 
 /-- Every recorded run is a run: dropping the recording lands in the support of the plain run
 of the shared oracle. This lets a fact proved about the game, such as a budget or a cache
@@ -136,9 +132,17 @@ theorem recorder_cache_value_persists {α : Type} (keep : Bytes → Prop)
 /-- Padding draws the same independent samples as the generic list replication program. -/
 theorem padding_eq_replicate (n : Nat) :
     padding n = replicate n ($ᵗ HashOutput : ProbComp HashOutput) := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [padding, replicate_succ_bind, ih]
+  rfl
+
+/-- An empty block consumes no randomness. -/
+theorem padding_zero : padding 0 = pure [] := replicate_zero _
+
+/-- The first answer of a nonempty block is independent of the rest. -/
+theorem padding_succ (n : ℕ) :
+    padding (n + 1) = (do
+      let value ← ($ᵗ HashOutput : ProbComp HashOutput)
+      let rest ← padding n
+      pure (value :: rest)) := replicate_succ_bind _ _
 
 /-- Uniform padding has full support on the lists of the requested length. -/
 theorem mem_support_padding_iff (n : Nat) (tape : List HashOutput) :

@@ -78,7 +78,7 @@ successful mass. The weaker constant-allowance and disagreement/bad-world rules 
 same argument.
 
 `AddWriterT.expectedCost` integrates the cost marginal on the chosen cost space. Weighted
-query-cost and CostModel expectations use this same definition. Pathwise expectation bounds
+query-cost and instrumented-run expectations use this same definition. Pathwise expectation bounds
 need a measurable valuation; upper bounds permit failure, while lower and exact bounds require
 `IsProbabilityMeasure` on the actual cost marginal. A valuation constant on reachable costs
 integrates to its value times successful mass. Structural constant-cost laws need no attachment;
@@ -732,6 +732,11 @@ applied by name (`rw`, `exact`, or a `simp [...]` argument).
 | `support_pure` | `support (pure x) = {x}` | `grind =` |
 
 ### Bind
+
+For an upper bound on an event over several draws, use
+`refine prEvent_bind_le fun a => ?_` to fix the first draw. If the proof uses reachability,
+`refine prEvent_bind_le_of_support fun a ha => ?_` also gives `ha : a ∈ support mx`.
+The draw may lose mass. A lower bound needs a separate check on the mass of the draw.
 
 | Lemma | Statement | Tags |
 |-------|-----------|------|

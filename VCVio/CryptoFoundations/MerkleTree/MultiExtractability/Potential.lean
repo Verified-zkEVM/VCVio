@@ -178,60 +178,13 @@ theorem multiCheckpointErrorNumeratorAtMissCount_miss_step
           (remaining - 1) (cached + 1) continuationMisses ≤
       multiCheckpointErrorNumeratorAtMissCount nodeBudget checkpointCount verifierOverhead
         remaining cached (continuationMisses + 1) := by
-  have hkeys : cached + 1 + continuationMisses =
-      cached + (continuationMisses + 1) := by omega
-  have hchoose : (continuationMisses + 1).choose 2 =
-      continuationMisses + continuationMisses.choose 2 := by
-    rw [show continuationMisses + 1 = continuationMisses.succ by omega,
-      Nat.choose_succ_succ]
-    simp
   have htarget := sharedExtractedLabelCountBound_mono_keyCount nodeBudget checkpointCount
-    (show cached ≤ cached + (continuationMisses + 1) by omega)
-  have htargetTerm :
-      sharedExtractedLabelCountBound nodeBudget checkpointCount cached +
-          sharedExtractedLabelCountBound nodeBudget checkpointCount
-              (cached + (continuationMisses + 1)) *
-            (remaining - 1 + verifierOverhead) ≤
-        sharedExtractedLabelCountBound nodeBudget checkpointCount
-            (cached + (continuationMisses + 1)) *
-          (remaining + verifierOverhead) := by
-    calc
-      _ ≤ sharedExtractedLabelCountBound nodeBudget checkpointCount
-              (cached + (continuationMisses + 1)) +
-            sharedExtractedLabelCountBound nodeBudget checkpointCount
-                (cached + (continuationMisses + 1)) *
-              (remaining - 1 + verifierOverhead) :=
-        Nat.add_le_add_right htarget _
-      _ = _ := by
-        have hremaining' : remaining + verifierOverhead =
-            (remaining - 1 + verifierOverhead) + 1 := by omega
-        rw [hremaining', Nat.mul_succ]
-        omega
-  have hcollision :
-      cached + continuationMisses * (cached + 1) + continuationMisses.choose 2 =
-        (continuationMisses + 1) * cached + (continuationMisses + 1).choose 2 := by
-    rw [hchoose]
-    simp only [Nat.mul_add, Nat.add_mul, Nat.mul_one, Nat.one_mul]
-    omega
+    (Nat.le_add_right cached (continuationMisses + 1))
+  have hkeys : cached + 1 + continuationMisses = cached + (continuationMisses + 1) := by omega
+  have hbudget : remaining + verifierOverhead = remaining - 1 + verifierOverhead + 1 := by omega
   unfold multiCheckpointErrorNumeratorAtMissCount
-  rw [hkeys]
-  calc
-    cached + sharedExtractedLabelCountBound nodeBudget checkpointCount cached +
-          (continuationMisses * (cached + 1) + continuationMisses.choose 2 +
-            sharedExtractedLabelCountBound nodeBudget checkpointCount
-                (cached + (continuationMisses + 1)) *
-              (remaining - 1 + verifierOverhead)) =
-        (cached + continuationMisses * (cached + 1) + continuationMisses.choose 2) +
-          (sharedExtractedLabelCountBound nodeBudget checkpointCount cached +
-            sharedExtractedLabelCountBound nodeBudget checkpointCount
-                (cached + (continuationMisses + 1)) *
-              (remaining - 1 + verifierOverhead)) := by ac_rfl
-    _ ≤ ((continuationMisses + 1) * cached + (continuationMisses + 1).choose 2) +
-          sharedExtractedLabelCountBound nodeBudget checkpointCount
-              (cached + (continuationMisses + 1)) *
-            (remaining + verifierOverhead) :=
-      Nat.add_le_add (le_of_eq hcollision) htargetTerm
-    _ = _ := rfl
+  rw [cachePairs_succ, hkeys, hbudget, Nat.mul_succ _ (remaining - 1 + verifierOverhead)]
+  omega
 
 private theorem multiCheckpointErrorNumeratorAtMissCount_zero
     (nodeBudget checkpointCount verifierOverhead remaining cached : ℕ) :

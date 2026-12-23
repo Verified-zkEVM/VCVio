@@ -10,6 +10,7 @@ public import VCVio.OracleComp.QueryTracking.CachingLoggingOracle
 public import VCVio.OracleComp.QueryTracking.Collision
 public import VCVio.EvalDist.Monad.Measure
 import VCVio.OracleComp.QueryTracking.Birthday
+import Mathlib.Data.Nat.Choose.Vandermonde
 
 /-!
 # Adaptive-prefix bounds for a shared random oracle
@@ -87,6 +88,21 @@ namespace OracleComp
 
 variable {ι Y X R C : Type}
 
+/-- Split the new unordered pairs at a cache handoff. Each phase pays for pairs
+within its misses and pairs with entries already present when it starts. -/
+theorem cachePairs_add (cached first second : ℕ) :
+    (first + second) * cached + (first + second).choose 2 =
+      first * cached + first.choose 2 + (second * (cached + first) + second.choose 2) := by
+  rw [Nat.add_choose_eq]
+  simp [Finset.Nat.sum_antidiagonal_succ]
+  ring
+
+/-- A first miss pairs with every old cell. Its entry stays cached for the suffix. -/
+theorem cachePairs_succ (cached n : ℕ) :
+    (n + 1) * cached + (n + 1).choose 2 = cached + (n * (cached + 1) + n.choose 2) := by
+  rw [Nat.add_comm n 1, cachePairs_add]
+  simp
+
 /-- The energy after `prefixMisses` further cache misses of the prefix, with `remaining` queries
 left and `cached` populated inputs. The term `prefixMisses * cached + choose prefixMisses 2` is the
 sum over those misses of `cached + j`, the bound on the number of answers that make the `j`-th
@@ -119,21 +135,12 @@ private lemma adaptivePrefixEnergy_hit_le
   omega
 
 private lemma adaptivePrefixEnergy_miss_eq
-    (targetCount : ℕ → ℕ) (overhead remaining cached prefixMisses : ℕ)
-    (hprefix : prefixMisses < remaining) :
+    (targetCount : ℕ → ℕ) (overhead remaining cached prefixMisses : ℕ) :
     cached + adaptivePrefixEnergy targetCount overhead (remaining - 1) (cached + 1)
         prefixMisses =
       adaptivePrefixEnergy targetCount overhead remaining cached (prefixMisses + 1) := by
-  have htarget : cached + 1 + prefixMisses = cached + (prefixMisses + 1) := by omega
-  have hremaining : remaining - 1 - prefixMisses = remaining - (prefixMisses + 1) := by omega
-  have hchoose : (prefixMisses + 1).choose 2 =
-      prefixMisses + prefixMisses.choose 2 := by
-    rw [show prefixMisses + 1 = prefixMisses.succ by omega, Nat.choose_succ_succ]
-    simp
   unfold adaptivePrefixEnergy
-  rw [htarget, hremaining, hchoose]
-  simp only [Nat.mul_succ, Nat.succ_mul]
-  omega
+  simp only [cachePairs_succ, Nat.add_assoc, Nat.sub_sub, Nat.add_comm 1 prefixMisses]
 
 private lemma adaptivePrefixPotential_terminal_le
     (targetCount : ℕ → ℕ) (overhead remaining cached : ℕ) :
@@ -162,10 +169,7 @@ private lemma adaptivePrefixPotential_miss_le
   rw [Finset.add_sup (by simp)]
   apply Finset.sup_le
   intro prefixMisses hprefix
-  rw [adaptivePrefixEnergy_miss_eq targetCount overhead remaining cached prefixMisses
-    (by
-      simp only [Finset.mem_range] at hprefix
-      omega)]
+  rw [adaptivePrefixEnergy_miss_eq]
   apply Finset.le_sup
   simp only [Finset.mem_range] at hprefix ⊢
   omega
