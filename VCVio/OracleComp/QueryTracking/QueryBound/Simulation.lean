@@ -138,9 +138,7 @@ theorem isTotalQueryBound_simulateQ_postInsert
   refine IsTotalQueryBound.simulateQ_of_step_le hoa fun t => ?_
   simp only [QueryImpl.postInsert_apply, monadLift_self]
   refine isTotalQueryBound_bind (h_so t) (fun u => ?_)
-  exact isTotalQueryBound_bind (h_nx t u)
-    (fun _ => show IsTotalQueryBound (pure u : OracleComp spec' _) 0 from
-      isTotalQueryBound_pure _ _)
+  exact isTotalQueryBound_bind (h_nx t u) fun _ => isTotalQueryBound_pure u 0
 
 /-- Suppose each handler call `impl t` makes at most `cost` queries satisfying `q` when `p t`
 holds, and none when it fails. If `oa` makes at most `n` queries satisfying `p`, then

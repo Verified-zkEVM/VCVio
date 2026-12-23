@@ -92,9 +92,7 @@ theorem isTotalQueryBound_treeM
       have hboth := isTotalQueryBound_bind hleft fun left =>
         isTotalQueryBound_bind hright fun right =>
           isTotalQueryBound_bind (hnode (z + 1) t left.getRootValue right.getRootValue)
-            fun root => show IsTotalQueryBound
-              (pure (BinaryTree.FullData.internal root left right) : OracleComp spec _) 0 from
-                isTotalQueryBound_pure _ _
+            fun root => isTotalQueryBound_pure (BinaryTree.FullData.internal root left right) 0
       refine hboth.mono ?_
       rw [← tree_query_budget_succ]
       omega
@@ -139,8 +137,7 @@ theorem isTotalQueryBound_authPathM
         (sibling (idx / 2 ^ z)) hleaf hnode
       have hboth := isTotalQueryBound_bind ih fun path =>
         isTotalQueryBound_bind hsibling fun siblingRoot =>
-          show IsTotalQueryBound
-            (pure (path ++ [siblingRoot]) : OracleComp spec _) 0 from isTotalQueryBound_pure _ _
+          isTotalQueryBound_pure (path ++ [siblingRoot]) 0
       refine hboth.mono ?_
       rw [← auth_query_budget_succ]
       omega
@@ -163,8 +160,7 @@ theorem isTotalQueryBound_intrinsicAuthPathM
         leafBudget nodeBudget z (sibling (idx / 2 ^ z)) hleaf hnode
       have hboth := isTotalQueryBound_bind ih fun path =>
         isTotalQueryBound_bind hsibling fun siblingRoot =>
-          show IsTotalQueryBound
-            (pure (path.push siblingRoot) : OracleComp spec _) 0 from isTotalQueryBound_pure _ _
+          isTotalQueryBound_pure (path.push siblingRoot) 0
       refine hboth.mono ?_
       rw [← auth_query_budget_succ]
       omega

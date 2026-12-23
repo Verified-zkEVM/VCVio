@@ -231,9 +231,7 @@ theorem keyMaterialQueries_bound (I : Interval h)
   apply isTotalQueryBound_bind (startQueries_bound I p pp)
   intro starts
   simpa only [Nat.add_zero] using isTotalQueryBound_bind (fillerQueries_bound I p pp)
-    (fun fillers => (show IsTotalQueryBound (pure (pp, starts, fillers) : OracleComp
-      (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response) _) 0
-      from isTotalQueryBound_pure _ _))
+    fun fillers => isTotalQueryBound_pure (pp, starts, fillers) 0
 
 /-- With the real PRF at `key`, the retry queries return the randomizers the scheme derives from
 `key`. -/

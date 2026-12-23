@@ -156,50 +156,13 @@ lemma hidingImpl₁_step_totalBound (s : S) (ms : M × S)
     (st : QueryCache (CMOracle M S C) × ℕ) :
     IsTotalQueryBound ((hidingImpl₁ s ms).run st) 1 := by
   obtain ⟨cache, cnt⟩ := st
-  cases hcache : cache ms with
-  | some u =>
-      simpa [hidingImpl₁, hcache, StateT.run_bind, StateT.run_get, monad_norm] using
-        (show IsTotalQueryBound
-            (pure (u, (cache, cnt)) :
-              OracleComp (CMOracle M S C) (C × (QueryCache (CMOracle M S C) × ℕ))) 1 from
-          isTotalQueryBound_pure _ _)
-  | none =>
-      simpa [hidingImpl₁, hcache, StateT.run_bind, StateT.run_get, monad_norm,
-        StateT.run_set, StateT.run_pure, OracleComp.liftM_run_StateT, MonadLift.monadLift]
-        using
-          (show IsTotalQueryBound
-              (((CMOracle M S C).query ms :
-                  OracleComp (CMOracle M S C) C) >>= fun u =>
-                pure (u, (cache.cacheQuery ms u,
-                  if ms.2 == s then cnt + 1 else cnt)))
-              1 from by
-            rw [isTotalQueryBound_query_bind_iff]
-            exact ⟨Nat.one_pos, fun _ => isTotalQueryBound_pure _ _⟩)
+  cases hcache : cache ms <;> simp [hidingImpl₁, hcache]
 
 lemma hidingImplCountAll_step_totalBound (ms : M × S)
     (st : QueryCache (CMOracle M S C) × (S → ℕ)) :
     IsTotalQueryBound ((hidingImplCountAll (M := M) (S := S) (C := C) ms).run st) 1 := by
   obtain ⟨cache, counts⟩ := st
-  cases hcache : cache ms with
-  | some u =>
-      simpa [hidingImplCountAll, hcache, StateT.run_bind, StateT.run_get, monad_norm] using
-        (show IsTotalQueryBound
-            (pure (u, (cache, counts)) :
-              OracleComp (CMOracle M S C)
-                (C × (QueryCache (CMOracle M S C) × (S → ℕ)))) 1 from
-          isTotalQueryBound_pure _ _)
-  | none =>
-      simpa [hidingImplCountAll, hcache, StateT.run_bind, StateT.run_get, monad_norm,
-        StateT.run_set, StateT.run_pure, OracleComp.liftM_run_StateT, MonadLift.monadLift]
-        using
-          (show IsTotalQueryBound
-              (((CMOracle M S C).query ms :
-                  OracleComp (CMOracle M S C) C) >>= fun u =>
-                pure (u, (cache.cacheQuery ms u,
-                  Function.update counts ms.2 (counts ms.2 + 1))))
-              1 from by
-            rw [isTotalQueryBound_query_bind_iff]
-            exact ⟨Nat.one_pos, fun _ => isTotalQueryBound_pure _ _⟩)
+  cases hcache : cache ms <;> simp [hidingImplCountAll, hcache]
 
 /-- Single-step projection: projecting `hidingImplCountAll` to one salt counter
 recovers `hidingImpl₁ s`. -/

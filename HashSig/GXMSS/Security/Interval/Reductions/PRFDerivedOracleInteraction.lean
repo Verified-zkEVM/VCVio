@@ -57,11 +57,8 @@ theorem oracleSign_bound (hash : HashInstance PP T X H h w v)
   split
   · simpa only [Nat.add_zero] using isTotalQueryBound_bind
       (retryQueries_bound p budget core.complete.seed epoch message)
-      (fun randomizers => (show IsTotalQueryBound (pure
-        (GXMSS.Interval.PRFDerived.signResult hash enc I core epoch message randomizers).output :
-          OracleComp (PRFScheme.PRFOracleSpec
-            (GXMSS.Interval.PRFDerived.Query PP M h v) Response) _) 0 from
-              isTotalQueryBound_pure _ _))
+      fun randomizers => isTotalQueryBound_pure (GXMSS.Interval.PRFDerived.signResult
+        hash enc I core epoch message randomizers).output 0
   · exact isTotalQueryBound_pure _ _
 
 /-- At an inactive epoch one signing call makes no function query. -/

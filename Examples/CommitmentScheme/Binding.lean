@@ -145,14 +145,8 @@ private lemma binding_win_implies_collision {t : ℕ}
 /-- `IsTotalQueryBound` for the binding game's inner computation: `t + 2`
 (adversary's `t` queries + 2 verification queries). -/
 private lemma bindingInner_totalBound {t : ℕ} (A : BindingAdversary M S C t) :
-    IsTotalQueryBound (bindingInner A) (t+2) := by
-  apply isTotalQueryBound_bind A.queryBound
-  intro ⟨c, m₀, s₀, m₁, s₁⟩
-  change IsTotalQueryBound _ 2
-  rw [isTotalQueryBound_query_bind_iff]
-  refine ⟨by omega, fun c₀ => ?_⟩
-  rw [isTotalQueryBound_query_bind_iff]
-  exact ⟨Nat.one_pos, fun _ => isTotalQueryBound_pure _ _⟩
+    IsTotalQueryBound (bindingInner A) (t+2) :=
+  isTotalQueryBound_bind A.queryBound fun _ => by simp
 
 /-! ## Fresh-query branch: bounding the verification-time guess -/
 
