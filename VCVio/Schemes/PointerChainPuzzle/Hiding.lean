@@ -822,7 +822,7 @@ theorem absDiff_hidingExperiment_privateExperiment_le [SampleableType Salt] [NeZ
       Pr{let z ← (simulateQ (sealSpec n S L Salt Ctx N K).romImpl
         (privateExperiment m prf codec encodePuzzle mkCtx initAcc adv b)).run ∅}[
           BadK z.1.2 z.2] := by
-  rw [ProbCompRuntime.rom_evalDist, ← prEvent_eq_evalDist_singleton, StateT.run'_eq, prEvent_map]
+  rw [ProbCompRuntime.rom_evalDist_singleton]
   have hA : Pr{let x ← (simulateQ (sealSpec n S L Salt Ctx N K).romImpl
       ((sealScheme n m mkCtx initAcc N K).hidingExperiment
         (sealDEM (Ctx := Ctx) prf codec encodePuzzle) plaintextLength adv b)).run ∅}[x.1 = true] ≤

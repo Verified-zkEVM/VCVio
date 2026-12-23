@@ -66,12 +66,25 @@ stopping-time argument used when an adaptive prefix and a transcript-dependent s
 lazy random function. Protocol-specific files should instantiate this theorem rather than copy its
 cache/log induction.
 
+For a cache with `k` entries, `n` misses create `n * k + n.choose 2` potential
+collision pairs. `OracleComp.cachePairs_add` splits this count at any phase
+boundary. The suffix starts with all entries added by the prefix.
+`OracleComp.cachePairs_succ` isolates the first miss for the ordinary and
+multi-checkpoint Merkle recurrences. Both identities hold for each run, even
+when later queries depend on earlier replies.
+
 `measure_adaptivePrefixRunFrom_le` proves this bound for any lawful measure semantics with
 uniform query measures and a measurable terminal event. Its proof uses a bad-event decomposition
 of a Lebesgue integral. `prEvent_adaptivePrefixRunFrom_le` reads it for `Pr{…}` events under
 uniform oracle answer measures. The online-target counterpart is
 `MerkleTreeMultiExtractability.measure_onlineAdaptivePrefixRunFrom_logged_le`; its target set
 is evaluated on the pre-query log.
+
+`OracleComp.runWithLoggedOracle impl oa` runs a program over `spec + spec'` and logs only the
+queries to `spec'`. `LoggingOracle/Run.lean` gives its equations on `pure`, `bind`, `map`, single
+queries and lifted computations of `spec`, for any lawful monad with a lawful lift. The signing and
+tagging runs of the chosen-message games are instances; `SignatureAlg/SigningOracle.lean` states the equations for
+`SignatureAlg.runWithSigningOracle`.
 
 A reduction that guesses which query is the bad one uses
 `OracleComp.prEvent_exists_mem_withQueryLog_le_mul_prEvent_getD` (`LoggingOracle/Guess.lean`): for
@@ -232,6 +245,20 @@ PolyFun also bounds resource growth by a uniform program budget in
 The footprint theorem charges the caller for the calls it made on the particular return path.
 For the meter that counts individual keys forwarded by a memoizing handler, see
 [PolyFun's cache-meter law](https://github.com/Verified-zkEVM/PolyFun/pull/499).
+
+### Charging pairs at a stopping time
+
+`OracleComp.prEvent_romImpl_collision_le_expected_pairs` bounds the collision probability of a
+random oracle by the expectation of `K.choose 2 / N`. Here `K` is the final number of cached
+keys, and every reply type has at least `N` elements. The key type may be infinite, as for byte
+strings. Each miss adds one pair with each earlier key, and the client may stop based on the new
+reply. `OracleComp.prEvent_romImpl_collision_le_choose` takes a bound on `K` over the possible
+final states. `OracleComp.enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle` derives that
+bound from a bound on the number of hash queries. The `prEvent_randomOracle_…` forms are for a
+client without private randomness.
+
+`OracleComp.IsPotentialStep.passthrough_add` carries a potential argument for a stateful handler
+to the handler that also forwards uniform draws.
 
 ## Association-list cache representation
 

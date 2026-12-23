@@ -5,17 +5,15 @@ Authors: Quang Dao
 -/
 
 module
-public import LatticeCrypto.MLDSA.Encoding
-public import LatticeCrypto.MLDSA.Concrete.Rounding
-public import LatticeCrypto.MLDSA.Concrete.NTT
 public import Extern.MLDSA.Sampling
-public import LatticeCrypto.MLDSA.Concrete.Encoding
+public import LatticeCrypto.MLDSA.Concrete.Instance
 
 /-!
-# Concrete ML-DSA Instance
+# Native ML-DSA Instance
 
-Wires the concrete rounding, NTT, sampling, hashing, and byte encoding layers into the
-abstract `Primitives` and `Encoding` bundles used by the ML-DSA specification.
+The concrete `Primitives` and `Encoding` bundles of `LatticeCrypto/MLDSA/Concrete/Instance.lean`
+at the native SHAKE backend, for a general parameter set and for ML-DSA-44, ML-DSA-65 and
+ML-DSA-87.
 -/
 
 public section
@@ -25,52 +23,15 @@ namespace MLDSA.Concrete
 
 open MLDSA
 
-/-- The total number of `true` entries in a vector of hint polynomials, summing
-`MLDSA.Concrete.hintWeight` over its components. This is the `hintWeight` of
-`concretePrimitives`, which signing (FIPS 204 Algorithm 7) and verification compare against `ω`. -/
-def hintWeightVec {k : Nat} (h : Vector Hint k) : Nat :=
-  h.toList.foldl (fun acc hi => acc + MLDSA.Concrete.hintWeight hi) 0
-
-/-- Concrete ML-DSA primitives obtained by wiring the concrete FIPS 204 algorithms into the
-abstract `Primitives` interface. -/
+/-- Concrete ML-DSA primitives over the native SHAKE backend. -/
 @[expose]
-def concretePrimitives (p : Params) : Primitives p where
-  High := High
-  Power2High := Power2High
-  Hint := Hint
-  expandSeed := fun seed => MLDSA.Concrete.expandSeed seed p
-  expandA := fun rho => MLDSA.Concrete.expandA rho p
-  expandS := fun rhoPrime => MLDSA.Concrete.expandS rhoPrime p
-  expandMask := fun rhoPrime kappa => MLDSA.Concrete.expandMask rhoPrime kappa p
-  sampleInBall := fun cTilde => MLDSA.Concrete.sampleInBall p cTilde
-  hashMessage := MLDSA.Concrete.hashMessage
-  hashPrivateSeed := MLDSA.Concrete.hashPrivateSeed
-  hashCommitment := fun mu w1 =>
-    MLDSA.Concrete.hashCommitmentBytes mu (ByteArray.mk w1.toArray) p
-  hashPublicKey := fun rho t1 =>
-    MLDSA.Concrete.hashPublicKeyBytes (MLDSA.Concrete.pkEncode p rho t1)
-  highBits := MLDSA.Concrete.highBits p
-  highBitsShift := MLDSA.Concrete.highBitsShift p
-  lowBits := MLDSA.Concrete.lowBits p
-  makeHint := MLDSA.Concrete.makeHint p
-  useHint := MLDSA.Concrete.useHint p
-  power2Round := MLDSA.Concrete.power2Round
-  power2RoundShift := MLDSA.Concrete.power2RoundShift
-  w1Encode := MLDSA.Concrete.w1Encode p
-  hintWeight := hintWeightVec
+def concretePrimitives (p : Params) : Primitives p :=
+  nativeShake.primitives p
 
-/-- Concrete ML-DSA byte encoding bundle for a parameter set. -/
+/-- Concrete ML-DSA byte encoding bundle for a parameter set, over the native primitives. -/
 @[expose]
-def concreteEncoding (p : Params) : Encoding p (concretePrimitives p) where
-  EncodedPK := ByteArray
-  EncodedSK := ByteArray
-  EncodedSig := ByteArray
-  pkEncode := MLDSA.Concrete.pkEncode p
-  pkDecode := MLDSA.Concrete.pkDecode p
-  skEncode := MLDSA.Concrete.skEncode p
-  skDecode := MLDSA.Concrete.skDecode p
-  sigEncode := MLDSA.Concrete.sigEncode p
-  sigDecode := MLDSA.Concrete.sigDecode p
+def concreteEncoding (p : Params) : Encoding p (concretePrimitives p) :=
+  nativeShake.encoding p
 
 /-- Concrete primitives specialized to ML-DSA-44. -/
 @[expose]
