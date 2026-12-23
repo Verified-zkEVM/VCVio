@@ -837,44 +837,10 @@ lemma length_snd_le_of_mem_support_simImpl_run {α : Type} (pk : PK) (cStar : C)
     (c : ℕ) (hc : oa.IsQueryBoundP (· matches .inr (.inr _)) c) :
     ∀ s : SimState M C, ∀ z ∈ support ((simulateQ (simImpl pke pk cStar) oa).run s),
       z.2.2.length ≤ s.2.length + c := by
-  induction oa using OracleComp.inductionOn generalizing c with
-  | pure x =>
-    intro s z hz
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    dsimp only
-    omega
-  | query_bind t k ih =>
-    intro s z hz
-    rw [isQueryBoundP_query_bind_iff] at hc
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, id_map,
-      OracleQuery.input_query, StateT.run_bind, mem_support_bind_iff] at hz
-    obtain ⟨y, hy, hz⟩ := hz
-    rcases t with (n | m) | (⟨c', m⟩ | c')
-    · rw [simImpl_run_unif, support_map] at hy
-      obtain ⟨u, -, rfl⟩ := hy
-      dsimp only at hz
-      exact ih u c (hc.2 u) s z hz
-    · rw [simImpl_run_hash, support_map] at hy
-      obtain ⟨u, -, rfl⟩ := hy
-      dsimp only at hz
-      exact ih u c (by simpa using hc.2 u) (s.1 ++ [m], s.2) z hz
-    · rw [simImpl_run_check, support_map] at hy
-      obtain ⟨u, -, rfl⟩ := hy
-      dsimp only at hz
-      exact ih (decide (pke.encrypt pk m u = c')) c (by simpa using hc.2 _) (s.1 ++ [m], s.2) z hz
-    · have hc0 : 0 < c := by simpa using hc.1
-      have := ih y.1 (c - 1) (by simpa using hc.2 y.1) y.2 z hz
-      rw [simImpl_run_valid] at hy
-      split_ifs at hy
-      · rw [support_pure, Set.mem_singleton_iff] at hy
-        subst hy
-        dsimp only at this
-        omega
-      · rw [support_map] at hy
-        obtain ⟨b, -, rfl⟩ := hy
-        simp only [List.length_append, List.length_singleton] at this
-        omega
+  refine hc.cost_le_of_mem_support_run_simulateQ (fun s : SimState M C => s.2.length) ?_ ?_ <;>
+    rintro ((n | m) | (⟨c', m⟩ | c')) ht s
+  all_goals try by_cases h : c' = cStar
+  all_goals simp_all [simImpl]
 
 /-- On the support of the annotated run, a `true` result sets the flag, and the payment is at
 most `δk` per recorded message plus `γ` per logged validity query. -/
