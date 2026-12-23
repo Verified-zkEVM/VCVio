@@ -117,17 +117,11 @@ theorem trace_jointPost_purifiedRuntime_batch (I : L.Interp)
     ((purifiedRuntime X Y).batch.jointPost I x ρ p).matrix.trace =
       ∑ H : X → Y, (Fintype.card Y : ℂ)⁻¹ ^ Fintype.card X *
         ((parallelOracleRuntime H).jointPost I x ρ p).matrix.trace := by
-  calc
-    _ = ((purifiedRuntime X Y).jointPost .instruments (x.sequentialize I) ρ p).matrix.trace :=
-      congrArg (fun σ ↦ σ.matrix.trace)
-        ((purifiedRuntime X Y).jointPost_sequentialize I x ρ p).symm
-    _ = ∑ H : X → Y, (Fintype.card Y : ℂ)⁻¹ ^ Fintype.card X *
-        ((additiveOracleRuntime H).jointPost .instruments (x.sequentialize I) ρ p).matrix.trace :=
-      trace_jointPost_purifiedRuntime .instruments (x.sequentialize I) ρ p
-    _ = _ := Finset.sum_congr rfl fun H _ ↦ congrArg
-      ((Fintype.card Y : ℂ)⁻¹ ^ Fintype.card X * ·)
-      (congrArg (fun σ ↦ σ.matrix.trace)
-        ((additiveOracleRuntime H).jointPost_sequentialize I x ρ p))
+  rw [← QuantumRuntime.jointPost_sequentialize]
+  refine (trace_jointPost_purifiedRuntime .instruments (x.sequentialize I) ρ p).trans ?_
+  refine Finset.sum_congr rfl fun H _ ↦ ?_
+  rw [parallelOracleRuntime, ← QuantumRuntime.jointPost_sequentialize]
+  rfl
 
 /-- The purified parallel runtime realizes observations of the parallel QROM law, sampling
 one function for all slots and all rounds. -/

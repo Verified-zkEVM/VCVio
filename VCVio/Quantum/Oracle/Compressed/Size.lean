@@ -79,13 +79,7 @@ theorem databaseSupportedOn_kronecker_single_empty [DecidableEq Y] (ρ : Matrix 
     DatabaseSupportedOn 0
       (ρ ⊗ₖ Matrix.single (Database.empty : Database X Y) Database.empty (1 : ℂ)) := by
   intro p p' hp
-  rw [kroneckerMap_apply] at hp
-  have h := right_ne_zero_of_mul hp
-  rw [Matrix.single_apply] at h
-  split_ifs at h with he
-  · exact ⟨show p.2.size ≤ 0 by rw [← he.1, Database.size_empty],
-      show p'.2.size ≤ 0 by rw [← he.2, Database.size_empty]⟩
-  · exact absurd rfl h
+  exact (querySupportedOn_single (q := Database.size) (by simp)) p.2 p'.2 (right_ne_zero_of_mul hp)
 
 end database
 
@@ -148,14 +142,10 @@ theorem DatabaseSupportedOn.queryStep_compressedRuntime {A : QReg} {t : ℕ} (E 
     {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ} (h : DatabaseSupportedOn t ρ) :
     DatabaseSupportedOn (t + 1) (((compressedRuntime X Y).queryStep () E ℓ).branch r ρ) := by
   rw [QuantumRuntime.queryStep_branch_apply]
-  have h₁ := (h.branch_relabel (QuantumRuntime.queryEquivIn ℓ (Database X Y))).imp
-    (q' := fun m : ((X × Y) × Database X Y) × E ↦ m.1.2.size) (S' := Set.Iic t) fun m hm ↦ by
-      obtain ⟨y, rfl⟩ := (QuantumRuntime.queryEquivIn ℓ (Database X Y)).surjective m
-      rwa [Function.comp_apply, Equiv.symm_apply_apply] at hm
-  refine (h₁.amplify_conj_compressedOracle.branch_relabel
-    (QuantumRuntime.queryEquivOut _ (Database X Y) E)).imp fun m hm ↦ ?_
-  obtain ⟨y, rfl⟩ := (QuantumRuntime.queryEquivOut _ (Database X Y) E).surjective m
-  rwa [Function.comp_apply, Equiv.symm_apply_apply] at hm
+  have h₁ : QuerySupportedOn (fun m : ((X × Y) × Database X Y) × E ↦ m.1.2.size) (Set.Iic t) _ :=
+    h.branch_relabel (QuantumRuntime.queryEquivIn ℓ (Database X Y))
+  exact h₁.amplify_conj_compressedOracle.branch_relabel
+    (QuantumRuntime.queryEquivOut _ (Database X Y) E)
 
 variable {L : LocalSig.{u, v}} {W : QReg → Type w} {A : QReg}
 
@@ -170,9 +160,8 @@ theorem DatabaseSupportedOn.run_compressedRuntime (I : L.Interp)
   induction x using QuantumComp.inductionOn generalizing q t with
   | pure _ y =>
     rw [QuantumRuntime.run_pure]
-    by_cases hp : p = ⟨_, y⟩
-    · subst hp
-      rw [DSubInstrument.branch_ret_self]
+    obtain rfl | hp := eq_or_ne p ⟨_, y⟩
+    · rw [DSubInstrument.branch_ret_self]
       exact hρ.mono (Nat.le_add_right t q)
     · rw [DSubInstrument.branch_ret_of_ne _ hp]
       exact querySupportedOn_zero _ _
@@ -182,12 +171,10 @@ theorem DatabaseSupportedOn.run_compressedRuntime (I : L.Interp)
     exact QuerySupportedOn.tsum fun b ↦ ih b (hx b) (hρ.amplify _)
   | queryBind _ i E ℓ k ih =>
     obtain ⟨hq, hk⟩ := (QuantumComp.isQueryBound_queryBind_iff i E ℓ k _).mp hx
-    have hb : Function.update (fun _ : Unit ↦ q) i (q - 1) = fun _ ↦ q - 1 :=
-      funext fun j ↦ by cases i; cases j; exact Function.update_self ..
-    rw [hb] at hk
+    rw [show Function.update (fun _ : Unit ↦ q) i (q - 1) = fun _ ↦ q - 1 from
+      funext fun _ ↦ Function.update_self ..] at hk
     rw [QuantumRuntime.run_queryBind, DSubInstrument.branch_bind_apply]
     refine QuerySupportedOn.tsum fun r ↦ ?_
-    cases i
     have h := ih r (hk r) (hρ.queryStep_compressedRuntime E ℓ r)
     rwa [Nat.add_assoc, Nat.add_sub_cancel' hq] at h
 
@@ -208,15 +195,10 @@ theorem forallQueries_compressedRuntime (I : L.Interp) {x : QuantumComp L (qromS
     exact fun b ↦ ih b (hx b) htn (hρ.amplify _)
   | queryBind _ i E ℓ k ih =>
     obtain ⟨hq, hk⟩ := (QuantumComp.isQueryBound_queryBind_iff i E ℓ k _).mp hx
-    have hb : Function.update (fun _ : Unit ↦ q) i (q - 1) = fun _ ↦ q - 1 :=
-      funext fun j ↦ by cases i; cases j; exact Function.update_self ..
-    rw [hb] at hk
-    cases i
-    refine ⟨(hρ.branch_relabel _).imp fun m hm ↦ ?_, fun r ↦
-      ih r (hk r) (by omega) (hρ.queryStep_compressedRuntime E ℓ r)⟩
-    obtain ⟨y, rfl⟩ := (QuantumRuntime.queryEquivIn ℓ (Database X Y)).surjective m
-    rw [Function.comp_apply, Equiv.symm_apply_apply] at hm
-    exact le_trans (show y.2.size ≤ t from hm) (by omega)
+    rw [show Function.update (fun _ : Unit ↦ q) i (q - 1) = fun _ ↦ q - 1 from
+      funext fun _ ↦ Function.update_self ..] at hk
+    exact ⟨(hρ.branch_relabel _).imp fun m hm ↦ show m.1.2.size ≤ n from le_trans hm (by omega),
+      fun r ↦ ih r (hk r) (by omega) (hρ.queryStep_compressedRuntime E ℓ r)⟩
 
 /-- **The size invariant from the empty database.** After a program that makes at most `q` calls
 on every path, run against the compressed runtime from `ρ` and the empty database, the joint state

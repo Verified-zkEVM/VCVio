@@ -131,15 +131,12 @@ theorem AdmissibleLiteral.extract_eq_bot {ME : MultiExtractor k Cm Dm S} {bot : 
     simp only [Fin.val_castLE]
     omega
   let i₁ : Fin j₁.len := ⟨i.val, by simp [j₁]⟩
-  have e₁ := h.prefix_eq tic s j₁ h₁ i₁
   have e₂ : ME.extract ⟨j₁, fun t ↦ tic₂.2 (Fin.castLE h₂ t)⟩ s i₁ =
       ME.extract tic₂ s (Fin.castLE h₂ i₁) :=
     h.prefix_eq tic₂ s j₁ h₂ i₁
-  have e₃ := h.eq_bot_of_not_injective tic₂ s hnot (Fin.castLE h₂ i₁)
   rw [hF] at e₂
-  have hi₁ : Fin.castLE h₁ i₁ = i := Fin.ext rfl
-  rw [← hi₁, ← e₁]
-  exact e₂.trans e₃
+  exact (h.prefix_eq tic s j₁ h₁ i₁).symm.trans
+    (e₂.trans (h.eq_bot_of_not_injective tic₂ s hnot _))
 
 end MultiExtractor
 

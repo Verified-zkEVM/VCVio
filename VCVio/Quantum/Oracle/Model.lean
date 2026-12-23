@@ -106,6 +106,20 @@ section sampled
 
 variable {Ω : Type uΩ}
 
+/-- A uniform mixture over a finite type is the average of its components. -/
+private theorem uniformOn_univ_bind_eq_sum [Fintype Ω] [MeasurableSpace β] (μ : Ω → Measure β) :
+    (letI : MeasurableSpace Ω := ⊤; (uniformOn (Set.univ : Set Ω)).bind μ) =
+      (Fintype.card Ω : ℝ≥0∞)⁻¹ • ∑ ω, μ ω := by
+  let : MeasurableSpace Ω := ⊤
+  ext s hs
+  rw [uniformOn_univ_bind_apply _ _ hs]
+  simp [Finset.mul_sum]
+
+/-- The average of a constant over a nonempty finite type is the constant. -/
+private theorem sum_inv_card_mul [Fintype Ω] [Nonempty Ω] (c : ℝ≥0∞) :
+    ∑ _ω : Ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ * c = c := by
+  simp [ENNReal.mul_inv_cancel_left]
+
 /-- The observed output measure obtained by choosing a parameter `ω` uniformly from `Ω`, then
 running the fixed program `x` under `I` against `R ω` from `ρ`. For finite `Ω` it is the mixture
 `|Ω|⁻¹ • ∑ ω, (R ω).evalDistMap I x ρ (f ω)` (`Quantum.sampledEvalDistMap_eq_sum`); it is the
@@ -158,10 +172,8 @@ theorem sampledEvalDistMap_eq_sum [Fintype Ω]
     [MeasurableSpace β] (R : Ω → QuantumRuntime spec) (I : L.Interp)
     (x : QuantumComp L spec W A) (ρ : SubState A) (f : Ω → (Σ u, W u) → β) :
     sampledEvalDistMap R I x ρ f =
-      (Fintype.card Ω : ℝ≥0∞)⁻¹ • ∑ ω, (R ω).evalDistMap I x ρ (f ω) := by
-  refine Measure.ext fun s hs ↦ ?_
-  rw [sampledEvalDistMap_apply _ _ _ _ _ hs, smul_apply, FunLike.coe_sum,
-    Finset.sum_apply, smul_eq_mul, Finset.mul_sum]
+      (Fintype.card Ω : ℝ≥0∞)⁻¹ • ∑ ω, (R ω).evalDistMap I x ρ (f ω) :=
+  uniformOn_univ_bind_eq_sum _
 
 /-- The distribution of a measurable set of leaves averages, over the sampled values, its measure
 under the runs. -/
@@ -178,10 +190,8 @@ runs. -/
 theorem sampledEvalDist_eq_sum [Fintype Ω]
     [MeasurableSpace (Σ u, W u)] (R : Ω → QuantumRuntime spec)
     (I : L.Interp) (x : QuantumComp L spec W A) (ρ : SubState A) :
-    sampledEvalDist R I x ρ = (Fintype.card Ω : ℝ≥0∞)⁻¹ • ∑ ω, (R ω).evalDist I x ρ := by
-  refine Measure.ext fun s hs ↦ ?_
-  rw [sampledEvalDist_apply _ _ _ _ hs, smul_apply, FunLike.coe_sum, Finset.sum_apply,
-    smul_eq_mul, Finset.mul_sum]
+    sampledEvalDist R I x ρ = (Fintype.card Ω : ℝ≥0∞)⁻¹ • ∑ ω, (R ω).evalDist I x ρ :=
+  uniformOn_univ_bind_eq_sum _
 
 /-- When every run is lossless and every initial substate has trace `c`, the distribution has total
 mass the trace of `ρ` times `c`. -/
@@ -192,10 +202,7 @@ theorem sampledEvalDist_apply_univ [Finite Ω] [Nonempty Ω]
     sampledEvalDist R I x ρ Set.univ = ENNReal.ofReal (ρ.matrix.trace.re * c) := by
   have := Fintype.ofFinite Ω
   rw [sampledEvalDist_apply _ _ _ _ MeasurableSet.univ]
-  simp only [(R _).evalDist_apply_univ_of_lossless I (h _), hc]
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _),
-    one_mul]
+  simp only [(R _).evalDist_apply_univ_of_lossless I (h _), hc, sum_inv_card_mul]
 
 /-! ### Programs on a fixed final register -/
 
@@ -266,10 +273,8 @@ theorem sampledEvalDistMap₂_eq_sum [Fintype Ω]
     [MeasurableSpace β] (R : Ω → QuantumRuntime spec) (I : L.Interp)
     (x : QuantumComp₂ L spec A B α) (ρ : SubState A) (f : Ω → α → β) :
     sampledEvalDistMap₂ R I x ρ f =
-      (Fintype.card Ω : ℝ≥0∞)⁻¹ • ∑ ω, (R ω).evalDist₂ I (x.map (f ω)) ρ := by
-  refine Measure.ext fun s hs ↦ ?_
-  rw [sampledEvalDistMap₂_apply _ _ _ _ _ hs, smul_apply, FunLike.coe_sum,
-    Finset.sum_apply, smul_eq_mul, Finset.mul_sum]
+      (Fintype.card Ω : ℝ≥0∞)⁻¹ • ∑ ω, (R ω).evalDist₂ I (x.map (f ω)) ρ :=
+  (sampledEvalDistMap₂_eq_bind R I x ρ f).trans (uniformOn_univ_bind_eq_sum _)
 
 /-- The distribution of a measurable set of values averages, over the sampled values, its measure
 under the runs. -/
@@ -285,11 +290,8 @@ distributions of the runs. -/
 theorem sampledEvalDist₂_eq_sum [Fintype Ω]
     [MeasurableSpace α] (R : Ω → QuantumRuntime spec) (I : L.Interp)
     (x : QuantumComp₂ L spec A B α) (ρ : SubState A) :
-    sampledEvalDist₂ R I x ρ = (Fintype.card Ω : ℝ≥0∞)⁻¹ • ∑ ω, (R ω).evalDist₂ I x ρ := by
-  refine Measure.ext fun s hs ↦ ?_
-  rw [sampledEvalDist₂_apply _ _ _ _ hs, smul_apply, FunLike.coe_sum,
-    Finset.sum_apply,
-    smul_eq_mul, Finset.mul_sum]
+    sampledEvalDist₂ R I x ρ = (Fintype.card Ω : ℝ≥0∞)⁻¹ • ∑ ω, (R ω).evalDist₂ I x ρ :=
+  (sampledEvalDist₂_eq_bind R I x ρ).trans (uniformOn_univ_bind_eq_sum _)
 
 /-- When every run is lossless and every initial substate has trace `c`, the distribution of the
 value has total mass the trace of `ρ` times `c`. -/
@@ -300,10 +302,7 @@ theorem sampledEvalDist₂_apply_univ [Finite Ω] [Nonempty Ω]
     sampledEvalDist₂ R I x ρ Set.univ = ENNReal.ofReal (ρ.matrix.trace.re * c) := by
   have := Fintype.ofFinite Ω
   rw [sampledEvalDist₂_apply _ _ _ _ MeasurableSet.univ]
-  simp only [(R _).evalDist₂_apply_univ_of_lossless I (h _), hc]
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _),
-    one_mul]
+  simp only [(R _).evalDist₂_apply_univ_of_lossless I (h _), hc, sum_inv_card_mul]
 
 end sampled
 
@@ -322,35 +321,19 @@ theorem sum_tsum_guess {ι : Type*} (w : ι → ℝ≥0∞) (x : ι → X) (y : 
         ∑' i, w i * Set.indicator {True} 1 (y i = H (x i)) =
       (∑' i, w i) / Fintype.card Y := by
   classical
-  have hcount : ∀ i, ∑ H : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ *
-      (if y i = H (x i) then 1 else 0) = (Fintype.card Y : ℝ≥0∞)⁻¹ := fun i ↦ by
-    have hc : (Finset.univ.filter fun H : X → Y ↦ H (x i) = y i).card * Fintype.card Y =
-        Fintype.card (X → Y) := by
-      have h := Fintype.card_filter_piFinset_eq_of_mem (fun _ : X ↦ (Finset.univ : Finset Y))
-        (x i) (Finset.mem_univ (y i))
-      simp only [Fintype.piFinset_univ, Finset.card_univ] at h
-      rw [h, Finset.prod_erase_mul _ _ (Finset.mem_univ _), Fintype.card_pi]
-    have hfilter : (Finset.univ.filter fun H : X → Y ↦ y i = H (x i)) =
-        Finset.univ.filter fun H : X → Y ↦ H (x i) = y i :=
-      Finset.filter_congr fun _ _ ↦ eq_comm
-    have hne : ((Finset.univ.filter fun H : X → Y ↦ H (x i) = y i).card : ℝ≥0∞) ≠ 0 :=
-      Nat.cast_ne_zero.mpr fun h0 ↦
-        (Fintype.card_pos (α := X → Y)).ne' (by rw [← hc, h0, zero_mul])
-    rw [← Finset.mul_sum, Finset.sum_boole, hfilter, ← hc, Nat.cast_mul,
-      ENNReal.mul_inv (Or.inl hne) (Or.inl (ENNReal.natCast_ne_top _)), mul_right_comm,
-      ENNReal.inv_mul_cancel hne (ENNReal.natCast_ne_top _), one_mul]
-  have hterm : ∀ i, ∑ H : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ *
-      (w i * Set.indicator {True} 1 (y i = H (x i))) = w i * (Fintype.card Y : ℝ≥0∞)⁻¹ :=
-    fun i ↦ by
-      rw [← hcount i, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun H _ ↦ ?_
-      rw [mul_left_comm]
-      congr 2
-      by_cases h : y i = H (x i) <;> simp [h]
+  have h (i : ι) : ∑ H : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ *
+      (w i * Set.indicator {True} 1 (y i = H (x i))) = w i / Fintype.card Y := by
+    have hsum := Fintype.sum_piFinset_apply
+      (fun b ↦ w i * Set.indicator {True} (1 : Prop → ℝ≥0∞) (y i = b)) Finset.univ (x i)
+    have : Nonempty X := ⟨x i⟩
+    obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero (Fintype.card_ne_zero (α := X))
+    rw [← Finset.mul_sum, ← Fintype.piFinset_univ, hsum, ← ENNReal.div_eq_inv_mul,
+      Fintype.card_fun, hn, nsmul_eq_mul, Finset.card_univ, Nat.succ_sub_one, pow_succ,
+      Nat.cast_mul, ENNReal.mul_div_mul_left _ _ (by simp) (by simp)]
+    simp [Set.indicator_apply]
   simp only [← ENNReal.tsum_mul_left]
   rw [← Summable.tsum_finsetSum fun _ _ ↦ CompleteLattice.summable]
-  simp only [hterm]
-  rw [ENNReal.tsum_mul_right, div_eq_mul_inv]
+  simp only [h, div_eq_mul_inv, ENNReal.tsum_mul_right]
 
 /-- A guess that does not depend on the function is right with probability the total weight
 divided by `|Y|`: for a subinstrument `P` on a substate `ρ`, averaging over all functions `H` the
@@ -361,13 +344,9 @@ theorem sum_outcomeMeasure_map_guess {M N : Type*} [Fintype M] [Fintype N]
     ∑ H : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ *
         (P.map fun a ↦ y a = H (x a)).outcomeMeasure ρ {True} =
       ENNReal.ofReal (P.total ρ.matrix).trace.re / Fintype.card Y := by
-  have hmeas : ∀ H : X → Y, (P.map fun a ↦ y a = H (x a)).outcomeMeasure ρ {True} =
-      ∑' a, ENNReal.ofReal (P.branch a ρ.matrix).trace.re *
-        Set.indicator {True} 1 (y a = H (x a)) := fun H ↦ by
-    rw [DSubInstrument.outcomeMeasure_map, Measure.sum_apply _ (MeasurableSet.singleton True)]
-    simp only [smul_apply, Measure.dirac_apply' _ (MeasurableSet.singleton True),
-      smul_eq_mul]
-  simp only [hmeas]
+  simp only [DSubInstrument.outcomeMeasure_map,
+    Measure.sum_apply _ (MeasurableSet.singleton True), smul_apply,
+    Measure.dirac_apply' _ (MeasurableSet.singleton True), smul_eq_mul]
   rw [sum_tsum_guess, DSubInstrument.trace_re_total_apply,
     ENNReal.ofReal_tsum_of_nonneg (fun a ↦ P.trace_re_branch_apply_nonneg a ρ.posSemidef)
       (P.isCPTNIFamily.summable_trace_re_apply ρ.posSemidef)]
@@ -438,7 +417,7 @@ theorem lossless_run₂_additiveOracleRuntime (I : L.Interp) {x : QuantumComp₂
 /-- The initial substate of the oracle runtime has trace one. -/
 theorem trace_re_additiveOracleRuntime_init (H : X → Y) : (additiveOracleRuntime
   H).init.matrix.trace.re = 1 :=
-  (congrArg Complex.re (SubState.trace_basis (A := Unit) ())).trans Complex.one_re
+  congrArg Complex.re (SubState.trace_basis (A := Unit) ())
 
 section sampled
 
@@ -649,20 +628,17 @@ theorem qromEvalDistMap_guess_zero (I : L.Interp)
           (MatrixMap.familyTrace ((additiveOracleRuntime H₀).run I x).branch
             (ρ.prod (SubState.basis ())).matrix).re /
         Fintype.card Y := by
-  have hw : ∀ (H : X → Y) (p : Σ u, W u),
-      (additiveOracleRuntime H).jointPost I x ρ p = (additiveOracleRuntime H₀).jointPost I x ρ p
-        := fun H p ↦ by
-    unfold QuantumRuntime.jointPost
-    rw [run_additiveOracleRuntime_eq_of_isQueryBound_zero I hx H H₀]
-    rfl
+  have hrun (H : X → Y) (f : (Σ u, W u) → Prop) : (additiveOracleRuntime H).evalDistMap I x ρ f =
+      (additiveOracleRuntime H₀).evalDistMap I x ρ f :=
+    congrArg (fun S : DSubInstrument (A × Unit) (Σ u, W u) fun p ↦ p.1 × Unit ↦
+      Measure.sum fun p ↦ ENNReal.ofReal
+        (S.post (ρ.prod (SubState.basis ())) p).matrix.trace.re • Measure.dirac (f p))
+      (run_additiveOracleRuntime_eq_of_isQueryBound_zero I hx H H₀)
   rw [qromEvalDistMap, sampledEvalDistMap_apply _ _ _ _ _ (MeasurableSet.singleton True)]
-  simp only [QuantumRuntime.evalDistMap_apply _ _ _ _ _ (MeasurableSet.singleton True)]
-  refine (Finset.sum_congr rfl fun H _ ↦ congrArg _ (tsum_congr fun p ↦ by rw [hw H p]; rfl)).trans
-    ((sum_tsum_guess (fun p ↦ ENNReal.ofReal ((additiveOracleRuntime H₀).jointPost I x ρ
-      p).matrix.trace.re)
-      gx gy).trans ?_)
-  exact congrArg (· / (Fintype.card Y : ℝ≥0∞)) ((additiveOracleRuntime H₀).tsum_jointPost_trace I
-    x ρ)
+  refine (Finset.sum_congr rfl fun H _ ↦ ?_).trans ((sum_tsum_guess _ gx gy).trans
+    (congrArg (· / (Fintype.card Y : ℝ≥0∞))
+      ((additiveOracleRuntime H₀).tsum_jointPost_trace I x ρ)))
+  rw [hrun H, QuantumRuntime.evalDistMap_apply _ _ _ _ _ (MeasurableSet.singleton True)]
 
 /-- A lossless program with query budget zero guesses a value of the random function with
 probability the trace of its initial substate divided by `|Y|`. -/
@@ -698,16 +674,13 @@ theorem qromEvalDistMap₂_guess_zero (I : L.Interp)
           (((additiveOracleRuntime H₀).run₂ I x).total (ρ.prod (SubState.basis
             ())).matrix).trace.re /
         Fintype.card Y := by
-  have hrun : ∀ H : X → Y, (additiveOracleRuntime H).evalDist₂ I (x.map fun a ↦ gy a = H (gx a))
-    ρ =
-      (((additiveOracleRuntime H₀).run₂ I x).map fun a ↦
-        gy a = H (gx a)).outcomeMeasure (ρ.prod (SubState.basis ())) := fun H ↦ by
-    rw [QuantumRuntime.evalDist₂, QuantumRuntime.run₂_map,
-      run₂_additiveOracleRuntime_eq_of_isQueryBound_zero I hx H H₀]
-    rfl
-  rw [qromEvalDistMap₂, sampledEvalDistMap₂_apply _ _ _ _ _ (MeasurableSet.singleton True)]
-  simp only [hrun]
-  exact sum_outcomeMeasure_map_guess _ _ gx gy
+  let : MeasurableSpace α := ⊤
+  refine (qromEvalDistMap_guess_zero I hx ρ _ _ H₀).trans
+    (congrArg (· / (Fintype.card Y : ℝ≥0∞)) ?_)
+  refine ((additiveOracleRuntime H₀).evalDistMap_apply_univ I x ρ
+    (QuantumComp₂.leafEquiv B α).symm).symm.trans ?_
+  rw [← QuantumRuntime.evalDist₂_eq_evalDistMap]
+  exact SubInstrument.outcomeMeasure_apply_univ _ _
 
 /-- A lossless fixed-register program with query budget zero guesses a value of the random
 function with probability the trace of its initial substate divided by `|Y|`. -/
@@ -715,22 +688,16 @@ theorem qromEvalDistMap₂_guess_zero_of_lossless (I : L.Interp)
     {x : QuantumComp₂ L (qromSpec X Y) A B α} (hx : x.IsQueryBound 0) (hl : x.Lossless I)
     (ρ : SubState A) (gx : α → X) (gy : α → Y) :
     qromEvalDistMap₂ I x ρ (fun H a ↦ gy a = H (gx a)) {True} =
-      ENNReal.ofReal ρ.matrix.trace.re / Fintype.card Y := by
-  have h : (((additiveOracleRuntime 0).run₂ I x).total (ρ.prod (SubState.basis ())).matrix).trace =
-      (ρ.prod (SubState.basis ())).matrix.trace :=
-    (DSubInstrument.lossless_iff_isTP_total _).mp
-      (lossless_run₂_additiveOracleRuntime I hl 0) _
-  rw [qromEvalDistMap₂_guess_zero I hx ρ gx gy 0, h, SubState.trace_re_prod, SubState.trace_basis,
-    Complex.one_re, mul_one]
+      ENNReal.ofReal ρ.matrix.trace.re / Fintype.card Y :=
+  qromEvalDistMap_guess_zero_of_lossless I hx hl ρ _ _
 
 /-- A lossless fixed-register program with query budget zero that starts from a normalized state
 and returns a guess `(x, y)` satisfies `y = H x` with probability `1 / |Y|`. -/
 theorem qromEvalDistMap₂_guess_zero_of_trace_eq_one (I : L.Interp)
     {x : QuantumComp₂ L (qromSpec X Y) A B (X × Y)} (hx : x.IsQueryBound 0) (hl : x.Lossless I)
     {ρ : SubState A} (hρ : ρ.matrix.trace = 1) :
-    qromEvalDistMap₂ I x ρ (fun H a ↦ a.2 = H a.1) {True} = (Fintype.card Y : ℝ≥0∞)⁻¹ := by
-  rw [qromEvalDistMap₂_guess_zero_of_lossless I hx hl ρ Prod.fst Prod.snd, hρ]
-  simp
+    qromEvalDistMap₂ I x ρ (fun H a ↦ a.2 = H a.1) {True} = (Fintype.card Y : ℝ≥0∞)⁻¹ :=
+  qromEvalDistMap_guess_zero_of_trace_eq_one I hx hl _ _ hρ
 
 /-! ### The oracle is only seen where it is queried -/
 
@@ -758,9 +725,7 @@ theorem additiveOracleRuntime_step_frame_congr (hH : Set.EqOn H H' S) (i : (qrom
       (((additiveOracleRuntime H').step i).frame E).branch r σ := by
   change (((oracleQuery H).frame Unit).frame E).branch r σ =
     (((oracleQuery H').frame Unit).frame E).branch r σ
-  rw [DSubInstrument.branch_frame_apply, DSubInstrument.branch_frame_apply,
-    DSubInstrument.branch_frame_apply, DSubInstrument.branch_frame_apply, branch_oracleQuery_apply,
-    branch_oracleQuery_apply]
+  simp only [DSubInstrument.branch_frame_apply, branch_oracleQuery_apply]
   ext m m'
   rw [MatrixMap.amplify_apply _ σ m m', MatrixMap.amplify_apply _ σ m m',
     amplify_conj_oracleUnitary_congr hH

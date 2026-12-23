@@ -86,40 +86,38 @@ theorem compressedReadTranslation_eq (f : Option Y → Y × ZMod 2) :
     compressedReadTranslation (X := X) f =
       (1 ⊗ₖ compressAll X Y) * tableOracle (fun D x ↦ f (D x)) *
         (1 ⊗ₖ compressAll X Y) := by
-  unfold compressedReadTranslation
-  rfl
+  rw [compressedReadTranslation]
 
 /-- The dilation uses the answer-and-validity table translation. -/
 theorem checkedReadUnitary_eq : checkedReadUnitary (X := X) (Y := Y) =
     compressedReadTranslation checkedReadValue := by
-  unfold checkedReadUnitary
-  rfl
+  rw [checkedReadUnitary]
 
 /-- Validity translates only the bit coordinate. -/
 theorem checkedReadValidity_eq : checkedReadValidity (X := X) (Y := Y) =
     compressedReadTranslation (fun a ↦ (0, (checkedReadValue a).2)) := by
-  unfold checkedReadValidity
-  rfl
+  rw [checkedReadValidity]
+
+omit [AddCommGroup Y] in
+/-- Compressing the database is an involution on the joint register with a validity bit. -/
+private theorem one_kronecker_compressAll_mul_self_withBit [Nonempty Y] :
+    ((1 : Matrix (X × (Y × ZMod 2)) (X × (Y × ZMod 2)) ℂ) ⊗ₖ compressAll X Y) *
+      (1 ⊗ₖ compressAll X Y) = 1 := by
+  rw [← mul_kronecker_mul, Matrix.one_mul, compressAll_mul_self, one_kronecker_one]
 
 /-- Compressed translations compose by adding their table values. -/
 theorem compressedReadTranslation_mul (f g : Option Y → Y × ZMod 2) :
     compressedReadTranslation (X := X) f * compressedReadTranslation g =
       compressedReadTranslation (fun a ↦ f a + g a) := by
-  have hc : ((1 : Matrix (X × (Y × ZMod 2)) (X × (Y × ZMod 2)) ℂ) ⊗ₖ
-      compressAll X Y) * (1 ⊗ₖ compressAll X Y) = 1 := by
-    rw [← mul_kronecker_mul, Matrix.one_mul, compressAll_mul_self, one_kronecker_one]
   have ht : tableOracle (fun (D : Database X Y) x ↦ f (D x)) *
       tableOracle (fun (D : Database X Y) x ↦ g (D x)) =
       tableOracle (fun (D : Database X Y) x ↦ f (D x) + g (D x)) := by
     rw [tableOracle, tableOracle, tableOracle, ← basisMatrix_comp]
-    congr 1
-    funext p
-    rcases p with ⟨⟨x, y⟩, D⟩
-    simp only [Function.comp_apply, tableOracleEquiv_apply, oracleEquiv_apply]
-    congr 2
-    abel
+    refine congrArg basisMatrix (funext fun ⟨⟨x, y⟩, D⟩ ↦ ?_)
+    simp [tableOracleEquiv_apply, oracleEquiv_apply, add_comm, add_left_comm]
   simp only [compressedReadTranslation, Matrix.mul_assoc]
-  rw [← Matrix.mul_assoc (1 ⊗ₖ compressAll X Y) (1 ⊗ₖ compressAll X Y), hc, Matrix.one_mul,
+  rw [← Matrix.mul_assoc (1 ⊗ₖ compressAll X Y) (1 ⊗ₖ compressAll X Y),
+    one_kronecker_compressAll_mul_self_withBit, Matrix.one_mul,
     ← Matrix.mul_assoc (tableOracle _), ht]
 
 /-- The ordinary translation followed by validity is the complete read. -/
@@ -133,10 +131,9 @@ theorem ordinaryReadWithBit_mul_validity :
 /-- The validity translation commutes with the ordinary translation. -/
 theorem validity_mul_ordinaryReadWithBit :
     checkedReadValidity (X := X) (Y := Y) * ordinaryReadWithBit = checkedReadUnitary := by
-  rw [ordinaryReadWithBit, checkedReadValidity, compressedReadTranslation_mul, checkedReadUnitary]
-  congr 1
-  funext a
-  cases a <;> simp [checkedReadValue]
+  rw [← ordinaryReadWithBit_mul_validity, ordinaryReadWithBit, checkedReadValidity,
+    compressedReadTranslation_mul, compressedReadTranslation_mul]
+  simp only [add_comm]
 
 /-- Every compressed table translation is unitary. -/
 theorem compressedReadTranslation_mem_unitaryGroup (f : Option Y → Y × ZMod 2) :
@@ -145,8 +142,7 @@ theorem compressedReadTranslation_mem_unitaryGroup (f : Option Y → Y × ZMod 2
       compressAll X Y ∈ unitaryGroup _ ℂ :=
     mem_unitaryGroup_iff'.mpr (by
       rw [Matrix.star_eq_conjTranspose, conjTranspose_kronecker, conjTranspose_one,
-        conjTranspose_compressAll,
-        ← mul_kronecker_mul, Matrix.one_mul, compressAll_mul_self, one_kronecker_one])
+        conjTranspose_compressAll, one_kronecker_compressAll_mul_self_withBit])
   exact mul_mem (mul_mem hc (mem_unitaryGroup_iff'.mpr
     (conjTranspose_tableOracle_mul_self _))) hc
 
@@ -155,38 +151,42 @@ theorem checkedReadUnitary_mem_unitaryGroup :
     checkedReadUnitary (X := X) (Y := Y) ∈ unitaryGroup _ ℂ :=
   compressedReadTranslation_mem_unitaryGroup _
 
+omit [AddCommGroup Y] in
+/-- With a fresh response, a conjugated table translation keeps the query address and projects
+the conjugated table onto the value that it writes. -/
+private theorem one_kronecker_mul_tableOracle_mul_apply_zero {Z : Type*} [Fintype Z]
+    [DecidableEq Z] [AddCommGroup Z] (C : Matrix (Database X Y) (Database X Y) ℂ)
+    (read : Database X Y → X → Z) (x x' : X) (z : Z) (D D' : Database X Y) :
+    ((1 ⊗ₖ C) * tableOracle read * (1 ⊗ₖ C) :
+        Matrix ((X × Z) × Database X Y) ((X × Z) × Database X Y) ℂ) ((x, z), D) ((x', 0), D') =
+      if x = x' then
+        (C * diagonal (fun E ↦ if read E x = z then 1 else 0) * C :
+          Matrix (Database X Y) (Database X Y) ℂ) D D'
+      else 0 := by
+  rw [Matrix.mul_apply, Fintype.sum_prod_type, Finset.sum_eq_single (x', 0)]
+  · simp only [tableOracle, mul_basisMatrix_apply, tableOracleEquiv_apply, oracleEquiv_apply,
+      Matrix.mul_apply (M := C * _), mul_diagonal]
+    split_ifs with h
+    · exact Finset.sum_congr rfl fun E _ ↦ by simp [h, Matrix.one_apply, eq_comm]
+    · exact Finset.sum_eq_zero fun E _ ↦ by simp [h]
+  · intro m _ hm
+    exact Finset.sum_eq_zero fun E _ ↦ by simp [kroneckerMap_apply, hm]
+  · simp
+
 /-- A fresh response extracts the corresponding table-value projector. -/
 theorem compressedReadTranslation_fresh (f : Option Y → Y × ZMod 2)
     (x : X) (z : Y × ZMod 2) (D D' : Database X Y) :
     compressedReadTranslation f ((x, z), D) ((x, 0), D') =
       (compressAll X Y * diagonal (fun (E : Database X Y) ↦ if f (E x) = z then 1 else 0) *
         compressAll X Y : Matrix (Database X Y) (Database X Y) ℂ) D D' := by
-  rw [compressedReadTranslation, Matrix.mul_apply, Fintype.sum_prod_type,
-    Finset.sum_eq_single (x, 0)]
-  · conv_rhs => rw [Matrix.mul_apply]
-    refine Finset.sum_congr rfl fun E _ ↦ ?_
-    rw [tableOracle, mul_basisMatrix_apply, tableOracleEquiv_apply, mul_diagonal]
-    simp [kroneckerMap_apply, Matrix.one_apply, oracleEquiv_apply, eq_comm]
-  · intro m _ hm
-    refine Finset.sum_eq_zero fun E _ ↦ ?_
-    simp [kroneckerMap_apply, hm]
-  · simp
+  rw [compressedReadTranslation, one_kronecker_mul_tableOracle_mul_apply_zero, ite_eq_left rfl]
 
 /-- A fresh response cannot change the query address. -/
 theorem checkedReadUnitary_fresh_of_ne (x x' : X) (z : Y × ZMod 2)
     (D D' : Database X Y) (h : x ≠ x') :
     checkedReadUnitary (X := X) (Y := Y) ((x, z), D) ((x', 0), D') = 0 := by
-  rw [checkedReadUnitary_eq, compressedReadTranslation_eq, Matrix.mul_apply,
-    Fintype.sum_prod_type, Finset.sum_eq_single (x', 0)]
-  · apply Finset.sum_eq_zero
-    intro E _
-    rw [tableOracle, mul_basisMatrix_apply, tableOracleEquiv_apply]
-    simp [kroneckerMap_apply, oracleEquiv_apply, h]
-  · intro m _ hm
-    apply Finset.sum_eq_zero
-    intro E _
-    simp [kroneckerMap_apply, hm]
-  · simp
+  rw [checkedReadUnitary_eq, compressedReadTranslation_eq,
+    one_kronecker_mul_tableOracle_mul_apply_zero, ite_eq_right h]
 
 /-- A filled fresh-response branch is precisely the prescribed-answer projector. -/
 theorem checkedReadUnitary_fresh_some (x : X) (y : Y) (D D' : Database X Y) :
@@ -194,9 +194,8 @@ theorem checkedReadUnitary_fresh_some (x : X) (y : Y) (D D' : Database X Y) :
       checkedReadProjector x (some y) D D' := by
   change compressedReadTranslation (X := X) checkedReadValue _ ((x, 0), D') = _
   rw [compressedReadTranslation_fresh, checkedReadProjector]
-  have h : ∀ E : Database X Y, checkedReadValue (E x) = (y, 1) ↔ E x = some y := by
-    intro E
-    cases hE : E x <;> simp [checkedReadValue]
+  have h (E : Database X Y) : checkedReadValue (E x) = (y, 1) ↔ E x = some y := by
+    cases E x <;> simp [checkedReadValue]
   simp only [h]
 
 /-- The fresh zero response with validity zero is precisely the empty-sector projector. -/
@@ -205,24 +204,20 @@ theorem checkedReadUnitary_fresh_none (x : X) (D D' : Database X Y) :
       checkedReadProjector x none D D' := by
   change compressedReadTranslation (X := X) checkedReadValue _ ((x, 0), D') = _
   rw [compressedReadTranslation_fresh, checkedReadProjector]
-  have h : ∀ E : Database X Y, checkedReadValue (E x) = (0, 0) ↔ E x = none := by
-    intro E
-    cases hE : E x <;> simp [checkedReadValue]
+  have h (E : Database X Y) : checkedReadValue (E x) = (0, 0) ↔ E x = none := by
+    cases E x <;> simp [checkedReadValue]
   simp only [h]
 
 /-- A checked branch changes only the queried cell. -/
 theorem eq_update_of_checkedReadProjector_ne_zero (x : X) (a : Option Y)
     {D D' : Database X Y} (h : checkedReadProjector x a D D' ≠ 0) :
     D = Function.update D' x (D x) := by
-  apply Function.eq_update_iff.mpr
-  refine ⟨rfl, fun j hj ↦ ?_⟩
+  refine Function.eq_update_iff.mpr ⟨rfl, fun j hj ↦ ?_⟩
   rw [checkedReadProjector_apply] at h
   have hj' := (Finset.prod_ne_zero_iff.mp h) j (Finset.mem_univ j)
   simp only [hj, ite_false, one_mul, ← Matrix.mul_apply, cellCompress_mul_self,
     Matrix.one_apply] at hj'
-  split_ifs at hj' with hh
-  · exact hh
-  · exact False.elim (hj' rfl)
+  exact (ite_ne_right_iff.mp hj').1
 
 /-- Each checked outcome increases database population by at most one. -/
 theorem size_le_of_checkedReadProjector_ne_zero (x : X) (a : Option Y)
@@ -236,31 +231,16 @@ theorem compressedOracle_fresh_zero (x : X) (D D' : Database X Y) :
     compressedOracle X Y ((x, 0), D) ((x, 0), D') =
       (checkedReadProjector x (some (0 : Y)) + checkedReadProjector x none :
         Matrix (Database X Y) (Database X Y) ℂ) D D' := by
-  have he : compressedOracle X Y ((x, 0), D) ((x, 0), D') =
-      (compressAll X Y * diagonal (fun E : Database X Y ↦
-        if (E x).getD 0 = 0 then 1 else 0) * compressAll X Y :
-          Matrix (Database X Y) (Database X Y) ℂ) D D' := by
-    rw [compressedOracle, Matrix.mul_apply, Fintype.sum_prod_type,
-      Finset.sum_eq_single (x, 0)]
-    · conv_rhs => rw [Matrix.mul_apply]
-      refine Finset.sum_congr rfl fun E _ ↦ ?_
-      rw [standardOracle, tableOracle, mul_basisMatrix_apply, tableOracleEquiv_apply,
-        mul_diagonal]
-      simp [kroneckerMap_apply, Matrix.one_apply, oracleEquiv_apply, eq_comm]
-    · intro m _ hm
-      refine Finset.sum_eq_zero fun E _ ↦ ?_
-      simp [kroneckerMap_apply, hm]
-    · simp
-  rw [he]
-  have hd : (diagonal (fun E : Database X Y ↦ if (E x).getD 0 = 0 then 1 else 0) :
+  have hd : (diagonal (fun E : Database X Y ↦ if E.lookup x = 0 then 1 else 0) :
       Matrix (Database X Y) (Database X Y) ℂ) =
       diagonal (fun E ↦ if E x = some 0 then 1 else 0) +
         diagonal (fun E ↦ if E x = none then 1 else 0) := by
     rw [diagonal_add]
-    congr 1
-    funext E
+    refine congrArg diagonal (funext fun E ↦ ?_)
+    rw [Database.lookup_apply]
     cases E x <;> simp
-  rw [hd, Matrix.mul_add, Matrix.add_mul]
+  rw [compressedOracle, standardOracle, one_kronecker_mul_tableOracle_mul_apply_zero,
+    ite_eq_left rfl, hd, Matrix.mul_add, Matrix.add_mul]
   rfl
 
 /-- Every read outcome preserves the population bound with one additional cell,
@@ -271,10 +251,8 @@ theorem DatabaseSupportedOn.conj_checkedReadProjector
     (h : DatabaseSupportedOn t ρ) (x : X) (a : Option Y) :
     DatabaseSupportedOn (t + 1)
       (MatrixMap.conj ((1 : Matrix M M ℂ) ⊗ₖ checkedReadProjector x a) ρ) := by
-  refine QuerySupportedOn.conj h ?_
-  intro i j hij hj
-  have hn : checkedReadProjector x a i.2 j.2 ≠ 0 :=
-    right_ne_zero_of_mul hij
-  exact (size_le_of_checkedReadProjector_ne_zero x a hn).trans (Nat.add_le_add_right hj 1)
+  exact QuerySupportedOn.conj h fun i j hij hj ↦
+    (size_le_of_checkedReadProjector_ne_zero x a (right_ne_zero_of_mul hij)).trans
+      (Nat.add_le_add_right hj 1)
 
 end Quantum

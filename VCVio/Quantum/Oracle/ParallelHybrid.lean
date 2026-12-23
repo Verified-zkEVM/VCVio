@@ -47,16 +47,14 @@ theorem sum_parallelInputWeight_singleton_le {D : QReg} (ik : Unit × ℕ)
     (hσ : σ.PosSemidef) :
     ∑ y : X, parallelInputWeight (Y := Y) (D := D) {y} ik σ ≤
       ik.2 * ENNReal.ofReal σ.trace.re := by
-  classical
   simp only [parallelInputWeight]
-  have hn : ∀ y : X, 0 ≤ (MatrixMap.conj
+  have hn (y : X) : 0 ≤ (MatrixMap.conj
       (parallelInputProjector (Y := Y) ik.2 {y} ⊗ₖ (1 : Matrix D D ℂ)) σ).trace.re :=
-    fun _ ↦ (hσ.mul_mul_conjTranspose_same _).trace_re_nonneg
-  rw [← ENNReal.ofReal_sum_of_nonneg (fun y _ ↦ hn y)]
-  have hc := sum_re_trace_conj_parallelInputProjector_singleton_frame_le ik.2 hσ
-  calc
-    _ ≤ ENNReal.ofReal ((ik.2 : ℝ) * σ.trace.re) := ENNReal.ofReal_le_ofReal hc
-    _ = _ := by rw [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
+    (hσ.mul_mul_conjTranspose_same _).trace_re_nonneg
+  rw [← ENNReal.ofReal_sum_of_nonneg fun y _ ↦ hn y, ← ENNReal.ofReal_natCast,
+    ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
+  exact ENNReal.ofReal_le_ofReal
+    (sum_re_trace_conj_parallelInputProjector_singleton_frame_le ik.2 hσ)
 
 /-- Weighted incidence of a sampled disagreement set bounds its mean parallel-query
 weight. The input state is held fixed across the sampled sets. -/
@@ -71,13 +69,11 @@ theorem sum_mul_parallelInputWeight_le {Ω : Type*} [Fintype Ω] {D : QReg}
   simp only [parallelInputWeight, ← ENNReal.ofReal_mul (hw _)]
   have hn (ω : Ω) : 0 ≤ w ω * (MatrixMap.conj
       (parallelInputProjector (Y := Y) i.2 (S ω) ⊗ₖ (1 : Matrix D D ℂ)) σ).trace.re :=
-    mul_nonneg (hw ω) ((hσ.mul_mul_conjTranspose_same _).trace_re_nonneg)
-  rw [← ENNReal.ofReal_sum_of_nonneg (fun ω _ ↦ hn ω)]
-  calc
-    _ ≤ ENNReal.ofReal ((i.2 : ℝ) * δ * σ.trace.re) := ENNReal.ofReal_le_ofReal
-      (sum_mul_re_trace_conj_parallelInputProjector_frame_le w hw S δ hS i.2 hσ)
-    _ = _ := by rw [ENNReal.ofReal_mul (mul_nonneg (Nat.cast_nonneg _) hδ),
-      ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
+    mul_nonneg (hw ω) (hσ.mul_mul_conjTranspose_same _).trace_re_nonneg
+  rw [← ENNReal.ofReal_sum_of_nonneg fun ω _ ↦ hn ω, ← ENNReal.ofReal_natCast,
+    ← ENNReal.ofReal_mul (Nat.cast_nonneg _), ← ENNReal.ofReal_mul (by positivity)]
+  exact ENNReal.ofReal_le_ofReal
+    (sum_mul_re_trace_conj_parallelInputProjector_frame_le w hw S δ hS i.2 hσ)
 
 variable [AddCommGroup Y]
 
@@ -116,11 +112,9 @@ theorem parallelDisagreementWeight_le {D : QReg} (H H' : X → Y) (S : Set X)
   have hdiff : parallelOracleKraus (D := D) H ik () - parallelOracleKraus (D := D) H' ik () =
       (parallelOracleUnitary H ik.2 - parallelOracleUnitary H' ik.2) ⊗ₖ
         (1 : Matrix D D ℂ) := by
-    ext ⟨a, c⟩ ⟨b, d⟩
-    simp [parallelOracleKraus, kroneckerMap_apply, sub_mul]
-  rw [hdiff]
-  rw [parallelInputWeight, ← ENNReal.ofReal_ofNat,
-    ← ENNReal.ofReal_mul (by norm_num : (0 : ℝ) ≤ 4)]
+    ext
+    simp [parallelOracleKraus, sub_mul]
+  rw [hdiff, parallelInputWeight, ← ENNReal.ofReal_ofNat, ← ENNReal.ofReal_mul (by norm_num)]
   exact ENNReal.ofReal_le_ofReal (re_trace_parallel_disagreement_le H H' ik.2 S h hσ)
 
 variable {L : LocalSig.{u, v}} {W : QReg → Type w} {A : QReg}

@@ -75,6 +75,23 @@ noncomputable def rankPrefix (x : QuantumComp L spec X A) :
           DSubInstrument.bind (queryStep i E e h) fun r =>
             next (ULift.up r) (queryHistory i r h) (n - (selected i).toNat)) x
 
+/-- A bind has a zero branch when all its continuations do. -/
+private theorem branch_bind_eq_zero {ι κ : Type*} {S : Type*} [Fintype S] {B : ι → Type*}
+    [∀ b, Fintype (B b)] {C : κ → Type*} [∀ c, Fintype (C c)] (p : DSubInstrument S ι B)
+    {q : ∀ b, DSubInstrument (B b) κ C} {c : κ} (h : ∀ b, (q b).branch c = 0) :
+    (p.bind q).branch c = 0 :=
+  LinearMap.ext fun M ↦ by simp [DSubInstrument.branch_bind_apply, h]
+
+/-- Two binds have the same branch when their steps agree outcome by outcome. -/
+private theorem branch_bind_congr {ι κ : Type*} {S : Type*} [Fintype S] {B : ι → Type*}
+    [∀ b, Fintype (B b)] {C : κ → Type*} [∀ c, Fintype (C c)] {p p' : DSubInstrument S ι B}
+    {q q' : ∀ b, DSubInstrument (B b) κ C} {c : κ}
+    (h : ∀ b, (q b).branch c ∘ₗ p.branch b = (q' b).branch c ∘ₗ p'.branch b) :
+    (p.bind q).branch c = (p'.bind q').branch c := by
+  ext1 M
+  rw [DSubInstrument.branch_bind_apply, DSubInstrument.branch_bind_apply]
+  exact tsum_congr fun b ↦ LinearMap.congr_fun (h b) M
+
 /-- A finished path makes no further arrival. -/
 theorem rankPrefix_pure (y : X A) (h : H) (n : ℕ) :
     rankPrefix D selected localHistory queryHistory localStep queryStep
@@ -171,27 +188,17 @@ theorem rankPrefix_branch_eq_zero_of_released
     (rankPrefix D selected localHistory queryHistory localStep queryStep x h n).branch a = 0 := by
   classical
   induction x using QuantumComp.inductionOn generalizing h n with
-  | pure _ y =>
-    simp only [rankPrefix_pure, DSubInstrument.branch_fail, Pi.zero_apply]
+  | pure _ y => simp only [rankPrefix_pure, DSubInstrument.branch_fail, Pi.zero_apply]
   | primBind A o k ih =>
-    apply LinearMap.ext
-    intro M
-    rw [rankPrefix_primBind, DSubInstrument.branch_bind_apply]
-    have hz b := ih b (localHistory o b h) n (fun hb => hdead (hlocal o b h hb))
-    simp only [hz, LinearMap.zero_apply, tsum_zero]
+    rw [rankPrefix_primBind]
+    exact branch_bind_eq_zero _ fun b ↦ ih b _ _ fun hb ↦ hdead (hlocal o b h hb)
   | queryBind A i E e k ih =>
     rw [rankPrefix_queryBind]
     split
-    · apply DSubInstrument.branch_ret_of_ne
-      intro ha
-      subst a
+    · refine DSubInstrument.branch_ret_of_ne _ ?_
+      rintro rfl
       exact hdead halive
-    · apply LinearMap.ext
-      intro M
-      rw [DSubInstrument.branch_bind_apply]
-      have hz r := ih r (queryHistory i r h) (n - (selected i).toNat)
-        (fun hr => hdead (hquery i r h hr))
-      simp only [hz, LinearMap.zero_apply, tsum_zero]
+    · exact branch_bind_eq_zero _ fun r ↦ ih r _ _ fun hr ↦ hdead (hquery i r h hr)
 
 /-- Two interpretations that agree on still-hidden transitions have equal full branch
 maps at each unopened arrival. Steps that first release the coordinate may differ. -/
@@ -215,35 +222,21 @@ theorem rankPrefix_branch_eq_of_hidden
   induction x using QuantumComp.inductionOn generalizing h n with
   | pure _ y => rw [rankPrefix_pure, rankPrefix_pure]
   | primBind A o k ih =>
-    apply LinearMap.ext
-    intro M
-    rw [rankPrefix_primBind, rankPrefix_primBind,
-      DSubInstrument.branch_bind_apply, DSubInstrument.branch_bind_apply]
-    apply tsum_congr
-    intro b
+    rw [rankPrefix_primBind, rankPrefix_primBind]
+    refine branch_bind_congr fun b ↦ ?_
     by_cases hb : live (localHistory o b h)
     · rw [ih, hl _ _ _ hb]
-    · rw [rankPrefix_branch_eq_zero_of_released D selected localHistory queryHistory
-        localStep queryStep live hlocal hquery _ _ _ _ hb ha,
-        rankPrefix_branch_eq_zero_of_released D selected localHistory queryHistory
-          localStep' queryStep' live hlocal hquery _ _ _ _ hb ha]
-      simp
+    · simp only [rankPrefix_branch_eq_zero_of_released (live := live) (hlocal := hlocal)
+        (hquery := hquery) (hdead := hb) (halive := ha), LinearMap.zero_comp]
   | queryBind A i E e k ih =>
     rw [rankPrefix_queryBind, rankPrefix_queryBind]
     split
     · rfl
-    · apply LinearMap.ext
-      intro M
-      rw [DSubInstrument.branch_bind_apply, DSubInstrument.branch_bind_apply]
-      apply tsum_congr
-      intro r
+    · refine branch_bind_congr fun r ↦ ?_
       by_cases hr : live (queryHistory i r h)
       · rw [ih, hq _ _ _ _ _ hr]
-      · rw [rankPrefix_branch_eq_zero_of_released D selected localHistory queryHistory
-          localStep queryStep live hlocal hquery _ _ _ _ hr ha,
-          rankPrefix_branch_eq_zero_of_released D selected localHistory queryHistory
-            localStep' queryStep' live hlocal hquery _ _ _ _ hr ha]
-        simp
+      · simp only [rankPrefix_branch_eq_zero_of_released (live := live) (hlocal := hlocal)
+          (hquery := hquery) (hdead := hr) (halive := ha), LinearMap.zero_comp]
 
 end QuantumComp
 end Quantum

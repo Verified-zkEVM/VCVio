@@ -100,58 +100,41 @@ namespace Quantum
 `s > 0`, then `x ≤ (√a + √c)²`. -/
 theorem _root_.Real.le_sq_sqrt_add_sqrt_of_forall {x a c : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c)
     (h : ∀ s : ℝ, 0 < s → x ≤ (1 + s) * a + (1 + s⁻¹) * c) : x ≤ (√a + √c) ^ 2 := by
-  rcases ha.eq_or_lt with rfl | ha'
-  · simp only [mul_zero, zero_add] at h
-    rw [Real.sqrt_zero, zero_add, Real.sq_sqrt hc]
-    refine le_of_forall_pos_le_add fun ε hε ↦ (h ((c + 1) / ε) (by positivity)).trans ?_
-    rw [inv_div, add_mul, one_mul]
-    have : ε / (c + 1) * c ≤ ε := by
-      rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-      nlinarith
-    linarith
-  rcases hc.eq_or_lt with rfl | hc'
-  · simp only [mul_zero, add_zero] at h
-    rw [Real.sqrt_zero, add_zero, Real.sq_sqrt ha]
-    refine le_of_forall_pos_le_add fun ε hε ↦ (h (ε / (a + 1)) (by positivity)).trans ?_
-    rw [add_mul, one_mul]
-    have : ε / (a + 1) * a ≤ ε := by
-      rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]
-      nlinarith
-    linarith
-  have hpa : √a ^ 2 = a := Real.sq_sqrt ha
-  have hqc : √c ^ 2 = c := Real.sq_sqrt hc
-  have hp := Real.sqrt_pos.mpr ha'
-  have hq := Real.sqrt_pos.mpr hc'
-  refine (h (√c / √a) (div_pos hq hp)).trans (le_of_eq ?_)
-  set p := √a
-  set q := √c
-  rw [← hpa, ← hqc, inv_div]
-  field_simp
-  ring
+  rw [← Real.sqrt_le_left (by positivity)]
+  refine le_of_forall_pos_le_add fun ε hε ↦ (Real.sqrt_le_left (by positivity)).mpr ?_
+  -- The optimal `s = √c / √a`, moved away from zero.
+  calc x ≤ (1 + (√c + ε / 2) / (√a + ε / 2)) * a + (1 + ((√c + ε / 2) / (√a + ε / 2))⁻¹) * c :=
+        h _ (by positivity)
+    _ ≤ (1 + (√c + ε / 2) / (√a + ε / 2)) * (√a + ε / 2) ^ 2 +
+          (1 + ((√c + ε / 2) / (√a + ε / 2))⁻¹) * (√c + ε / 2) ^ 2 := by
+        gcongr
+        · nlinarith [Real.sq_sqrt ha, Real.sqrt_nonneg a]
+        · nlinarith [Real.sq_sqrt hc, Real.sqrt_nonneg c]
+    _ = (√a + √c + ε) ^ 2 := by
+        field_simp
+        ring
 
 /-- **Optimizing Young's inequality**: if `x ≤ (1 + s) a + (1 + s⁻¹) c` for every `s > 0`, then
 `√x ≤ √a + √c`. -/
 theorem _root_.ENNReal.rpow_inv_two_le_add_of_forall {x a c : ℝ≥0∞}
     (h : ∀ s : ℝ, 0 < s → x ≤ ENNReal.ofReal (1 + s) * a + ENNReal.ofReal (1 + s⁻¹) * c) :
     x ^ (2⁻¹ : ℝ) ≤ a ^ (2⁻¹ : ℝ) + c ^ (2⁻¹ : ℝ) := by
-  rcases eq_top_or_lt_top a with rfl | ha
+  rcases eq_or_ne a ⊤ with rfl | ha
   · simp [ENNReal.top_rpow_of_pos (by norm_num : (0 : ℝ) < 2⁻¹)]
-  rcases eq_top_or_lt_top c with rfl | hc
+  rcases eq_or_ne c ⊤ with rfl | hc
   · simp [ENNReal.top_rpow_of_pos (by norm_num : (0 : ℝ) < 2⁻¹)]
-  have hfin : ∀ s : ℝ, ENNReal.ofReal (1 + s) * a + ENNReal.ofReal (1 + s⁻¹) * c ≠ ⊤ :=
-    fun s ↦ ENNReal.add_ne_top.mpr ⟨ENNReal.mul_ne_top ENNReal.ofReal_ne_top ha.ne,
-      ENNReal.mul_ne_top ENNReal.ofReal_ne_top hc.ne⟩
-  have hx : x ≠ ⊤ := ne_top_of_le_ne_top (hfin 1) (h 1 one_pos)
-  rw [← ENNReal.ofReal_toReal hx, ← ENNReal.ofReal_toReal ha.ne, ← ENNReal.ofReal_toReal hc.ne,
-    ENNReal.ofReal_rpow_inv_two, ENNReal.ofReal_rpow_inv_two, ENNReal.ofReal_rpow_inv_two,
-    ← ENNReal.ofReal_add (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)]
-  refine ENNReal.ofReal_le_ofReal ((Real.sqrt_le_sqrt (Real.le_sq_sqrt_add_sqrt_of_forall
-    ENNReal.toReal_nonneg ENNReal.toReal_nonneg fun s hs ↦ ?_)).trans_eq
-    (Real.sqrt_sq (by positivity)))
-  refine (ENNReal.toReal_mono (hfin s) (h s hs)).trans_eq ?_
-  rw [ENNReal.toReal_add (ENNReal.mul_ne_top ENNReal.ofReal_ne_top ha.ne)
-      (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hc.ne), ENNReal.toReal_mul, ENNReal.toReal_mul,
-    ENNReal.toReal_ofReal (by positivity), ENNReal.toReal_ofReal (by positivity)]
+  have hx : x ≠ ⊤ := ne_top_of_le_ne_top (by finiteness) (h 1 one_pos)
+  lift a to NNReal using ha
+  lift c to NNReal using hc
+  lift x to NNReal using hx
+  simp only [← ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_rpow_inv_two] at h ⊢
+  rw [← ENNReal.ofReal_add (Real.sqrt_nonneg _) (Real.sqrt_nonneg _)]
+  refine ENNReal.ofReal_le_ofReal ((Real.sqrt_le_left (by positivity)).mpr
+    (Real.le_sq_sqrt_add_sqrt_of_forall a.2 c.2 fun s hs ↦ ?_))
+  have := h s hs
+  rwa [← ENNReal.ofReal_mul (by positivity), ← ENNReal.ofReal_mul (by positivity),
+    ← ENNReal.ofReal_add (by positivity) (by positivity),
+    ENNReal.ofReal_le_ofReal_iff (by positivity)] at this
 
 /-! ## The pinched Kraus operators -/
 
@@ -173,15 +156,13 @@ private theorem proj_facts {n : Type*} [Fintype n] [DecidableEq n] {P : Matrix n
     (hPP : P * P = P) {m : Type*} (X : Matrix n m ℂ) :
     P * (P * X) = P * X ∧ P * ((1 - P) * X) = 0 ∧ (1 - P) * (P * X) = 0 ∧
       (1 - P) * ((1 - P) * X) = (1 - P) * X := by
-  have h1 : P * (1 - P) = 0 := by rw [Matrix.mul_sub, Matrix.mul_one, hPP, sub_self]
-  have h2 : (1 - P) * P = 0 := by rw [Matrix.sub_mul, Matrix.one_mul, hPP, sub_self]
-  have h3 : (1 - P) * (1 - P) = 1 - P := by
-    rw [Matrix.sub_mul, Matrix.one_mul, h1, sub_zero]
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> rw [← Matrix.mul_assoc]
-  · rw [hPP]
-  · rw [h1, Matrix.zero_mul]
-  · rw [h2, Matrix.zero_mul]
-  · rw [h3]
+  have hP : IsIdempotentElem P := hPP
+  simp [← Matrix.mul_assoc, hPP, hP.mul_one_sub_self, hP.one_sub_mul_self, hP.one_sub.eq]
+
+/-- The complement of a self-adjoint matrix is self-adjoint. -/
+private theorem conjTranspose_one_sub {n : Type*} [DecidableEq n] {P : Matrix n n ℂ}
+    (hP : Pᴴ = P) : (1 - P)ᴴ = 1 - P := by
+  rw [conjTranspose_sub, conjTranspose_one, hP]
 
 variable (hP : Pᴴ = P) (hPP : P * P = P) (hP' : P'ᴴ = P') (hPP' : P' * P' = P')
 
@@ -194,8 +175,8 @@ theorem conjTranspose_pinch_mul_pinch_add (U : Matrix O J ℂ) :
       P * (Uᴴ * U) * P + (1 - P) * (Uᴴ * U) * (1 - P) := by
   obtain ⟨a1, -, a3, -⟩ := proj_facts hPP' (U * P)
   obtain ⟨-, b2, -, b4⟩ := proj_facts hPP' (U * (1 - P))
-  have hc : (1 - P)ᴴ = 1 - P := by rw [conjTranspose_sub, conjTranspose_one, hP]
-  have hc' : (1 - P')ᴴ = 1 - P' := by rw [conjTranspose_sub, conjTranspose_one, hP']
+  have hc := conjTranspose_one_sub hP
+  have hc' := conjTranspose_one_sub hP'
   have hU : Uᴴ * U = Uᴴ * P' * U + Uᴴ * (1 - P') * U := by
     rw [← Matrix.add_mul, ← Matrix.mul_add, add_sub_cancel, Matrix.mul_one]
   rw [hU, pinch]
@@ -210,7 +191,7 @@ include hPP hPP' in
 theorem mul_pinch (U : Matrix O J ℂ) : P' * pinch P P' U = pinch P P' U * P := by
   obtain ⟨a1, a2, -, -⟩ := proj_facts hPP' (U * P)
   obtain ⟨-, b2, -, -⟩ := proj_facts hPP' (U * (1 - P))
-  have h2 : (1 - P) * P = 0 := by rw [Matrix.sub_mul, Matrix.one_mul, hPP, sub_self]
+  have h2 : (1 - P) * P = 0 := IsIdempotentElem.one_sub_mul_self hPP
   rw [pinch]
   generalize 1 - P = Pc at *
   generalize 1 - P' = Pc' at *
@@ -224,8 +205,8 @@ theorem conjTranspose_sub_pinch_mul (U : Matrix O J ℂ) :
     (U - pinch P P' U)ᴴ * (U - pinch P P' U) = (P' * U - U * P)ᴴ * (P' * U - U * P) := by
   obtain ⟨-, a2, -, a4⟩ := proj_facts hPP' (U * P)
   obtain ⟨b1, -, b3, -⟩ := proj_facts hPP' (U * (1 - P))
-  have hc : (1 - P)ᴴ = 1 - P := by rw [conjTranspose_sub, conjTranspose_one, hP]
-  have hc' : (1 - P')ᴴ = 1 - P' := by rw [conjTranspose_sub, conjTranspose_one, hP']
+  have hc := conjTranspose_one_sub hP
+  have hc' := conjTranspose_one_sub hP'
   have e1 : U - pinch P P' U = P' * U * (1 - P) + (1 - P') * U * P := by
     rw [pinch]
     simp only [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, Matrix.one_mul]
@@ -247,18 +228,14 @@ include hP hPP hP' hPP' in
 theorem posSemidef_one_sub_sum_pinch {α : Type*} (s : Finset α) {U : α → Matrix O J ℂ}
     (hU : (1 - ∑ r ∈ s, (U r)ᴴ * U r).PosSemidef) :
     (1 - ∑ r ∈ s, (pinch P P' (U r))ᴴ * pinch P P' (U r)).PosSemidef := by
-  have hc : (1 - P)ᴴ = 1 - P := by rw [conjTranspose_sub, conjTranspose_one, hP]
-  have hc' : (1 - P')ᴴ = 1 - P' := by rw [conjTranspose_sub, conjTranspose_one, hP']
-  have hcc' : (1 - P') * (1 - P') = 1 - P' := by
-    rw [Matrix.sub_mul, Matrix.one_mul, Matrix.mul_sub, Matrix.mul_one, hPP', sub_self, sub_zero]
+  have hc := conjTranspose_one_sub hP
+  have hc' := conjTranspose_one_sub hP'
   have hsplit : (1 : Matrix J J ℂ) = P * 1 * P + (1 - P) * 1 * (1 - P) := by
-    simp only [Matrix.mul_one, Matrix.sub_mul, Matrix.mul_sub, Matrix.one_mul, hPP]
-    abel
+    simp [hPP, (IsIdempotentElem.one_sub hPP).eq]
   have hleak : ∀ r, P * (U r)ᴴ * (1 - P') * U r * P + (1 - P) * (U r)ᴴ * P' * U r * (1 - P) =
       ((1 - P') * U r * P)ᴴ * ((1 - P') * U r * P) +
         (P' * U r * (1 - P))ᴴ * (P' * U r * (1 - P)) := fun r ↦ by
-    simp only [conjTranspose_mul, hP, hc, hc', hP', Matrix.mul_assoc]
-    rw [← Matrix.mul_assoc (1 - P') (1 - P'), hcc', ← Matrix.mul_assoc P' P', hPP']
+    simp only [conjTranspose_mul, hP, hc, hc', hP', Matrix.mul_assoc, proj_facts hPP']
   have h : 1 - ∑ r ∈ s, (pinch P P' (U r))ᴴ * pinch P P' (U r) =
       (Pᴴ * (1 - ∑ r ∈ s, (U r)ᴴ * U r) * P +
         (1 - P)ᴴ * (1 - ∑ r ∈ s, (U r)ᴴ * U r) * (1 - P)) +
@@ -470,21 +447,11 @@ theorem drop_of_posSemidef (U : α → Matrix (O × D) (J × D) ℂ) (K K' : Mat
         ∑ r, (U r)ᴴ * ((1 : Matrix O O ℂ) ⊗ₖ (K'ᴴ * K')) * U r) * σ).trace.re +
       ∑' r, potential K' (MatrixMap.conj (U r) σ) ≤
       potential K σ + ENNReal.ofReal (Θ * σ).trace.re := by
-  have hK' : ((1 : Matrix O O ℂ) ⊗ₖ (K'ᴴ * K')).PosSemidef := by
-    rw [show (1 : Matrix O O ℂ) ⊗ₖ (K'ᴴ * K') =
-        ((1 : Matrix O O ℂ) ⊗ₖ K')ᴴ * ((1 : Matrix O O ℂ) ⊗ₖ K') by
-          rw [conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul, Matrix.one_mul]]
-    exact posSemidef_conjTranspose_mul_self _
-  have hK : ((1 : Matrix J J ℂ) ⊗ₖ (Kᴴ * K)).PosSemidef := by
-    rw [show (1 : Matrix J J ℂ) ⊗ₖ (Kᴴ * K) =
-        ((1 : Matrix J J ℂ) ⊗ₖ K)ᴴ * ((1 : Matrix J J ℂ) ⊗ₖ K) by
-          rw [conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul, Matrix.one_mul]]
-    exact posSemidef_conjTranspose_mul_self _
+  have hK' : ((1 : Matrix O O ℂ) ⊗ₖ (K'ᴴ * K')).PosSemidef :=
+    Matrix.PosSemidef.one.kronecker (posSemidef_conjTranspose_mul_self K')
   have hr : ∀ r, potential K' (MatrixMap.conj (U r) σ) =
       ENNReal.ofReal ((U r)ᴴ * ((1 : Matrix O O ℂ) ⊗ₖ (K'ᴴ * K')) * U r * σ).trace.re := fun r ↦ by
-    rw [potential_eq, MatrixMap.conj_apply, ← Matrix.mul_assoc, ← Matrix.mul_assoc,
-      Matrix.trace_mul_cycle, Matrix.mul_assoc, Matrix.mul_assoc, Matrix.mul_assoc]
-    congr 3
+    rw [potential_eq, MatrixMap.conj_apply, ← Matrix.mul_assoc, Matrix.trace_mul_comm]
     simp only [Matrix.mul_assoc]
   have hnn : ∀ r, 0 ≤ ((U r)ᴴ * ((1 : Matrix O O ℂ) ⊗ₖ (K'ᴴ * K')) * U r * σ).trace.re :=
     fun r ↦ (hK'.conjTranspose_mul_mul_same (U r)).trace_mul_re_nonneg hσ
@@ -492,8 +459,7 @@ theorem drop_of_posSemidef (U : α → Matrix (O × D) (J × D) ℂ) (K K' : Mat
     ← ENNReal.ofReal_sum_of_nonneg fun r _ ↦ hnn r,
     ← ENNReal.ofReal_add (hΔ.trace_mul_re_nonneg hσ) (Finset.sum_nonneg fun r _ ↦ hnn r),
     potential_eq]
-  refine (ENNReal.ofReal_le_ofReal (le_of_eq ?_)).trans
-    (ENNReal.ofReal_add_le)
+  refine (ENNReal.ofReal_le_ofReal (le_of_eq ?_)).trans ENNReal.ofReal_add_le
   simp only [Matrix.sub_mul, Matrix.add_mul, Matrix.sum_mul, Matrix.trace_sub, Matrix.trace_add,
     Matrix.trace_sum, Complex.sub_re, Complex.add_re, Complex.re_sum]
   ring
@@ -523,8 +489,15 @@ private theorem one_kronecker_proj {n : Type*} [Fintype n] [DecidableEq n] (hQ :
     (hQQ : Q * Q = Q) :
     ((1 : Matrix n n ℂ) ⊗ₖ Q)ᴴ = (1 : Matrix n n ℂ) ⊗ₖ Q ∧
       ((1 : Matrix n n ℂ) ⊗ₖ Q) * ((1 : Matrix n n ℂ) ⊗ₖ Q) = (1 : Matrix n n ℂ) ⊗ₖ Q := by
-  refine ⟨by rw [conjTranspose_kronecker, conjTranspose_one, hQ], ?_⟩
-  rw [← mul_kronecker_mul, Matrix.one_mul, hQQ]
+  simp [conjTranspose_kronecker, one_kronecker_mul_one_kronecker, hQ, hQQ]
+
+/-- `1 ⊗ Q` is a contraction for a projector `Q`. -/
+private theorem posSemidef_one_sub_one_kronecker_proj {n : Type*} [Fintype n] [DecidableEq n]
+    (hQ : Qᴴ = Q) (hQQ : Q * Q = Q) :
+    (1 - ((1 : Matrix n n ℂ) ⊗ₖ Q)ᴴ * ((1 : Matrix n n ℂ) ⊗ₖ Q)).PosSemidef := by
+  refine Matrix.posSemidef_one_sub_one_kronecker ?_
+  simpa [hQQ] using
+    Matrix.posSemidef_one_sub_conjTranspose_mul_self_of_projector hQ hQQ (U := 1) (by simp)
 
 /-- **The pinched step**: the subinstrument with the Kraus operators
 `Q̂ (U i r) Q̂ + Q̂⊥ (U i r) Q̂⊥`, `Q̂ = 1 ⊗ Q`, of a step with Kraus operators `U i r`. -/
@@ -587,28 +560,16 @@ theorem rpow_inv_two_eventWeight_le_commutators (x : QuantumComp L spec X A)
       ∑' j, (QuantumRuntime.mk D σ₀ s).queryWeight I
         (krausWeight fun i r ↦ (1 ⊗ₖ Q) * U i r - U i r * (1 ⊗ₖ Q)) x ρ j ^
           (2⁻¹ : ℝ) := by
-  have hO : ∀ p : Σ u, X u, (1 - ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q)ᴴ *
-      ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q)).PosSemidef := fun p ↦ by
-    obtain ⟨h1, h2⟩ := one_kronecker_proj (n := p.1) hQ hQQ
-    have : 1 - ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q)ᴴ * ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q) =
-        (1 - (1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q)ᴴ * (1 - (1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q) := by
-      rw [conjTranspose_sub, conjTranspose_one, h1, Matrix.sub_mul, Matrix.mul_sub,
-        Matrix.mul_sub, h2]
-      simp
-    rw [this]
-    exact posSemidef_conjTranspose_mul_self _
   have hhyb := rpow_inv_two_tsum_trace_conj_run_le I σ₀ σ₀ hU
     (fun i r ↦ (rfl : (pinchStep hU hQ hQQ i).branch r = _)) x
-    (fun p ↦ (1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q) hO hρ
+    (fun p ↦ (1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q)
+    (fun _ ↦ posSemidef_one_sub_one_kronecker_proj hQ hQQ) hρ
   have hzero := eventWeight_pinch_eq_zero I hU hQ hQQ σ₀ x hρQ
   rw [eventWeight] at hzero
-  rw [hzero, ENNReal.zero_rpow_of_pos (by norm_num), zero_add] at hhyb
-  have hw : krausWeight (fun i r ↦ U i r - pinch (1 ⊗ₖ Q) (1 ⊗ₖ Q) (U i r)) =
-      krausWeight (fun i r ↦ (1 ⊗ₖ Q) * U i r - U i r * (1 ⊗ₖ Q)) := by
-    funext i σ
-    exact krausWeight_sub_pinch hQ hQQ i σ
-  rw [hw] at hhyb
-  exact hhyb
+  rwa [hzero, ENNReal.zero_rpow_of_pos (by norm_num), zero_add,
+    show krausWeight (fun i r ↦ U i r - pinch (1 ⊗ₖ Q) (1 ⊗ₖ Q) (U i r)) =
+      krausWeight (fun i r ↦ (1 ⊗ₖ Q) * U i r - U i r * (1 ⊗ₖ Q)) from
+      funext fun i ↦ funext (krausWeight_sub_pinch hQ hQQ i)] at hhyb
 
 /-! ## The certificate -/
 
@@ -651,8 +612,7 @@ theorem rpow_inv_two_eventWeight_le_of_potential (x : QuantumComp L spec X A)
   set R := QuantumRuntime.mk D σ₀ s
   set m : ℕ → ℝ≥0∞ := fun n ↦ R.queryWeight I (δ n) x ρ n
   set E : ℕ → ℝ≥0∞ := fun n ↦ R.queryWeight I (e n) x ρ n
-  have hhyb := rpow_inv_two_eventWeight_le_commutators I hU hQ hQQ σ₀ x hρ hρQ
-  refine hhyb.trans ?_
+  refine (rpow_inv_two_eventWeight_le_commutators I hU hQ hQQ σ₀ x hρ hρQ).trans ?_
   -- Only the first `N` calls count.
   have hz : ∀ j ∉ Finset.range N, R.queryWeight I
       (krausWeight fun i r ↦ (1 ⊗ₖ Q) * U i r - U i r * (1 ⊗ₖ Q)) x ρ j ^ (2⁻¹ : ℝ) = 0 :=
@@ -670,12 +630,10 @@ theorem rpow_inv_two_eventWeight_le_of_potential (x : QuantumComp L spec X A)
           (krausWeight fun i r ↦ (1 ⊗ₖ Q) * U i r - U i r * (1 ⊗ₖ Q)) x ρ n
         ≤ R.queryWeight I (fun i σ ↦ ENNReal.ofReal (1 + ε) * (lam n * δ n i σ) +
             ENNReal.ofReal (1 + ε⁻¹) * e n i σ) x ρ n :=
-          R.queryWeight_mono I (fun i σ hσ ↦ by
-            exact hleak n (Finset.mem_range.mp hn) i σ hσ ε hε) x hρ n
+          R.queryWeight_mono I
+            (fun i σ hσ ↦ hleak n (Finset.mem_range.mp hn) i σ hσ ε hε) x hρ n
       _ = ENNReal.ofReal (1 + ε) * (lam n * m n) + ENNReal.ofReal (1 + ε⁻¹) * E n := by
-          rw [queryWeight_add]
-          simp only [← mul_assoc]
-          rw [R.queryWeight_const_mul I, R.queryWeight_const_mul I]
+          simp only [queryWeight_add, ← mul_assoc, R.queryWeight_const_mul I, m, E]
   refine (Finset.sum_le_sum hcall).trans ?_
   rw [Finset.sum_add_distrib]
   gcongr
@@ -712,31 +670,17 @@ theorem eventWeight_le_of_potential (x : QuantumComp L spec X A)
     simpa using (QuantumRuntime.mk D σ₀ s).queryWeight_const_mul I (w := fun _ _ ↦ 0) 0 x ρ n
   simp only [h0, ENNReal.zero_rpow_of_pos (by norm_num : (0 : ℝ) < 2⁻¹), Finset.sum_const_zero,
     add_zero] at h
-  rw [← ENNReal.mul_rpow_of_nonneg _ _ (by norm_num)] at h
-  simpa only [rpow_inv_two_rpow_two] using
-    (ENNReal.le_rpow_inv_iff (by norm_num : (0 : ℝ) < 2)).mp h
+  rwa [← ENNReal.mul_rpow_of_nonneg _ _ (by norm_num),
+    ENNReal.rpow_le_rpow_iff (by norm_num)] at h
 
 /-- The weight on `1 ⊗ Q` is at most the trace of the initial operator. -/
 theorem eventWeight_le_trace (R : QuantumRuntime spec) {Q : Matrix R.D R.D ℂ} (hQ : Qᴴ = Q)
     (hQQ : Q * Q = Q) (x : QuantumComp L spec X A) {ρ : Matrix (A × R.D) (A × R.D) ℂ}
-    (hρ : ρ.PosSemidef) : R.eventWeight I Q x ρ ≤ ENNReal.ofReal ρ.trace.re := by
-  refine (tsum_le_tsum fun p ↦ ENNReal.ofReal_le_ofReal ?_).trans
+    (hρ : ρ.PosSemidef) : R.eventWeight I Q x ρ ≤ ENNReal.ofReal ρ.trace.re :=
+  (tsum_le_tsum fun p ↦ ENNReal.ofReal_le_ofReal
+    (MatrixMap.isTNI_conj (posSemidef_one_sub_one_kronecker_proj hQ hQQ) _
+      ((R.run I x).posSemidef_branch_apply p hρ))).trans
     ((R.run I x).isCPTNIFamily.tsum_ofReal_trace_re_le hρ)
-  obtain ⟨h1, h2⟩ := one_kronecker_proj (n := p.1) hQ hQQ
-  have hM := (R.run I x).posSemidef_branch_apply p hρ
-  rw [MatrixMap.trace_conj_apply, h1, h2, ← sub_nonneg]
-  have hsub : ((R.run I x).branch p ρ).trace.re -
-      (((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q) * (R.run I x).branch p ρ).trace.re =
-      ((1 - (1 : Matrix p.1 p.1 ℂ) ⊗ₖ Q) * (R.run I x).branch p ρ).trace.re := by
-    rw [Matrix.sub_mul, Matrix.one_mul, Matrix.trace_sub, Complex.sub_re]
-  rw [hsub]
-  refine Matrix.PosSemidef.trace_mul_re_nonneg ?_ hM
-  rw [show (1 : Matrix (p.1 × R.D) (p.1 × R.D) ℂ) - 1 ⊗ₖ Q =
-    (1 - 1 ⊗ₖ Q)ᴴ * (1 - 1 ⊗ₖ Q) by
-      rw [conjTranspose_sub, conjTranspose_one, h1, Matrix.sub_mul, Matrix.mul_sub,
-        Matrix.mul_sub, h2]
-      simp]
-  exact posSemidef_conjTranspose_mul_self _
 
 end Pinch
 

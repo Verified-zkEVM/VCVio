@@ -14,7 +14,7 @@ public import VCVio.Quantum.Subprobability
 /-!
 # Bundled semantics of subinstruments
 
-`Quantum.SubInstrument.semanticsVia ρ₀` presents subinstruments on a register `M` as a VCVio
+`Quantum.SubInstrument.semanticsVia ρ₀` presents subinstruments on a register `M` as a PolyFun
 `SemanticsVia`, so that the generic VCVio notions of probability and equivalence apply to them.
 Its three parts are: the semantic monad `SubInstrument M M`; the identity interpretation into it;
 and the observation `p ↦ p.outcomeMeasure ρ₀`, which runs `p` from the fixed initial substate
@@ -25,8 +25,7 @@ The distribution of the outcome of `p.bind k` depends on the quantum state that 
 which the distribution of the outcome of `p` forgets. The composition law is the chain rule
 `Quantum.DSubInstrument.outcomeMeasure_bind`.
 
-This is the only part of the quantum core that imports the rest of VCVio; the outcome measure
-itself is defined in `QuantumFoundations.Observe`.
+The outcome measure itself is defined in `QuantumFoundations.Observe`.
 -/
 
 public section

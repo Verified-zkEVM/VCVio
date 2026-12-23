@@ -252,12 +252,11 @@ theorem lossless_run {x : QuantumComp L spec X A} (hx : x.Lossless I)
   induction x using QuantumComp.inductionOn with
   | pure _ _ => exact DSubInstrument.lossless_ret _ _
   | primBind _ o k ih =>
-    rw [QuantumComp.lossless_primBind_iff] at hx
-    exact (hx.1.frame R.D).bind fun b ↦ ih b (hx.2 b)
+    obtain ⟨ho, hk⟩ := (QuantumComp.lossless_primBind_iff o k).mp hx
+    exact (ho.frame R.D).bind fun b ↦ ih b (hk b)
   | queryBind _ i E ℓ k ih =>
-    rw [QuantumComp.lossless_queryBind_iff] at hx
-    exact DSubInstrument.Lossless.bind (R.lossless_queryStep (hR i) E ℓ)
-      fun r ↦ ih r (hx r)
+    exact .bind (R.lossless_queryStep (hR i) E ℓ) fun r ↦
+      ih r ((QuantumComp.lossless_queryBind_iff i E ℓ k).mp hx r)
 
 /-! ## Execution of programs on a fixed final register -/
 
@@ -299,12 +298,8 @@ continuation. -/
 theorem run₂_queryBind (i : spec.Port) (E : QReg) (ℓ : A ≃ spec.In i × E)
     (k : spec.Result i → QuantumComp₂ L spec (QReg.of (spec.Out i × E)) B α) :
     R.run₂ I (QuantumComp₂.queryBind i E ℓ k) =
-      (R.queryStep i E ℓ).bind fun r ↦ R.run₂ I (k r) := by
-  refine DSubInstrument.ext (funext fun a ↦ LinearMap.ext fun ρ ↦ ?_)
-  change (DSubInstrument.bind (R.queryStep i E ℓ) fun r ↦ R.run I (k r)).branch
-    ⟨B, rfl, a⟩ ρ = _
-  rw [DSubInstrument.branch_bind_apply, DSubInstrument.branch_bind_apply]
-  rfl
+      (R.queryStep i E ℓ).bind fun r ↦ R.run₂ I (k r) :=
+  DSubInstrument.ext rfl
 
 /-- Running a call followed by a continuation. -/
 theorem run₂_query_bind (i : spec.Port) (E : QReg) (ℓ : A ≃ spec.In i × E)
@@ -317,32 +312,25 @@ theorem run₂_query_bind (i : spec.Port) (E : QReg) (ℓ : A ≃ spec.In i × E
 theorem run₂_query (i : spec.Port) (E : QReg) (ℓ : A ≃ spec.In i × E) :
     R.run₂ I (QuantumComp₂.query (L := L) i E ℓ) =
       (R.queryStep i E ℓ).bind fun r ↦ SubInstrument.pure r := by
-  have h := R.run₂_queryBind I i E ℓ QuantumComp₂.pure
-  simp only [run₂_pure] at h
-  exact h
+  simpa only [run₂_pure] using! R.run₂_queryBind I i E ℓ QuantumComp₂.pure
 
 /-- Running a local operation followed by a continuation: the operation's
 interpretation framed by the runtime register, then the runs of the continuation. -/
 theorem run₂_primBind (o : L.Op A)
     (k : (b : L.Outcome o) → QuantumComp₂ L spec (L.next o b) B α) :
     R.run₂ I (QuantumComp₂.primBind o k) =
-      ((I o).frame R.D).bind fun b ↦ R.run₂ I (k b) := by
-  refine DSubInstrument.ext (funext fun a ↦ LinearMap.ext fun ρ ↦ ?_)
-  change (((I o).frame R.D).bind fun b ↦ R.run I (k b)).branch ⟨B, rfl, a⟩ ρ = _
-  rw [DSubInstrument.branch_bind_apply, DSubInstrument.branch_bind_apply]
-  rfl
+      ((I o).frame R.D).bind fun b ↦ R.run₂ I (k b) :=
+  DSubInstrument.ext rfl
 
 /-- **`run₂` is a morphism of indexed monads**: running a sequence of fixed-register programs
 is sequencing their runs. -/
 theorem run₂_bind (x : QuantumComp₂ L spec A B α) (k : α → QuantumComp₂ L spec B C β) :
     R.run₂ I (x.bind k) = (R.run₂ I x).bind fun a ↦ R.run₂ I (k a) := by
   refine DSubInstrument.ext (funext fun b ↦ LinearMap.ext fun ρ ↦ ?_)
-  have h := congrArg (fun p ↦ p.branch ⟨C, rfl, b⟩ ρ)
-    (R.run_bind I x fun u (p : QuantumComp₂.Leaf B α u) ↦
-      p.casesOn fun h a ↦ h ▸ k a)
-  change (R.run₂ I (x.bind k)).branch b ρ = _ at h
-  rw [h, DSubInstrument.branch_bind_apply, ← (QuantumComp₂.leafEquiv B α).tsum_eq]
-  rw [SubInstrument.bind, DSubInstrument.branch_bind_apply]
+  refine (congrArg (fun p ↦ p.branch ⟨C, rfl, b⟩ ρ) (R.run_bind I x fun _ p ↦
+    p.casesOn fun h a ↦ h ▸ k a)).trans ?_
+  rw [DSubInstrument.branch_bind_apply, ← (QuantumComp₂.leafEquiv B α).tsum_eq,
+    SubInstrument.bind, DSubInstrument.branch_bind_apply]
   rfl
 
 /-- Running a program with a relabelled return value relabels the outcomes of its run. -/
@@ -362,17 +350,14 @@ register, then the runs of the continuation. -/
 @[simp]
 theorem run₂_act_bind {α β : Type w} (p : SubInstrument A B β) (k : β → QComp spec B C α) :
     R.run₂ .instruments ((QComp.act p).bind k) =
-      (p.frame R.D).bind fun b ↦ R.run₂ .instruments (k b) := by
-  rw [QComp.act_bind, run₂_primBind]
-  rfl
+      (p.frame R.D).bind fun b ↦ R.run₂ .instruments (k b) :=
+  R.run₂_primBind _ _ _
 
 /-- Running a local subinstrument applies it framed by the runtime register. -/
 theorem run₂_act (p : SubInstrument A B α) :
     R.run₂ .instruments (QComp.act (spec := spec) p) =
       (p.frame R.D).bind fun a ↦ SubInstrument.pure a := by
-  have h := R.run₂_act_bind p QuantumComp₂.pure
-  simp only [QuantumComp₂.bind_pure, run₂_pure] at h
-  exact h
+  simpa only [QuantumComp₂.bind_pure, run₂_pure] using! R.run₂_act_bind p QuantumComp₂.pure
 
 /-! ## Observation -/
 
@@ -460,9 +445,8 @@ theorem evalDistMap_apply_univ {γ : Type*} [MeasurableSpace γ] (x : QuantumCom
       ENNReal.ofReal
         (MatrixMap.familyTrace (R.run I x).branch (ρ.prod R.init).matrix).re := by
   let : MeasurableSpace (Σ u, X u) := ⊤
-  rw [evalDistMap_apply _ _ _ _ _ MeasurableSet.univ,
-    ← DSubInstrument.outcomeMeasure_apply_univ,
-    DSubInstrument.outcomeMeasure_apply _ _ MeasurableSet.univ]
+  rw [evalDistMap_apply _ _ _ _ _ .univ, ← DSubInstrument.outcomeMeasure_apply_univ,
+    DSubInstrument.outcomeMeasure_apply _ _ .univ]
   rfl
 
 /-- Observing a run preserves its subprobability mass. -/
@@ -471,10 +455,8 @@ instance {γ : Type*} [MeasurableSpace γ] (x : QuantumComp L spec X A)
     IsSubprobabilityMeasure (R.evalDistMap I x ρ f) where
   measure_univ_le' := by
     let : MeasurableSpace (Σ u, X u) := ⊤
-    have hmass : R.evalDistMap I x ρ f Set.univ = R.evalDist I x ρ Set.univ := by
-      rw [evalDistMap_apply_univ, evalDist, DSubInstrument.outcomeMeasure_apply_univ]
-    rw [hmass]
-    exact measure_univ_le (μ := R.evalDist I x ρ)
+    rw [evalDistMap_apply_univ, ← DSubInstrument.outcomeMeasure_apply_univ]
+    exact DSubInstrument.outcomeMeasure_apply_univ_le_one _ _
 
 /-- The weights of all leaves sum to the trace functional of the run at `ρ ⊗ init`. -/
 theorem tsum_jointPost_trace (x : QuantumComp L spec X A) (ρ : SubState A) :
@@ -482,9 +464,7 @@ theorem tsum_jointPost_trace (x : QuantumComp L spec X A) (ρ : SubState A) :
       ENNReal.ofReal
         (MatrixMap.familyTrace (R.run I x).branch (ρ.prod R.init).matrix).re := by
   let : MeasurableSpace (Σ u, X u) := ⊤
-  rw [← R.evalDistMap_apply_univ I x ρ (fun p ↦ p),
-    R.evalDistMap_apply I x ρ _ MeasurableSet.univ]
-  simp
+  simpa [R.evalDistMap_apply I x ρ _ .univ] using R.evalDistMap_apply_univ I x ρ id
 
 /-! ### Observation of programs on a fixed final register -/
 
@@ -530,13 +510,11 @@ theorem evalDist₂_eq_map [MeasurableSpace α] [MeasurableSpace (Σ u, QuantumC
     R.evalDist₂ I x ρ = (R.evalDist I x ρ).map (QuantumComp₂.leafEquiv B α).symm := by
   ext s hs
   rw [Measure.map_apply hm hs]
-  change (R.run₂ I x).outcomeMeasure (ρ.prod R.init) s =
-    (R.run I x).outcomeMeasure (ρ.prod R.init) ((QuantumComp₂.leafEquiv B α).symm ⁻¹' s)
-  rw [DSubInstrument.outcomeMeasure_apply _ _ hs, DSubInstrument.outcomeMeasure_apply _ _ (hm hs)]
-  conv_rhs => rw [← (QuantumComp₂.leafEquiv B α).tsum_eq]
-  refine tsum_congr fun a ↦ congrArg₂ (· * ·) rfl ?_
-  classical
-  simp only [Set.indicator_apply, Set.mem_preimage, Equiv.symm_apply_apply, Pi.one_apply]
+  refine (DSubInstrument.outcomeMeasure_apply _ _ hs).trans <| .trans ?_
+    (DSubInstrument.outcomeMeasure_apply _ _ (hm hs)).symm
+  exact (QuantumComp₂.leafEquiv B α).tsum_eq fun p ↦
+    ENNReal.ofReal (R.jointPost I x ρ p).matrix.trace.re *
+      ((QuantumComp₂.leafEquiv B α).symm ⁻¹' s).indicator 1 p
 
 /-- The distribution of a relabelled value of a fixed-register program is the general observed
 distribution, read through the value `(leafEquiv B α).symm p` of each leaf `p`. No measurability is
@@ -555,9 +533,7 @@ read through the value of each leaf. No measurability is needed. -/
 theorem evalDist₂_eq_evalDistMap [MeasurableSpace α] (x : QuantumComp₂ L spec A B α)
     (ρ : SubState A) :
     R.evalDist₂ I x ρ = R.evalDistMap I x ρ (QuantumComp₂.leafEquiv B α).symm := by
-  have h := R.evalDist₂_map_eq_evalDistMap I id x ρ
-  rw [QuantumComp₂.map_id] at h
-  exact h
+  simpa only [QuantumComp₂.map_id] using! R.evalDist₂_map_eq_evalDistMap I id x ρ
 
 /-- The matrix of the joint post-state of a fixed-register program. -/
 @[simp]

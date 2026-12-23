@@ -143,6 +143,14 @@ theorem l2_opNorm_labelProjector_mul_truncatedPhaseOracle_mul_sq_le_six_mul [Dec
         simp [hrow0 a' a fun hi ↦ hri (hp.symm.trans hi)]).le
     · exact Finset.sum_le_sum fun a _ ↦ hle a' a
 
+omit [UniformAnswerMeasure (X →ₒ Y)] in
+/-- The Fourier transform of the response register keeps the database, hence its label. -/
+private theorem label_eq_of_queryFourier_ne_zero (π : Database X Y → ι)
+    {a : (X × AddChar Y ℂ) × Database X Y} {b : (X × Y) × Database X Y}
+    (h : queryFourier X Y a b ≠ 0) : π a.2 = π b.2 := by
+  rw [queryFourier_apply] at h
+  exact congrArg π (ite_ne_right_iff.mp h).1.2
+
 /-- **The cross block.** For distinct labels `i ≠ j`, the part of the truncated compressed oracle
 from the databases of label `j` to those of label `i` has `‖P^(i) O^(t) P^(j)‖² ≤ 6 I(π, t)`. -/
 theorem l2_opNorm_labelProjector_mul_truncatedOracle_mul_sq_le_six_mul [DecidableEq ι]
@@ -150,20 +158,12 @@ theorem l2_opNorm_labelProjector_mul_truncatedOracle_mul_sq_le_six_mul [Decidabl
     ‖labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) i * truncatedOracle X Y t *
           labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) j‖ ^ 2 ≤
       6 * (Database.instability π t).toReal := by
-  have hU : ∀ a b, (queryFourier X Y)ᴴ a b ≠ 0 →
-      (fun m : (X × Y) × Database X Y ↦ π m.2) a =
-        (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2) b := by
-    rintro ⟨⟨x, y⟩, D⟩ ⟨⟨x', χ⟩, D'⟩ h
-    rw [conjTranspose_apply, queryFourier_apply] at h
-    by_cases hc : x' = x ∧ D' = D
-    · simp [hc.2]
-    · simp only [hc, ↓reduceIte, star_zero, ne_eq, not_true_eq_false] at h
-  have hV : ∀ a b, queryFourier X Y a b ≠ 0 →
-      (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2) a =
-        (fun m : (X × Y) × Database X Y ↦ π m.2) b := fun a b h ↦
-    (hU b a (by rw [conjTranspose_apply]; exact star_ne_zero.mpr h)).symm
-  have e₁ := mul_labelProjector_eq_labelProjector_mul _ _ hU i
-  have e₂ := mul_labelProjector_eq_labelProjector_mul _ _ hV j
+  have e₁ := mul_labelProjector_eq_labelProjector_mul (U := (queryFourier X Y)ᴴ)
+    (fun m : (X × Y) × Database X Y ↦ π m.2) (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2)
+    (fun _ _ h ↦ (label_eq_of_queryFourier_ne_zero π (star_ne_zero.mp h)).symm) i
+  have e₂ := mul_labelProjector_eq_labelProjector_mul (U := queryFourier X Y)
+    (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2) (fun m : (X × Y) × Database X Y ↦ π m.2)
+    (fun _ _ ↦ label_eq_of_queryFourier_ne_zero π) j
   have e : labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) i * truncatedOracle X Y t *
       labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) j =
         (queryFourier X Y)ᴴ *
@@ -216,16 +216,20 @@ private theorem l2_opNorm_pinch_truncatedOracle_sub_sq_le_six_mul_of_bool
     (π : Database X Y → Bool) (t : ℕ) :
     ‖pinch (fun m : (X × Y) × Database X Y ↦ π m.2) (truncatedOracle X Y t) -
         truncatedOracle X Y t‖ ^ 2 ≤ 6 * (Database.instability π t).toReal := by
-  have hI : 0 ≤ (Database.instability π t).toReal := ENNReal.toReal_nonneg
-  have h := l2_opNorm_sub_pinch_le_max_bool (fun m : (X × Y) × Database X Y ↦ π m.2)
-    (truncatedOracle X Y t)
-  rw [norm_sub_rev] at h
-  have h' := h.trans (max_le (l2_opNorm_labelProjector_mul_truncatedOracle_mul_le_sqrt π t true)
-    (l2_opNorm_labelProjector_mul_truncatedOracle_mul_le_sqrt π t false))
-  calc _ ≤ √(6 * (Database.instability π t).toReal) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h' 2
-    _ = _ := Real.sq_sqrt (by positivity)
+  rw [← Real.le_sqrt (norm_nonneg _) (by positivity), norm_sub_rev]
+  exact (l2_opNorm_sub_pinch_le_max_bool _ _).trans
+    (max_le (l2_opNorm_labelProjector_mul_truncatedOracle_mul_le_sqrt π t true)
+      (l2_opNorm_labelProjector_mul_truncatedOracle_mul_le_sqrt π t false))
 
 variable {ι : Type*} [DecidableEq ι]
+
+omit [Fintype X] [Fintype Y] [DecidableEq Y] [AddCommGroup Y] in
+/-- Recording only whether the label is `i` does not increase the bound `6 I`. -/
+private theorem six_mul_instability_decide_eq_le (π : Database X Y → ι) (t : ℕ) (i : ι) :
+    6 * (Database.instability (fun D ↦ decide (π D = i)) t).toReal ≤
+      6 * (Database.instability π t).toReal := by
+  gcongr
+  exacts [Database.instability_ne_top π t, Database.instability_decide_eq_le π i t]
 
 /-- **The commutator with a label projector.** For every labelling `π` and every label `i`, the
 projector `P^(i)` onto the databases of label `i` almost commutes with the truncated compressed
@@ -235,25 +239,16 @@ theorem l2_opNorm_labelProjector_commutator_truncatedOracle_sq_le_six_mul
     ‖labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) i * truncatedOracle X Y t -
         truncatedOracle X Y t * labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) i‖ ^ 2 ≤
       6 * (Database.instability π t).toReal := by
-  have hI : 0 ≤ (Database.instability (fun D ↦ decide (π D = i)) t).toReal :=
-    ENNReal.toReal_nonneg
   have hP : (labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) i :
       Matrix ((X × Y) × Database X Y) ((X × Y) × Database X Y) ℂ) =
         labelProjector (fun m : (X × Y) × Database X Y ↦ decide (π m.2 = i)) true := by
     simp only [labelProjector, decide_eq_true_eq]
   rw [hP]
-  have h := l2_opNorm_labelProjector_commutator_le_max_bool
-    (fun m : (X × Y) × Database X Y ↦ decide (π m.2 = i)) true (truncatedOracle X Y t)
-  have h' := h.trans (max_le
+  refine le_trans ?_ (six_mul_instability_decide_eq_le π t i)
+  rw [← Real.le_sqrt (norm_nonneg _) (by positivity)]
+  exact (l2_opNorm_labelProjector_commutator_le_max_bool _ _ _).trans (max_le
     (l2_opNorm_labelProjector_mul_truncatedOracle_mul_le_sqrt (fun D ↦ decide (π D = i)) t true)
     (l2_opNorm_labelProjector_mul_truncatedOracle_mul_le_sqrt (fun D ↦ decide (π D = i)) t false))
-  calc _ ≤ √(6 * (Database.instability (fun D ↦ decide (π D = i)) t).toReal) ^ 2 :=
-        pow_le_pow_left₀ (norm_nonneg _) h' 2
-    _ = 6 * (Database.instability (fun D ↦ decide (π D = i)) t).toReal :=
-        Real.sq_sqrt (by positivity)
-    _ ≤ 6 * (Database.instability π t).toReal :=
-        mul_le_mul_of_nonneg_left (ENNReal.toReal_mono (Database.instability_ne_top π t)
-          (Database.instability_decide_eq_le π i t)) (by norm_num)
 
 /-- **Pinching for two labels with the constant `6`.** If the labelling `π` takes at most two
 values, pinching the truncated compressed oracle moves it by at most `√(6 I)`:
@@ -264,15 +259,7 @@ theorem l2_opNorm_pinch_truncatedOracle_sub_sq_le_six_mul (π : Database X Y →
     ‖pinch (fun m : (X × Y) × Database X Y ↦ π m.2) (truncatedOracle X Y t) -
         truncatedOracle X Y t‖ ^ 2 ≤ 6 * (Database.instability π t).toReal := by
   obtain ⟨i₀, i₁, hπ⟩ := hπ
-  have hb : ∀ D D', π D = π D' ↔ decide (π D = i₀) = decide (π D' = i₀) := by
-    intro D D'
-    by_cases e : i₁ = i₀
-    · subst e
-      have h₁ : π D = π D' := by
-        rcases hπ D with h | h <;> rcases hπ D' with h' | h' <;> rw [h, h']
-      simp [h₁]
-    · have e' : i₀ ≠ i₁ := fun h ↦ e h.symm
-      rcases hπ D with h | h <;> rcases hπ D' with h' | h' <;> simp [h, h', e, e']
+  have hb : ∀ D D', π D = π D' ↔ decide (π D = i₀) = decide (π D' = i₀) := by grind
   have hpinch : pinch (fun m : (X × Y) × Database X Y ↦ π m.2) (truncatedOracle X Y t) =
       pinch (fun m : (X × Y) × Database X Y ↦ decide (π m.2 = i₀)) (truncatedOracle X Y t) := by
     ext a b
@@ -280,25 +267,17 @@ theorem l2_opNorm_pinch_truncatedOracle_sub_sq_le_six_mul (π : Database X Y →
     exact if_congr (hb a.2 b.2) rfl rfl
   rw [hpinch]
   exact (l2_opNorm_pinch_truncatedOracle_sub_sq_le_six_mul_of_bool
-    (fun D ↦ decide (π D = i₀)) t).trans
-    (mul_le_mul_of_nonneg_left (ENNReal.toReal_mono (Database.instability_ne_top π t)
-      (Database.instability_decide_eq_le π i₀ t)) (by norm_num))
+    (fun D ↦ decide (π D = i₀)) t).trans (six_mul_instability_decide_eq_le π t i₀)
 
 /-- **Pinching for two labels with the constant `6`, phase basis.** -/
 theorem l2_opNorm_pinch_truncatedPhaseOracle_sub_sq_le_six_mul (π : Database X Y → ι) (t : ℕ)
     (hπ : ∃ i₀ i₁, ∀ D, π D = i₀ ∨ π D = i₁) :
     ‖pinch (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2) (truncatedPhaseOracle X Y t) -
         truncatedPhaseOracle X Y t‖ ^ 2 ≤ 6 * (Database.instability π t).toReal := by
-  have hV : ∀ a b, queryFourier X Y a b ≠ 0 →
-      (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2) a =
-        (fun m : (X × Y) × Database X Y ↦ π m.2) b := by
-    rintro ⟨⟨x', χ⟩, D'⟩ ⟨⟨x, y⟩, D⟩ h
-    rw [queryFourier_apply] at h
-    by_cases hc : x' = x ∧ D' = D
-    · simp [hc.2]
-    · simp only [hc, ↓reduceIte, ne_eq, not_true_eq_false] at h
-  have e := mul_pinch_mul_conjTranspose (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2)
-    (fun m : (X × Y) × Database X Y ↦ π m.2) hV (truncatedOracle X Y t)
+  have e := mul_pinch_mul_conjTranspose (U := queryFourier X Y)
+    (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2)
+    (fun m : (X × Y) × Database X Y ↦ π m.2) (fun _ _ ↦ label_eq_of_queryFourier_ne_zero π)
+    (truncatedOracle X Y t)
   rw [← truncatedPhaseOracle_eq] at e
   rw [← e, truncatedPhaseOracle_eq, ← Matrix.sub_mul, ← Matrix.mul_sub]
   exact (pow_le_pow_left₀ (norm_nonneg _) (l2_opNorm_mul_mul_conjTranspose_le

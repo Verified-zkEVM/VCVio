@@ -155,17 +155,13 @@ private theorem checked_fold_branch (R : QuantumRuntime (mixedExtSpec k X Y Cm Z
       cases a <;> rfl
     rw [hp, QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply_univ,
       Finset.sum_eq_single (some p.2)]
-    · rw [ih]
-      simp only [decide_true, Bool.and_true]
+    · rw [ih, hRead]
       cases acc
       · simp
-      · simp only [↓reduceIte]
-        rw [hRead, ← MatrixMap.conj_mul,
-          ← mul_kronecker_mul, Matrix.one_mul, hCons]
-    · intro a _ ha
-      cases a with
-      | none => simp
-      | some y => rw [ih]; simp_all
+      · simp [← MatrixMap.conj_mul, ← mul_kronecker_mul, hCons]
+    · rintro (_ | y) _ ha
+      · simp
+      · rw [ih]; simp_all
     · simp
 
 open CompressedReplay in
@@ -207,10 +203,7 @@ private theorem checkAt_branch (R : QuantumRuntime (mixedExtSpec k X Y Cm Z))
   rw [checkAt, QuantumComp₂.bind_eq, QuantumRuntime.run₂_bind,
     DSubInstrument.branch_bind_apply_univ, Finset.sum_eq_single (some true)]
   · simp
-  · intro a _ ha
-    cases a with
-    | none => simp
-    | some b => cases b <;> simp_all
+  · rintro (_ | _ | _) _ ha <;> simp_all
   · simp
 
 /-- The accepting checked branch is exactly the compressed partial-table check projector. -/
@@ -225,33 +218,24 @@ theorem branch_run₂_checkAt_compressedVCOracle
           if (chk i).checkOn (D j) cm ans pf then (1 : ℂ) else 0) *
             compressDatabases k X Y)) := by
   refine (checkAt_branch VC _ B i j cm ans pf).trans ?_
-  have hcheck := (chk i).check_eq cm ans pf
-  rw [hcheck]
+  rw [(chk i).check_eq cm ans pf]
   cases h : (chk i).log cm ans pf with
   | none =>
-    have hzero : (diagonal (fun D : Fin k → Database X Y ↦
-        if (chk i).checkOn (D j) cm ans pf then (1 : ℂ) else 0)) = 0 := by
-      simp [VectorCommitment.NonadaptiveCheck.checkOn, h]
     simp only [Option.elim_none, liftComp_pure, runClassicalChecked_pure,
       QuantumRuntime.run₂_pure]
     have hP : MatrixMap.conj ((1 : Matrix B B ℂ) ⊗ₖ
         (compressDatabases k X Y * diagonal (fun D ↦
           if (chk i).checkOn (D j) cm ans pf then (1 : ℂ) else 0) *
             compressDatabases k X Y)) = 0 := by
-      rw [hzero, Matrix.mul_zero, Matrix.zero_mul, kronecker_zero, MatrixMap.conj_zero]
+      simp [VectorCommitment.NonadaptiveCheck.checkOn, h]
     exact (SubInstrument.branch_pure_of_ne (by decide)).trans hP.symm
   | some ps =>
     have hP : CompressedReplay.filledCheck (ps.map fun p ↦ ⟨(j, p.1), p.2⟩) =
         compressDatabases k X Y * diagonal (fun D ↦
           if (chk i).checkOn (D j) cm ans pf then (1 : ℂ) else 0) * compressDatabases k X Y := by
-      unfold CompressedReplay.filledCheck CompressedReplay.partialCheck
-      congr 2
-      congr 1
-      funext D
-      simp only [VectorCommitment.NonadaptiveCheck.checkOn, h, Option.elim_some,
-        QueryLog.agreesWith_eq_true_iff, QueryCache.ofFn_apply]
-      congr 1
-      simp only [List.forall_mem_map]
+      simp only [CompressedReplay.filledCheck, CompressedReplay.partialCheck,
+        VectorCommitment.NonadaptiveCheck.checkOn, h, Option.elim_some,
+        QueryLog.agreesWith_eq_true_iff, QueryCache.ofFn_apply, List.forall_mem_map]
     exact (branch_run₂_checked_fold ME code B j ps true).trans
       (congrArg (fun P ↦ MatrixMap.conj ((1 : Matrix B B ℂ) ⊗ₖ P)) hP)
 

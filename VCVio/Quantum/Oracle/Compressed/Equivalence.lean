@@ -260,22 +260,9 @@ theorem compressedOracle_mul_one_kronecker_compressAll_mul_basisMatrix :
         basisMatrix (Database.ofFun : (X → Y) → Database X Y)) *
         tableOracle (id : (X → Y) → X → Y) :=
     tableOracle_mul_one_kronecker_basisMatrix fun H ↦ Database.lookup_ofFun H
-  rw [hsplit]
-  calc compressedOracle X Y * (((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ compressAll X Y) *
-          ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ
-            basisMatrix (Database.ofFun : (X → Y) → Database X Y)))
-    _ = ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ compressAll X Y) * standardOracle X Y *
-          (((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ compressAll X Y) *
-            ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ compressAll X Y)) *
-          ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ
-            basisMatrix (Database.ofFun : (X → Y) → Database X Y)) := by
-        rw [compressedOracle]
-        simp only [Matrix.mul_assoc]
-    _ = ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ compressAll X Y) * (standardOracle X Y *
-          ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ
-            basisMatrix (Database.ofFun : (X → Y) → Database X Y))) := by
-        rw [one_kronecker_compressAll_mul_self, Matrix.mul_one, Matrix.mul_assoc]
-    _ = _ := by rw [hE, Matrix.mul_assoc]
+  rw [hsplit, compressedOracle, Matrix.mul_assoc _ _ (_ * _),
+    ← Matrix.mul_assoc (_ ⊗ₖ compressAll X Y) (_ ⊗ₖ compressAll X Y),
+    one_kronecker_compressAll_mul_self, Matrix.one_mul, Matrix.mul_assoc, hE, Matrix.mul_assoc]
 
 end compressedPurified
 
@@ -362,24 +349,13 @@ theorem trace_jointPost_purifiedRuntime (I : L.Interp) (x : QuantumComp L (qromS
           MatrixMap.conj (tableOracle (id : (X → Y) → X → Y))
       rw [MatrixMap.amplify_conj, MatrixMap.amplifyLeft_conj, ← MatrixMap.conj_mul,
         ← MatrixMap.conj_mul, oracleUnitary_kronecker_one_mul_one_kronecker_evalRow]) x p
-  have h : ((Fintype.card Y : ℂ)⁻¹ ^ Fintype.card X) •
-      ((additiveOracleRuntime H).run I x).branch p (ρ.matrix ⊗ₖ (SubState.basis ()).matrix) =
-      (MatrixMap.conj (evalRow H)).amplifyLeft p.1
-        (((purifiedRuntime X Y).run I x).branch p
-          (ρ.matrix ⊗ₖ (purifiedRuntime X Y).init.matrix)) := by
-    have h' := LinearMap.congr_fun hsim (ρ.matrix ⊗ₖ (purifiedRuntime X Y).init.matrix)
-    rw [LinearMap.comp_apply, LinearMap.comp_apply, MatrixMap.amplifyLeft_kronecker] at h'
-    refine Eq.trans ?_ h'
-    rw [← map_smul]
-    refine congrArg (((additiveOracleRuntime H).run I x).branch p) ?_
-    have hk : ((Fintype.card Y : ℂ)⁻¹ ^ Fintype.card X) •
-        (ρ.matrix ⊗ₖ (SubState.basis ()).matrix : Matrix (A × Unit) (A × Unit) ℂ) =
-        ρ.matrix ⊗ₖ MatrixMap.conj (evalRow H) (uniformFunctionState X Y).matrix := by
-      rw [conj_evalRow_uniformFunctionState, kronecker_smul]
-    exact hk
-  have ht := congrArg Matrix.trace h
-  rw [Matrix.trace_smul, smul_eq_mul] at ht
-  exact ht.symm
+  have h := LinearMap.congr_fun hsim (ρ.matrix ⊗ₖ (purifiedRuntime X Y).init.matrix)
+  rw [LinearMap.comp_apply, LinearMap.comp_apply, MatrixMap.amplifyLeft_kronecker] at h
+  have hk : ρ.matrix ⊗ₖ MatrixMap.conj (evalRow H) (uniformFunctionState X Y).matrix =
+      ((Fintype.card Y : ℂ)⁻¹ ^ Fintype.card X) • (ρ.matrix ⊗ₖ (SubState.basis ()).matrix) := by
+    rw [conj_evalRow_uniformFunctionState, kronecker_smul]
+  exact (congrArg Matrix.trace (h.symm.trans ((congrArg _ hk).trans (map_smul _ _ _)))).trans
+    (Matrix.trace_smul _ _)
 
 /-- The weights of the leaves against the purified runtime, as extended nonnegative reals. -/
 theorem ofReal_trace_jointPost_purifiedRuntime (I : L.Interp)
@@ -391,15 +367,14 @@ theorem ofReal_trace_jointPost_purifiedRuntime (I : L.Interp)
       (((Fintype.card Y : ℝ)⁻¹ ^ Fintype.card X : ℝ) : ℂ) := by
     push_cast
     rfl
-  have hN : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr Fintype.card_pos
+  have hc₀ : (0 : ℝ) ≤ (Fintype.card Y : ℝ)⁻¹ ^ Fintype.card X := by positivity
   rw [trace_jointPost_purifiedRuntime, Complex.re_sum]
   simp only [hc, Complex.re_ofReal_mul]
-  rw [ENNReal.ofReal_sum_of_nonneg fun H _ ↦
-    mul_nonneg (pow_nonneg (inv_nonneg.mpr hN.le) _) (SubState.trace_re_nonneg _)]
+  rw [ENNReal.ofReal_sum_of_nonneg fun H _ ↦ mul_nonneg hc₀ (SubState.trace_re_nonneg _)]
   refine Finset.sum_congr rfl fun H _ ↦ ?_
-  rw [ENNReal.ofReal_mul (pow_nonneg (inv_nonneg.mpr hN.le) _),
-    ENNReal.ofReal_pow (inv_nonneg.mpr hN.le), ENNReal.ofReal_inv_of_pos hN,
-    ENNReal.ofReal_natCast, ENNReal.inv_pow]
+  rw [ENNReal.ofReal_mul hc₀, ENNReal.ofReal_pow (by positivity),
+    ENNReal.ofReal_inv_of_pos (Nat.cast_pos.mpr Fintype.card_pos), ENNReal.ofReal_natCast,
+    ENNReal.inv_pow]
 
 /-- **The purified runtime realizes the quantum random-oracle model.** Every program, observed
 through any function of its leaf, has the same law against the purified runtime as in the quantum

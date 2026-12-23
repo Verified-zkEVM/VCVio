@@ -37,14 +37,9 @@ def checkedReadAnswerChar (χ : AddChar (Y × ZMod 2) ℂ) : AddChar Y ℂ :=
 /-- The validity-coordinate character is a sign, including for a trivial answer character. -/
 theorem checkedReadChar_sign (χ : AddChar (Y × ZMod 2) ℂ) :
     χ (0, 1) = 1 ∨ χ (0, 1) = -1 := by
-  apply mul_self_eq_one_iff.mp
-  rw [← AddChar.map_add_eq_mul]
-  have he : ((0, 1) + (0, 1) : Y × ZMod 2) = 0 := by
-    apply Prod.ext
-    · simp
-    · change (1 : ZMod 2) + 1 = 0
-      decide
-  rw [he, AddChar.map_zero_eq_one]
+  rw [← mul_self_eq_one_iff, ← AddChar.map_add_eq_mul,
+    show ((0, 1) + (0, 1) : Y × ZMod 2) = 0 from Prod.ext (add_zero 0) rfl,
+    AddChar.map_zero_eq_one]
 
 /-- The filled phase separates into an answer character and a validity sign. -/
 theorem checkedReadChar_value (χ : AddChar (Y × ZMod 2) ℂ) (a : Option Y) :
@@ -68,12 +63,7 @@ noncomputable def checkedReadEmptyCell : Matrix (Option Y) (Option Y) ℂ :=
 theorem checkedReadEmptyCell_apply (a b : Option Y) :
     checkedReadEmptyCell a b = cellUniform Y a * cellUniform Y b := by
   rw [checkedReadEmptyCell, Matrix.mul_apply]
-  simp only [mul_diagonal]
-  rw [Finset.sum_eq_single none]
-  · cases a <;> cases b <;> simp
-  · intro c _ hc
-    simp [hc]
-  · simp
+  cases a <;> cases b <;> simp [mul_diagonal]
 
 variable [AddCommGroup Y]
 
@@ -89,11 +79,10 @@ theorem checkedReadPhaseCell_eq (χ : AddChar Y ℂ) (ε : ℂ) :
   have hd : diagonal (fun a : Option Y ↦ a.elim 1 (fun y ↦ ε * χ y)) =
       ε • diagonal (fun a ↦ χ (a.getD 0)) +
         (1 - ε) • diagonal (fun a ↦ if a = none then 1 else 0) := by
-    ext a b
-    by_cases h : a = b
-    · subst b
-      cases a <;> simp
-    · simp [h]
+    rw [← diagonal_smul, ← diagonal_smul, diagonal_add]
+    congr 1
+    funext a
+    cases a <;> simp
   rw [hd]
   simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_smul, Matrix.smul_mul,
     checkedReadPhaseCell, phaseCell, checkedReadEmptyCell]
@@ -134,22 +123,17 @@ theorem sum_norm_checkedReadPhaseCell_sub_sq {χ : AddChar Y ℂ} (hχ : χ ≠ 
     ∑ a, ‖checkedReadPhaseCell χ ε (some u) a -
       if a = some u then ε * χ u else 0‖ ^ 2 =
         (4 - 2 * (ε * χ u).re) / Fintype.card Y := by
-  have hN : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr Fintype.card_pos
   have hw : ∀ w : Y, checkedReadPhaseCell χ ε (some u) (some w) -
       (if some w = some u then ε * χ u else 0) =
         (Fintype.card Y : ℂ)⁻¹ * ((1 - ε * χ u) - ε * χ w) := fun w ↦ by
-    rw [checkedReadPhaseCell_some_some hχ]
-    by_cases h : u = w
-    · subst h; simp
-    · simp [h, Ne.symm h]
+    simp [checkedReadPhaseCell_some_some hχ, eq_comm (a := w)]
   rw [Fintype.sum_option]
   simp only [hw, reduceCtorEq, ite_false, sub_zero, checkedReadPhaseCell_some_none hχ,
     norm_mul, hε, AddChar.norm_apply, mul_one, norm_cellAmp_sq, mul_pow,
     ← Finset.mul_sum, sum_norm_sub_signed_char_sq hχ hε, norm_inv, Complex.norm_natCast]
   have h1 : ‖(1 : ℂ) - ε * χ u‖ ^ 2 = 2 - 2 * (ε * χ u).re := by
-    rw [Complex.sq_norm, Complex.normSq_sub, ← Complex.sq_norm (ε * χ u),
-      norm_mul, hε, AddChar.norm_apply]
-    simp
+    rw [norm_sub_sq (𝕜 := ℂ)]
+    simp [hε]
     ring
   rw [h1]
   field_simp
@@ -159,53 +143,39 @@ theorem sum_norm_checkedReadPhaseCell_sub_sq {χ : AddChar Y ℂ} (hχ : χ ≠ 
 theorem sum_norm_checkedReadPhaseCell_zero_neg_one_sub_sq (u : Y) :
     ∑ a, ‖checkedReadPhaseCell (0 : AddChar Y ℂ) (-1) (some u) a -
       if a = some u then -1 else 0‖ ^ 2 = 4 / Fintype.card Y := by
-  have hN : (Fintype.card Y : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have he : ∀ a : Option Y, checkedReadPhaseCell (0 : AddChar Y ℂ) (-1) (some u) a -
-      (if a = some u then -1 else 0) =
-        match a with
-        | none => 0
-        | some _ => 2 * (Fintype.card Y : ℂ)⁻¹ := by
-    intro a
-    rw [checkedReadPhaseCell_zero_neg_one]
-    cases a with
-    | none => simp [checkedReadEmptyCell_apply]
-    | some w =>
-      simp only [Matrix.sub_apply, Matrix.smul_apply, smul_eq_mul,
-        checkedReadEmptyCell_apply, cellUniform_some, cellAmp_mul_self,
-        Matrix.one_apply, Option.some.injEq]
-      by_cases h : u = w
-      · subst w; simp
-      · simp [h, Ne.symm h]
-  simp_rw [he]
+  have he : ∀ w : Y, checkedReadPhaseCell (0 : AddChar Y ℂ) (-1) (some u) (some w) -
+      (if some w = some u then -1 else 0) = 2 * (Fintype.card Y : ℂ)⁻¹ := fun w ↦ by
+    simp [checkedReadPhaseCell_zero_neg_one, checkedReadEmptyCell_apply, cellAmp_mul_self,
+      Matrix.one_apply, eq_comm (a := w)]
+    split_ifs <;> ring
   rw [Fintype.sum_option]
-  simp [norm_inv]
+  simp only [he]
+  simp [checkedReadPhaseCell_zero_neg_one, checkedReadEmptyCell_apply]
   field_simp
   norm_num
+
+/-- Validity blocks have residual rows bounded by `4/N`. -/
+theorem sum_norm_validityPhaseCell_sub_sq_le {ε : ℂ} (hε : ε = 1 ∨ ε = -1) (u : Y) :
+    ∑ a, ‖checkedReadPhaseCell (0 : AddChar Y ℂ) ε (some u) a -
+      if a = some u then ε else 0‖ ^ 2 ≤ 4 / Fintype.card Y := by
+  rcases hε with rfl | rfl
+  · calc _ = (0 : ℝ) := by
+          simp [checkedReadPhaseCell_zero_one, Matrix.one_apply, eq_comm (a := some u)]
+      _ ≤ _ := by positivity
+  · exact (sum_norm_checkedReadPhaseCell_zero_neg_one_sub_sq u).le
 
 /-- Every signed character block has squared residual row norm at most `6 / N`. -/
 theorem sum_norm_checkedReadPhaseCell_sub_sq_le (χ : AddChar Y ℂ)
     {ε : ℂ} (hε : ε = 1 ∨ ε = -1) (u : Y) :
     ∑ a, ‖checkedReadPhaseCell χ ε (some u) a -
       if a = some u then ε * χ u else 0‖ ^ 2 ≤ 6 / Fintype.card Y := by
-  by_cases hχ : χ = 0
-  · subst χ
-    rcases hε with rfl | rfl
-    · simp only [checkedReadPhaseCell_zero_one, AddChar.zero_apply, mul_one,
-        Matrix.one_apply]
-      have hz : ∀ a : Option Y,
-          (if some u = a then (1 : ℂ) else 0) - (if a = some u then 1 else 0) = 0 := by
-        intro a
-        simp [eq_comm]
-      simp only [hz, norm_zero, zero_pow two_ne_zero, Finset.sum_const_zero]
-      positivity
-    · simpa only [AddChar.zero_apply, mul_one, sum_norm_checkedReadPhaseCell_zero_neg_one_sub_sq]
-        using (show (4 : ℝ) / Fintype.card Y ≤ 6 / Fintype.card Y by gcongr; norm_num)
+  rcases eq_or_ne χ 0 with rfl | hχ
+  · simp only [AddChar.zero_apply, mul_one]
+    exact (sum_norm_validityPhaseCell_sub_sq_le hε u).trans (by gcongr; norm_num)
   · have hn : ‖ε‖ = 1 := by rcases hε with rfl | rfl <;> simp
     rw [sum_norm_checkedReadPhaseCell_sub_sq hχ hn]
-    have hr : -1 ≤ (ε * χ u).re := by
-      have h := Complex.abs_re_le_norm (ε * χ u)
-      rw [norm_mul, hn, AddChar.norm_apply, mul_one] at h
-      linarith [neg_abs_le (ε * χ u).re]
+    have hr : -1 ≤ (ε * χ u).re :=
+      neg_le_of_abs_le ((Complex.abs_re_le_norm _).trans_eq (by simp [hn]))
     gcongr
     linarith
 
@@ -214,19 +184,6 @@ theorem checkedReadPhaseCell_comm (χ : AddChar Y ℂ) (ε : ℂ) (a b : Option 
     checkedReadPhaseCell χ ε a b = checkedReadPhaseCell χ ε b a := by
   simp only [checkedReadPhaseCell, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul,
     checkedReadEmptyCell_apply, phaseCell_apply_comm χ a b, mul_comm (cellUniform Y a)]
-
-/-- Validity blocks have residual rows bounded by `4/N`. -/
-theorem sum_norm_validityPhaseCell_sub_sq_le {ε : ℂ} (hε : ε = 1 ∨ ε = -1) (u : Y) :
-    ∑ a, ‖checkedReadPhaseCell (0 : AddChar Y ℂ) ε (some u) a -
-      if a = some u then ε else 0‖ ^ 2 ≤ 4 / Fintype.card Y := by
-  rcases hε with rfl | rfl
-  · rw [checkedReadPhaseCell_zero_one]
-    have he : ∀ a : Option Y,
-        (1 : Matrix (Option Y) (Option Y) ℂ) (some u) a - (if a = some u then 1 else 0) = 0 :=
-      fun a ↦ by simp [Matrix.one_apply, eq_comm]
-    simp only [he, norm_zero, zero_pow two_ne_zero, Finset.sum_const_zero]
-    positivity
-  · exact (sum_norm_checkedReadPhaseCell_zero_neg_one_sub_sq u).le
 
 section fourier
 
@@ -250,18 +207,16 @@ theorem checkedReadFourier_apply (x' : X) (χ : AddChar (Y × ZMod 2) ℂ)
 /-- The response-pair Fourier transform is a coisometry. -/
 theorem checkedReadFourier_mul_conjTranspose :
     checkedReadFourier (X := X) (Y := Y) * (checkedReadFourier (X := X) (Y := Y))ᴴ = 1 := by
-  rw [checkedReadFourier, conjTranspose_kronecker, conjTranspose_kronecker,
-    conjTranspose_one, conjTranspose_one, ← mul_kronecker_mul, ← mul_kronecker_mul,
-    Matrix.one_mul, fourierMatrix_mul_conjTranspose, Matrix.one_mul,
-    one_kronecker_one, one_kronecker_one]
+  rw [checkedReadFourier, conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul,
+    one_kronecker_mul_conjTranspose (fourierMatrix_mul_conjTranspose _), Matrix.one_mul,
+    one_kronecker_one]
 
 /-- The response-pair Fourier transform is an isometry. -/
 theorem conjTranspose_checkedReadFourier_mul :
     (checkedReadFourier (X := X) (Y := Y))ᴴ * checkedReadFourier (X := X) (Y := Y) = 1 := by
-  rw [checkedReadFourier, conjTranspose_kronecker, conjTranspose_kronecker,
-    conjTranspose_one, conjTranspose_one, ← mul_kronecker_mul, ← mul_kronecker_mul,
-    Matrix.one_mul, conjTranspose_fourierMatrix_mul, Matrix.one_mul,
-    one_kronecker_one, one_kronecker_one]
+  rw [checkedReadFourier, conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul,
+    conjTranspose_one_kronecker_mul_self (conjTranspose_fourierMatrix_mul _), Matrix.one_mul,
+    one_kronecker_one]
 
 /-- Fourier transformation diagonalizes a response translation on each table. -/
 theorem checkedReadFourier_mul_tableOracle (f : Option Y → Y × ZMod 2) :
@@ -274,7 +229,7 @@ theorem checkedReadFourier_mul_tableOracle (f : Option Y → Y × ZMod 2) :
   · obtain ⟨rfl, rfl⟩ := h
     rw [AddChar.map_add_eq_mul]
     ring
-  · simp
+  · rw [mul_zero]
 
 /-- In the Fourier basis, a compressed response translation is a compressed phase diagonal. -/
 theorem checkedReadFourier_conj_translation (f : Option Y → Y × ZMod 2) :
@@ -286,19 +241,10 @@ theorem checkedReadFourier_conj_translation (f : Option Y → Y × ZMod 2) :
   have h₁ : checkedReadFourier (X := X) * (1 ⊗ₖ compressAll X Y) =
       (1 ⊗ₖ compressAll X Y) * checkedReadFourier := by
     simp only [checkedReadFourier, ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
-  have h₂ : (1 ⊗ₖ compressAll X Y) * (checkedReadFourier (X := X))ᴴ =
-      (checkedReadFourier (X := X) (Y := Y))ᴴ * (1 ⊗ₖ compressAll X Y) := by
-    simp only [checkedReadFourier, conjTranspose_kronecker, conjTranspose_one,
-      ← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
-  rw [compressedReadTranslation_eq,
-    ← Matrix.mul_assoc (checkedReadFourier (X := X) (Y := Y)),
-    ← Matrix.mul_assoc (checkedReadFourier (X := X) (Y := Y)), h₁]
-  simp only [Matrix.mul_assoc]
-  rw [h₂, ← Matrix.mul_assoc (checkedReadFourier (X := X) (Y := Y)),
-    checkedReadFourier_mul_tableOracle]
-  simp only [Matrix.mul_assoc]
-  rw [← Matrix.mul_assoc (checkedReadFourier (X := X) (Y := Y)),
-    checkedReadFourier_mul_conjTranspose, Matrix.one_mul]
+  rw [compressedReadTranslation_eq, ← Matrix.mul_assoc, ← Matrix.mul_assoc, h₁,
+    Matrix.mul_assoc _ checkedReadFourier, checkedReadFourier_mul_tableOracle,
+    ← Matrix.mul_assoc, Matrix.mul_assoc _ checkedReadFourier, h₁, ← Matrix.mul_assoc,
+    Matrix.mul_assoc _ checkedReadFourier, checkedReadFourier_mul_conjTranspose, Matrix.mul_one]
 
 /-- Fourier entries of a compressed response translation act on only the queried cell. -/
 theorem checkedReadFourier_conj_translation_apply (f : Option Y → Y × ZMod 2)
@@ -316,13 +262,12 @@ theorem checkedReadFourier_conj_translation_apply (f : Option Y → Y × ZMod 2)
     Matrix.one_kronecker_mul_diagonal_mul_one_kronecker_apply]
   by_cases hm : (x', χ') = (x, χ)
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hm
-    have key := sum_mul_piKron_mul_piKron (fun _ : X ↦ cellCompress Y)
-      (fun _ : X ↦ cellCompress Y) x' (fun z ↦ χ' (f z)) D' D
     have hsum : ∑ E : Database X Y,
         compressAll X Y D' E * χ' (f (E x')) * compressAll X Y E D =
-          ∑ E : X → Option Y, χ' (f (E x')) *
-            (piKron (fun _ ↦ cellCompress Y) D' E * piKron (fun _ ↦ cellCompress Y) E D) :=
-      Finset.sum_congr rfl fun E _ ↦ by rw [compressAll]; ring
+          ∏ j, ∑ z, (if j = x' then χ' (f z) else 1) *
+            (cellCompress Y (D' j) z * cellCompress Y z (D j)) := by
+      rw [← sum_mul_piKron_mul_piKron _ _ x' fun z ↦ χ' (f z)]
+      exact Finset.sum_congr rfl fun E _ ↦ by rw [compressAll]; ring
     have hprod : ∀ j ∈ Finset.univ.erase x',
         (∑ z, (if j = x' then χ' (f z) else 1) *
           (cellCompress Y (D' j) z * cellCompress Y z (D j))) =
@@ -331,14 +276,10 @@ theorem checkedReadFourier_conj_translation_apply (f : Option Y → Y × ZMod 2)
       simp only [Finset.ne_of_mem_erase hj, ite_false, one_mul]
       rw [← Matrix.mul_apply, cellCompress_mul_self, Matrix.one_apply]
     simp only [true_and, ite_true]
-    rw [hsum, key, ← Finset.mul_prod_erase _ _ (Finset.mem_univ x'),
-      Finset.prod_congr rfl hprod, Finset.prod_boole]
-    simp only [ite_true, Finset.mem_erase, Finset.mem_univ, and_true]
-    split_ifs
-    · rw [mul_one, Matrix.mul_apply]
-      simp only [mul_diagonal]
-      exact Finset.sum_congr rfl fun z _ ↦ by ring
-    · rw [mul_zero]
+    rw [hsum, ← Finset.mul_prod_erase _ _ (Finset.mem_univ x'),
+      Finset.prod_congr rfl hprod, Finset.prod_boole, Matrix.mul_apply]
+    simp only [ite_true, Finset.mem_erase, Finset.mem_univ, and_true, mul_ite, mul_one, mul_zero,
+      mul_diagonal, mul_left_comm, mul_assoc]
   · simp [hm]
 
 /-- Fourier entries of the checked-read dilation are the signed one-cell matrices. -/
@@ -351,11 +292,8 @@ theorem checkedReadFourier_conj_apply (x' : X) (χ' : AddChar (Y × ZMod 2) ℂ)
       ((x', χ'), D') ((x, χ), D) =
       if (x', χ') = (x, χ) ∧ ∀ j ≠ x, D' j = D j then
         checkedReadPhaseCell (checkedReadAnswerChar χ) (χ (0, 1)) (D' x) (D x) else 0 := by
-  rw [checkedReadUnitary_eq, checkedReadFourier_conj_translation_apply]
-  split_ifs
-  · rw [checkedReadPhaseCell_eq]
-    simp only [checkedReadChar_value]
-  · rfl
+  simp only [checkedReadUnitary_eq, checkedReadFourier_conj_translation_apply,
+    checkedReadPhaseCell_eq, checkedReadChar_value]
 
 end fourier
 
@@ -374,40 +312,27 @@ noncomputable def readCellTruncation
 private theorem readCellTruncation_block (K : Q → Matrix (Option Y) (Option Y) ℂ) (t : ℕ)
     {i j : (X × Q) × Database X Y} (h : readCellTruncation K t i j ≠ 0) :
     (i.1, Function.update i.2 i.1.1 none) = (j.1, Function.update j.2 j.1.1 none) := by
-  dsimp only [readCellTruncation] at h
-  split_ifs at h with hc
-  · refine Prod.ext ?_ ?_
-    · exact hc.2.2.1
-    rw [hc.2.2.1]
-    funext z
-    by_cases hz : z = j.1.1
-    · simp [hz]
-    · simp [Function.update_of_ne hz, hc.2.2.2 z hz]
-  · exact False.elim (h rfl)
+  obtain ⟨-, -, hq, hz⟩ := (ite_ne_right_iff.mp h).1
+  rw [hq]
+  exact Prod.ext rfl (Function.update_eq_iff.mpr ⟨by simp, fun z h ↦ by simp [h, hz z h]⟩)
 
 private theorem readCellTruncation_inactive (K : Q → Matrix (Option Y) (Option Y) ℂ) (t : ℕ)
     {i j : (X × Q) × Database X Y} (h : readCellTruncation K t i j ≠ 0)
     (hs : ¬Database.size (Function.update j.2 j.1.1 none) < t) : i = j := by
-  have hb := readCellTruncation_block K t h
+  have hb := congrArg Prod.snd (readCellTruncation_block K t h)
+  obtain ⟨hi, hj, hq, hz⟩ := (ite_ne_right_iff.mp h).1
   have hn : ∀ D : Database X Y,
       Function.update D j.1.1 none = Function.update j.2 j.1.1 none →
-      D.size ≤ t → D j.1.1 = none := by
-    intro D hd ht
-    by_contra hne
-    obtain ⟨u, hu⟩ := Option.ne_none_iff_exists'.mp hne
-    have he := Database.size_eq_size_update_none_add_one hu
-    rw [hd] at he
-    omega
-  dsimp only [readCellTruncation] at h
-  split_ifs at h with hc
-  · apply Prod.ext hc.2.2.1
-    have hei : i.2 j.1.1 = none := hn i.2 (by simpa [hc.2.2.1] using congrArg Prod.snd hb) hc.1
-    have hej : j.2 j.1.1 = none := hn j.2 rfl hc.2.1
-    funext z
-    by_cases hz : z = j.1.1
-    · simp [hz, hei, hej]
-    · exact hc.2.2.2 z hz
-  · exact False.elim (h rfl)
+      D.size ≤ t → D j.1.1 = none := fun D hd ht ↦
+    Option.eq_none_iff_forall_ne_some.mpr fun u hu ↦ by
+      have he := Database.size_eq_size_update_none_add_one hu
+      rw [hd] at he
+      omega
+  rw [hq] at hb
+  refine Prod.ext hq (funext fun z ↦ ?_)
+  by_cases h : z = j.1.1
+  · rw [h, hn i.2 hb hi, hn j.2 rfl hj]
+  · exact hz z h
 
 private theorem readCellTruncation_update (K : Q → Matrix (Option Y) (Option Y) ℂ)
     {t : ℕ} (x : X) (q : Q) {r : Database X Y} (hs : r.size < t) (a b : Option Y) :
@@ -415,10 +340,7 @@ private theorem readCellTruncation_update (K : Q → Matrix (Option Y) (Option Y
       K q a b := by
   have hm : ∀ a, Database.size (Function.update r x a) ≤ t := fun a ↦
     (Database.size_update_le r x a).trans hs
-  have he : ∀ z ≠ x, Function.update r x a z = Function.update r x b z := by
-    intro z hz
-    rw [Function.update_of_ne hz, Function.update_of_ne hz]
-  rw [readCellTruncation, ite_eq_left ⟨hm a, hm b, rfl, he⟩]
+  rw [readCellTruncation, ite_eq_left ⟨hm a, hm b, rfl, fun z hz ↦ by simp [hz]⟩]
   simp only [Function.update_self]
 
 end cellTruncation
@@ -457,14 +379,8 @@ private theorem readBad_rows_le [OracleSpec.UniformAnswerMeasure (X →ₒ Y)]
       √(c * (Database.instability π t).toReal) := by
   classical
   convert l2_opNorm_labelChangingRows_le π t (fun _ _ ↦ True) hc hA
-    (fun x q r hr hs _ u ↦ hrow x q r hr hs u) using 1
-  congr 2
-  congr 1
-  funext m
-  simp only [ReadBad, true_and]
-  split_ifs with h
-  · exact ite_eq_left h
-  · exact ite_eq_right h
+    (fun x q r hr hs _ u ↦ hrow x q r hr hs u) using 6
+  simp [ReadBad]
 
 /-- Symmetric cell blocks have a label-preserving approximation from their residual row bound. -/
 private theorem exists_readApprox [DecidableEq ι] [OracleSpec.UniformAnswerMeasure (X →ₒ Y)]
@@ -570,33 +486,24 @@ theorem exists_pinch_eq_readCellTruncation_sub_sq_le [DecidableEq ι]
         simp [Function.update_idem, Database.update_none_of_eq_none hr]
       have hA : readCellTruncation K t ((x, q), Function.update r x (some u)) m ≠ 0 := by
         simpa [A, Matrix.sub_apply, diagonal_apply_ne _ he] using hm
-      have h := readCellTruncation_block K t hA
-      simpa [Function.update_idem, Database.update_none_of_eq_none hr] using h.symm
+      simpa [Function.update_idem, Database.update_none_of_eq_none hr] using
+        (readCellTruncation_block K t hA).symm
     have hsum : ∑ m, ‖A ((x, q), Function.update r x (some u)) m‖ ^ 2 =
         ∑ a, ‖A ((x, q), Function.update r x (some u)) ((x, q), Function.update r x a)‖ ^ 2 := by
-      refine Eq.trans ?_ (sum_ite_checkedReadBlock x q hr
-        (fun m ↦ ‖A ((x, q), Function.update r x (some u)) m‖ ^ 2))
+      rw [← sum_ite_checkedReadBlock x q hr
+        fun m ↦ ‖A ((x, q), Function.update r x (some u)) m‖ ^ 2]
       refine Finset.sum_congr rfl fun m _ ↦ ?_
       split_ifs with h
       · rfl
-      · have hz : A ((x, q), Function.update r x (some u)) m = 0 := by
-          by_contra hn
-          exact h (hb m hn)
-        simp [hz]
-    change ∑ m, ‖A ((x, q), Function.update r x (some u)) m‖ ^ 2 ≤ _
-    rw [hsum]
-    refine le_of_eq_of_le (Finset.sum_congr rfl fun a _ ↦ ?_) (hrow q u)
+      · simpa using mt (hb m) h
+    refine (hsum.trans (Finset.sum_congr rfl fun a _ ↦ ?_)).trans_le (hrow q u)
     have he : ((x, q), Function.update r x (some u)) =
         ((x, q), Function.update r x a) ↔ a = some u := by
-      constructor
-      · intro h
-        simpa using (congrFun (congrArg Prod.snd h) x).symm
-      · rintro rfl; rfl
+      simp [(Function.update_injective r x).eq_iff, eq_comm]
     simp only [A, Matrix.sub_apply, readCellTruncation_update K x q hs, diagonal_apply, he]
     split_ifs with h
-    · subst a
-      simp
-    · simp
+    · simp [h]
+    · rfl
 
 section truncated
 
@@ -679,65 +586,37 @@ private theorem readCellTruncation_unfourier (f : Option Y → Y × ZMod 2) (t :
         readCellTruncation (fun χ : AddChar (Y × ZMod 2) ℂ ↦ cellCompress Y *
           diagonal (fun a ↦ χ (f a)) * cellCompress Y) t * checkedReadFourier =
       readPopulationProjector t * compressedReadTranslation f * readPopulationProjector t := by
-  have h := checkedReadFourier_mul_population (X := X) (Y := Y) t
-  have hp : (readPopulationProjector (X := X) (Y := Y) (Q := Y × ZMod 2) t)ᴴ =
-      readPopulationProjector t := by
-    rw [readPopulationProjector, diagonal_conjTranspose]
-    congr 1
-    funext m
-    split_ifs <;> simp_all
-  have hp' : (readPopulationProjector (X := X) (Y := Y)
-      (Q := AddChar (Y × ZMod 2) ℂ) t)ᴴ = readPopulationProjector t := by
-    rw [readPopulationProjector, diagonal_conjTranspose]
-    congr 1
-    funext m
-    split_ifs <;> simp_all
-  have h' := congrArg Matrix.conjTranspose h
-  rw [conjTranspose_mul, conjTranspose_mul, hp, hp'] at h'
-  rw [readCellTruncation_fourier]
-  simp only [Matrix.mul_assoc]
-  rw [← Matrix.mul_assoc (checkedReadFourier (X := X) (Y := Y))ᴴ,
-    ← h', Matrix.mul_assoc, ← Matrix.mul_assoc (checkedReadFourier (X := X) (Y := Y))ᴴ,
-    conjTranspose_checkedReadFourier_mul, Matrix.one_mul]
-  have ht : (checkedReadFourier (X := X) (Y := Y))ᴴ *
+  have h : (checkedReadFourier (X := X) (Y := Y))ᴴ *
       (readPopulationProjector t * checkedReadFourier) = readPopulationProjector t := by
-    calc _ = (checkedReadFourier (X := X) (Y := Y))ᴴ *
-        (checkedReadFourier * readPopulationProjector t) := congrArg _ h.symm
-      _ = _ := by rw [← Matrix.mul_assoc, conjTranspose_checkedReadFourier_mul, Matrix.one_mul]
-  rw [ht]
+    rw [← checkedReadFourier_mul_population, ← Matrix.mul_assoc,
+      conjTranspose_checkedReadFourier_mul, Matrix.one_mul]
+  calc _ = checkedReadFourierᴴ * (readPopulationProjector t * checkedReadFourier) *
+        compressedReadTranslation f *
+          (checkedReadFourierᴴ * (readPopulationProjector t * checkedReadFourier)) := by
+        rw [readCellTruncation_fourier]
+        simp only [Matrix.mul_assoc]
+    _ = _ := by rw [h]
 
 /-- The response-basis truncation is exactly population projection before and after the dilation. -/
 theorem truncatedCheckedRead_eq (t : ℕ) :
     truncatedCheckedRead (X := X) (Y := Y) t =
       readPopulationProjector t * checkedReadUnitary * readPopulationProjector t := by
-  have hK : (fun χ : AddChar (Y × ZMod 2) ℂ ↦
-      checkedReadPhaseCell (checkedReadAnswerChar χ) (χ (0, 1))) =
-      (fun χ ↦ cellCompress Y * diagonal (fun a ↦ χ (checkedReadValue a)) * cellCompress Y) := by
-    funext χ
-    rw [checkedReadPhaseCell_eq]
-    simp only [checkedReadChar_value]
-  rw [truncatedCheckedRead, truncatedCheckedReadPhase, hK, readCellTruncation_unfourier,
-    checkedReadUnitary_eq]
+  rw [truncatedCheckedRead, truncatedCheckedReadPhase]
+  simp only [checkedReadPhaseCell_eq, ← checkedReadChar_value]
+  rw [readCellTruncation_unfourier, checkedReadUnitary_eq]
 
 /-- Validity truncation is population projection before and after the validity translation. -/
 theorem truncatedValidity_eq (t : ℕ) :
     truncatedValidity (X := X) (Y := Y) t =
       readPopulationProjector t * checkedReadValidity * readPopulationProjector t := by
   have hv : ∀ (χ : AddChar (Y × ZMod 2) ℂ) (a : Option Y),
-      χ (0, (checkedReadValue a).2) = a.elim 1 (fun _ ↦ χ (0, 1)) := by
-    intro χ a
+      a.elim 1 (fun _ ↦ χ (0, 1)) = χ (0, (checkedReadValue a).2) := fun χ a ↦ by
     cases a with
-    | none => exact χ.map_zero_eq_one
+    | none => exact χ.map_zero_eq_one.symm
     | some y => rfl
-  have hK : (fun χ : AddChar (Y × ZMod 2) ℂ ↦
-      checkedReadPhaseCell (0 : AddChar Y ℂ) (χ (0, 1))) =
-      (fun χ ↦ cellCompress Y *
-        diagonal (fun a ↦ χ (0, (checkedReadValue a).2)) * cellCompress Y) := by
-    funext χ
-    rw [checkedReadPhaseCell_eq]
-    simp only [hv, AddChar.zero_apply, mul_one]
-  rw [truncatedValidity, truncatedValidityPhase, hK, readCellTruncation_unfourier,
-    checkedReadValidity_eq]
+  rw [truncatedValidity, truncatedValidityPhase]
+  simp only [checkedReadPhaseCell_eq, AddChar.zero_apply, mul_one, hv]
+  rw [readCellTruncation_unfourier, checkedReadValidity_eq]
 
 private theorem readApprox_fourier [DecidableEq ι] (π : Database X Y → ι)
     {A S : Matrix ((X × AddChar (Y × ZMod 2) ℂ) × Database X Y)
@@ -747,10 +626,8 @@ private theorem readApprox_fourier [DecidableEq ι] (π : Database X Y → ι)
       ‖(checkedReadFourier (X := X) (Y := Y))ᴴ * A * checkedReadFourier - T‖ ^ 2 ≤ c := by
   have hU : ∀ a b, (checkedReadFourier (X := X) (Y := Y))ᴴ a b ≠ 0 → π a.2 = π b.2 := by
     rintro ⟨⟨x, y⟩, D⟩ ⟨⟨x', χ⟩, D'⟩ h
-    rw [conjTranspose_apply, checkedReadFourier_apply] at h
-    by_cases he : x' = x ∧ D' = D
-    · simp [he.2]
-    · simp [he] at h
+    rw [conjTranspose_apply, star_ne_zero, checkedReadFourier_apply] at h
+    rw [(ite_ne_right_iff.mp h).1.2]
   have he := mul_pinch_mul_conjTranspose
     (fun m : (X × (Y × ZMod 2)) × Database X Y ↦ π m.2)
     (fun m : (X × AddChar (Y × ZMod 2) ℂ) × Database X Y ↦ π m.2) hU S
@@ -791,11 +668,8 @@ theorem l2_opNorm_commutator_checkedRead_sq_le_twentyFour_mul
       24 * (Database.instability π t).toReal := by
   classical
   obtain ⟨S, hS, hd⟩ := exists_pinch_eq_truncatedCheckedRead_sub_sq_le π t
-  have h := l2_opNorm_commutator_labelControlled_kronecker_one_le hS hW hU hA
-  calc _ ≤ (2 * ‖truncatedCheckedRead t - S‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h 2
-    _ = 4 * ‖truncatedCheckedRead t - S‖ ^ 2 := by ring
-    _ ≤ 4 * (6 * (Database.instability π t).toReal) := by gcongr
-    _ = 24 * (Database.instability π t).toReal := by ring
+  linarith [pow_le_pow_left₀ (norm_nonneg _)
+    (l2_opNorm_commutator_labelControlled_kronecker_one_le hS hW hU hA) 2]
 
 /-- The truncated validity operation has label-controlled squared commutator bound `16 I`. -/
 theorem l2_opNorm_commutator_validity_sq_le_sixteen_mul
@@ -812,11 +686,8 @@ theorem l2_opNorm_commutator_validity_sq_le_sixteen_mul
       16 * (Database.instability π t).toReal := by
   classical
   obtain ⟨S, hS, hd⟩ := exists_pinch_eq_truncatedValidity_sub_sq_le π t
-  have h := l2_opNorm_commutator_labelControlled_kronecker_one_le hS hW hU hA
-  calc _ ≤ (2 * ‖truncatedValidity t - S‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h 2
-    _ = 4 * ‖truncatedValidity t - S‖ ^ 2 := by ring
-    _ ≤ 4 * (4 * (Database.instability π t).toReal) := by gcongr
-    _ = 16 * (Database.instability π t).toReal := by ring
+  linarith [pow_le_pow_left₀ (norm_nonneg _)
+    (l2_opNorm_commutator_labelControlled_kronecker_one_le hS hW hU hA) 2]
 
 end truncated
 
@@ -828,10 +699,7 @@ private theorem read_sum_trace_diagonal {n α : Type*} [Fintype n] [DecidableEq 
       diagonal (fun i ↦ if f i = a then (1 : ℂ) else 0)).trace = B.trace := by
   simp only [Matrix.trace, Matrix.diag, Matrix.mul_diagonal, Matrix.diagonal_mul]
   rw [Finset.sum_comm]
-  apply Finset.sum_congr rfl
-  intro i _
   simp
-
 
 /-- Decode a retained response into the classical outcome of the checked read. -/
 def checkedReadOutcome (z : Y × ZMod 2) : Option Y :=
@@ -865,8 +733,7 @@ theorem selectedCheckedReadProjector_apply (a : Option Y)
     (i j : X × Database X Y) :
     selectedCheckedReadProjector a i j =
       if i.1 = j.1 then checkedReadProjector i.1 a i.2 j.2 else 0 := by
-  unfold selectedCheckedReadProjector
-  rfl
+  rw [selectedCheckedReadProjector]
 
 /-- The defect of the checked instrument against a database-label-controlled auxiliary unitary. -/
 noncomputable def checkedReadDefect {E : Type*} [Fintype E] [DecidableEq E]
@@ -919,21 +786,9 @@ theorem sum_trace_truncatedCheckedReadDefect_eq {E : Type*} [Fintype E] [Decidab
       U * (truncatedCheckedRead t ⊗ₖ (1 : Matrix E E ℂ))) * σ *
       ((truncatedCheckedRead t ⊗ₖ (1 : Matrix E E ℂ)) * U -
       U * (truncatedCheckedRead t ⊗ₖ (1 : Matrix E E ℂ)))ᴴ).trace := by
-  have hp : ∀ a : Option Y,
-      (checkedReadOutcomeProjector (X := X) (E := E) a)ᴴ = checkedReadOutcomeProjector a := by
-    intro a
-    rw [checkedReadOutcomeProjector, diagonal_conjTranspose]
-    congr 1
-    funext i
-    split_ifs <;> simp_all
-  simp only [truncatedCheckedReadDefect, conjTranspose_mul, hp]
-  simp only [Matrix.mul_assoc]
-  convert read_sum_trace_diagonal (fun i ↦ checkedReadOutcome i.1.1.2)
-    (((truncatedCheckedRead t ⊗ₖ (1 : Matrix E E ℂ)) * U -
-      U * (truncatedCheckedRead t ⊗ₖ (1 : Matrix E E ℂ))) * σ *
-      ((truncatedCheckedRead t ⊗ₖ (1 : Matrix E E ℂ)) * U -
-      U * (truncatedCheckedRead t ⊗ₖ (1 : Matrix E E ℂ)))ᴴ) using 1 <;>
-    simp only [checkedReadOutcomeProjector, Matrix.mul_assoc]
+  rw [← read_sum_trace_diagonal fun i ↦ checkedReadOutcome i.1.1.2]
+  simp only [truncatedCheckedReadDefect, checkedReadOutcomeProjector, conjTranspose_mul,
+    conjTranspose_diagonal_ite, Matrix.mul_assoc]
 
 /-- The sum over retained read outcomes costs `24 I`, independently of their number.
 The address register and its correlations with the state remain arbitrary. -/
@@ -957,40 +812,18 @@ theorem sum_trace_truncatedCheckedReadDefect_le
   exact mul_le_mul_of_nonneg_right
     (l2_opNorm_commutator_checkedRead_sq_le_twentyFour_mul π t hW hU hA) hσ.trace_re_nonneg
 
-
-
-private theorem read_embedding_norm_le {a b : Type*} [Fintype a] [Fintype b]
-    [DecidableEq a] [DecidableEq b] (e : a → b) (hi : Function.Injective e) :
-    ‖(1 : Matrix b b ℂ).submatrix id e‖ ≤ 1 := by
-  apply l2_opNorm_le_one_of_conjTranspose_mul_self
-  rw [conjTranspose_submatrix, conjTranspose_one]
-  simpa using (one_submatrix_mul e (Equiv.refl b)
-    ((1 : Matrix b b ℂ).submatrix id e)).trans (submatrix_one e hi)
-
 private theorem read_submatrix_norm_le {m n p q : Type*}
     [Fintype m] [Fintype n] [Fintype p] [Fintype q]
     [DecidableEq n] [DecidableEq q]
     (A : Matrix m n ℂ) (f : p → m) (g : q → n)
     (hf : Function.Injective f) (hg : Function.Injective g) : ‖A.submatrix f g‖ ≤ ‖A‖ := by
   classical
-  have hid : A.submatrix f g = ((1 : Matrix m m ℂ).submatrix id f)ᴴ * A *
-      (1 : Matrix n n ℂ).submatrix id g := by
-    rw [conjTranspose_submatrix, conjTranspose_one]
-    have h1 : (1 : Matrix m m ℂ).submatrix f id * A = A.submatrix f id := by
-      simpa using one_submatrix_mul f (Equiv.refl m) A
-    rw [h1]
-    simpa using (mul_submatrix_one (Equiv.refl n) g (A.submatrix f id)).symm
-  rw [hid]
-  calc _ ≤ (‖((1 : Matrix m m ℂ).submatrix id f)ᴴ‖ * ‖A‖) *
-        ‖(1 : Matrix n n ℂ).submatrix id g‖ :=
-      (l2_opNorm_mul _ _).trans
-        (mul_le_mul_of_nonneg_right (l2_opNorm_mul _ _) (norm_nonneg _))
-    _ ≤ (1 * ‖A‖) * 1 := by
-      rw [l2_opNorm_conjTranspose]
-      exact mul_le_mul (mul_le_mul_of_nonneg_right (read_embedding_norm_le f hf) (norm_nonneg _))
-        (read_embedding_norm_le g hg) (norm_nonneg _) (by positivity)
-    _ = _ := by ring
-
+  have hF := l2_opNorm_le_one_of_conjTranspose_mul_self (conjTranspose_basisMatrix_mul_self hf)
+  have hG := l2_opNorm_le_one_of_conjTranspose_mul_self (conjTranspose_basisMatrix_mul_self hg)
+  rw [← conjTranspose_basisMatrix_mul_mul_basisMatrix]
+  refine (l2_opNorm_mul _ _).trans ((mul_le_of_le_one_right (norm_nonneg _) hG).trans ?_)
+  refine (l2_opNorm_mul _ _).trans (mul_le_of_le_one_left (norm_nonneg _) ?_)
+  rwa [l2_opNorm_conjTranspose]
 
 private theorem truncatedCheckedRead_fresh (t : ℕ) (a : Option Y)
     (x x' : X) (D D' : Database X Y) :
@@ -999,14 +832,13 @@ private theorem truncatedCheckedRead_fresh (t : ℕ) (a : Option Y)
         selectedCheckedReadProjector a (x, D) (x', D') else 0 := by
   have he : checkedReadUnitary ((x, checkedReadValue a), D) ((x', 0), D') =
       selectedCheckedReadProjector a (x, D) (x', D') := by
-    by_cases hx : x = x'
-    · subst x'
-      simp only [selectedCheckedReadProjector]
+    rw [selectedCheckedReadProjector_apply]
+    split_ifs with hx
+    · obtain rfl : x = x' := hx
       cases a with
       | none => exact checkedReadUnitary_fresh_none x D D'
       | some y => exact checkedReadUnitary_fresh_some x y D D'
-    · rw [checkedReadUnitary_fresh_of_ne _ _ _ _ _ hx]
-      simp [selectedCheckedReadProjector, hx]
+    · exact checkedReadUnitary_fresh_of_ne _ _ _ _ _ hx
   rw [truncatedCheckedRead_eq]
   simp only [readPopulationProjector, mul_diagonal, diagonal_mul, he]
   split_ifs <;> simp_all
@@ -1014,21 +846,15 @@ private theorem truncatedCheckedRead_fresh (t : ℕ) (a : Option Y)
 private theorem selectedCheckedReadProjector_growth (a : Option Y)
     (i j : X × Database X Y) (h : selectedCheckedReadProjector a i j ≠ 0) :
     i.2.size ≤ j.2.size + 1 := by
-  simp only [selectedCheckedReadProjector] at h
-  split_ifs at h with hx
-  · exact size_le_of_checkedReadProjector_ne_zero i.1 a h
-  · exact (h rfl).elim
+  rw [selectedCheckedReadProjector_apply] at h
+  exact size_le_of_checkedReadProjector_ne_zero i.1 a (ite_ne_right_iff.mp h).2
 
 private theorem read_stinespring_trace {n α : Type*} [Fintype n] [Fintype α]
     (D : α → Matrix n n ℂ) (σ : Matrix n n ℂ) :
     (MatrixMap.stinespring D * σ * (MatrixMap.stinespring D)ᴴ).trace =
       ∑ a, (D a * σ * (D a)ᴴ).trace := by
-  rw [Matrix.trace_mul_cycle, MatrixMap.conjTranspose_stinespring_mul_stinespring,
-    Matrix.sum_mul, Matrix.trace_sum]
-  apply Finset.sum_congr rfl
-  intro a _
-  exact (Matrix.trace_mul_cycle _ _ _).symm
-
+  rw [Matrix.trace, Fintype.sum_prod_type, Finset.sum_comm]
+  rfl
 
 private def readResponseIndex {E : Type*} (a : Option Y)
     (i : (X × Database X Y) × E) : ((X × (Y × ZMod 2)) × Database X Y) × E :=
@@ -1039,9 +865,7 @@ private theorem readResponseIndex_injective {E : Type*} :
     Function.Injective (fun i : ((X × Database X Y) × E) × Option Y ↦
       readResponseIndex i.2 i.1) := by
   rintro ⟨⟨⟨x, D⟩, e⟩, a⟩ ⟨⟨⟨x', D'⟩, e'⟩, a'⟩ h
-  simp only [readResponseIndex, Prod.mk.injEq] at h
-  have ha := checkedReadValue_injective h.1.1.2
-  simp [h.1.1.1, h.1.2, h.2, ha]
+  simp_all [readResponseIndex, checkedReadValue_injective.eq_iff]
 
 private noncomputable def readFullDefect {E : Type*} [Fintype E] [DecidableEq E]
     (π : Database X Y → ι) (U : ι → Matrix E E ℂ) (t : ℕ) :
@@ -1085,7 +909,6 @@ private theorem readDefectStack_eq {E : Type*} [Fintype E] [DecidableEq E]
       simp [hj, hi', hj']
   · simp [hj]
 
-
 /-- All checked-outcome defects, stacked together and restricted to population at most `p`,
 have squared norm at most `24 I(π,p+1)`. The address register may be correlated with the input. -/
 theorem l2_opNorm_checkedReadDefectStack_sq_le
@@ -1100,26 +923,18 @@ theorem l2_opNorm_checkedReadDefectStack_sq_le
   have hn : ‖readFullDefect π U (p + 1)‖ ^ 2 ≤
       24 * (Database.instability π (p + 1)).toReal := by
     obtain ⟨S, hS, hd⟩ := exists_pinch_eq_truncatedCheckedRead_sub_sq_le π (p + 1)
-    have h := l2_opNorm_commutator_labelControlled_one_kronecker_le
-      (A := truncatedCheckedRead (p + 1)) hS hU
     rw [readFullDefect, norm_sub_rev]
-    calc _ ≤ (2 * ‖truncatedCheckedRead (p + 1) - S‖) ^ 2 :=
-          pow_le_pow_left₀ (norm_nonneg _) h 2
-      _ = 4 * ‖truncatedCheckedRead (p + 1) - S‖ ^ 2 := by ring
-      _ ≤ 4 * (6 * (Database.instability π (p + 1)).toReal) := by gcongr
-      _ = _ := by ring
-  have hi : Function.Injective (readResponseIndex (X := X) (Y := Y) (E := E) none) := by
-    intro i j h
-    have heq : (i, (none : Option Y)) = (j, none) := readResponseIndex_injective h
-    exact congrArg Prod.fst heq
+    linarith [pow_le_pow_left₀ (norm_nonneg _)
+      (l2_opNorm_commutator_labelControlled_one_kronecker_le
+        (A := truncatedCheckedRead (p + 1)) hS hU) 2]
+  have hi : Function.Injective (readResponseIndex (X := X) (Y := Y) (E := E) none) := fun i j h ↦
+    congrArg Prod.fst (readResponseIndex_injective (a₁ := (i, none)) (a₂ := (j, none)) h)
   have hs : ‖MatrixMap.stinespring (checkedReadDefect π U) * readInputCutoff p‖ ≤
       ‖readFullDefect π U (p + 1)‖ := by
     rw [readDefectStack_eq]
-    exact (l2_opNorm_mul _ _).trans <| calc
-      _ ≤ ‖readFullDefect π U (p + 1)‖ * 1 := mul_le_mul
+    exact (l2_opNorm_mul _ _).trans <|
+      (mul_le_of_le_one_right (norm_nonneg _) (readInputCutoff_norm_le p)).trans
         (read_submatrix_norm_le _ _ _ readResponseIndex_injective hi)
-        (readInputCutoff_norm_le p) (norm_nonneg _) (norm_nonneg _)
-      _ = _ := mul_one _
   exact (pow_le_pow_left₀ (norm_nonneg _) hs 2).trans hn
 
 /-- The sum of the checked-instrument defects is bounded without a factor for the outcomes.
@@ -1134,28 +949,15 @@ theorem sum_trace_checkedReadDefect_le
     (hpop : QuerySupportedOn (fun i : (X × Database X Y) × E ↦ i.1.2.size) (Set.Iic p) σ) :
     ∑ a, (checkedReadDefect π U a * σ * (checkedReadDefect π U a)ᴴ).trace.re ≤
       24 * (Database.instability π (p + 1)).toReal * σ.trace.re := by
-  let P : Matrix ((X × Database X Y) × E) ((X × Database X Y) × E) ℂ := readInputCutoff p
-  have hc : P * σ * Pᴴ = σ := by
-    ext i j
-    simp only [P, readInputCutoff, diagonal_conjTranspose, mul_diagonal, diagonal_mul]
-    by_cases hz : σ i j = 0
-    · simp [hz]
-    · obtain ⟨hi, hj⟩ := hpop i j hz
-      simp only [Set.mem_Iic] at hi hj
-      simp [hi, hj]
-  let S : Matrix (((X × Database X Y) × E) × Option Y) ((X × Database X Y) × E) ℂ :=
-    MatrixMap.stinespring (checkedReadDefect π U)
-  have he : (S * P) * σ * (S * P)ᴴ = S * σ * Sᴴ := by
-    calc _ = S * (P * σ * Pᴴ) * Sᴴ := by
-          simp only [conjTranspose_mul, Matrix.mul_assoc]
-      _ = _ := by rw [hc]
-  rw [← Complex.re_sum, ← read_stinespring_trace]
-  change (S * σ * Sᴴ).trace.re ≤ _
-  rw [← he]
+  have hc : MatrixMap.conj (diagonal fun i : (X × Database X Y) × E ↦
+      if i.1.2.size ≤ p then (1 : ℂ) else 0) σ = σ :=
+    hpop.conj_diagonal_eq_self fun i hi ↦ ite_eq_left hi
+  rw [← Complex.re_sum, ← read_stinespring_trace, ← MatrixMap.conj_apply]
+  nth_rw 1 [← hc]
+  rw [← LinearMap.comp_apply, ← MatrixMap.conj_mul]
   exact (MatrixMap.re_trace_conj_le _ hσ).trans
     (mul_le_mul_of_nonneg_right (l2_opNorm_checkedReadDefectStack_sq_le π U hU p)
       hσ.trace_re_nonneg)
-
 
 /-- A read with a retained, possibly adaptive address increases database population
 by at most one. -/

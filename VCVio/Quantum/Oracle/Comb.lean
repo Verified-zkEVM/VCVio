@@ -497,8 +497,8 @@ theorem lossless_actUnit {A B : QReg} {p : SubInstrument A B Unit} (hp : p.Lossl
 
 /-- Lifting a local outcome introduces no oracle calls. -/
 theorem isQueryBound_actUnit {A B : QReg} (p : SubInstrument A B Unit)
-    (b : spec.Port → ℕ) : (actUnit.{u₁, v₁, w} p).IsQueryBound b := by
-  exact (QuantumComp₂.isQueryBound_bind (b₁ := b) (b₂ := 0)
+    (b : spec.Port → ℕ) : (actUnit.{u₁, v₁, w} p).IsQueryBound b :=
+  (QuantumComp₂.isQueryBound_bind (b₁ := b) (b₂ := 0)
     (QComp.isQueryBound_act _ _) fun _ ↦ QuantumComp₂.isQueryBound_pure _ _).mono
       (add_zero b).le
 

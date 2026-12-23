@@ -166,13 +166,12 @@ theorem IsPointBound.isWidthBound {x : QuantumComp L (uBatchSpec P In) X A} {n :
   induction x using QuantumComp.inductionOn generalizing n with
   | pure _ _ => exact isWidthBound_pure _ _
   | primBind _ o next ih =>
-      rw [isPointBound_primBind_iff] at hx
-      rw [isWidthBound_primBind_iff]
-      exact fun b ↦ ih b (hx b)
+    rw [isPointBound_primBind_iff] at hx
+    exact (isWidthBound_primBind_iff o next n).mpr fun b ↦ ih b (hx b)
   | queryBind _ ik E e next ih =>
-      rw [isPointBound_queryBind_iff] at hx
-      rw [isWidthBound_queryBind_iff]
-      exact ⟨hx.1, fun r ↦ (ih r (hx.2 r)).mono (Nat.sub_le _ _)⟩
+    rw [isPointBound_queryBind_iff] at hx
+    exact (isWidthBound_queryBind_iff ik E e next n).mpr
+      ⟨hx.1, fun r ↦ (ih r (hx.2 r)).mono (Nat.sub_le _ _)⟩
 
 /-- A width cap and a total round bound imply a point bound on every adaptive branch. -/
 theorem IsTotalQueryBound.isPointBound {x : QuantumComp L (uBatchSpec P In) X A}
@@ -181,19 +180,17 @@ theorem IsTotalQueryBound.isPointBound {x : QuantumComp L (uBatchSpec P In) X A}
   induction x using QuantumComp.inductionOn generalizing r with
   | pure _ a => exact isPointBound_pure a _
   | primBind _ o next ih =>
-      rw [isTotalQueryBound_primBind_iff] at hr
-      rw [isWidthBound_primBind_iff] at hw
-      exact (isPointBound_primBind_iff o next _).mpr fun b ↦ ih b (hr b) (hw b)
+    rw [isTotalQueryBound_primBind_iff] at hr
+    rw [isWidthBound_primBind_iff] at hw
+    exact (isPointBound_primBind_iff o next _).mpr fun b ↦ ih b (hr b) (hw b)
   | queryBind _ ik E e next ih =>
-      rw [isTotalQueryBound_queryBind_iff] at hr
-      rw [isWidthBound_queryBind_iff] at hw
-      have hbudget : k * (r - 1) + ik.2 ≤ k * r := by
-        calc
-          _ ≤ k * (r - 1) + k := Nat.add_le_add_left hw.1 _
-          _ = k * r := by rw [← Nat.mul_succ]; congr 1; omega
-      refine (isPointBound_queryBind_iff ik E e next _).mpr
-        ⟨le_trans (Nat.le_add_left _ _) hbudget, fun b ↦ ?_⟩
-      exact (ih b (hr.2 b) (hw.2 b)).mono (Nat.le_sub_of_add_le hbudget)
+    obtain ⟨hr, hnext⟩ := (isTotalQueryBound_queryBind_iff ik E e next r).mp hr
+    rw [isWidthBound_queryBind_iff] at hw
+    obtain ⟨r, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero hr.ne'
+    have hbudget : k * r + ik.2 ≤ k * (r + 1) := Nat.add_le_add_left hw.1 _
+    exact (isPointBound_queryBind_iff ik E e next _).mpr
+      ⟨le_of_add_le_right hbudget, fun b ↦
+        (ih b (hnext b) (hw.2 b)).mono (Nat.le_sub_of_add_le hbudget)⟩
 
 end QuantumComp
 end Quantum

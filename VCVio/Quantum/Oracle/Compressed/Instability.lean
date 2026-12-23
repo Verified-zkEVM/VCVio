@@ -81,23 +81,13 @@ theorem iUnion_labelPartition (π : Database X Y → ι) : ⋃ i, labelPartition
 theorem encard_toSet_equivQueryCache [Fintype X] (D : Database X Y) :
     (equivQueryCache D).toSet.encard = D.size := by
   have hinj : Set.InjOn Sigma.fst (equivQueryCache D).toSet := by
-    rintro ⟨x, u⟩ hu ⟨x', u'⟩ hu' (h : x = x')
-    subst h
+    rintro ⟨x, u⟩ hu ⟨x', u'⟩ hu' (rfl : x = x')
     rw [QueryCache.mem_toSet, equivQueryCache_apply] at hu hu'
-    rw [hu] at hu'
-    cases Option.some_injective _ hu'
-    rfl
+    exact congrArg _ (Option.some_injective _ (hu.symm.trans hu'))
   have himage : Sigma.fst '' (equivQueryCache D).toSet =
       ↑(Finset.univ.filter fun x ↦ (D x).isSome) := by
     ext x
-    simp only [Set.mem_image, Finset.coe_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨⟨x', u⟩, hu, rfl⟩
-      rw [QueryCache.mem_toSet, equivQueryCache_apply] at hu
-      simp [hu]
-    · intro hx
-      obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp hx
-      exact ⟨⟨x, u⟩, by rw [QueryCache.mem_toSet, equivQueryCache_apply]; exact hu, rfl⟩
+    simp [QueryCache.mem_toSet, Option.isSome_iff_exists]
   rw [← hinj.encard_image, himage, Set.encard_coe_eq_coe_finsetCard]
   rfl
 
@@ -153,15 +143,10 @@ theorem instability_const (i₀ : ι) (t : ℕ) : instability (fun _ : Database 
   rw [instability_eq_iSup_flip_compl]
   refine ENNReal.iSup_eq_zero.mpr fun i ↦ ?_
   by_cases h : i₀ = i
-  · subst h
-    have : (labelPartition (fun _ : Database X Y ↦ i₀) i₀)ᶜ = ∅ := by
-      ext c
-      simp
-    rw [this, QueryCache.flip_empty_right]
-  · have : labelPartition (fun _ : Database X Y ↦ i₀) i = ∅ := by
-      ext c
-      simp [h]
-    rw [this, QueryCache.flip_empty_left]
+  · rw [show (labelPartition (fun _ : Database X Y ↦ i₀) i)ᶜ = ∅ by ext; simp [h],
+      QueryCache.flip_empty_right]
+  · rw [show labelPartition (fun _ : Database X Y ↦ i₀) i = ∅ by ext; simp [h],
+      QueryCache.flip_empty_left]
 
 /-- **Coarsening a labelling does not increase the instability.** An answer that changes the
 label `f (π D)` also changes the label `π D`. This holds for every answer measure and for
@@ -220,8 +205,7 @@ theorem card_div_le_instability (π : Database X Y → ι) {t : ℕ} {D : Databa
     rw [instability_eq_iSup]
     exact le_iSup_of_le (π D) <| le_iSup_of_le D <| le_iSup_of_le rfl <| le_iSup_of_le hD <|
       le_iSup_of_le x <| le_iSup_of_le hx le_rfl
-  have h' := ENNReal.toReal_mono (instability_ne_top π t) h
-  rwa [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast] at h'
+  simpa using ENNReal.toReal_mono (instability_ne_top π t) h
 
 end uniform
 

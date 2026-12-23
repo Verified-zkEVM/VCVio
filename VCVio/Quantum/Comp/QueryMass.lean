@@ -122,7 +122,6 @@ theorem trace_callInput (ℓ : A ≃ J × E) (ρ : Matrix (A × D) (A × D) ℂ)
     (callInput ℓ D ρ).trace = ρ.trace := by
   rw [callInput, LinearMap.comp_apply, MatrixMap.trace_traceRight,
     SubInstrument.relabel_branch_apply]
-  simp only [Matrix.trace, Matrix.diag_apply, Matrix.submatrix_apply]
   exact (queryEquivIn ℓ D).symm.sum_comp fun a ↦ ρ a a
 
 /-- The input of a call on a positive semidefinite state is positive semidefinite. -/
@@ -211,10 +210,7 @@ theorem queryWeight_zero (hw : ∀ i, w i 0 = 0) (x : QuantumComp L spec X A) (j
   induction x using QuantumComp.inductionOn generalizing j with
   | pure _ _ => rfl
   | primBind _ o k ih => simp [ih]
-  | queryBind _ i E ℓ k ih =>
-    cases j with
-    | zero => simp [hw]
-    | succ j => simp [ih]
+  | queryBind _ i E ℓ k ih => cases j <;> simp [hw, ih]
 
 /-- **Countable additivity in the state.** If every `w i` is countably additive on summable
 families of positive semidefinite operators, so is the weight of every call. -/
@@ -227,24 +223,19 @@ theorem queryWeight_tsum_state {ι : Type*}
   induction x using QuantumComp.inductionOn generalizing j with
   | pure _ _ => simp
   | primBind _ o k ih =>
-    simp only [queryWeight_primBind]
+    simp only [queryWeight_primBind, MatrixMap.map_tsum _ hf]
     rw [tsum_comm]
-    refine tsum_congr fun c ↦ ?_
-    rw [MatrixMap.map_tsum _ hf]
-    exact ih c (MatrixMap.summable_comp _ hf)
+    exact tsum_congr fun c ↦ ih c (MatrixMap.summable_comp _ hf)
       (fun b ↦ ((I o).frame R.D).posSemidef_branch_apply c (hpos b)) j
   | queryBind _ i E ℓ k ih =>
     cases j with
     | zero =>
-      simp only [queryWeight_queryBind_zero]
-      rw [MatrixMap.map_tsum _ hf]
+      simp only [queryWeight_queryBind_zero, MatrixMap.map_tsum _ hf]
       exact hw i _ (MatrixMap.summable_comp _ hf) fun b ↦ posSemidef_callInput ℓ (hpos b)
     | succ j =>
-      simp only [queryWeight_queryBind_succ]
+      simp only [queryWeight_queryBind_succ, MatrixMap.map_tsum _ hf]
       rw [tsum_comm]
-      refine tsum_congr fun r ↦ ?_
-      rw [MatrixMap.map_tsum _ hf]
-      exact ih r (MatrixMap.summable_comp _ hf)
+      exact tsum_congr fun r ↦ ih r (MatrixMap.summable_comp _ hf)
         (fun b ↦ (R.queryStep i E ℓ).posSemidef_branch_apply r (hpos b)) j
 
 /-- On positive semidefinite inputs, weights are monotone in `w`. -/
@@ -255,16 +246,12 @@ theorem queryWeight_mono {w' : ∀ i, Matrix (spec.In i × R.D) (spec.In i × R.
   induction x using QuantumComp.inductionOn generalizing j with
   | pure _ _ => simp
   | primBind _ o k ih =>
-    simp only [queryWeight_primBind]
-    exact tsum_le_tsum fun b ↦
-      ih b (((I o).frame R.D).posSemidef_branch_apply b hρ) j
+    exact tsum_le_tsum fun b ↦ ih b (((I o).frame R.D).posSemidef_branch_apply b hρ) j
   | queryBind _ i E ℓ k ih =>
     cases j with
     | zero => exact h i _ (posSemidef_callInput ℓ hρ)
     | succ j =>
-      simp only [queryWeight_queryBind_succ]
-      exact tsum_le_tsum fun r ↦
-        ih r ((R.queryStep i E ℓ).posSemidef_branch_apply r hρ) j
+      exact tsum_le_tsum fun r ↦ ih r ((R.queryStep i E ℓ).posSemidef_branch_apply r hρ) j
 
 /-- On positive semidefinite inputs, weights depend only on the values of `w` on positive
 semidefinite operators. -/
@@ -282,17 +269,11 @@ theorem tsum_queryWeight {κ : Type*}
     ∑' c, R.queryWeight I (w c) x ρ j = R.queryWeight I (fun i σ ↦ ∑' c, w c i σ) x ρ j := by
   induction x using QuantumComp.inductionOn generalizing j with
   | pure _ _ => simp
-  | primBind _ o k ih =>
-    simp only [queryWeight_primBind]
-    rw [tsum_comm]
-    exact tsum_congr fun b ↦ ih b _ j
+  | primBind _ o k ih => exact tsum_comm.trans (tsum_congr fun b ↦ ih b _ j)
   | queryBind _ i E ℓ k ih =>
     cases j with
     | zero => rfl
-    | succ j =>
-      simp only [queryWeight_queryBind_succ]
-      rw [tsum_comm]
-      exact tsum_congr fun r ↦ ih r _ j
+    | succ j => exact tsum_comm.trans (tsum_congr fun r ↦ ih r _ j)
 
 /-- Weights are homogeneous in `w`. -/
 theorem queryWeight_const_mul (c : ℝ≥0∞) (x : QuantumComp L spec X A)
@@ -300,12 +281,20 @@ theorem queryWeight_const_mul (c : ℝ≥0∞) (x : QuantumComp L spec X A)
     R.queryWeight I (fun i σ ↦ c * w i σ) x ρ j = c * R.queryWeight I w x ρ j := by
   induction x using QuantumComp.inductionOn generalizing j with
   | pure _ _ => simp
-  | primBind _ o k ih =>
-    simp only [queryWeight_primBind, ih, ENNReal.tsum_mul_left]
+  | primBind _ o k ih => simp only [queryWeight_primBind, ih, ENNReal.tsum_mul_left]
   | queryBind _ i E ℓ k ih =>
     cases j with
     | zero => rfl
     | succ j => simp only [queryWeight_queryBind_succ, ih, ENNReal.tsum_mul_left]
+
+/-- Terms bounded by `c` times the traces of the branches of a dependent subinstrument add up to
+at most `c` times the trace of its input. -/
+private theorem tsum_le_mul_ofReal_trace {A ι : Type*} [Fintype A] {B : ι → Type*}
+    [∀ b, Fintype (B b)] (p : DSubInstrument A ι B) {ρ : Matrix A A ℂ} (hρ : ρ.PosSemidef)
+    {c : ℝ≥0∞} {f : ι → ℝ≥0∞} (hf : ∀ b, f b ≤ c * ENNReal.ofReal (p.branch b ρ).trace.re) :
+    ∑' b, f b ≤ c * ENNReal.ofReal ρ.trace.re := by
+  grw [← p.isCPTNIFamily.tsum_ofReal_trace_re_le hρ, ← ENNReal.tsum_mul_left]
+  exact tsum_le_tsum hf
 
 /-- A weight bounded by the trace is bounded, at every call, by the trace of the initial state:
 the inputs of the `j`-th calls on the different paths come from disjoint branches of a
@@ -317,18 +306,13 @@ theorem queryWeight_le_ofReal_trace
   induction x using QuantumComp.inductionOn generalizing j with
   | pure _ _ => simp
   | primBind _ o k ih =>
-    simp only [queryWeight_primBind]
-    exact (tsum_le_tsum fun b ↦
-      ih b (((I o).frame R.D).posSemidef_branch_apply b hρ) j).trans
-      ((((I o).frame R.D).isCPTNIFamily).tsum_ofReal_trace_re_le hρ)
+    exact (tsum_le_tsum fun b ↦ ih b (((I o).frame R.D).posSemidef_branch_apply b hρ) j).trans
+      (((I o).frame R.D).isCPTNIFamily.tsum_ofReal_trace_re_le hρ)
   | queryBind _ i E ℓ k ih =>
     cases j with
-    | zero =>
-      simpa using hw i _ (posSemidef_callInput ℓ hρ)
+    | zero => simpa using hw i _ (posSemidef_callInput ℓ hρ)
     | succ j =>
-      simp only [queryWeight_queryBind_succ]
-      exact (tsum_le_tsum fun r ↦
-        ih r ((R.queryStep i E ℓ).posSemidef_branch_apply r hρ) j).trans
+      exact (tsum_le_tsum fun r ↦ ih r ((R.queryStep i E ℓ).posSemidef_branch_apply r hρ) j).trans
         ((R.queryStep i E ℓ).isCPTNIFamily.tsum_ofReal_trace_re_le hρ)
 
 /-- A program within a finite query budget makes no call beyond it: if `x` calls each port `i`
@@ -342,20 +326,16 @@ theorem queryWeight_eq_zero_of_isQueryBound {x : QuantumComp L spec X A} {b : sp
   induction x using QuantumComp.inductionOn generalizing j b with
   | pure _ _ => rfl
   | primBind _ o k ih =>
-    simp only [queryWeight_primBind]
     exact tsum_eq_zero_iff.mpr fun c ↦
       ih c ((QuantumComp.isQueryBound_primBind_iff o k b).mp hx c) hs hj _
   | queryBind _ i E ℓ k ih =>
     obtain ⟨hi, hk⟩ := (QuantumComp.isQueryBound_queryBind_iff i E ℓ k b).mp hx
-    have his : i ∈ s := by
-      by_contra h
-      exact (hs i h ▸ hi).false
+    have his : i ∈ s := by_contra fun h ↦ (hs i h ▸ hi).false
     have h1 := Finset.sum_update_of_mem his b (b i - 1)
     have h2 := Finset.sum_eq_add_sum_sdiff_singleton_of_mem his b
     cases j with
     | zero => omega
     | succ j =>
-      simp only [queryWeight_queryBind_succ]
       refine tsum_eq_zero_iff.mpr fun r ↦ ih r (hk r) (fun i' hi' ↦ ?_) (by omega) _
       rw [Function.update_of_ne (by rintro rfl; exact hi' his), hs i' hi']
 
@@ -414,26 +394,14 @@ theorem queryMassAt_queryBind_succ (i' : spec.Port) (E : QReg) (ℓ : A ≃ spec
       ∑' r, R.queryMassAt I (k r) ((R.queryStep i' E ℓ).branch r ρ) i j :=
   rfl
 
-/-- The sum over ports of the mass weights is the trace. -/
-private theorem tsum_ite_ofReal_trace {n : Type*} [Fintype n] (i' : spec.Port)
-    (σ : Matrix n n ℂ) [∀ i : spec.Port, Decidable (i' = i)] :
-    ∑' i : spec.Port, (if i' = i then ENNReal.ofReal σ.trace.re else 0) =
-      ENNReal.ofReal σ.trace.re :=
-  (tsum_eq_single i' fun _ h ↦ by simp [Ne.symm h]).trans (by simp)
-
 /-- **Weights by masses.** If the weight of a call of port `i` is at most `C i` times its trace,
 the weight of the `j`-th call is at most the masses of the `j`-th call weighted by `C`. -/
 theorem queryWeight_le_tsum_mul_queryMassAt (C : spec.Port → ℝ≥0∞)
     (hw : ∀ i σ, σ.PosSemidef → w i σ ≤ C i * ENNReal.ofReal σ.trace.re)
     (x : QuantumComp L spec X A) {ρ : Matrix (A × R.D) (A × R.D) ℂ} (hρ : ρ.PosSemidef)
     (j : ℕ) : R.queryWeight I w x ρ j ≤ ∑' i, C i * R.queryMassAt I x ρ i j := by
-  classical
-  refine (R.queryWeight_mono I hw x hρ j).trans_eq ?_
   simp only [queryMassAt, ← queryWeight_const_mul, tsum_queryWeight]
-  congr 1
-  funext i' σ
-  rw [tsum_eq_single i' fun c h ↦ by simp [Ne.symm h]]
-  simp
+  simpa using R.queryWeight_mono I hw x hρ j
 
 /-- **The masses of a call add up to at most the trace** (the analogue of Remark 4.2 of
 ePrint 2025/2166, where the masses of each query add up to one): over all ports, the masses of
@@ -441,10 +409,8 @@ the `j`-th call are at most the trace of the initial state. -/
 theorem tsum_queryMassAt_le (x : QuantumComp L spec X A) {ρ : Matrix (A × R.D) (A × R.D) ℂ}
     (hρ : ρ.PosSemidef) (j : ℕ) :
     ∑' i, R.queryMassAt I x ρ i j ≤ ENNReal.ofReal ρ.trace.re := by
-  classical
   simp only [queryMassAt, tsum_queryWeight]
-  refine R.queryWeight_le_ofReal_trace I (fun i' σ _ ↦ ?_) x hρ j
-  rw [tsum_ite_ofReal_trace]
+  exact R.queryWeight_le_ofReal_trace I (fun _ _ _ ↦ by simp) x hρ j
 
 /-- On the zero state there is no mass. -/
 theorem queryMassAt_zero (x : QuantumComp L spec X A) (i : spec.Port) (j : ℕ) :
@@ -499,6 +465,20 @@ theorem queryMass_primBind (o : L.Op A)
   simp only [queryMass, queryMassAt_primBind]
   exact tsum_comm
 
+/-- A call of port `i'` followed by a continuation adds to the mass of the continuations on `i`
+the trace of the state when `i' = i`, and nothing otherwise. -/
+private theorem queryMass_queryBind (i' i : spec.Port) [Decidable (i' = i)] (E : QReg)
+    (ℓ : A ≃ spec.In i' × E)
+    (k : spec.Result i' → QuantumComp L spec X (QReg.of (spec.Out i' × E)))
+    (ρ : Matrix (A × R.D) (A × R.D) ℂ) :
+    R.queryMass I (QuantumComp.queryBind i' E ℓ k) ρ i =
+      (if i' = i then ENNReal.ofReal ρ.trace.re else 0) +
+        ∑' r, R.queryMass I (k r) ((R.queryStep i' E ℓ).branch r ρ) i := by
+  rw [queryMass, tsum_eq_zero_add' CompleteLattice.summable]
+  simp only [queryMassAt_queryBind_succ, queryMass]
+  rw [tsum_comm]
+  simp [queryMassAt]
+
 /-- A call of port `i` followed by a continuation adds the trace of the state to the mass of the
 continuations. -/
 theorem queryMass_queryBind_self (i : spec.Port) (E : QReg) (ℓ : A ≃ spec.In i × E)
@@ -506,9 +486,7 @@ theorem queryMass_queryBind_self (i : spec.Port) (E : QReg) (ℓ : A ≃ spec.In
     (ρ : Matrix (A × R.D) (A × R.D) ℂ) :
     R.queryMass I (QuantumComp.queryBind i E ℓ k) ρ i =
       ENNReal.ofReal ρ.trace.re + ∑' r, R.queryMass I (k r) ((R.queryStep i E ℓ).branch r ρ) i := by
-  rw [queryMass, tsum_eq_zero_add' CompleteLattice.summable, queryMassAt_queryBind_self_zero]
-  simp only [queryMassAt_queryBind_succ, queryMass]
-  rw [tsum_comm]
+  classical simp [queryMass_queryBind]
 
 /-- A call of another port followed by a continuation adds nothing to the mass on `i`. -/
 theorem queryMass_queryBind_of_ne {i' i : spec.Port} (h : i' ≠ i) (E : QReg)
@@ -517,10 +495,7 @@ theorem queryMass_queryBind_of_ne {i' i : spec.Port} (h : i' ≠ i) (E : QReg)
     (ρ : Matrix (A × R.D) (A × R.D) ℂ) :
     R.queryMass I (QuantumComp.queryBind i' E ℓ k) ρ i =
       ∑' r, R.queryMass I (k r) ((R.queryStep i' E ℓ).branch r ρ) i := by
-  rw [queryMass, tsum_eq_zero_add' CompleteLattice.summable, queryMassAt_queryBind_of_ne_zero R I h,
-    zero_add]
-  simp only [queryMassAt_queryBind_succ, queryMass]
-  rw [tsum_comm]
+  classical simp [queryMass_queryBind, h]
 
 /-- On the zero state there is no mass. -/
 theorem queryMass_zero (x : QuantumComp L spec X A) (i : spec.Port) :
@@ -546,32 +521,34 @@ theorem queryMass_le_of_isQueryBoundAt {x : QuantumComp L spec X A} {i : spec.Po
   | primBind _ o k ih =>
     rw [QuantumComp.isQueryBoundAt_primBind_iff] at hx
     rw [queryMass_primBind]
-    refine (tsum_le_tsum fun b ↦
-      ih b (hx b) (((I o).frame R.D).posSemidef_branch_apply b hρ)).trans ?_
-    rw [ENNReal.tsum_mul_left]
-    have := (((I o).frame R.D).isCPTNIFamily).tsum_ofReal_trace_re_le hρ
-    gcongr
+    exact tsum_le_mul_ofReal_trace _ hρ fun b ↦
+      ih b (hx b) (((I o).frame R.D).posSemidef_branch_apply b hρ)
   | queryBind _ i' E ℓ k ih =>
     rw [QuantumComp.isQueryBoundAt_queryBind_iff] at hx
-    have hstep := (R.queryStep i' E ℓ).isCPTNIFamily.tsum_ofReal_trace_re_le hρ
-    by_cases h : i' = i
-    · subst h
-      obtain ⟨hn, hk⟩ := hx.1 rfl
-      rw [queryMass_queryBind_self]
-      refine (add_le_add le_rfl (tsum_le_tsum fun r ↦
-        ih r (hk r) ((R.queryStep i' E ℓ).posSemidef_branch_apply r hρ))).trans ?_
-      rw [ENNReal.tsum_mul_left]
-      calc ENNReal.ofReal ρ.trace.re + ((n - 1 : ℕ) : ℝ≥0∞) *
-            ∑' r, ENNReal.ofReal ((R.queryStep i' E ℓ).branch r ρ).trace.re
-          ≤ ENNReal.ofReal ρ.trace.re + ((n - 1 : ℕ) : ℝ≥0∞) * ENNReal.ofReal ρ.trace.re :=
-            by gcongr
-        _ = n * ENNReal.ofReal ρ.trace.re := by
-            rw [← one_add_mul, ← Nat.cast_one, ← Nat.cast_add, Nat.add_sub_cancel' hn]
-    · rw [queryMass_queryBind_of_ne R I h]
-      refine (tsum_le_tsum fun r ↦
-        ih r (hx.2 h r) ((R.queryStep i' E ℓ).posSemidef_branch_apply r hρ)).trans ?_
-      rw [ENNReal.tsum_mul_left]
+    have hpos := fun r ↦ (R.queryStep i' E ℓ).posSemidef_branch_apply r hρ
+    obtain rfl | h := eq_or_ne i' i
+    · obtain ⟨hn, hk⟩ := hx.1 rfl
+      obtain ⟨n, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero hn.ne'
+      rw [queryMass_queryBind_self, add_comm, Nat.cast_add_one, add_one_mul]
       gcongr
+      exact tsum_le_mul_ofReal_trace _ hρ fun r ↦ ih r (hk r) (hpos r)
+    · rw [queryMass_queryBind_of_ne R I h]
+      exact tsum_le_mul_ofReal_trace _ hρ fun r ↦ ih r (hx.2 h r) (hpos r)
+
+/-- The masses of the continuations of a first step `p` followed by the runs of `x b` are those
+from the branches of `p`, summed over its outcomes. -/
+private theorem tsum_queryMass_branch_bind {ι : Type*} {B : ι → QReg}
+    (p : DSubInstrument (A × R.D) ι fun b ↦ B b × R.D) (x : ∀ b, QuantumComp L spec X (B b))
+    (k : ∀ u, X u → QuantumComp L spec Y u) {ρ : Matrix (A × R.D) (A × R.D) ℂ}
+    (hρ : ρ.PosSemidef) (i : spec.Port) :
+    ∑' q, R.queryMass I (k q.1 q.2) ((p.bind fun b ↦ R.run I (x b)).branch q ρ) i =
+      ∑' b, ∑' q, R.queryMass I (k q.1 q.2) ((R.run I (x b)).branch q (p.branch b ρ)) i := by
+  rw [tsum_comm]
+  refine tsum_congr fun q ↦ ?_
+  rw [DSubInstrument.branch_bind_apply]
+  exact R.queryMass_tsum_state I _
+    ((p.isCPTNIFamily.comp_eval (fun b ↦ (R.run I (x b)).isCPTNIFamily) q).summable_apply ρ)
+    (fun b ↦ (R.run I (x b)).posSemidef_branch_apply q (p.posSemidef_branch_apply b hρ)) i
 
 /-- **Masses add under sequencing.** The mass of `x.bind k` on port `i` is the mass of `x` plus,
 for every leaf `p` of `x`, the mass of the continuation `k p.1 p.2` from the branch of the run of
@@ -580,47 +557,21 @@ theorem queryMass_bind (x : QuantumComp L spec X A) (k : ∀ u, X u → QuantumC
     {ρ : Matrix (A × R.D) (A × R.D) ℂ} (hρ : ρ.PosSemidef) (i : spec.Port) :
     R.queryMass I (x.bind k) ρ i =
       R.queryMass I x ρ i + ∑' p, R.queryMass I (k p.1 p.2) ((R.run I x).branch p ρ) i := by
+  classical
   induction x using QuantumComp.inductionOn with
   | pure _ y =>
     rw [QuantumComp.pure_bind, queryMass_pure, zero_add, run_pure,
-      tsum_eq_single (⟨_, y⟩ : Σ u, X u) fun p hp ↦ by
-        rw [DSubInstrument.branch_ret_of_ne _ hp, LinearMap.zero_apply, queryMass_zero],
-      DSubInstrument.branch_ret_self, LinearMap.id_apply]
+      tsum_eq_single (⟨_, y⟩ : Σ u, X u) fun p hp ↦ by simp [hp, queryMass_zero]]
+    simp
   | primBind _ o k' ih =>
-    have hb := fun b ↦ ((I o).frame R.D).posSemidef_branch_apply b hρ
-    rw [QuantumComp.primBind_bind, queryMass_primBind, queryMass_primBind, run_primBind]
-    simp only [fun b ↦ ih b (hb b), DSubInstrument.branch_bind_apply]
-    rw [tsum_add]
-    congr 1
-    rw [tsum_comm]
-    refine tsum_congr fun p ↦ (R.queryMass_tsum_state I _
-      ((((I o).frame R.D).isCPTNIFamily.comp_eval
-        (fun b ↦ (R.run I (k' b)).isCPTNIFamily) p).summable_apply ρ)
-      (fun b ↦ (R.run I (k' b)).posSemidef_branch_apply p (hb b)) i).symm
+    rw [QuantumComp.primBind_bind, queryMass_primBind, queryMass_primBind, run_primBind,
+      R.tsum_queryMass_branch_bind I _ _ k hρ, ← tsum_add]
+    exact tsum_congr fun b ↦ ih b (((I o).frame R.D).posSemidef_branch_apply b hρ)
   | queryBind _ i' E ℓ k' ih =>
-    have hb := fun r ↦ (R.queryStep i' E ℓ).posSemidef_branch_apply r hρ
-    have hrun : ∀ p, (R.run I (QuantumComp.queryBind i' E ℓ k')).branch p ρ =
-        ∑' r, (R.run I (k' r)).branch p ((R.queryStep i' E ℓ).branch r ρ) := fun p ↦ by
-      rw [run_queryBind, DSubInstrument.branch_bind_apply]
-    have htail : ∑' p, R.queryMass I (k p.1 p.2)
-          ((R.run I (QuantumComp.queryBind i' E ℓ k')).branch p ρ) i =
-        ∑' r, ∑' p, R.queryMass I (k p.1 p.2)
-          ((R.run I (k' r)).branch p ((R.queryStep i' E ℓ).branch r ρ)) i := by
-      rw [tsum_comm]
-      refine tsum_congr fun p ↦ ?_
-      rw [hrun p]
-      exact R.queryMass_tsum_state I _
-        (((R.queryStep i' E ℓ).isCPTNIFamily.comp_eval
-          (fun r ↦ (R.run I (k' r)).isCPTNIFamily) p).summable_apply ρ)
-        (fun r ↦ (R.run I (k' r)).posSemidef_branch_apply p (hb r)) i
-    rw [QuantumComp.queryBind_bind, htail]
-    by_cases h : i' = i
-    · subst h
-      rw [queryMass_queryBind_self, queryMass_queryBind_self, add_assoc, ← tsum_add]
-      simp only [fun r ↦ ih r (hb r)]
-    · rw [queryMass_queryBind_of_ne R I h, queryMass_queryBind_of_ne R I h, ← tsum_add]
-      simp only [fun r ↦ ih r (hb r)]
-
+    rw [QuantumComp.queryBind_bind, queryMass_queryBind, queryMass_queryBind, run_queryBind,
+      R.tsum_queryMass_branch_bind I (B := fun _ ↦ .of (spec.Out i' × E)) (R.queryStep i' E ℓ)
+        k' k hρ, add_assoc, ← tsum_add]
+    exact congrArg _ (tsum_congr fun r ↦ ih r ((R.queryStep i' E ℓ).posSemidef_branch_apply r hρ))
 
 /-! ## Index masses -/
 
@@ -676,9 +627,7 @@ theorem indexMassAt_queryBind_self_zero (i : spec.Port) (E : QReg) (ℓ : A ≃ 
     R.indexMassAt I B (QuantumComp.queryBind i E ℓ k) ρ ⟨i, b⟩ 0 =
       ENNReal.ofReal (MatrixMap.conj (B i b ⊗ₖ (1 : Matrix R.D R.D ℂ))
         (callInput ℓ R.D ρ)).trace.re := by
-  classical
-  rw [indexMassAt, queryWeight_queryBind_zero, tsum_eq_single b fun b' hb' ↦ by simp [hb']]
-  simp
+  classical simp [indexMassAt]
 
 /-- The index masses of the later calls of a program that starts with a call are those of the
 continuations, from the branches of the call. -/
@@ -697,8 +646,6 @@ private theorem tsum_mul_tsum_ite_sigma (C : (Σ i, κ i) → ℝ≥0∞) (i : s
       ∑' k, C ⟨i, k⟩ * f k := by
   simp_rw [← ENNReal.tsum_mul_left]
   rw [tsum_comm]
-  refine tsum_congr fun k ↦ ?_
-  rw [tsum_eq_single ⟨i, k⟩ fun c hc ↦ by simp [Ne.symm hc]]
   simp
 
 /-- **Weights by index masses.** If the weight of a call of port `i` is at most the weights
@@ -739,12 +686,8 @@ theorem tsum_indexMassAt_eq_queryMassAt (i : spec.Port) [Fintype (κ i)]
   classical
   simp only [indexMassAt, queryMassAt, tsum_queryWeight]
   refine R.queryWeight_congr I (fun i' σ hσ ↦ ?_) x hρ j
-  by_cases h : i' = i
-  · subst h
-    simp only [↓reduceIte]
-    rw [tsum_comm, ← MatrixMap.tsum_ofReal_trace_conj_kronecker_one hB hσ]
-    refine tsum_congr fun k ↦ ?_
-    rw [tsum_eq_single k fun k' hk' ↦ by simp [Ne.symm hk']]
+  obtain rfl | h := eq_or_ne i' i
+  · rw [tsum_comm, ← MatrixMap.tsum_ofReal_trace_conj_kronecker_one hB hσ]
     simp
   · simp [h]
 
@@ -754,10 +697,8 @@ its total query mass. -/
 theorem tsum_indexMass_eq_queryMass (i : spec.Port) [Fintype (κ i)]
     (hB : ∑ k, (B i k)ᴴ * B i k = 1) (x : QuantumComp L spec X A)
     {ρ : Matrix (A × R.D) (A × R.D) ℂ} (hρ : ρ.PosSemidef) :
-    ∑' k, R.indexMass I B x ρ ⟨i, k⟩ = R.queryMass I x ρ i := by
-  simp only [indexMass, queryMass]
-  rw [tsum_comm]
-  exact tsum_congr fun j ↦ R.tsum_indexMassAt_eq_queryMassAt I B i hB x hρ j
+    ∑' k, R.indexMass I B x ρ ⟨i, k⟩ = R.queryMass I x ρ i :=
+  tsum_comm.trans (tsum_congr fun j ↦ R.tsum_indexMassAt_eq_queryMassAt I B i hB x hρ j)
 
 end IndexMass
 

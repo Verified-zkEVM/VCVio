@@ -124,8 +124,7 @@ theorem compressedOracle_mulVec_single_of_eq_none {x : X} (y : Y) {D : Database 
       ∑ v : Y, ((Fintype.card Y : ℂ)⁻¹ • Pi.single ((x, y + v), D) 1 +
         ∑ v'' : Y, (((if v'' = v then 1 else 0) - (Fintype.card Y : ℂ)⁻¹) * cellAmp Y) •
           Pi.single ((x, y + v), Function.update D x (some v'')) 1) := by
-  have hD : Function.update D x none = D := by
-    rw [← h, Function.update_eq_self]
+  have hD : Function.update D x none = D := by rw [← h, Function.update_eq_self]
   rw [compressedOracle_mulVec_single, Fintype.sum_option]
   simp only [h, cellCompress_none_none, mul_zero, zero_smul, Finset.sum_const_zero, zero_add,
     Fintype.sum_option, cellCompress_some_none, cellCompress_none_some, cellAmp_mul_self,

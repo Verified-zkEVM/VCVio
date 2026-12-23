@@ -75,23 +75,19 @@ theorem run_classicalBatchQuery_branch (H : X → Y) (ts : List X) (d : (paralle
     ((parallelOracleRuntime H).run₂ .instruments (classicalBatchQuery ts)).branch ys
       (Matrix.single ((),d) ((),d) 1) =
       if (fun j : Fin ts.length ↦ H ts[j]) = ys then Matrix.single ((),d) ((),d) 1 else 0 := by
-  classical
-  rw [classicalBatchQuery, QuantumRuntime.run₂_act_bind, DSubInstrument.branch_bind_unit,
-    LinearMap.comp_apply, DSubInstrument.branch_frame_single, DSubInstrument.branch_classical_basis]
-  simp only [↓reduceDIte, cast_eq]
-  rw [Matrix.single_kronecker_single, one_mul, QuantumRuntime.run₂_query_bind,
-    DSubInstrument.branch_bind_unit, LinearMap.comp_apply, QuantumRuntime.queryStep_branch_apply,
-    SubInstrument.branch_relabel, SubInstrument.branch_relabel, conj_basisMatrix_equiv_single]
-  simp only [QuantumRuntime.queryEquivIn_apply, Equiv.prodPUnit_symm_apply]
-  rw [DSubInstrument.branch_frame_single, parallelOracleRuntime_step_branch_single,
-    Matrix.single_kronecker_single, one_mul,
-    conj_basisMatrix_equiv_single, QuantumRuntime.run₂_act, SubInstrument.bind_pure]
-  simp only [QuantumRuntime.queryEquivOut_apply]
-  rw [DSubInstrument.branch_frame_single, DSubInstrument.branch_classical_basis]
+  rw [classicalBatchQuery, QuantumRuntime.run₂_act_bind, QuantumRuntime.run₂_query_bind,
+    QuantumRuntime.run₂_act, SubInstrument.bind_pure]
+  simp only [DSubInstrument.branch_bind_unit, LinearMap.comp_apply,
+    DSubInstrument.branch_frame_single, DSubInstrument.branch_classical_basis, ↓reduceDIte,
+    cast_eq, Matrix.single_kronecker_single, one_mul]
+  rw [QuantumRuntime.queryStep_branch_single, SubInstrument.branch_relabel,
+    parallelOracleRuntime_step_branch_single, Matrix.single_kronecker_single, one_mul,
+    conj_basisMatrix_equiv_single, DSubInstrument.branch_frame_single,
+    DSubInstrument.branch_classical_basis]
   have hzero : (fun j : Fin ts.length ↦
       ((parallelOracleEquiv H ts.length) (fun j ↦ (ts[j], 0)) j).2) =
       (fun j : Fin ts.length ↦ H ts[j]) := by funext j; simp
-  simp only [hzero]
+  simp only [QuantumRuntime.queryEquivOut_apply, Equiv.prodPUnit_symm_apply, hzero]
   split_ifs <;> simp [Matrix.single_kronecker_single]
 
 end Quantum
@@ -126,12 +122,10 @@ theorem toQuantumBatch_query_bind (t : ℕ ⊕ List X)
 
 /-- Classical randomized round programs give lossless quantum programs. -/
 theorem lossless_toQuantumBatch (oa : OracleComp (unifSpec + (X →ₒ Y).batch) α) :
-    oa.toQuantumBatch.Lossless .instruments := by
-  apply lossless_toQuantumAt
-  intro t
-  rcases t with n | ts
-  · exact QComp.lossless_coinImpl (spec := qromBatchSpec X Y) (B := QReg.of Unit) n
-  · exact lossless_classicalBatchQuery (Y := Y) ts
+    oa.toQuantumBatch.Lossless .instruments :=
+  lossless_toQuantumAt (fun
+    | .inl n => QComp.lossless_coinImpl n
+    | .inr ts => lossless_classicalBatchQuery ts) oa
 
 end OracleComp
 
@@ -145,33 +139,13 @@ theorem run_classicalBatchQuery (H : X → Y) (ts : List X) :
     (parallelOracleRuntime H).run₂ .instruments (classicalBatchQuery ts) =
       SubInstrument.pure (fun j : Fin ts.length ↦ H ts[j]) := by
   classical
-  apply DSubInstrument.ext
-  funext ys
-  apply LinearMap.ext
-  intro ρ
-  let : Subsingleton (parallelOracleRuntime H).D := inferInstanceAs (Subsingleton Unit)
-  let e : (QReg.of Unit) × (parallelOracleRuntime H).D := ((), ())
-  have hρ : ρ = ρ e e • Matrix.single e e 1 := by
-    ext a b
-    have ha : a = e := Subsingleton.elim _ _
-    have hb : b = e := Subsingleton.elim _ _
-    subst a b
-    simp
-  rw [hρ, map_smul, map_smul]
-  change ρ e e • _ = ρ e e • _
-  congr 1
-  dsimp only [e]
-  trans (if (fun j : Fin ts.length ↦ H ts[j]) = ys then
-    Matrix.single ((), ((): (parallelOracleRuntime H).D)) ((), ()) 1 else 0)
-  · exact run_classicalBatchQuery_branch H ts () ys
-  split_ifs with h
-  · have hy : ys = (fun j : Fin ts.length ↦ H ts[j]) := h.symm
-    subst ys
-    exact (LinearMap.congr_fun (SubInstrument.branch_pure_self _) _).symm
-  · exact (LinearMap.congr_fun
-      (SubInstrument.branch_pure_of_ne
-        (A := (QReg.of Unit) × (parallelOracleRuntime H).D) (Ne.symm h))
-      (Matrix.single e e 1)).symm
+  refine DSubInstrument.ext (funext fun ys ↦ Matrix.ext_linearMap ℂ fun i j ↦
+    LinearMap.ext_ring ?_)
+  obtain ⟨⟨⟩, ⟨⟩⟩ := i
+  obtain ⟨⟨⟩, ⟨⟩⟩ := j
+  refine (run_classicalBatchQuery_branch H ts () ys).trans ?_
+  rw [SubInstrument.branch_pure, Pi.single_apply]
+  split_ifs with h h' h' <;> simp_all
 
 /-- The complete fixed-function run is the coin-only execution of the corresponding classical
 fixed-table program. In particular, adaptive rounds retain all their classical continuations. -/
@@ -184,29 +158,15 @@ theorem run_toQuantumBatch (H : X → Y)
   induction oa using OracleComp.inductionOn with
   | pure a => simp
   | query_bind t k ih =>
+    rw [toQuantumBatch_query_bind, simulateQ_bind, simulateQ_spec_query, QuantumRuntime.run₂_bind]
     rcases t with n | ts
-    · rw [toQuantumBatch_query_bind, simulateQ_bind, simulateQ_spec_query]
-      change (parallelOracleRuntime H).run₂ .instruments
-        ((QComp.coinImpl (qromBatchSpec X Y) (QReg.of Unit) n).bind
-          fun y ↦ (k y).toQuantumBatch) =
-        (parallelOracleRuntime H).run₂ .instruments
-          ((liftM (unifSpec.query n) >>= fun y ↦
-            simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)).batch' (k y)).toQuantumAt
-            (QComp.coinImpl (qromBatchSpec X Y) (QReg.of Unit)))
-      rw [toQuantumAt_query_bind, QuantumRuntime.run₂_bind, QuantumRuntime.run₂_bind]
-      congr 1
-      funext y
-      exact ih y
-    · rw [toQuantumBatch_query_bind, simulateQ_bind, simulateQ_spec_query,
-        QueryImpl.batch'_apply_inr, QueryImpl.batch_unifFwdAnswerImpl]
-      change (parallelOracleRuntime H).run₂ .instruments
-        ((classicalBatchQuery ts).bind fun y ↦ (k y).toQuantumBatch) =
-        (parallelOracleRuntime H).run₂ .instruments
-          ((pure (fun j : Fin ts.length ↦ H ts[j]) >>= fun y ↦
-            simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)).batch' (k y)).toQuantumAt
-            (QComp.coinImpl (qromBatchSpec X Y) (QReg.of Unit)))
-      rw [pure_bind, QuantumRuntime.run₂_bind, run_classicalBatchQuery, SubInstrument.pure_bind]
-      exact ih _
+    · change _ = (parallelOracleRuntime H).run₂ .instruments
+        ((liftM (unifSpec.query n) >>= _ : ProbComp α).toQuantumAt _)
+      rw [toQuantumAt_query_bind, QuantumRuntime.run₂_bind]
+      exact congrArg _ (funext ih)
+    · rw [QueryImpl.batch'_apply_inr, QueryImpl.batch_unifFwdAnswerImpl]
+      exact (congrArg (SubInstrument.bind · _) (run_classicalBatchQuery H ts)).trans
+        ((SubInstrument.pure_bind _ _).trans (ih _))
 
 /-- At each fixed function, the randomized classical parallel embedding has exactly the
 classical fixed-table output measure. -/
@@ -216,12 +176,10 @@ theorem evalDist_parallelOracleRuntime_toQuantumBatch [MeasurableSpace α] (H : 
       𝒟[simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)).batch' oa] := by
   rw [QuantumRuntime.evalDist₂, run_toQuantumBatch,
     outcomeMeasure_run₂_toQuantumAt_coinImpl]
-  have htrace : ((SubState.basis ()).prod (parallelOracleRuntime H).init).matrix.trace.re = 1 := by
-    rw [SubState.trace_re_prod, SubState.trace_basis]
-    change (1 : ℂ).re * (SubState.basis ()).matrix.trace.re = 1
-    rw [SubState.trace_basis]
-    norm_num
-  rw [htrace, ENNReal.ofReal_one, one_smul]
+  have hinit : (parallelOracleRuntime H).init.matrix.trace.re = 1 :=
+    trace_re_additiveOracleRuntime_init H
+  rw [SubState.trace_re_prod, SubState.trace_basis, hinit, Complex.one_re, one_mul,
+    ENNReal.ofReal_one, one_smul]
 
 end Quantum
 
@@ -262,8 +220,8 @@ theorem qromEvalDistMap_sequentialize_toQuantumBatch_eq_randomOracle
     qromEvalDistMap .instruments (oa.toQuantumBatch.sequentialize .instruments)
       (SubState.basis ())
       (fun _ p ↦ (QuantumComp₂.leafEquiv (QReg.of Unit) α).symm p) =
-      𝒟[(simulateQ (unifFwdImpl (X →ₒ Y) + (X →ₒ Y).randomOracle.batch) oa).run' ∅] := by
-  exact (qromEvalDistMap_sequentialize (X := X) (Y := Y)
+      𝒟[(simulateQ (unifFwdImpl (X →ₒ Y) + (X →ₒ Y).randomOracle.batch) oa).run' ∅] :=
+  (qromEvalDistMap_sequentialize (X := X) (Y := Y)
     .instruments oa.toQuantumBatch (SubState.basis ())
     (fun _ p ↦ (QuantumComp₂.leafEquiv (QReg.of Unit) α).symm p)).trans
       (sampledEvalDist₂_toQuantumBatch_eq_randomOracle oa)
@@ -304,7 +262,7 @@ theorem isQueryChargeBound_classicalBatchQuery_bind_iff (c : ℕ → ℕ) (ts : 
     (L := LocalSig.instruments) (A := QReg.of (Fin ts.length → X × Y))
     (B := QReg.of Unit) ((), ts.length) (QReg.of Unit)
     (Equiv.prodPUnit (Fin ts.length → X × Y)).symm
-    (fun _ => (QComp.act (DSubInstrument.classical (B := fun _ ↦ Unit)
+    (fun _ ↦ (QComp.act (DSubInstrument.classical (B := fun _ ↦ Unit)
       (fun m : (Fin ts.length → X × Y) × Unit ↦ fun j ↦ (m.1 j).2) (fun _ ↦ ()))).bind k)
     (fun ik ↦ c ik.2) n)
 
@@ -345,13 +303,10 @@ theorem IsQueryBound.isQueryChargeBound_toQuantumBatch (c : ℕ → ℕ)
     rw [isQueryBound_query_bind_iff] at h
     rw [toQuantumBatch_query_bind]
     rcases t with m | ts
-    · change ((QComp.coinImpl _ _ m).bind _).IsQueryChargeBound _ n
-      rw [QComp.coinImpl, QComp.isQueryChargeBound_act_bind_iff]
-      exact fun y => ih y (h.2 y)
-    · change ((classicalBatchQuery ts).bind _).IsQueryChargeBound _ n
-      exact (isQueryChargeBound_classicalBatchQuery_bind_iff c ts
-        (fun ys : Fin ts.length → Y => (k ys).toQuantumBatch) n).mpr
-        ⟨h.1, fun ys => ih ys (h.2 ys)⟩
+    · exact (QComp.isQueryChargeBound_act_bind_iff _ _ _ _).mpr fun y ↦ ih y (h.2 y)
+    · exact (isQueryChargeBound_classicalBatchQuery_bind_iff c ts
+        (fun ys : Fin ts.length → Y ↦ (k ys).toQuantumBatch) n).mpr
+        ⟨h.1, fun ys ↦ ih ys (h.2 ys)⟩
 
 /-- The classical online round budget bounds the rounds of the quantum embedding. -/
 theorem IsOnlineQueryBound.isTotalQueryBound_toQuantumBatch
