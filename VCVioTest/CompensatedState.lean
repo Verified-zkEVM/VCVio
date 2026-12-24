@@ -24,8 +24,8 @@ open scoped ENNReal
 namespace VCVioTest.CompensatedState
 
 /-- Each call increments both counters by its sampled bit, then returns that same bit. -/
-@[expose] noncomputable def tick : QueryImpl (Unit →ₒ Bool) (StateT (Nat × Nat) ProbComp) :=
-  fun _ => StateT.mk fun s =>
+@[expose] noncomputable def tick : QueryImpl (Unit →ₒ Bool) (StateT (Nat × Nat) ProbComp) where
+  toFun _ := StateT.mk fun s =>
     (fun b : Bool => (b, (s.1 + b.toNat, s.2 + b.toNat))) <$> ($ᵗ Bool)
 
 /-- A false first coin stops the caller; a true first coin causes a second query. -/

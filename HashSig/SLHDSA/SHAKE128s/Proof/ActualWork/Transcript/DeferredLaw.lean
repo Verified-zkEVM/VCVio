@@ -401,7 +401,7 @@ private theorem padding_map_answerEquiv (n : Nat) :
     List.map Bridge.answerEquiv <$> DigestTape.padding n =ᵈ
       AnswerTape.tapeList FIPS205.Answer n := by
   induction n with
-  | zero => simp [DigestTape.padding, AnswerTape.tapeList_zero]
+  | zero => simp [DigestTape.padding_zero, AnswerTape.tapeList_zero]
   | succ n ih =>
     calc
       List.map Bridge.answerEquiv <$> DigestTape.padding (n + 1)
@@ -409,7 +409,7 @@ private theorem padding_map_answerEquiv (n : Nat) :
               let value ← Bridge.answerEquiv <$> ($ᵗ HashOutput : ProbComp HashOutput)
               let rest ← List.map Bridge.answerEquiv <$> DigestTape.padding n
               pure (value :: rest)) := by
-            simp only [DigestTape.padding, map_bind, map_pure, bind_map_left,
+            simp only [DigestTape.padding_succ, map_bind, map_pure, bind_map_left,
               List.map_cons]
       _ =ᵈ (do
               let value ← ($ᵗ FIPS205.Answer : ProbComp FIPS205.Answer)
@@ -522,12 +522,12 @@ private theorem observe_deferred_square
   let observer : QueryImpl (Lab + O) (StateT Meta (OracleComp Lab)) :=
     QueryImpl.add
       ((QueryImpl.id' Lab).liftTarget (StateT Meta (OracleComp Lab)))
-      (fun event => StateT.mk fun metadata =>
+      ⟨fun event => StateT.mk fun metadata =>
         pure (PUnit.unit, match event with
           | .ambient phase input =>
               (metadata.1 + metadataCost true s (.ambient phase input), phase)
           | .signingAttempt request =>
-              (metadata.1 + metadataCost true s (.signingAttempt request), .signer)))
+              (metadata.1 + metadataCost true s (.signingAttempt request), .signer))⟩
   let actual :=
     (eraseObsImpl (Ev := Ev) (slhGraph FIPS205.core s).deferredImpl).extendState
       (CoverageDeferred.phaseCostAux FIPS205.core (metadataCost true s))

@@ -12,48 +12,85 @@ public import VCVio.OracleComp.SimSemantics.Append
 /-!
 # Single-function, distinct-tweak, multi-target decisional second-preimage resistance (SM-DT-DSPR)
 
-The adversary first selects up to `numTargets` targets through an oracle evaluating the tweakable
-hash at a public seed it does not know, then learns the seed, names one of its targets, and
-predicts whether that target has a second preimage. During target selection it may evaluate other
-members of the collection through `collectionOracle`. This is the same two-phase shape as SM-DT-TCR,
-with the forging phase replaced by a decisional guess:
-`SM_DT_DSPR_Adversary.guess : State → PkSeed → ProbComp (ℕ × Bool)` returns a target index and a
-predicted bit rather than a colliding message.
+This file defines SM-DT-DSPR for a tweakable hash `th` with a finite message space, in the
+presentation that rejects an invalid query when it arrives. The game has the two phases of
+SM-DT-TCR. The experiment samples a public seed `pk ← th.seedGen` and withholds it while the
+adversary selects up to `numTargets` targets: the adversary sends `(tweak, message)` pairs to the
+challenge oracle, which answers with their hashes and records them, and it may evaluate the other
+members of the collection through `TweakableHash.collectionOracle`. In the second phase the
+adversary receives the seed and outputs, through
+`SM_DT_DSPR_Adversary.guess : State → PkSeed → ProbComp (ℕ × Bool)`, a target index `j` and a bit
+`b` in place of a colliding message.
 
-Shortened to `SM-DSPR` in the prose below; the declaration names keep the full label.
+The adversary wins `TweakableHash.SM_DT_DSPR_Experiment` when the challenge history has a `j`-th
+target `(t, m)` and `b = true` exactly when `m` has a second preimage, that is, when
+`TweakableHash.SecondPreimageExists th pk t m` holds: some `m' ≠ m` has
+`th.eval pk t m' = th.eval pk t m`.
 
-`numTargets` bounds the accepted challenge queries and is the only query bound the game carries,
-enforced by rejecting an over-cap or tweak-reusing query with `none` — the same discipline
-`SM_DT_TCR_challengeOracle` uses. See `TweakableHash.collectionOracle` for why the tweak
-restrictions are enforced in the oracles rather than in the winning condition.
+The security quantity is **not** this success probability. `TweakableHash.SM_DT_DSPR_SPExperiment`
+is the `SPprob` baseline of the source proof: it runs the same adversary, through target selection
+and the guess, but accepts exactly when the named target has a second preimage, whatever the
+guessed bit. The advantage `TweakableHash.SM_DT_DSPR_Advantage` is the truncated difference
+`Pr[DSPR] - Pr[SPprob]` in `ℝ≥0∞`, which is `0` when the baseline is larger.
 
-The security quantity is **not** raw prediction success. `SM_DT_DSPR_SPExperiment` is the source
-proof's `SPprob` baseline: it runs the same adversary, including target selection and the guess
-phase, but accepts exactly when the named target has a second preimage, independently of the
-guessed bit. `SM_DT_DSPR_Advantage` is the truncated difference `Pr[DSPR] - Pr[SPprob]` in `ℝ≥0∞` —
-the same triple `SM_DT_DSPR_SourceFinalValidity` already defines, reused unchanged here because the
-baseline is a property of what counts as winning, not of how a rejected query is handled.
-`SecondPreimageExists` and its `Decidable` instance are imported from `SMDTDSPRFinalValidity`, not
-restated.
+The prose below shortens the name to SM-DSPR; the declaration names keep the full label.
 
-HK22 Definition 6 and BDHMS24 Figures 8–9 both present SM-DT-DSPR only with final-validity
-semantics: distinctness of target tweaks is a post-hoc `DIST` conjunct checked once after the
-guess, not a per-query rejection. Neither paper, nor DKKW (whose §3.1 supplies the
-rejection-on-arrival discipline this library already uses for SM-DT-TCR and SM-DT-PRE), presents a
-rejection-on-arrival decisional second-preimage game — there is no numbered definition to
-transcribe here. This file applies that same rejection discipline to HK22's decisional
-second-preimage game, for symmetry with its final-validity sibling; the game below is new to this
-library, not a transcription of a numbered definition in the cited sources.
+## Main definitions
+
+* `TweakableHash.SM_DT_DSPR_Problem`: the attacked hash, the collection and the target cap.
+  `TweakableHash.SM_DT_DSPR_Problem.standalone` is the problem at the empty collection.
+* `TweakableHash.SM_DT_DSPR_Adversary`: the two phases `choose` and `guess`.
+* `TweakableHash.SM_DT_DSPR_challengeOracle`, `TweakableHash.SM_DT_DSPR_oracles`: the challenge
+  oracle, and the three oracles over one shared state.
+* `TweakableHash.SM_DT_DSPR_Experiment`, `TweakableHash.SM_DT_DSPR_SPExperiment`: the prediction
+  experiment and the `SPprob` baseline.
+* `TweakableHash.SM_DT_DSPR_Success`, `TweakableHash.SM_DT_DSPR_SPProbability`: the probabilities
+  that the two experiments return `true`.
+* `TweakableHash.SM_DT_DSPR_Advantage`: `SM_DT_DSPR_Success - SM_DT_DSPR_SPProbability`.
+
+## Main statements
+
+* `TweakableHash.SM_DT_DSPR_challengeOracle_run_of_fresh`: an accepted query is answered with its
+  hash and appended to the challenge history.
+* `TweakableHash.SM_DT_DSPR_challengeOracle_run_of_reused`,
+  `TweakableHash.SM_DT_DSPR_challengeOracle_run_of_full`,
+  `TweakableHash.SM_DT_DSPR_challengeOracle_run_of_collection_clash`: the three causes of
+  rejection.
+
+## Implementation notes
+
+`numTargets` bounds the accepted challenge queries and is the only query bound in the game. The
+challenge oracle enforces it, and the tweak discipline, by answering `none` to a query over the
+cap or at a tweak already used, as `TweakableHash.SM_DT_TCR_challengeOracle` does. The module
+docstring of `HardnessAssumptions/TweakableHash/Collection.lean` explains why the oracles, and not
+the winning condition, enforce the tweak discipline.
+
+The experiment, the baseline and the advantage have the same form as
+`TweakableHash.SM_DT_DSPR_SourceFinalValidity.experiment`,
+`TweakableHash.SM_DT_DSPR_SourceFinalValidity.spExperiment` and
+`TweakableHash.SM_DT_DSPR_SourceFinalValidity.advantage`, because the baseline depends on what
+counts as winning, not on how the game handles an invalid query.
+`TweakableHash.SecondPreimageExists` and its `Decidable` instance come from
+`SMDTDSPRFinalValidity.lean` and are not restated here.
+
+HK22 Definition 6 and BDHMS24 Figures 8 and 9 both present SM-DT-DSPR only with final-validity
+semantics: the distinctness of target tweaks is a conjunct `DIST` checked once after the guess, not
+a rejection of each query. Neither paper, nor DKKW25, whose §3.1 gives the rejection-on-arrival
+presentation that SM-DT-TCR and SM-DT-PRE follow here, presents a rejection-on-arrival decisional
+second-preimage game. This file applies that rejection discipline to the decisional
+second-preimage game of HK22, to match its final-validity counterpart. The game is therefore not
+a transcription of a numbered definition in the cited sources.
 
 ## References
 
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346), Def. 6.
-- Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+, Formally
-  Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 8 and Fig. 9.
-- Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum Ethereum*,
-  [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1, for the rejection-on-arrival
-  discipline applied here; DKKW does not present a decisional second-preimage game.
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 8 and Fig. 9.
+* [DKKW25] Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum
+  Ethereum*, [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1, for the
+  rejection-on-arrival discipline applied here. DKKW25 does not present a decisional
+  second-preimage game.
 -/
 
 public section
@@ -116,10 +153,11 @@ been spent on the collection oracle; a rejected query leaves the state untouched
 
 Accepted queries are appended, so the history is in issue order and its `j`-th entry is the `j`-th
 target. -/
-@[expose] def SM_DT_DSPR_challengeOracle [DecidableEq Tweak]
+@[expose, simps] def SM_DT_DSPR_challengeOracle [DecidableEq Tweak]
     (prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y) (pk : PkSeed) :
-    QueryImpl (SM_DT_DSPR_challengeSpec Tweak M Y) (StateT (SM_DT_DSPR_State Tweak M) ProbComp) :=
-  fun tm => do
+    QueryImpl (SM_DT_DSPR_challengeSpec Tweak M Y)
+      (StateT (SM_DT_DSPR_State Tweak M) ProbComp) where
+  toFun tm := do
     let (qsChal, twsColl) ← get
     if prob.numTargets ≤ qsChal.length ∨ ¬ TweakFresh Prod.fst qsChal twsColl tm.1 then
       return none
@@ -136,8 +174,8 @@ target. -/
     (SM_DT_DSPR_challengeOracle prob pk +
       collectionOracle (Q := Tweak × M) Prod.fst prob.thColl pk)
 
-/-- The SM-DT-DSPR experiment. The public seed is sampled, the first phase runs against both
-oracles without it, the second phase runs with it and without them, and the adversary wins by
+/-- The SM-DT-DSPR experiment. It samples the public seed, runs `choose` against both oracles
+without the seed, then runs `guess` with the seed and without the oracles. The adversary wins by
 naming a recorded target `j` and correctly predicting whether it has a second preimage. An index
 outside the challenge history loses. -/
 @[expose] noncomputable def SM_DT_DSPR_Experiment [Fintype M] [DecidableEq Tweak] [DecidableEq M]
@@ -150,8 +188,9 @@ outside the challenge history loses. -/
   | none => return false
   | some (t, m) => return decide (SecondPreimageExists prob.th pk t m ↔ b = true)
 
-/-- The source proof's `SPprob` baseline. It runs exactly the same adversary and uses the same
-named index, but ignores the guessed bit and accepts iff that target has a second preimage. -/
+/-- The `SPprob` baseline of the source proof. It runs exactly the same adversary and uses the
+same named index, but ignores the guessed bit and accepts iff that target has a second preimage. An
+index outside the challenge history loses. -/
 @[expose] noncomputable def SM_DT_DSPR_SPExperiment [Fintype M] [DecidableEq Tweak] [DecidableEq M]
     [DecidableEq Y] {prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y}
     (adv : SM_DT_DSPR_Adversary prob) : ProbComp Bool := do
@@ -162,20 +201,23 @@ named index, but ignores the guessed bit and accepts iff that target has a secon
   | none => return false
   | some (t, m) => return decide (SecondPreimageExists prob.th pk t m)
 
-/-- Raw SM-DT-DSPR prediction success probability. Kept separate from the security advantage so the
-baseline subtraction cannot be accidentally omitted at a call site. -/
+/-- The SM-DT-DSPR prediction success probability, `Pr[SM_DT_DSPR_Experiment adv = true]`. It is
+a separate definition from the advantage so that a caller cannot omit the baseline subtraction by
+accident. -/
 @[expose] noncomputable def SM_DT_DSPR_Success [Fintype M] [DecidableEq Tweak] [DecidableEq M]
     [DecidableEq Y] {prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y}
     (adv : SM_DT_DSPR_Adversary prob) : ℝ≥0∞ :=
   𝒟[SM_DT_DSPR_Experiment adv] {true}
 
-/-- The `SPprob` baseline success probability. -/
+/-- The `SPprob` baseline, `Pr[SM_DT_DSPR_SPExperiment adv = true]`: the probability that the
+named target has a second preimage. -/
 @[expose] noncomputable def SM_DT_DSPR_SPProbability [Fintype M] [DecidableEq Tweak] [DecidableEq M]
     [DecidableEq Y] {prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y}
     (adv : SM_DT_DSPR_Adversary prob) : ℝ≥0∞ :=
   𝒟[SM_DT_DSPR_SPExperiment adv] {true}
 
-/-- SM-DT-DSPR advantage: the `ℝ≥0∞` truncated difference `Pr[DSPR] - Pr[SPprob]`. -/
+/-- The SM-DT-DSPR advantage: the truncated difference `Pr[DSPR] - Pr[SPprob]` in `ℝ≥0∞` of
+`SM_DT_DSPR_Success` and `SM_DT_DSPR_SPProbability`. It is `0` when the baseline is larger. -/
 @[expose] noncomputable def SM_DT_DSPR_Advantage [Fintype M] [DecidableEq Tweak] [DecidableEq M]
     [DecidableEq Y] {prob : SM_DT_DSPR_Problem ι PkSeed Tweak M Y}
     (adv : SM_DT_DSPR_Adversary prob) : ℝ≥0∞ :=
@@ -192,7 +234,7 @@ theorem SM_DT_DSPR_challengeOracle_run_of_fresh (hlen : qsChal.length < prob.num
     (hfresh : TweakFresh Prod.fst qsChal twsColl t) :
     (SM_DT_DSPR_challengeOracle prob pk (t, m)).run (qsChal, twsColl) =
       pure (some (prob.th.eval pk t m), (qsChal ++ [(t, m)], twsColl)) := by
-  simp [SM_DT_DSPR_challengeOracle, Nat.not_le.mpr hlen, hfresh]
+  simp [SM_DT_DSPR_challengeOracle_apply, Nat.not_le.mpr hlen, hfresh]
 
 /-- A query reusing a tweak already in the challenge history is rejected, and the state is
 unchanged. -/
@@ -200,13 +242,13 @@ theorem SM_DT_DSPR_challengeOracle_run_of_reused (m' : M) (hmem : (t, m') ∈ qs
     (SM_DT_DSPR_challengeOracle prob pk (t, m)).run (qsChal, twsColl) =
       pure (none, (qsChal, twsColl)) := by
   have hres : TweakReserved Prod.fst qsChal t := ⟨(t, m'), hmem, rfl⟩
-  simp [SM_DT_DSPR_challengeOracle, TweakFresh, hres]
+  simp [SM_DT_DSPR_challengeOracle_apply, TweakFresh, hres]
 
 /-- A query at the target cap is rejected, and the state is unchanged. -/
 theorem SM_DT_DSPR_challengeOracle_run_of_full (hlen : prob.numTargets ≤ qsChal.length) :
     (SM_DT_DSPR_challengeOracle prob pk (t, m)).run (qsChal, twsColl) =
       pure (none, (qsChal, twsColl)) := by
-  simp [SM_DT_DSPR_challengeOracle, hlen]
+  simp [SM_DT_DSPR_challengeOracle_apply, hlen]
 
 /-- A query at a tweak already spent on the collection oracle is rejected, and the state is
 unchanged. This is the half of the two tweak sets' disjointness that the challenge oracle enforces;
@@ -214,6 +256,6 @@ unchanged. This is the half of the two tweak sets' disjointness that the challen
 theorem SM_DT_DSPR_challengeOracle_run_of_collection_clash (hmem : t ∈ twsColl) :
     (SM_DT_DSPR_challengeOracle prob pk (t, m)).run (qsChal, twsColl) =
       pure (none, (qsChal, twsColl)) := by
-  simp [SM_DT_DSPR_challengeOracle, TweakFresh, hmem]
+  simp [SM_DT_DSPR_challengeOracle_apply, TweakFresh, hmem]
 
 end TweakableHash

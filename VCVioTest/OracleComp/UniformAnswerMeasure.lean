@@ -151,4 +151,19 @@ example :
         pure (decide (a.toNat + 1 = 0)) : ProbComp Bool)}[x = true] := by
   simp [SampleableType.prEvent_uniformSample]
 
+section enumeration
+
+/-- `List.mapM_evalDistEq_map_mPi` needs a list without repeats: a list with a repeated entry
+draws twice where the table is drawn once, so the two results can differ. -/
+example : ¬ ([true, true].mapM (fun _ ↦ ($ᵗ Bool : ProbComp Bool)) =ᵈ
+    (fun g : Bool → Bool ↦ [true, true].map g) <$>
+      Fintype.mPi fun _ ↦ ($ᵗ Bool : ProbComp Bool)) := by
+  intro h
+  have hmem : [true, false] ∈ support ([true, true].mapM fun _ ↦ ($ᵗ Bool : ProbComp Bool)) := by
+    simp
+  rw [OracleComp.support_eq_of_evalDistEq h] at hmem
+  simp at hmem
+
+end enumeration
+
 end VCVioTest.UniformAnswerMeasure

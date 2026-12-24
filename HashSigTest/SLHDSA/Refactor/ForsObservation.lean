@@ -112,11 +112,13 @@ private def answer (key : Key) : Nat :=
     | [left, right] => 10000 + 100 * address.word2 + address.word3 + left + 2 * right
     | _ => 0
 
-private def draw : QueryImpl (Key →ₒ Nat) (StateM Nat) := fun key => do
-  modify (· + 1)
-  return answer key
+private def draw : QueryImpl (Key →ₒ Nat) (StateM Nat) where
+  toFun key := do
+    modify (· + 1)
+    return answer key
 
-private def handler : QueryImpl Spec (StateT Cache (StateM Nat))
+private def handler : QueryImpl Spec (StateT Cache (StateM Nat)) where
+  toFun
   | .thash _ address payload => QueryImpl.ListCache.handler draw (address, payload)
   | .hmsg _ _ _ _ => pure (Vector.ofFn (fun _ => (0 : Byte)))
 

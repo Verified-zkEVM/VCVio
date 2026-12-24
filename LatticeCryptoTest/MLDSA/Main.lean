@@ -11,7 +11,7 @@ public import LatticeCryptoTest.MLDSA.ACVPVectors
 /-!
 # ML-DSA-65 Test Runner
 
-Tests the pure-Lean ML-DSA implementation against the verified mldsa-native (v1.0.0-beta) FFI
+Tests the pure-Lean ML-DSA implementation against the verified mldsa-native v2.1.0 FFI
 and NIST known-answer vectors.
 
 ## How to run

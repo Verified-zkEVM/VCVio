@@ -63,7 +63,7 @@ private theorem wire_sign_eq_externalView_of_generated :
   intro ctx keys member message
   have generated : keys ∈ support FIPS205.internal.keygen := by
     rwa [externalView_fips205_keygen] at member
-  have consistent := Bridge.internal_keygen_consistent keys generated
+  have consistent := FIPS205.internal_keygen_consistent keys generated
   change FIPS205.scheme.sign keys.2 ⟨message, ctx.bytes⟩ = _
   exact Bridge.fixedContext_sign_eq_wire_sign ctx keys.2 keys.1 consistent message
 
@@ -141,7 +141,7 @@ private theorem countedPhase_wire_eq_externalView :
             (SigningView.ofTotal (Bridge.wireAlgorithm ctx))
             (Bridge.encodeWirePublicKey keys.1) keys.2 body).runAdd := by
   intro C inst policy ctx keys generated α body
-  have interpreted := QueryImpl.simulateQ_simulateQ_eq_of_apply
+  have interpreted := QueryImpl.simulateQ_simulateQ_eq_mk_of_apply
     (countedHandler_attach policy ctx keys generated) body
   have natural := PFunctor.FreeM.liftM_natural
     (SigningView.countedHandler (contextPolicy ctx policy)

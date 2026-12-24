@@ -14,12 +14,26 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import Init.Data.Vector.Lemmas
 
 /-!
-# Running a Computation Multiple Times
+# Support and simulation of repeated computations
 
-This file defines a function `replicate oa n` that runs the computation `oa` a total of `n` times,
-returning the result as a list of length `n`.
+This file proves lemmas about `OracleComp.replicate n oa`, which runs the computation `oa` a total
+of `n` times and returns the results as a list of length `n`. It is defined in
+`VCVio/OracleComp/Constructions/Replicate/Basic.lean`. The possible outputs are the lists of
+length `n` of possible outputs of `oa`, and simulating a repeated computation repeats the
+simulated computation.
 
-Note that while the executions are independent, they may no longer be after calling `simulate`.
+The `n` runs are independent in the output measure `𝒟` (`OracleComp.evalDist_replicate_succ`).
+After `simulateQ impl` they need not be: `simulateQ_replicate` runs `simulateQ impl oa` `n` times in
+sequence in the target monad, and a handler that keeps state shares that state across the runs.
+
+The file also proves `support_ofFn_mapM_index` for `Vector.mapM` over an `OracleComp`.
+
+## Main statements
+
+* `OracleComp.support_replicate`: the possible outputs of `replicate n oa` are the lists of
+  length `n` whose entries are possible outputs of `oa`.
+* `OracleComp.simulateQ_replicate`: simulating `replicate n oa` runs the simulated `oa` `n`
+  times with `List.mapM`.
 -/
 
 @[expose] public section
@@ -47,6 +61,7 @@ lemma support_replicate :
     | nil => simp
     | cons x xs => rw [cons_mem_support_seq_map_cons_iff, ih]; aesop
 
+/-- The `finSupport` form of `support_replicate`. -/
 @[simp]
 lemma mem_finSupport_replicate [∀ t, Fintype (spec.Range t)] [DecidableEq α]
     (xs : List α) : xs ∈ finSupport (oa.replicate n) ↔

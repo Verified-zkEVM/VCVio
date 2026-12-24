@@ -40,7 +40,11 @@ exact rational evaluator/generator/checker, checksum-aware eighteen-row CSV, and
 registered finite-index compiler rule. The original 127, low-q569 and verifier569–3824 statements
 are five of R0a's literal contracts; their framing/parsing, acceptance and lifetime premises
 remain intact. The new concrete equations also bind the actual128s dimensions, thirty-byte
-answer carrier and conservative3929 cap. Hashes do not replace kernel proofs or actual runtime
+answer carrier and checksum-sensitive upper bound of 3,824 verifier calls.
+The archived construction source bound the verifier to 3,929. The current literal witness
+checks `Bridge.verifierCap = 3824` against `checksumVerifierCapEquation`. The archived
+digest in `bindings.json` records the historical source. Review the new literal against
+the parameter-derived verifier bound when evaluating this change. Hashes do not replace kernel proofs or actual runtime
 assertions. Changed expected data is not a passing recovery argument; any update requires
 separate review.
 
@@ -54,6 +58,12 @@ docstrings. The independent exact-rational check and kernel checks also apply to
 [Original evaluator and binding](https://github.com/Verified-zkEVM/VCVio/tree/040dbc64214816233467b89fa37a2ffa2187afa0/docs/design/slh-dsa-reuse-evidence/r0b) ·
 [Reviewed evaluator changes](https://github.com/Verified-zkEVM/VCVio/pull/1243/files)
 
+Query implementations are one-field structures, so the test handlers in `WireBridge.lean` and
+`Support.lean` gained `where toFun`, and the `Legacy` signing equation wraps its signer as `⟨…⟩`.
+The checker maps exactly these edits back to the reviewed text before comparing digests
+(`HANDLER_STRUCTURE_EDITS`). The recorded digests are unchanged, and any other change to these
+files still fails the check.
+
 R0a's strict semantic fingerprints reject even benign changes to protected definition syntax.
 The readable contracts and sampled runtime controls do not prove future implementation
 compatibility, arbitrary compiler behavior, a shared counted-game equivalence, or P4/P5 recovery.
@@ -62,9 +72,13 @@ legacy body delegates to a new construction on the strength of this regression b
 
 `ProbComp` takes its result type in any universe, while the literal bundles record it as a constant
 of type `Type → Type`. `recoverProbComp` in `Capture.lean` reads those references at universe zero
-after the unchanged decoder runs, and keeps the recorded levels of every other constant.
-`kernel-types.json` and `goal-contracts.json` are unchanged, and `historicalR0aWitnessSources` keeps
-the digest of `Capture.lean` without this pass.
+after the unchanged decoder runs. The recorded `IsQueryBoundP` and `IsTotalQueryBound` references
+use one universe for both indices and answers. `recoverQueryUniverses` supplies that level for
+both arguments and leaves all other references alone.
+
+`kernel-types.json` and `goal-contracts.json` are unchanged. In `bindings.json`, `r0aProtectedFiles`
+pins the current reader. `beforeQueryUniverseSplit` records the reader with only the `ProbComp`
+pass and `historicalR0aWitnessSources` records it before either pass.
 
 The R6c source map records the historical table digest. The current runtime bindings pin the
 checksum-aware evaluator table and its independent exact-rational checker.

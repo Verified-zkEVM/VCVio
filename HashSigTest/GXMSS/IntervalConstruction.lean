@@ -12,10 +12,11 @@ public import HashSigTest.GXMSS.Chain
 /-!
 # Interval Merkle tree examples
 
-The height-three interval `[2, 4]` has frontier nodes `(1, 0)`, `(0, 5)` and `(1, 3)`. On the trace
-instance, which records every hash call, the tests evaluate the root, the pruned root and two
-authentication paths, and check that recovery succeeds at an active epoch and fails at an inactive
-one.
+The height-three interval `[2, 4]` has frontier nodes `(1, 0)`, `(0, 5)` and `(1, 3)`. The trace
+instance records the hashes that contribute to each result. The tests evaluate the root, the
+pruned root, the public root of `GXMSS.Interval.keys` and two authentication paths. They check
+that recovery succeeds at an active epoch and fails at an inactive one. They also check that
+`GXMSS.Interval.keygen` and `GXMSS.Interval.scheme` compile.
 -/
 
 public section
@@ -73,5 +74,34 @@ theorem inactive_no_recovery :
     (ChainProbe.traceInstance 3 3).recoverRoot () 5 (endpoints 5)
       (authPath (ChainProbe.traceInstance 3 3) active () endpoints fillers 5) ≠ expectedRoot := by
   decide
+
+/-! ## The public root of `GXMSS.Interval.keys`
+
+`GXMSS.Interval.keys` computes its public root with `prunedRoot`. These tests evaluate that root
+with `decide`. They fail if `keys` stops reducing in the kernel, or if its value changes together
+with `keys_eq`. With `w = 0` every chain has no step, so the starts are the endpoints. -/
+
+/-- The public root of `keys` on the interval `[2, 4]` is the mixed root `expectedRoot`. -/
+theorem keys_root :
+    (GXMSS.Interval.keys (ChainProbe.traceInstance 3 0) active () endpoints fillers).1.root =
+      expectedRoot := by
+  decide
+
+/-! ## Compiled key generation
+
+`GXMSS.Interval.keygen` and `GXMSS.Interval.scheme` are computable. The two examples below are
+compiled, so this file fails to build if either becomes `noncomputable`. -/
+
+example {PP T X H : Type} {h w v : ℕ} [SampleableType H]
+    (hash : HashInstance PP T X H h w v) (I : Interval h) :
+    ProbComp (GXMSS.PublicKey PP H × GXMSS.Interval.SecretKey PP H h v I) :=
+  GXMSS.Interval.keygen hash I
+
+example {PP T X H M R : Type} {h w v : ℕ} [SampleableType H] [SampleableType R]
+    [DecidableEq H] (hash : HashInstance PP T X H h w v)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h) :
+    SyncSignatureAlg ProbComp M (GXMSS.PublicKey PP H) (GXMSS.Interval.SecretKey PP H h v I)
+      (GXMSS.Signature R H h v) (Fin (2 ^ h)) :=
+  GXMSS.Interval.scheme hash enc K I
 
 end GXMSS.IntervalConstructionProbe

@@ -179,10 +179,12 @@ def choiceProgram : OracleComp choiceSpec Unit := do
     pure ()
 
 /-- A deterministic handler selecting the shorter response branch. -/
-def shortBranch : QueryImpl choiceSpec Id := fun _ => pure false
+def shortBranch : QueryImpl choiceSpec Id where
+  toFun _ := pure false
 
 /-- A deterministic handler selecting the longer response branch. -/
-def longBranch : QueryImpl choiceSpec Id := fun _ => pure true
+def longBranch : QueryImpl choiceSpec Id where
+  toFun _ := pure true
 
 example :
     (simulateQ (shortBranch.withAddCost (fun _ => (1 : Nat)))
@@ -190,7 +192,7 @@ example :
   simp [choiceProgram, shortBranch, QueryImpl.withAddCost_apply]
   rfl
 
-example : ¬ WorstCaseCostBound choiceProgram (⟨fun _ => 1⟩ : CostModel choiceSpec Nat) 1 := by
+example : ¬ WorstCaseCostBound choiceProgram ((fun _ => 1) : choiceSpec.Domain → Nat) 1 := by
   intro bound
   have recorded := worstCaseCostBound_runAdd_withAddCost_le bound
     longBranch
@@ -208,11 +210,11 @@ its weight, whatever its response. -/
 example {ω : Type} [AddCommMonoid ω] [Preorder ω] (weight : ω) :
     (weightedInstruction weight).CostAtMost weight :=
   ((weightedInstruction weight).costAtMost_iff_worstCaseCostBound weight).mpr fun _ =>
-    worstCaseCostBound_query () ⟨fun _ => weight⟩
+    worstCaseCostBound_query () (fun _ => weight)
 
 /-- The all-path budget of the increment is a worst-case cost bound on each of its views. -/
 example (values : Nat × Nat) :
-    WorstCaseCostBound (increment.program values) ⟨increment.cost⟩
+    WorstCaseCostBound (increment.program values) increment.cost
       (fun kind => if kind = false then 1 else 0) :=
   (addProgram_costAtMost _ _).worstCaseCostBound values
 

@@ -11,7 +11,14 @@ public import ToMathlib.Data.ENNReal.SumSquares
 /-!
 # Support of computations with `Prod`
 
-The support and finite support of pairs of independent computations, `Prod.mk <$> mx <*> my`.
+The support and finite support of `Prod.mk <$> mx <*> my`, which runs `mx` and then `my` and pairs
+their results. Its support is the product of the supports of `mx` and `my`. The file also covers
+`(f ·, g ·) <$> mx <*> my`, whose support is the product of the images under `f` and `g`.
+
+Support and finite support are `support` and `finSupport` from
+`VCVio/EvalDist/Defs/Support.lean`: the set of values a computation can return, given by
+`MonadAttach m`, and the same set as a `Finset`, given by `HasEvalFinset m`. The lemmas assume
+`[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`.
 -/
 
 @[expose] public section

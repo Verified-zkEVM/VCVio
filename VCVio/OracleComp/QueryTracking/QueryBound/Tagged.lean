@@ -12,12 +12,15 @@ public import VCVio.OracleComp.SimSemantics.QueryImpl.Tagged
 /-!
 # Query bounds through tagging
 
-Predicate-targeted query bounds (`IsQueryBoundP`) transported along the tagging handlers of
+This file carries predicate-targeted query bounds (`OracleComp.IsQueryBoundP`) along the
+tagging handlers `QueryImpl.tagWith` and `QueryImpl.untag` of
 `VCVio.OracleComp.SimSemantics.QueryImpl.Tagged`. A computation tagged with `k` makes a query
-`(k', t)` exactly when `k' = k` and the computation makes the query `t`, so a bound on the
-tagged computation is a bound on the original one for the predicate read at the tag `k`
-(`isQueryBoundP_simulateQ_tagWith_iff`). In particular a computation tagged `k` spends nothing
-on a predicate that no `k`-tagged query satisfies (`isQueryBoundP_simulateQ_tagWith_zero`).
+`(k', t)` exactly when `k' = k` and the computation makes the query `t`. A bound on the queries
+of the tagged computation that satisfy `p` is therefore the same as a bound on the queries `t`
+of the original computation for which `p (k, t)` holds
+(`OracleComp.isQueryBoundP_simulateQ_tagWith_iff`). In particular a computation tagged `k` makes
+no query satisfying a predicate that no `k`-tagged query satisfies
+(`OracleComp.isQueryBoundP_simulateQ_tagWith_zero`).
 
 In a composed program whose parties are tagged differently, these two facts turn the budget of
 one party into a budget of the whole program for the predicate selecting that party's tag.

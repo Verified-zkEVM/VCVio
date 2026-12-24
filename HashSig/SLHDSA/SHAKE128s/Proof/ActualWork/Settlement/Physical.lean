@@ -81,22 +81,22 @@ private theorem erased_fixed_run {σ : Type} (s : FIPS205.core.PkSeed)
   intro view full
   have sourceEvents : (eraseObsImpl (Ev := Ev) real) ∘ₛ sparseProjection =
       SigningView.Events.handlerWithEvents (Request := Message) real := by
-    funext input
+    ext input : 1
     cases input with
     | inl native =>
       have forward : (liftM (DNative.query native) : OracleComp DCommon (DNative.Range native)) =
           (liftM (DCommon.query (.inl native)) : OracleComp DCommon (DNative.Range native)) := by
         rw [OracleComp.liftM_eq_liftM_liftM]
         rcases native with ((n | typed) | derivation) | bytes <;> rfl
-      simp [sparseProjection, QueryImpl.apply_compose, QueryImpl.add,
+      simp [sparseProjection, QueryImpl.add,
         SigningView.Events.handlerWithEvents, QueryImpl.ofLift_apply, forward, eraseObsImpl]
     | inr event =>
       cases event with
-      | signingAttempt request => simp [sparseProjection, QueryImpl.apply_compose, eraseObsImpl,
+      | signingAttempt request => simp [sparseProjection, eraseObsImpl,
           QueryImpl.add, SigningView.Events.handlerWithEvents]
       | ambient phase input =>
         cases ho : nativeObservation input <;>
-          simp [sparseProjection, QueryImpl.apply_compose, eraseObsImpl, ho, QueryImpl.add,
+          simp [sparseProjection, eraseObsImpl, ho, QueryImpl.add,
             SigningView.Events.handlerWithEvents]
   rw [fixedSource, ← QueryImpl.simulateQ_compose, sourceEvents]
   dsimp only [full]
@@ -353,7 +353,7 @@ private theorem ordinary_cache_replays
     obtain ⟨before, after, _, afterLe, hsign⟩ :=
       @QueryImpl.exists_le_mem_support_run_of_mem_log_add_withLogging _ _ DNative Sign
         TypedPV cacheOrder real (fun {_} program st r hmem => cacheMono program st r hmem)
-        (view.sign keys.1.1 keys.1.2) _ (rawMainD adv keys.1.1) _ client
+        ⟨view.sign keys.1.1 keys.1.2⟩ _ (rawMainD adv keys.1.1) _ client
         (by simpa only [SigningView.runWithSigningOracle, SigningView.signingOracle,
           QueryImpl.passthrough_add, HasQuery.toQueryImpl_eq_id'] using hclient) rawEntry hrawEntry
     have typedSign := componentSupport

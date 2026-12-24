@@ -1,0 +1,248 @@
+/-
+Copyright (c) 2026 Devon Tuma. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Devon Tuma
+-/
+
+module
+
+public import VCVio.ProgramLogic.Tactics
+public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
+public import Mathlib.Algebra.Field.ZMod
+import VCVio.OracleComp.QueryTracking.RandomOracle.Presampling
+
+/-!
+# North star, tier 8: independence and conditioning
+
+Steps that a paper takes from independence, conditioning and framing rather than from the order of
+binds. They cover the law of a value derived from independent draws, an event on independent
+parts, pairwise independence of an affine hash, a draw conditioned on an event, and the answer of
+a random oracle at a fresh point. Separation logics for probabilistic programs state these steps
+as rules. Each gap names the missing step and, where there is one, the rule of Bluebell's logic
+(arXiv 2402.18708) that states it, under its name in `Foxglove/Rules.lean` of
+NethermindEth/Foxglove at `e419531`.
+
+| | `pvcgen` alone | with a hint | gap |
+|---|---|---|---|
+| Independence and conditioning | 5 | 0 | 8 |
+
+Conditional independence given a fair coin closes, as does framing a draw that the rest of
+the program ignores. For a uniform pair, `SampleableType.prEvent_uniformSample_prod` splits
+the event into two draws (`PROD_SPLIT`). The gaps have four causes.
+
+* **Joint laws and products.** A masked event with constant conditional probability factors
+  by `wp_ite_zero` (`PROD_UNSPLIT`). The tactic reindexes a sum
+  along a bijection only when the summand applies that bijection to the index. So it misses the
+  bijection of a pair of draws in the joint law of a one-time pad, and the swap that makes a
+  rejection sampler symmetric (`C_TRANSF`).
+* **Counting.** The probability that an affine hash meets two conditions is the number of solutions
+  of a linear system over `p ^ 2`, and `pvcgen` leaves the double sum. No rule states this: it is
+  algebra.
+* **Closing arithmetic.** A sum of a point indicator behind a division,
+  `∑ x, (if x = c then u else 0) / k`, is not collapsed, and over an answer type without
+  `DecidableEq` the collapse needs `classical`. In `ℝ≥0∞` the cancellation `k * k⁻¹ = 1` needs
+  `k ≠ 0`, which `pvcgen` does not derive from `Fact p.Prime` or from membership in a `Finset`.
+* **Random-oracle state.** The event on a fresh answer factors by
+  `RandomOraclePresampling.prEvent_and_query_of_fresh`. The tactic still needs help to
+  recognize that rule and prove the cache premise for two distinct queries (`WP_ST_FRAME`).
+-/
+
+public section
+
+open OracleSpec OracleComp OracleComp.ProgramLogic ENNReal
+open scoped OracleComp.ProgramLogic
+
+namespace VCVioTest.ProgramLogic.NorthStar.Independence
+
+/-! ## Joint laws of derived values -/
+
+/- gap(pvcgen, 2026-12-08): XOR with an independent uniform key is a bijection of the pair, so
+`(k₁ ^^^ k₂, k₂)` is uniform. Missing: reindexing the double sum that `pvcgen` leaves by that
+bijection (`SampleableType.map_uniformSample_evalDistEq_of_bijective`); the reindexing in
+`pvcgen`'s finish works on one sum at a time, and the inner index also occurs alone.
+Rule: `C_TRANSF`. -/
+example (n : ℕ) :
+    (do let k₁ ← $ᵗ BitVec n; let k₂ ← $ᵗ BitVec n; pure (k₁ ^^^ k₂, k₂) : ProbComp _) =ᵈ
+      (do let a ← $ᵗ BitVec n; let b ← $ᵗ BitVec n; pure (a, b) : ProbComp _) := by
+  fail_if_success (pvcgen; done)
+  have h := SampleableType.map_uniformSample_evalDistEq_of_bijective
+    (Function.Involutive.bijective (f := fun z : BitVec n × BitVec n => (z.1 ^^^ z.2, z.2))
+      fun z => by simp [BitVec.xor_assoc])
+  simpa only [SampleableType.uniformSample_prod_eq_bind, map_bind, map_pure] using h
+
+/-- A one-time pad with a fresh key is independent of the message. -/
+example (n : ℕ) (mx : ProbComp (BitVec n)) (p q : BitVec n → Prop) :
+    Pr{let m ← mx; let k ← $ᵗ BitVec n}[p m ∧ q (m ^^^ k)] =
+      Pr{let m ← mx}[p m] * Pr{let c ← $ᵗ BitVec n}[q c] := by
+  pvcgen
+
+/-- The coordinates of a uniform pair are independent. -/
+example {α β : Type} [SampleableType α] [SampleableType β] (p : α → Prop) (q : β → Prop) :
+    Pr{let z ← $ᵗ (α × β)}[p z.1 ∧ q z.2] =
+      Pr{let a ← $ᵗ α}[p a] * Pr{let b ← $ᵗ β}[q b] := by
+  pvcgen
+
+/-- A uniform additive mask makes the result independent of the message. -/
+example {G : Type} [AddCommGroup G] [SampleableType G] (mx : ProbComp G) (p q : G → Prop) :
+    Pr{let m ← mx; let r ← $ᵗ G}[p m ∧ q (m + r)] =
+      Pr{let m ← mx}[p m] * Pr{let c ← $ᵗ G}[q c] := by
+  pvcgen
+
+/-! ## Pairwise independence -/
+
+/- gap(pvcgen, 2026-12-08): the affine hash `a * x + b` with uniform `a` and `b` is pairwise
+independent. Missing: counting the solutions of the linear system, one since `x₁ ≠ x₂`; `pvcgen`
+leaves the double sum of the indicator. No rule: this is algebra. -/
+/-- Two distinct inputs of the affine hash `a * x + b` over `ZMod p`, with `a` and `b` uniform, hit
+any two outputs with probability `1 / p ^ 2`. -/
+theorem prEvent_affine_pair {p : ℕ} [Fact p.Prime] (x₁ x₂ y₁ y₂ : ZMod p) (hx : x₁ ≠ x₂) :
+    Pr{let a ← $ᵗ ZMod p; let b ← $ᵗ ZMod p}[a * x₁ + b = y₁ ∧ a * x₂ + b = y₂] =
+      ((p : ℝ≥0∞) ^ 2)⁻¹ := by
+  fail_if_success (pvcgen; done)
+  have hd : x₁ - x₂ ≠ 0 := sub_ne_zero.mpr hx
+  obtain ⟨a₀, ha₀⟩ : ∃ a₀, a₀ * (x₁ - x₂) = y₁ - y₂ := ⟨_, div_mul_cancel₀ _ hd⟩
+  have hprod : Pr{let a ← $ᵗ ZMod p; let b ← $ᵗ ZMod p}[a * x₁ + b = y₁ ∧ a * x₂ + b = y₂] =
+      Pr{let z ← $ᵗ (ZMod p × ZMod p)}[z.1 * x₁ + z.2 = y₁ ∧ z.1 * x₂ + z.2 = y₂] := by
+    rw [SampleableType.uniformSample_prod_eq_bind]
+    simp
+  have hfilter : (Finset.univ.filter fun z : ZMod p × ZMod p =>
+      z.1 * x₁ + z.2 = y₁ ∧ z.1 * x₂ + z.2 = y₂) = {(a₀, y₂ - a₀ * x₂)} := by
+    ext ⟨a, b⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, Prod.mk.injEq]
+    constructor
+    · rintro ⟨h₁, h₂⟩
+      have ha : a = a₀ := mul_right_cancel₀ hd (by linear_combination h₁ - h₂ - ha₀)
+      exact ⟨ha, by rw [← ha]; linear_combination h₂⟩
+    · rintro ⟨rfl, rfl⟩
+      exact ⟨by linear_combination ha₀, by ring⟩
+  rw [hprod, SampleableType.prEvent_uniformSample, hfilter]
+  simp [ZMod.card, sq]
+
+/- gap(pvcgen, 2026-12-08): two distinct inputs collide only when `a = 0`, which `pvcgen` finds.
+Missing: collapsing the sum of the point indicator behind the division (`ite_div`,
+`Finset.sum_ite_eq'`) and `p / p = 1`. No rule: this is arithmetic. -/
+example {p : ℕ} [Fact p.Prime] (x₁ x₂ : ZMod p) (hx : x₁ ≠ x₂) :
+    Pr{let a ← $ᵗ ZMod p; let b ← $ᵗ ZMod p}[a * x₁ + b = a * x₂ + b] = (p : ℝ≥0∞)⁻¹ := by
+  fail_if_success (pvcgen; done)
+  pvcgen
+  have hp0 : (p : ℝ≥0∞) ≠ 0 := by exact_mod_cast (Fact.out : p.Prime).ne_zero
+  simp only [ite_div, ENNReal.zero_div, Finset.sum_ite_eq', Finset.mem_univ, ite_true,
+    ENNReal.div_self hp0 (ENNReal.natCast_ne_top p), one_div]
+
+/- gap(pvcgen, 2026-12-08): given the tag of one message, a tag guessed for another is correct with
+probability `1 / p`, the step of the one-time MAC. Missing: the counting of the first example for
+the joint probability; `pvcgen` evaluates the marginal on the right, but `p * p⁻¹ = 1` needs
+`p ≠ 0`. No rule: this is algebra. -/
+example {p : ℕ} [Fact p.Prime] (m m' t t' : ZMod p) (hm : m ≠ m') :
+    Pr{let a ← $ᵗ ZMod p; let b ← $ᵗ ZMod p}[a * m' + b = t' ∧ a * m + b = t] =
+      Pr{let a ← $ᵗ ZMod p; let b ← $ᵗ ZMod p}[a * m + b = t] * (p : ℝ≥0∞)⁻¹ := by
+  fail_if_success (pvcgen; done)
+  have hmarg : Pr{let a ← $ᵗ ZMod p; let b ← $ᵗ ZMod p}[a * m + b = t] = (p : ℝ≥0∞)⁻¹ := by
+    pvcgen
+    have hp0 : (p : ℝ≥0∞) ≠ 0 := by exact_mod_cast (Fact.out : p.Prime).ne_zero
+    rw [ENNReal.mul_inv_cancel hp0 (ENNReal.natCast_ne_top p), one_div]
+  rw [prEvent_affine_pair m' m t' t (Ne.symm hm), hmarg, sq, ENNReal.mul_inv (by simp) (by simp)]
+
+/-! ## Conditioning -/
+
+/- gap(pvcgen, 2026-12-08): a uniform draw conditioned on landing in `s` is uniform on `s`.
+`pvcgen` evaluates both sides. Missing: the cancellation `s.card * (s.card)⁻¹ = 1` in `ℝ≥0∞`,
+which needs `s.card ≠ 0` from `a ∈ s`. No rule: this is arithmetic. -/
+example {α : Type} [SampleableType α] [Fintype α] (s : Finset α) (a : α) (ha : a ∈ s) :
+    Pr{let x ← $ᵗ α}[x = a ∧ x ∈ s] = Pr{let x ← $ᵗ α}[x ∈ s] * (s.card : ℝ≥0∞)⁻¹ := by
+  fail_if_success (pvcgen; done)
+  pvcgen
+  have hs : (s.card : ℝ≥0∞) ≠ 0 := by exact_mod_cast (Finset.card_pos.mpr ⟨a, ha⟩).ne'
+  rw [ENNReal.div_eq_inv_mul, mul_assoc, ENNReal.mul_inv_cancel hs (ENNReal.natCast_ne_top _),
+    mul_one]
+
+/-- Draw up to `n` times, stopping at the first element of `s`. -/
+def sampleIn {α : Type} [SampleableType α] [DecidableEq α] (s : Finset α) :
+    ℕ → ProbComp (Option α)
+  | 0 => pure none
+  | n + 1 => do
+      let x ← $ᵗ α
+      if x ∈ s then pure (some x) else sampleIn s n
+
+/- gap(pvcgen, 2026-12-08): a sampler that retries until it lands in `s` returns any two elements
+of `s` with the same probability. `pvcgen` unfolds one step and uses the induction hypothesis.
+Missing: matching the two sums over the draw by the swap of `a` and `b`, which fixes `s` and
+preserves the uniform law; `pvcgen` reindexes only along a bijection that the summand applies.
+Rule: `C_TRANSF`. -/
+example {α : Type} [SampleableType α] [DecidableEq α] (s : Finset α) (n : ℕ) (a b : α)
+    (ha : a ∈ s) (hb : b ∈ s) :
+    Pr{let o ← sampleIn s n}[o = some a] = Pr{let o ← sampleIn s n}[o = some b] := by
+  fail_if_success (pvcgen; done)
+  rcases eq_or_ne a b with rfl | hab
+  · rfl
+  induction n with
+  | zero => simp only [sampleIn]; pvcgen
+  | succ n ih =>
+    simp only [sampleIn]
+    pvcgen
+    congr 1
+    rw [← (Equiv.swap a b).tsum_eq]
+    congr 1
+    funext x
+    by_cases hxa : x = a
+    · subst hxa
+      simp [Equiv.swap_apply_left, ha, hb, hab, Ne.symm hab]
+    · by_cases hxb : x = b
+      · subst hxb
+        simp [Equiv.swap_apply_right, ha, hb]
+      · simp [Equiv.swap_apply_of_ne_of_ne hxa hxb, hxa, hxb]
+
+/-- Given a fair coin, two runs that depend only on the coin are independent. -/
+example {β γ : Type} (f : Bool → ProbComp β) (g : Bool → ProbComp γ) (q : β → Prop)
+    (r : γ → Prop) :
+    Pr{let b ← $ᵗ Bool; let x ← f b; let y ← g b}[q x ∧ r y] =
+      (Pr{let x ← f true}[q x] * Pr{let y ← g true}[r y] +
+        Pr{let x ← f false}[q x] * Pr{let y ← g false}[r y]) / 2 := by
+  pvcgen
+
+/-! ## Framing -/
+
+/-- A draw that the rest of the program ignores frames across it, and an event on it factors out. -/
+example {α σ β : Type} [SampleableType α] [Fintype α] (a : α) (mx : ProbComp σ)
+    (c : σ → ProbComp β) (q : β → Prop) :
+    Pr{let k ← $ᵗ α; let s ← mx; let y ← c s}[k = a ∧ q y] =
+      (Fintype.card α : ℝ≥0∞)⁻¹ * Pr{let s ← mx; let y ← c s}[q y] := by
+  pvcgen
+
+/-! ## Fresh random-oracle answers -/
+
+/- gap(pvcgen, 2026-12-08): a query absent from every possible final cache is fresh.
+The rule `WP_ST_FRAME` needs the support hypothesis to factor the joint event. -/
+example {D R α : Type} [DecidableEq D] [SampleableType R] [Fintype R]
+    (oa : OracleComp (D →ₒ R) α) (t : D) (v : R) (p : α → Prop)
+    (h : ∀ z ∈ support ((simulateQ (D →ₒ R).randomOracle oa).run ∅), z.2 t = none) :
+    Pr{let z ← (simulateQ (D →ₒ R).randomOracle
+      (do let x ← oa; let u ← query (spec := D →ₒ R) t; pure (x, u))).run' ∅}[p z.1 ∧ z.2 = v] =
+      Pr{let x ← (simulateQ (D →ₒ R).randomOracle oa).run' ∅}[p x] *
+        (Fintype.card R : ℝ≥0∞)⁻¹ := by
+  fail_if_success (pvcgen; done)
+  rw [RandomOraclePresampling.prEvent_and_query_of_fresh oa ∅ t p (· = v) h]
+  exact congrArg _ (SampleableType.prEvent_uniformSample_eq_singleton v)
+
+/- gap(pvcgen, 2026-12-08): two distinct queries have independent answers. The freshness
+premise follows from `QueryCache.cacheQuery_of_ne` with the inequality reversed. -/
+example {D R : Type} [DecidableEq D] [SampleableType R] [Fintype R] (t t' : D) (ht : t ≠ t')
+    (v v' : R) :
+    Pr{let z ← (simulateQ (D →ₒ R).randomOracle
+      (do let u ← query (spec := D →ₒ R) t; let w ← query (spec := D →ₒ R) t'
+          pure (u, w))).run' ∅}[z.1 = v ∧ z.2 = v'] =
+      ((Fintype.card R : ℝ≥0∞) ^ 2)⁻¹ := by
+  fail_if_success (pvcgen; done)
+  have hfresh : ∀ z ∈ support ((simulateQ (D →ₒ R).randomOracle
+      (query (spec := D →ₒ R) t)).run ∅), z.2 t' = none := by
+    simp only [simulateQ_HasQuery_query, randomOracle.run_eq, QueryCache.empty_apply,
+      bind_pure_comp, support_map]
+    rintro _ ⟨u, _, rfl⟩
+    exact QueryCache.cacheQuery_of_ne _ _ (Ne.symm ht)
+  rw [RandomOraclePresampling.prEvent_and_query_of_fresh _ ∅ t' (· = v) (· = v') hfresh]
+  simp only [StateT.run'_eq, simulateQ_HasQuery_query, randomOracle.run_eq,
+    QueryCache.empty_apply, prEvent_norm]
+  rw [SampleableType.prEvent_uniformSample_eq_singleton,
+    SampleableType.prEvent_uniformSample_eq_singleton, ← pow_two, ENNReal.inv_pow]
+
+end VCVioTest.ProgramLogic.NorthStar.Independence

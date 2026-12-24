@@ -25,8 +25,8 @@ namespace VCVioTest.OptionalAnswer
 abbrev Calls := Bool →ₒ Bool
 
 /-- Count every call, including a false request that the handler refuses. -/
-def backend : QueryImpl Calls (OptionT (StateT Nat ProbComp)) :=
-  fun b => OptionT.mk <| StateT.mk fun n => pure (if b then some false else none, n + 1)
+def backend : QueryImpl Calls (OptionT (StateT Nat ProbComp)) where
+  toFun b := OptionT.mk <| StateT.mk fun n => pure (if b then some false else none, n + 1)
 
 /-- Use the first reply as the second request, then request once more on success. -/
 def caller : OracleComp Calls Bool := do
@@ -36,7 +36,7 @@ def caller : OracleComp Calls Bool := do
 
 /-- The refusal leaves two calls on the counter and stops the third call. -/
 theorem refused_second_query :
-    (simulateQ (spec := OptionalAnswer.Spec Calls) (fun t => (backend t).run)
+    (simulateQ (spec := OptionalAnswer.Spec Calls) ⟨fun t => (backend t).run⟩
     (OptionalAnswer.program caller)).run 0 = pure (none, 2) := by
   rw [OptionalAnswer.simulate_program]
   simp [caller, backend, OptionT.run_bind, StateT.run_bind, Option.elimM]

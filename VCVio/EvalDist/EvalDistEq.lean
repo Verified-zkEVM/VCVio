@@ -12,8 +12,10 @@ public import VCVio.EvalDist.ProbabilityNotation
 /-!
 # Equality-in-distribution notation
 
-`EvalDistEq` and its laws live in PolyFun's `PolyFun.Control.Monad.Measure.EvalDistEq`.
-This module adds VCVio's notation `mx =ᵈ my` for `EvalDistEq mx my`.
+`mx =ᵈ my` says that the computations `mx` and `my`, possibly in different monads, are equal in
+distribution: every event has the same probability under both. `EvalDistEq` and its laws live in
+PolyFun's `PolyFun.Control.Monad.Measure.EvalDistEq`. This file adds the notation `mx =ᵈ my` for
+`EvalDistEq mx my`.
 -/
 
 public section

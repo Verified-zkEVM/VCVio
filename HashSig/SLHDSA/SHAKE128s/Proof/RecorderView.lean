@@ -247,22 +247,22 @@ The two branches are the shared oracle's own — a hit
 returns the cached answer and leaves the state, a miss draws and installs — so at the cache this
 is `SplitPrefix.recorder` and not merely something with its law. -/
 @[expose] noncomputable def recorderOf (leftKeep rightKeep : Bytes → σ → Prop) :
-    QueryImpl OracleWorld (StateT (StateOf σ) ProbComp) :=
-  fun queried state =>
+    QueryImpl OracleWorld (StateT (StateOf σ) ProbComp) where
+  toFun queried state :=
     match queried with
-    | Sum.inl coin => do
-        let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
-        pure (value, state)
-    | Sum.inr input =>
-        match CacheView.cacheOf state.1 input with
-        | some cached =>
-            (pure (cached, (state.1, appendedOf leftKeep rightKeep input state cached)) :
-              ProbComp _)
-        | none =>
-            (fun answer => (answer,
-              (CacheView.update state.1 input answer,
-                appendedOf leftKeep rightKeep input state answer))) <$>
-              ($ᵗ HashOutput : ProbComp _)
+      | Sum.inl coin => do
+          let value ← ($ᵗ (OracleWorld.Range (Sum.inl coin)) : ProbComp _)
+          pure (value, state)
+      | Sum.inr input =>
+          match CacheView.cacheOf state.1 input with
+          | some cached =>
+              (pure (cached, (state.1, appendedOf leftKeep rightKeep input state cached)) :
+                ProbComp _)
+          | none =>
+              (fun answer => (answer,
+                (CacheView.update state.1 input answer,
+                  appendedOf leftKeep rightKeep input state answer))) <$>
+                ($ᵗ HashOutput : ProbComp _)
 
 open scoped Classical in
 /-- A coin query draws a uniform value and leaves the state unchanged. -/
@@ -321,7 +321,7 @@ open scoped Classical in
 theorem recorderOf_cache (leftKeep rightKeep : Bytes → QueryCache HashSpec → Prop) :
     recorderOf leftKeep rightKeep = recorder leftKeep rightKeep := by
   classical
-  funext queried state
+  ext queried state : 2
   rcases queried with coin | input
   · rfl
   · change ((recorderOf leftKeep rightKeep) (Sum.inr input)).run state =
@@ -452,24 +452,14 @@ theorem recordOf_prefix {α : Type} (leftKeep rightKeep : Bytes → σ → Prop)
     (computation : OracleComp OracleWorld α) (state : StateOf σ) (result : α × StateOf σ)
     (hmem : result ∈ support ((simulateQ (recorderOf leftKeep rightKeep) computation).run state)) :
     state.2.1 <+: result.2.2.1 ∧ state.2.2 <+: result.2.2.2 := by
-  classical
-  induction computation using OracleComp.inductionOn generalizing state result with
-  | pure value =>
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hmem
-    rw [hmem]
-    exact ⟨List.prefix_rfl, List.prefix_rfl⟩
-  | query_bind queried next ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hmem
-    obtain ⟨step, hstep, hrest⟩ := hmem
-    obtain ⟨hleft, hright⟩ := ih step.1 step.2 result hrest
-    have hstepPrefix : state.2.1 <+: step.2.2.1 ∧ state.2.2 <+: step.2.2.2 := by
-      rcases queried with coin | input
-      · rw [recorderOf_step_inl leftKeep rightKeep coin state step hstep]
-        exact ⟨List.prefix_rfl, List.prefix_rfl⟩
-      · rw [recorderOf_step_record leftKeep rightKeep input state step hstep]
-        exact ⟨left_prefix_appendedOf leftKeep rightKeep input state step.1,
-          right_prefix_appendedOf leftKeep rightKeep input state step.1⟩
-    exact ⟨hstepPrefix.1.trans hleft, hstepPrefix.2.trans hright⟩
+  refine simulateQ_run_preservesInv _ (fun s => state.2.1 <+: s.2.1 ∧ state.2.2 <+: s.2.2)
+    ?_ computation state ⟨List.prefix_rfl, List.prefix_rfl⟩ result hmem
+  rintro (coin | input) s h step hstep
+  · rw [recorderOf_step_inl leftKeep rightKeep coin s step hstep]
+    exact h
+  · rw [recorderOf_step_record leftKeep rightKeep input s step hstep]
+    exact ⟨h.1.trans (left_prefix_appendedOf leftKeep rightKeep input s step.1),
+      h.2.trans (right_prefix_appendedOf leftKeep rightKeep input s step.1)⟩
 
 /-! ## The instrumentation is invisible, at any view
 
@@ -518,13 +508,13 @@ because the law says it leaves the cache alone. -/
 open scoped Classical in
 /-- The recorder, with the view told about each hash query before it is answered. -/
 @[expose] noncomputable def noticingRecorderOf (leftKeep rightKeep : Bytes → σ → Prop) :
-    QueryImpl OracleWorld (StateT (StateOf σ) ProbComp) :=
-  fun queried state =>
+    QueryImpl OracleWorld (StateT (StateOf σ) ProbComp) where
+  toFun queried state :=
     match queried with
-    | Sum.inl coin => ((recorderOf leftKeep rightKeep) (Sum.inl coin)).run state
-    | Sum.inr input =>
-        ((recorderOf leftKeep rightKeep) (Sum.inr input)).run
-          (CacheView.onQuery state.1 input, state.2)
+      | Sum.inl coin => ((recorderOf leftKeep rightKeep) (Sum.inl coin)).run state
+      | Sum.inr input =>
+          ((recorderOf leftKeep rightKeep) (Sum.inr input)).run
+            (CacheView.onQuery state.1 input, state.2)
 
 open scoped Classical in
 /-- At a coin query, the noticing recorder is `recorderOf`. -/

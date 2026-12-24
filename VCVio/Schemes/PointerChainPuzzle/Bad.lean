@@ -162,16 +162,6 @@ section Draw
 
 variable {α : Type}
 
-/-- A bound on an event after every draw bounds it after the draw. -/
-lemma prEvent_bind_le {mx : ProbComp α} {f : α → ProbComp Prop} {ε : ℝ≥0∞}
-    (h : ∀ a, prEvent (f a) ≤ ε) : prEvent (mx >>= f) ≤ ε := by
-  simpa using prEvent_bind_le_of_forall_le mx f (fun p => p) (by simpa using h)
-
-/-- A bound on an event after every possible draw bounds it after the draw. -/
-lemma prEvent_bind_le_of_support {mx : ProbComp α} {f : α → ProbComp Prop} {ε : ℝ≥0∞}
-    (h : ∀ a ∈ support mx, prEvent (f a) ≤ ε) : prEvent (mx >>= f) ≤ ε := by
-  simpa using prEvent_bind_le_of_forall_le_of_support mx f (fun p => p) (by simpa using h)
-
 /-- A union bound after every draw gives a union bound after the draw. -/
 lemma prEvent_bind_le_add {mx : ProbComp α} {f g k : α → ProbComp Prop}
     (h : ∀ a, prEvent (f a) ≤ prEvent (g a) + prEvent (k a)) :
@@ -528,7 +518,7 @@ lemma idealImpl_inr_run_congr {s : IdealState n m S L Salt Ctx} {ts : List (Poin
         legitLabel m mkCtx initAcc P ℓ₂ s.reached t :=
       legitLabelFrom_congr hR (fun v hv => h v (Finset.mem_union_right _
         (mem_newlyReached_iff_exists.mpr ⟨t, ht, hv⟩))) _
-    simp only [idealPoint, hl]
+    simp only [idealPoint_apply, hl]
   have hafter : ∀ c, s.afterRound m mkCtx initAcc P ℓ₁ ts c =
       s.afterRound m mkCtx initAcc P ℓ₂ ts c := fun c => by
     simp only [IdealState.afterRound, newlyReached_congr hR ts]

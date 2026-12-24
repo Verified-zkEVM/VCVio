@@ -16,6 +16,7 @@ import Mathlib.Tactic.NormNum
 
 The caller queries a second fresh bit only after the first bit is false.
 The probability of using two trials is 1/2, and the expected number of trials is 3/2.
+Wald's identities give 3/4 expected successes and a mean squared centered count of 3/2.
 -/
 
 public section
@@ -90,5 +91,26 @@ theorem expected_trial_charge :
   rw [tsum_prEvent_mul_of_const_on_support _ (c := 2) (fun a _ => by simp [result])]
   rw [mul_comm (2 : ℝ≥0∞)⁻¹ 2, ← one_add_mul, div_eq_mul_inv]
   norm_num
+
+-- Charging both attempts on every path would give 1 and 2 instead of 3/4 and 3/2.
+example :
+    let m := (simulateQ (observe 2 {true} (fun _ _ => true)) untilTrue).run (∅, 0, 0)
+    (∑' z, Pr{let u ← m}[u = z] * (z.2.2.2 : ℝ≥0∞)) = 3 / 4 ∧
+      (∑' z, Pr{let u ← m}[u = z] *
+        ENNReal.ofReal (((z.2.2.2 : ℝ) / (1 / 2) - z.2.2.1) ^ 2)) = 3 / 2 := by
+  have law := countsTrials 2 ({true} : Finset Bool) (fun (_ : Nat) _ => true) (1 / 2) halfRate
+  have trials := law.expected_trials_eq_charge untilTrue (∅, 0, 0)
+  rw [expected_trial_charge] at trials
+  have first := law.uncapped.run_successes_eq untilTrue (∅, 0, 0)
+  have second := law.uncapped.run_centered_sq_eq (by norm_num) untilTrue (∅, 0, 0)
+  simp only [Nat.cast_zero, zero_add] at trials
+  simp only [trials, Nat.cast_zero, mul_zero, add_zero, zero_add] at first second
+  constructor
+  · rw [first]
+    norm_num [ENNReal.ofReal_div_of_pos]
+    rw [mul_comm, div_eq_mul_inv, mul_assoc, ← ENNReal.mul_inv (by simp) (by simp)]
+    norm_num [div_eq_mul_inv]
+  · rw [second]
+    norm_num
 
 end VCVioTest.AdaptiveTrialCount

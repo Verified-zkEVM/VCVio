@@ -12,9 +12,24 @@ public import PolyFun.Control.Monad.Support.Instances
 /-!
 # Support of a Monadic Computation
 
-This module re-exports PolyFun's `MonadAttach.support`, the set of values a computation can
-return. `HasEvalFinset` enumerates that set for result types with decidable equality.
-`HasEvalSet.Decidable` supplies a membership decision for every result type.
+The support `support mx` of a computation `mx : m α` is the set of values that `mx` can return.
+It is a possibility notion, not a probability: it says which outputs can occur, with no weights.
+This file exports PolyFun's `MonadAttach.support` under the name `support`, and adds a finite
+version for monads whose computations have finitely many possible outputs.
+
+## Main definitions
+
+* `support mx`: the set of possible outputs of `mx`, from `MonadAttach`.
+* `HasEvalFinset m`: the possible outputs of each computation in `m` form a finite set,
+  `finSupport mx : Finset α`, when `α` has decidable equality.
+* `allOutputsSatisfy p mx`, `someOutputSatisfies p mx`: every possible output of `mx`, or some
+  possible output, satisfies `p`.
+* `HasEvalSet.Decidable m`: membership in `support mx` is decidable for every computation in `m`.
+
+## Main statements
+
+* `HasEvalFinset.coe_finSupport`: `finSupport mx`, viewed as a set, is `support mx`.
+* `mem_finSupport_iff_mem_support`: `x ∈ finSupport mx` exactly when `x ∈ support mx`.
 -/
 
 @[expose] public section
@@ -27,12 +42,16 @@ section support
 
 export MonadAttach (support)
 
-/-- The monad `m` can be evaluated to get a finite set of possible outputs.
-We restrict to the case of decidable equality of the output type, so `Finset.biUnion` exists.
-Note: we can't use `MonadHomClass` since `Finset` has no `Monad` instance. -/
+/-- Each computation in the monad `m` has a finite set of possible outputs, `finSupport mx`,
+whose coercion to a set is `support mx`. The output type must have decidable equality, which
+`Finset` operations such as `Finset.biUnion` need.
+
+`finSupport` is not stated as a monad morphism `m →ᵐ Finset` (`MonadHom`) because `Finset` has
+no `Monad` instance. -/
 class HasEvalFinset (m : Type u → Type v) [MonadAttach m] where
   /-- The finite set of possible outputs of `mx`, whose coercion to a set is `support mx`. -/
   finSupport {α : Type u} [DecidableEq α] (mx : m α) : Finset α
+  /-- The finite support, viewed as a set, is the support. -/
   coe_finSupport {α : Type u} [DecidableEq α] (mx : m α) :
     (↑(finSupport mx) : Set α) = support mx
 
@@ -72,9 +91,8 @@ section forall_support
 
 variable {m : Type u → Type v} [MonadAttach m] {α : Type u}
 
-/-- A predicate holds on every output reachable from a monadic computation `mx`,
-i.e. `∀ x ∈ support mx, p x`. This is a qualitative assertion about the possible outputs
-provided by `MonadAttach m`.
+/-- Every possible output of `mx` satisfies `p`: `∀ x ∈ support mx, p x`. This is a statement
+about which outputs can occur, with no probabilities.
 
 For `OracleComp`, see also the structural-recursion variant
 `OracleComp.allOutputsSatisfyWhen` in `VCVio/OracleComp/Traversal.lean`, which is
@@ -82,8 +100,7 @@ parameterized by a set of possible oracle outputs. -/
 def allOutputsSatisfy (p : α → Prop) (mx : m α) : Prop :=
   ∀ x ∈ support mx, p x
 
-/-- A predicate holds on some output reachable from a monadic computation `mx`,
-i.e. `∃ x ∈ support mx, p x`. -/
+/-- Some possible output of `mx` satisfies `p`: `∃ x ∈ support mx, p x`. -/
 def someOutputSatisfies (p : α → Prop) (mx : m α) : Prop :=
   ∃ x ∈ support mx, p x
 

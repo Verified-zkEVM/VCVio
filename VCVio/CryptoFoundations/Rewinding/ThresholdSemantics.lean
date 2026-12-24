@@ -28,29 +28,10 @@ theorem map_collectChildren {m n : Type → Type} [Monad m] [LawfulMonad m]
     ∀ (r : ℕ) (pool : List C), pool.length = N →
       φ (collectChildren sample child r pool) =
         collectChildren (fun j => φ (sample j)) (fun c => φ (child c)) r pool := by
-  induction N with
-  | zero =>
-    intro r pool hp
-    obtain rfl := List.length_eq_zero_iff.mp hp
-    simp
-  | succ N ih =>
-    intro r pool hp
-    cases r with
-    | zero => simp
-    | succ r =>
-      cases pool with
-      | nil => simp
-      | cons c cs =>
-        rw [collectChildren_cons, collectChildren_cons, φ.mmap_bind]
-        congr 1
-        funext i
-        rw [φ.mmap_bind]
-        congr 1
-        funext w
-        have hlen : ((c :: cs).eraseIdx i).length = N := by
-          rw [List.length_eraseIdx_of_lt (by simpa using i.isLt)]
-          omega
-        cases w <;> simp only [MonadHom.mmap_map, ih _ _ hlen]
+  intro r pool hp
+  simpa using collectChildren_hom_map (fun {α} (x : m α) => φ x)
+    (fun a => by simp only [MonadHom.toFun_pure'])
+    (fun x f => by simp only [MonadHom.toFun_bind']) id sample child N r pool hp
 
 /-- A complete threshold attempt commutes with monad morphisms. -/
 theorem map_thresholdChildren {m n : Type → Type} [Monad m] [LawfulMonad m]
@@ -84,7 +65,7 @@ theorem counted_fst {Q α β : Type} (f : Q → α)
     (alg : OracleComp (unifSpec + rerunSpec Q α) β) (count : ℕ) :
     Prod.fst <$> (simulateQ (coins (S := ℕ) + counted f) alg).run count =
       simulateQ (QueryImpl.ofLift unifSpec ProbComp +
-        (fun q => (pure (f q) : ProbComp α))) alg := by
+        (⟨fun q => pure (f q)⟩ : QueryImpl (rerunSpec Q α) ProbComp)) alg := by
   induction alg using OracleComp.inductionOn generalizing count with
   | pure a => simp
   | query_bind q next ih =>
@@ -97,7 +78,7 @@ theorem counted_fst {Q α β : Type} (f : Q → α)
       rfl
     | inr q =>
       simp only [simulateQ_bind, simulateQ_spec_query, QueryImpl.add_apply_inr,
-        StateT.run_bind, counted, StateT.run_modify, StateT.run_pure, pure_bind]
+        StateT.run_bind, counted_apply, StateT.run_modify, StateT.run_pure, pure_bind]
       exact ih (f q) (count + 1)
 
 /-- Recursive tree finding commutes with interpretation of its sampling and acceptance effects.

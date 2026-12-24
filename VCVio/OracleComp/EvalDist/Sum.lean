@@ -16,10 +16,19 @@ An oracle computation with finite answer types reaches finitely many outputs, so
 measure is the sum of its singleton masses. The integral of a functional is then the sum
 `∑' x, Pr{let y ← oa}[y = x] * f x` over the whole output type, with no countability assumption on
 that type. This module states that identity and the sum forms of the bind, `pure`, map and total
-variation laws, for arguments that are clearest as weighted sums over outputs.
+variation laws. For a function taking one value on an event and another off it,
+`OracleComp.tsum_prEvent_mul_eq_of_ite` expresses its expectation using the two probabilities.
 
 The integral forms (`∫⁻ x, f x ∂𝒟[oa]`, `lintegral_evalDist_bind`, `wp`) remain the primary API;
-these sums are equal to them.
+these sums are equal to them. The probabilities are those of the output measure `𝒟[oa]` under
+answer measures `OracleSpec.AnswerMeasure spec`, which need not be uniform.
+
+The distance lemmas use `measureETVDist` and `measureTVDist`, the extended and real total
+variation between output measures for a given measurable structure on the output type (see
+`VCVio/EvalDist/MeasureTVDist/Basic.lean`). After a common prefix `oa`, the distance between
+`oa >>= f` and `oa >>= g` is at most the average, over the outputs `x` of `oa`, of the distance
+between `f x` and `g x`. When `f x` and `g x` are equal in distribution unless `x` satisfies a
+bad event, the distance is at most the probability of that event under `oa`.
 -/
 
 public section
@@ -142,6 +151,22 @@ theorem tsum_prEvent_mul_of_const_on_support (oa : OracleComp spec α) {f : α �
     lintegral_congr_ae ((evalDist_ae_mem_support oa).mono fun x hx ↦ h x hx), lintegral_const,
     ← prEvent_true_eq_evalDist_apply_univ, prEvent_true_eq_one, mul_one]
 
+/-- If `f` equals `yes` on the outcomes of `m` that satisfy `hit` and `no` on its other outcomes,
+then its expectation under `m` is `Pr[hit] * yes + Pr[¬ hit] * no`. -/
+theorem tsum_prEvent_mul_eq_of_ite (m : OracleComp spec α) (f : α → ℝ≥0∞) (hit : α → Prop)
+    [DecidablePred hit] (yes no : ℝ≥0∞)
+    (two : ∀ z ∈ support m, f z = if hit z then yes else no) :
+    (∑' z, Pr{let u ← m}[u = z] * f z) =
+      Pr{let u ← m}[hit u] * yes + Pr{let u ← m}[¬hit u] * no := by
+  rw [prEvent_eq_tsum_ite m hit, prEvent_eq_tsum_ite m (fun u => ¬hit u),
+    ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_right, ← tsum_add]
+  refine tsum_congr fun z => ?_
+  by_cases ok : z ∈ support m
+  · rw [two z ok]
+    by_cases h : hit z <;> simp [h]
+  · rw [prEvent_eq_zero_of_not_mem_support m ok]
+    simp
+
 /-- A pointwise bound `f ≤ C + g` bounds the weighted sums, the constant counted once. -/
 theorem tsum_prEvent_mul_le_add_of_le (oa : OracleComp spec α) {f g : α → ℝ≥0∞} {C : ℝ≥0∞}
     (h : ∀ x, f x ≤ C + g x) :
@@ -208,8 +233,8 @@ theorem measureTVDist_bind_left_le_of_forall_le [MeasurableSpace β] (oa : Oracl
   ENNReal.toReal_le_of_le_ofReal hδ <| measureETVDist_bind_left_le_of_forall_le oa f g fun a ↦
     (ENNReal.le_ofReal_iff_toReal_le (measureETVDist_ne_top _ _) hδ).2 (h a)
 
-/-- Continuations that agree in distribution off a bad event of the common prefix are at total
-variation at most the probability of that event. -/
+/-- Continuations that agree in distribution off a bad event of the common prefix are at extended
+total variation at most the probability of that event. -/
 theorem measureETVDist_bind_left_le_prEvent_of_evalDistEq [MeasurableSpace β]
     (oa : OracleComp spec α) (f g : α → OracleComp spec β) (bad : α → Prop)
     (h : ∀ a, ¬ bad a → f a =ᵈ g a) :

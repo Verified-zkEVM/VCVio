@@ -9,30 +9,38 @@ public import Mathlib.Basic.ENNReal.Basic
 public import Mathlib.Order.CompleteLatticeIntervals
 
 /-!
-# Bounded probability assertions
+# Probabilities as a complete lattice
 
-The lower interval of nonnegative extended reals bounded by one, with its inherited lattice
-and indicator assertions.
+This file defines `Prob`, the closed interval `[0, 1]` of `ℝ≥0∞`, as the subtype
+`Set.Iic (1 : ℝ≥0∞)`. It has the order of `ℝ≥0∞` and the complete lattice structure that Mathlib
+gives to `Set.Iic`. `Prob` is the value type of the probability-bounded weakest preconditions
+`OracleComp.Probabilistic.instWP_prob` and `ExpectationWP.Probabilistic.instWP`: there a
+postcondition takes values in `[0, 1]`, and so does its weakest precondition.
+
+## Main definitions
+
+* `Prob`: the interval `[0, 1]` of `ℝ≥0∞`.
+* `Prob.val`: the underlying value in `ℝ≥0∞`, also available as a coercion.
+* `Prob.indicator p`: `1` when the decidable proposition `p` holds and `0` otherwise.
 -/
 
 public section
 
 open ENNReal
 
-/-! ## The `Prob` carrier
+/-! ## The type `Prob`
 
-`Prob` is the closed unit interval `[0, 1] ⊆ ℝ≥0∞`. It is a complete
-bounded lattice under the inherited `≤` from `ℝ≥0∞`, with sup of any
-predicate-encoded subset given by `sSup` (clamped at `1`, but the bound
-follows for free since every element is already `≤ 1`).
+`Prob` is the closed interval `[0, 1]` of `ℝ≥0∞`, ordered as in `ℝ≥0∞`. It is a complete lattice.
+The supremum of a set is its supremum in `ℝ≥0∞`, which is at most `1` because every element is.
+The infimum of a set is its infimum in `ℝ≥0∞` capped at `1`. The infimum of the empty set is `1`.
 -/
 
-/-- The closed unit interval `[0, 1]` as a subtype of `ℝ≥0∞`.
+/-- The closed interval `[0, 1]` as a subtype of `ℝ≥0∞`.
 
-Used as the carrier for the probabilistic `Std.WP.WP` interpretation of
-`OracleComp` (see `OracleComp.Probabilistic.instWP_prob`). The
-`Subtype.val` coercion to `ℝ≥0∞` is free, so probabilistic statements
-re-export to the quantitative carrier without duplication. -/
+It is the value type of the probability-bounded weakest preconditions of `OracleComp`
+(`OracleComp.Probabilistic.instWP_prob`). The coercion to `ℝ≥0∞` is the subtype projection. A
+statement about `Prob` values becomes a statement in `ℝ≥0∞` by taking values, as in
+`OracleComp.Probabilistic.wp_val_eq_wp`. -/
 abbrev Prob : Type := Set.Iic (1 : ℝ≥0∞)
 
 namespace Prob
@@ -53,10 +61,9 @@ instance : One Prob := ⟨⟨(1 : ℝ≥0∞), show (1 : ℝ≥0∞) ≤ 1 from 
 @[simp] theorem val_zero : (0 : Prob).val = 0 := rfl
 @[simp] theorem val_one : (1 : Prob).val = 1 := rfl
 
-/-- Indicator coercion from a decidable proposition to `Prob`: `1` if `p`
-holds, `0` otherwise. Used to lift a qualitative post `α → Prop` into a
-probabilistic post `α → Prob`, as in
-`OracleComp.WP.Coherence.wp_qual_iff_wp_prob_indicator_eq_one`. -/
+/-- The indicator of a decidable proposition as a `Prob`: `1` if `p` holds and `0` otherwise.
+It turns a postcondition `α → Prop` into a postcondition `α → Prob`, as in
+`OracleComp.WP.Coherence.wp_qual_iff_wp_prob_indicator_val_eq_one`. -/
 @[expose] def indicator (p : Prop) [Decidable p] : Prob :=
   ⟨if p then 1 else 0, by split_ifs <;> simp⟩
 

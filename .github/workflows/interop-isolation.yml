@@ -2,9 +2,10 @@ name: Interop TCB Isolation
 
 # Enforces the contract documented in `Interop/README.md` and
 # `docs/agents/interop.md`: core VCVio libraries must not import from
-# `Interop.…`, `Hax.…`, or `Aeneas.…`, and `Interop/**` must not depend on
+# `Interop.…`, `Hax.…`, or `Aeneas.…`; `Interop/**` must not depend on
 # downstream libraries (`LatticeCrypto`, `Examples`, `LatticeCryptoTest`,
-# `Extern`, `VCVioTest`).
+# `Extern`, `VCVioTest`); and a sub-project `Interop/<A>/` imports another,
+# `Interop.<B>.…`, only through a direct Lake path requirement.
 #
 # Runs on every PR and on pushes to `main`. The check is fast
 # and parses source with Lean; it does not build the project or fetch Lake dependencies.
@@ -28,11 +29,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.6"
           enable-cache: false
-      - uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
         with:
           auto-config: false
           use-github-cache: false
@@ -44,6 +45,8 @@ jobs:
         run: |
           uv run --no-project --python 3.12 python scripts/test-interop-isolation.py
           bash scripts/check-interop-isolation.sh
+          uv run --no-project --python 3.12 python VCVioFrontier/scripts/check-pins.py --root-only
+          uv run --no-project --python 3.12 python VCVioFrontier/scripts/test-pins.py
 
       - name: Run Extern isolation check
         run: bash scripts/check-extern-isolation.sh

@@ -9,26 +9,28 @@ module
 public import ToCslib.MeasureTheory.MeasurableSpace.Instances
 public import ToCslib.Probability.UniformOn
 public import Examples.OneTimePad.Basic
-public import VCVio.CryptoFoundations.Asymptotics.PathSemantics
 public import VCVio.CryptoFoundations.SymmEncAlg.Measure
+public import PolyFun.PFunctor.Free.Measure.Path
 public import Mathlib.Data.LawfulXor.Equiv
 
 /-!
 # A fair-coin one-time pad under measure semantics
 
-This file is an end-to-end feasibility test for the computational-complexity stack. The key
-sampler is fully syntactic `OracleComp coinSpec` code with exactly one oracle interaction per key
-bit. Its semantics is selected independently by `fairCoinAnswerMeasure`, which assigns the uniform
-Mathlib measure to every coin answer.
+`oneTimePad.coinBitVec` samples a key by asking for one Boolean answer per bit. Every complete
+path through the sampler at width `n` has exactly `n` queries, whatever the answers. This
+structural count measures interactions with the coin oracle.
 
-The proof deliberately establishes equalities of whole measures. Independent draws are related
-to Mathlib's product measure, finite uniformity is transported through explicit bijections, and
-the resulting encryption scheme satisfies measure-level correctness and perfect secrecy. Query
-cost is obtained from PolyFun's typed paths before any probability semantics is applied.
+`oneTimePad.fairCoinAnswerMeasure` gives each query the uniform law on `Bool`. Under this
+interpretation, the query-count law is the Dirac measure at `n`. Independent bit draws give a
+product measure, and packing the bits is a bijection, so the key is uniform on `BitVec n`.
+Xoring with a fixed message is also a bijection, giving the same uniform ciphertext law for
+every message. Decrypting with the sampled key recovers the message with probability one.
 
-`CoinBitVecFamily.IsPPTByUnder` records the remaining backend-relative uniform-PPT obligation.
-The exact path and measure theorems below do not manufacture a uniform machine implementation for
-the variable-width family.
+The query count leaves open how much work an implementation does between queries. The optional
+package `VCVioFrontier/` settles that for bit words, on probabilistic multi-tape Turing machines. In
+`VCVioFrontier/VCVioFrontierExamples/OneTimePad/Machine.lean`, one fixed machine runs the key
+sampler at every width `n` with clock `n + 1`, and encryption is strict probabilistic polynomial
+time.
 -/
 
 @[expose] public section
@@ -37,17 +39,13 @@ noncomputable section
 
 open MeasureTheory ProbabilityTheory OracleSpec OracleComp
 open scoped ENNReal
-open PFunctor
-open PFunctor.DynSystem.DynComputation
 
 namespace oneTimePad
 
 /-! ## Explicit fair-bit sampling -/
 
-/-- Fair-coin measure semantics for the polynomial interface underlying `coinSpec`.
-
-This is an explicit semantic choice rather than an instance inferred from finiteness. Callers may
-replace it with another `AnswerMeasure` when studying a biased or otherwise concrete source. -/
+/-- The uniform measure on the Boolean responses of `coinSpec`. The sampler's syntax also
+admits a biased answer measure. Its path lengths are the same under either interpretation. -/
 @[instance_reducible]
 noncomputable def fairCoinAnswerMeasure : coinSpec.toPFunctor.AnswerMeasure :=
   PFunctor.AnswerMeasure.uniformOfFiniteNonempty _
@@ -321,34 +319,5 @@ theorem coinOneTimePad_ciphertextRowsEqualWith (sp : ℕ) :
   (coinOneTimePad sp).ciphertextRowsEqualWith_of_constant ProbabilitySemantics.freeM
     (uniformOn (Set.univ : Set (BitVec sp)))
     (denote_coinOneTimePad_cipherGivenMsg_eq_uniform sp)
-
-/-! ## Uniform strict-PPT boundary -/
-
-/-- The packed security family of explicit-coin OTP key generators. -/
-def coinBitVecFamily (n : ℕ) (_ : Unit) : OracleComp coinSpec (BitVec n) :=
-  coinBitVec n
-
-namespace CoinBitVecFamily
-
-/-- The backend-relative uniform-PPT proposition for `coinBitVecFamily`.
-
-An inhabitant must provide one realization of the packed family and one polynomial bounding all
-security parameters and Boolean response paths. Pointwise witnesses do not inhabit this
-proposition. -/
-def IsPPTByUnder
-    {C : PFunctor.StepClass} [C.HasProd] [C.HasSum] [C.HasOption]
-    [DecidableEq
-      (OracleComp.SecurityFamily.Spec (fun _ : ℕ ↦ coinSpec)).Domain]
-    (Q : PFunctor.QuantitativeStepClass C)
-    (bd : Boundary C
-      (OracleComp.SecurityFamily.Spec (fun _ : ℕ ↦ coinSpec)).toPFunctor
-      (OracleComp.SecurityFamily.Input (fun _ : ℕ ↦ Unit))
-      (OracleComp.SecurityFamily.Output (fun n : ℕ ↦ BitVec n)))
-    {label : Type}
-    (contract : OracleComp.Complexity.OracleContract Q bd.interface label) : Prop :=
-  OracleComp.Complexity.SecurityFamily.IsCoinPPTByUnder
-    Q bd contract coinBitVecFamily
-
-end CoinBitVecFamily
 
 end oneTimePad

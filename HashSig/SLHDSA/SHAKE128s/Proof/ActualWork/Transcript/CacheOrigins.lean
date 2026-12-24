@@ -793,8 +793,8 @@ private theorem projected_lab_phase_inputs
     AllQueriesSatisfy
       (simulateQ commonProjection
         (simulateQ (SigningView.Events.phaseImpl A Message phase)
-          (simulateQ (fun input : Lab.Domain =>
-            (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))) program)))
+          (simulateQ ⟨fun input : Lab.Domain =>
+            (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩ program)))
       (Sum.elim (Sum.elim (NativeProvenanceInput s initialPK paid) (fun _ => True))
         (fun _ => True)) := by
   exact Guarded.projected_lab_phase_queries phase (NativeProvenanceInput s initialPK paid)
@@ -1210,7 +1210,7 @@ private theorem native_client_preserves_provenance
         (SigningView.Events.mainWithEvents (commonMain adv) key)))).run initial) at hflat
   rw [← QueryImpl.simulateQ_compose] at hflat
   have hfinal := QueryImpl.holds_of_mem_support_run_add_withLogging
-    outer (marked.sign key key) I ambient_step signing_step main_allowed
+    outer ⟨marked.sign key key⟩ I ambient_step signing_step main_allowed
     (log₀ := (∅ : QueryLog Sign)) (s₀ := initial) (z := reshape result)
     (⟨hs, le_rfl⟩ : I ∅ initial)
     (by simpa only [SigningView.runWithSigningOracle, SigningView.signingOracle,

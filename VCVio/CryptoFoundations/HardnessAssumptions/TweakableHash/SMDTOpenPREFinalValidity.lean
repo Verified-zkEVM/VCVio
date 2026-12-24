@@ -15,29 +15,67 @@ public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 /-!
 # Source-final-validity SM-DT-OpenPRE
 
-In SM-DT-OpenPRE the adversary commits to a list of target tweaks before seeing the public seed or
-any target image. The challenger keeps only the first `numTargets` tweaks, samples one input for
-each, and gives their images to the adversary. After the seed is revealed, the adversary may open
-target inputs, but wins only by inverting a target it did not open.
+This file defines single-function, distinct-tweak, multi-target open preimage resistance
+(SM-DT-OpenPRE): preimage resistance in which the adversary may ask to see, or *open*, the hidden
+inputs of some targets. The game follows the final-validity semantics of its source.
 
-For the collection game, collection queries are available only during `pick`. They are answered at
-the hidden seed and recorded. The final-validity monitor checks distinct target tweaks and
-target/collection disjointness. Taking the bounded prefix is source semantics: a longer committed
-list is truncated, not rejected and not used to poison the game.
+1. The experiment samples a public seed and withholds it. In the phase `pick`, the adversary
+   commits to a list of target tweaks, with its own randomness and the collection oracle, which
+   answers at the hidden seed and records each tweak.
+2. The challenger keeps only the first `numTargets` tweaks, samples one input `x ← inputGen` for
+   each and records the targets `(t, x)`.
+3. In the phase `find`, the adversary receives the seed and the target images
+   `th.eval pk t x`. It has its own randomness and an opening oracle that returns the input of a
+   requested target index and records the index. It outputs an index `j` and a message `m`.
 
-The declarations live in `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity`. This explicit namespace
-keeps this source-final-predicate game distinct from the rejection-on-arrival assumptions already
-present in the repository.
+The adversary wins `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.experiment` when the validity
+bit of the monitor is still set, the `j`-th target `(t, x)` exists, `j` was never opened, and
+`th.eval pk t m = th.eval pk t x`. The advantage
+`TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.advantage` is the probability of winning. The
+monitor `TweakableHash.SourceFinalValidity.State` checks that target tweaks are distinct and
+disjoint from the collection tweaks. Keeping the bounded prefix is the source semantics: a longer
+committed list is truncated, not rejected, and it does not clear the validity bit.
 
-The phase types enforce the information boundary. `pick` has no seed, images, or opening oracle;
-`find` receives the seed and images and has only private randomness and the opening oracle.
+The declarations are in the namespace `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity`, which
+keeps this game with a final predicate apart from the games that reject invalid queries when they
+arrive.
 
-## Reference
+The types of the phases enforce the information boundary. `pick` has no seed, no images and no
+opening oracle; `find` receives the seed and the images and has only private randomness and the
+opening oracle.
 
-- Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+, Formally
-  Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), and the exact executable game in
-  `TweakableHashFunctions.SMDTOpenPRE` / `Collection.SMDTOpenPREC` of the accompanying EasyCrypt
-  development.
+## Main definitions
+
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.Problem`: the attacked hash, the input
+  distribution, the collection and the number of targets.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.Problem.HasUniformInputs`: the input
+  distribution is uniform on `M`.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.Adversary`: the phases `pick` and `find`.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.pickOracles`: private randomness and the
+  collection oracle for `pick`.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.initializeTargets`: sample and record a target
+  for each tweak of a list.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.openOracle`,
+  `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.findOracles`: the opening oracle, and the oracles
+  of `find`.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.experiment`,
+  `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.advantage`: the experiment and the probability
+  that it returns `true`.
+
+## Main statements
+
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.valid_eq_decide_valid_of_reachable`: on every
+  state that `pick` and target sampling can reach, the validity bit is `decide` of the final
+  predicate.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.openOracle_run`: opening records every requested
+  index, including an out-of-range one.
+
+## References
+
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), and the executable game
+  in `TweakableHashFunctions.SMDTOpenPRE` and `Collection.SMDTOpenPREC` of the accompanying
+  EasyCrypt development.
 -/
 
 @[expose] public section
@@ -68,9 +106,10 @@ structure Problem (ι PkSeed Tweak M Y : Type) where
   /-- The number of committed tweaks retained as targets. -/
   numTargets : ℕ
 
-/-- The property on `inputGen` required by the source DSPR/TCR quantitative reduction: every input
-is sampled uniformly with full support. Keeping it separate from the game permits a more general
-OpenPRE definition while making the reduction's additional hypothesis explicit. -/
+/-- The property on `inputGen` that the quantitative reduction of the source to DSPR and TCR
+requires: every input is sampled uniformly with full support. Keeping it separate from the game
+permits a more general OpenPRE definition while making the reduction's additional hypothesis
+explicit. -/
 def Problem.HasUniformInputs [SampleableType M]
     (prob : Problem ι PkSeed Tweak M Y) : Prop :=
   prob.inputGen = $ᵗ M
@@ -124,9 +163,10 @@ def initializeTargets [DecidableEq Tweak]
 /-- The opening oracle records every requested index. An out-of-range request returns the type's
 fixed witness, as does EasyCrypt's `nth witness`; it cannot itself win because the final selected
 index must refer to a recorded target. -/
+@[simps]
 def openOracle [Inhabited M] (targets : List (Tweak × M)) :
-    QueryImpl (openSpec M) (StateT (List ℕ) ProbComp) :=
-  fun j => do
+    QueryImpl (openSpec M) (StateT (List ℕ) ProbComp) where
+  toFun j := do
     let opened ← get
     set (opened ++ [j])
     return (targets[j]?.map Prod.snd).getD default
@@ -157,7 +197,8 @@ noncomputable def experiment [DecidableEq Tweak] [DecidableEq Y] [Inhabited M]
       return gameState.valid && decide (j ∉ opened) &&
         decide (prob.th.eval pk t m = prob.th.eval pk t x)
 
-/-- The SM-DT-OpenPRE success probability. -/
+/-- The SM-DT-OpenPRE advantage: the probability that `experiment adv` returns `true`, that is,
+that the adversary inverts a target it did not open. -/
 noncomputable def advantage [DecidableEq Tweak] [DecidableEq Y] [Inhabited M]
     {prob : Problem ι PkSeed Tweak M Y}
     (adv : Adversary prob) : ℝ≥0∞ :=
@@ -220,7 +261,7 @@ variable [Inhabited M] {targets : List (Tweak × M)} {j : ℕ} {opened : List �
 theorem openOracle_run :
     (openOracle targets j).run opened =
       pure ((targets[j]?.map Prod.snd).getD default, opened ++ [j]) := by
-  simp [openOracle]
+  simp [openOracle_apply]
 
 end SM_DT_OpenPRE_SourceFinalValidity
 

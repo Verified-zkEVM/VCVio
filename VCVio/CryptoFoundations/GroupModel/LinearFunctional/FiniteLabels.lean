@@ -22,20 +22,6 @@ open OracleComp OracleSpec
 
 namespace GroupModel.LinearFunctional
 
-private theorem allPaths_mono {I α : Type} {spec : OracleSpec I}
-    {P P' : I → Prop} {Q Q' : α → Prop} (oa : OracleComp spec α)
-    (hp : ∀ q, P q → P' q) (hq : ∀ a, Q a → Q' a)
-    (h : allPathsSatisfy P Q (fun _ => Set.univ) oa) :
-    allPathsSatisfy P' Q' (fun _ => Set.univ) oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      simp only [allPathsSatisfy_pure] at h ⊢
-      exact hq a h
-  | query_bind q next ih =>
-      obtain ⟨hroot, htail⟩ := (allPathsSatisfy_query_bind q next).mp h
-      exact (allPathsSatisfy_query_bind q next).mpr
-        ⟨hp q hroot, fun r hr => ih r (htail r hr)⟩
-
 private theorem exists_cover {I α M : Type} {spec : OracleSpec I}
     [∀ q, Finite (spec.Range q)] (queries : I → Finset M) (outputs : α → Finset M)
     (oa : OracleComp spec α) :
@@ -53,8 +39,8 @@ private theorem exists_cover {I α M : Type} {spec : OracleSpec I}
       have hsub : covers r ⊆ queries q ∪ Finset.univ.biUnion covers := by
         intro m hm
         exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨r, Finset.mem_univ _, hm⟩)
-      exact allPaths_mono (next r) (fun _ h => h.trans hsub)
-        (fun _ h => h.trans hsub) (hcovers r)
+      exact allPathsSatisfy_mono (fun _ h => h.trans hsub)
+        (fun _ h => h.trans hsub) (fun _ => le_rfl) (hcovers r)
 
 /-- A finite family of finite-answer programs has a common finite label cover containing every
 query and output label on every adaptive path. The label type itself may be infinite. -/
@@ -70,8 +56,8 @@ theorem exists_finite_label_cover {I α M K : Type} {spec : OracleSpec I}
   have hsub : covers k ⊆ Finset.univ.biUnion covers := by
     intro m hm
     exact Finset.mem_biUnion.mpr ⟨k, Finset.mem_univ _, hm⟩
-  exact allPaths_mono (oa k) (fun _ h => h.trans hsub)
-    (fun _ h => h.trans hsub) (hcovers k)
+  exact allPathsSatisfy_mono (fun _ h => h.trans hsub)
+    (fun _ h => h.trans hsub) (fun _ => le_rfl) (hcovers k)
 
 /-- Private lookups stay inside a finite cover; ordinary randomness is unrestricted. -/
 @[expose] def QueriesCovered {M R α : Type} (S : Finset M)

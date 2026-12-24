@@ -26,5 +26,6 @@ one, cite the row in docs/reading/upstream-alignment.md. -->
 - [ ] If a simp/grind/gcongr set changed: the gate files under `VCVioTest/` gained one-call
       entries, no proof gained a second tactic call outside a dated gap pair, and the before/after
       line counts of the touched proofs are listed above.
-- [ ] The title follows `CONTRIBUTING.md` (*Title*).
+- [ ] Public API changes have been checked against the module diff and declaration report.
+      A breaking change has a `!` title and a downstream migration entry (*Title* in `CONTRIBUTING.md`).
 - [ ] The description matches the code and the validation evidence.

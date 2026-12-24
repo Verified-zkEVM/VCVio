@@ -76,6 +76,16 @@ Used in:
 - `VCVio/CryptoFoundations/HardnessAssumptions/TweakableHash/ToFinalValidity.lean`
 - `VCVio/CryptoFoundations/HardnessAssumptions/TweakableHash/ToFinalValidity/Core.lean`
 
+### CDFFJ21
+
+Cas Cremers, Samed Düzlü, Rune Fiedler, Marc Fischlin, and Christian Janson.
+*BUFFing signature schemes beyond unforgeability and the case of post-quantum signatures*.
+In *2021 IEEE Symposium on Security and Privacy* (S&P 2021).
+Preprint: <https://eprint.iacr.org/2020/1525>
+
+Used in:
+- `VCVio/CryptoFoundations/SignatureAlg/Buff.lean`
+
 ### DKKW25
 
 Justin Drake, Dmitry Khovratovich, Mikhail Kudinov, and Benedikt Wagner.
@@ -84,6 +94,11 @@ Cryptology ePrint Archive, Report 2025/055, 2025.
 Preprint: <https://eprint.iacr.org/2025/055>
 
 Used in:
+- `VCVio/CryptoFoundations/SyncSignatureAlg.lean`
+- `HashSig/GXMSS/Scheme.lean`
+- `HashSig/GXMSS/Completeness.lean`
+- `HashSig/GXMSS/Security/Interval/Unforgeability.lean`
+- `docs/reading/gxmss.md`
 - `VCVio/CryptoFoundations/TweakableHash.lean`
 - `VCVio/CryptoFoundations/HardnessAssumptions/TweakableHash/SMDTTCR.lean`
 - `VCVio/CryptoFoundations/HardnessAssumptions/TweakableHash/SMDTPRE.lean`

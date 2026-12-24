@@ -9,11 +9,37 @@ module
 public import VCVio.CryptoFoundations.SignatureAlg.RomQueryCount
 
 /-!
-# Canonical wire interfaces for signatures
+# Wire encodings of signature schemes
 
-Canonical decoding preserves exact returned-pair freshness. The adversary transformation
-forwards ambient queries and translates each signing query once. Message encoding is fixed
-by the interface; transporting security requires its injectivity.
+This file wraps a signature scheme `alg` in a wire format and proves that the wrapper is SUF-CMA
+secure whenever `alg` is. The wrapper `SignatureAlg.Wire.scheme alg message pk sig` signs wire
+messages of type `E`, which the fixed function `message : E → M` maps to messages of `alg`. It
+represents public keys and signatures by canonical encodings (`SignatureAlg.CanonicalEncoding`):
+each value has exactly one encoding, and parsing rejects every other wire value. Verification
+returns `false` on a public key or signature that does not parse.
+
+The reduction `SignatureAlg.Wire.reduce` turns a wire adversary into an adversary against `alg`.
+It forwards the ambient queries unchanged and answers each wire signing query with exactly one
+signing query of `alg`. Canonical parsing makes freshness carry over: a wire pair that the
+signing oracle never returned parses to a pair of `alg` that it never returned, even when the
+message was already signed. The proof also needs `message` to be injective.
+
+## Main definitions
+
+* `SignatureAlg.CanonicalEncoding α β`: an encoding of `α` into `β` with a parser that accepts
+  exactly the encodings.
+* `SignatureAlg.Wire.scheme alg message pk sig`: the scheme `alg` on wire messages, public keys
+  and signatures.
+* `SignatureAlg.Wire.reduce`: the adversary against `alg` built from a wire adversary.
+
+## Main statements
+
+* `SignatureAlg.Wire.strongUnforgeableAdvantage_le`: for injective `message`, the SUF-CMA
+  advantage of a wire adversary in the random oracle model is at most that of its reduction.
+* `SignatureAlg.Wire.prEvent_strongUnforgeableExperiment_le`: the same bound under any stateful
+  handler of the ambient oracles.
+* `SignatureAlg.Wire.romQueryBound_reduce`: the reduction keeps the hash and signing query bounds
+  of the wire adversary.
 -/
 
 public section
@@ -22,8 +48,10 @@ open OracleSpec OracleComp
 
 namespace SignatureAlg
 
-/-- An exact parser for canonical encodings, with a value for unsuccessful reduction outputs.
-The fallback is never used to accept a wire signature. -/
+/-- A canonical encoding of `α` into wire values `β`: an encoding `encode` and a parser `decode`
+that succeeds exactly on the encodings. A wire value parses only if it is the encoding of the
+result. The structure also carries a default value `fallback`, which `CanonicalEncoding.read`
+returns when parsing fails. -/
 structure CanonicalEncoding (α β : Type) where
   /-- The canonical wire representation of a semantic value. -/
   encode : α → β
@@ -31,7 +59,9 @@ structure CanonicalEncoding (α β : Type) where
   decode : β → Option α
   /-- Parsing succeeds exactly on the canonical representation of its result. -/
   decode_eq_some_iff : ∀ b a, decode b = some a ↔ b = encode a
-  /-- Candidate used by the reduction after a failed parse; it never bypasses wire rejection. -/
+  /-- The value returned by `read` when parsing fails. `Wire.reduce` outputs it as the signature
+  when the wire adversary's signature does not parse. The wire verifier rejects every such
+  signature whatever the fallback is. -/
   fallback : α
 
 namespace CanonicalEncoding
@@ -41,12 +71,13 @@ variable {α β : Type} (c : CanonicalEncoding α β)
 @[simp] theorem decode_encode (a : α) : c.decode (c.encode a) = some a :=
   (c.decode_eq_some_iff _ _).2 rfl
 
-/-- A total reader for the reduction's final candidate. -/
+/-- Parse a wire value, returning `fallback` when parsing fails. -/
 @[expose] def read (b : β) : α := (c.decode b).getD c.fallback
 
 @[simp] theorem read_encode (a : α) : c.read (c.encode a) = a := by
   simp [read]
 
+/-- A canonical encoding is injective. -/
 theorem encode_injective : Function.Injective c.encode := by
   intro a b h
   have := congrArg c.decode h
@@ -58,8 +89,11 @@ namespace Wire
 
 variable {ι : Type} {spec : OracleSpec ι} {M E PK WPK SK S WS : Type}
 
-/-- A scheme with fixed message encoding and strict public-key and signature parsers.
-The signing oracle receives only challenger-generated public keys. -/
+/-- The scheme `alg` on wire messages `E`, wire public keys `WPK` and wire signatures `WS`. Key
+generation encodes the public key. Signing parses the public key, signs `message msg` and
+encodes the signature. Verification returns `false` when the public key or the signature does not
+parse, and otherwise verifies `message msg`. Signing reads the public key with `read`, which is
+exact on the encoded public keys that key generation produces. -/
 @[expose] def scheme (alg : SignatureAlg (OracleComp spec) M PK SK S)
     (message : E → M) (pk : CanonicalEncoding PK WPK) (sig : CanonicalEncoding S WS) :
     SignatureAlg (OracleComp spec) E WPK SK WS where
@@ -99,14 +133,19 @@ theorem map_scheme {ι' : Type} {spec' : OracleSpec ι'}
   · funext key msg raw
     cases hp : pk.decode key <;> cases hs : sig.decode raw <;> simp [scheme, hp, hs]
 
-/-- Signing-query translation; every ambient query is forwarded unchanged. -/
-@[expose] def signingImpl (message : E → M) (sig : CanonicalEncoding S WS) :
-    QueryImpl (spec + (E →ₒ WS)) (OracleComp (spec + (M →ₒ S)))
+/-- Answer the queries of a wire adversary with the queries of an adversary against `alg`: each
+ambient query is forwarded unchanged, and a wire signing query on `msg` becomes one signing query
+on `message msg`, whose signature is encoded with `sig`. -/
+@[expose, simps] def signingImpl (message : E → M) (sig : CanonicalEncoding S WS) :
+    QueryImpl (spec + (E →ₒ WS)) (OracleComp (spec + (M →ₒ S))) where
+  toFun
   | .inl t => (query (spec := spec + (M →ₒ S)) (.inl t) : OracleComp _ (spec.Range t))
   | .inr msg => sig.encode <$>
       (query (spec := spec + (M →ₒ S)) (.inr (message msg)) : OracleComp _ S)
 
-/-- The named wire-to-structured strong-unforgeability reduction. -/
+/-- The SUF-CMA reduction from the wire scheme to `alg`. On the public key `key`, it runs the
+wire adversary on the encoded key `pk.encode key`, answers its queries with `Wire.signingImpl`,
+and turns its forgery `(msg, raw)` into `(message msg, sig.read raw)`. -/
 @[expose] def reduce (alg : SignatureAlg (OracleComp spec) M PK SK S)
     (message : E → M) (pk : CanonicalEncoding PK WPK) (sig : CanonicalEncoding S WS)
     (adv : StrongUnforgeableAdversary (scheme alg message pk sig)) :
@@ -114,12 +153,15 @@ theorem map_scheme {ι' : Type} {spec' : OracleSpec ι'}
   main key := (fun pair => (message pair.1, sig.read pair.2)) <$>
     simulateQ (signingImpl message sig) (adv.main (pk.encode key))
 
-/-- Translate the structured signing log back to wire signatures. -/
+/-- The signing log of `alg` that corresponds to a wire signing log: each entry `(msg, raw)` whose
+signature parses becomes `(message msg, s)` with `s` the parsed signature. -/
 @[expose] def decodeLog (message : E → M) (sig : CanonicalEncoding S WS)
     (log : QueryLog (E →ₒ WS)) : QueryLog (M →ₒ S) :=
   log.filterMap fun entry => (fun s => ⟨message entry.1, s⟩) <$> sig.decode entry.2
 
-/-- The signing-oracle transcript commutes with canonical encoding. -/
+/-- Running a wire client through `Wire.signingImpl` with the signing oracle of `alg` gives the
+same output as running it with the signing oracle of the wire scheme under `pk.encode key`, and
+the signing log of `alg` is the `decodeLog` of the wire log. -/
 theorem runWithSigningOracle_signingImpl
     (alg : SignatureAlg (OracleComp spec) M PK SK S)
     (message : E → M) (pk : CanonicalEncoding PK WPK) (sig : CanonicalEncoding S WS)
@@ -134,10 +176,10 @@ theorem runWithSigningOracle_signingImpl
       CanonicalEncoding.read_encode, QueryImpl.passthrough_add, decodeLog] at ih
     cases t with
     | inl t =>
-      simp [runWithSigningOracle, signingImpl, signingOracle, scheme, QueryImpl.passthrough_add,
-        ih, decodeLog]
+      simp [runWithSigningOracle, signingImpl_apply, signingOracle, scheme,
+        QueryImpl.passthrough_add, ih, decodeLog]
     | inr msg =>
-      simp [runWithSigningOracle, signingImpl, signingOracle, scheme,
+      simp [runWithSigningOracle, signingImpl_apply, signingOracle, scheme,
         QueryImpl.passthrough_add, ih, decodeLog]
 
 /-- An accepted fresh wire pair gives a fresh structured pair, including for a second
@@ -164,7 +206,9 @@ theorem fresh_of_fresh (message : E → M) (hinj : Function.Injective message)
     subst r
     exact hfresh hw
 
-/-- Translating signing queries preserves both ROM budgets, including repeated hash calls. -/
+/-- The reduction makes the same hash and signing queries as the wire adversary: if the wire
+adversary makes at most `qh` hash queries and `qs` signing queries on every path, repeated queries
+included, then `Wire.reduce` satisfies the same bound. -/
 theorem romQueryBound_reduce {ιh : Type} {hs : OracleSpec ιh}
     (alg : SignatureAlg (OracleComp (unifSpec + hs)) M PK SK S)
     (message : E → M) (pk : CanonicalEncoding PK WPK) (sig : CanonicalEncoding S WS)
@@ -175,12 +219,12 @@ theorem romQueryBound_reduce {ιh : Type} {hs : OracleSpec ιh}
   constructor
   · simp only [StrongUnforgeableAdversary.toUnforgeableAdversary, reduce, isQueryBoundP_map_iff]
     apply hh.simulateQ_of_step
-    · rintro ((_ | _) | _) ht <;> simp_all [IsHashQuery, signingImpl]
-    · rintro ((_ | _) | _) ht <;> simp_all [IsHashQuery, signingImpl]
+    · rintro ((_ | _) | _) ht <;> simp_all [IsHashQuery, signingImpl_apply]
+    · rintro ((_ | _) | _) ht <;> simp_all [IsHashQuery, signingImpl_apply]
   · simp only [StrongUnforgeableAdversary.toUnforgeableAdversary, reduce, isQueryBoundP_map_iff]
     apply hs.simulateQ_of_step
-    · rintro ((_ | _) | _) ht <;> simp_all [IsSignQuery, signingImpl]
-    · rintro ((_ | _) | _) ht <;> simp_all [IsSignQuery, signingImpl]
+    · rintro ((_ | _) | _) ht <;> simp_all [IsSignQuery, signingImpl_apply]
+    · rintro ((_ | _) | _) ht <;> simp_all [IsSignQuery, signingImpl_apply]
 
 /-- Mapping an adversary's output leaves its signing log unchanged. -/
 theorem runWithSigningOracle_map
@@ -192,8 +236,9 @@ theorem runWithSigningOracle_map
   rfl
 
 open scoped Classical in
-/-- The reduced experiment shares its entire key generation and signing stage with the
-wire experiment, and checks the decoded candidate against the decoded returned-pair log. -/
+/-- The SUF-CMA experiment of the reduction has the same key generation and adversary run as
+the wire experiment. It verifies the parsed candidate with `alg` and checks it against the
+`decodeLog` of the wire signing log. -/
 theorem strongUnforgeableExperiment_reduce
     (alg : SignatureAlg (OracleComp spec) M PK SK S)
     (message : E → M) (pk : CanonicalEncoding PK WPK) (sig : CanonicalEncoding S WS)
@@ -212,8 +257,10 @@ theorem strongUnforgeableExperiment_reduce
   rfl
 
 open scoped Classical in
-/-- Strong wire unforgeability is bounded by the named structured reduction under any
-stateful probabilistic oracle interpretation. No extra hash or signing query is introduced. -/
+/-- For injective `message`, under any stateful handler `so` of the ambient oracles and from any
+initial state, the probability that the wire adversary wins the SUF-CMA experiment is at most
+the probability that `Wire.reduce` wins it against `alg`. The reduction makes no extra hash or
+signing query (`Wire.romQueryBound_reduce`). -/
 theorem prEvent_strongUnforgeableExperiment_le
     (alg : SignatureAlg (OracleComp spec) M PK SK S)
     (message : E → M) (hinj : Function.Injective message)
@@ -246,8 +293,9 @@ theorem prEvent_strongUnforgeableExperiment_le
     · have ht := fresh_of_fresh message hinj sig log msg raw s hd hf
       simp [hf, ht]
 
-/-- The wire game's strong forging advantage is at most that of its budget-preserving
-structured reduction in the same random-oracle model. -/
+/-- For injective `message`, the SUF-CMA advantage of a wire adversary in the random oracle model
+`ProbCompRuntime.rom hs` is at most the SUF-CMA advantage of `Wire.reduce` against `alg`, which
+keeps the adversary's hash and signing query bounds (`Wire.romQueryBound_reduce`). -/
 theorem strongUnforgeableAdvantage_le {ιh : Type} {hs : OracleSpec ιh}
     [DecidableEq ιh] [∀ t, SampleableType (hs.Range t)]
     (alg : SignatureAlg (OracleComp (unifSpec + hs)) M PK SK S)

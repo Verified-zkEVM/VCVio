@@ -53,6 +53,47 @@ instance Epoch.IsActive.instDecidable (I : Interval h) (e : Fin (2 ^ h)) :
     Decidable (Epoch.IsActive I e) :=
   inferInstanceAs (Decidable (I.first ≤ e ∧ e ≤ I.last))
 
+end GXMSS.IntervalMerkle
+
+namespace GXMSS.Interval
+
+open GXMSS.IntervalMerkle
+
+variable {h : ℕ}
+
+/-- The `i`-th active epoch. -/
+@[expose] def activeEpoch (I : Interval h)
+    (i : Fin I.length) : Fin (2 ^ h) :=
+  ⟨I.first.val + i.val, by
+    have := I.last.isLt
+    have := I.ordered
+    have := i.isLt
+    simp only [Interval.length] at this
+    omega⟩
+
+/-- Every enumerated epoch belongs to the interval. -/
+theorem activeEpoch_isActive (I : Interval h)
+    (i : Fin I.length) : Epoch.IsActive I (activeEpoch I i) := by
+  have := I.ordered
+  have hi := i.isLt
+  simp only [Interval.length] at hi
+  simp only [Epoch.IsActive, activeEpoch, Fin.le_def]
+  omega
+
+/-- Active enumeration does not duplicate an epoch. -/
+theorem activeEpoch_injective (I : Interval h) : Function.Injective (activeEpoch I) := by
+  intro i j hij
+  have := congrArg Fin.val hij
+  apply Fin.ext
+  dsimp [activeEpoch] at this
+  omega
+
+end GXMSS.Interval
+
+namespace GXMSS.IntervalMerkle
+
+variable {h : ℕ}
+
 /-- The dyadic leaf span is disjoint from the active interval, independently of address validity. -/
 @[expose] def Subtree.DisjointFromInterval (I : Interval h)
     (subtreeHeight subtreeIndex : ℕ) : Prop :=
@@ -91,33 +132,31 @@ theorem Subtree.IsInactiveFrontier.height_le {I : Interval h} {subtreeHeight sub
     (hf : IsInactiveFrontier I subtreeHeight subtreeIndex) : subtreeHeight ≤ h :=
   hf.height_lt.le
 
-/-- The strict frontier characterization agrees with the expanded legal-address formula,
-including its root alternative: a nonempty active interval rules out an inactive legal root. -/
-theorem Subtree.isInactiveFrontier_iff_expanded (I : Interval h)
-    (subtreeHeight subtreeIndex : ℕ) :
-    IsInactiveFrontier I subtreeHeight subtreeIndex ↔
-      subtreeHeight ≤ h ∧ (subtreeIndex + 1) * 2 ^ subtreeHeight ≤ 2 ^ h ∧
-        DisjointFromInterval I subtreeHeight subtreeIndex ∧
-        (subtreeHeight = h ∨
-          ¬ DisjointFromInterval I (subtreeHeight + 1) (subtreeIndex / 2)) := by
-  constructor
-  · rintro ⟨hlt, hspan, hdisjoint, hparent⟩
-    exact ⟨Nat.le_of_lt hlt, hspan, hdisjoint, Or.inr hparent⟩
-  · rintro ⟨hle, hspan, hdisjoint, hparent⟩
-    have hlt : subtreeHeight < h := by
-      by_contra hnot
-      have heq : subtreeHeight = h := by omega
-      subst subtreeHeight
-      have hp : 0 < 2 ^ h := by positivity
-      have hi : subtreeIndex = 0 := by nlinarith
-      subst subtreeIndex
-      have hfirst : I.first.val < 2 ^ h := I.first.isLt
-      simp only [DisjointFromInterval, zero_add, one_mul, zero_mul] at hdisjoint
-      omega
-    refine ⟨hlt, hspan, hdisjoint, ?_⟩
-    rcases hparent with hroot | hparent
-    · omega
-    · exact hparent
+/-- A subtree whose leaves lie among those of a subtree disjoint from the interval is disjoint
+from it. -/
+theorem Subtree.DisjointFromInterval.of_contained {I : Interval h}
+    {subtreeHeight subtreeIndex level index : ℕ}
+    (hd : Subtree.DisjointFromInterval I subtreeHeight subtreeIndex)
+    (hlower : subtreeIndex * 2 ^ subtreeHeight ≤ index * 2 ^ level)
+    (hupper : (index + 1) * 2 ^ level ≤ (subtreeIndex + 1) * 2 ^ subtreeHeight) :
+    Subtree.DisjointFromInterval I level index := by
+  rcases hd with hd | hd
+  · exact Or.inl (hupper.trans hd)
+  · exact Or.inr (lt_of_lt_of_le hd hlower)
+
+/-- A subtree within the `2 ^ h` leaves that is disjoint from the interval lies below the root,
+because the interval is nonempty. -/
+theorem Subtree.DisjointFromInterval.height_lt {I : Interval h} {subtreeHeight subtreeIndex : ℕ}
+    (hd : Subtree.DisjointFromInterval I subtreeHeight subtreeIndex)
+    (hspan : (subtreeIndex + 1) * 2 ^ subtreeHeight ≤ 2 ^ h) : subtreeHeight < h := by
+  by_contra hnot
+  have hpow : 2 ^ h ≤ 2 ^ subtreeHeight := Nat.pow_le_pow_right (by decide) (by omega)
+  have hfirst := I.first.isLt
+  rw [add_one_mul] at hspan
+  rcases hd with hd | hd
+  · rw [add_one_mul] at hd
+    omega
+  · omega
 
 /-- A leaf is disjoint from the interval exactly when its epoch is inactive. -/
 theorem Subtree.disjointFromInterval_leaf_iff (I : Interval h) (e : Fin (2 ^ h)) :
@@ -125,14 +164,24 @@ theorem Subtree.disjointFromInterval_leaf_iff (I : Interval h) (e : Fin (2 ^ h))
   simp only [Subtree.DisjointFromInterval, Epoch.IsActive, pow_zero, mul_one, not_and_or, not_le]
   omega
 
+/-- A subtree contains an epoch when its leaf span contains the epoch index. -/
+@[expose] def Subtree.CoversEpoch (subtreeHeight subtreeIndex epoch : ℕ) : Prop :=
+  subtreeIndex * 2 ^ subtreeHeight ≤ epoch ∧ epoch < (subtreeIndex + 1) * 2 ^ subtreeHeight
+
+/-- A subtree covers an epoch exactly when it is the epoch's ancestor at its height. -/
+theorem Subtree.coversEpoch_iff (subtreeHeight subtreeIndex epoch : ℕ) :
+    Subtree.CoversEpoch subtreeHeight subtreeIndex epoch ↔
+      epoch / 2 ^ subtreeHeight = subtreeIndex := by
+  refine ⟨fun hcover => Nat.div_eq_of_lt_le hcover.1 hcover.2, ?_⟩
+  rintro rfl
+  exact ⟨Nat.div_mul_le_self epoch _, by
+    simpa [Nat.mul_comm] using Nat.lt_mul_div_succ epoch (by positivity : 0 < 2 ^ subtreeHeight)⟩
+
 /-- No ancestor of an active epoch is disjoint from the interval. -/
 theorem Epoch.isActive_ancestor_not_disjointFromInterval (I : Interval h) (e : Fin (2 ^ h))
     (he : Epoch.IsActive I e) (subtreeHeight : ℕ) :
     ¬ Subtree.DisjointFromInterval I subtreeHeight (e.val / 2 ^ subtreeHeight) := by
-  have hlow := Nat.div_mul_le_self e.val (2 ^ subtreeHeight)
-  have hhigh : e.val < (e.val / 2 ^ subtreeHeight + 1) * 2 ^ subtreeHeight := by
-    simpa [Nat.mul_comm] using
-      (Nat.lt_mul_div_succ e.val (by positivity : 0 < 2 ^ subtreeHeight))
+  obtain ⟨hlow, hhigh⟩ := (Subtree.coversEpoch_iff subtreeHeight _ e.val).2 rfl
   rcases he with ⟨ha, hb⟩
   simp only [Subtree.DisjointFromInterval, Fin.le_def] at *
   omega
@@ -144,40 +193,23 @@ theorem Epoch.isActive_ancestor_not_isInactiveFrontier (I : Interval h) (e : Fin
   intro hf
   exact Epoch.isActive_ancestor_not_disjointFromInterval I e he subtreeHeight hf.disjoint
 
-/-- A child on an epoch's ancestor chain remains inactive when its parent is inactive. -/
-theorem Subtree.disjointFromInterval_child_of_parent (I : Interval h) (e : Fin (2 ^ h)) (z : ℕ)
-    (hp : Subtree.DisjointFromInterval I (z + 1) (e.val / 2 ^ (z + 1))) :
-    Subtree.DisjointFromInterval I z (e.val / 2 ^ z) := by
-  let c := e.val / 2 ^ z
-  have hdiv : e.val / 2 ^ (z + 1) = c / 2 := by
-    simp [c, pow_succ, Nat.div_div_eq_div_mul]
-  have hlow : (c / 2) * 2 ≤ c := Nat.div_mul_le_self c 2
-  have hhigh : c + 1 ≤ (c / 2 + 1) * 2 :=
-    Nat.succ_le_of_lt (by simpa [Nat.mul_comm] using
-      (Nat.lt_mul_div_succ c (by decide : 0 < 2)))
-  have hpow : 2 ^ (z + 1) = 2 ^ z * 2 := pow_succ 2 z
-  have hlow' : (c / 2) * 2 ^ (z + 1) ≤ c * 2 ^ z := by
-    rw [hpow]
-    nlinarith [Nat.mul_le_mul_right (2 ^ z) hlow]
-  have hhigh' : (c + 1) * 2 ^ z ≤ (c / 2 + 1) * 2 ^ (z + 1) := by
-    rw [hpow]
-    nlinarith [Nat.mul_le_mul_right (2 ^ z) hhigh]
-  rcases hp with hbefore | hafter
-  · left
-    rw [hdiv] at hbefore
-    exact hhigh'.trans hbefore
-  · right
-    rw [hdiv] at hafter
-    exact lt_of_lt_of_le hafter hlow'
+/-- The subtree at height `z` and index `i` is disjoint from the interval when its ancestor at
+height `k ≥ z` and index `i / 2 ^ (k - z)` is. -/
+theorem Subtree.disjointFromInterval_descendant (I : Interval h) (z k i : ℕ) (hzk : z ≤ k)
+    (hk : Subtree.DisjointFromInterval I k (i / 2 ^ (k - z))) :
+    Subtree.DisjointFromInterval I z i := by
+  have hpow : 2 ^ k = 2 ^ (k - z) * 2 ^ z := by rw [← pow_add, Nat.sub_add_cancel hzk]
+  have hhigh := Nat.lt_mul_div_succ i (by positivity : 0 < 2 ^ (k - z))
+  refine hk.of_contained ?_ ?_ <;> rw [hpow, ← Nat.mul_assoc]
+  · exact Nat.mul_le_mul_right _ (Nat.div_mul_le_self i _)
+  · exact Nat.mul_le_mul_right _ (Nat.succ_le_of_lt (by rwa [Nat.mul_comm] at hhigh))
 
-/-- Inactivity propagates from an ancestor to every descendant on the same epoch path. -/
-theorem Subtree.disjointFromInterval_descendant (I : Interval h) (e : Fin (2 ^ h))
-    (z k : ℕ) (hzk : z ≤ k)
-    (hk : Subtree.DisjointFromInterval I k (e.val / 2 ^ k)) :
-    Subtree.DisjointFromInterval I z (e.val / 2 ^ z) := by
-  induction k, hzk using Nat.le_induction with
-  | base => exact hk
-  | succ k _ ih => exact ih (Subtree.disjointFromInterval_child_of_parent I e k hk)
+/-- The subtree at height `z` and index `i` is disjoint from the interval when its parent, at
+height `z + 1` and index `i / 2`, is. -/
+theorem Subtree.disjointFromInterval_child_of_parent (I : Interval h) (z i : ℕ)
+    (hp : Subtree.DisjointFromInterval I (z + 1) (i / 2)) : Subtree.DisjointFromInterval I z i :=
+  Subtree.disjointFromInterval_descendant I z (z + 1) i (Nat.le_succ z)
+    (by rwa [Nat.add_sub_cancel_left, pow_one])
 
 /-- The greatest height `z ≤ h` at which the ancestor of `e` is disjoint from the interval. At an
 active epoch no ancestor is disjoint and the value is `0`. -/
@@ -210,25 +242,13 @@ theorem frontierLevel_isInactiveFrontier (I : Interval h) (e : Fin (2 ^ h))
     omega
   have hdiv : (e.val / 2 ^ m) / 2 = e.val / 2 ^ (m + 1) := by
     simp [pow_succ, Nat.div_div_eq_div_mul]
-  apply (Subtree.isInactiveFrontier_iff_expanded I m _).2
-  refine ⟨hle, hbound, hm, ?_⟩
-  by_cases htop : m = h
-  · exact Or.inl htop
-  · right
-    rw [hdiv]
-    exact hparent (by omega)
-
-/-- A subtree contains an epoch when its leaf span contains the epoch index. -/
-@[expose] def Subtree.CoversEpoch (subtreeHeight subtreeIndex epoch : ℕ) : Prop :=
-  subtreeIndex * 2 ^ subtreeHeight ≤ epoch ∧ epoch < (subtreeIndex + 1) * 2 ^ subtreeHeight
+  have hlt := hm.height_lt hbound
+  exact ⟨hlt, hbound, hm, hdiv ▸ hparent hlt⟩
 
 /-- The ancestor of an epoch at height `frontierLevel I e` covers that epoch. -/
 theorem frontierLevel_coversEpoch (I : Interval h) (e : Fin (2 ^ h)) :
-    Subtree.CoversEpoch (frontierLevel I e) (e.val / 2 ^ frontierLevel I e) e.val := by
-  constructor
-  · exact Nat.div_mul_le_self e.val (2 ^ frontierLevel I e)
-  · simpa [Nat.mul_comm] using
-      (Nat.lt_mul_div_succ e.val (by positivity : 0 < 2 ^ frontierLevel I e))
+    Subtree.CoversEpoch (frontierLevel I e) (e.val / 2 ^ frontierLevel I e) e.val :=
+  (Subtree.coversEpoch_iff _ _ _).2 rfl
 
 /-- No other maximal inactive subtree covering an inactive epoch has a different address. -/
 theorem Subtree.isInactiveFrontier_unique (I : Interval h) (e : Fin (2 ^ h))
@@ -238,7 +258,7 @@ theorem Subtree.isInactiveFrontier_unique (I : Interval h) (e : Fin (2 ^ h))
     subtreeHeight = frontierLevel I e ∧ subtreeIndex = e.val / 2 ^ subtreeHeight := by
   let m := frontierLevel I e
   have hindex : subtreeIndex = e.val / 2 ^ subtreeHeight :=
-    (Nat.div_eq_of_lt_le hcover.1 hcover.2).symm
+    ((Subtree.coversEpoch_iff _ _ _).1 hcover).symm
   have hlevel_le : subtreeHeight ≤ m := by
     have hfind := Nat.le_findGreatest (P := fun z => Subtree.DisjointFromInterval I z (e.val /
       2 ^ z))
@@ -255,7 +275,8 @@ theorem Subtree.isInactiveFrontier_unique (I : Interval h) (e : Fin (2 ^ h))
     have hparent : ¬ Subtree.DisjointFromInterval I (subtreeHeight + 1)
         (e.val / 2 ^ (subtreeHeight + 1)) := by
       simpa [hindex, pow_succ, Nat.div_div_eq_div_mul] using hf.parent_not_disjoint
-    exact hparent (Subtree.disjointFromInterval_descendant I e (subtreeHeight + 1) m (by omega) hm)
+    exact hparent (Subtree.disjointFromInterval_descendant I _ m _ (by omega) (by
+      rwa [Nat.div_div_eq_div_mul, ← pow_add, Nat.add_sub_of_le (by omega)]))
   exact ⟨by omega, hindex⟩
 
 /-- A frontier node can cover only epochs outside the active interval. -/

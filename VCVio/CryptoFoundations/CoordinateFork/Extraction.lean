@@ -148,6 +148,8 @@ measured by `VCVio/OracleComp/QueryTracking/`. Bridging the two is future work. 
 
 section Operational
 
+variable [FinEnum ι] [FinEnum S]
+
 /-- The composite extractor over the paper's algorithm: run Figure 11 against the prover's
 response table, then hand the accepting transcripts it returns to the `k`-ary extractor. The
 lookup count the loop reports is carried through unchanged. -/
@@ -181,6 +183,7 @@ theorem sub_div_le_prEvent_extracted_coordExtractOp [Nonempty S]
   exact hss pc (transcripts τ X)
     (isCoordSpecialSoundTranscripts_of_goodTranscripts ⟨τ, X, hEq ▸ rfl, hss', hpay⟩) w hw
 
+omit [Fintype S] in
 /-- **The expected-lookup clause, for the paper's algorithm.** The composite reports exactly the
 lookups its fork made, so the bound is the fork's. -/
 theorem lintegral_cost_coordExtractOp_le

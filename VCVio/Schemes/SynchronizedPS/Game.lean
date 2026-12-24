@@ -30,9 +30,9 @@ private theorem fixed_writerTMapBase {F T G₁ G₂ Gₜ : Type}
         (scheme (Period := T) e g₂).signingOracle pk sk) =
     (unifFwdAnswerImpl (QueryImpl.ofFn H)).liftTarget
       (WriterT (QueryLog ((T × F) →ₒ G₁)) ProbComp) +
-      QueryImpl.withLogging (fun m : T × F =>
-        (pure ((sk.1 + sk.2 * m.2) • H m.1) : ProbComp G₁)) := by
-  funext q
+      QueryImpl.withLogging ⟨fun m : T × F =>
+        (pure ((sk.1 + sk.2 * m.2) • H m.1) : ProbComp G₁)⟩ := by
+  ext q : 1
   rcases q with q | m
   · apply WriterT.ext
     simp [QueryImpl.writerTMapBase, QueryImpl.liftTarget]
@@ -55,8 +55,8 @@ theorem runWithSigningOracle_fixedTable {F T G₁ G₂ Gₜ α : Type}
     (fun z => (z.1, weightedSignedMessages z.2)) <$>
       weightedFixedRun H (fun m => (sk.1 + sk.2 * m.2) • H m.1) oa := by
   let base := unifFwdAnswerImpl (QueryImpl.ofFn H)
-  let sign : QueryImpl ((T × F) →ₒ G₁) ProbComp := fun m =>
-    pure ((sk.1 + sk.2 * m.2) • H m.1)
+  let sign : QueryImpl ((T × F) →ₒ G₁) ProbComp := ⟨fun m =>
+    pure ((sk.1 + sk.2 * m.2) • H m.1)⟩
   let hq : HasQuery (unifSpec + (T →ₒ G₁)) ProbComp := base.toHasQuery
   rw [SignatureAlg.runWithSigningOracle_def, QueryImpl.simulateQ_writerTMapBase_run,
     fixed_writerTMapBase]
@@ -80,7 +80,7 @@ theorem runWithSigningOracle_fixedTable {F T G₁ G₂ Gₜ α : Type}
         QueryImpl.liftTarget_apply, StateT.run_monadLift, monadLift_self,
         QueryImpl.run_appendInputLog_apply]
     all_goals
-      simp [weightedFixedOracle, weightedSignedMessages, base, sign, StateT.run,
+      simp [weightedFixedOracle_apply, weightedSignedMessages, base, sign, StateT.run,
         unifFwdAnswerImpl, List.filterMap_cons]
     rfl
   have h := map_run_simulateQ_eq_of_query_map_eq _ _ weightedSignedMessages hstep oa []

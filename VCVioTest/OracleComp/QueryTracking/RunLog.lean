@@ -32,16 +32,20 @@ namespace VCVioTest.RunLog
 @[expose] def queryTrue : OracleComp (Bool →ₒ Bool) Bool := liftM ((Bool →ₒ Bool).query true)
 
 /-- Answer every query `true`. -/
-@[expose] def allTrue : QueryImpl (Bool →ₒ Bool) Id := fun _ => true
+@[expose] def allTrue : QueryImpl (Bool →ₒ Bool) Id where
+  toFun _ := true
 
 /-- Answer every query `false`. -/
-@[expose] def allFalse : QueryImpl (Bool →ₒ Bool) Id := fun _ => false
+@[expose] def allFalse : QueryImpl (Bool →ₒ Bool) Id where
+  toFun _ := false
 
 /-- Answer every query with itself. -/
-@[expose] def echo : QueryImpl (Bool →ₒ Bool) Id := fun b => b
+@[expose] def echo : QueryImpl (Bool →ₒ Bool) Id where
+  toFun b := b
 
 /-- Answer a query by asking it twice and returning the second answer. -/
-@[expose] def twice : QueryImpl (Bool →ₒ Bool) (OracleComp (Bool →ₒ Bool)) := fun t => do
+@[expose] def twice : QueryImpl (Bool →ₒ Bool) (OracleComp (Bool →ₒ Bool)) where
+  toFun t := do
   let _ ← liftM ((Bool →ₒ Bool).query t)
   liftM ((Bool →ₒ Bool).query t)
 
@@ -70,6 +74,31 @@ example : runLog allTrue twoQueries.withQueryLog = runLog allTrue twoQueries :=
 example : runLog allTrue (simulateQ twice queryTrue) = [⟨true, true⟩, ⟨true, true⟩] := by
   rw [runLog_simulateQ]
   simp [queryTrue, twice, allTrue]
+
+-- A family runs to the function of its members' runs and logs them in index order; `echo`
+-- separates the members, and the member at index one makes no query.
+example :
+    evalWithAnswerFn echo (Fin.mOfFn 3 fun i : Fin 3 =>
+      if i = 1 then pure true else liftM ((Bool →ₒ Bool).query (i = 0))) =
+      fun i => if i = 1 then true else (i = 0 : Bool) := by
+  rw [evalWithAnswerFn_fin_mOfFn]
+  funext i
+  fin_cases i <;> simp [echo]
+
+example :
+    runLog echo (Fin.mOfFn 3 fun i : Fin 3 =>
+      if i = 1 then pure true else liftM ((Bool →ₒ Bool).query (i = 0))) =
+      [⟨true, true⟩, ⟨false, false⟩] := by
+  rw [runLog_fin_mOfFn]
+  simp [List.ofFn_succ, echo]
+
+example (f : Fin 0 → OracleComp (Bool →ₒ Bool) Bool) : runLog echo (Fin.mOfFn 0 f) = [] := by
+  rw [runLog_fin_mOfFn, List.ofFn_zero, List.flatten_nil]
+
+example (f : Fin 0 → OracleComp (Bool →ₒ Bool) Bool) :
+    evalWithAnswerFn echo (Fin.mOfFn 0 f) = Fin.elim0 := by
+  rw [evalWithAnswerFn_fin_mOfFn]
+  exact funext fun i => i.elim0
 
 /-! ## Agreeing answers -/
 
@@ -157,7 +186,7 @@ example : ¬ twoQueries.withQueryLog.AllQueriesSatisfy (· = true) := by
 
 /-! ## Fixed answers in a lawful monad -/
 
-example : simulateQ (fun t => (pure (allFalse t) : Option Bool)) twoQueries =
+example : simulateQ ⟨fun t => (pure (allFalse t) : Option Bool)⟩ twoQueries =
     some (evalWithAnswerFn allFalse twoQueries) :=
   simulateQ_pure_eq_evalWithAnswerFn allFalse twoQueries
 

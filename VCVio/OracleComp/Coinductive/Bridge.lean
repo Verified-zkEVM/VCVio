@@ -8,27 +8,26 @@ module
 public import VCVio.OracleComp.OracleComp
 public import PolyFun.ITree.Basic
 
-/-! # Bridge between `OracleComp` and `ITree`
+/-! # Embedding `OracleComp` into interaction trees
 
-`OracleComp spec α` is the *inductive* free monad on `spec.toPFunctor`;
-`ITree spec.toPFunctor α` is the *coinductive* (M-type) free monad on the
-same polynomial functor. Every finite, terminating `OracleComp` program has
-a canonical embedding into the (potentially-infinite) ITree world.
+`OracleComp spec α` is the inductive free monad on `spec.toPFunctor`: a computation is a tree of
+queries in which every path is finite and ends in a returned value. `ITree spec.toPFunctor α`,
+PolyFun's interaction trees, is the coinductive counterpart on the same polynomial functor: its
+trees may query forever. This file defines the embedding `OracleComp.toITree` of computations
+into interaction trees.
 
-This module provides that embedding, `OracleComp.toITree`, together with the
-structural equations (`toITree_pure`, `toITree_queryBind`) that compute it;
-`toITree_pure` is also registered as a simp lemma.
+Only this direction is defined. A map back would exist only on interaction trees that
+terminate, and it would need a well-foundedness argument that this file does not give.
 
-The reverse map "ITree-to-OracleComp" exists *only* on terminating ITrees
-and requires productivity / well-foundedness arguments that are not yet
-in scope; hence we provide only the forward direction here.
+## Main definitions
 
-## Universe restriction
+* `OracleComp.toITree`: the interaction tree of a computation, sending `pure x` to
+  `ITree.pure x` and a query `t` with continuation `k` to `ITree.query t (toITree ∘ k)`.
 
-To keep the polynomial functor uniform-universe, we specialise to
-`OracleSpec.{u, u} ι`. The general `OracleSpec.{u, v}` case would force
-`Poly F α` to live in `Type (max u v + 1)`, which is at odds with our
-single-universe ITree definition.
+## Main statements
+
+* `OracleComp.toITree_pure`, `OracleComp.toITree_queryBind`: the two defining equations.
+  `toITree_pure` is a `@[simp]` lemma.
 -/
 
 @[expose] public section
@@ -51,6 +50,8 @@ def toITree (oa : OracleComp spec α) : ITree spec.toPFunctor α :=
 @[simp] theorem toITree_pure (x : α) :
     toITree (pure x : OracleComp spec α) = ITree.pure x := rfl
 
+/-- A query `t` with continuation `k` becomes the interaction-tree query `t` whose continuation
+embeds `k u` for each answer `u`. -/
 theorem toITree_queryBind (t : spec.Domain) (k : spec.Range t → OracleComp spec α) :
     toITree (queryBind t k) = ITree.query (F := spec.toPFunctor) t (fun u => toITree (k u)) :=
   rfl

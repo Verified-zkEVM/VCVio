@@ -1,0 +1,23 @@
+# Documentation-only package. Every package that requires VCVio resolves every `require` in the
+# root lakefile, so doc-gen4 is required here instead, with VCVio by path. Packages are shared with
+# the root, so a warm root build is reused. This package's manifest is not committed: refresh it
+# from VCVio's manifest first, so Lake keeps the root's pins in the shared directory. From this
+# directory:
+#   MATHLIB_NO_CACHE_ON_UPDATE=1 lake update VCVio
+#   DISABLE_EQUATIONS=1 lake build VCVio:docs ToMathlib:docs LatticeCrypto:docs HashSig:docs Extern:docs
+# The site is written to `.lake/build/doc`. From the repository root,
+# `python3 scripts/trim-docs.py docbuild/.lake/build/doc` then redirects the dependency pages that
+# mathlib4_docs publishes. `.github/workflows/docs.yml` builds, trims and publishes the site.
+name = "docbuild"
+reservoir = false
+packagesDir = "../.lake/packages"
+
+[[require]]
+name = "VCVio"
+path = ".."
+
+# The doc-gen4 tag matches `lean-toolchain`.
+[[require]]
+scope = "leanprover"
+name = "doc-gen4"
+rev = "v4.36.0"

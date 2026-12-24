@@ -13,34 +13,67 @@ public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 /-!
 # Source-final-validity SM-DT-DSPR
 
-SM-DT-DSPR asks an adversary to predict whether one of the targets it selected has a second
-preimage. The public seed is sampled by the experiment and withheld while targets are selected,
-then revealed for the prediction phase. The adversary may evaluate the other members of a
-tweakable-hash collection while selecting targets. All oracle queries are answered and recorded;
-the experiment loses if the final-validity monitor was poisoned by exceeding the cap, repeating a
-target tweak, or using a target tweak on the collection oracle. This is the source game's
-final-validity semantics. The fully qualified declarations live in
-`TweakableHash.SM_DT_DSPR_SourceFinalValidity`, making their semantics explicit beside the
-rejection-on-arrival and source-final-validity games provided by the imported foundation.
+This file defines single-function, distinct-tweak, multi-target decisional second-preimage
+resistance (SM-DT-DSPR) with the final-validity semantics of its source games. The experiment
+samples a public seed and withholds it while the adversary selects targets: the adversary sends
+`(tweak, message)` pairs to the challenge oracle, which answers every query with its hash, and it
+may evaluate the other members of a tweakable-hash collection. Every challenge and collection query
+is answered and recorded in a `TweakableHash.SourceFinalValidity.State`, whose validity bit is
+cleared by a query over the cap, a repeated target tweak, or a target tweak also used in a
+collection query. After the seed is revealed, the adversary outputs a target index `j` and a bit
+`b`.
 
-The security quantity is **not** raw prediction success. `spExperiment` is the source
-proof's `SPprob` baseline: it runs the same adversary, including its prediction phase and target
-selection, but accepts exactly when the selected target has a second preimage, independently of
-the guessed bit. `advantage` is the truncated difference
-`Pr[DSPR] - Pr[SPprob]`, i.e. `max 0 (Pr[DSPR] - Pr[SPprob])` in `ℝ≥0∞`.
+The adversary wins `TweakableHash.SM_DT_DSPR_SourceFinalValidity.experiment` when the validity bit
+is still set, the challenge history has a `j`-th target `(t, m)`, and `b = true` exactly when
+`TweakableHash.SecondPreimageExists th pk t m` holds. The declarations are in the namespace
+`TweakableHash.SM_DT_DSPR_SourceFinalValidity`, which keeps them apart from the
+rejection-on-arrival game `TweakableHash.SM_DT_DSPR_Experiment` of `SMDTDSPR.lean`.
 
-The message space is finite because the winning predicate decides whether a second preimage exists.
-This matches the finite input type in the EasyCrypt development.
+The security quantity is **not** this success probability.
+`TweakableHash.SM_DT_DSPR_SourceFinalValidity.spExperiment` is the `SPprob` baseline of the source
+proof: it runs the same adversary, through target selection and prediction, but accepts exactly
+when the selected target has a second preimage, whatever the guessed bit. The advantage
+`TweakableHash.SM_DT_DSPR_SourceFinalValidity.advantage` is the truncated difference
+`Pr[DSPR] - Pr[SPprob]` in `ℝ≥0∞`, that is, `max 0 (Pr[DSPR] - Pr[SPprob])`.
+
+The message space is finite because the winning condition decides whether a second preimage
+exists. This matches the finite input type of the EasyCrypt development.
+
+## Main definitions
+
+* `TweakableHash.SecondPreimageExists th pk t m`: some message other than `m` has the same hash
+  under `pk` and `t`.
+* `TweakableHash.SM_DT_DSPR_SourceFinalValidity.Problem`: the attacked hash, the collection and the
+  target cap. `TweakableHash.SM_DT_DSPR_SourceFinalValidity.Problem.standalone` is the problem at
+  the empty collection.
+* `TweakableHash.SM_DT_DSPR_SourceFinalValidity.Adversary`: the phases `choose` and `guess`.
+* `TweakableHash.SM_DT_DSPR_SourceFinalValidity.challengeOracle`,
+  `TweakableHash.SM_DT_DSPR_SourceFinalValidity.oracles`: the challenge oracle, and the three
+  oracles over one monitor state.
+* `TweakableHash.SM_DT_DSPR_SourceFinalValidity.experiment`,
+  `TweakableHash.SM_DT_DSPR_SourceFinalValidity.spExperiment`: the prediction experiment and the
+  baseline.
+* `TweakableHash.SM_DT_DSPR_SourceFinalValidity.Success`,
+  `TweakableHash.SM_DT_DSPR_SourceFinalValidity.SPProbability`,
+  `TweakableHash.SM_DT_DSPR_SourceFinalValidity.advantage`: the two probabilities and their
+  truncated difference.
+
+## Main statements
+
+* `TweakableHash.SM_DT_DSPR_SourceFinalValidity.challengeOracle_run`: every challenge query is
+  answered and recorded.
+* `TweakableHash.SM_DT_DSPR_SourceFinalValidity.valid_eq_decide_valid_of_reachable`: on every state
+  that target selection can reach, the validity bit is `decide` of the final predicate.
 
 ## References
 
-- Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+, Formally
-  Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), and its EasyCrypt theory
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), and its EasyCrypt theory
   `TweakableHashFunctions.SMDTDSPR` in `proofs/TweakableHashFunctions.eca`.
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346).
-- Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum Ethereum*,
-  [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1.
+* [DKKW25] Drake, Khovratovich, Kudinov and Wagner, *Hash-Based Multi-Signatures for Post-Quantum
+  Ethereum*, [ePrint 2025/055](https://eprint.iacr.org/2025/055), §3.1.
 -/
 
 @[expose] public section
@@ -90,7 +123,8 @@ def Problem.standalone (th : TweakableHash PkSeed Tweak M Y) (numTargets : ℕ) 
 /-- Shared histories and final-validity poison bit for the DSPR game. -/
 abbrev State (Tweak M : Type) : Type := SourceFinalValidity.State (Tweak × M) Tweak
 
-/-- An SM-DT-DSPR adversary. The seed and challenge oracles are separated by the phase types. -/
+/-- An SM-DT-DSPR adversary. `choose` has the challenge and collection oracles but not the seed;
+`guess` has the seed but no oracle. The types of the two phases enforce this separation. -/
 structure Adversary (prob : Problem ι PkSeed Tweak M Y) where
   /-- Private state passed from target selection to prediction. -/
   State : Type
@@ -103,11 +137,12 @@ structure Adversary (prob : Problem ι PkSeed Tweak M Y) where
 
 /-- The DSPR challenge oracle. Every query is answered and recorded. A cap or tweak-discipline
 violation poisons the state instead of rejecting the query. -/
+@[simps]
 def challengeOracle [DecidableEq Tweak]
     (prob : Problem ι PkSeed Tweak M Y) (pk : PkSeed) :
     QueryImpl (challengeSpec Tweak M Y)
-      (StateT (State Tweak M) ProbComp) :=
-  fun tm => do
+      (StateT (State Tweak M) ProbComp) where
+  toFun tm := do
     let st ← get
     set (st.recordTarget prob.numTargets Prod.fst tm)
     return prob.th.eval pk tm.1 tm.2
@@ -136,8 +171,9 @@ noncomputable def experiment [Fintype M] [DecidableEq Tweak] [DecidableEq M]
   | some (t, m) =>
       return gameState.valid && decide (SecondPreimageExists prob.th pk t m ↔ b = true)
 
-/-- The source proof's `SPprob` baseline. It runs exactly the same adversary and uses the same
-selected index, but ignores the guessed bit and accepts iff that target has a second preimage. -/
+/-- The `SPprob` baseline of the source proof. It runs exactly the same adversary and uses the
+same selected index, but ignores the guessed bit and accepts iff the validity bit is set and that
+target has a second preimage. -/
 noncomputable def spExperiment [Fintype M] [DecidableEq Tweak] [DecidableEq M]
     [DecidableEq Y] {prob : Problem ι PkSeed Tweak M Y}
     (adv : Adversary prob) : ProbComp Bool := do
@@ -150,20 +186,21 @@ noncomputable def spExperiment [Fintype M] [DecidableEq Tweak] [DecidableEq M]
   | some (t, m) =>
       return gameState.valid && decide (SecondPreimageExists prob.th pk t m)
 
-/-- Raw DSPR prediction success probability. Kept separate from the security advantage so the
-baseline subtraction cannot be accidentally omitted at a call site. -/
+/-- The DSPR prediction success probability, `Pr[experiment adv = true]`. It is a separate
+definition from the advantage so that a caller cannot omit the baseline subtraction by accident. -/
 noncomputable def Success [Fintype M] [DecidableEq Tweak] [DecidableEq M]
     [DecidableEq Y] {prob : Problem ι PkSeed Tweak M Y}
     (adv : Adversary prob) : ℝ≥0∞ :=
   𝒟[experiment adv] {true}
 
-/-- The `SPprob` baseline success probability. -/
+/-- The `SPprob` baseline, `Pr[spExperiment adv = true]`. -/
 noncomputable def SPProbability [Fintype M] [DecidableEq Tweak] [DecidableEq M]
     [DecidableEq Y] {prob : Problem ι PkSeed Tweak M Y}
     (adv : Adversary prob) : ℝ≥0∞ :=
   𝒟[spExperiment adv] {true}
 
-/-- SM-DT-DSPR advantage: the ENNReal truncated difference `Pr[DSPR] - Pr[SPprob]`. -/
+/-- The SM-DT-DSPR advantage: the truncated difference `Pr[DSPR] - Pr[SPprob]` in `ℝ≥0∞` of
+`Success` and `SPProbability`. It is `0` when the baseline is larger. -/
 noncomputable def advantage [Fintype M] [DecidableEq Tweak] [DecidableEq M]
     [DecidableEq Y] {prob : Problem ι PkSeed Tweak M Y}
     (adv : Adversary prob) : ℝ≥0∞ :=
@@ -178,7 +215,7 @@ variable [DecidableEq Tweak] {prob : Problem ι PkSeed Tweak M Y} {pk : PkSeed}
 theorem challengeOracle_run :
     (challengeOracle prob pk (t, m)).run st =
       pure (prob.th.eval pk t m, st.recordTarget prob.numTargets Prod.fst (t, m)) := by
-  simp [challengeOracle]
+  simp [challengeOracle_apply]
 
 /-! ## Run-level final-validity correspondence -/
 

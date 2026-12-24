@@ -45,7 +45,8 @@ abbrev UnitTick := Unit →ₒ Unit
 
 /-- Forward uniform/public queries and replace each private read by one tick with a fixed reply. -/
 @[expose] def paidInlineUnitDerivations (r : R) :
-    QueryImpl (pub.withDerivations Unit R) (OracleComp (unifSpec + (pub + UnitTick))) := fun
+    QueryImpl (pub.withDerivations Unit R) (OracleComp (unifSpec + (pub + UnitTick))) where
+  toFun
   | .inl (.inl n) => liftM ((unifSpec + (pub + UnitTick)).query (.inl n))
   | .inl (.inr t) => liftM ((unifSpec + (pub + UnitTick)).query (.inr (.inl t)))
   | .inr _ => (fun _ : Unit => r) <$>
@@ -133,10 +134,10 @@ theorem map_run_paidInlineUnitDerivations (r : R)
       (idealImpl pub Unit R q).run (paidUnitReadback pub r cache) := by
   obtain ⟨⟨raw, ticks⟩, rfl⟩ := (QueryCache.addEquiv pub UnitTick).surjective cache
   rcases q with (n | t) | u
-  · simp [QueryImpl.apply_compose, paidInlineUnitDerivations, idealImpl, unifFwdImpl,
+  · simp [paidInlineUnitDerivations, idealImpl, unifFwdImpl,
       paidUnitReadback_addEquiv, Functor.map_map, Prod.map]
   · cases ht : raw t <;>
-      simp [QueryImpl.apply_compose, paidInlineUnitDerivations, idealImpl,
+      simp [paidInlineUnitDerivations, idealImpl,
         ht, paidUnitReadback_addEquiv,
         ← QueryCache.addEquiv_cacheQuery_inl, Functor.map_map, Prod.map]
   · cases u

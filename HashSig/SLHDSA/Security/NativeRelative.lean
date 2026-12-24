@@ -61,8 +61,8 @@ variable [SampleableType core.Y] [SampleableType (Bytes vp.params.m)]
 noncomputable def relative (pkSeed : core.PkSeed)
     (policy : SigningView.Event markerSpec Request → Nat) :
     QueryImpl ((labSpec core + ObsSpec (SigningView.Event markerSpec Request)))
-      (StateT (S core) (OracleComp (Coverage.roleSpec core))) :=
-  fun input => StateT.mk fun state =>
+      (StateT (S core) (OracleComp (Coverage.roleSpec core))) where
+  toFun input := StateT.mk fun state =>
     match input with
     | .inr event =>
         pure (⟨⟩, (state.1, phaseCostAux core policy (.inr event) state.1 ⟨⟩ state.1 state.2))

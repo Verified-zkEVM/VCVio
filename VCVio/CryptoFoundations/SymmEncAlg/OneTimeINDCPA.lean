@@ -15,9 +15,19 @@ public import VCVio.OracleComp.ProbComp.Basic
 # One-time IND-CPA for symmetric encryption
 
 This file defines the left-or-right one-time IND-CPA game for a symmetric encryption scheme whose
-algorithms run in `ProbComp`. The key is hidden from the adversary, which chooses two messages,
-receives an encryption of one of them under a fresh key, and guesses which one was encrypted.
-The advantage is the Boolean bias `Measure.boolBias` of the hidden-bit game.
+algorithms run in `ProbComp`. The challenger generates a key, which the adversary never sees, and
+samples a uniform bit `b`. The adversary chooses two messages and receives an encryption of the
+first when `b = true` and of the second when `b = false`. It outputs a guess `b'`, and the game
+returns `true` when `b' = b`. The advantage is the Boolean bias `|Pr[b' = b] - Pr[b' ≠ b]|` of
+the game (`Measure.boolBias`), which equals `2 * |Pr[b' = b] - 1/2|`, twice the textbook
+advantage.
+
+## Main definitions
+
+* `SymmEncAlg.IND_CPA_OneTime_Adversary`: a two-phase adversary, `chooseMessages` and
+  `distinguish`.
+* `SymmEncAlg.IND_CPA_OneTime_Game`: the hidden-bit game.
+* `SymmEncAlg.IND_CPA_OneTime_Advantage`: the Boolean bias of the game.
 -/
 
 public section
@@ -40,8 +50,9 @@ structure IND_CPA_OneTime_Adversary (_encAlg : SymmEncAlg ProbComp M K C) where
 
 variable {encAlg : SymmEncAlg ProbComp M K C}
 
-/-- One-time left-or-right IND-CPA game: sample a key and a hidden bit, encrypt the message the bit
-selects, and return whether the adversary recovers the bit. -/
+/-- One-time left-or-right IND-CPA game: sample a key and a uniform bit `b`, let the adversary
+choose two messages, encrypt the first if `b = true` and the second otherwise, and return `true`
+when the adversary's guess equals `b`. -/
 @[expose]
 def IND_CPA_OneTime_Game (adv : IND_CPA_OneTime_Adversary encAlg) : ProbComp Bool := do
   let k ← encAlg.keygen

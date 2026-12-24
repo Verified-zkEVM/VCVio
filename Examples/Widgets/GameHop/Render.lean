@@ -5,6 +5,13 @@ public meta import ProofWidgets.Data.Html
 public import Examples.Widgets.Component.RevealLocation
 public import Examples.Widgets.GameHop.Extract
 
+/-!
+# Rendering game-hop diagrams
+
+Renders a `GameDiagram` as HTML for the panel: its games and edges with their resolved text and
+code, each linked to its source location.
+-/
+
 public meta section
 
 namespace VCVioWidgets

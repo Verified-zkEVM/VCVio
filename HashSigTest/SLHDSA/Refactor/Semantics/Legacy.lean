@@ -25,7 +25,7 @@ universe u v
 /-- The signing interface records the exact reply returned by the scheme. -/
 theorem signingOracleEquation {m : Type → Type v} [Monad m] {M PK SK S : Type}
     (algorithm : SignatureAlg m M PK SK S) (pk : PK) (sk : SK) :
-    algorithm.signingOracle pk sk = QueryImpl.withLogging (algorithm.sign pk sk) := rfl
+    algorithm.signingOracle pk sk = QueryImpl.withLogging ⟨algorithm.sign pk sk⟩ := rfl
 
 /-- Ambient and signing calls share one interpreter and one chronological writer log. -/
 theorem signingRunEquation {ι : Type u} {spec : OracleSpec ι} {M PK SK S α : Type}

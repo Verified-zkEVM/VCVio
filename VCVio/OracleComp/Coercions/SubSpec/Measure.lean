@@ -10,11 +10,24 @@ public import VCVio.OracleComp.EvalDist.Measure
 public import ToMathlib.MeasureTheory.Measure.UniformTable
 
 /-!
-# Measure preservation by oracle-signature inclusions
+# Distributions of lifted computations
 
-The local contract equates the translated answer measure with the configured source measure.
-It preserves every adaptive computation's chosen output measure. Cartesian inclusions between
-uniform measure specifications satisfy that contract by transporting finite uniform measures.
+This file shows when lifting along an inclusion `spec ⊂ₒ superSpec` keeps output distributions.
+The distributions come from `OracleSpec.AnswerMeasure` instances on `spec` and `superSpec`. If
+each lifted query `liftM (query t)` has, in `superSpec`, the distribution of `query t` in
+`spec`, then every lifted computation `OracleComp.liftComp mx superSpec` has the distribution
+of `mx`. Along a lawful inclusion between specifications with uniform answers
+(`OracleSpec.UniformAnswerMeasure`) this holds for each query, because the answer translation
+is a bijection and maps the uniform distribution on a finite type to the uniform distribution.
+
+## Main statements
+
+* `OracleComp.evalDist_liftComp_of_evalDistEq`: if each lifted query has the distribution of the
+  original query, each lifted computation has the distribution of the original computation.
+* `OracleComp.evalDistEq_liftM_query_uniform`: along a lawful inclusion between uniform
+  specifications, a lifted query has the distribution of the original query.
+* `OracleComp.evalDistEq_liftComp_uniform`: along a lawful inclusion between uniform
+  specifications, a lifted computation has the distribution of the original computation.
 -/
 
 public section
@@ -29,7 +42,8 @@ namespace OracleComp
 variable {ι : Type u} {τ : Type v} {spec : OracleSpec ι} {superSpec : OracleSpec τ}
   [h : spec ⊂ₒ superSpec]
 
-/-- Translated queries equal in distribution to the original ones preserve every output measure. -/
+/-- If each lifted query `liftM (query t)` has the same distribution as `query t`, then
+`liftComp mx superSpec` has the same output distribution as `mx`. -/
 theorem evalDist_liftComp_of_evalDistEq [OracleSpec.AnswerMeasure spec]
     [OracleSpec.AnswerMeasure superSpec]
     (hMeasure : ∀ t, (liftM (spec.query t) : OracleComp superSpec (spec.Range t)) =ᵈ
@@ -45,8 +59,9 @@ theorem evalDist_liftComp_of_evalDistEq [OracleSpec.AnswerMeasure spec]
     simp_rw [ih]
     rw [(hMeasure t).evalDist_eq]
 
-/-- Cartesian answer translations preserve uniform answer measures: a translated query is
-distributed as the original one. -/
+/-- Along a lawful inclusion between specifications with uniform answers, a lifted query has the
+same distribution as the original query: the bijective answer translation maps the uniform
+distribution to the uniform distribution. -/
 theorem evalDistEq_liftM_query_uniform [spec ˡ⊂ₒ superSpec]
     [OracleSpec.UniformAnswerMeasure spec] [OracleSpec.UniformAnswerMeasure superSpec]
     (t : spec.Domain) :
@@ -69,15 +84,16 @@ theorem evalDistEq_liftM_query_uniform [spec ˡ⊂ₒ superSpec]
     exact uniformOn_univ_map_equiv (Equiv.ofBijective _ (LawfulSubSpec.onResponse_bijective t))
   exact EvalDistEq.of_evalDist_eq hsup
 
-/-- Cartesian inclusions between uniform specifications preserve denotations. -/
+/-- Along a lawful inclusion between specifications with uniform answers, `liftComp mx superSpec`
+has the same output distribution `𝒟[mx]` as `mx`. -/
 theorem evalDist_liftComp_uniform [spec ˡ⊂ₒ superSpec]
     [OracleSpec.UniformAnswerMeasure spec] [OracleSpec.UniformAnswerMeasure superSpec]
     {α : Type} [MeasurableSpace α] (mx : OracleComp spec α) :
     𝒟[liftComp mx superSpec] = 𝒟[mx] :=
   evalDist_liftComp_of_evalDistEq (fun t ↦ evalDistEq_liftM_query_uniform t) mx
 
-/-- Cartesian inclusions between uniform specifications preserve the distribution of every
-computation. -/
+/-- Along a lawful inclusion between specifications with uniform answers, `liftComp mx superSpec`
+is equal in distribution to `mx`. -/
 theorem evalDistEq_liftComp_uniform [spec ˡ⊂ₒ superSpec]
     [OracleSpec.UniformAnswerMeasure spec] [OracleSpec.UniformAnswerMeasure superSpec]
     {α : Type} (mx : OracleComp spec α) : liftComp mx superSpec =ᵈ mx :=

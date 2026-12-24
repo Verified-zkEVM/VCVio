@@ -34,7 +34,7 @@ theorem warm {cache : QueryCache Spec} (warm : cache () = some true)
 /-- A cold query changes the joint result even when the fresh answer is deterministic. -/
 theorem cold : ¬ ReplayEq (∅ : QueryCache Spec) (Spec.query ()) (pure true) := by
   intro shared
-  let constant : QueryImpl Spec ProbComp := fun _ => pure true
+  let constant : QueryImpl Spec ProbComp := ⟨fun _ => pure true⟩
   have equal := (shared constant ∅ le_rfl).prEvent_eq (fun z => z.2 () = some true)
   rw [simulateQ_spec_query, QueryImpl.withCaching_run_none constant (by rfl),
     simulateQ_pure, StateT.run_pure] at equal

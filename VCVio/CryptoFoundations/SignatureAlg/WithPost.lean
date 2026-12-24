@@ -18,12 +18,20 @@ queries to the ambient oracles, the program `post pk out` on its public key `pk`
 adversary perform computations, a verification of its own forgery for instance, whose queries the
 experiment then records like any other query of the adversary.
 
-The experiment against `adv.withPost post` is the experiment of the scheme verifying by `post`
-(`SignatureAlg.withVerify`) against `adv`, followed by the scheme's own verification of the
-forgery (`SignatureAlg.unforgeableTranscriptExperiment_withPost`). Under a stateful handler, an
-event of the former has probability at most that of any event of the latter satisfied by all of
-its extensions (`SignatureAlg.prEvent_run_withVerify_le_prEvent_run_withPost`).
+## Main definitions
 
+* `SignatureAlg.UnforgeableAdversary.withPost`: the adversary `adv` followed by the program
+  `post` on its public key and output.
+
+## Main statements
+
+* `SignatureAlg.unforgeableTranscriptExperiment_withPost`: the experiment against
+  `adv.withPost post` is the experiment of the scheme verifying by `post`
+  (`SignatureAlg.withVerify`) against `adv`, followed by the scheme's own verification of the
+  forgery.
+* `SignatureAlg.prEvent_run_withVerify_le_prEvent_run_withPost`: under a stateful handler, an
+  event of the former experiment has probability at most that of any event of the latter
+  satisfied by all of its extensions.
 * `SignatureAlg.UnforgeableAdversary.RomQueryBound.withPost`: in the random oracle model the
   budget adds up. If `adv` makes at most `qh` hash and `qs` signing queries and every
   `post pk out` at most `v` hash queries, the adversary followed by `post` makes at most `qh + v`

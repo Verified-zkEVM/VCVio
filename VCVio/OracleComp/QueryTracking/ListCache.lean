@@ -11,10 +11,29 @@ public import VCVio.OracleComp.QueryTracking.CachingOracle
 /-!
 # Association-list representation of an oracle cache
 
-The first binding of each key is its cached response. On a miss the handler draws
-one answer and prepends it; a hit reuses the first binding without running the draw.
-Decoding preserves the full response and state of any adaptive client, for arbitrary
-initial lists including shadowed duplicate keys.
+This file defines `QueryImpl.ListCache.handler draw`, a version of the caching transformer
+`draw.withCaching` for a single function oracle `D →ₒ R` whose cache is an association list
+`List (D × R)` instead of a `QueryCache`. The first binding of each key is its cached answer, and
+later bindings of the same key are ignored. On a query `d` the handler looks `d` up in the list.
+On a hit it returns the first bound answer without running `draw`. On a miss it runs `draw d`,
+adds the binding `(d, r)` at the front of the list, and returns `r`: new bindings come first.
+
+`QueryImpl.ListCache.decode` reads a list as a `QueryCache`. For every program, including one that
+chooses each query from earlier answers, and every initial list, including lists with repeated
+keys, decoding the final list of a `handler draw` run gives the run of `draw.withCaching` from the
+decoded cache, with the same outputs.
+
+## Main definitions
+
+* `QueryImpl.ListCache.decode`: the `QueryCache` whose answer at `d` is the first binding of `d`.
+* `QueryImpl.ListCache.handler draw`: answers repeated queries from an association list and
+  forwards new queries to `draw`. Run it as `(simulateQ (handler draw) program).run cache`.
+
+## Main statements
+
+* `QueryImpl.ListCache.local_projection`: one step of `handler draw` followed by `decode` is one
+  step of `draw.withCaching` from the decoded cache.
+* `QueryImpl.ListCache.adaptive_projection`: the same holds for a whole run of any program.
 -/
 
 public section
@@ -27,7 +46,8 @@ namespace QueryImpl.ListCache
 
 variable {D R : Type u} [DecidableEq D]
 
-/-- Interpret the first bindings of an association list as a query cache. -/
+/-- Read an association list as a query cache: the cached answer at `q` is the first binding of `q`
+in the list, and `q` is uncached when the list has no binding for it. -/
 @[expose]
 def decode (cache : List (D × R)) : (D →ₒ R).QueryCache :=
   QueryCache.ofFn fun q => cache.lookup q
@@ -43,15 +63,20 @@ def decode (cache : List (D × R)) : (D →ₒ R).QueryCache :=
   · subst q; simp [decode]
   · simp [decode, List.lookup_cons, beq_eq_false_iff_ne.mpr h, h, QueryCache.cacheQuery_of_ne]
 
-/-- Reuse the first cached answer or draw and prepend a new binding on a miss. -/
-@[expose]
+/-- The caching transformer `draw.withCaching` with an association list as the cache. The handler
+keeps a state of type `List (D × R)`. On a query `d` whose key is bound, it returns the first bound
+answer and leaves the list unchanged. Otherwise it runs `draw d` to get `r`, adds `(d, r)` at the
+front of the list, and returns `r`. `adaptive_projection` relates its runs to those of
+`draw.withCaching`. -/
+@[expose, simps]
 def handler {m : Type u → Type v} [Monad m]
-    (draw : QueryImpl (D →ₒ R) m) : QueryImpl (D →ₒ R) (StateT (List (D × R)) m) :=
-  fun d cache => match cache.lookup d with
+    (draw : QueryImpl (D →ₒ R) m) : QueryImpl (D →ₒ R) (StateT (List (D × R)) m) where
+  toFun d cache := match cache.lookup d with
     | some r => pure (r, cache)
     | none => (fun r => (r, (d, r) :: cache)) <$> draw d
 
-/-- Decoding commutes with one cached query, including its retained state. -/
+/-- One query: running `handler draw d` from the list `cache` and decoding the final list gives
+the run of `draw.withCaching d` from `decode cache`, with the same answer. -/
 theorem local_projection {m : Type u → Type v} [Monad m] [LawfulMonad m]
     (draw : QueryImpl (D →ₒ R) m) (d : D) (cache : List (D × R)) :
     Prod.map id decode <$> handler draw d cache =
@@ -60,13 +85,15 @@ theorem local_projection {m : Type u → Type v} [Monad m] [LawfulMonad m]
   cases h : cache.lookup d with
   | none =>
       erw [QueryImpl.withCaching_run_none draw (show decode cache d = none from h)]
-      simp only [handler, h, Functor.map_map, Prod.map_apply, id_eq, decode_cons]
+      simp only [handler_apply, h, Functor.map_map, Prod.map_apply, id_eq, decode_cons]
   | some r =>
       erw [QueryImpl.withCaching_run_some draw (show decode cache d = some r from h)]
-      simp only [handler, h, map_pure]
+      simp only [handler_apply, h, map_pure]
       rfl
 
-/-- Decoding commutes with the whole run of any adaptive oracle client. -/
+/-- A whole run: for every program, running it with `handler draw` from the list `cache` and
+decoding the final list gives the run with `draw.withCaching` from `decode cache`, with the same
+output. -/
 theorem adaptive_projection {m : Type u → Type v} [Monad m] [LawfulMonad m]
     (draw : QueryImpl (D →ₒ R) m) {A : Type u}
     (program : OracleComp (D →ₒ R) A) (cache : List (D × R)) :

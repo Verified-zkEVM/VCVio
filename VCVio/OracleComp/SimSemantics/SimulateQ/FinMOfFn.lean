@@ -40,4 +40,10 @@ theorem simulateQ_fin_mOfFn_pure {m : Type u → Type*} [Monad m] [LawfulMonad m
   simp_rw [hfg]
   exact Fin.mOfFn_pure n g
 
+/-- The run of a finite family with fixed answers is the function of the runs. -/
+theorem evalWithAnswerFn_fin_mOfFn (ans : QueryImpl spec Id) {n : ℕ}
+    (f : Fin n → OracleComp spec α) :
+    evalWithAnswerFn ans (Fin.mOfFn n f) = fun i => evalWithAnswerFn ans (f i) :=
+  simulateQ_fin_mOfFn_pure ans f _ fun _ => rfl
+
 end OracleComp

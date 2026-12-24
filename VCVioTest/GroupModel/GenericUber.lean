@@ -62,6 +62,7 @@ theorem uber_computational_zmod_101 :
   · norm_num [ZMod.card, Nat.choose]
   · intro s
     cases s <;>
+      rw [OracleComp.isQueryBoundP_def] <;>
       exact ⟨by decide, fun _ => ⟨(by left; intro h; cases h), fun _ => trivial⟩⟩
 
 /-- One pairing and one equality query give decisional uber advantage at most `27/101`.
@@ -87,6 +88,7 @@ theorem uber_decisional_zmod_101 :
   · norm_num [ZMod.card, Nat.choose]
   · intro s
     cases s <;>
+      rw [OracleComp.isQueryBoundP_def] <;>
       exact ⟨by decide, fun _ => ⟨(by left; intro h; cases h), fun _ => trivial⟩⟩
 
 /-- One pairing of the first `P` entry with the second `R` entry. Its handle is the first one after

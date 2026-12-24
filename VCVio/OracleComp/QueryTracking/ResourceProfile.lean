@@ -12,16 +12,33 @@ public import Mathlib.Data.Finsupp.Order
 /-!
 # Structured Resource Profiles
 
-This file defines a compositional resource profile for open computations.
-
+This file defines resource profiles for open computations, that is computations that call
+external capabilities, such as an adversary or a subroutine, whose cost is not yet known.
 A `ResourceProfile ω κ` separates two kinds of cost:
 
 - `intrinsic : ω`, the concrete runtime cost of the code itself;
-- `usage : κ →₀ ℕ`, a symbolic count of how often the code invokes each external capability.
+- `usage : κ →₀ ℕ`, the number of times the code calls each external capability `k : κ`.
 
-This split is useful for reduction proofs. We can first analyze an open reduction body in terms of
-its intrinsic overhead and interface usage, and only later instantiate those interface calls with
-the cost profiles of the adversaries or subroutines that implement them.
+This split is useful for reduction proofs. A reduction body is first analyzed by its own cost and
+its calls to the interface. Later, `ResourceProfile.instantiate` replaces each call by the profile
+of the adversary or subroutine that implements it, and `ResourceProfile.eval` turns a profile into
+a single cost once each capability has a price. Profiles are plain data: this file does not
+attach them to an `OracleComp` or say when a call is charged.
+
+## Main definitions
+
+* `ResourceProfile ω κ`: an intrinsic cost in `ω` and a call count for each capability in `κ`.
+* `ResourceProfile.eval c w`: the total cost `c.intrinsic + c.usage.sum (fun k n ↦ n • w k)` when
+  one call of capability `k` costs `w k`.
+* `ResourceProfile.instantiate c impl`: the profile obtained by replacing each call of `k` in `c`
+  by the profile `impl k`, keeping the intrinsic cost of `c`.
+
+## Main statements
+
+* `ResourceProfile.eval_instantiate`: evaluating an instantiated profile is evaluating the outer
+  profile with the evaluated implementations as prices.
+* `ResourceProfile.instantiate_assoc`: instantiating twice is instantiating once with the
+  composite implementations.
 -/
 
 @[expose] public section
@@ -153,11 +170,14 @@ instance [AddCommMonoid ω] [PartialOrder ω] [IsOrderedAddMonoid ω] :
     IsOrderedAddMonoid (ResourceProfile ω κ) where
   add_le_add_left _ _ hab _ := ⟨add_le_add_left hab.1 _, add_le_add_left hab.2 _⟩
 
-/-- Evaluate a structured resource profile against concrete per-capability costs. -/
+/-- The total cost of the profile `c` when one call of capability `k` costs `w k`: the intrinsic
+cost plus `n • w k` for each capability `k` called `n` times. -/
 def eval [AddCommMonoid ω] (c : ResourceProfile ω κ) (w : κ → ω) : ω :=
   c.intrinsic + c.usage.sum (fun k n ↦ n • w k)
 
-/-- Instantiate the symbolic capability usage in `c` with open implementations `impl`. -/
+/-- Replace each call of capability `k` in `c` by the profile `impl k` of its implementation,
+counted as many times as `c` calls `k`, and keep the intrinsic cost of `c`. The implementations
+may themselves call capabilities in `κ'`. -/
 noncomputable def instantiate [AddCommMonoid ω]
     (c : ResourceProfile ω κ) (impl : κ → ResourceProfile ω κ') :
     ResourceProfile ω κ' :=

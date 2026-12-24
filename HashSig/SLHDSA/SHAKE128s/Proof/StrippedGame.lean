@@ -91,7 +91,7 @@ theorem sign_lift (sk : SecretKey) (request : Message) :
     (Scheme.sign (m := OracleComp OracleWorld) sk request) =
       OracleComp.liftComp (Scheme.sign (m := OracleComp HashSpec) sk request) OracleWorld :=
   (Correctness.Naturality.sign_simulate
-    (fun input => query (spec := HashSpec) input : QueryImpl HashSpec (OracleComp OracleWorld))
+    (⟨fun input => query (spec := HashSpec) input⟩ : QueryImpl HashSpec (OracleComp OracleWorld))
     (fun _ => rfl) sk request).symm
 
 /-- Key generation, answered from the warm table wherever it can be. -/
@@ -160,8 +160,9 @@ theorem run_liftM_state {α : Type} (x : StateT SigningLog (OracleComp OracleWor
 signer, and append the answer to the log. -/
 @[expose] noncomputable def signingOracleWith
     (signer : Message → OracleComp OracleWorld (Option Bytes)) :
-    QueryImpl SigningSpec CountedRun := fun request =>
-  Game.Counted.legacyRun
+    QueryImpl SigningSpec CountedRun where
+  toFun request :=
+    Game.Counted.legacyRun
     (SignatureAlg.SigningView.countedSigningOracleUsing Game.Counted.phasePolicy signer request)
 
 /-- The experiment's signing oracle is this one, at the real signer. -/

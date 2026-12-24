@@ -17,7 +17,7 @@ Gurkan, Jovanovic and Novakovic, *OOPS: One-time Oblivious Polynomial Signatures
 `degree + 1` signatures on one topic, interpolation gives a signature on every message of that
 topic.
 
-The paper counts signature queries on the forged topic; `admissible` counts distinct messages.
+The paper counts signature queries on the forged topic; `OOPS.Admissible` counts distinct messages.
 Signing one message twice gives the same signature, so the extra wins it allows teach the forger
 nothing, and the game here is at least as hard to win as the paper's.
 -/
@@ -29,14 +29,14 @@ open OracleComp OracleSpec
 namespace OOPS
 
 /-- At most `degree` distinct signed scalar messages lie on the final forgery's topic. -/
-@[expose] def admissible {F T : Type} [DecidableEq F] [DecidableEq T]
+@[expose] def Admissible {F T : Type} [DecidableEq F] [DecidableEq T]
     (degree : ℕ) (mt : F × T) (signed : List (F × T)) : Prop :=
   ((signed.filter fun q => q.2 = mt.2).map Prod.fst).toFinset.card ≤ degree
 
 /-- The degree rule is decidable from the signed messages and the final topic. -/
 instance {F T : Type} [DecidableEq F] [DecidableEq T]
     (degree : ℕ) (mt : F × T) (signed : List (F × T)) :
-    Decidable (admissible degree mt signed) := by unfold admissible; infer_instance
+    Decidable (OOPS.Admissible degree mt signed) := by unfold OOPS.Admissible; infer_instance
 
 /-- The OOPS unforgeability experiment. It is `SignatureAlg.unforgeableExperiment` with the
 degree rule added to the winning event: the forgery must verify, its message must never have been
@@ -52,7 +52,7 @@ verification and the adversary share the ambient oracles. -/
   let ((msg, σ), log) ← (scheme (T := T) e g₂ degree).runWithSigningOracle pk sk (adv.main pk)
   let verified ← (scheme (T := T) e g₂ degree).verify pk msg σ
   let signed := log.map fun q => q.1
-  return !decide (msg ∈ signed) && decide (admissible degree msg signed) && verified
+  return !decide (msg ∈ signed) && decide (OOPS.Admissible degree msg signed) && verified
 
 /-- Success probability in the OOPS unforgeability experiment under the supplied runtime. -/
 @[expose] noncomputable def unforgeableAdvantage {F T G₁ G₂ Gₜ : Type} [Field F]

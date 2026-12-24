@@ -25,8 +25,7 @@ theorem slhDsa_sufCma_eq_zero_of_lt_569
     (adv : Game.Adversary FIPS205.Answer (SLHDSA.PublicKeyCore FIPS205.core)) (q : Nat)
     (hq : q < 569) (cap : (Game.securityGame FIPS205.scheme).HasQueryBound () Game.adversaryWork
       adv q) : (Game.securityGame FIPS205.scheme).advantage () adv = 0 := by
-  have law := Bridge.experiment_evalDistEq Bridge.schemeBridge
-    Bridge.map_answerEquiv_uniformSample adv
+  have law := Bridge.experiment_evalDistEq Bridge.schemeBridge adv
   exact (law.prEvent_eq _).trans (VerificationBudget.advantage_eq_zero
     (Bridge.adapt Bridge.schemeBridge adv) q hq ((law.prEvent_eq _).symm.trans cap))
 

@@ -271,7 +271,7 @@ theorem experimentBySource_fixedContext (ctx : SLHDSA.Security.PureContext)
     FIPS205.scheme (wireAlgorithm ctx) (fixedContextAdversary ctx adv) adv
     FIPS205.internal.keygen encodeWirePublicKey targetKeygen (wireAlgorithm_keygen ctx)
     (fun keys member => afterKeygen_fixedContext ctx keys.2 keys.1
-      (internal_keygen_consistent keys member) adv)
+      (FIPS205.internal_keygen_consistent keys member) adv)
 
 /-- The fixed 30-byte SHAKE game and wire runtime share their entire oracle handler. -/
 theorem sharedRO_impl :

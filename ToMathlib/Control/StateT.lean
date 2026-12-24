@@ -107,4 +107,9 @@ lemma map_run'_eq_of_map_eq {γ : Type u} {f : α → γ} {g : β → γ}
 
 end run'
 
+/-- Reading the state and continuing runs the continuation at the initial state. -/
+theorem run_get_bind [Monad m] [LawfulMonad m] (f : σ → StateT σ m α) (s : σ) :
+    ((get : StateT σ m σ) >>= f).run s = (f s).run s := by
+  rw [StateT.run_bind, StateT.run_get, pure_bind]
+
 end StateT

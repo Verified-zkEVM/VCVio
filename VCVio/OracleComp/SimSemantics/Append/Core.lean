@@ -11,7 +11,49 @@ public import VCVio.OracleComp.SimSemantics.QueryImpl.Constructions.Core
 public import VCVio.OracleComp.Coercions.Add.Basic
 
 /-!
-# Append/Add Operation for Simulation Oracles
+# Sums of Query Handlers
+
+This file defines the sum `impl₁ + impl₂ : QueryImpl (spec₁ + spec₂) m` of two handlers with the
+same target monad. It answers a query `.inl t` with `impl₁ t` and a query `.inr t` with
+`impl₂ t`. Use it to give a computation several oracles, each with its own handler: a
+computation over `spec₁ + spec₂` run under `impl₁ + impl₂` sends each query to the handler of its
+summand. `QueryImpl.addLift` adds two handlers whose target monads differ, after lifting both into
+a common monad. `spec.passthrough + impl` answers the `spec` queries by making the same queries
+to the ambient oracles and answers the other queries with `impl`.
+
+The routing lemmas reduce `simulateQ (impl₁ + impl₂)` on a computation lifted from one summand to
+the simulation by that summand's handler alone.
+
+## Main definitions
+
+* `impl₁ + impl₂` (`QueryImpl.add`): the handler of `spec₁ + spec₂` that answers left queries with
+  `impl₁` and right queries with `impl₂`.
+* `QueryImpl.addLift impl₁ impl₂`: `impl₁.liftTarget r + impl₂.liftTarget r`, the sum of two
+  handlers in different monads `m` and `n` that both lift into `r`.
+* `OracleSpec.passthrough spec`, of type `QueryImpl.Passthrough spec`: passes the `spec` queries
+  through unchanged. `spec.passthrough + impl` is `(QueryImpl.id' spec).liftTarget m + impl`.
+
+## Main statements
+
+* `QueryImpl.add_apply_inl`, `QueryImpl.add_apply_inr`: the sum on a left and on a right query.
+* `QueryImpl.passthrough_add`: `spec.passthrough + impl` in terms of `QueryImpl.id'`.
+* `QueryImpl.simulateQ_add_liftComp_left`, `QueryImpl.simulateQ_add_liftM_left`: a computation
+  over `spec₁` lifted into `spec₁ + spec₂` is simulated by `impl₁ + impl₂` as by `impl₁`; the
+  `_right` versions do the same for `spec₂`.
+* `QueryImpl.simulateQ_addLift_liftM_left`: the same for `QueryImpl.addLift`, with the result
+  lifted into the common monad.
+* `QueryImpl.simulateQ_liftComp_left_eq_of_apply`: the same for any handler of the sum that agrees
+  with `impl₁` on left queries.
+* `QueryImpl.simulateQ_liftM_eq_of_query`: a lifted computation is simulated by `impl` as by
+  `impl₁` when the two agree on each lifted query.
+
+## Implementation notes
+
+`simp` normalizes `liftComp` to `liftM` (`OracleComp.liftComp_eq_liftM`). The `liftComp`-keyed
+routing lemmas therefore do not fire inside `simp`. Their `liftM`-keyed forms
+`simulateQ_add_liftM_left` and `simulateQ_add_liftM_right` are not `@[simp]` and must be passed
+to `simp` explicitly. The routing lemmas `simulateQ_add_add_liftM_*` for the right-nested layout
+`spec + (spec₁ + spec₂)` are `@[simp]`.
 -/
 
 public section
@@ -22,21 +64,30 @@ namespace QueryImpl
 
 variable {ι₁ ι₂} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂} {m n r : Type u → Type*}
 
-/-- Simplest version of adding queries when all implementations are in the same monad.
-The actual add notation for `QueryImpl` uses `QueryImpl.addLift` which adds monad lifting
-to this definition for greater flexibility. -/
+/-- The sum of two handlers in the same monad: it answers a query `.inl t` with `impl₁ t` and a
+query `.inr t` with `impl₂ t`. The notation `impl₁ + impl₂` is this definition
+(`QueryImpl.add_eq_hAdd`). `QueryImpl.addLift` lifts two handlers in different monads into a
+common monad before adding them. -/
 @[expose] protected def add (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m) :
-    QueryImpl (spec₁ + spec₂) m | .inl t => impl₁ t | .inr t => impl₂ t
+    QueryImpl (spec₁ + spec₂) m where
+  toFun
+  | .inl t => impl₁ t
+  | .inr t => impl₂ t
 
 /-- Add two `QueryImpl` to get an implementation on the sum of the two `OracleSpec`. -/
-instance : HAdd (QueryImpl spec₁ m) (QueryImpl spec₂ m) (QueryImpl (spec₁ + spec₂) m) where
+instance instHAdd :
+    HAdd (QueryImpl spec₁ m) (QueryImpl spec₂ m) (QueryImpl (spec₁ + spec₂) m) where
   hAdd := QueryImpl.add
 
-/-- The `HAdd` notation for query implementations is their explicit `QueryImpl.add`
-operation. This named bridge lets downstream proofs cross the module boundary without
-requesting stronger reducibility for the instance. -/
+/-- The `HAdd` notation for handlers is `QueryImpl.add`. Proofs in other modules rewrite with this
+lemma instead of unfolding the instance, which would need stronger reducibility. -/
 lemma add_eq_hAdd (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m) :
     QueryImpl.add impl₁ impl₂ = impl₁ + impl₂ := rfl
+
+/-- Applied to a query, the explicit sum is the `+` sum, whose lemmas then apply. -/
+lemma add_apply_eq (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
+    (t : OracleSpec.Domain (spec₁ + spec₂)) : QueryImpl.add impl₁ impl₂ t = (impl₁ + impl₂) t :=
+  rfl
 
 lemma add_apply (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
     (t : OracleSpec.Domain (spec₁ + spec₂)) : (impl₁ + impl₂) t =
@@ -48,7 +99,8 @@ lemma add_apply (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
 @[simp, grind =] lemma add_apply_inr (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
     (t : spec₂.Domain) : (impl₁ + impl₂) (.inr t) = impl₂ t := rfl
 
-/-- Version of `QueryImpl.add` that also lifts the two implementations to a shared lift monad. -/
+/-- The sum of two handlers in different monads `m` and `n`: both are lifted into the common
+monad `r` with `QueryImpl.liftTarget` and then added. -/
 @[expose] def addLift {ι₁ ι₂} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
     {m n r : Type u → Type*} [MonadLiftT m r] [MonadLiftT n r]
     (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ n) : QueryImpl (spec₁ + spec₂) r :=
@@ -65,7 +117,10 @@ lemma add_apply (impl₁ : QueryImpl spec₁ m) (impl₂ : QueryImpl spec₂ m)
 /-- The handler that answers each query in `spec` by making the same query to the ambient
 oracles, written `spec.passthrough`. It carries no data: in `spec.passthrough + impl` the target
 monad is read off `impl`, and on its own it coerces to `(QueryImpl.id' spec).liftTarget m` for
-whichever `m` the context expects. -/
+whichever `m` the context expects.
+
+Definitions of games and experiments use this spelling. Proofs work with the `QueryImpl.id'` form
+that `QueryImpl.passthrough_add` rewrites it to. -/
 structure Passthrough {ι : Type*} (spec : OracleSpec.{_, u} ι) : Type where
   mk ::
 
@@ -148,7 +203,10 @@ lemma simulateQ_add_query_bind_right (t : spec₂'.Domain)
   rw [simulateQ_bind, simulateQ_add_query_right]
   congr 1
 
-/- Also `@[grind =]`: without it, bare `grind` on a routed `simulateQ (impl₁ + impl₂)` goal over a
+/-- A computation over the left summand, lifted into the sum with `liftComp`, is simulated by
+`impl₁' + impl₂'` as by `impl₁'` alone.
+
+Also `@[grind =]`: without it, bare `grind` on a routed `simulateQ (impl₁ + impl₂)` goal over a
 lifted computation saturates (times out) instead of failing fast; with it, the shape closes. -/
 @[grind =]
 lemma simulateQ_add_liftComp_left (oa : OracleComp spec₁' α) :
@@ -158,6 +216,8 @@ lemma simulateQ_add_liftComp_left (oa : OracleComp spec₁' α) :
   congr 1 with t
   exact simulateQ_add_liftM_query_left impl₁' impl₂' t
 
+/-- A computation over the right summand, lifted into the sum with `liftComp`, is simulated by
+`impl₁' + impl₂'` as by `impl₂'` alone. -/
 @[grind =]
 lemma simulateQ_add_liftComp_right (ob : OracleComp spec₂' α) :
     simulateQ (impl₁' + impl₂') (OracleComp.liftComp ob (spec₁' + spec₂')) =
@@ -180,8 +240,8 @@ normalizes `liftComp → liftM` under `simp`, the `liftComp`-keyed lemma never f
 this `liftM`-keyed form is what `simp` actually needs.
 
 Deliberately **not** `@[simp]`: as a global rule it shifts the normal form of `simulateQ` over an
-added handler applied to a lifted-in computation, which pre-empts and breaks existing proofs that
-manage that reduction themselves. Pass it explicitly, e.g.
+added handler applied to a lifted-in computation, which pre-empts and breaks proofs that manage
+that reduction themselves. Pass it explicitly, e.g.
 `simp [myHandler, simulateQ_add_liftM_left, simulateQ_toQueryImpl]`. -/
 lemma simulateQ_add_liftM_left (oa : OracleComp spec₁' α) :
     simulateQ (impl₁' + impl₂') (liftM oa : OracleComp (spec₁' + spec₂') α) =
@@ -197,6 +257,8 @@ lemma simulateQ_add_liftM_right (ob : OracleComp spec₂' α) :
   rw [← OracleComp.liftComp_eq_liftM]
   exact simulateQ_add_liftComp_right impl₁' impl₂' ob
 
+/-- If a handler `impl` of the sum answers every left query `.inl t` as `impl₁` answers `t`, then a
+computation over the left summand, lifted into the sum, is simulated by `impl` as by `impl₁`. -/
 lemma simulateQ_liftComp_left_eq_of_apply
     (impl : QueryImpl (spec₁' + spec₂') m') (impl₁ : QueryImpl spec₁' m')
     (h : ∀ t, impl (Sum.inl t) = impl₁ t) (oa : OracleComp spec₁' α) :
@@ -218,6 +280,9 @@ lemma simulateQ_liftComp_left_eq_of_apply
       rw [hq, simulateQ_spec_query]
       exact bind_congr ih
 
+/-- If a handler `impl` of the sum answers every right query `.inr t` as `impl₂` answers `t`, then
+a computation over the right summand, lifted into the sum, is simulated by `impl` as by
+`impl₂`. -/
 lemma simulateQ_liftComp_right_eq_of_apply
     (impl : QueryImpl (spec₁' + spec₂') m') (impl₂ : QueryImpl spec₂' m')
     (h : ∀ t, impl (Sum.inr t) = impl₂ t) (oa : OracleComp spec₂' α) :
@@ -248,8 +313,9 @@ Like `toQueryImpl_eq_id'`, this is deliberately **not** `@[simp]`: globally it l
 of a `toQueryImpl.liftTarget` handler fully reduce, which can re-enable a backward
 induction-hypothesis rewrite and diverge. Pass it explicitly to `simp` (alongside the
 opaque handler definition) to discharge a lifted-in computation, e.g.
-`simp [myHandler, simulateQ_toQueryImpl]`; the `simulateQ_add_liftM_left`/`_right` and
-`simulateQ_liftTarget` rungs are `@[simp]` and fire on their own. -/
+`simp [myHandler, simulateQ_toQueryImpl]`. Of the lemmas such a reduction also needs,
+`simulateQ_liftTarget` is `@[simp]` and fires on its own, while `simulateQ_add_liftM_left` and
+`simulateQ_add_liftM_right` are not `@[simp]`. -/
 lemma simulateQ_toQueryImpl {ι : Type*} {spec : OracleSpec ι} {α : Type u}
     (mx : OracleComp spec α) :
     simulateQ (HasQuery.toQueryImpl : QueryImpl spec (OracleComp spec)) mx = mx := by
@@ -263,6 +329,9 @@ variable {ι₁' ι₂'}
   [MonadLiftT (OracleComp spec₁') (OracleComp spec₂')]
   [LawfulMonadLiftT (OracleComp spec₁') (OracleComp spec₂')]
 
+/-- Let `oa` be a computation over `spec₁'`, lifted into `OracleComp spec₂'` by any lawful lift.
+If simulating each lifted query `t` with `impl` gives `impl₁ t`, then simulating the lifted `oa`
+with `impl` is simulating `oa` with `impl₁`. -/
 lemma simulateQ_liftM_eq_of_query
     (impl : QueryImpl spec₂' m') (impl₁ : QueryImpl spec₁' m')
     (h : ∀ t, simulateQ impl
@@ -285,11 +354,11 @@ section simulateQ_add_add_liftM
 /-! ### Query routing through a right-nested sum implementation
 
 Routing lemmas for the `spec + (spec₁ + spec₂)` layout used by stateless protocol
-simulation oracles (e.g. a base spec plus a pair of message/statement oracle families,
-the `simOracle2` layout): a single query lifted from one component — either at the
-*query* level (`OracleQuery`) or pre-embedded in its own *computation* monad
-(`OracleComp`, the shape produced by reusable query helpers) — resolves under
-`simulateQ` to the implementation at the routed index.
+simulation oracles, for example a base spec plus a pair of message and statement oracle
+families. A single query lifted from one component resolves under `simulateQ` to the handler at
+the routed index. The query may be lifted at the *query* level (`OracleQuery`) or be embedded
+first in its own *computation* monad (`OracleComp`, the shape that reusable query helpers
+produce).
 
 Each left-hand side spells the canonical `MonadLiftT` chain that typeclass resolution
 synthesizes for that lift (through the intermediate `spec + spec₂` etc.), which is what
@@ -368,9 +437,9 @@ end simulateQ_add_add_liftM
 section simulateQ_liftM_query_tests
 
 /-! Unit tests: a query lifted from a component of a sum spec routes through a sum
-implementation by `simp` alone, via the `simulateQ_add_add_liftM_*` routing lemmas.
-The shape `spec + (spec₁ + spec₂)` with an `addLift`ed pair is the `simOracle2`
-layout used by oracle-reduction verifiers downstream. -/
+handler by `simp` alone, via the `simulateQ_add_add_liftM_*` routing lemmas.
+The shape `spec + (spec₁ + spec₂)` with an `addLift`ed pair is the layout of oracle-reduction
+verifiers. -/
 
 variable {ι} {spec : OracleSpec ι} [Monad m] [LawfulMonad m]
 
@@ -465,15 +534,15 @@ variable {ι} {spec : OracleSpec ι}
   [MonadLiftT source target] [LawfulMonadLiftT source target]
 
 /-- Resolve a `simulateQ` over a three-way `addLift impl (impl₁ + impl₂)` applied to a
-computation `x : OracleComp spec₁ α` that has been double-`liftM`'d — first into the inner
-sum `spec₁ + spec₂`, then into the outer sum `spec + (spec₁ + spec₂)`. The query routes to
-the *left* inner implementation `impl₁`, leaving `liftM (simulateQ impl₁ x)`.
+computation `x : OracleComp spec₁ α` that has been lifted twice with `liftM`, first into the
+inner sum `spec₁ + spec₂` and then into the outer sum `spec + (spec₁ + spec₂)`. The query routes
+to the *left* inner handler `impl₁`, leaving `liftM (simulateQ impl₁ x)`.
 
 This is the computation-level sibling of `QueryImpl.simulateQ_add_add_liftM_comp_left`: it
 peels the outer `addLift` (`simulateQ_add_liftComp_right`), commutes the inner `simulateQ`
 past the target lift (`simulateQ_liftTarget`), then peels the inner sum
-(`simulateQ_add_liftComp_left`). Stated for the inner pair living in a possibly-different
-monad `n` lifted into the target `m`. -/
+(`simulateQ_add_liftComp_left`). It is stated for an outer handler in a monad `source₀` and an
+inner pair in a monad `source`, both lifted into the target monad `target`. -/
 lemma simulateQ_addLift_add_liftM_left
     (impl : QueryImpl spec source₀) (impl₁ : QueryImpl spec₁ source)
     (impl₂ : QueryImpl spec₂ source)
@@ -489,9 +558,9 @@ lemma simulateQ_addLift_add_liftM_left
     simulateQ_liftTarget, QueryImpl.simulateQ_add_liftComp_left]
 
 /-- Resolve a `simulateQ` over a three-way `addLift impl (impl₁ + impl₂)` applied to a
-computation `x : OracleComp spec₂ α` that has been double-`liftM`'d — first into the inner
-sum `spec₁ + spec₂`, then into the outer sum `spec + (spec₁ + spec₂)`. The query routes to
-the *right* inner implementation `impl₂`, leaving `liftM (simulateQ impl₂ x)`.
+computation `x : OracleComp spec₂ α` that has been lifted twice with `liftM`, first into the
+inner sum `spec₁ + spec₂` and then into the outer sum `spec + (spec₁ + spec₂)`. The query routes
+to the *right* inner handler `impl₂`, leaving `liftM (simulateQ impl₂ x)`.
 
 The `right` companion of `simulateQ_addLift_add_liftM_left`. -/
 lemma simulateQ_addLift_add_liftM_right
@@ -554,13 +623,42 @@ abbrev passthrough {ι : Type*} (spec : OracleSpec.{_, u} ι) : QueryImpl.Passth
 
 end OracleSpec
 
+namespace QueryImpl
+
+section passthrough_add_compose
+
+variable {ι κ ν : Type*} {I : OracleSpec.{_, u} ι} {a : OracleSpec.{_, u} κ}
+  {b : OracleSpec.{_, u} ν}
+
+/-- The handler `(QueryImpl.id' I).addLift routing` keeps the `I` queries and rewrites the other
+queries by `routing`. Composing `I.passthrough + impl` with it gives
+`I.passthrough + (impl ∘ₛ routing)`. -/
+lemma passthrough_add_compose_addLift {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    [MonadLiftT (OracleComp I) m] [LawfulMonadLiftT (OracleComp I) m]
+    (impl : QueryImpl b m) (routing : QueryImpl a (OracleComp b)) :
+    (I.passthrough + impl) ∘ₛ (QueryImpl.id' I).addLift routing =
+      I.passthrough + (impl ∘ₛ routing) := by
+  ext (q | q) : 1
+  · simp only [apply_compose, addLift_def, passthrough_add, add_apply_inl,
+      liftTarget_apply, id'_apply]
+    rw [← OracleComp.liftComp_eq_liftM, simulateQ_add_liftComp_left, simulateQ_liftTarget,
+      simulateQ_id']
+  · simp only [apply_compose, addLift_def, passthrough_add, add_apply_inr,
+      liftTarget_apply]
+    rw [← OracleComp.liftComp_eq_liftM, simulateQ_add_liftComp_right]
+
+end passthrough_add_compose
+
+end QueryImpl
+
 namespace OracleComp
 
 variable {ι κ ν α : Type} {a : OracleSpec ι} {b : OracleSpec κ} {c : OracleSpec ν}
   {m : Type → Type} [Monad m] [LawfulMonad m]
 
-/-- Discard an unused right-hand handler when the source interface is itself a sum.
-This handles the componentwise lift route chosen for a sum source. -/
+/-- Discard an unused right-hand handler when the source interface is itself a sum: a computation
+over `a + b`, lifted into `(a + b) + c` with `liftComp`, is simulated by `hab + hc` as by `hab`
+alone. -/
 theorem simulateQ_add_liftComp_sum_left
     (hab : QueryImpl (a + b) m) (hc : QueryImpl c m) (p : OracleComp (a + b) α) :
     simulateQ (hab + hc) (liftComp p ((a + b) + c)) = simulateQ hab p := by
@@ -569,6 +667,17 @@ theorem simulateQ_add_liftComp_sum_left
   intro q
   cases q <;> change simulateQ _ (liftM (((a + b) + c).query _)) = _
   all_goals rw [simulateQ_spec_query]; rfl
+
+/-- A computation over `a + b` lifts to `(a + b) + c` the same way through `liftComp` and through
+`liftM`. This holds by `rfl` because the direct embedding wins over reassociation. -/
+theorem liftComp_eq_liftM_add_add (p : OracleComp (a + b) α) :
+    liftComp p ((a + b) + c) = (liftM p : OracleComp ((a + b) + c) α) := rfl
+
+/-- Discard an unused right-hand handler for a computation over a sum lifted by `liftM`. -/
+theorem simulateQ_add_liftM_sum_left
+    (hab : QueryImpl (a + b) m) (hc : QueryImpl c m) (p : OracleComp (a + b) α) :
+    simulateQ (hab + hc) (liftM p : OracleComp ((a + b) + c) α) = simulateQ hab p :=
+  simulateQ_add_liftComp_sum_left hab hc p
 
 /-- Discard two unused right-hand handlers when lifting into a nested sum interface. -/
 theorem simulateQ_add_add_liftComp_left
@@ -581,5 +690,31 @@ theorem simulateQ_add_add_liftComp_left
   change simulateQ _ (liftM (((a + b) + c).query (.inl (.inl q)))) = _
   rw [simulateQ_spec_query]
   rfl
+
+end OracleComp
+
+namespace OracleComp
+
+variable {ι κ ν : Type*} {α : Type u} {a : OracleSpec.{_, u} ι} {b : OracleSpec.{_, u} κ}
+  {c : OracleSpec.{_, u} ν}
+
+/-- Lifting a computation from `a + (b + c)` into `(a + b) + c` regroups its queries, so the
+regrouped handlers run it as the original handlers do, including state. -/
+theorem simulateQ_add_add_liftComp_assoc {m : Type u → Type*} [Monad m] [LawfulMonad m]
+    (ha : QueryImpl a m) (hb : QueryImpl b m) (hc : QueryImpl c m)
+    (p : OracleComp (a + (b + c)) α) :
+    simulateQ ((ha + hb) + hc) (liftComp p ((a + b) + c)) = simulateQ (ha + (hb + hc)) p := by
+  rw [liftComp_def]
+  apply QueryImpl.simulateQ_simulateQ_eq_of_apply
+  rintro (q | q | q)
+  · change simulateQ _ (liftM (((a + b) + c).query (.inl (.inl q)))) = _
+    rw [simulateQ_spec_query]
+    rfl
+  · change simulateQ _ (liftM (((a + b) + c).query (.inl (.inr q)))) = _
+    rw [simulateQ_spec_query]
+    rfl
+  · change simulateQ _ (liftM (((a + b) + c).query (.inr q))) = _
+    rw [simulateQ_spec_query]
+    rfl
 
 end OracleComp

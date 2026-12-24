@@ -32,7 +32,8 @@ noncomputable abbrev wireAlgorithm (ctx : SLHDSA.Security.PureContext) :=
 /-- Forward ambient queries and attach the fixed context to each signing request. -/
 @[expose] def fixedContextHandler (ctx : SLHDSA.Security.PureContext) :
     QueryImpl ((unifSpec + SLHDSA.Security.shakeSpec FIPS205.params) + (Bytes →ₒ Bytes))
-      (OracleComp (Game.World FIPS205.Answer + Game.SigningSpec))
+      (OracleComp (Game.World FIPS205.Answer + Game.SigningSpec)) where
+  toFun
   | .inl t => liftM ((Game.World FIPS205.Answer + Game.SigningSpec).query (.inl t))
   | .inr msg => (fun answer : Option Bytes => answer.getD []) <$>
       liftM ((Game.World FIPS205.Answer + Game.SigningSpec).query
@@ -102,10 +103,10 @@ theorem fixedContext_verify (ctx : SLHDSA.Security.PureContext)
     SLHDSA.Security.PureContext.encode_eq_external]
   rfl
 
-/-- Conservative fixed-context verification allowance before accounting for checksum digits. -/
-@[expose] def verifierCap : Nat := 3929
+/-- Upper bound on verifier queries from the WOTS+ checksum and the SHAKE-128s parameters. -/
+@[expose] def verifierCap : Nat := GeneralScheme.verifyInternalQueryBound FIPS205.params.params
 
-/-- The conservative SHAKE-128s verifier cap is 3929 oracle calls. -/
-theorem verifierCap_eq : verifierCap = 3929 := by decide
+/-- The SHAKE-128s verifier has a budget of 3824 oracle calls. -/
+theorem verifierCap_eq : verifierCap = 3824 := by decide
 
 end SLHDSA.SHAKE128s.Bridge

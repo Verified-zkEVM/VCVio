@@ -63,21 +63,89 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   secrets, is the ExpandS instance. The range predicate `maskBounded` is in `Arithmetic.lean`.
 - `LatticeCrypto/MLDSA/Scheme.lean`: proof-level identification scheme with aborts, and its variant
   with `t₀` in the statement (`identificationSchemeFull`).
+- `LatticeCrypto/MLDSA/CommitGuessing.lean`: the commitment of the identification scheme takes any
+  fixed value with probability at most `((2γ₂ + 1)/(2γ₁))^256` on keys whose matrix `ExpandA(ρ)` has
+  an entry with a unit inverse transform (`prEvent_commit_eq_le_ofReal`). It does not bound the
+  probability of such keys.
 - `LatticeCrypto/MLDSA/Signature.lean`: FIPS-style signing and verification layer built on the
   proof-level scheme.
 - `LatticeCrypto/MLDSA/Security.lean`: completeness and commitment recoverability of the IDS.
 - `LatticeCrypto/MLDSA/SecurityHVZK.lean`: the HVZK simulator `hvzkSimulator` for the scheme with
   `t₀` in the statement (`identificationSchemeFull`), and `identificationSchemeFull_perfectHVZK`,
   which shows it equal in distribution to the honest prover on valid keys.
-- `LatticeCrypto/MLDSA/SecurityNMA.lean`: the no-message-attack chain, with the key swap modelled
-  over short-box MLWE.
-- `LatticeCrypto/MLDSA/SecurityExpandARO.lean`: the no-message-attack bound with ExpandA a programmed
-  random oracle, reaching uniform-matrix MLWE.
+- `LatticeCrypto/MLDSA/SecurityNMA.lean`: the EUF-NMA reduction in the idealized short-key model,
+  plus the extractor and random-oracle runtime that `SecurityExpandARO.lean` reuses. The
+  no-message-attack game gives the forger the full public key `(ρ, t₁, t₀)`. The MLWE distinguisher rounds its challenge `t` to get both
+  halves. The SelfTargetMSIS extractor samples a uniform preimage of `t₁` to obtain `t₀`.
+- `LatticeCrypto/MLDSA/SecurityExpandARO.lean`: the full-key game with ExpandA a programmed
+  random oracle. In `nma_security_rom`, the two reductions supply `t₀` by the same methods and
+  bound the forger's advantage by the sum of their advantages against `mldsaMatrixMLWE` and
+  `mldsaSTMSISMatrix`.
+- `LatticeCrypto/MLDSA/UniformMatrix.lean`: a uniform `k × l` matrix over the transform domain has no
+  entry with a unit inverse transform with probability at most `(256/q)^(k·l)`, at the FIPS 204
+  NTT (`prEvent_uniformSample_not_exists_isUnit_le_ofReal`). It says nothing about the
+  deterministic ExpandA or a key generator.
+- [SecurityMatrix.lean](../../LatticeCrypto/MLDSA/SecurityMatrix.lean) defines identification with a
+  uniformly sampled public matrix and public `t₀`. It proves perfect HVZK on valid keys, the
+  commitment bound `((2γ₂ + 1)/(2γ₁))^256` on keys with a unit entry, and the bad-key probability
+  bound `(256/q)^(k·l)` for the concrete NTT.
+- [SecurityMatrixNMA.lean](../../LatticeCrypto/MLDSA/SecurityMatrixNMA.lean) proves EUF-NMA for the
+  Fiat-Shamir-with-aborts signature of that scheme with `H` a random oracle (`matrixSignature`).
+  `romMainOfMatrix` reads ExpandA at the public seed and runs the adversary on the answer. Its ROM
+  advantage equals the adversary's advantage, so `nma_security_matrix` inherits the bound of
+  `nma_security_rom`: uniform-matrix MLWE plus SelfTargetMSIS for `NMA.mldsaSTMSISMatrix`, the
+  ML-DSA verifier relation at a uniform matrix.
+- [SecurityCMA.lean](../../LatticeCrypto/MLDSA/SecurityCMA.lean) bounds the EUF-CMA advantage
+  against `matrixSignature`, with the signing loop capped at `maxAttempts`, for every cap.
+  FIPS 204 Appendix C permits implementations to cap signing subject to a minimum (814 in the
+  original standard).
+  `euf_cma_matrix_bounded` bounds forgery by the named Module-LWE and SelfTargetMSIS advantages
+  plus a statistical loss. Perfect HVZK removes the simulator error. A good key needs only a unit
+  entry. With cap `n`, the loss is
+  `qS·(qH+1)·ε·(2n+1) + qS·(qS+1)·ε·n²/2 + δ_unit`.
+  `euf_cma_mldsa44_bounded`, `euf_cma_mldsa65_bounded` and `euf_cma_mldsa87_bounded` supply
+  the commitment and unit-entry bounds for the FIPS 204 NTT. They assume the primitive laws and
+  the adversary's query budgets. All three allow the signer to return `none` at the cap.
+  `Extern/MLDSA/SecurityCMA.lean` restates every ML-DSA corollary at the FIPS 204
+  `concretePrimitives`.
+  The cap-independent variant `euf_cma_matrix` takes the abort probability as a hypothesis, not a
+  proved bound: `p_abort < 1` is a threshold on the abort probability of one honest
+  identification execution, and the caller assumes an upper bound δ_abort on the probability
+  that key generation produces a key pair above that threshold. Its loss suits an uncapped-loop
+  analysis, but its signature still takes a finite cap. An uncapped implementation needs a
+  termination and game comparison proof. Byte-level FIPS signing and verification also require a
+  separate bridge.
+- [AbortProbability.lean](../../LatticeCrypto/MLDSA/AbortProbability.lean) computes the
+  response-gate passing probability in one honest identification attempt with a fresh mask and a
+  fresh uniform challenge. Under `Primitives.Laws`, `0 < γ₁−β`, and `2γ₁ < q`, it equals
+  `((2(γ₁−β)−1)/(2γ₁))^(256ℓ)` on every valid key. Full acceptance is at most this value.
+  On masks passing that gate, `hvzkSimOutMatrix_eq_none_iff_of_response_lt` characterizes
+  rejection by the LowBits norm, low-part product norm, and hint weight.
+  `MatrixRemainingRejectionBound.of_gate_bounds` adds separate bounds for the joint mass of
+  passing the response gate and failing each of these three tests. The abstract primitive laws
+  leave hint weight unconstrained.
+  [AbortCounterexample.lean](../../LatticeCryptoTest/MLDSA/AbortCounterexample.lean) gives a
+  lawful primitive bundle that always aborts.
+- [UniformMaskProduct.lean](../../LatticeCrypto/MLDSA/UniformMaskProduct.lean) proves that an
+  independently sampled uniform matrix sends a fixed mask with a unit coordinate to a uniform
+  output vector. Subtracting a fixed shift preserves that law, including for the LowBits test.
+  For an independent random mask, `prEvent_uniformMatrix_lowBits_failure_le` adds the probability
+  that the mask has no unit coordinate to the failure probability on a uniform output vector.
+  A fixed public key need not give uniform LowBits.
+- [LowPartBound.lean](../../LatticeCrypto/MLDSA/LowPartBound.lean) proves that the
+  `‖c·t₀‖∞ < γ₂` gate always passes at valid ML-DSA-65 and ML-DSA-87 keys for challenges
+  with `‖c‖₁ ≤ τ`, as guaranteed by the concrete sampler. The low-bits and hint-weight
+  gates still need quantitative estimates for a strict abort upper bound.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
-- `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
-  proves `Primitives.Laws` for `concretePrimitives` at every approved parameter set
-  (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at ML-DSA-44.
+  `Sampling.lean` defines the samplers and hash wrappers over any `Shake` backend and proves their
+  output bounds. `Instance.lean` assembles them into `Shake.primitives` and `Shake.encoding`.
+- `Extern/MLDSA/`: FFI bindings, and the samplers and instance at the native SHAKE backend
+  `nativeShake`. `Laws.lean` proves `Primitives.Laws` for `concretePrimitives` at every approved
+  parameter set (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at
+  ML-DSA-44.
+  `SecurityCMA.lean` states `Concrete.euf_cma_mldsa44`, `65` and `87` and their `_bounded`
+  versions at `concretePrimitives` with the laws discharged.
 
 ### ML-KEM
 
@@ -88,7 +156,20 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/MLKEM/Internal.lean`: deterministic internal algorithms following the FIPS
   decomposition.
 - `LatticeCrypto/MLKEM/KEM.lean`: top-level checked KEM interface.
-- `LatticeCrypto/MLKEM/Security.lean`: IND-CPA and IND-CCA theorem surfaces.
+- `LatticeCrypto/MLKEM/Security.lean`: IND-CCA theorem surfaces.
+- `LatticeCrypto/MLKEM/SecurityMLWE.lean`: the decisional Module-LWE problems of K-PKE with CBD
+  noise, `mlkemMLWEKeys` (key generation) and `mlkemMLWEEnc` (encryption), the sampler `cbdVec`,
+  and their supports are contained in the reference supports by
+  `NoisyLearning.support_distr_subset_support_uniformDistr`; no hardness is proved.
+- `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the ideal K-PKE `idealKPKE` (uniform public matrix, CBD
+  noise, built on the `KPKE` cores), its one-time IND-CPA bound
+  `idealKPKE.IND_CPA_OneTime_Advantage_le` by the `mlkemMLWEKeys` and `mlkemMLWEEnc` advantages
+  of two named reductions, and its `q`-query bound `idealKPKE.IND_CPA_Advantage_le_sum` over the
+  step adversaries. Each complete path of `idealKPKE.keysReductionOpen` makes four queries and
+  each complete path of `idealKPKE.encReductionOpen` makes three. Only the key reduction requests
+  encryption noise. With an empty adversary state type both stop at the second query because
+  `chooseMessages` has no possible answer. Nothing is proved about the seed-expanded FIPS 203
+  K-PKE.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /
@@ -113,10 +194,20 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   `VCVio/CryptoFoundations/GPVHashAndSign/` need `CorrectAt` (every single-attempt sampler output
   short), which the non-rejecting `falconPSF` sampler does not meet, plus regularity and a bridge
   from the reduction's collision advantage to `ntruPSFCollisionProblem`.
+- `LatticeCrypto/Falcon/Coset.lean`: the coset condition `s₁ + s₂ · h = c` of the trapdoor
+  sampler, from the lattice-point condition `LandsOnLattice` and the key relations; the bound on
+  sampled coefficients `SampledCoeffsLe`.
+- `LatticeCrypto/Falcon/PackedFFT.lean`: the packed FFT of the specification as an evaluation map,
+  multiplicative and inverted by the split recursion.
+- `LatticeCrypto/Falcon/FFTStages.lean`: the packed FFT as the in-place butterfly stages of the
+  reference implementation, over `ℂ`, and the error recursion for a computed transform.
 - `LatticeCrypto/Falcon/Concrete/`: executable NTT, floating-point emulation (FPR/FXR), encodings,
   and the NTRU solver.
 - `Extern/Falcon/`: FFI bindings plus the SHAKE-backed sampler, FFT, keygen, signing, and instance
-  layers.
+  layers. `FFTLoops.lean`, `Binary64Ops.lean`, `Binary64Table.lean` and `Binary64FFT.lean` bound
+  the binary64 `fpolyFFT` / `fpolyIFFT` against the exact stages, and `Binary64Coset.lean` derives
+  the lattice-point condition at the binary64 FFT fields for `2 ≤ logn ≤ 9` wherever the bound
+  `cosetDeviation` is below `1/2`, as at Falcon-512, given `KeyCoeffsLe127` and `SampledCoeffsLe`.
 
 ## How It Connects To `VCVio`
 

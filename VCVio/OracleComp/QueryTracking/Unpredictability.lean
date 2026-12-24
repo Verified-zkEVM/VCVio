@@ -10,25 +10,44 @@ public import VCVio.OracleComp.QueryTracking.ProgrammingOracle
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
-# ROM Unpredictability and Collision Win Bounds
+# Fresh answers of a random oracle and unpredictable samples
 
-Fresh query uniformity and cache preimage bounds under uniform measure semantics.
+This file bounds the probability that a lazily sampled random oracle gives a fresh query a
+particular answer. A computation `oa` runs with `OracleSpec.cachingOracle` from a cache `cache₀`.
+Probabilities use the answer distribution `OracleSpec.UniformAnswerMeasure spec`: each cache miss
+is answered with an independent uniform sample, and a repeated query returns the cached answer.
+A *fresh hit* on a target value `v₀` is an input that is not in `cache₀` but is cached with an
+answer equal to `v₀` (compared with `HEq`) at the end of the run. If `oa` makes at most `n`
+queries in total, counting repeated ones, and `cache₀` caches `v₀` at no more than one input,
+there is a fresh hit with probability at most `n / |Range default|`. Here `|Range default|` is
+`Fintype.card (spec.Range default)`, and the hypothesis `hrange` says that `spec.Range default` is
+the smallest answer type. For a finite set `targets` of values the bound is
+`targets.card * n / |Range default|`.
 
-## Unpredictability
+The file also defines `OracleComp.HasUnpredictableSample samples β`: every outcome of the
+probabilistic computation `samples` has probability at most `β`. It says that `samples` has
+min-entropy at least `log₂ (1 / β)` bits.
 
-`HasUnpredictableSample samples β` packages "the probability of any specific outcome of
-`samples : ProbComp α` is at most `β`". It is the abstract handle through which downstream
-collision bounds ingest min-entropy of a sample distribution without re-deriving uniform-sample
-arithmetic at each call site.
+## Main definitions
 
-Instances:
-* `HasUnpredictableSample.uniformSample`: `$ᵗ α` is `1/|α|`-unpredictable.
-* `HasUnpredictableSample.mono`: `β`-unpredictability transports up to any `β' ≥ β`.
+* `OracleComp.HasUnpredictableSample samples β`: every outcome of `samples` has probability at
+  most `β`.
 
-The TV-distance "programming collision" bound that consumes this typeclass lives downstream in
-`VCVio/ProgramLogic/Relational/ProgrammingOracle.lean` (see `programming_collision_bound` and
-its `qP * qH * β` repackaging), keeping the relational theorem in the `ProgramLogic` layer
-while the unpredictability primitive stays here in `QueryTracking`.
+## Main statements
+
+* `OracleComp.prEvent_fresh_cachingOracle_query`: one query at an input `t` that is not cached
+  returns a given answer `u`, and caches it, with probability `1 / Fintype.card (spec.Range t)`.
+* `OracleComp.prEvent_cache_has_value_le_of_unique_preimage`: if at most one input of `cache₀`
+  has the cached answer `v₀`, a fresh hit on `v₀` has probability at most `n / |Range default|`.
+* `OracleComp.prEvent_cache_hits_targets_le_of_unique_preimage`: if each value in `targets` is
+  cached at no more than one input of `cache₀`, a fresh hit on some value in `targets` has
+  probability at most `targets.card * n / |Range default|`.
+* `OracleComp.prEvent_cache_hits_targets_le_of_noCollision_homogeneous`: the same bound for a
+  single oracle `ι →ₒ Y` and a cache `cache₀` without collisions, with `Nat.card Y` in place of
+  `|Range default|`.
+* `OracleComp.HasUnpredictableSample.uniformSample`: the uniform sample `$ᵗ α` from a finite type
+  gives each outcome probability at most `1 / Fintype.card α`.
+* `OracleComp.HasUnpredictableSample.mono`: a sample with bound `β` also has every larger bound.
 -/
 
 @[expose] public section
@@ -48,8 +67,9 @@ section Unpredictability
 variable {ι : Type} [DecidableEq ι] {spec : OracleSpec.{0, 0} ι}
   [UniformAnswerMeasure spec] [∀ t, Fintype (spec.Range t)]
 
-/-- **Fresh query uniformity**: querying `cachingOracle` at an uncached point
-yields each value, together with the cache that records it, with probability `1/|C|`. -/
+/-- **Fresh query uniformity.** Under uniform answers, one query to `cachingOracle` at an input `t`
+that `cache₀` does not contain returns the answer `u` and the cache `cache₀.cacheQuery t u` with
+probability exactly `1 / Fintype.card (spec.Range t)`. -/
 theorem prEvent_fresh_cachingOracle_query
     (t : spec.Domain) (u : spec.Range t)
     (cache₀ : QueryCache spec) (hfresh : cache₀ t = none) :
@@ -64,13 +84,16 @@ theorem prEvent_fresh_cachingOracle_query
   rw [prEvent_liftM_query_eq_card_div, Finset.filter_eq' Finset.univ u]
   simp
 
-/-- **Cache preimage bound**: if the initial cache contains at most one preimage
-of a target value `v₀`, then the probability that `simulateQ cachingOracle oa`
-creates a fresh cache entry equal to `v₀` is at most `n / |C|`, where `n` is the
-total query bound. Each cache miss is a fresh uniform draw, so a union bound
-over the at most `n` misses gives the result.
+/-- **Fresh-hit bound.** Let `oa` make at most `n` queries in total, let `spec.Range default` be the
+smallest answer type, and let at most one input of `cache₀` have a cached answer equal to `v₀`.
+Run `oa` with `cachingOracle` from `cache₀`, with uniform answers. Then the probability that some
+input absent from `cache₀` ends up cached with an answer equal to `v₀` is at most
+`n / Fintype.card (spec.Range default)`.
 
-This is the reusable ROM lemma for the extractability "fresh target hit" case. -/
+Each cache miss is an independent uniform answer, which equals `v₀` with probability at most
+`1 / Fintype.card (spec.Range default)`. A union bound over the at most `n` misses gives the
+result. In an extractor argument, it bounds the case in which the adversary hits a target value
+with a fresh query. -/
 theorem prEvent_cache_has_value_le_of_unique_preimage {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -198,9 +221,8 @@ theorem prEvent_cache_has_value_le_of_unique_preimage {α : Type}
         _ = (n : ℝ≥0∞) * C⁻¹ := by
             rw [← one_add_mul, ← Nat.cast_one, ← Nat.cast_add, Nat.add_sub_cancel' hpos]
 
-/-- Special case of
-`prEvent_cache_has_value_le_of_unique_preimage` when the initial cache
-contains at most one preimage of `v₀` because the cache is collision-free. -/
+/-- The fresh-hit bound `n / |Range default|` of `prEvent_cache_has_value_le_of_unique_preimage`
+for an initial cache without collisions, which caches `v₀` at no more than one input. -/
 theorem prEvent_cache_has_value_le_of_noCollision {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -217,9 +239,8 @@ theorem prEvent_cache_has_value_le_of_noCollision {α : Type}
     fun t₀ t₁ v₁ v₂ hcache₀ hcache₁ hheq₀ hheq₁ => not_not.1 fun hne =>
       hno ⟨t₀, t₁, v₁, v₂, hne, hcache₀, hcache₁, hheq₀.trans hheq₁.symm⟩
 
-/-- Special case of
-`prEvent_cache_has_value_le_of_unique_preimage` when the initial cache
-contains no preimage of `v₀`. -/
+/-- The fresh-hit bound `n / |Range default|` of `prEvent_cache_has_value_le_of_unique_preimage`
+for an initial cache that caches no answer equal to `v₀`. -/
 theorem prEvent_cache_has_value_le {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -235,10 +256,11 @@ theorem prEvent_cache_has_value_le {α : Type}
     (oa := oa) (n := n) hbound hrange v₀ cache₀
     fun t₀ _ v₁ _ hcache₁ _ hheq₁ _ => (hno_v₀ t₀ v₁ hcache₁ hheq₁).elim
 
-/-- **Finite-target cache-hit bound**: suppose every value in `targets` has at most one
-preimage in the initial cache. If `oa` makes at most `n` queries, then the probability that its
-cached execution creates a fresh entry whose value belongs to `targets` is at most
-`|targets| * n / |Range default|`.
+/-- **Fresh-hit bound for a finite set of targets.** Let `oa` make at most `n` queries in total,
+let `spec.Range default` be the smallest answer type, and let each value in `targets` be cached
+at no more than one input of `cache₀`. Run `oa` with `cachingOracle` from `cache₀`, with uniform
+answers. Then the probability that some input absent from `cache₀` ends up cached with an answer
+in `targets` is at most `targets.card * n / Fintype.card (spec.Range default)`.
 
 `targets.card` counts distinct output values, not positions or labels carrying those values.
 A consumer that starts from a positional collection can deduplicate its values into a `Finset`
@@ -278,8 +300,9 @@ theorem prEvent_cache_hits_targets_le_of_unique_preimage {α : Type}
           (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
         simp [Nat.cast_mul, mul_assoc]
 
-/-- Finite-target cache-hit bound specialized to a collision-free initial cache. Collision
-freeness ensures that each distinct target value has at most one initial preimage. -/
+/-- The bound `targets.card * n / |Range default|` of
+`prEvent_cache_hits_targets_le_of_unique_preimage` for an initial cache without collisions, which
+caches each target value at no more than one input. -/
 theorem prEvent_cache_hits_targets_le_of_noCollision {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -298,9 +321,13 @@ theorem prEvent_cache_hits_targets_le_of_noCollision {α : Type}
 
 end Unpredictability
 
-/-- Homogeneous finite-target fresh-hit bound without an artificial inhabited-domain
-assumption.  If the query domain is empty, the event is impossible; otherwise this is the
-homogeneous specialization of `prEvent_cache_hits_targets_le_of_noCollision`. -/
+/-- Fresh-hit bound for a single oracle `ι →ₒ Y` with answers in a finite type `Y`. Let `oa` make
+at most `n` queries in total, and run it with `cachingOracle` from a cache `cache₀` without
+collisions, with uniform answers. Then the probability that some input absent from `cache₀` ends
+up cached with an answer in `targets` is at most `targets.card * n / Nat.card Y`.
+
+Unlike `prEvent_cache_hits_targets_le_of_noCollision`, it does not assume `Inhabited ι`. When `ι`
+is empty the event is impossible. -/
 theorem prEvent_cache_hits_targets_le_of_noCollision_homogeneous
     {ι Y α : Type} [DecidableEq ι] [Finite Y]
     [UniformAnswerMeasure (ι →ₒ Y)]
@@ -328,13 +355,10 @@ theorem prEvent_cache_hits_targets_le_of_noCollision_homogeneous
 
 /-! ## `HasUnpredictableSample` -/
 
-/-- A probabilistic computation `samples : ProbComp α` is **`β`-unpredictable** if every specific
-outcome occurs with probability at most `β`. This is the standard "min-entropy at level
-`log₂(1/β)`" notion, packaged as a structured proposition so that downstream collision bounds
-can ingest it generically.
-
-Equivalent to `∀ x, Pr{let y ← samples}[y = x] ≤ β`; the structure shape lets it serve as the
-canonical abstract hypothesis for "values drawn from `samples` are hard to guess". -/
+/-- A probabilistic computation `samples : ProbComp α` is **`β`-unpredictable** if every outcome
+has probability at most `β`, that is, `∀ x, Pr{let y ← samples}[y = x] ≤ β`. This says that
+`samples` has min-entropy at least `log₂ (1 / β)` bits. It is a structure with one field, and
+`OracleComp.hasUnpredictableSample_iff` unfolds it. -/
 @[mk_iff]
 structure HasUnpredictableSample {α : Type} (samples : ProbComp α) (β : ℝ≥0∞) : Prop where
   prob_le : ∀ x : α, Pr{let y ← samples}[y = x] ≤ β
@@ -349,7 +373,7 @@ lemma mono (h : HasUnpredictableSample samples β) (hβ : β ≤ β') :
     HasUnpredictableSample samples β' :=
   ⟨fun x => (h.prob_le x).trans hβ⟩
 
-/-- `$ᵗ α` is `(|α|)⁻¹`-unpredictable for any nonempty `Fintype`. -/
+/-- The uniform sample `$ᵗ α` from a finite type `α` is `(Fintype.card α)⁻¹`-unpredictable. -/
 lemma uniformSample {α : Type} [SampleableType α] [Fintype α] :
     HasUnpredictableSample ($ᵗ α) ((Fintype.card α : ℝ≥0∞)⁻¹) :=
   ⟨fun x => (SampleableType.prEvent_uniformSample_eq_singleton x).le⟩

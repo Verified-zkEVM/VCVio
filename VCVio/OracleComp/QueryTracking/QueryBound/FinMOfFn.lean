@@ -11,9 +11,11 @@ public import ToMathlib.Control.Monad.Fold
 /-!
 # Structural query bounds for finite sequencing
 
-Sequencing `n` components with a uniform prefix bound `k` has prefix bound `n * k`.
-Predicate-only query restrictions pass through the same traversal. These bounds also constrain
-an issued query whose answer type is empty.
+If each of `n` components makes at most `k` queries on every path, the sequence
+`Fin.mOfFn n f` makes at most `n * k` (`OracleComp.isTotalQueryBound_fin_mOfFn`). If every query
+of each component satisfies a predicate, then every query of the sequence satisfies it
+(`OracleComp.allQueriesSatisfy_fin_mOfFn`). These bounds count every query on a path, repeated
+queries included, and they also constrain a query whose answer type is empty.
 -/
 
 public section
@@ -57,5 +59,20 @@ theorem allQueriesSatisfy_fin_mOfFn {n : ℕ} (f : Fin n → OracleComp spec α)
     apply allQueriesSatisfy_bind (ih (fun i => f i.succ) (fun i => hf i.succ))
     intro values
     exact allQueriesSatisfy_pure _ _
+
+/-- When every query has an answer, a finite traversal satisfies a query predicate exactly when
+each component does. -/
+theorem allQueriesSatisfy_fin_mOfFn_iff [∀ t, Nonempty (spec.Range t)] {n : ℕ}
+    {f : Fin n → OracleComp spec α} {P : ι → Prop} :
+    AllQueriesSatisfy (Fin.mOfFn n f) P ↔ ∀ i, AllQueriesSatisfy (f i) P := by
+  refine ⟨fun h => ?_, allQueriesSatisfy_fin_mOfFn f P⟩
+  induction n with
+  | zero => exact fun i => i.elim0
+  | succ n ih =>
+    simp only [Fin.mOfFn] at h
+    refine Fin.cases (AllQueriesSatisfy.of_bind_left h) (fun i => ?_)
+    obtain ⟨a, ha⟩ := support_nonempty (f 0)
+    exact ih (f := fun i => f i.succ)
+      (AllQueriesSatisfy.of_bind_left (AllQueriesSatisfy.of_bind_right h a ha)) i
 
 end OracleComp

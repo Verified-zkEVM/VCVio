@@ -32,12 +32,12 @@ private theorem costed_mapCost (f : C →+ D) (policy : Event spec Request → C
       costed (fun event => f (policy event)) phase body := by
   unfold costed
   calc
-    _ = simulateQ (fun input => AddWriterT.mapCostHom f
-      (((QueryImpl.id' spec).withAddCost (fun input => policy (.ambient phase input))) input))
+    _ = simulateQ ⟨fun input => AddWriterT.mapCostHom f
+      (((QueryImpl.id' spec).withAddCost (fun input => policy (.ambient phase input))) input)⟩
         body := PFunctor.FreeM.liftM_natural _ (AddWriterT.mapCostHom f) body
     _ = _ := by
       congr 1
-      funext input
+      ext input : 1
       apply WriterT.ext
       simp [QueryImpl.withAddCost_apply, AddWriterT.mapCostHom, WriterT.mapOutputHom,
         AddWriterT.addTell, Functor.map_map]

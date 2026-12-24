@@ -13,39 +13,80 @@ import Mathlib.Data.Nat.Choose.Vandermonde
 /-!
 # Interleaved-target coverage of uniform digests
 
-The combinatorial model behind the interleaved-target hop of a hash-based signature scheme.  A
-digest is a *leaf* together with one *digit* per index: `Digest h a k = Fin (2 ^ h) × (Fin k →
-Fin (2 ^ a))`.  `Covered L z` says that each of `z`'s `k` digits is matched by some digest of the
-list `L` that also shares `z`'s leaf — the subset relation of interleaved target subset
-resilience, with the leaf standing for the hypertree position and the digits for the per-tree
-leaf indices.
+This file gives the combinatorial model and the probability bounds behind the interleaved-target
+step of a hash-based signature scheme. A digest is a *leaf* together with one *digit* per index:
+`Digest h a k = Fin (2 ^ h) × (Fin k → Fin (2 ^ a))`. `Covered L z` says that each of the `k`
+digits of `z` is matched by some digest of the list `L` that also has the leaf of `z`. This is
+the subset relation of interleaved target subset resilience, with the leaf standing for the
+hypertree position and the digits for the per-tree leaf indices.
+
+The file bounds the probability of coverage in three settings: a uniform digest against a fixed
+list, a tuple of `q` independent uniform digests in which one coordinate is covered by others,
+and the answer cache of a lazy random oracle.
+
+## Main definitions
+
+* `KeyedHash.Covering.Digest h a k`: a leaf among `2 ^ h` and `k` digits among `2 ^ a`.
+* `KeyedHash.Covering.Covered L z`: every digit of `z` is matched by a digest of `L` at the leaf
+  of `z`.
+* `KeyedHash.Covering.satList S`: the saturating list, which covers every digest at a leaf of
+  `S` with `|S| * 2 ^ a` entries.
+* `KeyedHash.Covering.TapeCoveredReuse q v`: in the tuple `v`, some coordinate has each of its
+  digits matched, at its leaf, by another coordinate.
+* `KeyedHash.Covering.TapeCoveredSplit q qh qs tgt cov v`: the same event with the target drawn
+  from the positions `tgt` and the coverers from the positions `cov`.
+* `KeyedHash.Covering.targetCoverBound h a k qs`: the per-target coverage bound with `qs`
+  coverer positions, as a sum over the number of distinct coverers.
+* `KeyedHash.Covering.weightedTargetCoverBound h a k qs qw w`: the per-target bound with `qs`
+  coverer positions of weight one and `qw` of weight `w`.
+* `KeyedHash.Covering.CacheCovered c`: the coverage event on a random-oracle answer cache.
+
+## Main statements
+
+* `KeyedHash.Covering.evalDist_covered_le`: for `0 < k`, a uniform digest is covered by a fixed
+  list `L` with probability at most `|L| / (2 ^ h * 2 ^ a)`.
+* `KeyedHash.Covering.evalDist_covered_satList_eq`: for `0 < k`, the saturating list
+  `satList S` covers exactly a `|S| / 2 ^ h` fraction of the digests, the value of the bound at
+  `|L| = |S| * 2 ^ a`.
+* `KeyedHash.Covering.evalDist_answerTape_tapeCoveredReuse_le`: the union bound for
+  `TapeCoveredReuse` on `q` independent uniform digests.
+* `KeyedHash.Covering.evalDist_answerTape_tapeCoveredSplit_le_mul_targetCoverBound`: with
+  disjoint target and coverer positions, the split event has probability at most
+  `qh * targetCoverBound h a k qs`.
+* `KeyedHash.Covering.sum_pow_card_image_eq_weightedTargetCoverBound`: the weighted witness sum
+  equals `weightedTargetCoverBound h a k qs qw w`.
+* `KeyedHash.Covering.evalDist_run_randomOracle_setOf_cacheCovered_le`: a lazy random-oracle
+  run from the empty cache ends with a covered cache of at most `q` entries with probability at
+  most the tuple bound.
+
+## The fixed-list bound
 
 Against a *fixed* list `L` a uniform digest is covered with mass at most
 `|L| / (2 ^ h * 2 ^ a)` (`evalDist_covered_le`): only one of the `k` digits is used, and fixing
 the leaf and one digit leaves a `(2 ^ a) ^ (k - 1)` fibre of the `2 ^ h * (2 ^ a) ^ k` digests.
 
-**The two bounds coincide at the saturating list.**  `evalDist_covered_satList_eq` computes, for
-every set `S` of leaves, the mass at the list of `|S| * 2 ^ a` digests that covers *every* digest
-at a leaf of `S`: it is exactly `|S| / 2 ^ h`, the value the upper bound takes there.  So
-`|L| / (2 ^ h * 2 ^ a)` is attained at those list sizes — the multiples of `2 ^ a`, which is what
-a witness respecting a budget `q` uses, `⌊q / 2 ^ a⌋ * 2 ^ a` entries — and the loss of the
-fixed-list formulation is its exact worst case, not slack in the counting: such a list really can
-make a `⌊q / 2 ^ a⌋ / 2 ^ h` fraction of all digests covered.  At a size that is not a multiple
-of `2 ^ a` the bound need not be attained.
+The upper bound and the lower bound coincide at the saturating list.
+`evalDist_covered_satList_eq` computes, for every set `S` of leaves, the mass at the list of
+`|S| * 2 ^ a` digests that covers *every* digest at a leaf of `S`: it is exactly `|S| / 2 ^ h`,
+the value the upper bound takes there. The bound `|L| / (2 ^ h * 2 ^ a)` is therefore attained at
+those list sizes, the multiples of `2 ^ a`. A witness respecting a budget `q` uses such a size,
+`⌊q / 2 ^ a⌋ * 2 ^ a` entries. The loss of the fixed-list formulation is its exact worst case,
+not slack in the counting: such a list really can make a `⌊q / 2 ^ a⌋ / 2 ^ h` fraction of all
+digests covered. At a size that is not a multiple of `2 ^ a` the bound need not be attained.
 
-**Consequently the fixed-list formulation alone yields no useful figure.**  The small numbers
-associated with this hop are numbers about *uniform* logged digests, where covering all `k`
-digits costs a product of `k` independent events; here the list is arbitrary, hence adversarial,
-and one saturating list buys coverage of every digit at once.  `not_covered_satList_erase`
-records that the saturating list is not itself covered, so it is a legitimate state of an
-argument that stops at the first covered digest.
+The fixed-list formulation alone therefore yields no useful figure. The small numbers associated
+with this step are numbers about *uniform* logged digests, where covering all `k` digits costs a
+product of `k` independent events. Here the list is arbitrary, hence adversarial, and one
+saturating list achieves coverage of every digit at once. `not_covered_satList_erase` records
+that the saturating list is not itself covered. It is therefore a legitimate state of an argument
+that stops at the first covered digest.
 
 ## The tuple formulation
 
 `TapeCoveredReuse` states coverage on a *tuple* of `q` independent uniform digests: some
 coordinate has each of its `k` digits matched, at its own leaf, by another coordinate.  One
 coordinate may cover several digits, which is how an adversary with few logged digests covers a
-target, so no distinctness among the coverers is required.  This is where uniformity of the
+target; no distinctness among the coverers is required.  This is where uniformity of the
 logged digests is used, and it is the product-style argument the fixed-list formulation cannot
 make.
 
@@ -53,7 +94,7 @@ make.
 the coverer assignment, each contributing `(2 ^ h)⁻¹ ^ r * ((2 ^ a)⁻¹) ^ k` where `r` is the
 number of *distinct* coverers the assignment uses.  The `r` in the leaf exponent is the whole
 content of the accounting: a coordinate covering several digits pays for its leaf once and for
-each of those digits, so `evalDist_multiFiber_le` charges `2 ^ (-h - a * m)` for `m` digits and
+each of those digits, and `evalDist_multiFiber_le` charges `2 ^ (-h - a * m)` for `m` digits and
 not `(2 ^ (-h - a)) ^ m`.  The summand for one witness is `evalDist_answerTape_coverWitness_le`,
 which is `evalDist_answerTape_roleSet_le` summed over the target value; it is stated on its own so
 that a union bound weighting each witness differently can use it, and
@@ -74,10 +115,11 @@ cache entries turn a covered cache into a covered tuple.  The bounded event is c
 `TapeCoveredSplit` places the target and the coverers in two *disjoint* families of positions, of
 sizes `qh` and `qs`, inside the same tuple, and `evalDist_answerTape_tapeCoveredSplit_le` bounds
 it by a union over `qh * qs ^ k` witnesses rather than over `q ^ (k + 1)` of them.  No freshness
-filter survives the separation: disjointness of the families makes every witness fresh, so the
-sum is over a whole product type.  `evalDist_answerTape_tapeCoveredSplit_le_closedForm` evaluates
-that sum, as `∑ r ≤ k, qh * C(qs, r) * #{surjections Fin k → Fin r} * 2 ^ (-h * r - a * k)`, by
-counting the assignments with `r` distinct coverers (`card_filter_card_image_eq_split`).  This is
+filter survives the separation: disjointness of the families makes every witness fresh, and the
+sum ranges over a whole product type.  `evalDist_answerTape_tapeCoveredSplit_le_closedForm`
+evaluates that sum as
+`∑ r ≤ k, qh * C(qs, r) * #{surjections Fin k → Fin r} * 2 ^ (-h * r - a * k)` by counting the
+assignments with `r` distinct coverers (`card_filter_card_image_eq_split`).  This is
 the shape of the published interleaved-target bound: the coverer multiplicity is drawn from the
 coverer budget and the target from its own.
 
@@ -86,11 +128,11 @@ states the bound as `qh * targetCoverBound h a k qs`, where the per-target bound
 `targetCoverBound h a k qs` is `2 ^ (-a * k) * E[X ^ k]` for `X` binomial with `qs` trials of
 success probability `2 ^ (-h)`, since `C(qs, r)` times the number of surjections `Fin k → Fin r`
 is `S(k, r) * qs.descFactorial r`, with `S` the Stirling numbers of the second kind.  It vanishes
-at `qs = 0` for `0 < k` (`targetCoverBound_zero`), so a bound that must be positive when there are
-no coverers needs a separate term for that mass.
+at `qs = 0` for `0 < k` (`targetCoverBound_zero`). A bound that must be positive when there are
+no coverers therefore needs a separate term for that mass.
 
-**Weighted coverers.**  When some coverer positions only count with a weight `w` per distinct
-position — a per-witness factor that a union bound multiplies in — the witness sum ranges over
+Some coverer positions may count only with a weight `w` per distinct position, a factor per
+witness that a union bound multiplies in. The witness sum then ranges over
 `Fin k → Fin qs ⊕ Fin qw`, and `sum_pow_card_image_eq_weightedTargetCoverBound` evaluates it as
 `weightedTargetCoverBound h a k qs qw w`, by splitting the image of an assignment into its two
 parts (`card_filter_card_image_card_toRight_eq`).  For `w ≤ 1` the weighted bound is
@@ -99,14 +141,14 @@ parts (`card_filter_card_image_card_toRight_eq`).  For `w ≤ 1` the weighted bo
 `targetCoverBound h a k qs` at `qw = 0` and at `w = 0`, `targetCoverBound h a k (qs + qw)` at
 `w = 1`, and monotone in `w` in between.
 
-**The obligation the separation carries.**  Confining the coverers to their own family is sound
-only if every position a coverer may occupy is one at which a digest was really signed; otherwise
-the separated budget is not a budget at all.  That obligation has a cardinality part and a
+Confining the coverers to their own family is sound only if every position a coverer may occupy
+is one at which a digest was really signed; otherwise the separated budget is not a budget at
+all.  That obligation has a cardinality part and a
 positional part.  The cardinality part is a budget on signing queries, which the signature
 experiment's query bound `SignatureAlg.UnforgeableAdversary.RomQueryBound` states separately from
-the hash budget.  The positional part — exhibiting the tape positions of the signing queries,
-and a coverer family confined to them and disjoint from the target's — is a statement about
-positions rather than counts, and no declaration in this repository proves it.  Nothing in this
+the hash budget.  The positional part is a statement about positions rather than counts: it
+exhibits the tape positions of the signing queries, and a coverer family confined to them and
+disjoint from the target's.  No declaration in this repository proves it.  Nothing in this
 module carries out the instantiation, and nothing here identifies either family with hash-query
 or with signature positions.
 
@@ -121,18 +163,18 @@ or with signature positions.
   computation `oa` and an arbitrary query domain `D`, and says nothing about what a scheme
   queries or about how a digest reaches the oracle.
 * `evalDist_answerTape_tapeCoveredReuse_le` is stated at a single query budget `q` serving both
-  roles, so its sum ranges over `q ^ (k + 1)` assignments.  The separated statements take the two
+  roles, and its sum ranges over `q ^ (k + 1)` assignments.  The separated statements take the two
   families as data and are the ones with the smaller union.
 * The two families of `TapeCoveredSplit` are abstract maps into the tuple's index type.  Nothing
   here says that one consists of hash-query positions and the other of signature positions, nor
   constructs any such pair; supplying them, together with the disjointness the bound requires,
   is the instantiating module's obligation.
-* `sum_pow_card_image_eq_closedForm` is an equality, so the closed form adds no slack of its own
+* `sum_pow_card_image_eq_closedForm` is an equality: the closed form adds no slack of its own
   to `evalDist_answerTape_tapeCoveredSplit_le`.  The inequalities that contribute slack lie
   upstream of it, in the union over witnesses and in `evalDist_multiFiber_le`; the third one, the
   product step of `evalDist_answerTape_setOf_forall_mem_le_prod_image`, is tight, because off the
   image of the assignment `piOfAssign p S` is an intersection over an empty index set and hence
-  `Set.univ`, so the product over `univ` already equals the product over the image.  No matching
+  `Set.univ`, and the product over `univ` already equals the product over the image.  No matching
   lower bound on the mass of the event appears here.
 * The random-oracle transport `evalDist_run_randomOracle_setOf_cacheCovered_le` is stated for the
   single-budget event only.  Nothing here transports the separated bound to a random-oracle run,
@@ -142,52 +184,11 @@ or with signature positions.
   probabilistic meaning: `sum_pow_card_image_eq_weightedTargetCoverBound` is a counting identity.
 * Nothing here is quantum.
 
-## Labels
-
-Fifty-six declarations, five of them `private` and internal to the proofs: the canonical
-representative helpers.
-
-*The model*: `Digest`, `Covered`.
-
-*The upper bound*: `fiber`, `card_fiber_le`, `encard_covered_le`, `evalDist_covered_le`.
-
-*The matching lower bound*: `satList`, `card_satList_le`, `covered_satList`,
-`evalDist_covered_satList_ge`, `evalDist_covered_satList_eq`, `not_covered_satList_erase_coord`,
-`not_covered_satList_erase`.
-
-*The per-coordinate cost*: `multiFiber`, `mem_multiFiber`, `card_multiFiber_le`,
-`evalDist_multiFiber_le`, `prod_image_mul_pow_card_filter`.
-
-*The tuple bound*: `TapeCoveredReuse`, `TapeCoveredNoFresh`, `tapeCoveredNoFresh_of_pos`,
-`roleAssign`, `roleSet`, `image_roleAssign`, `evalDist_answerTape_roleSet_le`,
-`evalDist_answerTape_coverWitness_le`, `evalDist_answerTape_tapeCoveredReuse_le`.
-
-*Canonical coverer representatives*: `rep`, `cov_rep`, `rep_eq_of`, `rep_idem`,
-`injOn_cov_rep`.
-
-*The separated roles*: `TapeCoveredSplit`, `tapeCoveredReuse_of_tapeCoveredSplit`,
-`evalDist_answerTape_tapeCoveredSplit_le`.
-
-*The closed form*: `card_filter_image_eq_card_filter_surjective`, `card_filter_card_image_eq`,
-`card_filter_card_image_eq_split`, `card_filter_card_image_card_toRight_eq`,
-`sum_pow_card_image_eq_sum_range`, `sum_pow_card_image_eq_closedForm`,
-`evalDist_answerTape_tapeCoveredSplit_le_closedForm`.
-
-*The per-target bound*: `targetCoverBound`, `closedForm_eq_mul_targetCoverBound`,
-`evalDist_answerTape_tapeCoveredSplit_le_mul_targetCoverBound`, `targetCoverBound_zero`.
-
-*The weighted per-target bound*: `weightedTargetCoverBound`, `weightedTargetCoverBound_qw_zero`,
-`weightedTargetCoverBound_weight_zero`, `weightedTargetCoverBound_weight_one`,
-`monotone_weightedTargetCoverBound`, `targetCoverBound_le_weightedTargetCoverBound`,
-`sum_pow_card_image_eq_weightedTargetCoverBound`.
-
-*The random-oracle run*: `CacheCovered`, `tapeCoveredReuse_of_cacheCovered`,
-`evalDist_run_randomOracle_setOf_cacheCovered_le`.
-
 ## References
 
-* Hülsing and Kudinov, "Recovering the Tight Security Proof of SPHINCS+", the interleaved
-  target subset resilience bound.
+* Andreas Hülsing and Mikhail Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+  Cryptology ePrint Archive, Report 2022/346, 2022. The interleaved target subset resilience
+  bound.
 -/
 
 public section
@@ -448,7 +449,7 @@ with few logged digests does. -/
     ∀ i, (v (f i)).1 = (v j₀).1 ∧ (v (f i)).2 i = (v j₀).2 i
 
 /-- **The freshness requirement is load-bearing.**  Without it the event holds for every
-nonempty tuple — take the target as its own coverer — so no bound on it can be nontrivial. -/
+nonempty tuple: take the target as its own coverer.  No nontrivial bound on it is possible. -/
 theorem tapeCoveredNoFresh_of_pos {q : ℕ} (hq : 0 < q) (v : Fin q → Digest h a k) :
     TapeCoveredNoFresh h a k q v :=
   ⟨⟨0, hq⟩, fun _ => ⟨0, hq⟩, fun _ => ⟨rfl, rfl⟩⟩
@@ -591,9 +592,9 @@ families.**  Some position of the target family `tgt` has each of its `k` digits
 own leaf, by a position of the coverer family `cov`.  As in `TapeCoveredReuse` the coverers need
 not be distinct.
 
-**Meaningful only for disjoint families.**  No freshness clause appears here, so if `tgt` and
-`cov` share a position this event is satisfied by every tuple — a target covers itself — and it
-is the caller's disjointness hypothesis, not this definition, that rules that out.  Every bound
+**Meaningful only for disjoint families.**  No freshness clause appears here.  If `tgt` and
+`cov` share a position, every tuple satisfies this event, since that target covers itself.  The
+caller's disjointness hypothesis, not this definition, rules that out.  Every bound
 below assumes `∀ n j, tgt n ≠ cov j`, and without it the bound is false rather than merely
 loose. -/
 @[expose] def TapeCoveredSplit (q qh qs : ℕ) (tgt : Fin qh → Fin q) (cov : Fin qs → Fin q)

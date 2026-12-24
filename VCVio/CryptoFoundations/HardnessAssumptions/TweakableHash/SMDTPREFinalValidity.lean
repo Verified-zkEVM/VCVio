@@ -13,24 +13,55 @@ public import VCVio.OracleComp.EvalDist.AnswerMeasure
 /-!
 # Source-final-validity SM-DT-PRE
 
-This module defines the single-function, distinct-tweak, multi-target preimage-resistance
-experiment with source final-predicate semantics. The challenge oracle samples a message from the
-declared subspace for every query, returns the corresponding image, and records the target. The
-target cap and tweak-separation conditions enter the final winning condition through the shared
-sticky monitor.
+This file defines single-function, distinct-tweak, multi-target preimage resistance (SM-DT-PRE)
+with the final-predicate semantics of its sources. The experiment samples a public seed and
+withholds it while the adversary selects target tweaks. For every challenge query `t`, the
+challenge oracle draws `x` uniformly from the subspace `M'`, answers with `th.eval pk t (emb x)`,
+and records `(t, x)`. The adversary may also evaluate the other members of the collection. Every
+query is answered and recorded in a `TweakableHash.SourceFinalValidity.State`, whose validity bit is
+cleared by a query over the target cap, a repeated target tweak, or a target tweak also used in a
+collection query. After the seed is revealed, the adversary outputs an index `j` and a message
+`m : M'`.
 
-`TweakableHash.SM_DT_PRE_Experiment` is the live rejection-on-arrival experiment. The declarations
-in `TweakableHash.SM_DT_PRE_SourceFinalValidity` name a distinct adaptive game and leave that
-experiment unchanged, with a proved bridge between the two views:
-`TweakableHash.SM_DT_PRE_advantage_toSourceFinalValidity` converts an adversary against that
-experiment into one against this game at the same advantage.
+The adversary wins `TweakableHash.SM_DT_PRE_SourceFinalValidity.experiment` when the validity bit is
+still set, the challenge history has a `j`-th target `(t, x)`, and
+`th.eval pk t (emb m) = th.eval pk t (emb x)`. The advantage
+`TweakableHash.SM_DT_PRE_SourceFinalValidity.advantage` is the probability of winning.
+
+`TweakableHash.SM_DT_PRE_Experiment` in `SMDTPRE.lean` is the rejection-on-arrival experiment. The
+declarations here, in the namespace `TweakableHash.SM_DT_PRE_SourceFinalValidity`, define a
+different adaptive game and leave that experiment unchanged.
+`TweakableHash.SM_DT_PRE_advantage_toSourceFinalValidity`, in `ToFinalValidity.lean`, converts an
+adversary against that experiment into one against this game with the same advantage.
+
+## Main definitions
+
+* `TweakableHash.SM_DT_PRE_SourceFinalValidity.Problem`: the attacked hash, the subspace embedding,
+  the collection and the target cap.
+  `TweakableHash.SM_DT_PRE_SourceFinalValidity.Problem.standalone` is the problem at the empty
+  collection.
+* `TweakableHash.SM_DT_PRE_SourceFinalValidity.Adversary`: the phases `choose` and `invert`.
+* `TweakableHash.SM_DT_PRE_SourceFinalValidity.challengeOracle`,
+  `TweakableHash.SM_DT_PRE_SourceFinalValidity.oracles`: the challenge oracle that draws and answers
+  on every query, and the three oracles over one monitor state.
+* `TweakableHash.SM_DT_PRE_SourceFinalValidity.experiment`,
+  `TweakableHash.SM_DT_PRE_SourceFinalValidity.advantage`: the experiment and the probability that
+  it returns `true`.
+
+## Main statements
+
+* `TweakableHash.SM_DT_PRE_SourceFinalValidity.challengeOracle_run`: every challenge query draws,
+  answers and records.
+* `TweakableHash.SM_DT_PRE_SourceFinalValidity.valid_eq_decide_valid_of_reachable`: on every state
+  that target selection can reach, the validity bit is `decide` of the final predicate.
 
 ## References
 
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346), Def. 3 and Def. 7.
-- Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+, Formally
-  Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 7, Fig. 10, and Fig. 11.
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 7, Fig. 10, and
+  Fig. 11.
 -/
 
 @[expose] public section
@@ -69,7 +100,7 @@ def Problem.standalone (th : TweakableHash PkSeed Tweak M Y) (emb : M' → M)
 image, never an optional rejection. -/
 abbrev challengeSpec (Tweak Y : Type) : OracleSpec Tweak := Tweak →ₒ Y
 
-/-- Challenge/collection histories and sticky source-final-validity bit. -/
+/-- The challenge history, the collection tweaks and the sticky validity bit. -/
 abbrev State (Tweak M' : Type) : Type := SourceFinalValidity.State (Tweak × M') Tweak
 
 /-- An adversary for source-final-validity SM-DT-PRE. The seed is unavailable to `choose`; `invert`
@@ -86,10 +117,11 @@ structure Adversary (prob : Problem ι PkSeed Tweak M M' Y) where
 /-- The always-answering target oracle. Every query samples a message and records the target; a
 cap, duplicate target tweak, or collection clash poisons final validity without suppressing the
 sample or digest. -/
+@[simps]
 noncomputable def challengeOracle [DecidableEq Tweak] [SampleableType M']
     (prob : Problem ι PkSeed Tweak M M' Y) (pk : PkSeed) :
-    QueryImpl (challengeSpec Tweak Y) (StateT (State Tweak M') ProbComp) :=
-  fun t => do
+    QueryImpl (challengeSpec Tweak Y) (StateT (State Tweak M') ProbComp) where
+  toFun t := do
     let x ← (($ᵗ M' : ProbComp M') : StateT (State Tweak M') ProbComp M')
     let st ← get
     set (st.recordTarget prob.numTargets Prod.fst (t, x))
@@ -118,7 +150,8 @@ noncomputable def experiment [DecidableEq Tweak] [DecidableEq Y] [SampleableType
       return gameState.valid &&
         decide (prob.th.eval pk t (prob.emb m) = prob.th.eval pk t (prob.emb x))
 
-/-- The source-final-validity SM-DT-PRE advantage. -/
+/-- The source-final-validity SM-DT-PRE advantage: the probability that `experiment adv` returns
+`true`. -/
 noncomputable def advantage [DecidableEq Tweak] [DecidableEq Y] [SampleableType M']
     {prob : Problem ι PkSeed Tweak M M' Y} (adv : Adversary prob) : ℝ≥0∞ :=
   𝒟[experiment adv] {true}
@@ -131,7 +164,7 @@ theorem challengeOracle_run :
     (challengeOracle prob pk t).run st =
       (fun x => (prob.th.eval pk t (prob.emb x),
         st.recordTarget prob.numTargets Prod.fst (t, x))) <$> ($ᵗ M') := by
-  simp [challengeOracle, Functor.map_map]
+  simp [challengeOracle_apply, Functor.map_map]
 
 /-! ## Run-level final-validity correspondence -/
 

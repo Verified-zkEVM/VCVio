@@ -32,15 +32,15 @@ variable {L H F X K : Type} (G : CanonicalGraph (PairedSpec L H) X K H) (e : F �
   [DecidableEq L] [DecidableEq X] [DecidableEq K] [SampleableType H]
 
 /-- Forward the three internal requests to the graph interpreter. -/
-@[expose] def internalRead :
-    QueryImpl (Internal X K H) (OracleComp ((PairedSpec L H).withLabels X K H)) :=
-  Sum.rec (fun x => query (spec := (PairedSpec L H).withLabels X K H) (.inl (.inr x)))
+@[expose, simps -isSimp] def internalRead :
+    QueryImpl (Internal X K H) (OracleComp ((PairedSpec L H).withLabels X K H)) where
+  toFun := Sum.rec (fun x => query (spec := (PairedSpec L H).withLabels X K H) (.inl (.inr x)))
     (fun op => query (spec := (PairedSpec L H).withLabels X K H) (.inr op))
 
 /-- Expand each public word into its two rows and forward each internal request. -/
-@[expose] def expand :
-    QueryImpl (Mixed L F X K H) (OracleComp ((PairedSpec L H).withLabels X K H)) :=
-  Sum.rec (fun t => simulateQ liftPublic (RandomOraclePairedValue.readHalves e t))
+@[expose, simps -isSimp] def expand :
+    QueryImpl (Mixed L F X K H) (OracleComp ((PairedSpec L H).withLabels X K H)) where
+  toFun := Sum.rec (fun t => simulateQ liftPublic (RandomOraclePairedValue.readHalves e t))
     (fun t => internalRead t)
 
 /-- Charge each physical public query once and internal requests at their given rate. -/
@@ -58,15 +58,15 @@ private theorem internal_frame (t : (Internal X K H).Domain) (s : DeferredState 
     {z} (hz : z ∈ support ((simulateQ G.deferredImpl (internalRead t)).run s)) :
     z.2.1.1 = s.1.1 := by
   rcases t with x | c | k
-  · simp only [internalRead, simulateQ_HasQuery_query, G.deferredImpl_run_inl,
+  · simp only [internalRead_apply, simulateQ_HasQuery_query, G.deferredImpl_run_inl,
       G.relabelImpl_apply_inr, RelabelState.drawCell_run, Functor.map_map, support_map] at hz
     obtain ⟨_, _, rfl⟩ := hz
     rfl
-  · simp only [internalRead, simulateQ_HasQuery_query, G.deferredImpl_run_touch,
+  · simp only [internalRead_apply, simulateQ_HasQuery_query, G.deferredImpl_run_touch,
       mem_support_pure_iff] at hz
     cases hz
     rfl
-  · simp only [internalRead, simulateQ_HasQuery_query, G.deferredImpl_run_read,
+  · simp only [internalRead_apply, simulateQ_HasQuery_query, G.deferredImpl_run_read,
       RelabelState.drawCell_run, Functor.map_map, support_map] at hz
     obtain ⟨_, _, rfl⟩ := hz
     rfl

@@ -177,73 +177,74 @@ inductive Op (W : Type) where
 
 /-- Logic for the UAKE experiment's `Op` queries: the T-session and
   challenge-session oracles. -/
-@[expose] def opImpl [Monad m] (proto : Scheme m K UK TK W) (tk : TK) :
-    QueryImpl (oracleSpec K W) (StateT (Env proto) m) := fun op =>
-  match op with
-  | .openT => do
-      let r ← (proto.T.init tk : m _)
-      let env ← get
-      let (tr, c') := recordOpt ⟨[]⟩ r.opening env.clock
-      let sid := env.tSessions.length
-      let t0 : TSession proto := ⟨r.state, tr, none, false⟩
-      set { env with clock := c', tSessions := env.tSessions ++ [t0] }
-      pure (sid, r.opening)
-  | .stepT sid w => do
-      let env ← get
-      match env.tSessions[sid]? with
-      | none => pure (.inr ())
-      | some t =>
-        match t.key with
-        | some _ => pure (.inr ())
-        | none => do
-          match ← (proto.T.step t.state w : m _) with
-          | .reject => pure (.inr ())
-          | .acceptAndSend st' w' done =>
-              let (tr1, c1) := recordOne t.transcript w env.clock
-              let (tr2, c2) := recordOne tr1 w' c1
-              let key ← if done then (proto.T.output st' : m _) else pure none
-              let t' : TSession proto := ⟨st', tr2, key, t.revealed⟩
-              set { env with clock := c2, tSessions := env.tSessions.set sid t' }
-              pure (.inl w')
-          | .complete st' =>
-              let (tr1, c1) := recordOne t.transcript w env.clock
-              let key ← (proto.T.output st' : m _)
-              let t' : TSession proto := ⟨st', tr1, key, t.revealed⟩
-              set { env with clock := c1, tSessions := env.tSessions.set sid t' }
-              pure (.inr ())
-  | .revealT sid => do
-      let env ← get
-      match env.tSessions[sid]? with
-      | none => pure none
-      | some t =>
-        match t.key with
+@[expose, simps] def opImpl [Monad m] (proto : Scheme m K UK TK W) (tk : TK) :
+    QueryImpl (oracleSpec K W) (StateT (Env proto) m) where
+  toFun op :=
+    match op with
+    | .openT => do
+        let r ← (proto.T.init tk : m _)
+        let env ← get
+        let (tr, c') := recordOpt ⟨[]⟩ r.opening env.clock
+        let sid := env.tSessions.length
+        let t0 : TSession proto := ⟨r.state, tr, none, false⟩
+        set { env with clock := c', tSessions := env.tSessions ++ [t0] }
+        pure (sid, r.opening)
+    | .stepT sid w => do
+        let env ← get
+        match env.tSessions[sid]? with
+        | none => pure (.inr ())
+        | some t =>
+          match t.key with
+          | some _ => pure (.inr ())
+          | none => do
+            match ← (proto.T.step t.state w : m _) with
+            | .reject => pure (.inr ())
+            | .acceptAndSend st' w' done =>
+                let (tr1, c1) := recordOne t.transcript w env.clock
+                let (tr2, c2) := recordOne tr1 w' c1
+                let key ← if done then (proto.T.output st' : m _) else pure none
+                let t' : TSession proto := ⟨st', tr2, key, t.revealed⟩
+                set { env with clock := c2, tSessions := env.tSessions.set sid t' }
+                pure (.inl w')
+            | .complete st' =>
+                let (tr1, c1) := recordOne t.transcript w env.clock
+                let key ← (proto.T.output st' : m _)
+                let t' : TSession proto := ⟨st', tr1, key, t.revealed⟩
+                set { env with clock := c1, tSessions := env.tSessions.set sid t' }
+                pure (.inr ())
+    | .revealT sid => do
+        let env ← get
+        match env.tSessions[sid]? with
         | none => pure none
-        | some key =>
-          set { env with tSessions := env.tSessions.set sid { t with revealed := true } }
-          pure key
-  | .stepChallenge w => do
-      let env ← get
-      if env.challengeDone then pure (.inr ())
-      else do
-          match ← (proto.U.step env.challenge.state w : m _) with
-          | .reject => pure (.inr ())
-          | .acceptAndSend st' w' done =>
-              let (tr1, c1) := recordOne env.challenge.transcript w env.clock
-              let (tr2, c2) := recordOne tr1 w' c1
-              set { env with clock := c2, challenge := ⟨st', tr2⟩, challengeDone := done }
-              pure (.inl w')
-          | .complete st' =>
-              let (tr1, c1) := recordOne env.challenge.transcript w env.clock
-              set { env with clock := c1, challenge := ⟨st', tr1⟩, challengeDone := true }
-              pure (.inr ())
+        | some t =>
+          match t.key with
+          | none => pure none
+          | some key =>
+            set { env with tSessions := env.tSessions.set sid { t with revealed := true } }
+            pure key
+    | .stepChallenge w => do
+        let env ← get
+        if env.challengeDone then pure (.inr ())
+        else do
+            match ← (proto.U.step env.challenge.state w : m _) with
+            | .reject => pure (.inr ())
+            | .acceptAndSend st' w' done =>
+                let (tr1, c1) := recordOne env.challenge.transcript w env.clock
+                let (tr2, c2) := recordOne tr1 w' c1
+                set { env with clock := c2, challenge := ⟨st', tr2⟩, challengeDone := done }
+                pure (.inl w')
+            | .complete st' =>
+                let (tr1, c1) := recordOne env.challenge.transcript w env.clock
+                set { env with clock := c1, challenge := ⟨st', tr1⟩, challengeDone := true }
+                pure (.inr ())
 
 /-- Full oracle for the UAKE experiment. `unifSpec` queries (the adversary's
   coin flips) are forwarded to the ambient monad; the remaining queries are
   handled by `opImpl`. -/
 @[expose] def oracleImpl [Monad m] (lift : ProbCompLift m) (proto : Scheme m K UK TK W) (tk : TK) :
     QueryImpl (unifSpec + oracleSpec K W) (StateT (Env proto) m) :=
-  let unifImpl : QueryImpl unifSpec (StateT (Env proto) m) := fun q =>
-    liftM (lift.liftProbComp ((HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)) q))
+  let unifImpl : QueryImpl unifSpec (StateT (Env proto) m) := ⟨fun q =>
+    liftM (lift.liftProbComp ((HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)) q))⟩
   unifImpl + opImpl proto tk
 
 /-- An adversary in the UAKE security game -/

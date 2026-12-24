@@ -13,7 +13,8 @@ import Lean.Elab.Tactic.Omega
 
 A code with two distinct incomparable words has at least two coordinates and radix at least two.
 It also excludes the all-maximum word from every successful encoding output, whether or not both
-witness words can actually be emitted.
+witness words can actually be emitted. `findNonMaximum` returns the first coordinate of a word
+below the greatest digit, and finds one in every emitted word under `NoMaximumOutput`.
 -/
 
 public section
@@ -64,5 +65,26 @@ theorem two_le_radix_of_two_codewords (enc : IncomparableEncoding PP M R E n rad
   have hyLt := (y i).isLt
   change (x i).val < (y i).val at hi
   omega
+
+/-- The first coordinate of `word` strictly below the greatest digit, if there is one. -/
+@[expose] def findNonMaximum (word : Codeword n radix) : Option (Fin n) :=
+  Fin.find? fun i => decide ((word i).val < radix - 1)
+
+/-- The coordinate returned by `findNonMaximum` is strictly below the greatest digit. -/
+theorem findNonMaximum_sound {word : Codeword n radix} {i : Fin n}
+    (hi : findNonMaximum word = some i) : (word i).val < radix - 1 :=
+  of_decide_eq_true (Fin.eq_true_of_find?_eq_some hi)
+
+/-- `findNonMaximum` finds a coordinate exactly when some digit is below the greatest. -/
+theorem isSome_findNonMaximum_iff {word : Codeword n radix} :
+    (findNonMaximum word).isSome ↔ ∃ i, (word i).val < radix - 1 := by
+  simp [findNonMaximum]
+
+/-- Under `NoMaximumOutput`, `findNonMaximum` finds a coordinate of every emitted word. -/
+theorem findNonMaximum_isSome (enc : IncomparableEncoding PP M R E n radix)
+    (hnonmax : enc.NoMaximumOutput) {pp : PP} {msg : M} {randomizer : R} {ep : E}
+    {word : Codeword n radix} (hword : enc.encode pp msg randomizer ep = some word) :
+    (findNonMaximum word).isSome :=
+  isSome_findNonMaximum_iff.mpr (hnonmax pp msg randomizer ep word hword)
 
 end IncomparableEncoding

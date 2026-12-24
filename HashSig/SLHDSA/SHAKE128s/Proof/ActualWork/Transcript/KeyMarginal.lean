@@ -77,11 +77,11 @@ theorem native_cold_keygen_role_factorization
   let relative := CoverageDeferred.relative FIPS205.core s (metadataCost true s)
   let roles := Coverage.roleRunImpl FIPS205.core
   let inclusion : QueryImpl Lab (OracleComp (Lab + O)) :=
-    fun input => liftM ((Lab + O).query (.inl input))
+    ⟨fun input => liftM ((Lab + O).query (.inl input))⟩
   let inner : QueryImpl Lab
       (StateT (CoverageDeferred.S FIPS205.core)
         (OracleComp (Coverage.roleSpec FIPS205.core))) :=
-    fun input => relative (.inl input)
+    ⟨fun input => relative (.inl input)⟩
   let combined := (roles.mapStateTBase inner).flattenStateT
   let passive : StateT (CoverageDeferred.D FIPS205.core) ProbComp →ᵐ
       StateT (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) ProbComp := {
@@ -124,7 +124,7 @@ theorem native_cold_keygen_role_factorization
     simp only [roles, graph, simulateQ_map, StateT.run_map, Coverage.roleRunImpl_liftComp_run,
       Functor.map_map]
   have hagree : simulateQ combined program =
-      simulateQ (fun input => passive (graph input)) program :=
+      simulateQ ⟨fun input => passive (graph input)⟩ program :=
     OracleComp.AllQueriesSatisfy.simulateQ_eq_of_query_eq
       (spec := Lab)
       (m := StateT (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core)
@@ -132,10 +132,10 @@ theorem native_cold_keygen_role_factorization
       (program := program)
       (P := fun input => StructuralInput FIPS205.core input ∧
         Keygen.NoPublicInput input)
-      (left := combined) (right := fun input => passive (graph input)) hprogram hstep
+      (left := combined) (right := ⟨fun input => passive (graph input)⟩) hprogram hstep
   have hnatural :
       passive (simulateQ graph program) =
-        simulateQ (fun input => passive (graph input)) program := by
+        simulateQ ⟨fun input => passive (graph input)⟩ program := by
     change passive (PFunctor.FreeM.liftM graph program) =
       PFunctor.FreeM.liftM (fun input => passive (graph input)) program
     exact PFunctor.FreeM.liftM_natural graph passive program

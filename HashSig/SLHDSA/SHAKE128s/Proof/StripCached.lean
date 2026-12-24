@@ -45,11 +45,12 @@ namespace SLHDSA.SHAKE128s.StripCached
 open CacheReplay
 
 /-- Answer from the cache where it can, and forward the rest. -/
-@[expose] def stripImpl (cache : QueryCache HashSpec) : QueryImpl HashSpec (OracleComp HashSpec) :=
-  fun input =>
+@[expose, simps -isSimp]
+def stripImpl (cache : QueryCache HashSpec) : QueryImpl HashSpec (OracleComp HashSpec) where
+  toFun input :=
     match cache input with
-    | some value => pure value
-    | none => query (spec := HashSpec) input
+      | some value => pure value
+      | none => query (spec := HashSpec) input
 
 /-- **Stripping changes nothing about the run.** Stated against any cache extending the one
 stripping consults, because the run's cache grows while that one stays fixed — which is also

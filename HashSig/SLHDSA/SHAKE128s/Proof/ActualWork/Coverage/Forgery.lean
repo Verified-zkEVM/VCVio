@@ -71,14 +71,7 @@ theorem native_fired_coverage_of_itsr_of_count_bounds
     let G := slhGraph FIPS205.core s
     let E := secretEncoding FIPS205.core (Equiv.refl _) s
     let cache := (E.merge secret (G.toSplitCache filled)).fst
-    let typedLog : QueryLog
-        (List Byte →ₒ GeneralScheme.SignatureCore FIPS205.params FIPS205.core) :=
-      terminal.1.2.rawLog.filterMap fun entry => do
-        let message ← (External.encodePureMessage entry.1.context entry.1.message).toOption
-        let wire ← entry.2
-        let signature ← (SLHDSA.decodeSignature FIPS205.params
-          (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption
-        pure ⟨message, signature⟩
+    let typedLog := Settlement.typedLog terminal.1.2.rawLog
     let outcome : RomOutcome FIPS205.params FIPS205.core :=
       ⟨terminal.1.1.1, fillSecretKey FIPS205.core secret terminal.1.1.2,
         typedLog, message, signature, true⟩
@@ -167,14 +160,7 @@ theorem native_fired_coverage_of_itsr_of_count_bounds
       r seed root message).trans (publicFilledMirror r seed root message)
   let terminal := block.2
   let pk := terminal.1.1.1
-  let typedLog : QueryLog
-      (List Byte →ₒ GeneralScheme.SignatureCore FIPS205.params FIPS205.core) :=
-    terminal.1.2.rawLog.filterMap fun entry => do
-      let message ← (External.encodePureMessage entry.1.context entry.1.message).toOption
-      let wire ← entry.2
-      let signature ← (SLHDSA.decodeSignature FIPS205.params
-        (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption
-      pure ⟨message, signature⟩
+  let typedLog := Settlement.typedLog terminal.1.2.rawLog
   have runInv : Coverage.RunInv FIPS205.core pk typedLog terminal.2.1.2 :=
     native_nonabort_terminal_runInv s adv true (32 * q - 1, 2 ^ 64) fallback
       block.1.1 block.1.2 terminal actualTerminalSupport hnotAborted

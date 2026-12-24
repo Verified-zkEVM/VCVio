@@ -207,7 +207,7 @@ private theorem physical_original_joint_game
         (eraseObsImpl (Ev := Ev) Raw.romImpl).withCost
           (obsCostFn (fun event => Multiplicative.ofAdd
             (Game.Counted.sourcePolicy event))) := by
-      funext input
+      ext input : 1
       cases input <;>
         simp [rawHandler, rawCost, SigningView.Events.handlerWithEvents,
           QueryImpl.withAddCost, eraseObsImpl, obsCostFn, ofAdd_zero]
@@ -317,12 +317,12 @@ theorem physical_verifier_work_and_nonweak_selectedRaw
     QueryImpl.add (spec₁ := Native)
       (spec₂ := ObsSpec (SigningView.Event Native Message))
       (QueryImpl.ofLift Native (OracleComp Common))
-      (fun event => liftM (Common.query (.inr (mixedEventToRaw event))))
+      ⟨fun event => liftM (Common.query (.inr (mixedEventToRaw event)))⟩
   let rawMain := fun pk : PublicKeyCore FIPS205.core =>
     simulateQ (QueryImpl.add (spec₁ := R) (spec₂ := Guarded.Sign)
-      (fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Guarded.Sign)))
-        (liftRawImpl (hs := H) input))
-      (fun request => liftM ((Native + Guarded.Sign).query (.inr request))))
+      ⟨fun input => simulateQ (QueryImpl.ofLift Native (OracleComp (Native + Guarded.Sign)))
+        (liftRawImpl (hs := H) input)⟩
+      ⟨fun request => liftM ((Native + Guarded.Sign).query (.inr request))⟩)
       (Game.Counted.externalMain adv pk)
   have sourceForm : mixedSourceAt seed adv =
       simulateQ marker (SigningView.Events.fullExperiment view rawMain) := rfl

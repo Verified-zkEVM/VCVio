@@ -36,7 +36,7 @@ namespace OOPS
     (terms degree mt).length = degree + 1 := by simp [terms]
 
 /-- The polynomial hash obtained from one shared oracle on topic/degree labels. -/
-@[expose] def hash {F T G : Type} [Monoid F] [AddMonoid G] [SMul F G]
+@[expose] def polynomialHash {F T G : Type} [Monoid F] [AddMonoid G] [SMul F G]
     (degree : ℕ) (mt : F × T) : OracleComp ((T × Fin (degree + 1)) →ₒ G) G :=
   weightedQuery (terms degree mt)
 
@@ -52,10 +52,10 @@ Uniform randomness and the polynomial-base random oracle are the two ambient int
     let x ← ($ᵗ F : ProbComp F)
     return (x • g₂, x)
   sign _ x mt := do
-    let h ← liftM (hash (G := G₁) degree mt)
+    let h ← liftM (polynomialHash (G := G₁) degree mt)
     return x • h
   verify pk mt σ := do
-    let h ← liftM (hash (G := G₁) degree mt)
+    let h ← liftM (polynomialHash (G := G₁) degree mt)
     return decide (e σ g₂ = e h pk)
 
 /-- OOPS is perfectly complete with the shared lazy random-oracle runtime. -/
@@ -80,7 +80,7 @@ theorem perfectlyComplete {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType 
   change simulateQ (unifFwdAnswerImpl f)
     (liftM (weightedQuery (G := G₁) (terms degree mt)) :
       OracleComp (unifSpec + ((T × Fin (degree + 1)) →ₒ G₁)) G₁) = _ at hhash
-  simp only [hash, hhash, pure_bind]
+  simp only [polynomialHash, hhash, pure_bind]
   simp
 
 end OOPS

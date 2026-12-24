@@ -5,7 +5,9 @@ Authors: Quang Dao, Alexander Hicks
 -/
 
 module
+public import HashSig.SLHDSA.Concrete.Codec
 public import HashSig.SLHDSA.Concrete.Prehash
+public import HashSig.SLHDSA.External.Wire
 
 /-!
 # SLH-DSA external-interface canaries
@@ -16,7 +18,8 @@ executable suite also pins the FIPS 205 Algorithm 19 line 2 deterministic random
 (`opt_rand = PK.seed`) across all twelve approved profiles and runs end-to-end
 keygen→sign→verify round trips through the pinned deterministic external entry points for one
 SHA2 and one SHAKE profile, including tamper, wrong-message, and verify-side overlong-context
-rejections.
+rejections. Each run also verifies the encoded public key and signature, and checks that a trailing
+byte on either one is rejected.
 -/
 
 public section
@@ -183,7 +186,8 @@ private def pinnedRandomizerAgrees : FipsParameterSet → Bool
 
 /-- End-to-end keygen→sign→verify through the pinned deterministic external entry points
 (pure Algorithm 22 and checked pre-hash Algorithm 23), with tampered-signature,
-wrong-message, and verify-side overlong-context rejections. -/
+wrong-message, and verify-side overlong-context rejections. `verifyPureWire` runs on the encoded
+key and signature, and on each of them with a trailing byte. -/
 private def roundTrip (label : String) (set : FipsParameterSet)
     (inst : DecidableEq (SLHDSA.Concrete.approvedPrimitives set).Y)
     (skSeed : (SLHDSA.Concrete.approvedPrimitives set).SkSeed)
@@ -212,6 +216,15 @@ private def roundTrip (label : String) (set : FipsParameterSet)
     (!(@verifyPure vp prims inst wrongMessage pureSig context pk))
   ensure s!"{label}: pure overlong-context verify reject"
     (!(@verifyPure vp prims inst message pureSig longContext pk))
+  let codec := SLHDSA.Concrete.approvedWireCodec set
+  let pkWire := SLHDSA.encodePublicKey codec pk
+  let sigWire := SLHDSA.encodeSignature vp codec pureSig
+  ensure s!"{label}: wire sign/verify round trip"
+    (@verifyPureWire vp prims inst codec pkWire message context sigWire)
+  ensure s!"{label}: wire trailing-byte signature reject"
+    (!(@verifyPureWire vp prims inst codec pkWire message context (sigWire ++ [0x00])))
+  ensure s!"{label}: wire trailing-byte public-key reject"
+    (!(@verifyPureWire vp prims inst codec (pkWire ++ [0x00]) message context sigWire))
   let preSig ← match SLHDSA.Concrete.Prehash.signDeterministicApproved set algorithm
       message context sk with
     | .error error =>

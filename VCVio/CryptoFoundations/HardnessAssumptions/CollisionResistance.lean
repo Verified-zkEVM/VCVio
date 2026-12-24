@@ -13,49 +13,54 @@ public import VCVio.OracleComp.QueryTracking.Birthday
 /-!
 # Collision-Resistant Hash Functions
 
-This file defines collision resistance for unkeyed hash functions and for
-keyed hash function families, together with their security experiments.
+This file defines collision resistance for a single hash function, for keyed hash families and
+for a hash modelled as a random oracle, together with their experiments. A collision for
+`f : X → Y` is a pair `x ≠ x'` with `f x = f x'`. A function is collision-resistant when every
+adversary outputs a collision only with small probability. In a keyed hash family the
+experiment samples a public key `k` and the adversary must find a collision for the function
+under `k`. This is the form of practical constructions, and of Merkle-tree and FRI commitment
+schemes where the hash key is a protocol parameter.
 
-## Collision Resistance
+Every advantage in this file is a success probability: the probability that the adversary's
+output is a collision.
 
-A function `f : X → Y` is collision-resistant if no efficient adversary can
-find two distinct inputs `x ≠ x'` with `f x = f x'`.
+## Main definitions
 
-## Keyed Hash Function Families
+* `CollisionResistance.crExperiment f adversary`: run the adversary and return whether its pair
+  `(x, x')` satisfies `x ≠ x'` and `f x = f x'`.
+* `CollisionResistance.crAdvantage f adversary`: `Pr[crExperiment f adversary = true]`.
+* `CollisionResistance.KeyedHashFamily K X Y`: a key sampler and a hash `K → X → Y`.
+* `CollisionResistance.keyedCRExperiment H adversary`: sample a key `k`, run the adversary on
+  `k` and return whether its pair is a collision for `H.hash k`.
+* `CollisionResistance.keyedCRAdvantage H adversary`:
+  `Pr[keyedCRExperiment H adversary = true]`.
+* `CollisionResistance.ROMHashSpec X Y`: the random-oracle specification the adversary queries.
+  It carries no answer distribution.
+* `CollisionResistance.ROMHashSpec.cached X Y`: the same specification under another name. The
+  uniform answer distribution is attached to this one.
+* `CollisionResistance.ROMHashSpec.cachingOracle`: the handler that answers queries to
+  `ROMHashSpec X Y` through `cachingOracle` on `ROMHashSpec.cached X Y`.
+* `CollisionResistance.ROMCRAdversary X Y`, `CollisionResistance.BoundedROMCRAdversary X Y t`: an
+  adversary in the random-oracle model, and one bundled with a bound of `t` total queries.
+* `CollisionResistance.romCRExperiment A`: run the adversary with a caching random oracle, query
+  the oracle on both of its candidates and return whether they are distinct with equal answers.
+* `CollisionResistance.romCRAdvantage A`: the probability that `romCRExperiment A` returns `true`
+  when every oracle answer is uniform on `Y`.
 
-A keyed hash family samples a public key `k : K` and the adversary must find
-a collision under `f k`. This is the form used in practical constructions and
-in the Merkle-tree / FRI commitment-scheme setting where the hash key is a
-protocol parameter.
+## Main statements
 
-## Main Definitions
-
-- `CRAdversary X` — an adversary outputting a candidate collision pair.
-- `crExperiment` — the collision-resistance experiment.
-- `crAdvantage` — the advantage of a CR adversary.
-- `KeyedHashFamily K X Y` — a keyed hash family.
-- `KeyedCRAdversary K X` — an adversary for the keyed variant.
-- `keyedCRExperiment` — the keyed collision-resistance experiment.
-- `keyedCRAdvantage` — the advantage of a keyed CR adversary.
-- `ROMHashSpec X Y` — adversary-facing random-oracle spec; carries no
-  probability instances.
-- `ROMHashSpec.cached X Y` — post-simulation companion; defeq to
-  `ROMHashSpec X Y`, the spec on which uniform answer semantics are attached.
-- `ROMHashSpec.cachingOracle` — `QueryImpl` bridge that consumes pre-spec
-  queries and dispatches them through the generic `cachingOracle` on the
-  cached spec. The spec transition happens only via `simulateQ`.
-- `ROMCRAdversary X Y` — an adversary for the ROM variant.
-- `romCRExperiment` — the ROM collision-resistance experiment.
-- `romCRAdvantage` — the advantage of a ROM-CR adversary.
-- `romCRAdvantage_le_birthday` — birthday bound on ROM-CR advantage.
+* `CollisionResistance.romCRAdvantage_le_birthday`: a `t`-query adversary has advantage at most
+  `(t + 2) * (t + 1) / (2 * |Y|)`.
 
 ## See also
 
-- `VCVio/CryptoFoundations/CommitmentScheme.lean` — binding for commitment
-  schemes; collision resistance of the underlying hash is the standard-model
-  source of binding for hash-based commitments.
-- `VCVio/OracleComp/QueryTracking/Collision.lean` — `CacheHasCollision`
-  predicates and birthday bounds used to bound ROM-level collision probability.
+- `VCVio/CryptoFoundations/CommitmentScheme.lean`: binding for commitment schemes. Collision
+  resistance of the underlying hash is the standard-model source of binding for hash-based
+  commitments.
+- `VCVio/OracleComp/QueryTracking/Collision.lean`: the predicate `CacheHasCollision` on query
+  caches.
+- `VCVio/OracleComp/QueryTracking/Birthday.lean`: the birthday bounds on the probability of a
+  cache collision, in particular `prEvent_cacheCollision_le_birthday_total_tight`.
 -/
 
 @[expose] public section
@@ -120,42 +125,40 @@ noncomputable def keyedCRAdvantage [DecidableEq X] [DecidableEq Y]
     (H : KeyedHashFamily K X Y) (adversary : KeyedCRAdversary K X) : ℝ≥0∞ :=
   𝒟[keyedCRExperiment H adversary] {true}
 
-/-! ## ROM-Level Collision Resistance
+/-! ## Collision Resistance in the Random-Oracle Model
 
-Companion section modelling collision resistance directly in the random-oracle
-model. A ROM-CR adversary is an oracle computation outputting a candidate
-collision pair `(x, x')`, expressed in the adversary-facing `ROMHashSpec X Y`
-which carries no probability instances. The experiment lifts the adversary
-into the post-simulation companion `ROMHashSpec.cached X Y` (defeq, distinct
-head symbol) where uniform answer semantics are attached, then runs it inside
-`cachingOracle` and queries the random oracle on both candidates sharing the
-same cache; it wins iff `x ≠ x'` and the queried outputs coincide.
+This section models the hash function as a random oracle. A ROM-CR adversary is an oracle
+computation that outputs a candidate collision `(x, x')`. It is written against
+`ROMHashSpec X Y`, which carries no answer distribution. The experiment translates it with
+`simulateQ` into a computation on `ROMHashSpec.cached X Y`, which is definitionally equal but a
+different constant, and to which the uniform answer distribution is attached. The handler is
+`cachingOracle`: it answers an input that is not in the cache by querying
+`ROMHashSpec.cached X Y` and storing the answer, and it answers a cached input from the cache.
+After the adversary returns, the experiment queries the oracle on `x` and on `x'` with the same
+cache. The adversary wins when `x ≠ x'` and the two answers are equal.
 
-For any `t`-query ROM-CR adversary the advantage is bounded by the birthday
-term `(t+2) * (t+1) / (2 * |Y|)` — a `(t+2)`-query game once the two
-verification queries are accounted for.
-
-Closes one of the layers requested in
-[Verified-zkEVM/VCVio#284](https://github.com/Verified-zkEVM/VCVio/issues/284).
+For a `t`-query adversary the advantage is at most the birthday term
+`(t + 2) * (t + 1) / (2 * |Y|)`: with the two verification queries the experiment makes at most
+`t + 2` queries.
 -/
 
 /-- The random-oracle spec with domain `X` and range `Y`, as seen by the
 adversary. Each input `x : X` is a distinct oracle index returning a value in
-`Y`. This pre-cache spec carries no probability instances: a ROM-CR adversary
-is a syntactic object, and probability semantics only attach to the
-post-simulation spec `ROMHashSpec.cached` (defeq, distinct head symbol). -/
+`Y`. This spec carries no answer distribution: a ROM-CR adversary is only the
+syntax of its queries, and the answer distribution is attached to
+`ROMHashSpec.cached`, which is definitionally equal but a different constant. -/
 @[reducible] def ROMHashSpec (X Y : Type) : OracleSpec X := fun _ => Y
 
-/-- The post-simulation companion to `ROMHashSpec`: definitionally the same
-`OracleSpec X`, but with a distinct head symbol marking where uniform answer semantics are
-intended. The adversary's pre-cache computation is converted into a post-cache
-computation only via `simulateQ ROMHashSpec.cachingOracle`. -/
+/-- The spec that the experiment runs on after simulation. It is definitionally the same
+`OracleSpec X` as `ROMHashSpec X Y` but a different constant, which marks where the uniform
+answer distribution is attached. A computation on `ROMHashSpec X Y` becomes a computation on
+this spec only through `simulateQ ROMHashSpec.cachingOracle`. -/
 @[reducible] def ROMHashSpec.cached (X Y : Type) : OracleSpec X := fun _ => Y
 
-/-- Bridge caching oracle: a `QueryImpl` that takes adversary-facing
-`ROMHashSpec X Y` queries and dispatches them through the generic
-`cachingOracle` on the post-cache spec `ROMHashSpec.cached X Y`. The spec
-transition from pre to cached happens only here, via `simulateQ`. -/
+/-- The caching random oracle for ROM-CR: a `QueryImpl` that answers queries to
+`ROMHashSpec X Y` with the generic `cachingOracle` on `ROMHashSpec.cached X Y`. Its state is
+the cache of answers given so far. Simulating with this handler is the only step that moves a
+computation from `ROMHashSpec X Y` to `ROMHashSpec.cached X Y`. -/
 @[inline, reducible]
 def ROMHashSpec.cachingOracle {X Y : Type} [DecidableEq X] :
     QueryImpl (ROMHashSpec X Y)
@@ -163,11 +166,10 @@ def ROMHashSpec.cachingOracle {X Y : Type} [DecidableEq X] :
         (OracleComp (ROMHashSpec.cached X Y))) :=
   OracleSpec.cachingOracle (spec := ROMHashSpec.cached X Y)
 
-/-- Specialised `simulateQ_query` lemma for the bridge: simulating a single
-pre-spec query through `ROMHashSpec.cachingOracle` is the generic
-`cachingOracle` action at the post-cache spec. The two specs are
-definitionally equal as `OracleSpec X`, so this is `cachingOracle.simulateQ_query`
-at the post-cache spec. -/
+/-- Specialised `simulateQ_query` lemma for `ROMHashSpec.cachingOracle`: simulating a single
+query to `ROMHashSpec X Y` is the generic `cachingOracle` query on `ROMHashSpec.cached X Y`.
+The two specs are definitionally equal as `OracleSpec X`, and the proof is
+`cachingOracle.simulateQ_query` on `ROMHashSpec.cached X Y`. -/
 lemma ROMHashSpec.simulateQ_cachingOracle_query {X Y : Type} [DecidableEq X] (x : X) :
     simulateQ ROMHashSpec.cachingOracle (liftM ((ROMHashSpec X Y).query x)) =
       OracleSpec.cachingOracle (spec := ROMHashSpec.cached X Y) x :=
@@ -185,13 +187,11 @@ structure BoundedROMCRAdversary (X Y : Type) (t : ℕ) where
   /-- The adversary makes at most `t` total queries. -/
   queryBound : IsTotalQueryBound run t
 
-/-- ROM collision-resistance experiment: run the adversary inside the
-`ROMHashSpec.cachingOracle` bridge from the empty cache, then query the
-random oracle on both candidate inputs (verification queries share the
-cache). Win iff the inputs are distinct and the queried outputs coincide.
-The bridge takes the entire computation from `OracleComp (ROMHashSpec X Y)`
-into `OracleComp (ROMHashSpec.cached X Y)` in one step — no separate
-oracle-comp lift is needed. -/
+/-- ROM collision-resistance experiment: run the adversary with
+`ROMHashSpec.cachingOracle` from the empty cache, then query the random oracle on both candidate
+inputs with the same cache. The result is `true` when the inputs are distinct and the two
+answers are equal; the experiment also returns the final cache. A single `simulateQ` moves the
+whole computation from `OracleComp (ROMHashSpec X Y)` to `OracleComp (ROMHashSpec.cached X Y)`. -/
 def romCRExperiment [DecidableEq X] [DecidableEq Y]
     {t : ℕ} (A : BoundedROMCRAdversary X Y t) :
     OracleComp (ROMHashSpec.cached X Y)
@@ -202,9 +202,10 @@ def romCRExperiment [DecidableEq X] [DecidableEq Y]
     let y' ← (ROMHashSpec X Y).query x'
     return decide (x ≠ x' ∧ y = y'))).run ∅
 
-/-- ROM collision-resistance advantage: probability that the adversary
-produces a valid collision when every random-oracle answer is uniform on `Y`. The answers carry
-the discrete measurable structure, so every event of the experiment is observed. -/
+/-- ROM collision-resistance advantage: the probability that `romCRExperiment A` returns `true`
+when every random-oracle answer is uniform on `Y`. The definition gives `Y` the measurable
+structure in which every subset is measurable, and attaches the uniform answer distribution
+`UniformAnswerMeasure.ofFiniteNonempty` to `ROMHashSpec.cached X Y`. -/
 noncomputable def romCRAdvantage [DecidableEq X] [DecidableEq Y]
     [Fintype Y] [Nonempty Y]
     {t : ℕ} (A : BoundedROMCRAdversary X Y t) : ℝ≥0∞ :=
@@ -213,9 +214,9 @@ noncomputable def romCRAdvantage [DecidableEq X] [DecidableEq Y]
     UniformAnswerMeasure.ofFiniteNonempty _
   Pr{let z ← romCRExperiment A}[z.1 = true]
 
-/-- The inner oracle computation of `romCRExperiment`, before `simulateQ`. Lives
-entirely on the pre-cache spec — the spec transition happens at the
-`simulateQ ROMHashSpec.cachingOracle` step. -/
+/-- The oracle computation inside `romCRExperiment`, before `simulateQ`. It is a computation on
+`ROMHashSpec X Y`; the move to `ROMHashSpec.cached X Y` happens at the step
+`simulateQ ROMHashSpec.cachingOracle`. -/
 private def romCRInner [DecidableEq X] [DecidableEq Y]
     {t : ℕ} (A : BoundedROMCRAdversary X Y t) :
     OracleComp (ROMHashSpec X Y) Bool := do
@@ -228,7 +229,7 @@ private lemma romCRExperiment_eq [DecidableEq X] [DecidableEq Y]
     {t : ℕ} (A : BoundedROMCRAdversary X Y t) :
     romCRExperiment A = (simulateQ ROMHashSpec.cachingOracle (romCRInner A)).run ∅ := rfl
 
-/-- The total query bound on `romCRInner` is `t + 2` — `t` from the adversary
+/-- The total query bound on `romCRInner` is `t + 2`: `t` from the adversary
 plus the two verification queries. -/
 private lemma romCRInner_totalBound [DecidableEq X] [DecidableEq Y]
     {t : ℕ} (A : BoundedROMCRAdversary X Y t) :
@@ -264,10 +265,9 @@ private lemma romCRWin_implies_collision [DecidableEq X] [DecidableEq Y]
     cachingOracle_query_caches x' cache₂ y' cache₃ hmem₃, heq_of_eq hyy⟩
 
 /-- **ROM Collision Resistance birthday bound**: for any `t`-query ROM-CR
-adversary `A` over a hash range `Y`, the advantage is bounded by
-`(t+2) * (t+1) / (2 * |Y|)` (a vacuous bound when `|Y| = 0`). The two extra
-queries account for the experiment's verification queries, which share the
-adversary's cache. -/
+adversary `A` over a finite nonempty hash range `Y`, the advantage is at most
+`(t + 2) * (t + 1) / (2 * |Y|)`. The two extra queries are the experiment's verification
+queries, which share the adversary's cache. -/
 theorem romCRAdvantage_le_birthday [DecidableEq X] [DecidableEq Y] [Fintype Y] [Inhabited X]
     [Nonempty Y] {t : ℕ} (A : BoundedROMCRAdversary X Y t) :
     romCRAdvantage A ≤ (((t + 2) * (t + 1) : ℕ) : ℝ≥0∞) / (2 * Fintype.card Y) := by

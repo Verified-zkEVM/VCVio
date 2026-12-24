@@ -25,14 +25,16 @@ open OracleComp OracleSpec
 namespace VCVioTest.PreservesInv
 
 /-- Bump a counter on every query. -/
-def bumpImpl : QueryImpl (Unit →ₒ Unit) (StateT ℕ ProbComp) := fun _ => do
-  let n ← get
-  set (n + 1)
+def bumpImpl : QueryImpl (Unit →ₒ Unit) (StateT ℕ ProbComp) where
+  toFun _ := do
+    let n ← get
+    set (n + 1)
 
 /-- Replace the counter by a fresh coin's value, read as a number. -/
-def coinImpl : QueryImpl (Unit →ₒ Unit) (StateT ℕ ProbComp) := fun _ => do
-  let b ← ($ᵗ Bool : ProbComp Bool)
-  set (if b then 1 else 2)
+def coinImpl : QueryImpl (Unit →ₒ Unit) (StateT ℕ ProbComp) where
+  toFun _ := do
+    let b ← ($ᵗ Bool : ProbComp Bool)
+    set (if b then 1 else 2)
 
 example : QueryImpl.PreservesInv bumpImpl (0 < ·) := fun _ =>
   StateT.preservesInv_get_bind _ fun n _ => StateT.preservesInv_set_of _ (Nat.succ_pos n)

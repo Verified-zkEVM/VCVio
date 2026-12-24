@@ -129,4 +129,14 @@ theorem lose_collectionThenChallenge :
   rw [run_collectionThenChallenge]
   simp [collectionThenChallenge]
 
+/-- Registering one fresh tweak from the empty history: the query is accepted, it draws a hidden
+input, answers with the hash of its embedding, and records the tweak with that input. -/
+example (pk : Seed) :
+    (simulateQ (SM_DT_PRE_oracles problem pk)
+      (SM_DT_PRE_registerTargets problem [false])).run ([], []) =
+      (fun xs => (some (List.zipWith (fun t x => problem.th.eval pk t (problem.emb x)) [false] xs),
+          ([false].zip xs, []))) <$> [false].mapM (fun _ => ($ᵗ Digest : ProbComp Digest)) :=
+  SM_DT_PRE_registerTargets_run_of_fresh (prob := problem) _ (by decide)
+    (by simp [TweakFresh, TweakReserved]) (by decide)
+
 end SMDTPRETest

@@ -18,27 +18,31 @@ public import VCVio.OracleComp.Constructions.UniformFinMeasure
 /-!
 # One-Way Functions and Trapdoor Permutations
 
-This file defines one-way functions (OWFs) and one-way trapdoor permutations (OW-TDPs),
-along with their security experiments.
+This file defines the inversion experiments for one-way functions (OWFs) and trapdoor
+permutations (TDPs). A function `f : X → Y` is one-way when every adversary that receives
+`f x` for a uniform `x` finds a preimage, an `x'` with `f x' = f x`, only with small
+probability. A trapdoor permutation has a key generator that outputs a public key `pk` and a
+secret key `sk`, a forward map `forward pk` and an inverse map `inverse sk`. It is one-way when
+inverting `forward pk` is hard given only `pk`. The secret key, the trapdoor, lets its holder
+invert.
 
-## One-Way Functions
+Both advantages are success probabilities: the probability that the experiment returns `true`.
 
-A function `f : X → Y` is one-way if no efficient adversary, given `f(x)` for a random `x`,
-can find any preimage `x'` with `f(x') = f(x)`.
+## Main definitions
 
-## Trapdoor Permutations
-
-A trapdoor permutation has a key generation algorithm that produces a public key `pk`
-and a secret key `sk`. The forward direction `f(pk, ·)` is a permutation that is hard to
-invert given only `pk`; the secret key enables efficient inversion via `f⁻¹(sk, ·)`.
-
-## Main Definitions
-
-- `OWFAdversary X Y` — an adversary trying to invert `f`.
-- `owfExperiment` — the one-wayness experiment.
-- `TrapdoorPermutation PK SK X` — a trapdoor permutation scheme.
-- `TDPAdversary PK X` — an adversary trying to invert the TDP.
-- `tdpExperiment` — the TDP inversion experiment.
+* `OneWay.OWFAdversary X Y`: an adversary that receives `f x` and outputs a candidate preimage.
+* `OneWay.owfExperiment f adversary`: sample a uniform `x`, run the adversary on `f x` and check
+  that its output `x'` satisfies `f x' = f x`.
+* `OneWay.owfAdvantage f adversary`: `Pr[owfExperiment f adversary = true]`.
+* `OneWay.TrapdoorPermutation PK SK X`: a key generator with forward and inverse maps on `X`.
+* `OneWay.TrapdoorPermutation.Correct`: on every key pair the generator can output, the inverse
+  map undoes the forward map.
+* `OneWay.TDPAdversary PK X`: an adversary that receives `pk` and a challenge and outputs a
+  candidate preimage.
+* `OneWay.tdpExperiment tdp adversary`: generate keys, sample a uniform `x`, run the adversary on
+  `pk` and `forward pk x` and check that its output `x'` satisfies
+  `forward pk x' = forward pk x`.
+* `OneWay.tdpAdvantage tdp adversary`: `Pr[tdpExperiment tdp adversary = true]`.
 -/
 
 @[expose] public section
@@ -68,7 +72,8 @@ def owfExperiment [SampleableType X] [DecidableEq Y] (f : X → Y) (adversary : 
   let (x, x') ← owfRun f adversary
   return decide (f x' = f x)
 
-/-- OWF advantage: the probability that `owfExperiment` outputs `true`. -/
+/-- OWF advantage: the probability that `owfExperiment f adversary` outputs `true`, that is, that
+the adversary finds some preimage of `f x` for a uniform `x`. -/
 noncomputable def owfAdvantage [SampleableType X] [DecidableEq Y] (f : X → Y)
     (adversary : OWFAdversary X Y) : ℝ≥0∞ :=
   𝒟[owfExperiment f adversary] {true}
@@ -77,9 +82,11 @@ noncomputable def owfAdvantage [SampleableType X] [DecidableEq Y] (f : X → Y)
 
 variable {PK SK : Type}
 
-/-- A trapdoor permutation with key spaces `PK`/`SK` and domain `X`.
-The forward direction is a permutation computable from the public key;
-the inverse requires the secret key (the trapdoor). -/
+/-- A trapdoor permutation with public keys `PK`, secret keys `SK` and domain `X`. The forward map
+uses only the public key and the inverse map uses the secret key, the trapdoor. The structure is
+intended to be a permutation, but no field requires `forward pk` to be bijective.
+`TrapdoorPermutation.Correct` states that `inverse sk` undoes `forward pk` on honestly generated
+keys. -/
 structure TrapdoorPermutation (PK SK X : Type) where
   /-- Sample a public key together with its trapdoor. -/
   keygen : ProbComp (PK × SK)
@@ -94,8 +101,8 @@ def TrapdoorPermutation.Correct (tdp : TrapdoorPermutation PK SK X) : Prop :=
   ∀ pk sk, (pk, sk) ∈ support tdp.keygen →
     ∀ x, tdp.inverse sk (tdp.forward pk x) = x
 
-/-- A TDP adversary receives the public key and a challenge `y = f(pk, x)`,
-and tries to find a valid preimage of `y`. -/
+/-- A TDP adversary receives the public key and a challenge `y = forward pk x`,
+and tries to find a preimage of `y`. -/
 def TDPAdversary (PK X : Type) := PK → X → ProbComp X
 
 /-- Generate keys, sample a challenge, and retain the adversary's candidate preimage. -/
@@ -106,14 +113,15 @@ def tdpRun [SampleableType X] (tdp : TrapdoorPermutation PK SK X)
   let x' ← adversary pk (tdp.forward pk x)
   return ((pk, x), x')
 
-/-- TDP inversion experiment: generate keys, sample `x` uniformly,
-and check whether the adversary outputs a valid preimage of `f(pk, x)`. -/
+/-- TDP inversion experiment: generate `(pk, sk)`, sample `x` uniformly, run the adversary on
+`pk` and `forward pk x`, and return whether its output `x'` satisfies
+`forward pk x' = forward pk x`. The adversary does not see `sk`. -/
 def tdpExperiment [SampleableType X] [DecidableEq X] (tdp : TrapdoorPermutation PK SK X)
     (adversary : TDPAdversary PK X) : ProbComp Bool := do
   let ((pk, x), x') ← tdpRun tdp adversary
   return decide (tdp.forward pk x' = tdp.forward pk x)
 
-/-- TDP advantage: the probability that `tdpExperiment` outputs `true`. -/
+/-- TDP advantage: the probability that `tdpExperiment tdp adversary` outputs `true`. -/
 noncomputable def tdpAdvantage [SampleableType X] [DecidableEq X]
     (tdp : TrapdoorPermutation PK SK X) (adversary : TDPAdversary PK X) : ℝ≥0∞ :=
   𝒟[tdpExperiment tdp adversary] {true}

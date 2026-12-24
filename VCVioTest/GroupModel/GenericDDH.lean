@@ -39,7 +39,8 @@ theorem ddh_generic_zmod_101 :
   dsimp only
   apply (ddhAdvantage_ofGeneric_le (1 : ZMod 101) one_ne_zero _ 1 ?_).trans
   · exact le_of_eq (by norm_num [ZMod.card, Nat.choose])
-  · exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
 
 /-- Over the field with five elements the same adversary accepts the real DDH triple with
 probability exactly `4/25`. -/

@@ -12,13 +12,36 @@ public import VCVio.OracleComp.QueryTracking.QueryBound
 /-!
 # Query-count bounds for Fiat-Shamir adversaries
 
-Structural `IsQueryBound` predicates used by both the Σ-protocol and
-with-aborts instances of Fiat-Shamir, plus the reciprocal challenge-space size
-that appears in the quantitative bounds.
+This file defines the query budgets of adversaries against Fiat-Shamir signature schemes. A
+chosen-message (CMA) adversary runs in
+`OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ S'))`: it can sample uniformly, query
+the random oracle that maps `(message, commitment)` to a challenge, and query the signing
+oracle. A no-message (NMA) adversary has only the first two. Each budget bounds the number of
+random-oracle or signing queries on every execution path, with `OracleComp.IsQueryBoundP`.
+Uniform sampling is never counted. The file also defines `challengeSpaceInv`, the factor
+`1 / |Chal|` in the quantitative security bounds.
 
-The two non-aborting EUF-CMA variants use exactly the same predicates, so they
-live here in the shared `FiatShamir` namespace. With-aborts call sites
-reference them via their fully qualified name.
+## Main definitions
+
+* `FiatShamir.hashQueryBound oa Q`: the CMA adversary `oa` makes at most `Q` random-oracle
+  queries.
+* `FiatShamir.signHashQueryBound oa qS qH`: the CMA adversary `oa` makes at most `qS` signing
+  queries and at most `qH` random-oracle queries.
+* `FiatShamir.nmaHashQueryBound oa Q`: the NMA adversary `oa` makes at most `Q` random-oracle
+  queries.
+* `FiatShamir.challengeSpaceInv Chal`: `(Fintype.card Chal)⁻¹` in `ℝ≥0∞`.
+
+## Main statements
+
+* `FiatShamir.nmaHashQueryBound_bind`: the budgets of `oa` and of each continuation add up.
+* `FiatShamir.nmaHashQueryBound_liftComp_zero`: a lifted `ProbComp` makes no random-oracle
+  queries.
+
+## Implementation notes
+
+The Fiat-Shamir transform for Σ-protocols and the Fiat-Shamir-with-aborts transform state their
+security with the same budgets. The budgets live in the shared `FiatShamir` namespace, and the
+with-aborts files refer to them by their full names.
 -/
 
 @[expose] public section
@@ -36,8 +59,8 @@ section bounds
 
 variable (M : Type)
 
-/-- Structural bound that counts only random-oracle queries in a Fiat-Shamir
-EUF-CMA adversary. Uniform-sampling and signing-oracle queries are unrestricted.
+/-- On every execution path, the Fiat-Shamir EUF-CMA adversary `oa` makes at most `Q`
+random-oracle queries. Uniform-sampling and signing-oracle queries are not counted.
 
 Defined as the generic predicate-targeted query bound `IsQueryBoundP` with the predicate
 selecting the nested `.inl (.inr _)` (random-oracle) component of the index sum. -/
@@ -45,21 +68,21 @@ def hashQueryBound {S' α : Type}
     (oa : OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ S')) α) (Q : ℕ) : Prop :=
   OracleComp.IsQueryBoundP oa (· matches .inl (.inr _)) Q
 
-/-- Structural query bound for Fiat-Shamir EUF-CMA adversaries that tracks both
-signing-oracle queries (`qS`) and random-oracle queries (`qH`).
-Uniform-sampling queries are unrestricted.
+/-- On every execution path, the Fiat-Shamir EUF-CMA adversary `oa` makes at most `qS`
+signing-oracle queries and at most `qH` random-oracle queries. Uniform-sampling queries are not
+counted.
 
 Defined as the conjunction of two predicate-targeted query bounds `IsQueryBoundP`, one per
-counted oracle. Because the two index predicates are disjoint, the conjunction is
-equivalent to the prior single-vector `IsQueryBound` formulation. -/
+counted oracle. Since the two predicates select disjoint oracles, the conjunction is equivalent
+to a single `IsQueryBound` with the budget pair `(qS, qH)`. -/
 def signHashQueryBound {S' α : Type}
     (oa : OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ S')) α)
     (qS qH : ℕ) : Prop :=
   oa.IsQueryBoundP (· matches .inr _) qS ∧
   oa.IsQueryBoundP (· matches .inl (.inr _)) qH
 
-/-- Structural bound on random-oracle queries for an NMA adversary (no signing oracle).
-Uniform-sampling queries are unrestricted.
+/-- On every execution path, the NMA adversary `oa`, which has no signing oracle, makes at most
+`Q` random-oracle queries. Uniform-sampling queries are not counted.
 
 Defined as the generic predicate-targeted query bound `IsQueryBoundP` with the predicate
 selecting the right (random-oracle) component of the index sum. -/
@@ -119,8 +142,8 @@ lemma nmaHashQueryBound_liftComp_zero {α : Type} (oa : ProbComp α) :
   rw [nmaHashQueryBound, OracleComp.liftComp_def]
   refine OracleComp.IsQueryBoundP.simulateQ_of_step
     (p := fun _ : ℕ => False)
-    (impl := fun t => (liftM (unifSpec.query t) :
-      OracleComp (unifSpec + (M × Commit →ₒ Chal)) (unifSpec.Range t)))
+    (impl := ⟨fun t => (liftM (unifSpec.query t) :
+      OracleComp (unifSpec + (M × Commit →ₒ Chal)) (unifSpec.Range t))⟩)
     (OracleComp.isQueryBoundP_false oa 0)
     (fun _ h => h.elim) ?_
   intro t _
@@ -129,7 +152,9 @@ lemma nmaHashQueryBound_liftComp_zero {α : Type} (oa : ProbComp α) :
   rw [OracleComp.isQueryBoundP_query_iff]
   simp
 
-/-- Reciprocal of the finite challenge-space size. -/
+/-- The reciprocal `1 / |challenge|` of the size of a finite challenge space, in `ℝ≥0∞`. It is
+the probability that a uniform challenge hits a fixed value, the factor that appears in the
+quantitative Fiat-Shamir security bounds. -/
 noncomputable def challengeSpaceInv (challenge : Type) [Fintype challenge] : ENNReal :=
   (Fintype.card challenge : ENNReal)⁻¹
 

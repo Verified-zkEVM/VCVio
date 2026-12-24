@@ -11,14 +11,31 @@ public import Std.WP
 public import VCVio.ProgramLogic.Unary.HoarePropTriple
 
 /-!
-# Necessary weakest preconditions
+# Necessary weakest preconditions for oracle computations
 
-The qualitative core `WPMonad` interpretation quantifies over every structurally
-reachable output of `OracleComp spec`, independently of a probability interpretation.
-Enable it with `open scoped OracleComp.Necessary`.
+This file defines the necessary reading of `OracleComp spec`, which is `Prop`-valued: `wp oa post`
+holds when `post` holds at every possible output of `oa`
+(`OracleComp.Necessary.wp_iff_forall_support`). The possible outputs `support oa` are those
+reached when each query may return any answer of its type. The reading therefore does not depend
+on a probability distribution on the answers. A core triple `⦃ P ⦄ oa ⦃ post ⦄` states that, when
+`P` holds, every possible output of `oa` satisfies `post`. Enable the reading with
+`open scoped OracleComp.Necessary`.
 
-`wp_iff_forall_support` states it against the support. Probability-one coherence
-additionally needs the uniform, finite-support assumptions stated in `Unary/WP/Coherence.lean`.
+The reading is PolyFun's demonic support interpretation `MonadAttach.toWPMonadDemonic`.
+`VCVio.ProgramLogic.Unary.HoarePropTriple` states the same characterization without opening the
+scope. Under `[OracleSpec.UniformAnswerMeasure spec]`, `wp oa post` holds exactly when `post` holds
+with probability one (`OracleComp.WP.Coherence.wp_qual_iff_wp_prob_indicator_eq_one`).
+
+## Main definitions
+
+* `OracleComp.Necessary.instWP`: the necessary reading, as a scoped `Std.WP.WPMonad` instance.
+
+## Main statements
+
+* `OracleComp.Necessary.wp_iff_forall_support`: `wp oa post` holds exactly when `post` holds at
+  every possible output of `oa`.
+* `OracleComp.Necessary.Spec.query`, `OracleComp.Necessary.Spec.monadLift_query`: rules for core
+  `vcgen`. A query may return any answer, and its precondition is `∀ u, post u`.
 -/
 
 @[expose] public section
@@ -32,13 +49,15 @@ namespace OracleComp.Necessary
 variable {ι : Type u} {spec : OracleSpec ι}
 variable {α β : Type}
 
-/-- Core weakest preconditions for all possible outputs. Opening the scope selects
-it over the quantitative instance. -/
+/-- The necessary reading of `OracleComp spec`: `wp oa post` holds when `post` holds at every
+possible output of `oa`. There is no exception postcondition (`EStack⟨⟩`). Opening the scope
+selects it over the expectation reading. -/
 noncomputable scoped instance (priority := 1100) instWP :
     Std.WP.WPMonad (OracleComp spec) Prop EStack⟨⟩ :=
   MonadAttach.toWPMonadDemonic
 
-/-- Necessary weakest preconditions hold precisely on every possible output. -/
+/-- In the necessary reading, `wp oa post` holds exactly when `post` holds at every possible
+output of `oa`. -/
 theorem wp_iff_forall_support (oa : OracleComp spec α) (post : α → Prop) :
     Std.WP.wp oa post Lean.Order.bot ↔ ∀ a ∈ support oa, post a :=
   Iff.rfl

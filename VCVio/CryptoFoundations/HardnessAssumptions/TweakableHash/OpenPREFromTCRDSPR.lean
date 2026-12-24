@@ -12,25 +12,58 @@ public import VCVio.CryptoFoundations.HardnessAssumptions.TweakableHash.SMDTTCRF
 /-!
 # Reduction adversaries from SM-DT-OpenPRE to DSPR and TCR
 
-This file formalizes the two concrete adversaries used by the EasyCrypt reduction
-`OpenPRE_From_TCR_DSPR_THF.eca`. Both run the OpenPRE adversary's commitment phase, keep precisely
-the bounded prefix of committed tweaks, sample the source problem's input distribution, and route
-the resulting targets through the assumption game's challenge oracle.
+This file defines the two adversaries of the EasyCrypt reduction `OpenPRE_From_TCR_DSPR_THF.eca`,
+which bounds open preimage resistance (SM-DT-OpenPRE) by decisional second-preimage resistance
+(SM-DT-DSPR) and target-collision resistance (SM-DT-TCR), all in their source-final-validity
+presentations. Both adversaries run the commitment phase of the OpenPRE adversary, keep exactly the
+bounded prefix of committed tweaks, sample each target input from the input distribution of the
+OpenPRE problem, and submit the resulting targets to the challenge oracle of their own game. They
+answer the OpenPRE adversary's opening queries from the inputs they sampled.
 
-The TCR reduction forwards the OpenPRE adversary's final index and candidate. The DSPR reduction
-guesses that a second preimage exists exactly when that candidate differs from the sampled target
-or when the selected target was opened. These are executable reductions, not just existential
-adversary placeholders.
+The TCR adversary forwards the final index and candidate of the OpenPRE adversary. The DSPR
+adversary guesses that a second preimage exists exactly when that candidate differs from the
+sampled input or the selected target was opened. Both are executable definitions, not existence
+statements.
 
-The finite-fiber algebra needed for the quantitative inequality
+This file proves the finite-fiber algebra that the quantitative inequality
 
 `OpenPRE ≤ (DSPR success - SPprob) + 3 · TCR`
 
-is proved here. The remaining program-level probability decomposition and coupling obligations are
-kept explicit in `CountingInterface`; the conditional theorem
-`advantage_le_tcrDsprBound` derives the bound from precisely that interface. In particular, the
-interface records `Problem.HasUniformInputs` and the exact OpenPRE game itself still permits any
-input distribution.
+needs. It does not prove the probability decomposition of the games by fiber size, or the coupling:
+the structure `CountingInterface` states them as hypotheses, and the theorem
+`advantage_le_tcrDsprBound` derives the bound from them. The interface includes
+`Problem.HasUniformInputs`, while the OpenPRE game itself allows any input distribution.
+
+## Main definitions
+
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.Problem.toTCR`,
+  `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.Problem.toDSPR`: the TCR and DSPR problems with
+  the same hash, collection and number of targets.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.reductionInitialize`: sample the target inputs
+  and submit the targets to the challenge oracle.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.toTCR`,
+  `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.toDSPR`: the two reduction adversaries.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.PreimageCount`: the size of a fiber of the hash
+  at a fixed seed and tweak.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.TCRDSPRBound`: the right-hand side
+  `DSPR advantage + 3 · TCR advantage` for the two reduction adversaries.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.CountingInterface`: the decomposition of the
+  three probabilities by fiber size, as hypotheses.
+
+## Main statements
+
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.secondPreimageExists_iff_two_le_preimageCount`:
+  a message has a second preimage exactly when its fiber has at least two elements.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.openPRE_fiber_coefficient_le`: for `n ≥ 2`,
+  `1 + 1/n ≤ 3(n-1)/n`.
+* `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.advantage_le_tcrDsprBound`: given a
+  `CountingInterface`, the OpenPRE advantage is at most `TCRDSPRBound`.
+
+## References
+
+* The EasyCrypt proof `OpenPRE_From_TCR_DSPR_THF.eca`, whose reduction adversaries this file
+  defines. Its finite-preimage lemma `eqv_spex_szprefl` is
+  `TweakableHash.SM_DT_OpenPRE_SourceFinalValidity.secondPreimageExists_iff_two_le_preimageCount`.
 -/
 
 @[expose] public section
@@ -45,11 +78,13 @@ namespace SM_DT_OpenPRE_SourceFinalValidity
 
 /-- Route commitment-phase randomness and collection queries into an assumption game's larger
 selection interface, leaving its challenge oracle unavailable to the wrapped OpenPRE adversary. -/
+@[simps]
 def liftPick
     (prob : Problem ι PkSeed Tweak M Y) :
     QueryImpl (unifSpec + SourceFinalValidity.collectionSpec prob.thColl)
       (OracleComp (unifSpec + (SM_DT_TCR_SourceFinalValidity.challengeSpec Tweak M Y +
-        SourceFinalValidity.collectionSpec prob.thColl)))
+        SourceFinalValidity.collectionSpec prob.thColl))) where
+  toFun
   | .inl q => liftM ((unifSpec + (SM_DT_TCR_SourceFinalValidity.challengeSpec Tweak M Y +
       SourceFinalValidity.collectionSpec prob.thColl)).query (.inl q))
   | .inr q => liftM ((unifSpec + (SM_DT_TCR_SourceFinalValidity.challengeSpec Tweak M Y +
@@ -239,9 +274,9 @@ fiber cardinality. `singleMass` is the successful OpenPRE mass on fibers of size
 `multipleMass k` is the mass on fibers of size `k + 2`, aggregating over all selected target
 indices.
 
-This structure is deliberately a proof obligation, not a theorem supplied by this file. Its two
-equations and one inequality are the substantive probabilistic coupling still to be constructed
-from the executable games; none assumes the desired final reduction bound. -/
+This structure is a hypothesis for the caller to supply, not a theorem of this file. Its two
+equations and one inequality are the probabilistic coupling of the executable games, which this file
+does not prove. None of them assumes the final reduction bound. -/
 structure CountingInterface [Fintype M] [Inhabited M] [SampleableType M]
     [DecidableEq Tweak] [DecidableEq M] [DecidableEq Y]
     {prob : Problem ι PkSeed Tweak M Y}
@@ -265,8 +300,9 @@ structure CountingInterface [Fintype M] [Inhabited M] [SampleableType M]
     collisionMass (fun k => k.val + 2) multipleMass ≤
       SM_DT_TCR_SourceFinalValidity.advantage (toTCR adv)
 
-/-- Once the named fiber-counting/coupling lemma is supplied, the full quantitative reduction is
-pure ENNReal algebra. This is the exact `OpenPRE ≤ DSPR + 3·TCR` theorem interface. -/
+/-- Given a `CountingInterface` for the adversary, the OpenPRE advantage is at most the DSPR
+advantage of `toDSPR adv` plus three times the TCR advantage of `toTCR adv`. With the interface in
+hand the proof is algebra in `ℝ≥0∞`. -/
 theorem advantage_le_tcrDsprBound [Fintype M] [Inhabited M] [SampleableType M]
     [DecidableEq Tweak] [DecidableEq M] [DecidableEq Y]
     {prob : Problem ι PkSeed Tweak M Y}

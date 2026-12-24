@@ -9,10 +9,16 @@ public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.SimSemantics.SimulateQ
 
 /-!
-# Executing Computations
+# Running Probabilistic Computations in `IO`
 
-This file defines a function `runIO` for executing a `ProbComp` in the `IO` monad.
-We add this embedding as a `MonadLift` instance, so `#eval` notation works.
+This file defines `OracleComp.runIO`, which runs a `ProbComp` in the `IO` monad and answers each
+uniform query with Lean's pseudorandom number generator `IO.rand`. The file registers it as a
+`MonadLift ProbComp IO` instance, which lets `#eval` run a `ProbComp`. The definitions
+`OracleComp.test1` to `OracleComp.test4` are small examples to run.
+
+## Main definitions
+
+* `OracleComp.runIO`: run a `ProbComp` in `IO`.
 -/
 
 @[expose] public section
@@ -21,9 +27,10 @@ open OracleSpec
 
 namespace OracleComp
 
-/-- Represent a `ProbComp` via the `IO` monad, allowing actual execution. -/
+/-- Run a `ProbComp` in `IO`. Each query `n` to `unifSpec` is answered by `IO.rand 0 n`, a
+pseudorandom number from `0` to `n`, as an element of `Fin (n + 1)`. -/
 protected def runIO {α : Type} (oa : ProbComp α) : IO α :=
-  simulateQ (spec := unifSpec) (fun n => Fin.ofNat (n + 1) <$> (IO.rand 0 n).toIO) oa
+  simulateQ (spec := unifSpec) ⟨fun n => Fin.ofNat (n + 1) <$> (IO.rand 0 n).toIO⟩ oa
 
 /-- Automatic lifting of probabilistic computations into `IO`. -/
 instance : MonadLift ProbComp IO where monadLift := OracleComp.runIO

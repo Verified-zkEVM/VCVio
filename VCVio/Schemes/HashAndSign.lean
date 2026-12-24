@@ -6,7 +6,7 @@ Authors: Minhyuk Hwang
 
 module
 
-public import VCVio.CryptoFoundations.SignatureAlg
+public import VCVio.CryptoFoundations.SignatureAlg.SigningOracle
 public import VCVio.CryptoFoundations.HardnessAssumptions.CollisionResistance
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Relabel
 public import VCVio.OracleComp.EvalDist.Measure
@@ -128,15 +128,13 @@ theorem runWithSigningOracle_reductionMain (sig : SignatureAlg ProbComp D PK SK 
       let s ← H.keygen
       let ((msg, σ), log) ← (scheme sig H).runWithSigningOracle (pk, s) sk (main (pk, s))
       return ((H.hash s msg, σ), QueryLog.relabel (H.hash s) log)) := by
-  have htr := fun s => QueryImpl.run_simulateQ_withLogging_mapLens_translateLens (sig.sign pk sk)
-    ((scheme sig H).sign (pk, s) sk) (H.hash s) (fun _ => rfl) (main (pk, s))
-  have hkey := QueryImpl.run_simulateQ_passthrough_add_liftM
-    (QueryImpl.withLogging (sig.sign pk sk)) H.keygen
-  simp only [SignatureAlg.runWithSigningOracle_def, reductionMain, SignatureAlg.signingOracle,
-    simulateQ_bind, WriterT.run_bind']
-  erw [hkey]
-  simp only [htr]
-  simp [bind_map_left]
+  have htr := fun s => QueryImpl.run_simulateQ_withLogging_mapLens_translateLens ⟨sig.sign pk sk⟩
+    ⟨(scheme sig H).sign (pk, s) sk⟩ (H.hash s) (fun _ => rfl) (main (pk, s))
+  rw [reductionMain, SignatureAlg.runWithSigningOracle_liftM_bind]
+  refine bind_congr fun s => ?_
+  rw [SignatureAlg.runWithSigningOracle_bind]
+  rw [show sig.runWithSigningOracle pk sk _ = _ from htr s, bind_map_left]
+  exact bind_congr fun z => by simp [SignatureAlg.runWithSigningOracle_pure]
 
 /-! ## The common run -/
 

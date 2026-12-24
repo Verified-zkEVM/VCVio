@@ -10,7 +10,28 @@ public import VCVio.OracleComp.OracleSpec
 /-!
 # Oracle Queries
 
-This file defines `OracleQuery`, the single-query functor induced by an `OracleSpec`.
+This file defines `OracleQuery spec`, the functor of single queries to the oracles of
+`spec : OracleSpec ι`. A value of type `OracleQuery spec α` is an oracle input `t` together with a
+continuation `spec.Range t → α` that turns the oracle's answer into a result. It is the object
+type of the polynomial functor `spec.toPFunctor`, and `OracleComp spec` is the free monad built
+from it.
+
+`OracleSpec.query t` is the query on input `t` that returns the answer itself. It is `protected`:
+the bare name `query` refers to `HasQuery.query`, which makes a query in any monad with query
+access. A file that works with the primitive query syntax opts back in with
+`open scoped OracleSpec.PrimitiveQuery`.
+
+## Main definitions
+
+* `OracleQuery spec α`: a single query to an oracle of `spec`, with a continuation into `α`.
+* `OracleQuery.mk t f`: the query on input `t` with continuation `f`.
+* `OracleQuery.input`, `OracleQuery.cont`: the input and the continuation of a query.
+* `OracleSpec.query t`: the query on input `t` whose result is the oracle's answer.
+
+## Main statements
+
+* `OracleQuery.ext`: two queries are equal when their inputs are equal and their continuations
+  are heterogeneously equal.
 -/
 
 @[expose] public section
@@ -38,7 +59,7 @@ namespace OracleSpec
 
 variable {ι : Type u} {spec : OracleSpec.{u, v} ι}
 
-/-- Query an oracle on in input `t` to get a result in the corresponding `range t`.
+/-- The query on input `t` whose result is the oracle's answer, of type `spec.Range t`.
 
 Marked `protected`: the bare identifier `query` resolves to `HasQuery.query`
 (exported in `VCVio.OracleComp.HasQuery.Basic`), which yields a value in the
@@ -110,8 +131,8 @@ alias cont_apply := cont_mk
 @[simp] lemma cont_map' {α β} (q : OracleQuery spec α) (f : α → β) :
     OracleQuery.cont (PFunctor.map spec.toPFunctor f q) = f ∘ q.cont := rfl
 
-/-- Two oracles queries are equal if they query for the same input and run
-extensionally equal continuation on the results of the query. -/
+/-- Two oracle queries are equal if they have the same input and their continuations are
+heterogeneously equal. -/
 @[ext] lemma ext {α} {q q' : OracleQuery spec α}
     (h : q.input = q'.input) (h' : q.cont ≍ q'.cont) : q = q' := by
   cases q using PFunctor.Obj.rec with
@@ -127,7 +148,7 @@ lemma ext' {α} (t : spec.Domain) {cont cont' : spec.Range t → α}
     (h : cont = cont') : (OracleQuery.mk t cont : OracleQuery spec α) = OracleQuery.mk t cont' := by
   exact congrArg (OracleQuery.mk t) h
 
-/-- If an oracle exists and the output type is non-empty then the type of queries is non-empty. -/
+/-- When the input type `ι` and the result type `α` are inhabited, so is the type of queries. -/
 instance {α} [Inhabited ι] [Inhabited α] : Inhabited (OracleQuery spec α) :=
   ⟨OracleQuery.mk default (fun _ ↦ default)⟩
 

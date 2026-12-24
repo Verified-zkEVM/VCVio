@@ -10,9 +10,10 @@ public import Mathlib.Algebra.Field.ZMod
 
 /-! # Generic multi-query ElGamal regression tests
 
-Two identical message-handle queries exercise repeated responses. The adversary compares
-the ciphertext components with each other and with a message handle, and checks that repeated
-responses receive distinct handles. An invalid message handle denotes zero.
+Two identical message-handle queries exercise repeated responses, which the game encrypts
+afresh. The adversary compares the ciphertext components with each other and with a message
+handle, and checks that repeated responses receive distinct handles. An invalid message handle
+denotes zero.
 -/
 
 public section
@@ -44,7 +45,7 @@ private theorem query_bound :
     IsQueryBoundP testAdversary (· matches .inr (.inr _)) 2 := by
   simp
 
-/-- Both LR calls are counted, even though the game answers the second from its cache. -/
+/-- Both LR calls count toward the query bound, although they carry the same pair. -/
 theorem makesAtMostQueries_zmod101 :
     (GenericAdversary.toAdversary (1 : ZMod 101) testAdversary).MakesAtMostQueries 2 :=
   GenericAdversary.makesAtMostQueries_toAdversary 1 testAdversary 2 query_bound
@@ -63,18 +64,20 @@ theorem toAdversary_zmod101 (pk : ZMod 101) :
       OracleComp (elGamalAsymmEnc (ZMod 101) (ZMod 101) 1).IND_CPA_oracleSpec Bool) = _
   simp only [Bool.and_true]
 
-/-- A repeated LR pair consumes only one encryption in every counted hybrid. The comparison
-between the two ciphertext values succeeds, while their numeric handles remain distinct. -/
+/-- Every hybrid encrypts a repeated LR pair twice, with independent randomness. Query `i`
+encrypts the left message `1` when `i < n` and the right message `0` otherwise. -/
 theorem repeated_hybrid_zmod101 (pk : ZMod 101) (n : ℕ) :
-    (simulateQ ((elGamalAsymmEnc (ZMod 101) (ZMod 101) 1).IND_CPA_queryImpl_hybridLR_counted pk n)
-      (GenericAdversary.toAdversary 1 testAdversary pk)).run' (∅, 0) = (do
+    (simulateQ ((elGamalAsymmEnc (ZMod 101) (ZMod 101) 1).IND_CPA_hybridQueryImpl pk n)
+      (GenericAdversary.toAdversary 1 testAdversary pk)).run' 0 = (do
         let r ← $ᵗ (ZMod 101)
-        pure (decide ((if 0 < n then 1 else 0) + r • pk = 1))) := by
+        let s ← $ᵗ (ZMod 101)
+        pure (decide ((if 0 < n then 1 else 0) + r • pk = (if 1 < n then 1 else 0) + s • pk) &&
+          decide ((if 1 < n then 1 else 0) + s • pk = 1))) := by
   rw [toAdversary_zmod101]
-  simp [AsymmEncAlg.IND_CPA_queryImpl_hybridLR_counted,
-    AsymmEncAlg.IND_CPA_queryImplFromChallenge,
-    AsymmEncAlg.IND_CPA_hybridChallengeOracleLR_counted,
-    AsymmEncAlg.IND_CPA_countedChallengeOracle, elGamalAsymmEnc, StateT.run'_eq, monad_norm]
+  simp only [simulateQ_bind, simulateQ_query, simulateQ_pure, StateT.run'_eq, StateT.run_bind,
+    OracleQuery.input_query, OracleQuery.cont_query, id_map,
+    AsymmEncAlg.IND_CPA_hybridQueryImpl_run_inr]
+  simp [elGamalAsymmEnc, monad_norm]
 
 /-- Each of the two extracted steps has one-time advantage at most `1026 / 101`.
 The phase bound is six operations and the collision-table bound uses nineteen entries. -/

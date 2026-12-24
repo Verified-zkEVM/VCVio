@@ -146,7 +146,7 @@ theorem signAttempt_expectedQueryCost_eq_outputExpectation
     (hcostMeas : Measurable fun attempt : Commit × Option Resp ↦ costFn (msg, attempt.1))
     (hval : Measurable val) :
     ExpectedQueryCost[
-      fsAbortSignAttempt ids M pk sk msg in runtime by costFn via val
+      fsAbortSignAttempt ids M pk sk msg in runtime by costFn using val
     ] =
       ∫⁻ attempt, val (costFn (msg, attempt.1)) ∂𝒟[HasQuery.Program.eval
           (fun [HasQuery (M × Commit →ₒ Chal) m] =>
@@ -323,7 +323,7 @@ theorem sign_expectedQueryCost_le
     (hcost : ∀ t, costFn t ≤ w) (hval : Monotone val) (hvalMeas : Measurable val)
     (maxAttempts : ℕ) :
     ExpectedQueryCost[
-      (FiatShamirWithAbort ids hr M maxAttempts).sign pk sk msg in runtime by costFn via val
+      (FiatShamirWithAbort ids hr M maxAttempts).sign pk sk msg in runtime by costFn using val
     ] ≤ val (maxAttempts • w) :=
   HasQuery.expectedQueryCost_le_of_usesCostAtMost
     (sign_usesWeightedQueryCostAtMost ids M hr runtime pk sk msg costFn w hcost maxAttempts)

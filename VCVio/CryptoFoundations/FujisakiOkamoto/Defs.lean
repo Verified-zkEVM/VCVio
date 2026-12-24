@@ -22,6 +22,8 @@ This file defines the shared objects used by the Fujisaki-Okamoto transform:
 
 - explicit-coins PKEs as a specialization of `AsymmEncAlg`
 - the induced randomized `AsymmEncAlg`
+- correctness notions: `deltaCorrect`, the `δ`-correctness of HHK17, §2.1, and the weaker
+  `deltaCorrectPerMessage`, which fixes the plaintext before key generation
 - spread notions and OW-CPA experiments for the `ProbComp` specialization: `OW_CPA_Experiment`,
   won when the guess is the challenge message, and `OW_CPA_PcoExperiment`, won when the challenge
   ciphertext decrypts to the guess
@@ -36,8 +38,8 @@ Hofheinz, Hövelmanns and Kiltz [HHK17], Definition 2.1 and Figure 3. Their rema
 the two win conditions differ by at most the correctness error, is `absDiff_OW_CPA_Advantage_le`
 for OW-CPA; `OW_PCVA_Advantage_le_PcoAdvantage_add` and `OW_PCVA_PcoAdvantage_le_Advantage_add`
 for OW-PCVA, with `OW_PCVA_DecryptionError` as the gap; and
-`absDiff_OW_PCVA_Advantage_toAsymmEncAlg_le` for the randomized scheme induced by a `δ`-correct
-explicit-coins scheme.
+`absDiff_OW_PCVA_Advantage_toAsymmEncAlg_le` for the randomized scheme induced by a per-message
+`δ`-correct explicit-coins scheme.
 
 A `ProbCompRuntime` observes maps but need not respect binds, so the general OW-PCVA bounds assume
 that the runtime does not observe the decryption of the challenge appended after the adversary.
@@ -49,7 +51,7 @@ under a state-oracle runtime such as the random oracle model
 
 * [HHK17] D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki-Okamoto
   Transformation*, TCC 2017, [ePrint 2017/604](https://eprint.iacr.org/2017/604), November 2, 2021
-  revision: Definition 2.1 and Figure 3 (p. 8).
+  revision: §2.1 (correctness), Definition 2.1 and Figure 3 (p. 8).
 -/
 
 @[expose] public section
@@ -91,11 +93,27 @@ variable {M PK SK R C : Type}
 
 section Correct
 
-variable [DecidableEq M] [SampleableType R]
+variable [SampleableType R]
 
-/-- `delta`-correctness: failure in the canonical `AsymmEncAlg.correctnessExperiment` occurs with
-probability at most `delta`. -/
+/-- `delta`-correctness of Hofheinz, Hövelmanns and Kiltz (HHK17, §2.1). On average over the key
+pair, the honest encryption of the worst plaintext under uniform coins fails to decrypt to that
+plaintext with probability at most `delta`.
+
+The supremum over plaintexts, a maximum when `M` is finite, sits inside the expectation over key
+pairs. So a plaintext computed from both keys fails with probability at most `delta`
+(`deltaCorrect.prEvent_decrypt_ne_le`). It implies the weaker `deltaCorrectPerMessage`
+(`deltaCorrect.perMessage`). -/
 def deltaCorrect (delta : ℝ≥0∞) : Prop :=
+  let : MeasurableSpace (PK × SK) := ⊤
+  ∫⁻ ks, ⨆ msg : M, Pr{let r ← $ᵗ R}[pke.decrypt ks.2 (pke.encrypt ks.1 msg r) ≠ some msg]
+    ∂𝒟[pke.keygen] ≤ delta
+
+/-- Per-message `delta`-correctness: for every plaintext `msg`, failure in the canonical
+correctness experiment on `msg` occurs with probability at most `delta`.
+
+The plaintext is fixed before key generation, so this is weaker than `deltaCorrect`. It suffices
+for bounds that encrypt a plaintext chosen independently of the key pair. -/
+def deltaCorrectPerMessage [DecidableEq M] (delta : ℝ≥0∞) : Prop :=
   ∀ msg : M, 𝒟[do
     let (pk, sk) ← pke.keygen
     let r ← ($ᵗ R)
@@ -103,12 +121,32 @@ def deltaCorrect (delta : ℝ≥0∞) : Prop :=
     let msg' := pke.decrypt sk c
     pure (decide (msg' = some msg))] {false} ≤ delta
 
+variable {pke} in
+/-- **HHK17, Figure 2 (game COR).** For a `delta`-correct scheme, a plaintext computed from the
+public and secret keys fails to decrypt with probability at most `delta`. -/
+theorem deltaCorrect.prEvent_decrypt_ne_le {delta : ℝ≥0∞} (h : pke.deltaCorrect delta)
+    (choose : PK × SK → ProbComp M) :
+    Pr{let ks ← pke.keygen; let msg ← choose ks; let r ← $ᵗ R}[
+      pke.decrypt ks.2 (pke.encrypt ks.1 msg r) ≠ some msg] ≤ delta := by
+  let : MeasurableSpace (PK × SK) := ⊤
+  refine le_trans ?_ h
+  rw [prEvent_bind_of_discrete]
+  exact lintegral_mono fun ks => prEvent_bind_le fun msg => le_iSup_of_le msg le_rfl
+
+/-- `delta`-correctness implies per-message `delta`-correctness, the case of a plaintext that does
+not depend on the keys. -/
+theorem deltaCorrect.perMessage [DecidableEq M] {delta : ℝ≥0∞} (h : pke.deltaCorrect delta) :
+    pke.deltaCorrectPerMessage delta := fun msg => by
+  rw [← prEvent_eq_evalDist_singleton]
+  simpa [prEvent_norm] using h.prEvent_decrypt_ne_le fun _ => pure msg
+
 end Correct
 
-/-- `gamma`-spread: no ciphertext occurs with probability more than `gamma` for any fixed public
-key and plaintext. -/
+/-- `gamma`-spread of HHK17, §2.1: for every key pair that key generation can output and every
+plaintext, no ciphertext occurs with probability more than `gamma` over the coins. HHK17 states it
+with the min-entropy, so its `γ`-spread is `gammaSpread (2 ^ (-γ))`. -/
 def gammaSpread [SampleableType R] (gamma : ℝ≥0∞) : Prop :=
-  ∀ pk msg c, Pr{let r ← $ᵗ R}[pke.encrypt pk msg r = c] ≤ gamma
+  ∀ ks ∈ support pke.keygen, ∀ msg c, Pr{let r ← $ᵗ R}[pke.encrypt ks.1 msg r = c] ≤ gamma
 
 section OW_CPA
 
@@ -130,9 +168,9 @@ abbrev OW_CPA_Adversary := PK → C → OracleComp pke.OW_CPA_oracleSpec M
 /-- Implementation of the OW-CPA encryption oracle. -/
 def OW_CPA_queryImpl (pk : PK) : QueryImpl pke.OW_CPA_oracleSpec ProbComp :=
   QueryImpl.add unifSpec.passthrough
-    (fun msg => do
+    ⟨fun msg => do
       let r ← ($ᵗ R)
-      pure (pke.encrypt pk msg r))
+      pure (pke.encrypt pk msg r)⟩
 
 /-- Main one-way under chosen-plaintext attack (OW-CPA) experiment.
 
@@ -172,10 +210,10 @@ decrypts to the adversary's guess in `OW_CPA_PcoExperiment`. -/
 noncomputable def OW_CPA_PcoAdvantage (adversary : pke.OW_CPA_Adversary) : ℝ≥0∞ :=
   𝒟[pke.OW_CPA_PcoExperiment adversary] {true}
 
-/-- Under `deltaCorrect δ`, after key generation, a uniform message, uniform coins and any further
-computation whose result is discarded, the honest ciphertext fails to decrypt to the message with
-probability at most `δ`. -/
-private lemma prEvent_decrypt_ne_le {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ) {β : Type}
+/-- Under `deltaCorrectPerMessage δ`, after key generation, a uniform message, uniform coins and
+any further computation whose result is discarded, the honest ciphertext fails to decrypt to the
+message with probability at most `δ`. -/
+lemma prEvent_decrypt_ne_le {δ : ℝ≥0∞} (hδ : pke.deltaCorrectPerMessage δ) {β : Type}
     (k : PK × SK → M → R → ProbComp β) :
     prEvent (pke.keygen >>= fun ks => ($ᵗ M) >>= fun msg => ($ᵗ R) >>= fun r =>
       (fun _ => pke.decrypt ks.2 (pke.encrypt ks.1 msg r) ≠ some msg) <$> k ks msg r) ≤ δ := by
@@ -196,7 +234,7 @@ private lemma prEvent_decrypt_ne_le {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ
 
 /-- Both directions of the HHK17 (p. 8) remark for OW-CPA, on the joint execution returning the
 guess, the challenge message and the decryption of the challenge. -/
-private lemma OW_CPA_le_add_and_le_add {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
+private lemma OW_CPA_le_add_and_le_add {δ : ℝ≥0∞} (hδ : pke.deltaCorrectPerMessage δ)
     (adversary : pke.OW_CPA_Adversary) :
     pke.OW_CPA_Advantage adversary ≤ pke.OW_CPA_PcoAdvantage adversary + δ ∧
       pke.OW_CPA_PcoAdvantage adversary ≤ pke.OW_CPA_Advantage adversary + δ := by
@@ -223,23 +261,23 @@ private lemma OW_CPA_le_add_and_le_add {δ : ℝ≥0∞} (hδ : pke.deltaCorrect
   exact ⟨(measure_guess_eq_le_add _).trans (add_le_add le_rfl hErr),
     (measure_dec_eq_le_add _).trans (add_le_add le_rfl hErr)⟩
 
-/-- **HHK17, p. 8 (OW-CPA).** For a `δ`-correct scheme, the usual OW-CPA advantage is at most the
-OW-CPA advantage of HHK17, Definition 2.1, plus `δ`. -/
-theorem OW_CPA_Advantage_le_PcoAdvantage_add {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
+/-- **HHK17, p. 8 (OW-CPA).** For a per-message `δ`-correct scheme, the usual OW-CPA advantage is at
+most the OW-CPA advantage of HHK17, Definition 2.1, plus `δ`. -/
+theorem OW_CPA_Advantage_le_PcoAdvantage_add {δ : ℝ≥0∞} (hδ : pke.deltaCorrectPerMessage δ)
     (adversary : pke.OW_CPA_Adversary) :
     pke.OW_CPA_Advantage adversary ≤ pke.OW_CPA_PcoAdvantage adversary + δ :=
   (pke.OW_CPA_le_add_and_le_add hδ adversary).1
 
-/-- **HHK17, p. 8 (OW-CPA).** For a `δ`-correct scheme, the OW-CPA advantage of HHK17,
+/-- **HHK17, p. 8 (OW-CPA).** For a per-message `δ`-correct scheme, the OW-CPA advantage of HHK17,
 Definition 2.1, is at most the usual OW-CPA advantage plus `δ`. -/
-theorem OW_CPA_PcoAdvantage_le_Advantage_add {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
+theorem OW_CPA_PcoAdvantage_le_Advantage_add {δ : ℝ≥0∞} (hδ : pke.deltaCorrectPerMessage δ)
     (adversary : pke.OW_CPA_Adversary) :
     pke.OW_CPA_PcoAdvantage adversary ≤ pke.OW_CPA_Advantage adversary + δ :=
   (pke.OW_CPA_le_add_and_le_add hδ adversary).2
 
-/-- **HHK17, p. 8 (OW-CPA).** For a `δ`-correct scheme, the usual OW-CPA advantage and the OW-CPA
-advantage of HHK17, Definition 2.1, differ by at most `δ`. -/
-theorem absDiff_OW_CPA_Advantage_le {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
+/-- **HHK17, p. 8 (OW-CPA).** For a per-message `δ`-correct scheme, the usual OW-CPA advantage and
+the OW-CPA advantage of HHK17, Definition 2.1, differ by at most `δ`. -/
+theorem absDiff_OW_CPA_Advantage_le {δ : ℝ≥0∞} (hδ : pke.deltaCorrectPerMessage δ)
     (adversary : pke.OW_CPA_Adversary) :
     ENNReal.absDiff (pke.OW_CPA_Advantage adversary) (pke.OW_CPA_PcoAdvantage adversary) ≤ δ :=
   ENNReal.absDiff_le_iff.2 (pke.OW_CPA_le_add_and_le_add hδ adversary)
@@ -280,13 +318,13 @@ challenge is answered `false` without decrypting. -/
 def OW_PCVA_queryImpl (encAlg : AsymmEncAlg (OracleComp spec) M PK SK C)
     [DecidableEq M] [DecidableEq C] (sk : SK) (cStar : C) :
     QueryImpl (OW_PCVA_oracleSpec encAlg) (OracleComp spec) :=
-  let checkImpl : QueryImpl ((C × M) →ₒ Bool) (OracleComp spec) := fun (c, msg) => do
+  let checkImpl : QueryImpl ((C × M) →ₒ Bool) (OracleComp spec) := ⟨fun (c, msg) => do
     let msg' ← encAlg.decrypt sk c
-    return decide (msg' = some msg)
-  let validImpl : QueryImpl (C →ₒ Bool) (OracleComp spec) := fun c =>
+    return decide (msg' = some msg)⟩
+  let validImpl : QueryImpl (C →ₒ Bool) (OracleComp spec) := ⟨fun c =>
     if c = cStar then return false else do
       let msg' ← encAlg.decrypt sk c
-      return msg'.isSome
+      return msg'.isSome⟩
   spec.passthrough + (checkImpl + validImpl)
 
 /-- The validity oracle refuses the challenge ciphertext. -/
@@ -542,11 +580,11 @@ variable {M PK SK R C : Type} (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK 
 
 The induced randomized scheme `pke.toAsymmEncAlg ProbCompRuntime.probComp` decrypts without
 oracle queries, so the two OW-PCVA win conditions differ by its decryption error, which
-`δ`-correctness bounds. -/
+per-message `δ`-correctness bounds. -/
 
-/-- For a `δ`-correct scheme, the OW-PCVA decryption error of the induced randomized scheme is at
-most `δ`. -/
-theorem OW_PCVA_DecryptionError_toAsymmEncAlg_le {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
+/-- For a per-message `δ`-correct scheme, the OW-PCVA decryption error of the induced randomized
+scheme is at most `δ`. -/
+theorem OW_PCVA_DecryptionError_toAsymmEncAlg_le {δ : ℝ≥0∞} (hδ : pke.deltaCorrectPerMessage δ)
     (adversary : OW_PCVA_Adversary (pke.toAsymmEncAlg ProbCompRuntime.probComp)) :
     OW_PCVA_DecryptionError ProbCompRuntime.probComp adversary ≤ δ := by
   rw [OW_PCVA_DecryptionError, ProbCompRuntime.probComp_evalDist,
@@ -557,31 +595,32 @@ theorem OW_PCVA_DecryptionError_toAsymmEncAlg_le {δ : ℝ≥0∞} (hδ : pke.de
   simp only [OW_PCVA_DecryptionErrorExperiment, toAsymmEncAlg,
     ProbCompRuntime.probComp_liftProbComp, prEvent_norm, decide_eq_true_eq]
 
-/-- **HHK17, p. 8 (OW-PCVA).** For a `δ`-correct scheme, the usual OW-PCVA advantage against the
-induced randomized scheme is at most its OW-PCVA advantage of HHK17, Definition 2.1, plus `δ`. -/
+/-- **HHK17, p. 8 (OW-PCVA).** For a per-message `δ`-correct scheme, the usual OW-PCVA advantage
+against the induced randomized scheme is at most its OW-PCVA advantage of HHK17, Definition 2.1,
+plus `δ`. -/
 theorem OW_PCVA_Advantage_toAsymmEncAlg_le_PcoAdvantage_add {δ : ℝ≥0∞}
-    (hδ : pke.deltaCorrect δ)
+    (hδ : pke.deltaCorrectPerMessage δ)
     (adversary : OW_PCVA_Adversary (pke.toAsymmEncAlg ProbCompRuntime.probComp)) :
     OW_PCVA_Advantage ProbCompRuntime.probComp adversary ≤
       OW_PCVA_PcoAdvantage ProbCompRuntime.probComp adversary + δ :=
   (OW_PCVA_Advantage_le_PcoAdvantage_add_of_decrypt_eq_pure _ adversary pke.decrypt
     fun _ _ => rfl).trans (add_le_add le_rfl (pke.OW_PCVA_DecryptionError_toAsymmEncAlg_le hδ _))
 
-/-- **HHK17, p. 8 (OW-PCVA).** For a `δ`-correct scheme, the OW-PCVA advantage of HHK17,
+/-- **HHK17, p. 8 (OW-PCVA).** For a per-message `δ`-correct scheme, the OW-PCVA advantage of HHK17,
 Definition 2.1, against the induced randomized scheme is at most its usual OW-PCVA advantage plus
 `δ`. -/
 theorem OW_PCVA_PcoAdvantage_toAsymmEncAlg_le_Advantage_add {δ : ℝ≥0∞}
-    (hδ : pke.deltaCorrect δ)
+    (hδ : pke.deltaCorrectPerMessage δ)
     (adversary : OW_PCVA_Adversary (pke.toAsymmEncAlg ProbCompRuntime.probComp)) :
     OW_PCVA_PcoAdvantage ProbCompRuntime.probComp adversary ≤
       OW_PCVA_Advantage ProbCompRuntime.probComp adversary + δ :=
   (OW_PCVA_PcoAdvantage_le_Advantage_add_of_decrypt_eq_pure _ adversary pke.decrypt
     fun _ _ => rfl).trans (add_le_add le_rfl (pke.OW_PCVA_DecryptionError_toAsymmEncAlg_le hδ _))
 
-/-- **HHK17, p. 8 (OW-PCVA).** For a `δ`-correct scheme, the usual OW-PCVA advantage against the
-induced randomized scheme and its OW-PCVA advantage of HHK17, Definition 2.1, differ by at most
-`δ`. -/
-theorem absDiff_OW_PCVA_Advantage_toAsymmEncAlg_le {δ : ℝ≥0∞} (hδ : pke.deltaCorrect δ)
+/-- **HHK17, p. 8 (OW-PCVA).** For a per-message `δ`-correct scheme, the usual OW-PCVA advantage
+against the induced randomized scheme and its OW-PCVA advantage of HHK17, Definition 2.1, differ by
+at most `δ`. -/
+theorem absDiff_OW_PCVA_Advantage_toAsymmEncAlg_le {δ : ℝ≥0∞} (hδ : pke.deltaCorrectPerMessage δ)
     (adversary : OW_PCVA_Adversary (pke.toAsymmEncAlg ProbCompRuntime.probComp)) :
     ENNReal.absDiff (OW_PCVA_Advantage ProbCompRuntime.probComp adversary)
       (OW_PCVA_PcoAdvantage ProbCompRuntime.probComp adversary) ≤ δ :=

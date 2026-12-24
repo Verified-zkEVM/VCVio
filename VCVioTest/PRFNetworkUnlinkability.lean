@@ -31,7 +31,7 @@ def adaptive : UnlinkAdversary Bool (Fin 64) (Fin 64) :=
     | some transcript => queryBind (.inr transcript) fun reply => pure reply.accepts
 
 theorem reader_bound : IsQueryBoundP adaptive (·.isRight) 1 := by
-  change _ ∧ _
+  rw [isQueryBoundP_def]
   constructor
   · decide
   · intro transcript
@@ -40,7 +40,7 @@ theorem reader_bound : IsQueryBoundP adaptive (·.isRight) 1 := by
     · exact ⟨by simp, fun _ => trivial⟩
 
 theorem tag_bound : IsQueryBoundP adaptive (·.isLeft) 1 := by
-  change _ ∧ _
+  rw [isQueryBoundP_def]
   constructor
   · decide
   · intro transcript

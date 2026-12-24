@@ -11,57 +11,95 @@ public import VCVio.EvalDist.Kernel
 public import PolyFun.PFunctor.Dynamical.Game
 
 /-!
-# Probabilistic Wiring: Adversary Strategies Against Stateful Responders
+# Stateful probabilistic responders and wired runs
 
-`ProbResponder spec` is the challenger side of an interactive game presented as a
-coalgebra: a measurable state space together with, for each query, a *joint*
-subprobability kernel over the answer and the next state. It is a Mealy machine in the
-Kleisli category of subprobability kernels. An optional coherent executable
-presentation as a stateful handler `QueryImpl spec (StateT State ProbComp)`, whose output
-measures are the kernels, is available through `ProbResponder.IsExecutable`,
-`ProbResponder.IsExecutable.answerComp`, and `ProbResponder.toQueryImpl`.
+A responder `R : ProbResponder spec` is the challenger side of an interactive game: an oracle
+for `spec` that keeps a state. It has a state type `R.State`. One step answers one query: from
+the state `r`, the responder draws an answer to the query `t` and its next state together, from
+the subprobability kernel `R.answerKernel t r` on `spec.Range t × R.State`. The total mass may
+be less than one. A responder does not run on its own; it answers the queries of an adversary.
 
-Wiring a responder against an adversary `OracleStrategy` is not a hand-rolled
-construction: `stepAgainst` / `iterateAgainst` are PolyFun's generic eval-wired runs
-`PFunctor.DynSystem.stepWith` / `iterateWith` instantiated at `m := ProbComp`, driven by the
-responder's stateful handler. The responder state comes first in the product state,
-matching the upstream handler-state-first convention and the challenger-first state of
-`PFunctor.DynSystem.closedGame`; a deterministic responder (`ProbResponder.ofDet`) wires
-to `pure` of the closed-game step (`stepAgainst_ofDet`). `transcriptAgainst` additionally
-records the exchanged queries and answers — `QueryLog` is VCVio vocabulary, so the
-transcript form lives here rather than upstream.
+The answer and the next state are drawn together because the next state may depend on the
+answer. A lazy random oracle (`randomOracleResponder`) stores in its cache exactly the answer it
+returned, which a draw of the answer followed by a separate draw of the state cannot express.
+An executable responder (`ProbResponder.IsExecutable`) also has a `ProbComp` program
+`answerComp s t` whose output distribution is the kernel. `ProbResponder.toQueryImpl` turns it
+into a stateful handler in `StateT R.State ProbComp`, and `ProbResponder.ofQueryImpl` builds a
+responder from such a handler.
 
-Memoryless oracles embed as responders with trivial (`ProbResponder.ofHandler`) or
-constant (`ProbResponder.ofHandlerFamily`) state, and the wired run then collapses to
-the existing memoryless runs `OracleStrategy.kleisliStep` / `kleisliIterate`
-(`stepAgainst_ofHandler` and companions) — the setup-indexed family form of the upstream
-stateless collapses `PFunctor.DynSystem.stepWith_lift` / `iterateWith_lift`. The
-per-run-sampled oracle of a one-shot security game is exactly the constant-state case.
-Genuinely stateful challengers enter through `ProbResponder.ofQueryImpl` (from a
-`QueryImpl` into `StateT σ ProbComp`, read through its output measures): the lazy random
-oracle (`randomOracleResponder`) is the motivating instance, and cached LR encryption
-oracles fit the same constructor at the `CryptoFoundations` layer. The joint
-answer/state draw is essential for these — the cache entry a random oracle stores must
-be the very answer it returned.
+A wired round of an adversary strategy `A : OracleStrategy S spec` against a responder
+(`OracleStrategy.stepAgainst`) takes the pair `(r, s)` of the responder state and the strategy
+state. The strategy asks its query `A.expose s`, the responder draws the answer `u` and its next
+state `r'`, and the strategy moves to `A.update s u`. A strategy never returns, and a wired run
+is therefore a fixed number `n` of rounds (`OracleStrategy.iterateAgainst`).
+`OracleStrategy.transcriptAgainst` also records the `n` queries and answers. Wired runs of
+oracle machines, which can return early and are bounded by fuel, are
+`OracleComp.OracleMachine.runAgainst` in `VCVio.OracleComp.Coinductive.WiredRun`.
 
-## Categorical view (Spivak–Niu)
+A memoryless oracle is a responder whose state never changes: `ProbResponder.ofHandler` with
+state `PUnit`, or `ProbResponder.ofHandlerFamily` with a setup value as state. This is the oracle
+of a one-shot security game that samples a setup and then answers without memory. Against such a
+responder the wired run is the memoryless run `OracleStrategy.kleisliIterate` against the
+selected handler.
 
-A *deterministic* responder is a dynamical system over the internal hom `[p, y]` of
-Spivak–Niu §4.5 (for `p` the interface polynomial `spec.toPFunctor`) — PolyFun's
-`PFunctor.Responder`, which embeds here as the Dirac case `ProbResponder.ofDet`.
-Closing an adversary against a responder is wiring along the evaluation map
-`eval : [p, y] ⊗ p → y`: `stepAgainst` keeps that wiring as deterministic combinatorial
-data and lets the *states* advance in the Kleisli category of `ProbComp` — one synchronized
-step of the tensor system with the evaluation wiring applied, which is precisely the upstream
-`stepWith`. `ProbResponder` is strictly more general
-than a Kleisli lift of an `[p, y]`-system, because the answer and the next state are
-drawn jointly rather than the state first determining a handler. The UC layer's
-`processSemanticsOracle` is the heavyweight sibling of this construction (multi-party,
-scheduler-driven); this file is the minimal two-party core, and neither is derived from
-the other.
+## Main definitions
 
-Wired runs of machine adversaries (an `OracleMachine.runK` against a responder rather
-than a memoryless handler) live in `VCVio.OracleComp.Coinductive.WiredRun`.
+* `ProbResponder spec`: a state type with a kernel for each query that draws the answer and
+  the next state together.
+* `ProbResponder.IsExecutable`, `ProbResponder.toQueryImpl`, `ProbResponder.ofQueryImpl`:
+  executable responders and the conversions to and from stateful handlers in
+  `StateT σ ProbComp`.
+* `ProbResponder.ofHandlerFamily`, `ProbResponder.ofHandler`: memoryless randomized oracles as
+  responders whose state never changes.
+* `ProbResponder.ofDet`: a deterministic PolyFun `PFunctor.Responder` as a responder that gives
+  its answer and next state with probability one.
+* `ProbResponder.pullback w R`: the responder for `spec` that translates each query along the
+  lens `w`, asks `R`, and translates the answer back.
+* `randomOracleResponder`: the lazy random oracle, whose state is the query cache.
+* `OracleStrategy.stepAgainst`, `OracleStrategy.iterateAgainst`: one wired round and `n` wired
+  rounds, as `ProbComp` programs on the pair of states.
+* `OracleStrategy.stepAgainstKernel`, `OracleStrategy.iterateAgainstKernel`: the same rounds as
+  subprobability kernels, which need no executable responder.
+* `OracleStrategy.transcriptAgainst`: `n` wired rounds together with their queries and answers.
+
+## Main statements
+
+* `OracleStrategy.stepAgainst_ofDet`: against `ProbResponder.ofDet C`, one wired round is `pure`
+  of one step of PolyFun's closed game `PFunctor.DynSystem.closedGame C A`.
+* `OracleStrategy.iterateAgainst_ofHandlerFamily`: against a memoryless responder, the wired run
+  is `OracleStrategy.kleisliIterate` against the selected handler, with the setup unchanged.
+* `OracleStrategy.iterateAgainstKernel_eq_evalDist`: on countable discrete state spaces, the
+  distribution of `iterateAgainst` is the `n`-th power of the one-round kernel.
+* `ProbResponder.liftM_mapLens_pullback`: running a program translated along `w` with the
+  handler of `R` is running the original program with the handler of `R.pullback w`.
+
+## Implementation notes
+
+`OracleStrategy.stepAgainst` and `OracleStrategy.iterateAgainst` are PolyFun's
+`PFunctor.DynSystem.stepWith` and `PFunctor.DynSystem.iterateWith` at `m := ProbComp`, with the
+handler `R.toQueryImpl`. The responder state comes first in the pair, as the handler state does
+in PolyFun and the challenger state does in `PFunctor.DynSystem.closedGame`.
+`OracleStrategy.transcriptAgainst` is defined here and not in PolyFun because `QueryLog` is a
+VCVio type. The memoryless collapse generalizes PolyFun's `PFunctor.DynSystem.stepWith_lift` and
+`PFunctor.DynSystem.iterateWith_lift` to a handler family indexed by the setup.
+
+In the terms of Niu–Spivak §4.5, a deterministic responder is a dynamical system over the
+internal hom `[p, y]` for the interface `p = spec.toPFunctor`; this is PolyFun's
+`PFunctor.Responder`, which embeds here as `ProbResponder.ofDet`. Closing an adversary against
+a responder is wiring along the evaluation map `eval : [p, y] ⊗ p → y`. `stepAgainst` keeps this
+wiring deterministic and lets the states advance in `ProbComp`: one synchronized step of the
+tensor system with the evaluation wiring applied, which is PolyFun's `stepWith`. A
+`ProbResponder` is more general than a `[p, y]`-system whose steps are lifted to `ProbComp`,
+because it draws the answer and the next state together instead of letting the state determine
+a handler first.
+
+`Interaction.UC.processSemanticsOracle` is a larger construction of the same kind, with many
+parties and a scheduler. This file is the two-party core. Neither is derived from the other.
+
+## References
+
+* Nelson Niu and David I. Spivak, *Polynomial Functors: A Mathematical Theory of Interaction*,
+  §4.5.
 -/
 
 @[expose] public section
@@ -74,12 +112,12 @@ variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {S : Type u}
 
 /-! ## Probabilistic stateful responders -/
 
-/-- A probabilistic stateful responder: the challenger side of an interactive game, as
-a Mealy coalgebra in the Kleisli category of subprobability kernels. From a state, each
-query yields a joint subprobability measure over the answer and the successor state.
-The joint draw matters:
-a lazy random oracle's stored cache entry must be the very answer it returned, which no
-answer-then-state factorization expresses. -/
+/-- A probabilistic stateful responder: the challenger side of an interactive game, an oracle
+that keeps a state. From a state, each query yields a subprobability measure on pairs of an
+answer and a next state. It is a Mealy machine in the Kleisli category of subprobability
+kernels. The answer and the next state are drawn together: a lazy random oracle's cache entry
+must be the answer it returned, which a draw of the answer followed by a draw of the state
+cannot express. -/
 structure ProbResponder {ι : Type u} (spec : OracleSpec.{u, u} ι) where
   /-- The responder's internal state (the challenger's memory). -/
   State : Type u
@@ -115,11 +153,10 @@ section Executable
 
 variable {ι : Type} {spec : OracleSpec.{0, 0} ι}
 
-/-- A coherent executable realization of a kernel responder: a `ProbComp` program for each state
-and query whose output measure is the stored kernel. This separate typeclass lets kernel-native
-responders remain genuinely measure-theoretic, while responders built from VCVio's `ProbComp`
-execution layer retain their program without imposing countability on abstract state or answer
-types. -/
+/-- An executable form of a responder: a `ProbComp` program for each state and query whose output
+distribution is the stored kernel. It is a separate class so that a responder given only by
+kernels needs no program, while a responder built from `ProbComp` programs keeps them, without a
+countability condition on the state or answer types. -/
 class IsExecutable (R : ProbResponder spec) where
   /-- The executable answer-and-successor-state program. -/
   answerComp : R.State → (t : spec.Domain) → ProbComp (spec.Range t × R.State)
@@ -128,7 +165,8 @@ class IsExecutable (R : ProbResponder spec) where
     letI := R.instMeasurableSpaceRange t
     R.answerKernel t s = 𝒟[answerComp s t]
 
-/-- The authoritative kernel determines the output measure of every executable realization. -/
+/-- The kernel determines the output distribution of every executable form: two executable forms
+of the same responder give equal distributions. -/
 theorem IsExecutable.evalDist_answerComp_eq (R : ProbResponder spec)
     (E₁ E₂ : R.IsExecutable) (s : R.State) (t : spec.Domain) :
     letI := R.instMeasurableSpaceRange t
@@ -155,12 +193,13 @@ instance ofQueryImpl.instIsExecutable {σ : Type}
   answerComp s t := impl t s
   answerKernel_eq_evalDist _ _ := rfl
 
-/-- A responder as a stateful query implementation in `StateT State ProbComp`: the
-bundled-to-unbundled direction of the Kleisli–Mealy identification, of which
-`PFunctor.Responder.equivStateful` is the deterministic (`Id`) sibling. -/
+/-- An executable responder as a stateful handler in `StateT R.State ProbComp`: a query `t` at
+state `s` runs `answerComp s t`. `PFunctor.Responder.equivStateful` is the deterministic version,
+in `Id`. -/
+@[simps]
 noncomputable def toQueryImpl (R : ProbResponder spec) [R.IsExecutable] :
-    QueryImpl spec (StateT R.State ProbComp) :=
-  fun t s => IsExecutable.answerComp (R := R) s t
+    QueryImpl spec (StateT R.State ProbComp) where
+  toFun t s := IsExecutable.answerComp (R := R) s t
 
 @[simp] lemma toQueryImpl_ofQueryImpl {σ : Type}
     (impl : QueryImpl spec (StateT σ ProbComp)) : (ofQueryImpl impl).toQueryImpl = impl := rfl
@@ -169,39 +208,38 @@ noncomputable def toQueryImpl (R : ProbResponder spec) [R.IsExecutable] :
     (impl : QueryImpl spec (StateT σ ProbComp)) (s : σ) (t : spec.Domain) :
     IsExecutable.answerComp (R := ofQueryImpl impl) s t = impl t s := rfl
 
-/-- The state set of a responder built from a stateful handler is that handler's state; a
-`@[simp]` `rfl` bridge so `(ofQueryImpl impl).State` reduces to the concrete state type in
-downstream goals (the responder-`State` field is otherwise opaque to `simp` and blocks `StateT`
-run-map / bind rewriting). -/
+/-- The state type of a responder built from a stateful handler is that handler's state type.
+With this `@[simp]` lemma, `simp` rewrites `(ofQueryImpl impl).State` to `σ`. Without it, the
+`State` field stays unreduced and blocks rewriting with the `StateT` run, map and bind
+lemmas. -/
 @[simp] theorem ofQueryImpl_state {σ : Type} (impl : QueryImpl spec (StateT σ ProbComp)) :
     (ofQueryImpl impl).State = σ := rfl
 
-/-- A family of memoryless randomized oracles indexed by a fixed setup value, as a
-responder whose state is the setup and never changes: the per-run-sampled oracle of a
-one-shot security game (sample the setup, then answer memorylessly) is exactly this
-constant-state case. -/
+/-- A family of memoryless randomized oracles indexed by a setup value, as a responder whose
+state is the setup and never changes. The oracle of a one-shot security game, which samples a
+setup once and then answers without memory, has this form. -/
 @[reducible] noncomputable def ofHandlerFamily {Γ : Type} (h : Γ → ProbHandler spec) :
     ProbResponder spec :=
-  ofQueryImpl fun t γ => (fun r => (r, γ)) <$> h γ t
+  ofQueryImpl ⟨fun t γ => (fun r => (r, γ)) <$> h γ t⟩
 
-/-- A memoryless randomized oracle as a (trivially) stateful responder. -/
+/-- A memoryless randomized oracle as a responder with state `PUnit`. -/
 @[reducible] noncomputable def ofHandler (H : ProbHandler spec) : ProbResponder spec :=
   ofHandlerFamily fun _ : PUnit => H
 
-/-- A deterministic responder — PolyFun's `PFunctor.Responder`, a dynamical system over
-the internal hom `spec.toPFunctor ⊸ X` — as a Dirac probabilistic responder: the answer
-and successor state it commits to, with probability one. Wiring against it recovers the
-upstream closed game (`OracleStrategy.stepAgainst_ofDet`). -/
+/-- A deterministic responder, PolyFun's `PFunctor.Responder` (a dynamical system over the
+internal hom `spec.toPFunctor ⊸ y`), as a probabilistic responder that gives its answer and
+next state with probability one. Wiring against it gives PolyFun's closed game
+(`OracleStrategy.stepAgainst_ofDet`). -/
 @[reducible] noncomputable def ofDet {σ : Type} (C : PFunctor.Responder σ spec.toPFunctor) :
     ProbResponder spec :=
-  ofQueryImpl fun t s => pure (C.answer s t, C.next s t)
+  ofQueryImpl ⟨fun t s => pure (C.answer s t, C.next s t)⟩
 
 end Executable
 
 /-- Pull a responder back along an interface lens: translate each query forward through
 the lens, ask the target responder, and pull its answer back through the lens, keeping
-the target's state. This is the challenger side of interface wrapping — dual to
-installing an adversary forward along a lens (`OracleStrategy.reduce`).
+the target's state. This is the challenger side of moving to another interface. The adversary
+side moves forward along a lens (`OracleStrategy.reduce`).
 
 Reducible so that `(pullback w R).State` unfolds to `R.State` during unification:
 statements freely mix the two spellings, and keeping them interchangeable at
@@ -274,10 +312,10 @@ maps the target responder's answer back through the lens. -/
   rw [StateT.run_map]
   rfl
 
-/-- **`FreeM.liftM` naturality for responder pullback**: interpreting a lens-translated
-program through a responder's handler is interpreting the original program through the
-pulled-back responder. The handler-level content of the interface-wrapping adjunction —
-machine-free, so run-level wrapping laws follow from it by pure congruence. -/
+/-- Running a program translated along the lens `w` with the handler of `R` is running the
+original program with the handler of `R.pullback w`. The statement involves no machine. The
+run-level laws `OracleComp.OracleMachine.runWith_wrap` and
+`OracleComp.OracleMachine.runAgainst_wrap` follow from it by congruence. -/
 theorem liftM_mapLens_pullback {ι' : Type} {spec' : OracleSpec.{0, 0} ι'}
     (w : PFunctor.Lens spec.toPFunctor spec'.toPFunctor) (R : ProbResponder spec')
     [R.IsExecutable] {γ : Type} : ∀ oa : OracleComp spec γ,
@@ -312,15 +350,14 @@ open MeasureTheory ProbabilityTheory
 
 /-! ## Wired runs
 
-`stepAgainst` / `iterateAgainst` are the upstream eval-wired runs
-`PFunctor.DynSystem.stepWith` / `iterateWith` at `m := ProbComp`, driven by the responder's
-stateful handler `ProbResponder.toQueryImpl`. The responder state comes first in the
-product, mirroring the upstream handler-state-first convention (and the challenger-first
-state of `PFunctor.DynSystem.closedGame`). Likewise, the memoryless Kleisli runs of
-`VCVio.OracleComp.Coinductive.DynSystem` are the upstream stateless runs at `m := ProbComp`:
-the step identification is definitional, the iterate agrees by fuel induction (the two
-equation-compiler recursions do not unify definitionally at a variable fuel). Regression
-guards below keep both identifications tight. -/
+`stepAgainst` and `iterateAgainst` are PolyFun's wired runs `PFunctor.DynSystem.stepWith` and
+`iterateWith` at `m := ProbComp`, with the responder's stateful handler
+`ProbResponder.toQueryImpl`. The responder state comes first in the pair, as the handler state
+does in PolyFun and the challenger state does in `PFunctor.DynSystem.closedGame`. The memoryless
+runs of `VCVio.OracleComp.Coinductive.DynSystem` are PolyFun's stateless runs at
+`m := ProbComp`. The steps agree by definition. The iterates agree by induction on the number of
+steps, because the two recursive definitions do not unify by definition at a variable number.
+The examples below check both. -/
 
 /-! ## Kernel-valued wired runs -/
 
@@ -353,6 +390,7 @@ noncomputable def stepAgainstKernel [MeasurableSpace S]
     Kernel (R.State × S) (R.State × S) :=
   ⟨stepAgainstMeasure A R hUpdate, hFamily⟩
 
+/-- `stepAgainstKernel` at a state is `stepAgainstMeasure` at that state. -/
 @[simp] theorem stepAgainstKernel_apply [MeasurableSpace S]
     (A : OracleStrategy S spec) (R : ProbResponder spec)
     (hUpdate : ∀ p : R.State × S,
@@ -404,23 +442,23 @@ section Executable
 variable {ι : Type} {spec : OracleSpec.{0, 0} ι} {S : Type}
 
 example (H : ProbHandler spec) (A : OracleStrategy S spec) (s : S) :
-    kleisliStep H A s = PFunctor.DynSystem.kleisliStep H A s := rfl
+    kleisliStep H A s = PFunctor.DynSystem.kleisliStep H.toHandler A s := rfl
 
 example (H : ProbHandler spec) (A : OracleStrategy S spec) (n : ℕ) (s : S) :
-    kleisliIterate H A n s = PFunctor.DynSystem.kleisliIterate H A n s := by
+    kleisliIterate H A n s = PFunctor.DynSystem.kleisliIterate H.toHandler A n s := by
   induction n generalizing s with
   | zero => rfl
   | succ n ih => exact congrArg (kleisliStep H A s >>= ·) (funext ih)
 
-/-- One wired round of an adversary strategy against a stateful responder: the
-responder answers the exposed query (jointly drawing its successor state), and the
-adversary advances along the answer. This is the upstream stateful-handler step
-`PFunctor.DynSystem.stepWith` at `m := ProbComp`: the wiring itself is deterministic
-interface data; only the states advance stochastically. -/
+/-- One wired round of an adversary strategy against a stateful responder, on the pair of the
+responder state and the strategy state: the responder answers the exposed query and draws its
+next state together with the answer, and the strategy moves on the answer. This is PolyFun's
+step against a stateful handler, `PFunctor.DynSystem.stepWith`, at `m := ProbComp`. Only the
+states are random; which query goes to the responder and which answer goes back is fixed. -/
 noncomputable def stepAgainst (A : OracleStrategy S spec) (R : ProbResponder spec)
     [R.IsExecutable] :
     R.State × S → ProbComp (R.State × S) :=
-  PFunctor.DynSystem.stepWith R.toQueryImpl A
+  PFunctor.DynSystem.stepWith R.toQueryImpl.toHandler A
 
 @[simp] theorem stepAgainst_apply (A : OracleStrategy S spec) (R : ProbResponder spec)
     [R.IsExecutable]
@@ -429,12 +467,12 @@ noncomputable def stepAgainst (A : OracleStrategy S spec) (R : ProbResponder spe
       (fun q => (q.2, A.update p.2 q.1)) <$>
         ProbResponder.IsExecutable.answerComp (R := R) p.1 (A.expose p.2) := rfl
 
-/-- The `n`-round wired run: the Markov chain on the product state space generated by
-`stepAgainst` — the upstream `PFunctor.DynSystem.iterateWith` at `m := ProbComp`. -/
+/-- `n` wired rounds: the Markov chain on the pair of states that `stepAgainst` generates. This
+is PolyFun's `PFunctor.DynSystem.iterateWith` at `m := ProbComp`. -/
 noncomputable def iterateAgainst (A : OracleStrategy S spec) (R : ProbResponder spec)
     [R.IsExecutable] :
     ℕ → R.State × S → ProbComp (R.State × S) :=
-  PFunctor.DynSystem.iterateWith R.toQueryImpl A
+  PFunctor.DynSystem.iterateWith R.toQueryImpl.toHandler A
 
 @[simp] theorem iterateAgainst_zero (A : OracleStrategy S spec) (R : ProbResponder spec)
     [R.IsExecutable]
@@ -485,8 +523,8 @@ theorem iterateAgainstKernel_eq_evalDist [MeasurableSpace S]
       exact Filter.Eventually.of_forall ih
 
 /-- The joint run over the length-`n` wired transcript and the final product state
-(responder state first, matching `stepAgainst`). `QueryLog` is VCVio
-vocabulary, so the transcript-recording run lives here rather than upstream. -/
+(responder state first, as in `stepAgainst`). It is defined here and not in PolyFun because
+`QueryLog` is a VCVio type. -/
 noncomputable def transcriptAgainst (A : OracleStrategy S spec) (R : ProbResponder spec)
     [R.IsExecutable] :
     R.State × S → ℕ → ProbComp (QueryLog spec × (R.State × S))
@@ -504,12 +542,12 @@ noncomputable def transcriptDistAgainst (A : OracleStrategy S spec) (R : ProbRes
 
 /-! ## Deterministic recovery
 
-Against the Dirac lift of a deterministic responder, one wired step is `pure` of the
-upstream closed-game step: the state pairs agree on the nose because both put the
-responder/challenger state first. -/
+Against a deterministic responder lifted to probability one, one wired step is `pure` of the
+step of PolyFun's closed game. The state pairs agree exactly because both put the responder
+state first. -/
 
-/-- Wiring against a deterministic responder is the (Dirac lift of the) upstream closed
-game `PFunctor.DynSystem.closedGame`. -/
+/-- One wired round against `ProbResponder.ofDet C` is `pure` of one step of PolyFun's closed
+game `PFunctor.DynSystem.closedGame C A`. -/
 theorem stepAgainst_ofDet (A : OracleStrategy S spec) {σ : Type}
     (C : PFunctor.Responder σ spec.toPFunctor) (p : σ × S) :
     stepAgainst A (.ofDet C) p = pure ((PFunctor.DynSystem.closedGame C A).step p) := by
@@ -518,12 +556,14 @@ theorem stepAgainst_ofDet (A : OracleStrategy S spec) {σ : Type}
 
 /-! ## Memoryless recovery
 
-Against a constant-state responder the wired run is the existing memoryless Kleisli
-run against the selected handler, with the setup carried along unchanged — the
-setup-indexed family form of the upstream `PFunctor.DynSystem.stepWith_lift` /
-`iterateWith_lift` collapses (the family handler is state-dependent, so it is not literally
-a `StateT.lift`; the same induction applies). -/
+Against a responder whose state never changes, the wired run is the memoryless run against the
+handler that the setup selects, with the setup carried along unchanged. This generalizes
+PolyFun's `PFunctor.DynSystem.stepWith_lift` and `iterateWith_lift` to a handler family indexed
+by the setup. The family handler depends on the state and is not a `StateT.lift`, but the same
+induction applies. -/
 
+/-- Against `ProbResponder.ofHandlerFamily h`, the wired round from `p` is the memoryless step
+`kleisliStep (h p.1) A p.2`, with the setup `p.1` unchanged. -/
 theorem stepAgainst_ofHandlerFamily {Γ : Type} (h : Γ → ProbHandler spec)
     (A : OracleStrategy S spec) (p : Γ × S) :
     stepAgainst A (ProbResponder.ofHandlerFamily h) p =
@@ -531,6 +571,8 @@ theorem stepAgainst_ofHandlerFamily {Γ : Type} (h : Γ → ProbHandler spec)
   rw [stepAgainst_apply, ProbResponder.answerComp_ofQueryImpl]
   simp only [ProbResponder.ofHandlerFamily, kleisliStep, Functor.map_map]
 
+/-- Against `ProbResponder.ofHandlerFamily h`, `n` wired rounds from `p` are the memoryless run
+`kleisliIterate (h p.1) A n p.2`, with the setup `p.1` unchanged. -/
 @[simp] theorem iterateAgainst_ofHandlerFamily {Γ : Type} (h : Γ → ProbHandler spec)
     (A : OracleStrategy S spec) (n : ℕ) (p : Γ × S) :
     iterateAgainst A (ProbResponder.ofHandlerFamily h) n p =

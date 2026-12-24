@@ -10,10 +10,22 @@ public import VCVio.EvalDist.BitVec.Measure
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
-# Uniform bit-vector sampling
+# One-time pad with uniform bit vectors
 
-Uniform XOR keys give a uniform ciphertext measure and make the ciphertext independent of
-the message.
+This file states the one-time-pad laws for the canonical uniform sampler `$ᵗ BitVec n`. The
+sampler is `FinEnum.SampleableType` for Mathlib's enumeration of `BitVec n`: one uniform index,
+drawn with a single `unifSpec` query. Its output measure is uniform
+(`SampleableType.evalDist_bitVec`). A uniform XOR key gives a uniform
+ciphertext and makes the ciphertext independent of the message. The general laws for any uniform
+bit-vector computation are in `VCVio/EvalDist/BitVec/Measure.lean`.
+
+## Main statements
+
+* `evalDist_xor_uniformSample`: `k ^^^ msg` is uniform for a uniform key `k`.
+* `evalDist_pair_xor_uniformSample`: the pair of a message and its ciphertext has the product of
+  the message distribution and the uniform measure.
+* `evalDist_cipher_from_pair_uniformSample`: the ciphertext is uniform for any message
+  distribution.
 -/
 
 @[expose] public section

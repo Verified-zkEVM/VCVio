@@ -271,7 +271,7 @@ theorem mono {sem : Semantics T} {ε₁ ε₂ : ℝ≥0∞} (hε : ε₁ ≤ ε�
 
 /-- Replacing the left component of a parallel composition preserves the
 computational emulation bound. -/
-theorem par_left [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε : ℝ≥0∞}
+theorem par_left [OpenTheory.HasPlugFactorization T] {sem : Semantics T} {ε : ℝ≥0∞}
     {Δ₁ Δ₂ : PortBoundary} {real₁ ideal₁ : T.Obj Δ₁}
     (h₁ : ObservedCompEmulates sem ε real₁ ideal₁) (W₂ : T.Obj Δ₂) :
     ObservedCompEmulates sem ε (T.par real₁ W₂) (T.par ideal₁ W₂) :=
@@ -279,14 +279,14 @@ theorem par_left [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε : ℝ�
 
 /-- Replacing the right component of a parallel composition preserves the
 computational emulation bound. -/
-theorem par_right [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε : ℝ≥0∞}
+theorem par_right [OpenTheory.HasPlugFactorization T] {sem : Semantics T} {ε : ℝ≥0∞}
     {Δ₁ Δ₂ : PortBoundary} (W₁ : T.Obj Δ₁) {real₂ ideal₂ : T.Obj Δ₂}
     (h₂ : ObservedCompEmulates sem ε real₂ ideal₂) :
     ObservedCompEmulates sem ε (T.par W₁ real₂) (T.par W₁ ideal₂) :=
   fun K => by simpa only [OpenTheory.close_par_right] using h₂ _
 
 /-- **Computational UC composition for `par`**: advantages add. -/
-theorem par_compose [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε₁ ε₂ : ℝ≥0∞}
+theorem par_compose [OpenTheory.HasPlugFactorization T] {sem : Semantics T} {ε₁ ε₂ : ℝ≥0∞}
     {Δ₁ Δ₂ : PortBoundary} {real₁ ideal₁ : T.Obj Δ₁} {real₂ ideal₂ : T.Obj Δ₂}
     (h₁ : ObservedCompEmulates sem ε₁ real₁ ideal₁)
     (h₂ : ObservedCompEmulates sem ε₂ real₂ ideal₂) :
@@ -295,7 +295,7 @@ theorem par_compose [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε₁ 
 
 /-- Replacing the left factor of a wiring preserves the computational
 emulation bound. -/
-theorem wire_left [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε : ℝ≥0∞}
+theorem wire_left [OpenTheory.HasPlugFactorization T] {sem : Semantics T} {ε : ℝ≥0∞}
     {Δ₁ Γ Δ₂ : PortBoundary} {real₁ ideal₁ : T.Obj (PortBoundary.tensor Δ₁ Γ)}
     (h₁ : ObservedCompEmulates sem ε real₁ ideal₁)
     (W₂ : T.Obj (PortBoundary.tensor (PortBoundary.swap Γ) Δ₂)) :
@@ -304,7 +304,7 @@ theorem wire_left [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε : ℝ
 
 /-- Replacing the right factor of a wiring preserves the computational
 emulation bound. -/
-theorem wire_right [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε : ℝ≥0∞}
+theorem wire_right [OpenTheory.HasPlugFactorization T] {sem : Semantics T} {ε : ℝ≥0∞}
     {Δ₁ Γ Δ₂ : PortBoundary} (W₁ : T.Obj (PortBoundary.tensor Δ₁ Γ))
     {real₂ ideal₂ : T.Obj (PortBoundary.tensor (PortBoundary.swap Γ) Δ₂)}
     (h₂ : ObservedCompEmulates sem ε real₂ ideal₂) :
@@ -312,7 +312,7 @@ theorem wire_right [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε : �
   fun K => by simpa only [OpenTheory.close_wire_right] using h₂ _
 
 /-- **Computational UC composition for `wire`**: advantages add. -/
-theorem wire_compose [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε₁ ε₂ : ℝ≥0∞}
+theorem wire_compose [OpenTheory.HasPlugFactorization T] {sem : Semantics T} {ε₁ ε₂ : ℝ≥0∞}
     {Δ₁ Γ Δ₂ : PortBoundary} {real₁ ideal₁ : T.Obj (PortBoundary.tensor Δ₁ Γ)}
     {real₂ ideal₂ : T.Obj (PortBoundary.tensor (PortBoundary.swap Γ) Δ₂)}
     (h₁ : ObservedCompEmulates sem ε₁ real₁ ideal₁)
@@ -323,7 +323,7 @@ theorem wire_compose [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε₁
 /-- **Computational UC composition for `plug`**: when both the protocol
 and the environment emulate their ideals, the advantage of the closed
 real system vs. closed ideal system is bounded by the sum. -/
-theorem plug_compose [OpenTheory.HasPlugWireFactor T] {sem : Semantics T} {ε₁ ε₂ : ℝ≥0∞}
+theorem plug_compose [OpenTheory.HasPlugFactorization T] {sem : Semantics T} {ε₁ ε₂ : ℝ≥0∞}
     {Δ : PortBoundary} {real ideal : T.Obj Δ} {K_real K_ideal : T.Obj (PortBoundary.swap Δ)}
     (hProt : ObservedCompEmulates sem ε₁ real ideal)
     (hEnv : ObservedCompEmulates sem ε₂ K_real K_ideal) :
@@ -417,7 +417,8 @@ theorem AsympObservedCompEmulates.of_observedCompEmulates
 advantage is negligible, then the parallel composition also has negligible
 advantage. -/
 theorem AsympObservedCompEmulates.par_compose
-    {T : ℕ → OpenTheory.{u}} {sem : ∀ n, Semantics (T n)} [∀ n, OpenTheory.HasPlugWireFactor (T n)]
+    {T : ℕ → OpenTheory.{u}} {sem : ∀ n, Semantics (T n)}
+    [∀ n, OpenTheory.HasPlugFactorization (T n)]
     {Δ₁ Δ₂ : PortBoundary} {real₁ ideal₁ : ∀ n, (T n).Obj Δ₁} {real₂ ideal₂ : ∀ n, (T n).Obj Δ₂}
     {Adv : Type*} {isPPT : Adv → Prop} {env : Adv → ∀ n, (T n).Plug (PortBoundary.tensor Δ₁ Δ₂)}
     (ε₁ ε₂ : ℕ → ℝ≥0∞) (hε₁ : negligible ε₁) (hε₂ : negligible ε₂)
@@ -434,7 +435,8 @@ theorem AsympObservedCompEmulates.par_compose
 advantage is negligible, then the wired composition also has negligible
 advantage. -/
 theorem AsympObservedCompEmulates.wire_compose
-    {T : ℕ → OpenTheory.{u}} {sem : ∀ n, Semantics (T n)} [∀ n, OpenTheory.HasPlugWireFactor (T n)]
+    {T : ℕ → OpenTheory.{u}} {sem : ∀ n, Semantics (T n)}
+    [∀ n, OpenTheory.HasPlugFactorization (T n)]
     {Δ₁ Γ Δ₂ : PortBoundary} {real₁ ideal₁ : ∀ n, (T n).Obj (PortBoundary.tensor Δ₁ Γ)}
     {real₂ ideal₂ : ∀ n, (T n).Obj (PortBoundary.tensor (PortBoundary.swap Γ) Δ₂)}
     {Adv : Type*} {isPPT : Adv → Prop} {env : Adv → ∀ n, (T n).Plug (PortBoundary.tensor Δ₁ Δ₂)}
@@ -453,7 +455,8 @@ the environment have negligible pointwise advantages, then the
 distinguishing advantage of the closed real vs. closed ideal system
 is negligible. -/
 theorem AsympObservedCompEmulates.plug_compose
-    {T : ℕ → OpenTheory.{u}} {sem : ∀ n, Semantics (T n)} [∀ n, OpenTheory.HasPlugWireFactor (T n)]
+    {T : ℕ → OpenTheory.{u}} {sem : ∀ n, Semantics (T n)}
+    [∀ n, OpenTheory.HasPlugFactorization (T n)]
     {Δ : PortBoundary} {real ideal : ∀ n, (T n).Obj Δ}
     {K_real K_ideal : ∀ n, (T n).Obj (PortBoundary.swap Δ)} (ε₁ ε₂ : ℕ → ℝ≥0∞)
     (hε₁ : negligible ε₁) (hε₂ : negligible ε₂)

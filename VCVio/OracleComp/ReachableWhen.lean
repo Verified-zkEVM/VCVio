@@ -12,8 +12,21 @@ public import PolyFun.PFunctor.Free.WP
 /-!
 # Reachability with restricted oracle answers
 
-`reachableWhen` interprets an oracle program using a specified set of possible answers for each
-query. The public equations describe pure, query, bind, and monotone enlargement of answer sets.
+`OracleComp.reachableWhen o oa` is the set of outputs that `oa` can return when the answer to
+each query `t` is restricted to the set `o t`. It refines `support`, which allows every answer.
+Use it to reason about a computation under a promise about the oracle, for example that answers
+come from the range of a function.
+
+## Main definitions
+
+* `OracleComp.reachableWhen o oa`: the outputs of `oa` when query `t` is answered from `o t`.
+
+## Main statements
+
+* `OracleComp.reachableWhen_bind`: the reachable outputs of `oa >>= ob` are the union of those of
+  `ob x` over the reachable outputs `x` of `oa`.
+* `OracleComp.reachableWhen_mono`: allowing more answers gives more reachable outputs.
+* `OracleComp.reachableWhen_univ_eq_support`: allowing every answer gives `support oa`.
 -/
 
 public section
@@ -29,7 +42,7 @@ variable {ι : Type u} {spec : OracleSpec.{u, v} ι} {α β : Type v}
 
 section reachableWhen
 
-/-- Outputs reachable when a query may return any response selected by `o`. -/
+/-- The outputs `mx` can return when each query `t` is answered with some value in `o t`. -/
 def reachableWhen (o : QueryImpl spec Set) (mx : OracleComp spec α) : Set α :=
   PFunctor.FreeM.reachableUnder (P := spec.toPFunctor)
     (fun (t : spec.Domain) (u : spec.Range t) ↦ u ∈ o t) mx
@@ -64,15 +77,15 @@ lemma reachableWhen_query_bind (o : QueryImpl spec Set) (t : spec.Domain)
       ⋃ direction ∈ o t, reachableWhen o (next direction) := by
   simp
 
-@[gcongr]
+@[gcongr only]
 lemma reachableWhen_mono {o₁ o₂ : QueryImpl spec Set}
     (h : ∀ q, o₁ q ⊆ o₂ q) (oa : OracleComp spec α) :
     reachableWhen o₁ oa ⊆ reachableWhen o₂ oa := by
   exact PFunctor.FreeM.reachableUnder_mono (fun q u hu ↦ h q hu) oa
 
-/-- Admitting every typed response recovers the free tree's attachment support. -/
+/-- When every answer is allowed, the reachable outputs are the support. -/
 theorem reachableWhen_univ_eq_support (oa : OracleComp spec α) :
-    reachableWhen (fun _ ↦ Set.univ) oa = support oa := by
+    reachableWhen ⟨fun _ ↦ Set.univ⟩ oa = support oa := by
   simpa [reachableWhen, PFunctor.FreeM.reachable] using
     (PFunctor.FreeM.reachable_eq_support oa)
 

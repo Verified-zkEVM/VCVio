@@ -1,0 +1,55 @@
+name: SLH-DSA Vector Provenance
+
+# Checks every SLH-DSA byte-model fixture against the pinned NIST ACVP-Server corpus with
+# `scripts/check-slh-dsa-byte-vectors.py`: each record must equal the upstream test case it names,
+# byte for byte, and the selection rule, the NOTICE table and the executable's `acvpFixtures` table
+# must agree with the fixtures. The corpus-free tests that `build.yml` runs on every pull request
+# cannot see an altered byte in a record, and the executable still rejects a rejected-verification
+# signature with an altered byte, so this is the check that ties the fixtures to NIST's exact test
+# cases.
+#
+# `scripts/fetch-slh-dsa-acvp-corpus.py` downloads the six corpus files the checker reads, about
+# 70 MB, from the revision the checker pins, and the checker verifies their SHA-256 digests. It
+# runs when a fixture, the NOTICE, the driver table or either script changes.
+
+on:
+  push:
+    branches: [main]
+    paths: &provenance-paths
+      - "HashSigTest/SLHDSA/ByteModelVectors/**"
+      - "HashSigTest/SLHDSA/ByteModel.lean"
+      - "scripts/check-slh-dsa-byte-vectors.py"
+      - "scripts/fetch-slh-dsa-acvp-corpus.py"
+      - ".github/workflows/slh-dsa-vectors.yml"
+  pull_request:
+    paths: *provenance-paths
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  provenance:
+    name: Check SLH-DSA Vectors Against the NIST Corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.6"
+          enable-cache: false
+
+      - name: Fetch the pinned ACVP-Server files
+        run: uv run --no-project --python 3.12 python scripts/fetch-slh-dsa-acvp-corpus.py "$RUNNER_TEMP/acvp"
+
+      - name: Check the fixtures against the corpus
+        run: uv run --no-project --python 3.12 python scripts/check-slh-dsa-byte-vectors.py "$RUNNER_TEMP/acvp"

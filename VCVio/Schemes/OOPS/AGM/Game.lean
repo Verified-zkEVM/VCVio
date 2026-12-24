@@ -31,15 +31,15 @@ private theorem fixed_writerTMapBase {F T G₁ G₂ Gₜ : Type}
         (scheme (T := T) e g₂ degree).signingOracle pk x) =
     (unifFwdAnswerImpl (QueryImpl.ofFn H)).liftTarget
       (WriterT (QueryLog ((F × T) →ₒ G₁)) ProbComp) +
-      QueryImpl.withLogging (fun m : F × T =>
-        (pure (x • ((terms degree m).map fun p => p.2 • H p.1).sum) : ProbComp G₁)) := by
-  funext q
+      QueryImpl.withLogging ⟨fun m : F × T =>
+        (pure (x • ((terms degree m).map fun p => p.2 • H p.1).sum) : ProbComp G₁)⟩ := by
+  ext q : 1
   rcases q with q | m
   · apply WriterT.ext
     simp [QueryImpl.writerTMapBase, QueryImpl.liftTarget]
   · apply WriterT.ext
     simp [QueryImpl.writerTMapBase, SignatureAlg.signingOracle, QueryImpl.withLogging_apply,
-      scheme, hash, simulateQ_unifFwd_weightedQuery, map_eq_bind_pure_comp]
+      scheme, polynomialHash, simulateQ_unifFwd_weightedQuery, map_eq_bind_pure_comp]
 
 /-- Fixing the base table preserves the exact signing-message projection of the existing
 signing-oracle runner, including order and repeated requests. -/
@@ -54,8 +54,8 @@ theorem runWithSigningOracle_fixedTable {F T G₁ G₂ Gₜ α : Type}
     (fun z => (z.1, weightedSignedMessages z.2)) <$>
       weightedFixedRun H (fun m => x • ((terms degree m).map fun p => p.2 • H p.1).sum) oa := by
   let base := unifFwdAnswerImpl (QueryImpl.ofFn H)
-  let sign : QueryImpl ((F × T) →ₒ G₁) ProbComp := fun m =>
-    pure (x • ((terms degree m).map fun p => p.2 • H p.1).sum)
+  let sign : QueryImpl ((F × T) →ₒ G₁) ProbComp := ⟨fun m =>
+    pure (x • ((terms degree m).map fun p => p.2 • H p.1).sum)⟩
   let hq : HasQuery (unifSpec + ((T × Fin (degree + 1)) →ₒ G₁)) ProbComp := base.toHasQuery
   rw [SignatureAlg.runWithSigningOracle_def, QueryImpl.simulateQ_writerTMapBase_run,
     fixed_writerTMapBase]
@@ -79,7 +79,7 @@ theorem runWithSigningOracle_fixedTable {F T G₁ G₂ Gₜ α : Type}
         QueryImpl.liftTarget_apply, StateT.run_monadLift, monadLift_self,
         QueryImpl.run_appendInputLog_apply]
     all_goals
-      simp [weightedFixedOracle, weightedSignedMessages, base, sign, StateT.run,
+      simp [weightedFixedOracle_apply, weightedSignedMessages, base, sign, StateT.run,
         unifFwdAnswerImpl, List.filterMap_cons]
     rfl
   have h := map_run_simulateQ_eq_of_query_map_eq _ _ weightedSignedMessages hstep oa []
@@ -97,7 +97,7 @@ theorem fixedRun_admissible {F T G₁ G₂ Gₜ : Type}
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree) (hA : A.Admissible)
     (x : F) (H : T × Fin (degree + 1) → G₁)
-    (z : Explained F (F × T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (F × T) (Group G₁ G₂) ×
       List ((T × Fin (degree + 1)) ⊕ (F × T)))
     (hz : z ∈ support (weightedFixedRun H
       (fun m => x • ((terms degree m).map fun p => p.2 • H p.1).sum)
@@ -105,7 +105,7 @@ theorem fixedRun_admissible {F T G₁ G₂ Gₜ : Type}
     (hfresh : z.1.value.data ∉ weightedSignedMessages z.2)
     (hverify : e (forgery z.1).2 g₂ =
       e (((terms degree z.1.value.data).map fun p => p.2 • H p.1).sum) (x • g₂)) :
-    admissible degree z.1.value.data (weightedSignedMessages z.2) := by
+    OOPS.Admissible degree z.1.value.data (weightedSignedMessages z.2) := by
   have hproj := runWithSigningOracle_fixedTable e g₂ (x • g₂) degree x H
     (A.toUnforgeableAdversary.main (x • g₂))
   simp only [AlgebraicAdversary.toUnforgeableAdversary, weightedFixedRun, simulateQ_map,
@@ -134,7 +134,7 @@ theorem fixedRun_admissible {F T G₁ G₂ Gₜ : Type}
         return (w, accepted))) := by
     simp only [simulateQ_bind, simulateQ_pure, support_bind, Set.mem_iUnion]
     refine ⟨w, hw, ?_⟩
-    simp only [scheme, hash, simulateQ_bind, simulateQ_unifFwd_weightedQuery,
+    simp only [scheme, polynomialHash, simulateQ_bind, simulateQ_unifFwd_weightedQuery,
       pure_bind, simulateQ_pure, support_pure, Set.mem_singleton_iff]
     exact ⟨true, by simp only [hm, hσ, hverify, decide_true], rfl⟩
   obtain ⟨cache, hc⟩ :=
@@ -178,7 +178,7 @@ private theorem oopsExperiment_eq_winExperiment {F T G₁ G₂ Gₜ : Type}
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ : G₂) (degree : ℕ)
     (A : SignatureAlg.UnforgeableAdversary (scheme (T := T) e g₂ degree)) :
     OOPS.unforgeableExperiment A = winExperiment e g₂ degree
-      (fun m signed v => !decide (m ∈ signed) && decide (admissible degree m signed) && v) A :=
+      (fun m signed v => !decide (m ∈ signed) && decide (OOPS.Admissible degree m signed) && v) A :=
   rfl
 
 private theorem winExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
@@ -200,7 +200,7 @@ private theorem winExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
   have hlift := fun {α : Type} (oa : ProbComp α) =>
     simulateQ_unifFwdAnswerImpl_liftM (QueryImpl.ofFn H) oa
   simp only [winExperiment, scheme, bind_assoc, pure_bind,
-    simulateQ_bind, simulateQ_pure, hlift, hash, simulateQ_unifFwd_weightedQuery]
+    simulateQ_bind, simulateQ_pure, hlift, polynomialHash, simulateQ_unifFwd_weightedQuery]
   apply bind_congr
   intro x
   have h := congrArg (fun oc => (fun z : ((F × T) × G₁) × List (F × T) =>
@@ -209,15 +209,13 @@ private theorem winExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
     (runWithSigningOracle_fixedTable e g₂ (x • g₂) degree x H (A.main (x • g₂)))
   simp only [Functor.map_map, bind_pure_comp] at h ⊢
   convert h using 2
-  simp only [scheme, hash, bind_pure_comp]
+  simp only [scheme, polynomialHash, bind_pure_comp]
 
 private theorem terms_smul {F I G : Type} [Semiring F] [AddCommMonoid G] [Module F G]
     (ts : List (I × F)) (ρ : I → F) (g : G) :
     (ts.map fun p => p.2 • (ρ p.1 • g)).sum =
       (ts.map fun p => p.2 * ρ p.1).sum • g := by
-  induction ts with
-  | nil => simp
-  | cons p rest ih => simp [ih, add_smul, mul_smul]
+  simp only [List.sum_smul, List.map_map, Function.comp_def, mul_smul]
 
 /-- Successful fresh forgeries in the common scalar-table view obey the degree rule. -/
 theorem fixedView_admissible {F T G₁ G₂ Gₜ : Type}
@@ -227,12 +225,12 @@ theorem fixedView_admissible {F T G₁ G₂ Gₜ : Type}
     {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂} {degree : ℕ}
     (A : AlgebraicAdversary F T G₁ G₂ e g₁ g₂ degree) (hA : A.Admissible)
     (x : F) (ρ : T × Fin (degree + 1) → F)
-    (z : Explained F (F × T) (SourceGroup G₁ G₂) ×
+    (z : Explained F (F × T) (Group G₁ G₂) ×
       List ((T × Fin (degree + 1)) ⊕ (F × T)))
     (hz : z ∈ support (fixedView A ρ x))
     (hfresh : z.1.value.data ∉ weightedSignedMessages z.2)
     (hverify : e (forgery z.1).2 g₂ = e (scalarHash degree ρ z.1.value.data • g₁) (x • g₂)) :
-    admissible degree z.1.value.data (weightedSignedMessages z.2) := by
+    OOPS.Admissible degree z.1.value.data (weightedSignedMessages z.2) := by
   apply fixedRun_admissible A hA x (fun i => ρ i • g₁) z
   · simpa only [terms_smul, fixedView, scalarHash] using hz
   · exact hfresh
@@ -323,7 +321,7 @@ theorem unforgeableAdvantage_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
          let x ← ($ᵗ F : ProbComp F)
          let z ← fixedView A (extendTable S 0 ρ) x}[
         z.1.value.data ∉ weightedSignedMessages z.2 ∧
-          admissible degree z.1.value.data (weightedSignedMessages z.2) ∧
+          OOPS.Admissible degree z.1.value.data (weightedSignedMessages z.2) ∧
           e (forgery z.1).2 g₂ =
             e (scalarHash degree (extendTable S 0 ρ) z.1.value.data • g₁) (x • g₂)] := by
   rw [oopsExperiment_eq_winExperiment] at hS

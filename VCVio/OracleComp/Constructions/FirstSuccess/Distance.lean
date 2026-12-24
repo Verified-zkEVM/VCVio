@@ -13,9 +13,19 @@ public import Mathlib.Algebra.Ring.GeomSum
 /-!
 # Total variation of bounded first-success search
 
-A per-attempt distance is amplified only along the prefixes of returned failures. Bounding the
-second sampler's returned-failure probability gives a finite geometric sum, without an assumption
-that each attempt returns a payload.
+This file bounds the total variation distance between two retry loops
+`VCVio.Algorithms.FirstSuccess.run a₁ n` and `VCVio.Algorithms.FirstSuccess.run a₂ n`, defined
+in `VCVio/Algorithms/FirstSuccess/Basic.lean`. Each loop runs its attempt, a computation of
+type `ProbComp (Option α)`, up to `n` times and returns the first `some` result. A difference
+between the attempts matters again only after the earlier attempts have returned `none`. If
+`measureTVDist a₁ a₂ ≤ ζ` and `a₂` returns `none` with probability at most `q`, the total
+variation distance between the loops is at most `ζ * ∑ j ∈ Finset.range n, q ^ j`. Attempts may
+return `none` with any probability: no attempt needs to succeed.
+
+## Main statements
+
+* `VCVio.Algorithms.FirstSuccess.measureTVDist_run_le_geometric`: the geometric bound on the
+  total variation distance between `run a₁ n` and `run a₂ n`.
 -/
 
 public section
@@ -25,7 +35,9 @@ namespace VCVio.Algorithms.FirstSuccess
 open OracleComp
 open scoped ENNReal BigOperators
 
-/-- Per-attempt total variation accumulates along the second loop's returned-failure prefixes. -/
+/-- If the attempts `a₁` and `a₂` are within total variation distance `ζ` and `a₂` returns `none`
+with probability at most `q`, then for every budget `n` the retry loops `run a₁ n` and
+`run a₂ n` are within `ζ * ∑ j ∈ Finset.range n, q ^ j`. -/
 lemma measureTVDist_run_le_geometric {α : Type} [MeasurableSpace (Option α)]
     [DiscreteMeasurableSpace (Option α)] (a₁ a₂ : ProbComp (Option α))
     {ζ q : ℝ} (hζ : measureTVDist a₁ a₂ ≤ ζ) (hq : Pr{let x ← a₂}[x = none].toReal ≤ q) :

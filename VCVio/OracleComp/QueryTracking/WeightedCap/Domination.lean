@@ -12,10 +12,19 @@ public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 /-!
 # Relaxing a cutoff with a persistent bad event
 
-A caller may be stopped at two different points under two tariffs.
-A returned result is compared as usual.
-After an early refusal only the bad event in the current state can contribute.
-If it already holds, it still holds at every later endpoint.
+This file compares two weighted caps `OracleComp.WeightedCap.capCompOpt` of the same computation:
+a tight one, with weights `tight` and budget `n`, and a loose one, with weights `loose ≤ tight`
+and budget `m ≥ n`. The tight cap stops at the same query as the loose one or earlier. The event
+compared is "the run returns `some a` with `win a` on the final state, or the final state is bad",
+for a bad predicate that the handler preserves. A run that returns a result counts the same under
+both caps. A run that the tight cap stops early counts only if its state is already bad, and the
+loose run from that state then also ends in a bad state. Probabilities are those of the
+`ProbComp` run of the handler.
+
+## Main statements
+
+* `OracleComp.WeightedCap.prEvent_cap_le_cap_of_preserves`: the event is at most as likely under
+  the tight cap as under the loose cap.
 -/
 
 public section

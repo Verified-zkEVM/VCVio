@@ -76,8 +76,8 @@ abbrev CountedRun := AddWriterT Counts (StateT SigningLog (OracleComp OracleWorl
     OracleComp OracleWorld (α × Nat) := Game.countAllHashes computation
 
 /-- The shared callback signer, presented through the paper proof's phase/log interface. -/
-@[expose] def signingOracle (sk : SecretKey) : QueryImpl SigningSpec CountedRun :=
-  fun request => Game.Counted.legacyRun
+@[expose, simps -isSimp] def signingOracle (sk : SecretKey) : QueryImpl SigningSpec CountedRun where
+  toFun request := Game.Counted.legacyRun
     (SignatureAlg.SigningView.countedSigningOracleUsing Game.Counted.phasePolicy
       (fun request => (Scheme.sign sk request : OracleComp OracleWorld (Option Bytes))) request)
 

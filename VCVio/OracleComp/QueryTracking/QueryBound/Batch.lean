@@ -12,34 +12,43 @@ public import VCVio.OracleComp.SimSemantics.Batch
 /-!
 # Query budgets for rounds of parallel queries
 
-Budgets for a two-phase adversary, counted by the path-wise `IsQueryBound` and `IsQueryBoundP`.
+A round is a list of points `ts : List ι` that a program submits to `spec` at once, as a single
+query to `spec.batch`, and that is answered with one answer per point (`OracleSpec.batch`, in
+`VCVio/OracleComp/SimSemantics/Batch.lean`). This file defines budgets for a two-phase adversary:
+upper bounds on its queries, its rounds and the points in its rounds. Each budget is path-wise,
+built on `OracleComp.IsQueryBound` or `OracleComp.IsQueryBoundP`: it holds when no path exceeds
+it, and a path may use less.
+
 Every budget is stated on a sum and charges only its right summand. The preprocessing phase runs
 on `unifSpec + spec`, so its local coins are free. The online phase runs on `free + spec.batch`
 for any oracles `free`, whose queries cost nothing: local coins `unifSpec` in a delay game, and in
 a hiding game local coins together with the challenger's encryption oracle.
 
-* Preprocessing, on `unifSpec + spec`: `IsPreprocessingQueryBound oa Q` allows at most `Q`
+## Main definitions
+
+* `OracleComp.IsPreprocessingQueryBound oa Q`: on `unifSpec + spec`, `oa` makes at most `Q`
   queries to `spec`.
-* Online, on `free + spec.batch`: `IsOnlineQueryBound oa (r, q)` allows at most `r` rounds holding
-  at most `q` points in total. A round `ts` needs `0 < r` and `ts.length ≤ q`, and costs
-  `(1, ts.length)`.
-* Points only, on `free + spec.batch`: `IsPointQueryBound oa q` allows at most `q` points in total,
-  in any number of rounds.
+* `OracleComp.IsOnlineQueryBound oa (r, q)`: on `free + spec.batch`, `oa` submits at most `r`
+  rounds holding at most `q` points in total. A round `ts` is allowed when the remaining budget
+  `(r, q)` has `0 < r` and `ts.length ≤ q`, and it uses `(1, ts.length)` of it.
+* `OracleComp.IsPointQueryBound oa q`: on `free + spec.batch`, `oa` submits rounds holding at most
+  `q` points in total, in any number of rounds.
 
 ## Main statements
 
-* `IsPointQueryBound.isQueryBoundP_simulateQ_unbatch`: rewriting the rounds of a program with
-  point budget `q` as single queries gives a program making at most `q` queries to `spec`.
-* `IsOnlineQueryBound.simulateQ_of_step`: a handler sending each query to `free` to a program with
-  no rounds, and each round to a program with one round of at most as many points, preserves the
-  online budget.
-* `IsOnlineQueryBound.liftComp`: lifting a program through a `SubSpec` inclusion preserves the
-  online budget.
-* `isOnlineQueryBound_liftComp`: a program on oracles inside `free`, such as local coins, submits
-  no rounds.
-* `isOnlineQueryBound_queryRound₂`, `isOnlineQueryBound_queryRound`,
-  `isOnlineQueryBound_queryPoint`: each of the typed rounds costs one round and one point per
-  point it holds.
+* `OracleComp.IsPointQueryBound.isQueryBoundP_simulateQ_unbatch`: rewriting the rounds of a program
+  with point budget `q` as single queries gives a program making at most `q` queries to `spec`.
+* `OracleComp.isOnlineQueryBound_bind`: the online budgets of the two halves of a bind add.
+* `OracleComp.IsOnlineQueryBound.simulateQ_of_step`: a handler sending each query to `free` to a
+  program with no rounds, and each round to a program with one round of at most as many points,
+  preserves the online budget.
+* `OracleComp.IsOnlineQueryBound.liftComp`: lifting a program through a `SubSpec` inclusion
+  preserves the online budget.
+* `OracleComp.isOnlineQueryBound_liftComp`: a program on oracles inside `free`, such as local
+  coins, submits no rounds.
+* `OracleComp.isOnlineQueryBound_queryRound₂`, `OracleComp.isOnlineQueryBound_queryRound`,
+  `OracleComp.isOnlineQueryBound_queryPoint`: each of the typed rounds costs one round and one
+  point per point it holds.
 -/
 
 public section
@@ -218,7 +227,7 @@ lemma isOnlineQueryBound_queryPoint (t : ι) :
 
 /-- Answering a round point by point makes one query to `spec` per point. -/
 lemma isQueryBoundP_batch_query (ts : List ι) :
-    IsQueryBoundP (QueryImpl.batch (fun t => liftM ((free + spec).query (.inr t))) ts :
+    IsQueryBoundP (QueryImpl.batch ⟨fun t => liftM ((free + spec).query (.inr t))⟩ ts :
         OracleComp (free + spec) _) (·.isRight) ts.length := by
   induction ts with
   | nil => exact isQueryBoundP_pure _ _ _

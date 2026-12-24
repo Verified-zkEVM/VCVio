@@ -40,12 +40,12 @@ private def originalLabel : Lab.Domain → Option R.Domain
 private def projection :
     QueryImpl (SigningView.Events.Spec Lab Message) (OracleComp (Lab + O)) :=
   QueryImpl.add
-    (fun input => liftM ((Lab + O).query (.inl input)))
-    (fun event => match event with
+    ⟨fun input => liftM ((Lab + O).query (.inl input))⟩
+    ⟨fun event => match event with
       | .signingAttempt request => liftM ((Lab + O).query (.inr (.signingAttempt request)))
       | .ambient phase input => match originalLabel input with
         | some label => liftM ((Lab + O).query (.inr (.ambient phase label)))
-        | none => pure PUnit.unit)
+        | none => pure PUnit.unit⟩
 
 /-- Existing eager graph with the actual raw table framed unchanged during honest components. -/
 private noncomputable def eagerGuard (s : FIPS205.core.PkSeed)
@@ -89,7 +89,7 @@ private theorem zero_phase_run {alpha : Type} (s : FIPS205.core.PkSeed)
         QueryImpl.add, Game.Counted.sourceKind, addZero,
         eagerGuard, QueryImpl.guardQueryBudget, frame, QueryImpl.extendState,
         eraseObsImpl, aux, metadataCost, selectedRaw, policy, originalPolicy,
-        reserveExtra, Game.Counted.sourcePolicy, hfit, Functor.map_map, id_eq] <;> rfl
+        reserveExtra, Game.Counted.sourcePolicy, hfit, Functor.map_map] <;> rfl
   have h := map_run_simulateQ_eq_of_query_map_eq
     (slhGraph FIPS205.core s).eagerImpl impl (frame table n phase counts) step program graph
   simpa only [impl, QueryImpl.simulateQ_compose] using h.symm
@@ -123,7 +123,7 @@ private theorem total_sign_law (s : FIPS205.core.PkSeed) (root : FIPS205.core.Y)
 private noncomputable def callback (useLab : Bool) (s : FIPS205.core.PkSeed) (root : FIPS205.core.Y)
     (request : Message) : OracleComp (Lab + O) (Option (List Byte) × Log) :=
   simulateQ projection ((QueryImpl.withLogging
-    ((SigningView.Events.viewWithEvents (partialView useLab s)).sign ⟨s, root⟩ ⟨s, root⟩)
+    ⟨(SigningView.Events.viewWithEvents (partialView useLab s)).sign ⟨s, root⟩ ⟨s, root⟩⟩
     request).run)
 
 private def logReply (request : Message) (reply : Option (List Byte)) :
@@ -219,9 +219,9 @@ private theorem honest_keygen_and_callback :
       let key : PK := ⟨s, root⟩
       let state : World := (((graph, privateTable), metadata), (counts, aborted))
       let honestCallback := (simulateQ honestGuard (simulateQ projection
-        ((QueryImpl.withLogging (honest.sign key key) request).run))).run state
+        ((QueryImpl.withLogging ⟨honest.sign key key⟩ request).run))).run state
       let labCallback := (simulateQ labGuard (simulateQ projection
-        ((QueryImpl.withLogging (lab.sign key key) request).run))).run state
+        ((QueryImpl.withLogging ⟨lab.sign key key⟩ request).run))).run state
       let observation := fun result : ((Option (List Byte) × Log) × World) =>
         ((key, key), (if result.2.2.2 then none else some result.1), result.2)
       (observation <$> honestCallback) =ᵈ (observation <$> labCallback) ∧
@@ -337,12 +337,16 @@ private theorem honest_keygen_and_callback :
 
 private abbrev LabObs := Lab + O
 
-private def embedD : QueryImpl DCommon (OracleComp LabCommon)
+@[simps -isSimp]
+private def embedD : QueryImpl DCommon (OracleComp LabCommon) where
+  toFun
   | .inl (.inl native) => liftM (LabCommon.query (.inl (.inl (.inl native))))
   | .inl (.inr raw) => liftM (LabCommon.query (.inl (.inr raw)))
   | .inr event => liftM (LabCommon.query (.inr event))
 
-private def embedDO : QueryImpl (deriveSpec FIPS205.core + O) (OracleComp LabObs)
+@[simps -isSimp]
+private def embedDO : QueryImpl (deriveSpec FIPS205.core + O) (OracleComp LabObs) where
+  toFun
   | .inl native => liftM (LabObs.query (.inl (.inl native)))
   | .inr event => liftM (LabObs.query (.inr event))
 
@@ -360,9 +364,9 @@ private noncomputable def observeLab (s : FIPS205.core.PkSeed) (trackRaw : Bool)
   letI : MonadLiftT (OracleComp Lab) (StateT Meta (OracleComp Lab)) :=
     ⟨fun action => StateT.lift action⟩
   QueryImpl.add ((QueryImpl.id' Lab).liftTarget (StateT Meta (OracleComp Lab)))
-    (fun event => StateT.mk fun metadata => pure (PUnit.unit,
+    ⟨fun event => StateT.mk fun metadata => pure (PUnit.unit,
       aux (spec := Lab) (metadataCost trackRaw s)
-        (.inr event) PUnit.unit PUnit.unit PUnit.unit metadata))
+        (.inr event) PUnit.unit PUnit.unit PUnit.unit metadata)⟩
 
 private theorem observe_free_square {alpha : Type} (s : FIPS205.core.PkSeed)
     (trackRaw : Bool) (program : OracleComp (deriveSpec FIPS205.core + O) alpha)
@@ -379,7 +383,7 @@ private theorem observe_free_square {alpha : Type} (s : FIPS205.core.PkSeed)
     · rcases native with native | derive <;>
         simp [liftLab, combined, observeD, observeLab, embedDO, QueryImpl.add,
           QueryImpl.liftTarget, QueryImpl.id',
-          OracleComp.liftM_eq_liftM_liftM, aux] <;> rfl
+          OracleComp.liftM_eq_liftM_liftM, aux]
     · cases event <;>
         simp [liftLab, combined, observeD, observeLab, embedDO, QueryImpl.add,
           QueryImpl.liftTarget, QueryImpl.id', aux]
@@ -432,8 +436,9 @@ private theorem guard_free_square {alpha : Type} (s : FIPS205.core.PkSeed)
     rcases state with ⟨token, count, flag⟩
     cases flag <;>
       rcases input with (native | raw) | event <;>
-      simp [left, right, leftForward, rightForward, QueryImpl.guardQueryBudget,
-        QueryImpl.compose, embedD, honestFallback, QueryImpl.id', QueryImpl.liftTarget]
+      simp [left, right, leftForward, rightForward, QueryImpl.guardQueryBudget_apply,
+        embedD_apply, honestFallback, QueryImpl.id'_apply,
+        QueryImpl.liftTarget_apply, simulateQ_ite]
   have h := simulateQ_StateT_compose left embedD (right ∘ₛ embedD) square
     program (PUnit.unit, (counts, aborted))
   simpa only [left, right, QueryImpl.simulateQ_compose] using h
@@ -459,10 +464,6 @@ private theorem route_free_square {alpha : Type} (s : FIPS205.core.PkSeed)
             (((encoding s).tableRouter raw).run state)
       rw [← QueryImpl.simulateQ_compose]
       congr 1
-      funext input
-      rcases input with native | (typed | prf) <;>
-        simp [QueryImpl.compose, QueryImpl.ofLift, embedDO,
-          OracleComp.liftM_eq_liftM_liftM] <;> rfl
     · simp [routeD, combined, routeLab, embedD, embedDO, QueryImpl.add]
   have h := simulateQ_StateT_compose (routeD s) embedDO combined square program table
   simpa only [combined, QueryImpl.simulateQ_compose] using h
@@ -521,15 +522,16 @@ private noncomputable def wholeGuard (s : FIPS205.core.PkSeed)
     (wholeObserved s trackRaw) fallback
 
 
-private def liftBase : QueryImpl LabCommon (OracleComp (LabCommon + Sign)) :=
-  fun input => liftM ((LabCommon + Sign).query (.inl input))
+@[simps -isSimp]
+private def liftBase : QueryImpl LabCommon (OracleComp (LabCommon + Sign)) where
+  toFun input := liftM ((LabCommon + Sign).query (.inl input))
 
 private def liftClient : QueryImpl (SigningView.Events.Spec A Message + Sign)
     (OracleComp (LabCommon + Sign)) :=
   QueryImpl.add
-    (fun input => simulateQ liftBase
-      (commonProjection input))
-    (fun request => liftM ((LabCommon + Sign).query (.inr request)))
+    ⟨fun input => simulateQ liftBase
+      (commonProjection input)⟩
+    ⟨fun request => liftM ((LabCommon + Sign).query (.inr request))⟩
 
 private noncomputable def afterKeygen (s : FIPS205.core.PkSeed)
     (adv : Game.Adversary FIPS205.Answer PK) (key : PK) :
@@ -555,12 +557,12 @@ private noncomputable def clientHandler (useLab : Bool) (s : FIPS205.core.PkSeed
     QueryImpl (LabCommon + Sign)
       (WriterT Log (StateT World ProbComp)) :=
   QueryImpl.add
-    (fun input => WriterT.mk ((fun value => (value, (∅ : Log))) <$>
-      (wholeGuard s reserve trackRaw caps fallback input)))
-    (fun request => WriterT.mk
+    ⟨fun input => WriterT.mk ((fun value => (value, (∅ : Log))) <$>
+      (wholeGuard s reserve trackRaw caps fallback input))⟩
+    ⟨fun request => WriterT.mk
       (simulateQ (eagerGuard s reserve trackRaw caps
         (componentFallback fallback))
-        (callback useLab s root request)))
+        (callback useLab s root request))⟩
 
 private theorem common_verify_eq (s : FIPS205.core.PkSeed)
     (pk : PK) (request : Message) (wire : List Byte) :
@@ -581,8 +583,8 @@ private theorem common_verify_eq (s : FIPS205.core.PkSeed)
           map_labLiftHom_deriveScheme_verify FIPS205.core
             (fun pk : PK => (pure pk.pkSeed : ProbComp FIPS205.core.Y)) s pk message signature
   simpa only [commonView, SigningView.map_verify, simulateQ'_apply] using
-    congrArg (fun body => simulateQ (fun input : Lab.Domain =>
-      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))) body) verify
+    congrArg (fun body => simulateQ ⟨fun input : Lab.Domain =>
+      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩ body) verify
 
 private theorem guarded_base_clip (s : FIPS205.core.PkSeed)
     (reserve trackRaw : Bool) (caps : Nat × Nat)
@@ -736,7 +738,9 @@ private theorem guarded_routing_frontend {alpha : Type} (s : FIPS205.core.PkSeed
     PFunctor.Lens.State.fst_put, PFunctor.Lens.State.snd_put, forwarder] using h
 
 
-private def nativeCommon : QueryImpl (Lab + O) (OracleComp LabCommon)
+@[simps -isSimp]
+private def nativeCommon : QueryImpl (Lab + O) (OracleComp LabCommon) where
+  toFun
   | .inl input => liftM (LabCommon.query (.inl (.inl input)))
   | .inr event => liftM (LabCommon.query (.inr event))
 
@@ -755,7 +759,7 @@ private theorem whole_native_query (s : FIPS205.core.PkSeed)
       QueryImpl.guardQueryBudget, wholeObserved,
       QueryImpl.Stateful.transportState_apply_run, QueryImpl.Stateful.link_impl_apply_run,
       routeState, routeLab, QueryImpl.add, QueryImpl.extendState, eraseObsImpl,
-      QueryImpl.Stateful.Frame.prod, QueryImpl.Stateful.Frame.linkReshape,
+      QueryImpl.Stateful.Frame.prod, 
       PFunctor.Lens.State.fst_put, PFunctor.Lens.State.snd_put, aux,
       Functor.map_map, Prod.map, id_eq]
 
@@ -771,13 +775,14 @@ private theorem whole_native {alpha : Type} (s : FIPS205.core.PkSeed)
   exact whole_native_query s reserve trackRaw caps fallback
 
 
-private def liftLabA : QueryImpl Lab (OracleComp A) :=
-  fun input => liftM (A.query (.inl input))
+@[simps -isSimp]
+private def liftLabA : QueryImpl Lab (OracleComp A) where
+  toFun input := liftM (A.query (.inl input))
 
 private theorem liftLabA_eq : liftLabA =
-    (fun input : Lab.Domain =>
-      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))) := by
-  funext input
+    ⟨fun input : Lab.Domain =>
+      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩ := by
+  ext input : 1
   rcases input with (((native | typed) | derive) | label) <;> rfl
 
 private theorem common_phase {alpha : Type} (phase : SigningView.Phase)
@@ -789,7 +794,7 @@ private theorem common_phase {alpha : Type} (phase : SigningView.Phase)
         (simulateQ (SigningView.Events.phaseImpl Lab Message phase) program)) := by
   simp only [← QueryImpl.simulateQ_compose]
   apply congrArg (fun impl : QueryImpl Lab (OracleComp LabCommon) => simulateQ impl program)
-  funext input
+  ext input : 1
   rcases input with (((native | typed) | derive) | label) <;>
     simp [QueryImpl.compose, SigningView.Events.phaseImpl, QueryImpl.preInsert,
       SigningView.Events.emit, commonProjection, commonEvent, sourceInput,
@@ -835,7 +840,7 @@ private theorem client_native (useLab : Bool) (s : FIPS205.core.PkSeed)
       (wholeGuard s reserve trackRaw caps fallback).liftTarget
         (WriterT Log
           (StateT World ProbComp)) := by
-  funext input
+  ext input : 1
   simp only [QueryImpl.compose, liftBase, simulateQ_spec_query, clientHandler,
     QueryImpl.add, QueryImpl.liftTarget_apply]
   apply WriterT.ext
@@ -869,7 +874,7 @@ private theorem client_main {alpha : Type} (useLab : Bool) (s : FIPS205.core.PkS
       rw [← QueryImpl.simulateQ_compose, client_native,
         writerT_run_simulateQ_liftTarget]
       simp [red, impl, QueryImpl.add]
-    · simp only [red, impl, game, liftClient, QueryImpl.compose, QueryImpl.add,
+    · simp only [red, impl, game, liftClient, QueryImpl.apply_compose, QueryImpl.add,
         simulateQ_spec_query, SigningView.signingOracle, WriterT.run_mk,
         clientHandler, callback,
         QueryImpl.run_withLogging_apply, simulateQ_bind, simulateQ_pure]
@@ -897,13 +902,17 @@ private def nativeIn : DNative.Domain → A.Domain
   | .inl native => .inl (.inl native)
   | .inr raw => .inr raw
 
-private def nativeEmbed : QueryImpl DNative (OracleComp A)
+@[simps -isSimp]
+private def nativeEmbed : QueryImpl DNative (OracleComp A) where
+  toFun
   | .inl native => liftM (A.query (.inl (.inl native)))
   | .inr raw => liftM (A.query (.inr raw))
 
+@[simps -isSimp]
 private def markedEmbed :
     QueryImpl (SigningView.Events.Spec DNative Message)
-      (OracleComp (SigningView.Events.Spec A Message))
+      (OracleComp (SigningView.Events.Spec A Message)) where
+  toFun
   | .inl (.inl native) => liftM ((SigningView.Events.Spec A Message).query
       (.inl (.inl (.inl native))))
   | .inl (.inr raw) => liftM ((SigningView.Events.Spec A Message).query (.inl (.inr raw)))
@@ -923,7 +932,7 @@ private theorem phase_embed {alpha : Type} (phase : SigningView.Phase)
   simp only [← QueryImpl.simulateQ_compose]
   apply congrArg (fun impl : QueryImpl DNative
     (OracleComp (SigningView.Events.Spec A Message)) => simulateQ impl body)
-  funext input
+  ext input : 1
   rcases input with native | raw <;>
     simp [QueryImpl.compose, SigningView.Events.phaseImpl, QueryImpl.preInsert,
       SigningView.Events.emit, nativeEmbed, markedEmbed, nativeIn]
@@ -932,22 +941,22 @@ private theorem phase_embed {alpha : Type} (phase : SigningView.Phase)
    and each signing attempt emits one marker. -/
 private theorem projection_embed :
     embedD ∘ₛ sparseProjection = commonProjection ∘ₛ markedEmbed := by
-  funext input
+  ext input : 1
   rcases input with native | event
   · rcases native with native | raw
     · rcases native with native | derive
       · rcases native with sample | typed <;>
           simp [QueryImpl.compose, sparseProjection, commonProjection, QueryImpl.add,
             QueryImpl.ofLift, embedD, markedEmbed, OracleComp.liftM_eq_liftM_liftM,
-            OracleSpec.query, OracleQuery.cont, PFunctor.Obj.fst, PFunctor.Obj.snd]
+            OracleSpec.query, OracleQuery.cont, PFunctor.Obj.snd]
         all_goals simp [OracleQuery.mk, PFunctor.Obj.mk]
       · simp [QueryImpl.compose, sparseProjection, commonProjection, QueryImpl.add,
           QueryImpl.ofLift, embedD, markedEmbed, OracleComp.liftM_eq_liftM_liftM,
-          OracleSpec.query, OracleQuery.cont, PFunctor.Obj.fst, PFunctor.Obj.snd]
+          OracleSpec.query, OracleQuery.cont, PFunctor.Obj.snd]
         simp [OracleQuery.mk, PFunctor.Obj.mk]
     · simp [QueryImpl.compose, sparseProjection, commonProjection, QueryImpl.add,
         QueryImpl.ofLift, embedD, markedEmbed, OracleComp.liftM_eq_liftM_liftM,
-        OracleSpec.query, OracleQuery.cont, PFunctor.Obj.fst, PFunctor.Obj.snd]
+        OracleSpec.query, OracleQuery.cont, PFunctor.Obj.snd]
       simp [OracleQuery.mk, PFunctor.Obj.mk]
   · cases event with
     | signingAttempt request =>
@@ -986,7 +995,7 @@ private theorem marked_main_embed
       (fun key => simulateQ (SigningView.mapClient nativeEmbed) (main key)) pk := by
   simp only [SigningView.Events.mainWithEvents, ← QueryImpl.simulateQ_compose]
   congr 1
-  funext input
+  ext input : 1
   rcases input with native | request
   · rcases native with native | raw <;>
       simp [QueryImpl.compose, QueryImpl.add, SigningView.mapClient,
@@ -1031,16 +1040,12 @@ private theorem derive_program_embed {alpha : Type}
     (body : OracleComp (deriveSpec FIPS205.core) alpha) :
     simulateQ nativeEmbed
       (simulateQ (QueryImpl.ofLift (deriveSpec FIPS205.core) (OracleComp DNative)) body) =
-    simulateQ (fun input : Lab.Domain =>
-      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input)))
+    simulateQ ⟨fun input : Lab.Domain =>
+      (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩
       ((labLiftHom FIPS205.core).toMonadHom body) := by
   change simulateQ nativeEmbed (simulateQ _ body) = simulateQ _ (simulateQ _ body)
   rw [← QueryImpl.simulateQ_compose, ← QueryImpl.simulateQ_compose]
   congr 1
-  funext input
-  rcases input with native | derive <;>
-    simp [QueryImpl.compose, QueryImpl.ofLift, nativeEmbed,
-      OracleComp.liftM_eq_liftM_liftM, OracleSpec.query] <;> rfl
 
 private theorem raw_main_embed
     (adv : Game.Adversary FIPS205.Answer PK) (pk : PK) :
@@ -1048,7 +1053,7 @@ private theorem raw_main_embed
       commonMain adv pk := by
   simp only [rawMainD, commonMain, ← QueryImpl.simulateQ_compose]
   congr 1
-  funext input
+  ext input : 1
   rcases input with (sample | raw) | request <;>
     simp [QueryImpl.compose, QueryImpl.add, SigningView.mapClient, nativeEmbed,
       QueryImpl.ofLift, OracleComp.liftM_eq_liftM_liftM, OracleSpec.query]

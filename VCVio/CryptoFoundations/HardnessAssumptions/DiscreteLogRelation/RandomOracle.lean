@@ -21,6 +21,19 @@ The experiment fixes the adversary's oracle implementation and initial state bef
 the basis, so the basis is independent of that oracle: an adversary that queries its oracle at
 the generator labels sees fresh answers, not the basis it was given. Relation finding against
 generators that the adversary can recompute by hashing their labels is therefore not covered.
+
+## Main definitions
+
+* `DiscreteLogRelation.queryBasis labels`: query the oracle `D →ₒ G` once at each label, in the
+  order of the enumeration of `ι`, and return the answers as a basis `ι → G`.
+
+## Main statements
+
+* `DiscreteLogRelation.queryBasis_evalDistEq_uniform`: if the labels are distinct and the cache
+  has no entry at any of them, running `queryBasis` under the lazy random oracle `randomOracle`
+  returns a uniform basis.
+* `DiscreteLogRelation.queryBasis_empty_evalDistEq_uniform`: the same statement from the empty
+  cache.
 -/
 
 public section

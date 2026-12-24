@@ -15,8 +15,15 @@ signatures, $\Sigma$-protocols, and transforms like Fiat-Shamir and Fischlin.
 
 On top of the generic framework, `LatticeCrypto` covers ML-DSA, ML-KEM, and Falcon, including
 proof-level abstractions and executable concrete implementations. `HashSig` covers SLH-DSA
-(SPHINCS+, FIPS 205), and the interaction layer supports computational interpretations of
-interactive and UC-style systems.
+(SPHINCS+, FIPS 205) and [generalized XMSS](docs/reading/gxmss.md), and the interaction layer
+supports computational interpretations of interactive and UC-style systems.
+
+## Downstream versions
+
+Pin VCVio to the latest stable Lean toolchain tag and use that toolchain in the consuming
+project. Development and fixes land on `main`. Older tags and exact commits reproduce earlier
+snapshots. Public names and module paths can change between tags through a full cutover.
+The upgrade notes list import moves, declaration changes and proof migrations. [Upgrade notes](docs/upgrades/README.md)
 
 Assuming Lean and Lake are already installed, the project can be built by just running:
 
@@ -29,6 +36,11 @@ checks locally; add `--lint`, `--test`, or `--axioms` for those CI passes. `lake
 test libraries and runs the test executables, and `lake lint` runs source-style and environment checks
 (see `AGENTS.md`, *Building*).
 
+The [API reference](https://verified-zkevm.github.io/VCVio/) is generated nightly from `main` by
+doc-gen4. Its pages for Mathlib, Lean core and their dependencies redirect to the copies at
+[mathlib4_docs](https://leanprover-community.github.io/mathlib4_docs/) wherever those match. To
+build it locally, follow the commands in `docbuild/lakefile.toml`.
+
 CI's timed build covers the non-test Lean libraries `ToMathlib`, `VCVio`,
 `LatticeCrypto`, `Extern`, `HashSig`, and `Examples`.
 CI starts from the newest cached build, so Lake rebuilds only the modules a change invalidated;
@@ -36,6 +48,10 @@ a nightly run builds from scratch. The build timing report compares each rebuilt
 test-library modules that `lake test` rebuilt, against its last recorded time (see `AGENTS.md`).
 Test libraries and test executables are outside the timed build; CI
 only times the smoke module separately with `lake env lean VCVioTest/Smoke.lean`.
+On a pull request, CI also lists the declarations the change adds and removes. That list and
+the timing report go to the job summary, to the run's `ci-report` artifact and to a single
+comment edited on each push. On a pull request from a fork, the comment arrives once the whole
+CI workflow has finished.
 
 VCVio can also be used as a dependency in another Lake project via a
 `[[require]]` on this repository, and that works out of the box. The native C
@@ -62,20 +78,33 @@ See the [repository ownership map](docs/design/repository-layout.md) for placeme
 build boundaries and the staged consolidation.
 
 - `VCVio/` contains the oracle-computation framework, probability semantics, program logic, and generic crypto abstractions.
+- [VCVioFrontier](VCVioFrontier/README.md) is the optional package connecting VCVio's security games
+  to probabilistic Turing machines through PolyFun's polynomial interfaces and free programs.
 - `VCVio/Algorithms/` contains shared pure SHA-2, HMAC, MGF1, SHA-3 and SHAKE implementations;
   their independent regressions run with `lake exe algorithm_tests`.
 - `LatticeCrypto/` contains lattice algebra, hardness assumptions, ML-DSA, ML-KEM, Falcon, and their concrete implementations.
 - `Extern/` contains the native FFI surface: the `@[extern]` bindings and the FFI-backed concrete instances. Its `extern_lib`s build as empty stubs when the `third_party/` submodules are absent.
 - `HashSig/` contains the SLH-DSA algorithms, FIPS 205 component proofs, byte codecs and classical random-oracle security proofs. The library instantiates all twelve FIPS parameter sets. The construction guide maps Algorithms 1–25 to their Lean owners and tests. [SLH-DSA guide](docs/agents/slh-dsa.md)
   - For the six SHAKE parameter sets, use `SLHDSA.Security.ShakeProfile` for deterministic or hedged signing with separate hash and signing query caps. [General ROM bounds](docs/design/slh-dsa-classical-rom-bound.md)
-  - For deterministic pure-mode SHAKE-128s, `slhDsa_sufCma_le` gives the piecewise bound on actual joint work under the signing lifetime. For a fixed valid context with structural caps, `wireStrongAdvantage_le_jointWorkBound` gives the minimum of the two applicable bounds. [SHAKE-128s proof guide](docs/design/slh-dsa-shake128s-suf-cma.md)
+  - For deterministic pure-mode SHAKE-128s, `slhDsa_sufCma_le` gives the piecewise bound on actual joint work under the signing lifetime. For a fixed valid context with structural caps, `wireStrongAdvantage_le_jointWorkBound` gives the minimum of the two applicable bounds. [SHAKE-128s proof guide](docs/design/slh-dsa-shake128s-suf-cma.md) · [Headline statements and checked bounds](docs/agents/headline-results.md)
+  - In the QROM, `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_27` bounds strong-forgery advantage below
+    `2^-27` under syntactic caps of `2^48` direct hash queries and `2^64` classical signing requests.
+    The caps apply to every public key and program continuation. The theorem covers deterministic
+    pure-mode SHAKE-128s with per-request contexts, independent uniform key seeds, and one shared
+    30-byte oracle. The bound holds for every finite limit on the length of direct hash inputs.
+    Classical and coherent direct hash calls share one cap, and up to 3,824 verification calls
+    are accounted for separately. `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le` gives the parameterized
+    bound, and `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le_closed` gives a formula in the two caps.
+    [Production theorem](HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) ·
+    [QROM proof and scope](docs/design/slh-dsa-qrom-suf-cma.md)
 - `LatticeCryptoTest/` contains ACVP vectors, regression tests, and differential checks against native backends.
 - `HashSigTest/` contains hash-signature test and validation modules.
 - `Examples/` contains compact framework proofs including OneTimePad, ElGamal, and Schnorr, and in
   `Examples/Widgets/` the proof widgets they display.
 - `VCVio/Schemes/` owns reusable Schnorr, Pedersen, KEM–DEM and MAC-from-PRF constructions;
   `Examples/` includes small consumers of these APIs.
-- `Interop/` contains experimental bridges to Rust verification frontends such as hax and Aeneas.
+- `Interop/` contains experimental sub-projects connecting VCVio to outside tools, each its own
+  Lake package; `Interop/Aeneas` verifies Rust code extracted by hax and Aeneas.
 - `csrc/` contains C FFI bridges for the native ML-DSA, ML-KEM, and Falcon implementations used in tests.
 - `third_party/` contains the native backends as git submodules, used by the `Extern` FFI layer and differential tests.
 - `ToMathlib/` contains supporting constructions that may eventually move to a separate project.
@@ -131,7 +160,7 @@ Failure (via `Alternative`) is available through `OptionT (OracleComp spec)`, wi
 
 ## Implementing and Simulating Oracles
 
-The main semantics of `OracleComp` come from a function `simulateQ impl comp` that recursively substitutes oracle queries in the syntax tree of `comp` using `impl : QueryImpl spec m` (which is just a function `(x : spec.Domain) → m (spec.Range x)`).
+The main semantics of `OracleComp` come from a function `simulateQ impl comp` that recursively substitutes oracle queries in the syntax tree of `comp` using `impl : QueryImpl spec m`, a structure whose one field `toFun : (x : spec.Domain) → m (spec.Range x)` answers each query; a handler applies like that function.
 This can also be seen as a way of providing event handlers for queries in the computation.
 The embedding can be into any `Monad`.
 

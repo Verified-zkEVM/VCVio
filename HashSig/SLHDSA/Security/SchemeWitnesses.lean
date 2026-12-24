@@ -131,9 +131,9 @@ The `hypertree` arm needs no bridge at all.  `HypertreeWitness.Valid` names its 
 `XmssWitnesses`' `mem_xmssNodeAddresses_of_leaf` and `wotsLeafAdrs_eq_wotsInstanceAdrs`,
 `ReachableTargets`' `mem_wotsPkAddresses` and `WotsWitnesses`' `mem_wotsStepAddresses_of_lt` apply
 to it unchanged.  Restating them here would duplicate them; `HashSigTest.SLHDSA.SchemeWitnesses`
-pins those four.  `WotsWitnesses`' `wotsPreimageAdrs_mem_optionalWotsAddresses` is deliberately not
-among them: its ledger is `optionalWotsAddresses vp select`, built from a reduction's per-instance
-`select` function, and the dispatch has no such function to supply.
+pins the last three.  `WotsWitnesses`' `wotsPreimageAdrs_mem_optionalWotsAddresses` is
+deliberately not among them: its ledger is `optionalWotsAddresses vp select`, built from a
+reduction's per-instance `select` function, and the dispatch has no such function to supply.
 
 The `fors` arm does need one.  Its addresses are rooted at `DigestParts.forsAdrs`, while the three
 FORS ledger lemmas are stated at `BottomPosition.forsAdrs`.  `BottomPosition.ofDigestParts` carries

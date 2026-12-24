@@ -43,8 +43,8 @@ theorem commonView_eq_rejectingEncoding (useLab : Bool) (s : FIPS205.core.PkSeed
     ((if useLab then labScheme FIPS205.core (fun pk => pure pk.pkSeed) s
       else (deriveScheme FIPS205.core (fun pk => pure pk.pkSeed) s).map
         (labLiftHom FIPS205.core).toMonadHom).map
-      (simulateQ' (fun input : Lab.Domain =>
-        (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input)))))
+      (simulateQ' ⟨fun input : Lab.Domain =>
+        (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩))
     (fun request : Message =>
       (External.encodePureMessage request.context request.message).toOption)
     (SLHDSA.encodeSignature FIPS205.params
@@ -98,13 +98,13 @@ theorem projected_lab_phase_queries
     AllQueriesSatisfy
       (simulateQ commonProjection
         (simulateQ (SigningView.Events.phaseImpl A Message phase)
-          (simulateQ (fun input : Lab.Domain =>
-            (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))) program)))
+          (simulateQ ⟨fun input : Lab.Domain =>
+            (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩ program)))
       (Sum.elim (Sum.elim P (fun _ => True)) (fun _ => True)) := by
   let Allowed : LabCommon.Domain → Prop := Sum.elim
     (Sum.elim P (fun _ => True)) (fun _ => True)
   let liftLab : QueryImpl Lab (OracleComp A) :=
-    fun input => liftM (A.query (.inl input))
+    ⟨fun input => liftM (A.query (.inl input))⟩
   let marking := SigningView.Events.phaseImpl A Message phase
   have step (input : Lab.Domain) (hi : P input) :
       AllQueriesSatisfy
@@ -193,12 +193,12 @@ abbrev NativeTerminal := Guarded.Full ×
   let observeLab : QueryImpl (Lab + O) (StateT Meta (OracleComp Lab)) :=
     QueryImpl.add
       ((QueryImpl.id' Lab).liftTarget (StateT Meta (OracleComp Lab)))
-      (fun event => StateT.mk fun metadata =>
+      ⟨fun event => StateT.mk fun metadata =>
         pure (PUnit.unit, match event with
           | .ambient phase input =>
               (metadata.1 + metadataCost true pkSeed (.ambient phase input), phase)
           | .signingAttempt request =>
-              (metadata.1 + metadataCost true pkSeed (.signingAttempt request), .signer)))
+              (metadata.1 + metadataCost true pkSeed (.signingAttempt request), .signer))⟩
   (simulateQ observeLab (guardedRoutedSource pkSeed adv reserve caps fallbackCommon)).run
     (0, .keygen)
 

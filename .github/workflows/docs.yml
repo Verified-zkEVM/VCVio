@@ -1,0 +1,148 @@
+name: API Docs
+
+# Builds the API reference with doc-gen4 (`docbuild/lakefile.toml`) and publishes it to GitHub
+# Pages. The nightly run, and a manual run, on `main` deploy. A pull request that changes the docs
+# build runs the build job only, and its site is the run's `github-pages` artifact.
+#
+# To rerun a failed deploy, use "Re-run failed jobs" within a day of the build, while its artifact
+# exists. "Re-run all jobs" uploads a second artifact, which makes the deploy fail, and rerunning an
+# older deploy after a newer one has succeeded puts the older site back.
+on:
+  # After the nightly clean build of `main` (`build.yml`, 06:20), which saves the build cache.
+  schedule:
+    - cron: "40 7 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - docbuild/**
+      - scripts/trim-docs.py
+      - scripts/test-trim-docs.py
+      - .github/workflows/docs.yml
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    name: Build API docs
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      # No `submodules:` input: the docs read only `.olean` files, so the native `extern_lib`
+      # targets build as empty stubs, as in `build.yml`'s `downstream_stub_link`.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Free unused hosted-runner SDKs
+        run: bash scripts/free-ci-disk-space.sh
+      # Each Lake worker thread reserves a 1 GiB stack. On Ubuntu 26.04 adjacent stacks merge into
+      # one mapping larger than RAM plus swap, and the default overcommit policy then refuses to
+      # fork doc-gen4's `git` calls (ENOMEM). The stacks are only reserved, so overcommit is safe.
+      - name: Allow Lake to fork with large reserved stacks
+        run: sudo sysctl -w vm.overcommit_memory=1
+      # `build.yml`'s caches, read-only: only its `main` runs save them. The packages doc-gen4
+      # adds to `.lake/packages` are never saved back.
+      - name: Restore dependency cache
+        id: deps-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            !.lake/packages/**/*.setup.json
+          key: lake-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+          restore-keys: |
+            lake-deps-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/build
+            !.lake/build/**/*.setup.json
+          key: vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            vcvio-build-${{ runner.os }}-${{ runner.arch }}-
+      - name: Set up Lean environment
+        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-github-cache: false
+          use-mathlib-cache: false
+      - name: Fetch Mathlib cache
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: lake exe cache get
+      - name: Build the documented libraries
+        run: lake build VCVio ToMathlib LatticeCrypto HashSig Extern --log-level=warning
+      - name: Generate API documentation
+        working-directory: docbuild
+        env:
+          MATHLIB_NO_CACHE_ON_UPDATE: "1"
+        run: |
+          lake update VCVio
+          DISABLE_EQUATIONS=1 lake build \
+            VCVio:docs ToMathlib:docs LatticeCrypto:docs HashSig:docs Extern:docs
+      # Most of the generated site is Mathlib, Lean core and their dependencies. Their pages become
+      # redirects to the copies published at mathlib4_docs wherever those match
+      # (`scripts/trim-docs.py`).
+      - name: Test the page trimming
+        run: python3 scripts/test-trim-docs.py
+      - name: Redirect dependency pages to their published copies
+        run: python3 scripts/trim-docs.py docbuild/.lake/build/doc | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check the site size
+        run: |
+          site=docbuild/.lake/build/doc
+          size=$(du -sb "$site" | cut -f1)
+          limit=1073741824
+          {
+            echo "Site size: $size bytes (GitHub Pages limit: $limit). Largest entries:"
+            echo '```'
+            du -sb "$site"/* | sort -rn | head -10
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$size" -gt "$limit" ]; then
+            echo "::error::The site exceeds the 1 GiB GitHub Pages limit"
+            exit 1
+          elif [ "$size" -gt $((limit * 9 / 10)) ]; then
+            echo "::warning::The site uses over 90% of the 1 GiB GitHub Pages limit"
+          fi
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docbuild/.lake/build/doc
+
+  # The deploy runs in its own job, so it starts some seconds after the upload. GitHub sometimes
+  # lists a finished upload only after a delay, and `actions/deploy-pages` then finds no artifact
+  # (actions/deploy-pages#451). It checks for the artifact before it creates a deployment, so after
+  # such a failure the job waits and deploys once more.
+  deploy:
+    name: Deploy API docs
+    needs: docs
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # Deploys run in order and are never cancelled midway.
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy-retry.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Wait for the artifact to be listed
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy to GitHub Pages again
+        id: deploy-retry
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

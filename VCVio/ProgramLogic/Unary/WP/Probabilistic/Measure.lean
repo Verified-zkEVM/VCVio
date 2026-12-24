@@ -11,11 +11,30 @@ public import PolyFun.Control.Monad.Algebra.Restrict
 public import ToMathlib.Control.Monad.Algebra
 
 /-!
-# Probability-bounded measure weakest preconditions
+# Probability-bounded weakest preconditions for measure semantics
 
-Lawful successful-output measure semantics give bounded probability assertions by restricting
-the expectation algebra to `Prob`. Enable this interpretation with
-`open scoped ExpectationWP.Probabilistic`.
+This file restricts the expectation reading of `VCVio.ProgramLogic.Unary.WP.Measure` to
+postconditions with values in `Prob`, the interval `[0, 1]` of `ℝ≥0∞`. For a monad `m` with a
+lawful measure semantics, `wp mx post` is the integral of the values of `post : α → Prob` against
+the output measure `𝒟[mx]`, as in the expectation reading. It lies in `[0, 1]` because `𝒟[mx]`
+has total mass at most one. Enable the reading with `open scoped ExpectationWP.Probabilistic`.
+
+## Main definitions
+
+* `ExpectationWP.Probabilistic.algebra m`: the expectation algebra restricted to `Prob` with
+  `MAlgOrdered.restrictIic`.
+* `ExpectationWP.Probabilistic.instWP`: the probability-bounded reading, as a scoped
+  `Std.WP.WPMonad` instance.
+* `ExpectationWP.Probabilistic.wpInst`: the same reading as a `WP (m α)` instance.
+
+## Main statements
+
+* `ExpectationWP.Probabilistic.wp_val`: the value of `wp mx post` in `ℝ≥0∞` is the expectation of
+  the values of `post`.
+* `ExpectationWP.Probabilistic.wp_val_eq_lintegral`: for measurable values of `post`, it is
+  `∫⁻ a, (post a).val ∂𝒟[mx]`.
+* `ExpectationWP.Probabilistic.wp_const`: a constant `p` has weakest precondition `p` times the
+  success mass of `mx`.
 -/
 
 public section
@@ -33,23 +52,28 @@ variable (m : Type → Type v) [Monad m] [LawfulMonad m]
 attribute [local instance] ExpectationWP.Lower.instMAlgOrdered
 
 omit [LawfulMonad m] in
-/-- Subprobability expectations preserve the upper bound one. -/
+/-- The expectation of the constant `1` is at most `1`, because the output measure has total
+mass at most one. This is the bound that lets the algebra restrict to `Prob`. -/
 theorem μ_one_le {α : Type} (mx : m α) :
     MAlgOrdered.μ (mx >>= fun _ ↦ pure (1 : ENNReal)) ≤ 1 := by
   let : MeasurableSpace α := MeasurableSpace.comap (fun _ : α ↦ (1 : ENNReal)) inferInstance
   exact Lower.wp_le_const mx measurable_const
     (Filter.Eventually.of_forall fun _ ↦ le_rfl)
 
-/-- The expectation algebra restricted to bounded probability assertions. -/
+/-- The expectation algebra restricted to `Prob`: it sends `mx : m Prob` to the integral of the
+values of its output, which lies in `[0, 1]`. -/
 @[expose, instance_reducible]
 noncomputable def algebra : MAlgOrdered m Prob :=
   MAlgOrdered.restrictIic 1 (fun {_} mx ↦ μ_one_le m mx)
 
-/-- Select probability-bounded measure expectations. -/
+/-- The restricted expectation algebra `ExpectationWP.Probabilistic.algebra` as a scoped
+instance. -/
 noncomputable scoped instance (priority := 1100) instMAlgOrdered : MAlgOrdered m Prob :=
   algebra m
 
-/-- Core WP with bounded probability assertions and no exception postcondition. -/
+/-- The probability-bounded reading of `m`: `wp mx post` is the integral of the values of
+`post : α → Prob` against the output measure `𝒟[mx]`, a value in `[0, 1]`. There is no exception
+postcondition (`EStack⟨⟩`). -/
 noncomputable scoped instance (priority := 1100) instWP : WPMonad m Prob EStack⟨⟩ :=
   MAlgOrdered.toWPMonad
 
@@ -60,7 +84,8 @@ noncomputable scoped instance (priority := 1100) wpInst {α : Type} : WP (m α) 
 
 variable {m} {α : Type}
 
-/-- The bounded interpretation's values are the quantitative algebra's expectations. -/
+/-- The value in `ℝ≥0∞` of the probability-bounded weakest precondition is the expectation of the
+values of `post`. -/
 @[simp]
 theorem wp_val (mx : m α) (post : α → Prob) (epost : EStack⟨⟩) :
     (wp mx post epost).val =
@@ -75,7 +100,8 @@ theorem wp_mono (mx : m α) {f g : α → Prob} (hfg : ∀ a, f a ≤ g a) (epos
     wp mx f epost ≤ wp mx g epost :=
   MAlgOrdered.μ_bind_pure_mono (l := Prob) mx hfg
 
-/-- A bounded expectation integrates the assertion's underlying value. -/
+/-- The value of `wp mx post` is the integral of the identity against the output measure of
+`(fun a ↦ (post a).val) <$> mx`. This form needs no measurable space on `α`. -/
 theorem wp_val_eq_lintegral_map (mx : m α) (post : α → Prob) :
     (wp mx post (Lean.Order.bot : EStack⟨⟩)).val = ∫⁻ y, y ∂𝒟[(fun a ↦ (post a).val) <$> mx] := by
   rw [wp_val, bind_pure_comp]
@@ -83,14 +109,15 @@ theorem wp_val_eq_lintegral_map (mx : m α) (post : α → Prob) :
 
 variable [MeasurableSpace α]
 
-/-- A bounded expectation is the integral of the assertion's underlying value. -/
+/-- When the values of `post` are measurable, the value of `wp mx post` is their integral against
+the output measure. -/
 theorem wp_val_eq_lintegral (mx : m α) (post : α → Prob)
     (hpost : Measurable fun a ↦ (post a).val) :
     (wp mx post (Lean.Order.bot : EStack⟨⟩)).val = ∫⁻ a, (post a).val ∂𝒟[mx] := by
   rw [wp_val]
   exact Lower.wp_eq_lintegral mx _ hpost
 
-/-- Constant assertions retain the successful-output mass. -/
+/-- A constant postcondition `p` has weakest precondition `p` times the success mass of `mx`. -/
 theorem wp_const (mx : m α) (p : Prob) :
     (wp mx (fun _ ↦ p) (Lean.Order.bot : EStack⟨⟩)).val = p.val * 𝒟[mx] Set.univ := by
   rw [wp_val_eq_lintegral mx _ measurable_const, lintegral_const]

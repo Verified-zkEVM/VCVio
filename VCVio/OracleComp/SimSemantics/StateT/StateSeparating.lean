@@ -12,13 +12,51 @@ public import PolyFun.PFunctor.Handler.Stateful
 public import PolyFun.PFunctor.Lens.State
 
 /-!
-# Stateful query implementations
+# Stateful handlers and their composition
 
-`QueryImpl.Stateful I E σ` is a thin abbreviation for handlers that implement
-an export interface `E` by running `StateT σ (OracleComp I)`. It is the
-unbundled stateful-handler layer used by state-separating proofs: the handler
-and initial state are supplied separately instead of being bundled in a package
-record.
+`QueryImpl.Stateful I E σ` is the type of handlers that answer the queries of an export interface
+`E` in `StateT σ (OracleComp I)`: each export query may read and update a private state of type
+`σ` and make queries to an import interface `I`. This file runs such handlers and composes them
+in sequence, where an inner handler answers the imports of an outer one, and in parallel, where
+each export query goes to one of two handlers. These are the composition operations of
+state-separating proofs. A handler and its initial state are separate arguments, not one bundled
+package.
+
+Composition keeps the two component states either in the product `σ₁ × σ₂`
+(`QueryImpl.Stateful.link`, `QueryImpl.Stateful.parSum`, `QueryImpl.Stateful.parRoute`) or inside
+a larger state described by a `QueryImpl.Stateful.Frame` (`QueryImpl.Stateful.linkWith`,
+`QueryImpl.Stateful.parSumWith`, `QueryImpl.Stateful.parRouteWith`).
+
+## Main definitions
+
+* `QueryImpl.Stateful I E σ`: handlers of `E` with private state `σ` and access to `I`.
+* `QueryImpl.Stateful.Frame σ σ₁ σ₂`: two lawful, non-interfering lenses that locate the states
+  `σ₁` and `σ₂` inside `σ`.
+* `QueryImpl.Stateful.run`, `QueryImpl.Stateful.runState`: run a handler on a computation from an
+  initial state, discarding or keeping the final state.
+* `QueryImpl.Stateful.ofStateless h`: the handler `h : QueryImpl E (OracleComp I)` with state
+  `PUnit`.
+* `QueryImpl.Stateful.link outer inner`: sequential composition. `outer` answers `E` using `M`,
+  `inner` answers `M` using `I`, and the state is `σ₁ × σ₂`.
+* `QueryImpl.Stateful.shiftLeft outer s₀ A`: the computation over `M` that runs `outer` from `s₀`
+  on `A`.
+* `QueryImpl.Stateful.parSum h₁ h₂`: parallel composition with exports `E₁ + E₂` and imports
+  `I₁ + I₂`.
+* `QueryImpl.Stateful.ExportRoute E E₁ E₂`: sends each query of `E` to a query of `E₁` or of `E₂`,
+  with an equivalence of answer types.
+* `QueryImpl.Stateful.parRoute R h₁ h₂`: parallel composition over an export interface `E` given
+  by the route `R`.
+
+## Main statements
+
+* `QueryImpl.Stateful.simulateQ_link_run`: running `outer.link inner` equals running `outer` and
+  then running the result with `inner`, with the two final states paired.
+* `QueryImpl.Stateful.simulateQ_linkWith_run`: the same through a frame.
+* `QueryImpl.Stateful.run_link_eq_run_shiftLeft`: running `outer.link inner` on `A` equals
+  running `inner` on `outer.shiftLeft s₁ A`. This moves the outer handler into the client
+  computation, the reduction step of a state-separating proof.
+* `QueryImpl.Stateful.simulateQ_liftComp_run_of_query`: a handler that answers each lifted query
+  by making the same query and keeps its state does so for every lifted computation.
 -/
 
 @[expose] public section
@@ -39,9 +77,9 @@ update private state `σ`, while making import queries in `I`.
 
 The surrounding `QueryImpl.Stateful` namespace develops the state-separating
 composition API for these handlers. Composition can use the canonical product
-state, via `link` and `par`, or an explicit `Frame` that describes how two
-component states are embedded as separated lawful state lenses inside a larger
-state.
+state, via `link`, `parSum` and `parRoute`, or an explicit `Frame` that describes
+how two component states are embedded as separated lawful state lenses inside a
+larger state.
 -/
 @[reducible] def Stateful
     {ιᵢ : Type uᵢ} {ιₑ : Type uₑ}
@@ -49,13 +87,14 @@ state.
     Type _ :=
   QueryImpl E (StateT σ (OracleComp I))
 
-/-- `QueryImpl.Stateful` is definitionally PolyFun's generic effectful
-stateful-handler interface specialized to oracle computations. -/
-theorem Stateful.eq_handler
+/-- A `QueryImpl.Stateful` as PolyFun's generic effectful stateful handler, specialized to oracle
+computations. -/
+abbrev Stateful.toHandler
     {ιᵢ : Type uᵢ} {ιₑ : Type uₑ}
-    (I : OracleSpec.{uᵢ, vᵢ} ιᵢ) (E : OracleSpec.{uₑ, v} ιₑ) (σ : Type v) :
-    QueryImpl.Stateful I E σ =
-      PFunctor.Handler.Stateful (OracleComp I) σ E.toPFunctor := rfl
+    {I : OracleSpec.{uᵢ, vᵢ} ιᵢ} {E : OracleSpec.{uₑ, v} ιₑ} {σ : Type v}
+    (h : QueryImpl.Stateful I E σ) :
+    PFunctor.Handler.Stateful (OracleComp I) σ E.toPFunctor :=
+  QueryImpl.toHandler h
 
 namespace Stateful
 
@@ -157,7 +196,7 @@ def runState {α : Type v} (h : QueryImpl.Stateful I E σ) (s₀ : σ) (A : Orac
 generic PolyFun effectful-stateful handler runner. -/
 theorem runState_eq_handler_run {α : Type v} (h : QueryImpl.Stateful I E σ)
     (s₀ : σ) (A : OracleComp E α) :
-    h.runState s₀ A = PFunctor.Handler.Stateful.run h A s₀ := rfl
+    h.runState s₀ A = h.toHandler.run A s₀ := rfl
 
 /-- Run a stateful handler from the default initial state, keeping the final
 state. -/
@@ -220,9 +259,11 @@ theorem simulateQ_liftComp_run_of_query
         bind_map_left, map_bind, ih]
 
 /-- Transport a stateful handler along a state equivalence. -/
+@[simps -isSimp]
 def transportState (h : QueryImpl.Stateful I E σ) (φ : σ ≃ σ') :
-    QueryImpl.Stateful I E σ' := fun t =>
-  StateT.mk fun s' => Prod.map id φ <$> (h t).run (φ.symm s')
+    QueryImpl.Stateful I E σ' where
+  toFun t :=
+    StateT.mk fun s' => Prod.map id φ <$> (h t).run (φ.symm s')
 
 @[simp]
 lemma transportState_apply_run (h : QueryImpl.Stateful I E σ) (φ : σ ≃ σ')
@@ -239,12 +280,13 @@ and updated inside the combined state `σ`. The linked handler reads both
 component states from the source state, runs the usual nested simulation, then
 writes back the updated outer and inner states through the frame lenses.
 -/
-def linkWith (F : Frame σ σ₁ σ₂)
+@[simps -isSimp] def linkWith (F : Frame σ σ₁ σ₂)
     (outer : QueryImpl.Stateful M E σ₁) (inner : QueryImpl.Stateful I M σ₂) :
-    QueryImpl.Stateful I E σ := fun t =>
-  StateT.mk fun s =>
-    F.linkReshape s <$>
-      (simulateQ inner ((outer t).run (F.left.get s))).run (F.right.get s)
+    QueryImpl.Stateful I E σ where
+  toFun t :=
+    StateT.mk fun s =>
+      F.linkReshape s <$>
+        (simulateQ inner ((outer t).run (F.left.get s))).run (F.right.get s)
 
 @[simp]
 lemma linkWith_apply_run (F : Frame σ σ₁ σ₂)
@@ -260,6 +302,8 @@ def link (outer : QueryImpl.Stateful M E σ₁) (inner : QueryImpl.Stateful I M 
     QueryImpl.Stateful I E (σ₁ × σ₂) :=
   outer.linkWith (Frame.prod σ₁ σ₂) inner
 
+/-- One query of `outer.link inner` from `(s₁, s₂)` runs the query of `outer` from `s₁`, answers
+its imports with `inner` from `s₂`, and pairs the two final states. -/
 lemma link_impl_apply_run (outer : QueryImpl.Stateful M E σ₁)
     (inner : QueryImpl.Stateful I M σ₂) (t : E.Domain) (s₁ : σ₁) (s₂ : σ₂) :
     ((outer.link inner) t).run (s₁, s₂) =
@@ -320,6 +364,8 @@ theorem run_link_eq_run_shiftLeft {α : Type v}
     (outer.link inner).run (s₁, s₂) A = inner.run s₂ (outer.shiftLeft s₁ A) := by
   simp [run, shiftLeft, simulateQ_link_run]
 
+/-- Linking a stateless outer handler `h` with `inner` and running it from `(PUnit.unit, s₂)`
+equals running `inner` from `s₂` on `simulateQ h A`. -/
 theorem run_link_left_ofStateless {α : Type v}
     (h : QueryImpl E (OracleComp M)) (inner : QueryImpl.Stateful I M σ₂)
     (s₂ : σ₂) (A : OracleComp E α) :
@@ -439,6 +485,7 @@ state. A left query updates only the left view, and a right query updates only
 the right view. The frame's separation law records that these two updates are
 non-interfering.
 -/
+@[simps]
 def parRouteWith
     {ιᵢ : Type uᵢ} {I : OracleSpec.{uᵢ, v} ιᵢ} {ιₑ : Type uₑ}
     {E : OracleSpec.{uₑ, v} ιₑ} (F : Frame σ σ₁ σ₂)
@@ -446,14 +493,15 @@ def parRouteWith
     [MonadLiftT (OracleQuery I₁) (OracleQuery I)]
     [MonadLiftT (OracleQuery I₂) (OracleQuery I)]
     (h₁ : QueryImpl.Stateful I₁ E₁ σ₁) (h₂ : QueryImpl.Stateful I₂ E₂ σ₂) :
-    QueryImpl.Stateful I E σ := fun t =>
-  match R.route t with
-  | .inl q => StateT.mk fun s =>
-      (Prod.map q.2.symm fun s₁' => F.left.put s₁' s) <$>
-        liftComp ((h₁ q.1).run (F.left.get s)) I
-  | .inr q => StateT.mk fun s =>
-      (Prod.map q.2.symm fun s₂' => F.right.put s₂' s) <$>
-        liftComp ((h₂ q.1).run (F.right.get s)) I
+    QueryImpl.Stateful I E σ where
+  toFun t :=
+    match R.route t with
+    | .inl q => StateT.mk fun s =>
+        (Prod.map q.2.symm fun s₁' => F.left.put s₁' s) <$>
+          liftComp ((h₁ q.1).run (F.left.get s)) I
+    | .inr q => StateT.mk fun s =>
+        (Prod.map q.2.symm fun s₂' => F.right.put s₂' s) <$>
+          liftComp ((h₂ q.1).run (F.right.get s)) I
 
 /-- Parallel composition of two stateful handlers over a named export interface
 and canonical product state. -/
@@ -478,8 +526,8 @@ def parWithImports
 
 /-- Routed parallel composition over an ambient import interface whose two
 component import embeddings are known to have disjoint query images. The
-implementation is the same as `parRouteWith`; the extra hypothesis is available
-to downstream proofs that need sum-like import separation. -/
+implementation is the same as `parRouteWith`. The extra hypotheses are available
+to proofs that need the two import interfaces to be separate, as in a sum. -/
 def parRouteSeparatedWith
     {ιᵢ : Type uᵢ} {I : OracleSpec.{uᵢ, v} ιᵢ} {ιₑ : Type uₑ}
     {E : OracleSpec.{uₑ, v} ιₑ} (F : Frame σ σ₁ σ₂)
@@ -491,9 +539,11 @@ def parRouteSeparatedWith
 
 /-- Parallel composition of two stateful handlers using an explicit state
 frame and disjoint sum import and export interfaces. -/
+@[simps -isSimp]
 def parSumWith (F : Frame σ σ₁ σ₂)
     (h₁ : QueryImpl.Stateful I₁ E₁ σ₁) (h₂ : QueryImpl.Stateful I₂ E₂ σ₂) :
-    QueryImpl.Stateful (I₁ + I₂) (E₁ + E₂) σ
+    QueryImpl.Stateful (I₁ + I₂) (E₁ + E₂) σ where
+  toFun
   | .inl t => StateT.mk fun s =>
       (Prod.map id fun s₁' => F.left.put s₁' s) <$>
         liftComp ((h₁ t).run (F.left.get s)) (I₁ + I₂)
@@ -533,6 +583,53 @@ lemma parSum_apply_inr_run (h₁ : QueryImpl.Stateful I₁ E₁ σ₁)
     (h₂ : QueryImpl.Stateful I₂ E₂ σ₂) (t : E₂.Domain) (s₁ : σ₁) (s₂ : σ₂) :
     ((h₁.parSum h₂) (Sum.inr t)).run (s₁, s₂) =
       (Prod.map id (s₁, ·)) <$> liftComp ((h₂ t).run s₂) (I₁ + I₂) := rfl
+
+/-! ## Inlining a side handler -/
+
+/-- Answer the middle summand of `I + (side + keyed)` with the stateful handler `h`, and forward
+the `I` and `keyed` queries unchanged. `(inlineSide h).runState s₀ program` is then a program over
+`I + keyed` that threads the state of `h`. It lifts the base of `h` with
+`QueryImpl.mapStateTBase`, forwards the keyed queries with `QueryImpl.addLift`, and passes the
+imports through with `I.passthrough`. -/
+def inlineSide {ν : Type uᵢ} {ι : Type uₘ} {δ : Type uₑ} {I : OracleSpec.{uᵢ, v} ν}
+    {side : OracleSpec.{uₘ, v} ι} {keyed : OracleSpec.{uₑ, v} δ} {σ : Type v}
+    (h : QueryImpl.Stateful I side σ) :
+    QueryImpl.Stateful (I + keyed) (I + (side + keyed)) σ :=
+  I.passthrough + (((QueryImpl.id' I).liftTarget (OracleComp (I + keyed))).mapStateTBase h).addLift
+    (QueryImpl.id' keyed) (r := StateT σ (OracleComp (I + keyed)))
+
+/-- Inlining the side handler `h` and then running the remaining keyed queries against `o` has
+the same joint law as running the original program against `h` and `o` side by side. -/
+theorem run_simulateQ_runState_inlineSide {ν : Type uᵢ} {ι : Type uₘ} {δ : Type uₑ}
+    {I : OracleSpec.{uᵢ, v} ν} {side : OracleSpec.{uₘ, v} ι} {keyed : OracleSpec.{uₑ, v} δ}
+    {σ τ α : Type v} (h : QueryImpl.Stateful I side σ) (o : QueryImpl.Stateful I keyed τ)
+    (program : OracleComp (I + (side + keyed)) α) (s : σ) (c : τ) :
+    (fun z : (α × σ) × τ => (z.1.1, z.1.2, z.2)) <$>
+      (simulateQ (I.passthrough + o) ((inlineSide h).runState s program)).run c =
+      (simulateQ (I.passthrough + h.parallelStateT o) program).run (s, c) := by
+  have linked : link (inlineSide h) (I.passthrough + o) = I.passthrough + h.parallelStateT o := by
+    apply QueryImpl.ext
+    intro t
+    apply StateT.ext
+    rintro ⟨s, c⟩
+    rw [link_impl_apply_run]
+    rcases t with n | w | q
+    · rw [show inlineSide (keyed := keyed) h (.inl n) =
+          liftM (liftM ((I + keyed).query (.inl n)) : OracleComp (I + keyed) _) from rfl]
+      simp [Frame.linkReshape, Frame.prod]
+    · change _ <$> (simulateQ (I.passthrough + o)
+          (liftComp ((h w).run s) (I + keyed))).run c = _
+      rw [QueryImpl.passthrough_add, QueryImpl.simulateQ_add_liftComp_left, simulateQ_liftTarget,
+        simulateQ_id', liftM_run_StateT]
+      simp only [bind_pure_comp, Functor.map_map]
+      rfl
+    · rw [show inlineSide (keyed := keyed) h (.inr (.inr q)) =
+          liftM (liftM ((I + keyed).query (.inr q)) : OracleComp (I + keyed) _) from rfl]
+      simp [Frame.linkReshape, Frame.prod]
+      rfl
+  have run := simulateQ_link_run (inlineSide h) (I.passthrough + o) program s c
+  rw [linked] at run
+  exact run.symm
 
 end Stateful
 

@@ -110,10 +110,10 @@ theorem fold_repeated_item :
 theorem unit_cost_index_one_runtime_two :
     let sourceSpec : OracleSpec.{1, 0} (ULift.{1} Nat) := fun _ => Nat
     let runtimeSpec : OracleSpec.{2, 0} (ULift.{2} Nat) := fun _ => Nat
-    let impl : QueryImpl sourceSpec (OracleComp runtimeSpec) := fun input =>
+    let impl : QueryImpl sourceSpec (OracleComp runtimeSpec) := ⟨fun input =>
       OracleComp.ofFreeM
         (PFunctor.FreeM.liftBind (P := runtimeSpec.toPFunctor) (ULift.up (input.down + 11))
-          (fun answer => PFunctor.FreeM.pure (answer + 3)))
+          (fun answer => PFunctor.FreeM.pure (answer + 3)))⟩
     let program : OracleComp sourceSpec Nat :=
       OracleComp.ofFreeM (PFunctor.FreeM.liftBind (P := sourceSpec.toPFunctor) (ULift.up 7)
         (fun answer => PFunctor.FreeM.pure (answer * 2 + 1)))
@@ -147,7 +147,7 @@ theorem runtime_cost_without_structural_certificate :
         let _ ← liftM (spec.query ())
         pure ()
       else pure ()
-    let impl : QueryImpl spec Id := fun _ => pure false
+    let impl : QueryImpl spec Id := ⟨fun _ => pure false⟩
     AddWriterT.QueryCostExactly (simulateQ impl.withUnitCost program) 1 ∧
       ¬ ∃ count, ExactQueryCount program count := by
   let spec : OracleSpec Unit := fun _ => Bool
@@ -157,8 +157,8 @@ theorem runtime_cost_without_structural_certificate :
       let _ ← liftM (spec.query ())
       pure ()
     else pure ()
-  let falseImpl : QueryImpl spec Id := fun _ => pure false
-  let trueImpl : QueryImpl spec Id := fun _ => pure true
+  let falseImpl : QueryImpl spec Id := ⟨fun _ => pure false⟩
+  let trueImpl : QueryImpl spec Id := ⟨fun _ => pure true⟩
   change AddWriterT.QueryCostExactly (simulateQ falseImpl.withUnitCost program) 1 ∧
     ¬ ∃ count, ExactQueryCount program count
   have falseRun : (simulateQ falseImpl.withUnitCost program).run =

@@ -55,8 +55,7 @@ theorem answerRepresentation_joint {PK SK C : Type} [AddMonoid C]
         QueryCache.mapAnswers (fun _ => answerEquiv) output.2)) <$>
         (simulateQ HR (SigningView.countedExperiment paperPolicy
           (externalView scheme) (externalMain adversary))).run.run cache :=
-  SigningView.countedExperiment_world_transport (fun _ => answerEquiv)
-    (fun _ => map_answerEquiv_uniformSample) paperPolicy bytePolicy
+  SigningView.countedExperiment_world_transport (fun _ => answerEquiv) paperPolicy bytePolicy
     (externalView scheme) (externalMain adversary) policyMap cache
 
 /-- The canonical five-source observation has the same full byte-answer/log/cache law. -/

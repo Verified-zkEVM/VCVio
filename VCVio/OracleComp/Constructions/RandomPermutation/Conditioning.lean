@@ -13,21 +13,62 @@ public import VCVio.OracleComp.Constructions.UniformPreimage
 /-!
 # Uniform permutations extending a finite trace
 
-The extension subtype records all forward constraints in a finite trace, including repetitions.
-Nonemptiness of this subtype is the compatibility assumption. For a fresh input, the answer lies
-among the unused outputs. Swapping two unused outputs preserves every recorded constraint and
-gives a bijection between the corresponding answer fibers.
+This file studies a uniformly random permutation of a finite type `α` conditioned on a finite
+trace of query answers. A trace is a list of edges `(x, y)`, each recording that the permutation
+maps `x` to `y`. The permutations that satisfy every edge are the extensions of the trace,
+`Extensions trace`. The trace is consistent when it has an extension, and most results assume
+that `Extensions trace` is nonempty.
 
-The sampling lemmas identify the eager uniform-extension distribution with first sampling a
-uniform unused answer and then a uniform extension in that answer's fiber. Inverse queries are
-handled by reversing all trace edges and inverting the permutation.
+The results justify two ways of handling a random permutation in a proof. The first is lazy
+sampling. A uniform extension maps a fresh input `x`, one that is not the source of an edge, to
+a uniform unused output, one that is not the target of an edge. Sampling a uniform extension has
+the same law as first sampling that output `y` and then a uniform extension among those that map
+`x` to `y`. Inverse queries reduce to forward ones: inverting the permutation and reversing every
+edge preserves the uniform law. The second is programming. Post-composing an extension `p` with
+the swap of `p x` and `y` makes it map `x` to `y`. Applied edge by edge (`install`), these swaps
+send a uniform extension of the trace to a uniform extension of the trace with a list of new
+edges, provided the new sources are distinct and fresh and the new targets are distinct and
+unused. A new source may equal a new target.
 
-For a fixed program with distinct fresh sources and distinct fresh targets, the left-to-right
-swap algorithm `install` sends uniform old-trace extensions to uniform extensions of
-the combined trace. Sources and targets need not be disjoint from each other.
+The key fact is that swapping two unused outputs preserves every edge of the trace. The swap of
+`y` and `z` is a bijection between the extensions that answer `x` with `y` and those that answer
+`x` with `z`. Hence every unused answer is equally likely.
 
-Samplers are `ProbComp`s; equalities of laws are stated for `𝒟[·]` under the discrete
-σ-algebra on the sampled type.
+## Main definitions
+
+* `OracleComp.PermutationConditioning.Extensions trace`: the permutations satisfying every edge
+  of `trace`.
+* `OracleComp.PermutationConditioning.answer trace x p`: the output `p x` of an extension at a
+  fresh input, as an unused output.
+* `OracleComp.PermutationConditioning.uniformExtensions`,
+  `OracleComp.PermutationConditioning.uniformPermutations`: a uniform extension of the trace, as
+  an element of `Extensions trace` or as a permutation.
+* `OracleComp.PermutationConditioning.programExtension`: make an extension map a fresh input to
+  a chosen unused output by one swap of outputs.
+* `OracleComp.PermutationConditioning.FreshProgram trace program`: the edges of `program` have
+  distinct sources that are not sources in `trace` and distinct targets that are not targets in
+  `trace`.
+* `OracleComp.PermutationConditioning.install p program`: post-compose `p` with one swap per edge
+  of `program`, from left to right.
+
+## Main statements
+
+* `OracleComp.PermutationConditioning.map_answer_uniformExtensions`: the answer of a uniform
+  extension at a fresh input is a uniform unused output.
+* `OracleComp.PermutationConditioning.uniformExtensions_eq_bind_fibers`: a uniform extension is
+  a uniform answer followed by a uniform extension with that answer.
+* `OracleComp.PermutationConditioning.map_inverse_uniformExtensions`: inverting a uniform
+  extension gives a uniform extension of the reversed trace.
+* `OracleComp.PermutationConditioning.map_swap_uniformPermutations`: one swap sends a uniform
+  extension of the trace to a uniform extension of the trace with one fresh edge.
+* `OracleComp.PermutationConditioning.map_install_uniformPermutations`: `install` sends a uniform
+  extension of the trace to a uniform extension of the trace with a list of fresh edges.
+
+## Implementation notes
+
+Samplers are `ProbComp`s. Equalities of laws are stated for `𝒟[·]` under the discrete σ-algebra
+on the sampled type. A trace may repeat an edge. The order and repetition of edges do not change
+the uniform law (`uniformPermutations_congr`).
 -/
 
 public section
@@ -53,7 +94,8 @@ abbrev UnusedInputs (trace : List (α × α)) :=
 abbrev UnusedOutputs (trace : List (α × α)) :=
   {y : α // ∀ edge ∈ trace, y ≠ edge.2}
 
-/-- A fresh forward query can only return an unused output. -/
+/-- The output `p x` of an extension `p` at an input `x` that the trace does not constrain,
+as an unused output. It lies outside the trace because `p` is injective. -/
 @[expose] def answer (trace : List (α × α)) (x : UnusedInputs trace) (p : Extensions trace) :
     UnusedOutputs trace :=
   ⟨p.1 x.1, by
@@ -98,7 +140,9 @@ theorem answer_surjective (trace : List (α × α)) (x : UnusedInputs trace)
 abbrev AnswerFiber (trace : List (α × α)) (x : UnusedInputs trace)
     (y : UnusedOutputs trace) := {p : Extensions trace // answer trace x p = y}
 
-/-- Equal-size answer fibers are related by swapping the two unused outputs. -/
+/-- Post-composing with the swap of the unused outputs `y` and `z` maps the extensions that
+answer `x` with `y` bijectively onto those that answer `x` with `z`. Hence all answer fibers
+have the same size (`card_answerFiber_eq`). -/
 @[expose] def answerFiberEquiv [DecidableEq α] (trace : List (α × α)) (x : UnusedInputs trace)
     (y z : UnusedOutputs trace) : AnswerFiber trace x y ≃ AnswerFiber trace x z where
   toFun p := ⟨swapOutputs trace y z p.1, by
@@ -136,7 +180,9 @@ theorem unusedOutputs_nonempty (trace : List (α × α)) (x : UnusedInputs trace
 
 /-! ## Programming a fixed fresh edge -/
 
-/-- Install a fixed fresh edge by the output swap of one step of `install`. -/
+/-- Program the fresh edge `(x, y)` into an extension `p`: post-compose `p` with the swap of
+`p x` and `y`. The result maps `x` to `y` and still satisfies the trace. It is one step of
+`install`. -/
 @[expose] def programExtension [DecidableEq α] (trace : List (α × α)) (x : UnusedInputs trace)
     (y : UnusedOutputs trace) (p : Extensions trace) : Extensions ((x.1, y.1) :: trace) :=
   answerFiberEquivExtended trace x y
@@ -153,8 +199,9 @@ theorem extensions_cons_nonempty (trace : List (α × α)) (x : UnusedInputs tra
 
 /-! ## Fixed fresh programs -/
 
-/-- Sources and targets are each distinct and avoid the corresponding side of the old trace.
-Sources may equal targets, including targets of other programmed edges. -/
+/-- The edges of `program` can be programmed into extensions of `trace`: their sources are
+distinct and are not sources in `trace`, and their targets are distinct and are not targets in
+`trace`. A source may equal a target, including the target of another programmed edge. -/
 structure FreshProgram (trace program : List (α × α)) : Prop where
   /-- The programmed sources are pairwise distinct. -/
   sourcesNodup : (program.map Prod.fst).Nodup
@@ -213,7 +260,8 @@ section Uniform
 
 variable [DecidableEq α] [Fintype α]
 
-/-- Uniform sampling among permutations extending the recorded edges. -/
+/-- Sample a uniform extension of `trace`: a uniform permutation conditioned on mapping every
+edge's source to its target. -/
 @[expose] def uniformExtensions (trace : List (α × α)) (htrace : Nonempty (Extensions trace)) :
     ProbComp (Extensions trace) :=
   letI := htrace
@@ -391,7 +439,7 @@ theorem map_programExtension_uniformExtensions (trace : List (α × α))
         exact map_programExtension_uniformAnswerFiber trace x htrace z y,
     _root_.evalDist_bind_const, measure_univ, one_smul]
 
-/-- Uniform trace extensions viewed as a distribution on the underlying permutations. -/
+/-- A uniform extension of `trace`, returned as a permutation of `α`. -/
 @[expose] def uniformPermutations (trace : List (α × α)) (htrace : Nonempty (Extensions trace)) :
     ProbComp (Equiv.Perm α) := Subtype.val <$> uniformExtensions trace htrace
 
@@ -431,13 +479,15 @@ end Uniform
 
 /-! ## Sequential programming of a fixed fresh program -/
 
-/-- Install a list of edges by left-to-right output swaps. -/
+/-- Program the edges of a list into `p` from left to right: for each edge `(x, y)`,
+post-compose the current permutation with the swap of its value at `x` and `y`. -/
 @[expose] def install [DecidableEq α] : Equiv.Perm α → List (α × α) → Equiv.Perm α
   | p, [] => p
   | p, edge :: rest => install (p.trans (Equiv.swap (p edge.1) edge.2)) rest
 
-/-- Sequential swaps map uniform extensions of the original trace to uniform extensions of
-the trace with the complete fixed program appended. No source-target disjointness is required. -/
+/-- Programming the edges of a fresh `program` (`FreshProgram`) into a uniform extension of
+`trace` with `install` gives a uniform extension of `trace ++ program`. The sources need not be
+disjoint from the targets. -/
 theorem map_install_uniformPermutations [DecidableEq α] [Fintype α] (trace program : List (α × α))
     (h : FreshProgram trace program) (htrace : Nonempty (Extensions trace)) :
     (letI : MeasurableSpace (Equiv.Perm α) := ⊤

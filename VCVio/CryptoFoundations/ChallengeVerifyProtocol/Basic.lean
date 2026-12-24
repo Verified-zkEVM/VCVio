@@ -14,59 +14,78 @@ public import VCVio.CryptoFoundations.IdenSchemeWithAbort
 /-!
 # Challenge-Verify Protocols
 
-`ChallengeVerifyProtocol` is the bare commit–challenge–response interaction: the prover commits,
-the verifier replies with a single uniformly drawn challenge, the prover responds, and the
-verifier deterministically accepts or rejects. It carries no witness-extraction or simulation
-data, so it is the right interface for consumers that only run the protocol. `SigmaProtocol`
-(`VCVio.CryptoFoundations.SigmaProtocol`) extends it with a simulator and a witness extractor.
+This file defines three-move public-coin protocols and the properties that concern only the
+interaction: completeness, honest-verifier zero-knowledge (HVZK) and unique responses. In such a
+protocol the prover sends a commitment, the verifier answers with a uniformly drawn challenge,
+the prover sends a response, and the verifier accepts or rejects deterministically.
 
-This file states the properties that only concern the interaction:
+`ChallengeVerifyProtocol` is the interaction alone. It carries no extraction or simulation data
+and suits code that only runs the protocol. `SigmaProtocol`
+(`VCVio.CryptoFoundations.SigmaProtocol`) extends it with a commitment simulator `sim` and a
+witness extractor `extract`, and states special soundness on `extract`. Properties stated here
+apply to a `SigmaProtocol` through its parent projection.
 
-- completeness: `PerfectlyComplete`;
-- honest-verifier zero-knowledge: the transcript distribution `realTranscript`, `HVZK`,
-  `PerfectHVZK`, `simCommitPredictability` and `simChalUniformGivenCommit`;
-- `UniqueResponses`.
+## Main definitions
 
-Special soundness consumes a witness extractor, so it is stated on `SigmaProtocol`.
+* `ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel`: the commit, respond and
+  verify algorithms of a three-move protocol for the relation `rel`, run in the monad `m`.
+* `ChallengeVerifyProtocol.PerfectlyComplete`: for every pair `(x, w)` with `rel x w` and every
+  challenge, the honest run accepts with probability `1`.
+* `ChallengeVerifyProtocol.realTranscript`: the honest transcript with a uniform challenge.
+* `ChallengeVerifyProtocol.HVZK`, `ChallengeVerifyProtocol.PerfectHVZK`: the honest transcript
+  is within total variation distance `ζ_zk` of, or equal in distribution to, the output of a
+  simulator that sees only the statement.
+* `ChallengeVerifyProtocol.simCommitPredictability`,
+  `ChallengeVerifyProtocol.simChalUniformGivenCommit`: marginal and conditional bounds on a
+  transcript simulator.
+* `ChallengeVerifyProtocol.UniqueResponses`: each statement, commitment and challenge has at
+  most one accepting response.
+* `ChallengeVerifyProtocol.toIdenSchemeWithAbort`: a protocol over `ProbComp` as an
+  identification scheme with aborts that never aborts.
 
-## The participants' monad
+## Main statements
 
-The structure is parameterized by the monad `m` in which the participants compute. Taking
-`m := ProbComp` gives the usual protocol whose only randomness is uniform sampling; a general `m`
-also admits provers that query oracles. The probability-bearing properties
+* `ChallengeVerifyProtocol.perfectlyComplete_iff_evalDist_uniform_challenge_eq_one`: at
+  `m := ProbComp`, perfect completeness for every challenge is equivalent to acceptance with
+  probability `1` when the challenge is drawn uniformly.
+* `ChallengeVerifyProtocol.perfectHVZK_iff_hvzk_zero`: perfect HVZK is HVZK with `ζ_zk = 0`.
+
+## Implementation notes
+
+**The participants' monad.** The structure takes the monad `m` in which the participants compute.
+Taking `m := ProbComp` gives the usual protocol whose only randomness is uniform sampling. A
+general `m` also admits provers that query oracles. The probability properties
 (`PerfectlyComplete`, `HVZK`, `PerfectHVZK`, `simCommitPredictability`,
-`simChalUniformGivenCommit`) are stated against the measure semantics `[EvalDistSemantics m]`.
-Lemmas that reason about them add `[LawfulEvalDistSemantics m]`, under which the denotation of a
-protocol run decomposes along its binds. `ProbComp` carries all of these structures.
+`simChalUniformGivenCommit`) are stated with the measure semantics `[EvalDistSemantics m]`.
+Lemmas about them add `[LawfulEvalDistSemantics m]`, under which the distribution of a protocol
+run decomposes along its binds. `ProbComp` has all of these structures.
 
-`PerfectlyComplete` quantifies over the verifier's challenge pointwise, so its statement needs no
-sampling structure on `m`. At `m := ProbComp` it is equivalent to the sampled form, which draws
-the challenge uniformly (`perfectlyComplete_iff_evalDist_uniform_challenge_eq_one`). The
-transcript `realTranscript`, and with it `HVZK` and `PerfectHVZK`, draws the challenge as
-`liftM ($ᵗ Chal)` and so asks for `[SampleableType Chal] [MonadLiftT ProbComp m]`; at
+Since `PerfectlyComplete` quantifies over every challenge, its statement needs no sampling
+structure on `m`. At `m := ProbComp` it is equivalent to the form that draws the challenge
+uniformly (`perfectlyComplete_iff_evalDist_uniform_challenge_eq_one`). The transcript
+`realTranscript`, and with it `HVZK` and `PerfectHVZK`, draws the challenge as
+`liftM ($ᵗ Chal)` and needs `[SampleableType Chal] [MonadLiftT ProbComp m]`. At
 `m := ProbComp` the lifted draw is the plain uniform sample (`realTranscript_probComp`).
 
-In a general monad these structures are independent of one another. In particular, nothing
-requires the `MonadLiftT ProbComp m` instance to preserve distributions. The lifted challenge
-therefore need not be uniform under `[EvalDistSemantics m]`, and `HVZK` and `PerfectHVZK` are
-relative to the chosen lift.
+In a general monad these structures are independent of one another. Nothing requires the
+`MonadLiftT ProbComp m` instance to preserve distributions, so the lifted challenge need not be
+uniform under `[EvalDistSemantics m]`, and `HVZK` and `PerfectHVZK` are relative to the chosen
+lift.
 
-## Type Parameters
+**Type parameters.**
 
-- `m`: the monad in which the participants' computations live
+- `m`: the monad in which the participants compute
 - `Stmt`: statement (public key)
 - `Wit`: witness (secret key)
 - `Commit`: public commitment
-- `PrvState`: private prover state (retained between commit and respond)
-- `Chal`: verifier challenge (drawn uniformly)
+- `PrvState`: private prover state, kept from the commitment to the response
+- `Chal`: verifier challenge, drawn uniformly
 - `Resp`: prover response
 - `rel`: the relation proven by the protocol
 
-## Coercion to `IdenSchemeWithAbort`
-
-Every `ProbComp`-valued `ChallengeVerifyProtocol` can be viewed as a non-aborting
-`IdenSchemeWithAbort` via `ChallengeVerifyProtocol.toIdenSchemeWithAbort`, which wraps
-`respond` with `some`.
+**Coercion to `IdenSchemeWithAbort`.** Every `ProbComp`-valued `ChallengeVerifyProtocol` is a
+non-aborting `IdenSchemeWithAbort` via `ChallengeVerifyProtocol.toIdenSchemeWithAbort`, which
+wraps `respond` with `some`.
 -/
 
 public section
@@ -76,7 +95,7 @@ universe u v
 open OracleSpec OracleComp
 
 /-- A commit–challenge–response protocol for statements in `Stmt` and witnesses in `Wit`, where
-`rel : Stmt → Wit → Bool` is the proposition proven by the protocol.
+`rel : Stmt → Wit → Bool` is the relation proven by the protocol.
 
 Commitments are split into a public part `Commit` (revealed to the verifier) and a private part
 `PrvState` (retained by the prover). The verifier sends a single challenge, drawn uniformly from
@@ -89,9 +108,9 @@ one semantic caveat: the measure semantics of `OracleComp spec` under
 `[OracleSpec.AnswerMeasure spec]` draws a fresh independent answer for every query, so the
 probability-bearing properties at a bare oracle monad are meaningful only for oracles whose
 intended semantics is an independent answer per query (e.g. genuine sampling oracles). A shared
-random oracle — such as the hash oracle of the Kilian or Fiat-Shamir transforms, where equal
-inputs must receive equal answers — must first be interpreted through the caching layer
-(`OracleSpec.cachingOracle`, `OracleSpec.withCacheOverlay`) before taking its denotation.
+random oracle, such as the hash oracle of the Kilian or Fiat-Shamir transforms, must answer
+equal inputs equally. It must first be run through a cache (`OracleSpec.cachingOracle`,
+`OracleSpec.withCacheOverlay`) before its distribution is taken.
 
 This is the interaction alone. A Σ-protocol additionally carries a witness extractor; see
 `SigmaProtocol`, which extends this structure. -/
@@ -193,10 +212,10 @@ section transcript
 
 variable [SampleableType Chal] [MonadLiftT ProbComp m]
 
-/-- The honest prover's transcript distribution, with the verifier's challenge drawn uniformly
-and lifted into the participants' monad. The lift is not required to preserve distributions, so
-outside `ProbComp` the challenge is uniform only if the chosen `MonadLiftT ProbComp m` makes it
-so. -/
+/-- The honest transcript `(commitment, challenge, response)` on statement `x` and witness `w`,
+with the verifier's challenge drawn uniformly and lifted into the participants' monad. The lift
+is not required to preserve distributions. Outside `ProbComp` the challenge is uniform only if
+the chosen `MonadLiftT ProbComp m` makes it so. -/
 @[expose]
 def realTranscript (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
     (x : Stmt) (w : Wit) :
@@ -219,16 +238,15 @@ theorem realTranscript_probComp
 
 variable [EvalDistSemantics m]
 
-/-- Honest-verifier zero-knowledge: the real transcript distribution is within total variation
-distance `ζ_zk` of the simulated one, measured in the discrete structure on transcripts.
+/-- Honest-verifier zero-knowledge with error `ζ_zk`: for every `(x, w)` with `rel x w`, the
+honest transcript `σ.realTranscript x w` is within total variation distance `ζ_zk` of the
+simulated transcript `simTranscript x`, which sees only the statement. The distance is
+`measureETVDist` with the discrete measurable structure on transcripts. The real transcript
+draws its challenge through `MonadLiftT ProbComp m`, and the property is relative to that lift.
 
-The real transcript is `σ.realTranscript x w`, so the property is relative to the chosen
-`MonadLiftT ProbComp m`.
-The simulated transcript is produced by `simTranscript` given only the statement `x`.
-
-Note: the `sim` field of `SigmaProtocol` only produces a public commitment. For HVZK we need
-a full transcript simulator `Stmt → m (Commit × Chal × Resp)`. We parameterize by this
-simulator, which also keeps the property available on a bare `ChallengeVerifyProtocol`. -/
+The `sim` field of `SigmaProtocol` produces only a commitment, and HVZK needs a full transcript
+simulator `Stmt → m (Commit × Chal × Resp)`. The property takes that simulator as an argument,
+which also makes it available on a bare `ChallengeVerifyProtocol`. -/
 @[expose]
 def HVZK (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
     (simTranscript : Stmt → m (Commit × Chal × Resp)) (ζ_zk : ℝ≥0∞) : Prop :=
@@ -236,8 +254,9 @@ def HVZK (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
     letI : MeasurableSpace (Commit × Chal × Resp) := ⊤
     measureETVDist (σ.realTranscript x w) (simTranscript x) ≤ ζ_zk
 
-/-- Exact honest-verifier zero-knowledge: the real transcript is equal in distribution to the
-simulated one. As with `HVZK`, this is relative to the chosen `MonadLiftT ProbComp m`. -/
+/-- Perfect honest-verifier zero-knowledge: for every `(x, w)` with `rel x w`, the honest
+transcript `σ.realTranscript x w` is equal in distribution to `simTranscript x`. As with `HVZK`,
+this is relative to the chosen `MonadLiftT ProbComp m`. -/
 @[expose]
 def PerfectHVZK (σ : ChallengeVerifyProtocol m Stmt Wit Commit PrvState Chal Resp rel)
     (simTranscript : Stmt → m (Commit × Chal × Resp)) : Prop :=

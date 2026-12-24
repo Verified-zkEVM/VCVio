@@ -14,7 +14,8 @@ public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 
 The signing oracle answers only the first request at each epoch. A returned signing failure still
 uses up its epoch, and a later request at a used epoch returns `none` without running the signer.
-The oracle records each first request and its answer in a `History`.
+The oracle records each first request and its answer in a `History`. `AllEpochsFresh` says that
+every request of a chronological trace reaches an unused epoch.
 
 Strong unforgeability (SUF-CMA) counts a forgery when it verifies and differs from the exact
 message/signature pair returned at its epoch. Unforgeability (EUF-CMA) also requires its message
@@ -77,6 +78,15 @@ theorem record_other [DecidableEq E] (history : History E M S)
   by_cases hu : history ep = none
   · simp [record, hu, h, Function.update]
   · simp [record, hu]
+
+/-- Every request in a chronological signing trace enters the unused-epoch branch of
+`signingKernelOracle`. The trace includes the callback's optional answer. -/
+@[expose] def AllEpochsFresh [DecidableEq E]
+    (history : History E M S) :
+    List ((E × M) × Option S) → Prop
+  | [] => True
+  | ((ep, msg), answer) :: rest =>
+    history ep = none ∧ AllEpochsFresh (record history ep msg answer) rest
 
 /-- Strong freshness: the forgery differs from the exact pair returned at its epoch. -/
 @[expose] def strongFresh [DecidableEq M] [DecidableEq S]
@@ -143,10 +153,10 @@ abbrev signingSpec (E M S : Type) : OracleSpec (E × M) :=
 `none` and leaves the history unchanged. A request at an unused epoch runs the callback once and
 records its answer, including `none`. Reductions use this form to answer signing queries with a
 simulated signer under the same epoch discipline. -/
-@[expose] def signingKernelOracle [DecidableEq E]
+@[expose, simps] def signingKernelOracle [DecidableEq E]
     {m : Type → Type v} [Monad m] (kernel : E → M → m (Option S)) :
-    QueryImpl (signingSpec E M S) (StateT (History E M S) m) :=
-  fun ⟨ep, msg⟩ history =>
+    QueryImpl (signingSpec E M S) (StateT (History E M S) m) where
+  toFun := fun ⟨ep, msg⟩ history =>
     match history ep with
     | some _ => pure (none, history)
     | none => do
@@ -158,7 +168,7 @@ theorem signingKernelOracle_used [DecidableEq E]
     (history : History E M S) (ep : E) (msg first : M) (answer : Option S)
     (h : history ep = some (first, answer)) :
     signingKernelOracle kernel (ep, msg) history = pure (none, history) := by
-  simp [signingKernelOracle, h]
+  simp [signingKernelOracle_apply, h]
 
 theorem signingKernelOracle_unused [DecidableEq E]
     {m : Type → Type v} [Monad m] (kernel : E → M → m (Option S))
@@ -166,7 +176,7 @@ theorem signingKernelOracle_unused [DecidableEq E]
     signingKernelOracle kernel (ep, msg) history = (do
       let answer ← kernel ep msg
       pure (answer, Function.update history ep (some (msg, answer)))) := by
-  simp [signingKernelOracle, record, h]
+  simp [signingKernelOracle_apply, record, h]
 
 /-- The scheme's signing oracle: `signingKernelOracle` with the callback `alg.sign sk`. -/
 @[expose] def signingOracle [DecidableEq E]
@@ -296,7 +306,7 @@ answered with `none`. The query-bound API requires an index type in `Type`. -/
   ∀ pk, (adv.forge pk).IsQueryBoundP (fun q => q.isRight = true) qs
 
 /-- The public key, the candidate forgery and the final signing history. -/
-@[expose] def ExperimentResult (PK E M S : Type) := PK × Forgery E M S × History E M S
+abbrev ExperimentResult (PK E M S : Type) := PK × Forgery E M S × History E M S
 
 /-- Generate keys and run the adversary against the signing oracle from the empty history. -/
 @[expose] def interaction [DecidableEq E]
@@ -305,6 +315,61 @@ answered with `none`. The query-bound API requires an index type in `Type`. -/
   let (pk, sk) ← alg.keygen
   let (forgery, history) ← alg.runWithSigningOracle sk (adv.forge pk) emptyHistory
   pure (pk, forgery, history)
+
+/-- Run the adversary against the signing oracle of a given key pair, from the empty history. -/
+@[expose] def interactionWithKeys [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) (pk : PK) (sk : SK) :
+    OracleComp spec (ExperimentResult PK E M S) := do
+  let (forgery, history) ← alg.runWithSigningOracle sk (adv.forge pk) emptyHistory
+  pure (pk, forgery, history)
+
+/-- The interaction generates keys and then runs `interactionWithKeys` on them. -/
+theorem interaction_eq_keygen_bind [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) :
+    alg.interaction adv = alg.keygen >>= fun keys => alg.interactionWithKeys adv keys.1 keys.2 :=
+  rfl
+
+/-- The public key in a result of `interactionWithKeys` is the given one. -/
+theorem fst_eq_of_mem_support_interactionWithKeys [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) (pk : PK) (sk : SK)
+    {out : ExperimentResult PK E M S} (h : out ∈ support (alg.interactionWithKeys adv pk sk)) :
+    out.1 = pk := by
+  simp only [interactionWithKeys, support_bind, Set.mem_iUnion] at h
+  obtain ⟨_, _, h⟩ := h
+  rw [eq_of_mem_support_pure _ h]
+
+/-- The interaction, returning the secret key beside its result. The secret key is not part of
+the adversary's view; events of a security proof that depend on it are stated on this
+computation. -/
+@[expose] def interactionWithSecretKey [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) :
+    OracleComp spec (SK × ExperimentResult PK E M S) := do
+  let (pk, sk) ← alg.keygen
+  let out ← alg.interactionWithKeys adv pk sk
+  pure (sk, out)
+
+/-- Forgetting the secret key of `interactionWithSecretKey` gives the interaction. -/
+theorem snd_map_interactionWithSecretKey [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) :
+    Prod.snd <$> alg.interactionWithSecretKey adv = alg.interaction adv := by
+  simp [interactionWithSecretKey, interaction_eq_keygen_bind]
+
+/-- The secret key returned by `interactionWithSecretKey` and the public key of its result are a
+possible output of key generation. -/
+theorem mem_support_keygen_of_mem_support_interactionWithSecretKey [DecidableEq E]
+    (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E)
+    (adv : UnforgeableAdversary spec PK E M S) {sk : SK} {out : ExperimentResult PK E M S}
+    (h : (sk, out) ∈ support (alg.interactionWithSecretKey adv)) :
+    (out.1, sk) ∈ support alg.keygen := by
+  simp only [interactionWithSecretKey, support_bind, support_pure, Set.mem_iUnion,
+    Set.mem_singleton_iff, Prod.mk.injEq] at h
+  obtain ⟨⟨pk, sk'⟩, hkeys, out', hout, rfl, rfl⟩ := h
+  rwa [alg.fst_eq_of_mem_support_interactionWithKeys adv pk sk hout]
 
 /-- A strong forgery verifies and differs from the exact pair returned at its epoch. -/
 @[expose] def strongValid [DecidableEq M] [DecidableEq S]

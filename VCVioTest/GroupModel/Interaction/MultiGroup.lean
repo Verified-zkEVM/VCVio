@@ -54,9 +54,10 @@ private def secondReply : Message Nat Group :=
   ⟨4, fun s => match s with | false => [] | true => [19]⟩
 
 private def impl : QueryImpl (plainSpec Group Nat (fun _ => Nat))
-    (StateM (List (Message Nat Group))) := fun q => do
-  modify (· ++ [q])
-  return if q.data = 0 then firstReply else secondReply
+    (StateM (List (Message Nat Group))) where
+  toFun q := do
+    modify (· ++ [q])
+    return if q.data = 0 then firstReply else secondReply
 
 private def inspect (message : Message Nat Group) : Nat × List Nat × List Int :=
   (message.data, message.groups false, message.groups true)

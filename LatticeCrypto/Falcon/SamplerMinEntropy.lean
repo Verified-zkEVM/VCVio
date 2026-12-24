@@ -245,7 +245,7 @@ theorem Primitives.ffSampling_pointMass_le {p : Params} (prims : Primitives p) {
         Pr{let outcome ← (prims.samplerZ (t₁.im ⟨0, by norm_num⟩) σ >>= fun d =>
           pure (leafPack a b, leafPack c d) : ProbComp (FFTPair 0))}[outcome = z] ≤ M * 1 := by
       intro a b c
-      refine pointMass_bind_le_mul _ _ z (hM' _) (fun _ => measure_le_one _ _) ?_
+      refine pointMass_bind_le_mul _ _ z (hM' _) (fun _ => prEvent_le_one _) ?_
       intro d₁ d₂ h₁ h₂
       rw [ne_eq, pointMass_eq_zero_iff, not_not] at h₁ h₂
       have e := (hmem h₁).symm.trans (hmem h₂)
@@ -313,7 +313,7 @@ theorem Primitives.ffSampling_pointMass_le {p : Params} (prims : Primitives p) {
           pure (Primitives.mergeFFT s₀.1 s₀.2, Primitives.mergeFFT s₁.1 s₁.2) :
             ProbComp (FFTPair (k + 1)))}[outcome = z] ≤ M ^ (4 * 2 ^ k) * 1 := by
       intro s₁
-      refine pointMass_bind_le_mul _ _ z (ihL _) (fun _ => measure_le_one _ _) ?_
+      refine pointMass_bind_le_mul _ _ z (ihL _) (fun _ => prEvent_le_one _) ?_
       intro s₀ s₀' h₁ h₂
       rw [ne_eq, pointMass_eq_zero_iff, not_not, support_pure, Set.mem_singleton_iff] at h₁ h₂
       have e := Prod.mk.inj (h₁.symm.trans h₂)

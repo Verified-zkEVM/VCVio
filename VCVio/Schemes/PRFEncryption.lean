@@ -172,7 +172,7 @@ theorem prfRealExperiment_prfReduction (prf : PRFScheme K R M) (leak : M → Λ)
     exact simulateQ_prfRealQueryImpl_liftComp prf k _
   rcases t with n | ⟨m₀, m₁⟩
   · simp [reductionImpl, prfRealQueryImpl, QueryImpl.simulateQ_add_liftM_left]
-  · simp [reductionImpl, LeftOrRight.oracle, oracleEncrypt, scheme, hlift]
+  · simp [reductionImpl, LeftOrRight.oracle_apply, oracleEncrypt, scheme, hlift]
 
 /-! ## The random-function game -/
 
@@ -380,10 +380,8 @@ theorem prEvent_freshImpl_repeatsNonce_le [Fintype R] (leak : M → Λ) (b : Boo
           fun r _ hr => ?_).trans ?_
         · simp only [RepeatsNonce, not_not] at hb ⊢
           simp [hr, hb]
-        · refine (le_of_eq (prEvent_congr _ _ _ fun r => ?_)).trans
-            ((SampleableType.prEvent_uniformSample_exists_eq_le (log.map Prod.fst).get).trans ?_)
-          · exact List.mem_iff_get.trans (exists_congr fun _ => Iff.rfl)
-          · rw [List.length_map, div_eq_mul_inv]
+        · simpa only [List.length_map, div_eq_mul_inv] using
+            SampleableType.prEvent_uniformSample_mem_le (log.map Prod.fst)
       · rw [ite_eq_right h]
         simp [hb]
   · rw [← ENNReal.gauss_sum_inv_eq]

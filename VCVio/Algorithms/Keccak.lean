@@ -6,7 +6,8 @@ Authors: Vitalik Buterin, Nicolas Consigny, Alexander Hicks
 
 module
 
-public import Mathlib.Data.UInt
+public import VCVio.Algorithms.Keccak.Lanes
+import all VCVio.Algorithms.Keccak.Lanes
 
 /-!
 # Pure-Lean Keccak-f[1600], SHAKE, Keccak-256, and SHA-3
@@ -15,6 +16,11 @@ An executable, FFI-free Keccak-f[1600] permutation (FIPS 202) and distinct spong
 FIPS SHAKE (`0x1f`), FIPS SHA-3 (`0x06`), and the EVM's original Keccak (`0x01`) domains.
 SHAKE128 and SHAKE256 support arbitrary whole-byte output lengths by permuting between squeeze
 blocks. `keccak256` remains the hash used by the separate C13 SLH-DSA variant.
+
+`f1600` is stated on an array of lanes. The `@[csimp]` lemma `f1600_eq_f1600Lanes` proves it
+equal to `f1600Lanes` (`VCVio.Algorithms.Keccak.Lanes`), so the compiler rewrites each call of
+`f1600` in a later definition, including the sponge functions below, into a call of `f1600Lanes`,
+which runs the permutation on 25 unboxed lanes.
 
 ## References
 
@@ -35,15 +41,6 @@ namespace VCVio.Algorithms.Keccak
 @[expose] def piLUT : Array ℕ :=
   (((List.range 5).map fun y => (List.range 5).map fun x =>
     let nx := y; let ny := (2 * x + 3 * y) % 5; nx + 5 * ny).flatten).toArray
-
-/-- Keccak-f[1600] round constants. -/
-@[expose] def roundConstants : Array UInt64 :=
-  #[0x0000000000000001, 0x0000000000008082, 0x800000000000808A, 0x8000000080008000,
-    0x000000000000808B, 0x0000000080000001, 0x8000000080008081, 0x8000000000008009,
-    0x000000000000008A, 0x0000000000000088, 0x0000000080008009, 0x000000008000000A,
-    0x000000008000808B, 0x800000000000008B, 0x8000000000008089, 0x8000000000008003,
-    0x8000000000008002, 0x8000000000000080, 0x000000000000800A, 0x800000008000000A,
-    0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008]
 
 /-- Left-rotate a 64-bit word by `n` bits. -/
 @[expose] def rotl64 (x : UInt64) (n : ℕ) : UInt64 :=
@@ -66,6 +63,81 @@ namespace VCVio.Algorithms.Keccak
 /-- The full 24-round Keccak-f[1600] permutation. -/
 @[expose] def f1600 (state : Array UInt64) : Array UInt64 :=
   (List.range 24).foldl (fun s r => round s roundConstants[r]!) state
+
+/-! ## The compiled permutation
+
+`round` and `f1600` read and build arrays of boxed lanes. `State.round` and `State.keccakF`
+(`VCVio.Algorithms.Keccak.Lanes`) compute the same functions on 25 unboxed lanes. The `@[csimp]`
+lemma `f1600_eq_f1600Lanes` rewrites the calls of `f1600` in every definition compiled after it
+into calls of `f1600Lanes`. The compiled code of `f1600` itself still runs the array rounds.
+-/
+
+private theorem map_range5 (g : ℕ → UInt64) :
+    (List.range 5).toArray.map g = #[g 0, g 1, g 2, g 3, g 4] := by
+  simp [List.map_toArray, List.range_succ]
+
+private theorem map_range25 (g : ℕ → UInt64) :
+    (List.range 25).toArray.map g = #[g 0, g 1, g 2, g 3, g 4, g 5, g 6, g 7, g 8, g 9, g 10,
+      g 11, g 12, g 13, g 14, g 15, g 16, g 17, g 18, g 19, g 20, g 21, g 22, g 23, g 24] := by
+  simp [List.map_toArray, List.range_succ]
+
+private theorem piLUT_eq : piLUT = #[0, 10, 20, 5, 15, 16, 1, 11, 21, 6, 7, 17, 2, 12, 22, 23, 8,
+    18, 3, 13, 14, 24, 9, 19, 4] := by
+  decide
+
+private theorem range25_eq : List.range 25 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
+    15, 16, 17, 18, 19, 20, 21, 22, 23, 24] := by
+  decide
+
+private theorem replicate25_eq : Array.replicate 25 (0 : UInt64) = #[0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] := by
+  simp [Array.replicate, List.replicate]
+
+/-- The ρ-π writes of `round` place lane `i` at index `piLUT[i]!`. -/
+private theorem foldl_set_piLUT (g : ℕ → UInt64) :
+    (List.range 25).foldl (fun B i => B.set! piLUT[i]! (g i)) (Array.replicate 25 0) =
+      #[g 0, g 6, g 12, g 18, g 24, g 3, g 9, g 10, g 16, g 22, g 1, g 7, g 13, g 19, g 20,
+        g 4, g 5, g 11, g 17, g 23, g 2, g 8, g 14, g 15, g 21] := by
+  simp only [range25_eq, piLUT_eq, replicate25_eq, List.foldl_cons, List.foldl_nil]
+  simp
+
+private theorem default_uint64 : (default : UInt64) = 0 := rfl
+
+/-- A round on an array is `State.round` on the lanes that `State.ofArray` reads from it. Entries
+past index 24 are ignored and missing entries read as `0`. -/
+theorem round_eq_toArray_round (s : Array UInt64) (rc : UInt64) :
+    round s rc = (State.round rc (State.ofArray s)).toArray := by
+  simp only [round, map_range5, map_range25, foldl_set_piLUT]
+  simp [rhoLUT, rotl64, State.toArray, State.round, State.iota, State.chi, State.pi, State.rho,
+    State.theta, State.ofArray, State.rotl, Array.getElem!_eq_getD, default_uint64]
+
+private theorem ofArray_toArray (A : State) : State.ofArray A.toArray = A := by
+  cases A
+  simp [State.ofArray, State.toArray]
+
+private theorem foldl_round_round (l : List ℕ) (s : Array UInt64) (rc : UInt64) :
+    l.foldl (fun s r => round s roundConstants[r]!) (round s rc) =
+      (l.foldl (fun A r => State.round roundConstants[r]! A)
+        (State.round rc (State.ofArray s))).toArray := by
+  induction l generalizing s rc with
+  | nil => exact round_eq_toArray_round s rc
+  | cons r l ih =>
+    simp only [List.foldl_cons, ih, round_eq_toArray_round s rc, ofArray_toArray]
+
+/-- `f1600` is `State.keccakF` on the lanes that `State.ofArray` reads, for an array of any
+size. -/
+theorem f1600_eq_toArray_keccakF (s : Array UInt64) :
+    f1600 s = (State.ofArray s).keccakF.toArray := by
+  have range24 : List.range 24 = 0 :: List.range' 1 23 := by decide
+  rw [f1600, range24, List.foldl_cons, foldl_round_round]
+  simp [State.keccakF, State.rounds8, List.range'_succ]
+
+/-- Calls of `f1600` compile as calls of `f1600Lanes`, which keeps the lanes unboxed. At run time
+a missing lane then reads as `0` without the bounds diagnostic of `state[i]!`; the returned array
+is the same. -/
+@[csimp] theorem f1600_eq_f1600Lanes : @f1600 = @f1600Lanes := by
+  funext s
+  exact f1600_eq_toArray_keccakF s
 
 /-- Sponge absorb with the given `rate` (bytes) and domain-separation pad byte. -/
 @[expose] def absorb (input : ByteArray) (rate : ℕ) (padByte : UInt8) : Array UInt64 := Id.run do

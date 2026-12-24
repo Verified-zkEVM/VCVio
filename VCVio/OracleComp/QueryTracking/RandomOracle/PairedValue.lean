@@ -79,9 +79,9 @@ theorem gc_splitCache_joinCache :
       exact ((joinCache_eq_some_iff e rows key word).1 (represented present)).2
 
 /-- Private draws are forwarded and public replies are reconstructed after both reads. -/
-@[expose] def readHalves :
-    QueryImpl (unifSpec + (L →ₒ Full)) (OracleComp (unifSpec + ((L ⊕ L) →ₒ Half))) :=
-  Sum.rec (fun n => liftM ((unifSpec + ((L ⊕ L) →ₒ Half)).query (.inl n))) fun key => do
+@[expose, simps -isSimp] def readHalves :
+    QueryImpl (unifSpec + (L →ₒ Full)) (OracleComp (unifSpec + ((L ⊕ L) →ₒ Half))) where
+  toFun := Sum.rec (fun n => liftM ((unifSpec + ((L ⊕ L) →ₒ Half)).query (.inl n))) fun key => do
     let left ← liftM ((unifSpec + ((L ⊕ L) →ₒ Half)).query (.inr (.inl key)))
     let right ← liftM ((unifSpec + ((L ⊕ L) →ₒ Half)).query (.inr (.inr key)))
     pure (e.symm (left, right))
@@ -185,7 +185,7 @@ private theorem world_step
       ((L →ₒ Full).romImpl input).run cache := by
   cases input with
   | inl n =>
-    simp only [readHalves, OracleSpec.romImpl, simulateQ_spec_query, roSim.run_apply_inl]
+    simp only [readHalves_apply, OracleSpec.romImpl, simulateQ_spec_query, roSim.run_apply_inl]
     simp [Functor.map_map, Prod.map]
   | inr key =>
     have h := (run_pair_macro_evalDistEq_full_joint e key cache).symm.map
@@ -199,8 +199,8 @@ private theorem world_step
     rw [hmap]
     simp only [Functor.map_map, Prod.mk.eta, id_map',
       simulateQ_bind, simulateQ_pure, simulateQ_spec_query] at h
-    simp only [readHalves, OracleSpec.romImpl, simulateQ_bind, simulateQ_pure, simulateQ_spec_query,
-      QueryImpl.add_apply_inr, splitCache]
+    simp only [readHalves_apply, OracleSpec.romImpl, simulateQ_bind, simulateQ_pure,
+      simulateQ_spec_query, QueryImpl.add_apply_inr, splitCache]
     exact h
 
 /-- Starting the tagged oracle with the split initial word cache preserves the joint law of the

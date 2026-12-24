@@ -11,8 +11,21 @@ public import ToMathlib.Control.Monad.Fold
 /-!
 # Repeated oracle computations
 
-`replicate` runs a computation a specified number of times, retaining its outputs in order.
-`replicateTR` gives the equivalent tail-recursive traversal.
+`OracleComp.replicate n oa` runs the computation `oa` a total of `n` times and returns the `n`
+outputs as a list, in the order of the runs. Each run makes its own queries. `replicateTR` is
+the same computation written as a tail-recursive traversal of `List.replicateTR n ()`.
+
+## Main definitions
+
+* `OracleComp.replicate n oa`: run `oa` `n` times and collect the outputs in a list.
+* `OracleComp.replicateTR n oa`: the tail-recursive form of `replicate`.
+
+## Main statements
+
+* `OracleComp.replicate_succ_bind`: `replicate (n + 1) oa` runs `oa`, then `replicate n oa`,
+  and conses the first output onto the list.
+* `OracleComp.map_ofFn_mOfFn_const`: a tuple of `n` runs, read as a list, is `replicate n oa`.
+* `OracleComp.replicateTR_eq_replicate`: the two forms are equal.
 -/
 
 public section
@@ -57,6 +70,17 @@ lemma replicate_succ_bind :
       let x ← oa
       let xs ← replicate n oa
       pure (x :: xs)) := rfl
+
+/-- Reading a tuple of `n` runs of `oa` as a list gives `replicate n oa`, with the same queries in
+the same order. -/
+theorem map_ofFn_mOfFn_const :
+    List.ofFn <$> Fin.mOfFn n (fun _ => oa) = replicate n oa := by
+  induction n with
+  | zero => simp [Fin.mOfFn]
+  | succ n ih =>
+    rw [replicate_succ_bind, ← ih]
+    simp only [Fin.mOfFn, map_bind, map_pure, bind_map_left, List.ofFn_succ, Fin.cons_zero,
+      Fin.cons_succ]
 
 /-- The tail-recursive `replicateTR` agrees with the recursive `replicate`. The
 `@[simp]` annotation lets every later proof about `replicateTR` reduce to the

@@ -25,11 +25,29 @@ state is bounded by the resource folds `expectedQuerySlack_resource_le`,
 `expectedQuerySlack_charged_read_expected_growth_le`. The per-step slack of a Fiat-Shamir signing
 oracle, `ζ_zk + |s.cache| · β`, is of the second kind.
 
-## Main results
+All declarations below are in the namespace `OracleComp.ProgramLogic.Relational`.
 
-- `measureETVDist_simulateQ_run_le_expectedQuerySlack_add_prEvent_bad`: total variation of the
-  joint runs is at most the expected slack plus the probability of a bad final state.
-- `measureETVDist_simulateQ_run'_le_expectedQuerySlack_add_prEvent_bad`: the same on outputs.
+## Main definitions
+
+* `expectedQuerySlack impl S ε oa qS p`: the expected sum of `ε s` over the charged queries
+  (`S t`) that `(simulateQ impl oa).run p` makes from good states `(s, false)`, where `qS` is
+  the number of charged queries the run may still make.
+* `expectedQuerySlackStep`: one query step of `expectedQuerySlack`.
+
+## Main statements
+
+* `measureETVDist_simulateQ_run_le_expectedQuerySlack_add_prEvent_bad`: the total variation
+  distance between the two runs, on output-state pairs, is at most the expected slack plus the
+  probability that the first run ends in a bad state.
+* `measureETVDist_simulateQ_run'_le_expectedQuerySlack_add_prEvent_bad`: the same on outputs.
+* `expectedQuerySlack_const_le_queryBudget_mul`: a constant slack `ε` and at most `qS` charged
+  queries give expected slack at most `qS * ε`.
+* `expectedQuerySlack_resource_le`, `expectedQuerySlack_expected_resource_le`,
+  `expectedQuerySlack_charged_read_expected_growth_le`: closed-form bounds for a slack
+  `ζ + R s * β` that grows with a resource `R s` carried in the state.
+* `expectedQuerySlack_mono`, `expectedQuerySlack_eq_of_inv`: the expected slack is monotone in the
+  slack function, and depends only on its values at states that satisfy an invariant the handler
+  preserves.
 -/
 
 public section
@@ -75,8 +93,12 @@ state `p` with budget `qS`:
     else
       wp ((impl t).run (p.1, false)) fun z => k z.1 qS z.2
 
-/-- Expected accumulated query slack over the charged queries fired during
-`(simulateQ impl oa).run p`, defined by recursion on `oa` via `OracleComp.construct`. -/
+/-- The expected accumulated slack of the run `(simulateQ impl oa).run p`: the expected sum of
+`ε s` over the charged queries (`S t`) that the run makes from a good state `(s, false)`. A
+query from a bad state ends the sum, and `qS` is the number of charged queries the run may still
+make. The definition is by recursion on `oa` via `OracleComp.construct`, with
+`expectedQuerySlackStep` at each query. It is the bound in the state-dependent identical-until-bad
+lemma `measureETVDist_simulateQ_run_le_expectedQuerySlack_add_prEvent_bad`. -/
 @[expose] noncomputable def expectedQuerySlack
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (S : spec.Domain → Prop) [DecidablePred S] (ε : σ → ℝ≥0∞) :
@@ -648,11 +670,11 @@ the `qS` charged reads against this expected cap gives accumulated slack at most
 `qS · (R s₀ + qH · g) · β`, with **no** `(qS choose 2)` cross-term and **no** dependence on
 the in-support growth of the resource.
 
-This is the fold used by the ghost-read collision charge of the Fiat-Shamir-with-aborts
-Prog → Trans hop, where the charged queries are the adversary's random-oracle reads (which
-only grow the *real* cache, leaving the *ghost* cache `R` untouched) and the growth queries
-are the signing queries (which grow the ghost cache by the number of rejected attempts, up
-to `maxAttempts − 1` in support but at most `∑_{a} p^a ≤ 1/(1−p)` in expectation). -/
+An example is a game for Fiat-Shamir with aborts that keeps two caches. The charged queries
+are the adversary's random-oracle reads: they add to the real cache and leave unchanged the
+second cache, whose size is `R`. The growth queries are the signing queries: each adds the
+rejected attempts to the second cache, up to `maxAttempts − 1` entries in support but at most
+`∑_{a} p^a ≤ 1/(1−p)` in expectation. -/
 lemma expectedQuerySlack_charged_read_expected_growth_le
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (chargedQuery growthQuery : spec.Domain → Prop)

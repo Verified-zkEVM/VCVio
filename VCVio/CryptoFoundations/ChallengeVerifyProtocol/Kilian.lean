@@ -257,7 +257,8 @@ noncomputable def KilianTransformation
   respond stmt _wit st coins :=
     -- Simulate the verifier against the retained proof, logging the positions it reads, and open
     -- exactly those positions as a single batch.
-    let queried : Finset (Fin pcp.length) := (pathLog st.2 (pcp.Verifier stmt coins)).toFinset
+    let queried : Finset (Fin pcp.length) :=
+      (pathLog (QueryImpl.ofFn st.2) (pcp.Verifier stmt coins)).toFinset
     return (PartialVec.restrict st.2 queried, vc.opening queried st.1)
   verify stmt c coins resp :=
     -- Check the opening against the oracle `H`, then replay the verifier on the claims.
@@ -284,7 +285,7 @@ variable {ι Sym : Type u}
 value, the verifier's `OptionT` replay never fails and reproduces the pure run. -/
 theorem claimAnswer_run (f : ι → Sym) (ans : ι → Option Sym) {β : Type u}
     (comp : OracleComp (ι →ₒ Sym) β) :
-    (∀ t ∈ pathLog f comp, ans t = some (f t)) →
+    (∀ t ∈ pathLog (QueryImpl.ofFn f) comp, ans t = some (f t)) →
       (simulateQ (claimAnswer ans) comp).run
         = some (evalWithAnswerFn (QueryImpl.ofFn f) comp) := by
   induction comp using OracleComp.inductionOn with
@@ -356,7 +357,7 @@ theorem KilianTransformation_verify_eq_true
     (boolRel : Stmt → Wit → Bool)
     (x : Stmt) (c : Cm) (data : Fin pcp.length → pcp.Symbol) (coins : pcp.Coins)
     (pf : Pf) (Q : Finset (Fin pcp.length))
-    (hcov : ∀ t ∈ pathLog data (pcp.Verifier x coins), t ∈ Q)
+    (hcov : ∀ t ∈ pathLog (QueryImpl.ofFn data) (pcp.Verifier x coins), t ∈ Q)
     (hcheck : evalWithAnswerFn (QueryImpl.ofFn H) (vc.check c (PartialVec.restrict data Q) pf)
       = true)
     (haccept : evalWithAnswerFn (QueryImpl.ofFn data) (pcp.Verifier x coins) = true) :

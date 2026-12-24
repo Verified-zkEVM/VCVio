@@ -53,8 +53,9 @@ budgets. Aggregate BLS (`VCVio/Schemes/BLS/Aggregate/`) instantiates it.
 `AggregateSignatureAlg.Synchronized` is the certified-key game for synchronized aggregate
 signatures: messages carry a period, the adversary supplies its co-signers' secret keys and places
 them before and after the honest key, and a win also requires at most one signing request per
-period. It takes the scheme's key derivation as an
-argument. Synchronized Pointcheval–Sanders (`VCVio/Schemes/SynchronizedPS/`) instantiates it.
+period. It takes the scheme's key derivation as an argument. From empty history that condition is
+the single-signer guard `SyncSignatureAlg.AllEpochsFresh` on the request trace
+(`allEpochsFresh_emptyHistory_iff_onePerPeriod`). Synchronized Pointcheval–Sanders (`VCVio/Schemes/SynchronizedPS/`) instantiates it.
 
 ### Commitment schemes (`CommitmentScheme`)
 
@@ -440,10 +441,11 @@ Use `StateT` for reductions that need to track state (e.g., query counter, cache
 
 ```lean
 def myQueryImpl (challenge : ...) :
-    QueryImpl spec (StateT MyState ProbComp) := fun t => do
-  let st ← get
-  -- branch on state to embed challenge
-  ...
+    QueryImpl spec (StateT MyState ProbComp) where
+  toFun t := do
+    let st ← get
+    -- branch on state to embed challenge
+    ...
 ```
 
 ## Asymptotic Security
@@ -494,22 +496,19 @@ The tight and polynomial-loss reductions have cost-aware forms,
 (`Asymptotics/ReductionCost.lean`). They take a `ReductionWithCost`, whose cost transform must
 map the source efficiency class into the target one (`CostClassMap`).
 
-## Cost Model
+## Query charges
 
-Defined in `VCVio/OracleComp/QueryTracking/CostModel.lean`. Uses `AddWriterT ω` for
-additive cost accumulation through `simulateQ`.
-
-```lean
-structure CostModel (spec : OracleSpec ι) (ω : Type) [AddCommMonoid ω] where
-  queryCost : spec.Domain → ω
-```
+Pass `c : spec.Domain → ω` to the structural budget and the instrumented run.
+See [query tracking](query-tracking.md) for simulation rules and the progress assumption
+needed to turn a completed-path bound into a prefix bound.
 
 | Definition | Purpose |
 |------------|---------|
-| `costDist oa cm` | Joint distribution `(output, totalCost)` |
-| `expectedCost oa cm val` | `E[val(cost)]` via `wp` |
-| `WorstCaseCostBound oa cm bound` | All paths have cost `≤ bound` |
-| `ExpectedCostBound oa cm val bound` | Expected valued cost `≤ bound` |
+| `oa.IsChargeBound c B` | Every prefix costs at most `B` |
+| `WorstCaseCostBound oa c B` | Every completed path costs at most `B` |
+| `costDist oa c` | Joint program returning the output and accumulated charge |
+| `expectedCost oa c val` | Expected value of the charge |
+| `ExpectedCostBound oa c val B` | Expected value is at most `B` |
 
 Key results: `fst_map_costDist` (instrumentation is transparent),
 `prEvent_costDist_gt_le_expectedCost_div` (Markov's inequality).

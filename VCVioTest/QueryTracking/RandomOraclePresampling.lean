@@ -109,9 +109,10 @@ private def unusedFresh : OracleComp World (Nat × Nat) := do
   let _ ← warmup [1]
   selected (pure 7)
 
-private def supportedAnswer : QueryImpl unifSpec (StateT Nat Id) := fun size => do
-  modify (· + 1)
-  pure ⟨0, Nat.succ_pos size⟩
+private def supportedAnswer : QueryImpl unifSpec (StateT Nat Id) where
+  toFun size := do
+    modify (· + 1)
+    pure ⟨0, Nat.succ_pos size⟩
 
 private structure Observation (α : Type) where
   value : α

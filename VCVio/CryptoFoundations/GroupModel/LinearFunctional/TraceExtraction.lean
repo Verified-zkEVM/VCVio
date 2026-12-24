@@ -31,13 +31,6 @@ The label weights may describe any linear query family. -/
   evaluate coeff ([(0, 0), (1, 0)] ++
     tr.map (fun q => if q.1 then (0, w q.2) else (0, 0)))
 
-private def tableEval {F ι : Type} [CommSemiring F] [Fintype ι]
-    (ρ : ι → F) : (ι → F) →ₗ[F] F := ∑ i, ρ i • LinearMap.proj i
-
-private theorem tableEval_apply {F ι : Type} [CommSemiring F] [Fintype ι]
-    (ρ v : ι → F) : tableEval ρ v = ∑ i, v i * ρ i := by
-  simp [tableEval, mul_comm]
-
 /-- Finite weighted sums commute with evaluation over an arbitrary list of input labels. -/
 theorem evaluate_weighted_map {F ι X : Type} [CommSemiring F] [Fintype ι]
     (coeff : List F) (inputs : List X) (w : X → ι → F) (ρ : ι → F) :
@@ -54,7 +47,7 @@ theorem traceFunctional_good {F M ι : Type} [CommSemiring F] [Fintype ι]
       if q.1 then (0, ∑ i, w q.2 i * ρ i) else (∑ i, w q.2 i * ρ i, 0)))).2 =
       (traceFunctional w coeff tr).1 + ∑ i, (traceFunctional w coeff tr).2 i * ρ i := by
   let f : (F × (ι → F)) →ₗ[F] F := LinearMap.fst F F (ι → F) +
-    (tableEval ρ).comp (LinearMap.snd F F (ι → F))
+    (Fintype.linearCombination F ρ).comp (LinearMap.snd F F (ι → F))
   have h := evaluate_map f coeff
     ([(0, 0), (1, 0)] ++ tr.map (fun q => if q.1 then (0, w q.2) else (0, 0)))
   have h' := evaluate_map (LinearMap.snd F F F) coeff
@@ -63,7 +56,7 @@ theorem traceFunctional_good {F M ι : Type} [CommSemiring F] [Fintype ι]
   simp only [LinearMap.snd_apply] at h'
   rw [← h']
   have hf (z : F × (ι → F)) : f z = z.1 + ∑ i, z.2 i * ρ i := by
-    simp [f, tableEval_apply]
+    simp [f, Fintype.linearCombination_apply]
   rw [← hf]
   unfold traceFunctional
   rw [← h]
@@ -73,7 +66,7 @@ theorem traceFunctional_good {F M ι : Type} [CommSemiring F] [Fintype ι]
   congr 1
   apply List.map_congr_left
   intro q _
-  cases hq : q.1 <;> simp [hq, f, tableEval_apply]
+  cases hq : q.1 <;> simp [hq, f, Fintype.linearCombination_apply]
 
 /-- Interpreting the same functional by two mask tables gives the bad reduction's slope and
 constant. The public-key coefficient contributes only to the constant. -/
@@ -84,13 +77,14 @@ theorem traceFunctional_bad {F M ι : Type} [CommSemiring F] [Fintype ι]
       (∑ i, (traceFunctional w coeff tr).2 i * a i,
         (traceFunctional w coeff tr).1 + ∑ i, (traceFunctional w coeff tr).2 i * b i) := by
   let f : (F × (ι → F)) →ₗ[F] F × F :=
-    ((tableEval a).comp (LinearMap.snd F F (ι → F))).prod
-      (LinearMap.fst F F (ι → F) + (tableEval b).comp (LinearMap.snd F F (ι → F)))
+    ((Fintype.linearCombination F a).comp (LinearMap.snd F F (ι → F))).prod
+      (LinearMap.fst F F (ι → F) +
+        (Fintype.linearCombination F b).comp (LinearMap.snd F F (ι → F)))
   have h := evaluate_map f coeff
     ([(0, 0), (1, 0)] ++ tr.map (fun q => if q.1 then (0, w q.2) else (0, 0)))
   have hf (z : F × (ι → F)) : f z =
       (∑ i, z.2 i * a i, z.1 + ∑ i, z.2 i * b i) := by
-    simp [f, tableEval_apply]
+    simp [f, Fintype.linearCombination_apply]
   rw [← hf]
   unfold traceFunctional
   rw [← h]
@@ -100,16 +94,7 @@ theorem traceFunctional_bad {F M ι : Type} [CommSemiring F] [Fintype ι]
   congr 1
   apply List.map_congr_left
   intro q _
-  cases hq : q.1 <;> simp [hq, f, tableEval_apply]
-
-private theorem evaluate_eq_zero {F V : Type} [Semiring F]
-    [AddCommMonoid V] [Module F V] (coeff : List F) (inputs : List V)
-    (h : ∀ v ∈ inputs, v = 0) : evaluate coeff inputs = 0 := by
-  simp only [evaluate, List.mapIdx_eq_ofFn, List.sum_ofFn]
-  apply Finset.sum_eq_zero
-  intro i _
-  rw [h _ (List.get_mem inputs i)]
-  exact smul_zero _
+  cases hq : q.1 <;> simp [hq, f, Fintype.linearCombination_apply]
 
 /-- A coordinate absent from every signing weight has zero coefficient in the extracted
 signing functional, independently of all adaptive coefficient choices. -/

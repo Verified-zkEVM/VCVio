@@ -157,7 +157,7 @@ private theorem private_marker_silent (input : Lab.Domain) (allowed : PrivateLab
 private theorem keygen_source_private (seed : FIPS205.core.PkSeed) :
     AllQueriesSatisfy (keygenSource seed) PrivateCommon := by
   let liftLab : QueryImpl Lab (OracleComp A) :=
-    fun input => liftM (A.query (.inl input))
+    ⟨fun input => liftM (A.query (.inl input))⟩
   let marking := SigningView.Events.phaseImpl A Message .keygen
   have step (input : Lab.Domain) (allowed : PrivateLab input) :
       AllQueriesSatisfy

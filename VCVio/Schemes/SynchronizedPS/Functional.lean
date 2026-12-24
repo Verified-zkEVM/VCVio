@@ -59,12 +59,12 @@ private theorem target_gap_ne_zero {F T : Type} [Field F] [DecidableEq T]
   induction signed generalizing coeff with
   | nil => simp [evaluate]
   | cons m rest ih =>
-    have hp := List.pairwise_cons.mp hperiod
+    have hp := List.nodup_cons.mp hperiod
     have hf : tm ≠ m ∧ tm ∉ rest := by simpa only [List.mem_cons, not_or] using hfresh
     by_cases ht : m.1 = tm.1
     · have hrest : ∀ n ∈ rest, n.1 ≠ tm.1 := by
         intro n hn heq
-        exact hp.1 n hn (ht.trans heq.symm)
+        exact hp.1 (List.mem_map.mpr ⟨n, hn, heq.trans ht.symm⟩)
       have hzero := evaluate_periodWeight_eq_zero false coeff.tail rest tm.1 hrest
       have hzero' := evaluate_periodWeight_eq_zero true coeff.tail rest tm.1 hrest
       simp only [Bool.false_eq_true, ↓reduceIte, mul_one] at hzero
@@ -182,15 +182,10 @@ theorem scalar_relation {F : Type} [Field F] (x y c ρ m a b d : F)
     x * (ρ - b) + y * (ρ * m - d) = a - c * ρ := by
   linear_combination -h
 
-/-- The first-secret quotient extracts whenever its denominator is nonzero. -/
-theorem x_quotient_eq {F : Type} [Field F] (x y dx dy k : F)
+/-- The relation `x * dx + y * dy = k` determines `x` as `(k - y * dy) / dx` whenever `dx ≠ 0`.
+With the two secrets swapped, it determines `y`. -/
+theorem quotient_eq {F : Type} [Field F] (x y dx dy k : F)
     (h : x * dx + y * dy = k) (hd : dx ≠ 0) : (k - y * dy) / dx = x := by
-  apply (div_eq_iff hd).2
-  linear_combination -h
-
-/-- The second-secret quotient extracts whenever its denominator is nonzero. -/
-theorem y_quotient_eq {F : Type} [Field F] (x y dx dy k : F)
-    (h : x * dx + y * dy = k) (hd : dy ≠ 0) : (k - x * dx) / dy = y := by
   apply (div_eq_iff hd).2
   linear_combination -h
 

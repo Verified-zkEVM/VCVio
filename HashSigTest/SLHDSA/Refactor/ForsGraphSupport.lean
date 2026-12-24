@@ -90,9 +90,10 @@ def answer (label : Label) : Nat :=
   100 * label.1.type + 10 * label.1.word3 + label.2.sum
 
 /-- Only actual cache misses draw a new answer. -/
-def draw : QueryImpl Spec (StateM Trace) := fun label => do
-  modify fun trace => { trace with misses := trace.misses + 1 }
-  return answer label
+def draw : QueryImpl Spec (StateM Trace) where
+  toFun label := do
+    modify fun trace => { trace with misses := trace.misses + 1 }
+    return answer label
 
 /-- Every attempted query and reply is logged outside the existing first-binding cache. -/
 def handler : QueryImpl Spec Backend :=

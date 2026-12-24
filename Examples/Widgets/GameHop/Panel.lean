@@ -6,6 +6,13 @@ public meta import ProofWidgets.Component.Panel.Basic
 public meta import Examples.Widgets.GameHop.Lookup
 public import Examples.Widgets.GameHop.Render
 
+/-!
+# Game-hop panel
+
+`GameHopPanel` is the editor panel that infers the game-hopping diagram of the current module from
+its registered root theorem and renders it.
+-/
+
 public meta section
 
 namespace VCVioWidgets

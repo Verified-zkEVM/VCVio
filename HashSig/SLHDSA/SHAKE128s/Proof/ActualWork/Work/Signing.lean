@@ -35,7 +35,8 @@ private abbrev flatten (before : World) : State :=
 private abbrev pack {α : Type} (raw : Raw.QueryCache) (small : α × State) : Result α :=
   ((((small.1, (PUnit.unit, small.2.2)), raw), small.2.1.1), small.2.1.2)
 
-private def embed : QueryImpl (Lab + O) (OracleComp LabCommon)
+private def embed : QueryImpl (Lab + O) (OracleComp LabCommon) where
+  toFun
   | .inl query => liftM (LabCommon.query (.inl (.inl query)))
   | .inr event => liftM (LabCommon.query (.inr event))
 
@@ -118,9 +119,9 @@ private theorem callback_eq (s : FIPS205.core.PkSeed) (pk sk : PK) (request : Me
   apply bind_congr
   intro _
   congr 1
-  funext input
+  ext input : 1
   rcases input with ((native | derivation) | label) <;>
-    simp [QueryImpl.apply_compose, NativeCounts.phaseObservation, observe, embed,
+    simp [NativeCounts.phaseObservation, observe, embed,
       commonProjection, commonEvent, SigningView.Events.phaseImpl, SigningView.Events.emit,
       QueryImpl.add]
 
@@ -267,7 +268,9 @@ private theorem safe_bind {α β : Type} {s : FIPS205.core.PkSeed} {caps : Nat �
   obtain ⟨mid, hm, hout⟩ := mem
   exact next _ _ (first before prior mid hm) out hout
 
-private noncomputable def clientAmbient : QueryImpl R (OracleComp LabCommon)
+@[simps -isSimp]
+private noncomputable def clientAmbient : QueryImpl R (OracleComp LabCommon) where
+  toFun
   | .inl n => simulateQ commonProjection
       (SigningView.Events.phaseImpl A Message .adversary (.inl (.inl (.inl (.inl n)))))
   | .inr raw => simulateQ commonProjection
@@ -298,7 +301,7 @@ private theorem uniform_safe (s : FIPS205.core.PkSeed) (caps : Nat × Nat)
 private noncomputable abbrev clientHandler (s : FIPS205.core.PkSeed) (pk sk : PK) :
     QueryImpl (R + Sign) (WriterT (QueryLog Sign) (OracleComp LabCommon)) :=
   QueryImpl.add (clientAmbient.liftTarget (WriterT (QueryLog Sign) (OracleComp LabCommon)))
-    (QueryImpl.withLogging (spec := Sign) (signSource s pk sk))
+    (QueryImpl.withLogging (spec := Sign) ⟨signSource s pk sk⟩)
 
 /-- A client built from these two services preserves any property closed under pure and bind
 whenever each ambient query and signing call preserves it. -/
@@ -321,7 +324,7 @@ private theorem clientHandler_preserves {s : FIPS205.core.PkSeed} {pk sk : PK}
     cases input with
     | inl i => exact hmap _ (ambient i)
     | inr req =>
-      change P ((QueryImpl.withLogging (spec := Sign) (signSource s pk sk)) req).run
+      change P ((QueryImpl.withLogging (spec := Sign) ⟨signSource s pk sk⟩) req).run
       rw [QueryImpl.run_withLogging_apply]
       exact hbind (service req) (fun _ => hpure _)
 
@@ -354,7 +357,7 @@ private theorem actual_client_eq (s : FIPS205.core.PkSeed) (pk sk : PK)
   unfold commonMain
   rw [← QueryImpl.simulateQ_compose]
   congr 2
-  funext input
+  ext input : 1
   rcases input with (sample | raw) | request
   · change simulateQ _ (liftM ((A + Sign).query (.inl (.inl (.inl (.inl (.inl sample))))))) = _
     rw [simulateQ_spec_query]
@@ -434,8 +437,8 @@ private theorem prefix_paid_seed (s : FIPS205.core.PkSeed) (caps : Nat × Nat)
   refine ⟨(congrArg (fun z : (PK × PK) × (PUnit.{1} × Paid) => z.2.2) eqGuard).symm, ?_⟩
   have key := support_simulateQ_subset commonProjection _ keyMem
   have key := support_simulateQ_subset (SigningView.Events.phaseImpl A Message .keygen) _ key
-  have key := support_simulateQ_subset (fun input : Lab.Domain =>
-    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))) _ key
+  have key := support_simulateQ_subset ⟨fun input : Lab.Domain =>
+    (liftM (A.query (.inl input)) : OracleComp A (Lab.Range input))⟩ _ key
   change out.1.1.1.1 ∈ support ((labScheme FIPS205.core (fun pk => pure pk.pkSeed) s).keygen)
     at key
   simp only [labScheme, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at key
