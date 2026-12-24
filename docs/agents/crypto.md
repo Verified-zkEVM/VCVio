@@ -284,6 +284,26 @@ hypotheses. `IND_CPA_OneTime_Advantage_le_oneTimeRealOrRandomAdvantage_add` boun
 left-or-right advantage by the sum of two real-or-random advantages and takes the runtime
 coherence hypotheses of the KEM–DEM adapter.
 
+### Independent PRF instances
+
+Import `VCVio.CryptoFoundations.PRF.MultiKey` for a reader that queries pairs of names and
+inputs. The handler `PRFScheme.firstUseImpl` draws a key when the reader first uses a name and
+keeps it for later calls. `firstUseReal` runs it from the empty state, and `firstUseAdvantage`
+compares that run with `prfIdealExperiment`. All three unfold, so a game of your own can be
+rewritten into them. Names and inputs can range over infinite types. Use `UsesNames A n` for a cap
+on distinct names at every prefix. It follows from a public-call budget by
+`usesNames_of_isQueryBoundP`, or from a finite set of permitted names by `usesNames_of_set`.
+
+`firstUse_advantage_le_sum` uses one `firstUseStep` per position in order of first use.
+For example, the sequence of names 7, 4, 7 uses two positions and makes three calls. Step zero
+forwards both calls to name 7. `firstUseStep_bound` preserves the original candidate-call cap.
+`firstUse_advantage_le_mul` takes a common bound on these particular reductions.
+Check their running time separately before making an asymptotic claim.
+
+For a finite family, `PRFScheme.multiKey` draws every key in advance. `prfAdvantage_multiKey`
+says that its advantage equals `firstUseAdvantage`, so rewrite with it and apply the bounds above.
+The loss is then the number of names used, or the size of the family through `usesNames_card`.
+
 ### Forking bounds and measure semantics
 
 `VCVio/CryptoFoundations/SeededFork.lean` and `ReplayFork.lean` prove the
