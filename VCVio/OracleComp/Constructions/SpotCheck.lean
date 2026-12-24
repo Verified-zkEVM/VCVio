@@ -42,7 +42,7 @@ abbrev positions (good : H → Finset I) : PFunctor :=
   ⟨H, fun h => ↥(good h)⟩
 
 /-- Each history contributes its mass at the number of passing positions. -/
-noncomputable def profile [Fintype H] (hist : ProbComp H) (good : H → Finset I) :
+noncomputable def profile (hist : ProbComp H) (good : H → Finset I) :
     ℝ≥0∞[X] :=
   (positions good).countWith (fun h => Pr{let x ← hist}[x = h])
 
@@ -59,11 +59,12 @@ theorem marks [Fintype H] (hist : ProbComp H) (good : H → Finset I) (k : ℕ) 
   rw [Nat.card_eq_fintype_card, Fintype.card_coe]
 
 /-- Sample a history first, then check a uniform set independent of that history. -/
-theorem distinct_pass_eq_hasse [Fintype H] (hist : ProbComp H) (good : H → Finset I) (k : ℕ)
+theorem distinct_pass_eq_hasse [Finite H] (hist : ProbComp H) (good : H → Finset I) (k : ℕ)
     [SampleableType {s : Finset I // s.card = k}] :
     Pr{let b ← hist >>= fun h =>
       (fun s => verify (good h) s.val) <$> ($ᵗ {s : Finset I // s.card = k})}[b = true]
       = (hasseDeriv k (profile hist good)).eval 1 / (Fintype.card I).choose k := by
+  let _ := Fintype.ofFinite H
   rw [prEvent_bind_eq_sum_fintype, marks, ENNReal.sum_div]
   apply sum_congr rfl
   intro h _
@@ -114,13 +115,14 @@ theorem card_pass_image (good : Finset I) (t k : ℕ) :
       simp
 
 /-- Joint mass of acceptance and exactly k distinct queries when repetitions are allowed. -/
-theorem iid_pass_image [Fintype H] (hist : ProbComp H) (good : H → Finset I) (t k : ℕ)
+theorem iid_pass_image [Finite H] (hist : ProbComp H) (good : H → Finset I) (t k : ℕ)
     [SampleableType (Fin t → I)] :
     Pr{let z ← hist >>= fun h => (fun f => (h, f)) <$> ($ᵗ (Fin t → I))}[
       verify (good z.1) (univ.image z.2) = true ∧ (univ.image z.2).card = k] =
       (hasseDeriv k (profile hist good)).eval 1 * ontoCount t k / Fintype.card I ^ t := by
   refine (prEvent_congr _ _ (fun z => univ.image z.2 ∈ (good z.1).powersetCard k)
     (fun _ => by simp [verify, mem_powersetCard])).trans ?_
+  let _ := Fintype.ofFinite H
   rw [prEvent_bind_eq_sum_fintype, marks, sum_mul, ENNReal.sum_div]
   apply sum_congr rfl
   intro h _
