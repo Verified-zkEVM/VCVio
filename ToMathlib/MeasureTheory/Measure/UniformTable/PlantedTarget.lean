@@ -94,35 +94,15 @@ theorem average_image_eq_plantedTargetPatch [Fintype X] [Fintype Y]
             ∑ sample : X × (X → Y),
               ((Fintype.card X : ℝ≥0∞)⁻¹ * (Fintype.card (X → Y) : ℝ≥0∞)⁻¹) *
                 f sample.1 (plantedTargetPatch target base sample) target := by
-  classical
-  calc
-    _ = ∑ s : X, (Fintype.card X : ℝ≥0∞)⁻¹ *
-        ∑ target : Y, (Fintype.card Y : ℝ≥0∞)⁻¹ *
-          ∑ base : X → {y : Y // y ≠ target},
-            (Fintype.card (X → {y : Y // y ≠ target}) : ℝ≥0∞)⁻¹ *
-              ∑ labels : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ *
-                f s (Function.update (targetPatch target base labels) s target) target := by
-      apply Finset.sum_congr rfl
-      intro s _
-      rw [average_eval_eq_update]
-      congr 1
-      apply Finset.sum_congr rfl
-      intro target _
-      let _ := hcompl target
-      rw [average_targetPatch target]
-    _ = _ := by
-      simp only [Finset.mul_sum, Fintype.sum_prod_type, plantedTargetPatch]
-      rw [Finset.sum_comm]
-      apply Finset.sum_congr rfl
-      intro target _
-      rw [Finset.sum_comm]
-      apply Finset.sum_congr rfl
-      intro base _
-      apply Finset.sum_congr rfl
-      intro s _
-      apply Finset.sum_congr rfl
-      intro labels _
-      ring
+  have heval (s : X) := (average_eval_eq_update s (f s)).trans <| Finset.sum_congr rfl fun t _ ↦
+    congrArg _ (average_targetPatch t fun H ↦ f s (Function.update H s t) t)
+  simp_rw [heval, Fintype.sum_prod_type, plantedTargetPatch, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun target _ ↦ ?_
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun base _ ↦ Finset.sum_congr rfl fun s _ ↦
+    Finset.sum_congr rfl fun labels _ ↦ ?_
+  ring
 
 end Target
 
@@ -145,44 +125,19 @@ theorem sum_indicator_plantedTarget_eq [DecidableEq X] (target : Y) (z : X) :
   classical
   have : Nonempty X := ⟨z⟩
   have : Nonempty Y := ⟨target⟩
-  rw [Fintype.sum_prod_type]
-  have hc : (Fintype.card (X → Y) : ℝ) ≠ 0 := by
-    exact_mod_cast Fintype.card_ne_zero
-  have hmx : (Fintype.card X : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
-  calc
-    _ = ∑ s : X, if z = s then (Fintype.card X : ℝ)⁻¹ else
+  have hinner (s : X) : (∑ labels : X → Y, Set.indicator {x | x = s ∨ labels x = target}
+      (fun _ ↦ (Fintype.card X : ℝ)⁻¹ * (Fintype.card (X → Y) : ℝ)⁻¹) z) =
+      if z = s then (Fintype.card X : ℝ)⁻¹ else
         (Fintype.card X : ℝ)⁻¹ * (Fintype.card Y : ℝ)⁻¹ := by
-      apply Finset.sum_congr rfl
-      intro s _
-      by_cases hz : z = s
-      · simp only [Set.indicator_apply, Set.mem_ofPred_eq, hz, true_or, ite_true,
-          Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-        calc
-          _ = (Fintype.card X : ℝ)⁻¹ *
-              ((Fintype.card (X → Y) : ℝ) * (Fintype.card (X → Y) : ℝ)⁻¹) := by ring
-          _ = _ := by rw [mul_inv_cancel₀ hc, mul_one]
-      · simp only [ite_eq_right hz]
-        calc
-          _ = (Fintype.card X : ℝ)⁻¹ * ∑ labels : X → Y,
-              Set.indicator {x | labels x = target}
-                (fun _ ↦ (Fintype.card (X → Y) : ℝ)⁻¹) z := by
-            rw [Finset.mul_sum]
-            apply Finset.sum_congr rfl
-            intro labels _
-            by_cases ht : labels z = target <;> simp [hz, ht]
-          _ = _ := by rw [sum_indicator_target_eq]
-    _ = ∑ s : X, ((if z = s then
-        (Fintype.card X : ℝ)⁻¹ -
-          (Fintype.card X : ℝ)⁻¹ * (Fintype.card Y : ℝ)⁻¹ else 0) +
-        (Fintype.card X : ℝ)⁻¹ * (Fintype.card Y : ℝ)⁻¹) := by
-      apply Finset.sum_congr rfl
-      intro s _
-      by_cases hz : z = s <;> simp [hz]
-    _ = _ := by
-      simp only [Finset.sum_add_distrib, Finset.sum_ite_eq, Finset.mem_univ, ite_true,
-        Finset.sum_const, Finset.card_univ, nsmul_eq_mul, plantedTargetDensity]
-      field_simp [hmx]
-      ring
+    split_ifs with hz
+    · simp [hz, mul_left_comm]
+    · rw [← sum_indicator_target_eq target z, Finset.mul_sum]
+      simp [Set.indicator_apply, hz]
+  rw [Fintype.sum_prod_type, Finset.sum_congr rfl fun s _ ↦ hinner s]
+  simp only [Finset.sum_ite, Finset.sum_const, Finset.filter_eq, Finset.filter_ne, Finset.mem_univ,
+    ite_true, Finset.card_singleton, one_smul, Finset.card_erase_of_mem, Finset.card_univ,
+    nsmul_eq_mul, Nat.cast_pred Fintype.card_pos, plantedTargetDensity]
+  field_simp
 
 /-- The planted target has positive density whenever the input space is nonempty. -/
 theorem plantedTargetDensity_pos [Nonempty X] : 0 < plantedTargetDensity (X := X) (Y := Y) := by
