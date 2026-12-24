@@ -431,7 +431,7 @@ private theorem intervalSplicedSigningOracle_eq_context [SampleableType R]
 /-- The adversary's interaction with interval generalized XMSS whose chains are spliced at `guess`
 with `response`: the public key has the root of the tree with the spliced endpoints and the
 fillers, and signing queries are answered by `intervalSplicedSign`. -/
-noncomputable def chainSpliceView [SampleableType R]
+def chainSpliceView [SampleableType R]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (I : NonemptyInterval (Fin (2 ^ h)))

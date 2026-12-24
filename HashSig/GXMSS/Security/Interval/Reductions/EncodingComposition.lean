@@ -35,7 +35,7 @@ theorem encoding_problem_eq [SampleableType R]
   simp [encodingTCRProblem, TargetCollisionReduction.encodingProblem, hseed]
 
 /-- The hash-game adversary obtained from the scheme's encoding-game adversary. -/
-@[expose] noncomputable def encodingHashTargetCollisionReduction
+@[expose] def encodingHashTargetCollisionReduction
     [SampleableType H] [SampleableType R]
     [DecidableEq M] [DecidableEq R]
     (hash : HashInstance PP T X H h w v)

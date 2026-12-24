@@ -344,7 +344,7 @@ variable (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h))
 /-- The target-collision experiment of `merkleTargetCollisionAdversary`, with the registration
 phase replaced by the targets it records: the positive chain steps of every epoch followed by the
 hash inputs of the tree with fillers. -/
-private noncomputable def coupledMerkleWin : ProbComp Bool := do
+private def coupledMerkleWin : ProbComp Bool := do
   let pp ← P.thf.seedGen
   let starts ← GXMSS.sampleStarts H h v
   let fillers ← sampleFillers I H

@@ -69,7 +69,7 @@ variable [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
 /-- From a strongly valid forgery at an inactive epoch whose opening reaches the filler at the
 frontier node: that node as a target of family `f`, and the family's input that the opening
 hashes there. -/
-@[expose] noncomputable def extractFillerOpening
+@[expose] def extractFillerOpening
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     Option (Target f I × Input f H v) :=
   let (_, (e, msg, sig), _) := out
@@ -104,7 +104,7 @@ theorem extractFillerOpening_sound
   · simp at hr
 
 /-- A forgery exhibits a preimage of the filler of a target of family `f`. -/
-@[expose] noncomputable def openingEvent
+@[expose] def openingEvent
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     Bool :=
   (extractFillerOpening P enc K I f pp fillers out).isSome
