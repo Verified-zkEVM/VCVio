@@ -293,10 +293,7 @@ theorem SM_DT_RTCR_resample_succ (attempts : ℕ) :
       if prob.prop y then pure (some (y, ρ))
       else SM_DT_RTCR_resample prob pk t m attempts) := by
   rw [SM_DT_RTCR_resample, VCVio.Algorithms.FirstSuccess.runWith_succ]
-  congr 1
-  funext ρ
-  dsimp only
-  cases prob.prop (prob.th.eval pk t (m, ρ)) <;> rfl
+  exact bind_congr fun ρ => by grind
 
 /-- With `prop` accepting everything, the first draw is answered, at every positive budget. -/
 theorem SM_DT_RTCR_resample_of_prop_true (hprop : ∀ y, prob.prop y = true) (attempts : ℕ) :
@@ -355,13 +352,8 @@ theorem SM_DT_RTCR_challengeOracle_run_of_exhausted (hprop : ∀ y, prob.prop y 
     (hlen : qsChal.length < prob.numTargets) (hnew : ¬ TweakReserved Prod.fst qsChal t) :
     ∀ z ∈ support ((SM_DT_RTCR_challengeOracle prob pk (t, m)).run qsChal),
       z = (none, qsChal ++ [(t, m, none)]) := by
-  intro z hz
-  simp only [SM_DT_RTCR_challengeOracle_apply, Nat.not_le.mpr hlen, hnew, or_self, ↓reduceIte,
-    bind_pure_comp, StateT.run_bind, StateT.run_get, pure_bind, StateT.run_monadLift,
-    monadLift_self, bind_map_left, support_bind, Set.mem_iUnion, exists_prop] at hz
-  obtain ⟨res, hres, hz⟩ := hz
-  rw [SM_DT_RTCR_resample_eq_none_of_prop_false hprop _ res hres] at hz
-  simpa using hz
+  simpa [SM_DT_RTCR_challengeOracle_apply, Nat.not_le.mpr hlen, hnew] using
+    SM_DT_RTCR_resample_eq_none_of_prop_false (pk := pk) (t := t) (m := m) hprop prob.numRetries
 
 end ChallengeOracle
 

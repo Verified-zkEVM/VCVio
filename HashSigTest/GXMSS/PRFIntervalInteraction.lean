@@ -7,6 +7,7 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Security.Interval.Reductions.PRFDerivedOracleInteraction
 public import HashSigTest.GXMSS.PRFDerivedInterval
+import VCVio.OracleComp.Coinductive.DynSystem
 
 /-!
 # The PRF reduction for interval generalized XMSS: examples
@@ -15,7 +16,7 @@ An adversary that signs at an active epoch, repeats that request and signs at an
 makes three signing queries. The reduction built from it is instantiated with a PRF whose key
 generator is not uniform, for the real-experiment equality and for the function-query bound.
 At an interval with one active epoch the bound charges the retry budget once, not once per
-signing query.
+signing query. One run of the reduction lists its function queries in order.
 -/
 
 public section
@@ -53,7 +54,7 @@ theorem three_requests : SigningQueryBound 3 adversary := by
         (fun q => q.isRight = true) 0 by
     simpa [adversary] using this
   intro sig
-  trivial
+  exact isQueryBoundP_pure _ _ _
 
 /-- The first-request refusal behavior does not turn this into a one-request source program. -/
 theorem not_one_request : ¬ SigningQueryBound 1 adversary := by
@@ -89,6 +90,26 @@ theorem one_active_epoch_budget :
       (fun q => q.isRight = true) (keyMaterialQueryCount oneEpoch 1 + 1 * 2) :=
   prfReduction_functionQuery_bound (ChainProbe.traceInstance 3 3) enc
     PRFIntervalProbe.projection 3 2 oneEpoch adversary three_requests
+
+private abbrev Input := GXMSS.Interval.PRFDerived.Query Unit Unit 3 1
+
+private def emptyAnswers : OracleHandler (PRFScheme.PRFOracleSpec Input (List ℕ × Bool)) :=
+  OracleHandler.ofFn fun
+    | .inl n => (0 : Fin (n + 1))
+    | .inr _ => ([], false)
+
+/-- The reduction asks for the public seed, the starts at the active epochs two to four and the
+fillers in the order of `Subtree.frontierNodes`. The first request at epoch two then asks for both
+randomizers of its budget, and the repeated and the inactive request ask for nothing. The bounds
+and laws of `fillerQueries` leave the order of the fillers open. -/
+private theorem function_query_order :
+    (transcript emptyAnswers (prfReduction (ChainProbe.traceInstance 3 3) enc
+      PRFIntervalProbe.projection 2 PRFIntervalProbe.interior adversary)).map Sigma.fst =
+      [.inr (.complete .publicSeed), .inr (.complete (.start () 2 0)),
+        .inr (.complete (.start () 3 0)), .inr (.complete (.start () 4 0)),
+        .inr (.filler () 0 5), .inr (.filler () 1 0), .inr (.filler () 1 3),
+        .inr (.complete (.retry () 2 () 0)), .inr (.complete (.retry () 2 () 1))] :=
+  rfl
 
 /-- Against the real PRF with a non-uniform key generator, the reduction for this adversary is
 the strong unforgeability experiment of the PRF-derived scheme. -/

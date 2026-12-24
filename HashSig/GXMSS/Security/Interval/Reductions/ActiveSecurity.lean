@@ -221,7 +221,7 @@ private theorem activeGuess_probability
     simp only [intervalSelectedChainObservation, Bool.and_eq_true] at hselected
     exact hwin hselected.1
 
-private noncomputable def activeSource
+private def activeSource
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)

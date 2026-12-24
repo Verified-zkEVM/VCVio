@@ -8,6 +8,7 @@ module
 
 public import HashSig.SLHDSA.Security.ByteConformance
 public import HashSig.SLHDSA.Concrete.Codec
+public import HashSig.SLHDSA.External.Wire
 public import Lean.Data.Json.Parser
 
 /-!
@@ -339,20 +340,16 @@ def checkSigGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : 
   ensure s!"{label}: signature"
     (encodeApprovedSignature set sig == (← hexField label record "signature"))
 
-/-- ACVP sigVer, internal interface: `slh_verify_internal` returns the record's verdict. -/
+/-- ACVP sigVer, internal interface: `External.verifyInternalWire` returns the record's verdict on
+the record's bytes. -/
 def checkSigVer (set : FipsParameterSet) (file : String) (record : Lean.Json) : IO Unit := do
   let tcId ← field ℕ s!"{file} sigVer" record "tcId"
   let label := s!"{file} sigVer tcId {tcId}"
-  let pk ← match decodeApprovedPublicKey set (← hexField label record "pk") with
-    | .ok pk => pure pk
-    | .error _ => throw (IO.userError s!"{label}: public key does not decode")
-  let sig ← match decodeApprovedSignature set (← hexField label record "signature") with
-    | .ok sig => pure sig
-    | .error _ => throw (IO.userError s!"{label}: signature does not decode")
   letI : DecidableEq (approvedPrimitives set).Y := (approvedWireCodec set).y.equiv.decidableEq
   ensure s!"{label}: verdict"
-    (GeneralScheme.verifyInternal set.validatedParams (approvedPrimitives set)
-      (← hexField label record "message") sig pk == (← field Bool label record "testPassed"))
+    (External.verifyInternalWire set.validatedParams (approvedPrimitives set)
+      (approvedWireCodec set) (← hexField label record "pk") (← hexField label record "message")
+      (← hexField label record "signature") == (← field Bool label record "testPassed"))
 
 /-- The directory of the pinned ACVP fixtures, relative to the repository root. -/
 def acvpFixtureDir : System.FilePath := "HashSigTest/SLHDSA/ByteModelVectors"

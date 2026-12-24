@@ -196,9 +196,7 @@ theorem prEvent_runCountingRounds_le_truncate [EvalDistSemantics m] [LawfulEvalD
         refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun u => ?_
         simpa using ih u
       · cases r with
-        | zero =>
-            refine le_trans (prEvent_bind_le_of_forall_le _ _ _ fun u => ?_) zero_le
-            simp
+        | zero => exact (prEvent_bind_le_of_forall_le _ _ _ fun u => by simp).trans zero_le
         | succ r =>
             rw [truncate_succ_query_bind_inr, simulateQ_bind, simulateQ_spec_query]
             refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun u => ?_
@@ -217,16 +215,13 @@ theorem prEvent_run_runCountingRounds_le_truncate [EvalDistSemantics m]
   | query_bind t k ih =>
       rw [runCountingRounds_query_bind, StateT.run_bind]
       rcases t with n | ts
-      · rw [truncate_query_bind_inl, simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
+      · rw [truncate_query_bind_inl, run_simulateQ_query_bind]
         refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun u => ?_
         simpa using ih u.1 u.2
       · cases r with
-        | zero =>
-            refine le_trans (prEvent_bind_le_of_forall_le _ _ _ fun u => ?_) zero_le
-            simp
+        | zero => exact (prEvent_bind_le_of_forall_le _ _ _ fun u => by simp).trans zero_le
         | succ r =>
-            rw [truncate_succ_query_bind_inr, simulateQ_bind, simulateQ_spec_query,
-              StateT.run_bind]
+            rw [truncate_succ_query_bind_inr, run_simulateQ_query_bind]
             refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun u => ?_
             simpa [add_comm 1] using ih u.1 u.2
 
@@ -258,8 +253,7 @@ lemma simulateQ_runCountingRounds_unbatch {m : Type → Type*} [Monad m] [Lawful
     (impl : QueryImpl (free + spec) m) (oa : OracleComp (free + spec.batch) α) :
     simulateQ impl (runCountingRounds spec.unbatch oa) = runCountingRounds impl.batch' oa := by
   refine simulateQ_runCountingRounds impl _ _ (fun t => ?_) oa
-  simpa using QueryImpl.simulateQ_simulateQ_unbatch impl
-    (liftM ((free + spec.batch).query t))
+  simpa using QueryImpl.simulateQ_simulateQ_unbatch impl (liftM ((free + spec.batch).query t))
 
 /-- Under any stateful handler run from any state `s`, a program within `r` rounds completes at
 most `r` rounds: the probability of an event of its round-counting run is at most the probability

@@ -31,12 +31,7 @@ private lemma children_append_singleton_of_eq_some
     (children : Y × Y) (entry : (_ : Query) × Y)
     (h : MerkleTreeExtractor.children view log address root = some children) :
     MerkleTreeExtractor.children view (log ++ [entry]) address root = some children := by
-  unfold MerkleTreeExtractor.children at h ⊢
-  rw [List.find?_append]
-  cases hfind : List.find?
-      (fun entry => view.address entry.1 == address && entry.2 == root) log with
-  | none => simp [hfind] at h
-  | some found => simpa [hfind] using h
+  grind [MerkleTreeExtractor.children]
 
 private lemma children_append_singleton_some_of_none_response_eq_root
     (view : MerkleTreeExtractor.QueryView Query Address Y)
@@ -46,36 +41,7 @@ private lemma children_append_singleton_some_of_none_response_eq_root
     (hafter : MerkleTreeExtractor.children view (log ++ [⟨query, response⟩]) address root =
       some children) :
     response = root := by
-  unfold MerkleTreeExtractor.children at hbefore hafter
-  have hfind : List.find?
-      (fun entry => view.address entry.1 == address && entry.2 == root) log = none := by
-    cases h : List.find?
-        (fun entry => view.address entry.1 == address && entry.2 == root) log with
-    | none => rfl
-    | some entry => simp [h] at hbefore
-  cases hpredicate : (view.address query == address && response == root) with
-  | false =>
-      simp only [List.find?_append, hfind, Option.none_or, List.find?_singleton,
-        hpredicate] at hafter
-      simp at hafter
-  | true =>
-      simp only [Bool.and_eq_true, beq_iff_eq] at hpredicate
-      exact hpredicate.2
-
-private lemma children_append_singleton_eq_of_mem
-    (view : MerkleTreeExtractor.QueryView Query Address Y)
-    (log : MerkleTreeExtractor.QueryLog Query Y) (address : Address) (root : Y)
-    (entry : (_ : Query) × Y) (hmem : entry ∈ log) :
-    MerkleTreeExtractor.children view (log ++ [entry]) address root =
-      MerkleTreeExtractor.children view log address root := by
-  unfold MerkleTreeExtractor.children
-  rw [List.find?_append]
-  cases hfind : List.find?
-      (fun candidate => view.address candidate.1 == address && candidate.2 == root) log with
-  | some found => simp
-  | none =>
-      have hpredicate := (List.find?_eq_none.mp hfind) entry hmem
-      simp [hpredicate]
+  grind [MerkleTreeExtractor.children]
 
 /-- Re-appending an entry already present in the log cannot change extraction. In a caching/logging
 execution this rules out cache hits as witnesses to the adjacent-step evolution theorem. -/
@@ -86,40 +52,11 @@ theorem tree_append_singleton_eq_of_mem
     (entry : (_ : Query) × Y) (hmem : entry ∈ log) :
     MerkleTreeExtractor.tree view s addressKey (log ++ [entry]) root =
       MerkleTreeExtractor.tree view s addressKey log root := by
-  induction s generalizing root with
-  | leaf => rfl
-  | internal left right ihLeft ihRight =>
-      have hchildren := children_append_singleton_eq_of_mem
-        view log (addressKey .ofInternal) root entry hmem
-      simp only [MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt, MerkleTreeExtractor.treeWith]
-      rw [hchildren]
-      cases hbefore : MerkleTreeExtractor.children view log
-          (addressKey .ofInternal) root with
-      | none => rfl
-      | some children =>
-          obtain ⟨leftRoot, rightRoot⟩ := children
-          have hleft := ihLeft (fun address => addressKey (.ofLeft address)) leftRoot
-          have hright := ihRight (fun address => addressKey (.ofRight address)) rightRoot
-          change MerkleTreeExtractor.treeAt view left
-              (fun address => addressKey (.ofLeft address)) (log ++ [entry]) leftRoot =
-            MerkleTreeExtractor.treeAt view left
-              (fun address => addressKey (.ofLeft address)) log leftRoot at hleft
-          change MerkleTreeExtractor.treeAt view right
-              (fun address => addressKey (.ofRight address)) (log ++ [entry]) rightRoot =
-            MerkleTreeExtractor.treeAt view right
-              (fun address => addressKey (.ofRight address)) log rightRoot at hright
-          change
-            FullData.internal (some root)
-                (MerkleTreeExtractor.treeAt view left
-                  (fun address => addressKey (.ofLeft address)) (log ++ [entry]) leftRoot)
-                (MerkleTreeExtractor.treeAt view right
-                  (fun address => addressKey (.ofRight address)) (log ++ [entry]) rightRoot) =
-              FullData.internal (some root)
-                (MerkleTreeExtractor.treeAt view left
-                  (fun address => addressKey (.ofLeft address)) log leftRoot)
-                (MerkleTreeExtractor.treeAt view right
-                  (fun address => addressKey (.ofRight address)) log rightRoot)
-          rw [hleft, hright]
+  have : MerkleTreeExtractor.children view (log ++ [entry]) =
+      MerkleTreeExtractor.children view log := by
+    funext address root
+    grind [MerkleTreeExtractor.children]
+  simp only [MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt, this]
 
 /-- Appending one entry can change extraction only when its response was a live target before the
 append. The target set is computed from the pre-sample log, so the statement is causal and can be
@@ -204,25 +141,14 @@ theorem tree_ne_append_implies_exists_live_hit
   induction suffix generalizing log with
   | nil => simp at hne
   | cons entry suffix ih =>
-      by_cases hfirst : MerkleTreeExtractor.tree view s addressKey log root ≠
+      by_cases hfirst : MerkleTreeExtractor.tree view s addressKey log root =
           MerkleTreeExtractor.tree view s addressKey (log ++ [entry]) root
-      · refine ⟨[], entry, suffix, rfl, ?_⟩
-        simpa using tree_ne_append_singleton_implies_response_mem_targets
-          view s addressKey log root entry.1 entry.2 hfirst
-      · have hfirstEq : MerkleTreeExtractor.tree view s addressKey log root =
-            MerkleTreeExtractor.tree view s addressKey (log ++ [entry]) root :=
-          not_ne_iff.mp hfirst
-        have htail : MerkleTreeExtractor.tree view s addressKey (log ++ [entry]) root ≠
-            MerkleTreeExtractor.tree view s addressKey ((log ++ [entry]) ++ suffix) root := by
-          intro heq
-          apply hne
-          rw [hfirstEq, heq]
-          simp [List.append_assoc]
-        obtain ⟨before, changingEntry, rest, hsuffix, htarget⟩ :=
-          ih (log ++ [entry]) htail
-        refine ⟨entry :: before, changingEntry, rest, ?_, ?_⟩
-        · simp [hsuffix]
-        · simpa [List.append_assoc] using htarget
+      · obtain ⟨before, changingEntry, rest, rfl, htarget⟩ :=
+          ih (log ++ [entry]) (by simpa [← hfirst] using hne)
+        exact ⟨entry :: before, changingEntry, rest, rfl, by simpa using htarget⟩
+      · exact ⟨[], entry, suffix, rfl, by
+          simpa using tree_ne_append_singleton_implies_response_mem_targets
+            view s addressKey log root entry.1 entry.2 hfirst⟩
 
 /-- The reached-target list is a semantic projection of the extracted partial tree.  In
 particular, two logs producing the same extracted tree expose the same targets even when their
@@ -235,38 +161,9 @@ theorem MerkleTreeExtractor.targets_eq_of_tree_eq
       MerkleTreeExtractor.tree view s addressKey rightLog rightRoot) :
     MerkleTreeExtractor.targets view s addressKey leftLog leftRoot =
       MerkleTreeExtractor.targets view s addressKey rightLog rightRoot := by
-  induction s generalizing leftRoot rightRoot with
-  | leaf =>
-      simpa [MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt, MerkleTreeExtractor.treeWith,
-        MerkleTreeExtractor.targets, MerkleTreeExtractor.targetsWith] using htree
-  | internal left right ihLeft ihRight =>
-      cases hleft : MerkleTreeExtractor.children view leftLog
-          (addressKey .ofInternal) leftRoot <;>
-        cases hright : MerkleTreeExtractor.children view rightLog
-          (addressKey .ofInternal) rightRoot
-      · simpa [MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt, MerkleTreeExtractor.treeWith,
-          MerkleTreeExtractor.targets, MerkleTreeExtractor.targetsWith, hleft, hright] using htree
-      · simp only [MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt,
-        MerkleTreeExtractor.treeWith, hleft, hright,
-          Option.some.injEq, FullData.internal.injEq] at htree
-        have himpossible := congrArg FullData.getRootValue htree.2.1
-        simp [MerkleTreeExtractor.treeWith_getRootValue] at himpossible
-      · simp only [MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt,
-        MerkleTreeExtractor.treeWith, hleft, hright,
-          Option.some.injEq, FullData.internal.injEq] at htree
-        have himpossible := congrArg FullData.getRootValue htree.2.1
-        simp [MerkleTreeExtractor.treeWith_getRootValue] at himpossible
-      · rename_i leftChildren rightChildren
-        obtain ⟨leftLeft, leftRight⟩ := leftChildren
-        obtain ⟨rightLeft, rightRight⟩ := rightChildren
-        simp only [MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt,
-          MerkleTreeExtractor.treeWith, hleft, hright,
-          Option.some.injEq, FullData.internal.injEq] at htree
-        simp only [MerkleTreeExtractor.targets, MerkleTreeExtractor.targetsWith, hleft, hright]
-        rw [htree.1]
-        have hl := ihLeft (fun position => addressKey (.ofLeft position)) _ _ htree.2.1
-        have hr := ihRight (fun position => addressKey (.ofRight position)) _ _ htree.2.2
-        simp only [MerkleTreeExtractor.targets] at hl hr
-        rw [hl, hr]
+  rw [MerkleTreeExtractor.targets, MerkleTreeExtractor.targets,
+    MerkleTreeExtractor.targetsWith_eq_presentLabels,
+    MerkleTreeExtractor.targetsWith_eq_presentLabels]
+  exact congrArg MerkleTreeExtractor.presentLabels htree
 
 end MerkleTreeMultiExtractability

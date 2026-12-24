@@ -37,10 +37,7 @@ theorem lintegral_eq_tsum_mul_of_ae_mem_countable (hs : s.Countable) (h : ∀ᵐ
   rw [lintegral_eq_tsum_of_ae_mem_countable hs h f,
     ← tsum_subtype_eq_of_support_subset (s := s) (f := fun x ↦ μ {x} * f x)]
   · simp only [mul_comm]
-  · intro x hx
-    by_contra hxs
-    refine hx ?_
-    simp only
-    rw [measure_mono_null (Set.singleton_subset_iff.2 hxs) (ae_iff.1 h), zero_mul]
+  · exact fun x hx ↦ by_contra fun hxs ↦
+      left_ne_zero_of_mul hx (measure_mono_null (Set.singleton_subset_iff.2 hxs) h)
 
 end MeasureTheory

@@ -35,19 +35,11 @@ private theorem simulated_hash_bound [DecidableEq M] [DecidableEq Commit] {A : T
     IsQueryBoundP
       ((simulateQ (Fork.unifForward M Commit Chal + Fork.roImpl M Commit Chal) oa).run st)
       (· = .inr ()) Q := by
-  apply hQ.simulateQ_run_StateT_of_step
-  intro t st
+  refine hQ.simulateQ_run_StateT_of_step (fun t st => ?_) st
+  obtain ⟨cache, log⟩ := st
   cases t with
-  | inl n =>
-    change IsQueryBoundP ((Fork.unifForward M Commit Chal n).run st) (· = .inr ()) 0
-    simp [Fork.wrappedUniformQuery]
-  | inr mc =>
-    change IsQueryBoundP ((Fork.roImpl M Commit Chal mc).run st) (· = .inr ()) 1
-    rcases st with ⟨cache, log⟩
-    cases hc : cache mc with
-    | none =>
-      simp [Fork.roImpl_run_none M mc cache log hc, Fork.wrappedChallengeQuery]
-    | some v => simp [Fork.roImpl_run_some M mc cache log v hc]
+  | inl n => simp [Fork.wrappedUniformQuery]
+  | inr mc => cases hc : cache mc <;> simp [hc, Fork.wrappedChallengeQuery]
 
 /-- The final-query adapter costs at most one extra source hash call. -/
 theorem proverWithFinalQuery_hash_bound
@@ -55,13 +47,10 @@ theorem proverWithFinalQuery_hash_bound
     (pk : Stmt) (msg : M) (Q : ℕ) (hQ : nmaHashQueryBound (M := M) (oa := prover pk msg) Q) :
     nmaHashQueryBound (M := M)
       (oa := (proverWithFinalQuery σ hr M prover msg).main pk) (Q + 1) := by
-  unfold proverWithFinalQuery nmaHashQueryBound
-  apply isQueryBoundP_bind hQ
-  intro proof _
-  simp only [bind_pure_comp, isQueryBoundP_map_iff]
-  change IsQueryBoundP
-    (liftM ((unifSpec + (M × Commit →ₒ Chal)).query (.inr (msg, proof.1)))) _ 1
-  simp
+  refine nmaHashQueryBound_bind M hQ fun proof => ?_
+  rw [bind_pure_comp]
+  exact (isQueryBoundP_map_iff _ _ _).2 ((nmaHashQueryBound_query_iff M (.inr (msg, proof.1)) 1).2
+    one_pos)
 
 variable [DecidableEq M] [DecidableEq Commit]
 

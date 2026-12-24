@@ -126,6 +126,7 @@ theorem IND_CPA_OneTime_DDHReduction_openOracle_isQueryBoundP_iff
   let choose : OneTimeDDHOracleCapability := .chooseMessages
   let random : OneTimeDDHOracleCapability := .coin
   let decide : OneTimeDDHOracleCapability := .distinguish
+  rw [OracleComp.isQueryBoundP_def]
   cases capability
   · change ((¬(choose = choose) ∨ 0 < n) ∧
       ∀ _ : G × G × State, (¬(random = choose) ∨ 0 < n - 1) ∧

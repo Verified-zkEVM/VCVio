@@ -352,12 +352,11 @@ the signature with one sort and no maps. agm-lean is already indexed by sort
 
 ### 4.7 Cost
 
-`CostModel (spec F) ω` prices each query. The default is one unit per `add` and `smul` and
+A charge `(spec F).Domain → ω` prices each query. The default is one unit per `add` and `smul` and
 nothing for `eq`:
 
 ```lean
-def unitCost : CostModel (spec F) ℕ where
-  queryCost t := if t.isOp then 1 else 0
+def unitCost : (spec F).Domain → ℕ := fun t => if t.isOp then 1 else 0
 ```
 
 Two points are deliberate.
@@ -1021,7 +1020,7 @@ into `G₁`, and a Type 3 instance offers hashing into both source groups and no
 
 ### 6.7 Cost with several sorts
 
-`CostModel (spec F σ) ω` prices each kind of query separately: `add` and `smul` per sort, each
+A charge `(spec F σ).Domain → ω` prices each kind of query separately: `add` and `smul` per sort, each
 structure map by name. A pairing costs far more than a group operation in every deployed curve,
 so a single count would be uninformative for a reduction's overhead. For lower bounds the
 quantity that matters is again the table size per sort, `m s`. Equality stays free at every
@@ -1312,7 +1311,7 @@ the committed polynomial.
 | ArkLib | `Commitment.extractability` (body `False`) | a game giving the extractor the key, group-oracle log and output handle (Section 8.3) |
 | signature repo | `Signatures/Runtime/`, `Proofs/Runtime/`, weighted solvers and `HardWithin` | remain outside this library (Section 3 and D7) |
 | ironwood | `representationEval`, `AlgebraicRelationWitness`, `ProgrammedBasisEmbedding`, `relationWithCoins_prob_le_of_textbookDL` | proofs on VCVio measures of the relation problem and its reduction to DLog with loss `1/\|F\|` |
-| ironwood | `CostedLabeledOracleComp`, `StagedGroupWorkFaithful` | remain outside this library; generic adversaries use `CostModel` on `spec F` |
+| ironwood | `CostedLabeledOracleComp`, `StagedGroupWorkFaithful` | remain outside this library; generic adversaries use a charge on `spec F` |
 
 ArkLib retains only `GroupRepresentation` from its AGM interface; the oracle half is deleted
 in milestone-1 slice 6 and has no embedding target.

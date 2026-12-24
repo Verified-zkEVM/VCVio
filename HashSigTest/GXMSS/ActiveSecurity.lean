@@ -39,9 +39,7 @@ open OracleComp OracleSpec TweakableHash SyncSignatureAlg
     Function.Injective.comp Sum.inr_injective Sum.inl_injective⟩
   vectorInput := ⟨fun vector => Sum.inr (Sum.inr vector),
     Function.Injective.comp Sum.inr_injective Sum.inr_injective⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun c t => Sum.inl_ne_inr (a := c) (b := t)
+  tweak := Function.Embedding.refl _
 
 /-- The only emitted word is zero, which is below the maximum digit one. -/
 @[expose] def encoding : IncomparableEncoding Unit Unit Unit (Fin 1) 1 2 where
@@ -122,7 +120,7 @@ theorem one_request : SigningQueryBound 1 adversary := by
         (fun q => q.isRight = true) 0 by
     simpa [adversary] using this
   intro sig
-  trivial
+  exact isQueryBoundP_pure _ _ _
 
 /-- The strong-forgery witness is returned by the actual shared signing runner. -/
 private theorem actual_source (b : Bool) :

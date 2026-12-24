@@ -89,38 +89,6 @@ theorem successMass_eq_retry [SampleableType H] [SampleableType R] [DecidableEq 
         wr.1 wr.2 hwr)]
   rfl
 
-/-- Every runtime-producible successful signature verifies for consistent raw keys. -/
-theorem verify_of_mem_support_sign [SampleableType R] [DecidableEq H]
-    (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (pk : PublicKey PP H) (sk : SecretKey PP H h v) (hc : Consistent hash pk sk)
-    (ep : Fin (2 ^ h)) (msg : M) (sig : Signature R H h v)
-    (hs : some sig ∈ support (sign hash enc K sk ep msg)) :
-    verify hash enc pk ep msg sig = true := by
-  simp only [sign, support_map, Set.mem_image] at hs
-  obtain ⟨o, ho, he⟩ := hs
-  cases o with
-  | none => simp at he
-  | some wr =>
-    have heq : signatureOfWord hash sk ep wr = sig := by simpa using he
-    rw [← heq]
-    exact verify_signatureOfWord hash enc pk sk hc ep msg wr
-      (IncomparableEncoding.Retry.encode_eq_some_of_mem_retry enc
-        ($ᵗ R) sk.seed msg ep K wr.1 wr.2 ho)
-
-/-- Actual signing exhaustion is exactly the Kth power of one-attempt encoding failure. -/
-theorem sign_failure_probability [SampleableType R]
-    (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (sk : SecretKey PP H h v) (ep : Fin (2 ^ h)) (msg : M) :
-    ProbCompRuntime.probComp.evalDist
-      ((fun out => out = none) <$> sign hash enc K sk ep msg) {True} =
-      (enc.failureMass ProbCompRuntime.probComp ($ᵗ R) sk.seed msg ep) ^ K := by
-  have hf := IncomparableEncoding.Retry.exhaustionMass_eq_pow enc ProbCompRuntime.probComp
-    ProbCompRuntime.samplingLaws_probComp ($ᵗ R) sk.seed msg ep K
-  rw [IncomparableEncoding.Retry.exhaustionMass_eq_probability] at hf
-  simpa [sign, ProbCompRuntime.probComp_evalDist, Functor.map_map] using hf
-
 /-- Successful verification has mass one minus exact exhaustion, under lossless sampling. -/
 theorem successMass_eq_one_sub_pow [SampleableType H] [SampleableType R]
     [DecidableEq H] (hash : HashInstance PP T X H h w v)

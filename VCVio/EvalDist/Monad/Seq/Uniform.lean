@@ -35,7 +35,7 @@ theorem evalDist_seq_map_eq_uniformOn {m : Type u → Type v} [Monad m] [LawfulM
     (hx : 𝒟[mx] = uniformOn Set.univ) (hy : 𝒟[my] = uniformOn Set.univ)
     (hf : Measurable (Function.uncurry f)) (hbij : Function.Bijective (Function.uncurry f)) :
     𝒟[f <$> mx <*> my] = uniformOn Set.univ := by
-  let : Finite γ := Finite.of_surjective _ hbij.surjective
-  let : Nonempty γ := Nonempty.map (Function.uncurry f) inferInstance
+  have : Finite γ := .of_surjective _ hbij.surjective
+  have : Nonempty γ := .map (Function.uncurry f) inferInstance
   rw [evalDist_seq_map mx my f hf, hx, hy, ← uniformOn_univ_prod]
   exact map_uniformOn_univ_of_bijective hf hbij

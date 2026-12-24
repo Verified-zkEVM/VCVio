@@ -127,17 +127,8 @@ theorem aggregate_correctness [Field F] [SampleableType F]
       simp only [List.mapM_cons, simulateQ_bind, simulateQ_pure, ih]
       simp [scheme, unifFwdAnswerImpl, QueryImpl.simulateQ_add_liftM_query_right, hId, Id.run]
   simp only [simulateQ_bind, hs, pure_bind]
-  change 𝒟[simulateQ (unifFwdAnswerImpl f)
-    (pure (signers.map (fun p => p.1 • (f p.2).run)).sum >>= fun σ =>
-      (scheme e g₂).aggregateVerify (signers.map (fun p => (p.1 • g₂, p.2))) σ)]
-      {b | b = true} = 1
-  simp only [pure_bind]
-  have hv : simulateQ (unifFwdAnswerImpl f)
-      ((scheme e g₂).aggregateVerify (signers.map (fun p => (p.1 • g₂, p.2)))
-        (signers.map (fun p => p.1 • (f p.2).run)).sum) = (pure true : ProbComp Bool) :=
-    aggregateVerify_honest e g₂ (fun m => (f m).run) signers hd
-  rw [hv]
-  simp
+  exact (congrArg (fun oa : ProbComp Bool => 𝒟[oa] {b | b = true})
+    (aggregateVerify_honest e g₂ (fun m => (f m).run) signers hd)).trans (by simp)
 
 /-- Repeated messages are rejected before any verification hash query. -/
 theorem aggregateVerify_eq_false_of_not_nodup [Field F] [SampleableType F]

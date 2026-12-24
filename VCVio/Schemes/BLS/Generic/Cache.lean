@@ -71,17 +71,10 @@ theorem openImpl_reductionLift [CommSemiring F]
     (simulateQ (openImpl (M := M) (R := R) model obs)
       (simulateQ reductionLift program)).run tbl =
       liftM (runGen model obs program tbl) := by
-  induction program using OracleComp.inductionOn generalizing tbl with
-  | pure a => simp [runGen, run]
-  | query_bind q next ih =>
-    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, runGen_bind, liftM_bind]
-    rw [openImpl_reductionLift_step]
-    have hq : runGen model obs (liftM ((genSpec F pairingSig).query q)) tbl =
-        (realImpl model obs q).run tbl := by simp [runGen, run, realImpl]
-    rw [hq]
-    apply bind_congr
-    intro z
-    exact ih z.1 z.2
+  rw [← QueryImpl.simulateQ_compose]
+  exact (simulateQ_StateT_compose (realImpl model obs) ⟨fun n => liftM (unifSpec.query n)⟩
+    (openImpl model obs ∘ₛ reductionLift)
+    (fun q tbl => (openImpl_reductionLift_step model obs q tbl).symm) program tbl).symm
 
 /-- Interpreting a private scalar computation only threads the group table unchanged. -/
 theorem openImpl_scalar [CommSemiring F]
@@ -92,15 +85,10 @@ theorem openImpl_scalar [CommSemiring F]
       (simulateQ ⟨fun q => ((reductionSpec F M R).query (.inr q) :
         OracleComp (reductionSpec F M R) _)⟩ program)).run tbl =
       (fun a => (a, tbl)) <$> program := by
-  induction program using OracleComp.inductionOn generalizing tbl with
-  | pure a => simp
-  | query_bind q next ih =>
-      simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind]
-      simp only [openImpl, QueryImpl.add_apply_inr, QueryImpl.liftTarget_apply,
-        QueryImpl.ofLift_apply, liftM_run_StateT, bind_assoc, pure_bind]
-      apply bind_congr
-      intro a
-      exact ih a tbl
+  change (simulateQ (openImpl model obs)
+    (liftM program : OracleComp (reductionSpec F M R) α)).run tbl = _
+  simp only [openImpl, QueryImpl.simulateQ_add_liftM_right, simulateQ_liftTarget]
+  simp
 
 /-- Private randomness passes through the open interpreter without changing the group table. -/
 theorem openImpl_liftM [CommSemiring F]
@@ -110,11 +98,7 @@ theorem openImpl_liftM [CommSemiring F]
     (simulateQ (openImpl (M := M) (R := R) model obs)
       (liftM program : OracleComp (reductionSpec F M R) α)).run tbl =
       (fun a => (a, tbl)) <$> (liftM program : OracleComp (unifSpec + (M →ₒ R)) α) := by
-  rw [QueryImpl.simulateQ_liftM_eq_of_query _
-    ((QueryImpl.ofLift unifSpec (OracleComp (unifSpec + (M →ₒ R)))).liftTarget _)
-    (by intro n; simp [openImpl]; rfl)]
-  simp only [simulateQ_liftTarget, liftM_run_StateT, bind_pure_comp]
-  congr 1
+  exact openImpl_scalar model obs (liftM program) tbl
 
 /-- The open interpreter allocates a scalar multiple at the next handle of its sort. -/
 theorem openImpl_smul [CommSemiring F]
@@ -155,8 +139,7 @@ private theorem open_step [CommSemiring F] [DecidableEq M] [SampleableType R]
       (QueryImpl.parallelStateT (impl model obs ProbComp) (M →ₒ R).romImpl q).run (tbl, c) := by
   simp only [QueryImpl.flattenStateT_mapStateTBase_apply_run]
   rcases q with q | q
-  · cases q <;>
-      simp [openImpl, push] <;> rfl
+  · cases q <;> simp [openImpl, push] <;> rfl
   · simp [openImpl]
     rfl
 
@@ -192,8 +175,8 @@ theorem run_closeReduction [CommSemiring F] [DecidableEq M] [SampleableType R]
     Prod.fst <$> runGen model obs (closeReduction program) tbl =
       (simulateQ (M →ₒ R).romImpl
         ((simulateQ (openImpl model obs) program).run' tbl)).run' ∅ := by
-  have h := congrArg (fun p => Prod.fst <$> p) (run_reductionCache model obs program ∅ tbl)
   simpa only [closeReduction, StateT.run'_eq, runGen, run, simulateQ_map,
-    StateT.run_map, Functor.map_map, Function.comp_def] using h
+    StateT.run_map, Functor.map_map, Function.comp_def] using
+    congrArg (Prod.fst <$> ·) (run_reductionCache model obs program ∅ tbl)
 
 end BLS.Generic

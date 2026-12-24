@@ -47,8 +47,8 @@ theorem level_functional_completeness (th : TweakableHash PkSeed Tweak (Y × Y) 
     (idx : SkeletonLeafIndex s) (ld : LeafData Y s) :
     getPutativeRootLevel th pk tweakAt idx (ld.get idx)
       (generateProof (buildMerkleTreeLevel th pk tweakAt ld) idx)
-    = (buildMerkleTreeLevel th pk tweakAt ld).getRootValue := by
-  exact addressed_functional_completeness idx ld (levelNodeHash th pk tweakAt)
+    = (buildMerkleTreeLevel th pk tweakAt ld).getRootValue :=
+  addressed_functional_completeness idx ld (levelNodeHash th pk tweakAt)
 
 /-- **Oriented binding** for the level-separated tree — the engine's oriented
 binding at `levelNodeHash`: an adversarial opening verifying against an honestly
@@ -66,7 +66,7 @@ theorem level_oriented_binding (th : TweakableHash PkSeed Tweak (Y × Y) Y)
       th.eval pk (tweakAt a.subtreeDepth)
           ((childPairAt (buildMerkleTreeLevel th pk tweakAt ld) a).1,
            (childPairAt (buildMerkleTreeLevel th pk tweakAt ld) a).2)
-        = th.eval pk (tweakAt a.subtreeDepth) (c.1, c.2) := by
-  exact addressed_oriented_binding (levelNodeHash th pk tweakAt) ld idx y proof₂ hroot hne
+        = th.eval pk (tweakAt a.subtreeDepth) (c.1, c.2) :=
+  addressed_oriented_binding (levelNodeHash th pk tweakAt) ld idx y proof₂ hroot hne
 
 end AddressedMerkleTree

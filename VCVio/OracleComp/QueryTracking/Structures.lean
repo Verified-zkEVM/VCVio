@@ -123,8 +123,7 @@ lemma empty_apply (t : spec.Domain) : (∅ : QueryCache spec) t = none := rfl
 protected lemma ext {c₁ c₂ : QueryCache spec} (h : ∀ t, c₁ t = c₂ t) : c₁ = c₂ := by
   cases c₁
   cases c₂
-  congr 1
-  exact funext h
+  exact congrArg mk (funext h)
 
 /-- Cache lookup is injective. -/
 theorem toFn_injective : Function.Injective (@toFn ι spec) :=
@@ -160,9 +159,8 @@ theorem mapAnswers_empty (f : ∀ input, R input → S input) :
 theorem mapAnswers_symm_mapAnswers (e : ∀ input, R input ≃ S input)
     (cache : R.QueryCache) :
     mapAnswers (fun input => (e input).symm) (mapAnswers (fun input => e input) cache) =
-      cache := by
-  refine QueryCache.ext fun input => ?_
-  cases h : cache input <;> simp [mapAnswers, h]
+      cache :=
+  QueryCache.ext fun input => by simp
 
 end AnswerMap
 
@@ -215,10 +213,8 @@ def AgreesWithFn (f : QueryImpl spec Id) (cache : QueryCache spec) : Prop :=
 
 /-- Every cache is extended by some total answer function. -/
 lemma exists_agreesWithFn [∀ t, Nonempty (spec.Range t)] (cache : QueryCache spec) :
-    ∃ f : QueryImpl spec Id, cache.AgreesWithFn f := by
-  refine ⟨⟨fun t => (cache t).getD (Classical.arbitrary _)⟩, ?_⟩
-  intro t r h
-  simp [h]
+    ∃ f : QueryImpl spec Id, cache.AgreesWithFn f :=
+  ⟨⟨fun t => (cache t).getD (Classical.arbitrary _)⟩, fun t r h => by simp [h]⟩
 
 /-- The answers at `t` that agree with `cache`: only the cached answer if `t` is cached, and every
 answer otherwise. -/
@@ -239,7 +235,7 @@ instance : PartialOrder (QueryCache spec) where
   le c₁ c₂ := ∀ ⦃t⦄ ⦃u : spec.Range t⦄, c₁ t = some u → c₂ t = some u
   le_refl _ _ _ h := h
   le_trans _ _ _ h₁₂ h₂₃ _ _ h := h₂₃ (h₁₂ h)
-  le_antisymm a b hab hba := by apply QueryCache.ext; intro t; aesop
+  le_antisymm a b hab hba := by ext t : 1; aesop
 
 instance : OrderBot (QueryCache spec) where
   bot := ∅
@@ -308,24 +304,13 @@ lemma enncard_empty : enncard (∅ : QueryCache spec) = 0 := by
 lemma enncard_mono {c₁ c₂ : QueryCache spec} (h : c₁ ≤ c₂) : enncard c₁ ≤ enncard c₂ := by
   simpa [enncard] using Set.encard_mono (toSet_mono h)
 
-/-- A set of answered queries is no larger than the set of entries: the entries at those
-queries are distinct pairs, one per query. -/
+/-- A set of answered queries is no larger than the set of entries, because every answered query is
+the first component of an entry. -/
 lemma encard_le_toSet_encard {cache : QueryCache spec} (S : Set spec.Domain)
     (hS : ∀ t ∈ S, (cache t).isSome) : S.encard ≤ cache.toSet.encard := by
-  set T : Set ((t : spec.Domain) × spec.Range t) := {x | x ∈ cache.toSet ∧ x.1 ∈ S}
-  have hinj : Set.InjOn Sigma.fst T := by
-    rintro ⟨t, r⟩ ⟨hr, -⟩ ⟨t', r'⟩ ⟨hr', -⟩ h
-    obtain rfl : t = t' := h
-    simp only [mem_toSet] at hr hr'
-    exact Sigma.ext rfl (heq_of_eq (Option.some_inj.mp (hr.symm.trans hr')))
-  have himg : Sigma.fst '' T = S := by
-    refine Set.eq_of_subset_of_subset ?_ fun t ht => ?_
-    · rintro t ⟨⟨t', r'⟩, ⟨-, hmem⟩, rfl⟩
-      exact hmem
-    · obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp (hS t ht)
-      exact ⟨⟨t, r⟩, ⟨hr, ht⟩, rfl⟩
-  calc S.encard = T.encard := by rw [← himg, hinj.encard_image]
-    _ ≤ cache.toSet.encard := Set.encard_mono fun x hx => hx.1
+  refine (Set.encard_mono fun t ht => ?_).trans (Set.encard_image_le Sigma.fst cache.toSet)
+  obtain ⟨r, hr⟩ := Option.isSome_iff_exists.mp (hS t ht)
+  exact ⟨⟨t, r⟩, hr, rfl⟩
 
 /-- **A set of answered queries is a lower bound on the cache's cardinality.** -/
 lemma encard_le_enncard {cache : QueryCache spec} (S : Set spec.Domain)
@@ -367,10 +352,9 @@ theorem comap_cacheQuery {ι' : Type*} {R : OracleSpec.{u, v} ι} {S : OracleSpe
     [DecidableEq ι'] (f : ι → ι') (hf : Function.Injective f) (g : ∀ t, S (f t) → R t)
     (cache : S.QueryCache) (t : ι) (u : S (f t)) :
     (cache.cacheQuery (f t) u).comap f g = (cache.comap f g).cacheQuery t (g t u) := by
-  ext t'
-  by_cases h : t' = t
-  · subst t'
-    simp
+  ext t' : 1
+  obtain rfl | h := eq_or_ne t' t
+  · simp
   · simp [h, hf.ne h]
 
 /-- Mapping and overwriting one dependent entry commute. -/
@@ -378,21 +362,14 @@ theorem mapAnswers_cacheQuery {R S : OracleSpec.{u, v} ι} (f : ∀ input, R inp
     (cache : R.QueryCache) (input : ι) (answer : R input) :
     mapAnswers f (cache.cacheQuery input answer) =
       (mapAnswers f cache).cacheQuery input (f input answer) := by
-  refine QueryCache.ext fun other => ?_
-  by_cases h : other = input
-  · subst other
-    simp [mapAnswers]
-  · simp [mapAnswers, QueryCache.cacheQuery, h]
-
+  ext other : 1
+  obtain rfl | h := eq_or_ne other input <;> simp [*]
 
 /-- After caching an answer at `t`, the cache answers `t'` exactly when `t'` is `t` or the cache
 already answered `t'`. -/
 lemma isSome_cacheQuery_apply_iff {t' t : spec.Domain} (u : spec.Range t) :
     ((cache.cacheQuery t u) t').isSome ↔ t' = t ∨ (cache t').isSome := by
-  by_cases h : t' = t
-  · subst h
-    simp only [cacheQuery_self, Option.isSome_some, true_or]
-  · simp only [cacheQuery_of_ne _ _ h, h, false_or]
+  obtain rfl | h := eq_or_ne t' t <;> simp [*]
 
 /-- An answer function agrees with `cache.cacheQuery t u` iff it agrees with `cache` and returns
 `u` on `t`, provided `t` was not already cached. -/
@@ -404,22 +381,11 @@ lemma agreesWithFn_cacheQuery_iff (t : spec.Domain) (u : spec.Range t) (f : Quer
 lemma toSet_cacheQuery_subset_insert (t : spec.Domain) (u : spec.Range t) :
     (cache.cacheQuery t u).toSet ⊆ insert ⟨t, u⟩ cache.toSet := by
   rintro ⟨t', u'⟩ hmem
-  rcases eq_or_ne t' t with ht | ht
-  · subst t'
-    change cache.cacheQuery t u t = some u' at hmem
-    have hu : u = u' := Option.some.inj ((cacheQuery_self cache t u).symm.trans hmem)
-    subst u'
-    exact Set.mem_insert _ _
-  · right
-    change cache.cacheQuery t u t' = some u' at hmem
-    change cache t' = some u'
-    rw [← cacheQuery_of_ne cache u ht]
-    exact hmem
+  obtain rfl | ht := eq_or_ne t' t <;> simp_all
 
 lemma toSet_encard_cacheQuery_le (t : spec.Domain) (u : spec.Range t) :
     (cache.cacheQuery t u).toSet.encard ≤ cache.toSet.encard + 1 :=
-  le_trans (Set.encard_le_encard (toSet_cacheQuery_subset_insert cache t u))
-    (Set.encard_insert_le cache.toSet ⟨t, u⟩)
+  (Set.encard_mono (toSet_cacheQuery_subset_insert cache t u)).trans (Set.encard_insert_le _ _)
 
 lemma enncard_cacheQuery_le (t : spec.Domain) (u : spec.Range t) :
     enncard (cache.cacheQuery t u) ≤ enncard cache + 1 := by
@@ -430,16 +396,14 @@ lemma enncard_cacheQuery_le (t : spec.Domain) (u : spec.Range t) :
 lemma toSet_cacheQuery (t : spec.Domain) (u : spec.Range t) (h : cache t = none) :
     (cache.cacheQuery t u).toSet = insert ⟨t, u⟩ cache.toSet := by
   ext ⟨t', r⟩
-  by_cases ht : t' = t
-  · subst ht; simp [h, eq_comm]
+  obtain rfl | ht := eq_or_ne t' t
+  · simp [h, eq_comm]
   · simp [ht]
 
 /-- Caching a query that was not already cached raises the cardinality by exactly one. -/
 lemma enncard_cacheQuery (t : spec.Domain) (u : spec.Range t) (h : cache t = none) :
     enncard (cache.cacheQuery t u) = enncard cache + 1 := by
-  rw [enncard, enncard, toSet_cacheQuery cache t u h,
-    Set.encard_insert_of_notMem (by simp [h])]
-  simp
+  simp [enncard, toSet_cacheQuery cache t u h, Set.encard_insert_of_notMem, h]
 
 lemma le_cacheQuery {t : spec.Domain} {u : spec.Range t} (h : cache t = none) :
     cache ≤ cache.cacheQuery t u := by grind
@@ -447,22 +411,15 @@ lemma le_cacheQuery {t : spec.Domain} {u : spec.Range t} (h : cache t = none) :
 /-- Caching answers at two distinct inputs commutes. -/
 lemma cacheQuery_comm {t t' : spec.Domain} (h : t ≠ t') (u : spec.Range t) (u' : spec.Range t') :
     (cache.cacheQuery t u).cacheQuery t' u' = (cache.cacheQuery t' u').cacheQuery t u := by
-  ext s
-  by_cases hs : s = t
-  · subst hs
-    rw [cacheQuery_of_ne _ _ h, cacheQuery_self, cacheQuery_self]
-  · by_cases hs' : s = t'
-    · subst hs'
-      rw [cacheQuery_self, cacheQuery_of_ne _ _ hs, cacheQuery_self]
-    · rw [cacheQuery_of_ne _ _ hs', cacheQuery_of_ne _ _ hs, cacheQuery_of_ne _ _ hs,
-        cacheQuery_of_ne _ _ hs']
+  ext s : 1
+  obtain rfl | hs := eq_or_ne s t
+  · simp [h]
+  · obtain rfl | hs' := eq_or_ne s t' <;> simp [*]
 
 lemma cacheQuery_mono {c₁ c₂ : QueryCache spec} (h : c₁ ≤ c₂) (t : spec.Domain)
     (u : spec.Range t) : c₁.cacheQuery t u ≤ c₂.cacheQuery t u := by
   intro t' u' ht'
-  rcases eq_or_ne t' t with rfl | heq
-  · simpa only [cacheQuery_self] using ht'
-  · exact cacheQuery_of_ne c₂ u heq ▸ h (cacheQuery_of_ne c₁ u heq ▸ ht')
+  obtain rfl | ht := eq_or_ne t' t <;> grind
 
 @[simp]
 lemma isCached_cacheQuery_self (t : spec.Domain) (u : spec.Range t) :
@@ -472,7 +429,7 @@ lemma isCached_cacheQuery_self (t : spec.Domain) (u : spec.Range t) :
 @[simp]
 lemma isCached_cacheQuery_of_ne {t' t : spec.Domain} (u : spec.Range t) (h : t' ≠ t) :
     (cache.cacheQuery t u).isCached t' = cache.isCached t' := by
-  simp [isCached, cacheQuery_of_ne cache u h]
+  simp [isCached, h]
 
 /-- The indices listed in `ts` that the cache does not hold. -/
 def uncached (ts : List spec.Domain) : Finset spec.Domain :=
@@ -481,8 +438,7 @@ def uncached (ts : List spec.Domain) : Finset spec.Domain :=
 variable {cache} in
 lemma mem_uncached {ts : List spec.Domain} {t : spec.Domain} :
     t ∈ cache.uncached ts ↔ t ∈ ts ∧ cache t = none := by
-  simp only [uncached, isCached, Bool.not_eq_true', Option.isSome_eq_false_iff,
-    Option.isNone_iff_eq_none, Finset.mem_filter, List.mem_toFinset]
+  simp [uncached, isCached]
 
 /-! ### Sum spec projections -/
 
@@ -550,8 +506,7 @@ lemma inl_cacheQuery [DecidableEq ι₁] [DecidableEq ι₂]
     (cache : QueryCache spec₁) (t : spec₁.Domain) (u : spec₁.Range t) :
     (cache.cacheQuery t u).inl =
       (cache.inl : QueryCache (spec₁ + spec₂)).cacheQuery (.inl t) u := by
-  apply QueryCache.ext
-  intro q
+  ext q : 1
   exact congrFun (Sum.rec_update_left (γ := fun t => Option ((spec₁ + spec₂).Range t))
     cache (fun _ => none) t (some u)) q
 
@@ -561,8 +516,7 @@ lemma inr_cacheQuery [DecidableEq ι₁] [DecidableEq ι₂]
     (cache : QueryCache spec₂) (t : spec₂.Domain) (u : spec₂.Range t) :
     (cache.cacheQuery t u).inr =
       (cache.inr : QueryCache (spec₁ + spec₂)).cacheQuery (.inr t) u := by
-  apply QueryCache.ext
-  intro q
+  ext q : 1
   exact congrFun (Sum.rec_update_right (γ := fun t => Option ((spec₁ + spec₂).Range t))
     (fun _ => none) cache t (some u)) q
 
@@ -603,26 +557,18 @@ lemma addEquiv_cacheQuery_inl [DecidableEq ι₁] [DecidableEq ι₂]
     (c₁ : QueryCache spec₁) (c₂ : QueryCache spec₂) (t : spec₁.Domain) (u : spec₁.Range t) :
     addEquiv spec₁ spec₂ (c₁.cacheQuery t u, c₂) =
       (addEquiv spec₁ spec₂ (c₁, c₂)).cacheQuery (.inl t) u := by
-  ext t'
-  cases t' with
-  | inl t' =>
-      rcases eq_or_ne t' t with rfl | h
-      · simp
-      · simp [h, Sum.inl_injective.ne h]
-  | inr t' => simp
+  ext q : 1
+  exact congrFun (Sum.rec_update_left (γ := fun t => Option ((spec₁ + spec₂).Range t))
+    c₁ c₂ t (some u)) q
 
 /-- Caching a right-hand query in the right-hand component is caching it in the pairing. -/
 lemma addEquiv_cacheQuery_inr [DecidableEq ι₁] [DecidableEq ι₂]
     (c₁ : QueryCache spec₁) (c₂ : QueryCache spec₂) (t : spec₂.Domain) (u : spec₂.Range t) :
     addEquiv spec₁ spec₂ (c₁, c₂.cacheQuery t u) =
       (addEquiv spec₁ spec₂ (c₁, c₂)).cacheQuery (.inr t) u := by
-  ext t'
-  cases t' with
-  | inl t' => simp
-  | inr t' =>
-      rcases eq_or_ne t' t with rfl | h
-      · simp
-      · simp [h, Sum.inr_injective.ne h]
+  ext q : 1
+  exact congrFun (Sum.rec_update_right (γ := fun t => Option ((spec₁ + spec₂).Range t))
+    c₁ c₂ t (some u)) q
 
 /-- The entries of the pairing are the entries of the two component caches, tagged by the side
 they came from. -/
@@ -634,58 +580,18 @@ lemma toSet_addEquiv (c₁ : QueryCache spec₁) (c₂ : QueryCache spec₂) :
       (fun x : (t : spec₂.Domain) × spec₂.Range t =>
           (⟨Sum.inr x.1, x.2⟩ :
             (t : (spec₁ + spec₂).Domain) × (spec₁ + spec₂).Range t)) '' c₂.toSet := by
-  ext ⟨t, r⟩
-  cases t with
-  | inl t =>
-      simp only [mem_toSet, Set.mem_union, Set.mem_image]
-      refine ⟨fun h => Or.inl ⟨⟨t, r⟩, h, rfl⟩, ?_⟩
-      rintro (⟨⟨t', r'⟩, h, heq⟩ | ⟨⟨t', r'⟩, -, heq⟩)
-      · obtain ⟨h1, h2⟩ := Sigma.mk.inj heq
-        obtain rfl := Sum.inl_injective h1
-        obtain rfl := eq_of_heq h2
-        exact h
-      · exact absurd heq (by simp)
-  | inr t =>
-      simp only [mem_toSet, Set.mem_union, Set.mem_image]
-      refine ⟨fun h => Or.inr ⟨⟨t, r⟩, h, rfl⟩, ?_⟩
-      rintro (⟨⟨t', r'⟩, -, heq⟩ | ⟨⟨t', r'⟩, h, heq⟩)
-      · exact absurd heq (by simp)
-      · obtain ⟨h1, h2⟩ := Sigma.mk.inj heq
-        obtain rfl := Sum.inr_injective h1
-        obtain rfl := eq_of_heq h2
-        exact h
+  ext ⟨t | t, r⟩ <;> aesop
 
 /-- The pairing holds exactly as many entries as its two components together. -/
 lemma enncard_addEquiv (c₁ : QueryCache spec₁) (c₂ : QueryCache spec₂) :
     enncard (addEquiv spec₁ spec₂ (c₁, c₂)) = enncard c₁ + enncard c₂ := by
-  have hinj₁ : Function.Injective
-      (fun x : (t : spec₁.Domain) × spec₁.Range t =>
-        (⟨Sum.inl x.1, x.2⟩ : (t : (spec₁ + spec₂).Domain) × (spec₁ + spec₂).Range t)) := by
-    rintro ⟨t, r⟩ ⟨t', r'⟩ h
-    obtain ⟨h1, h2⟩ := Sigma.mk.inj h
-    obtain rfl : t = t' := Sum.inl_injective h1
-    simpa using h2
-  have hinj₂ : Function.Injective
-      (fun x : (t : spec₂.Domain) × spec₂.Range t =>
-        (⟨Sum.inr x.1, x.2⟩ : (t : (spec₁ + spec₂).Domain) × (spec₁ + spec₂).Range t)) := by
-    rintro ⟨t, r⟩ ⟨t', r'⟩ h
-    obtain ⟨h1, h2⟩ := Sigma.mk.inj h
-    obtain rfl : t = t' := Sum.inr_injective h1
-    simpa using h2
-  have hdisj : Disjoint
-      ((fun x : (t : spec₁.Domain) × spec₁.Range t =>
-        (⟨Sum.inl x.1, x.2⟩ : (t : (spec₁ + spec₂).Domain) × (spec₁ + spec₂).Range t)) ''
-          c₁.toSet)
-      ((fun x : (t : spec₂.Domain) × spec₂.Range t =>
-        (⟨Sum.inr x.1, x.2⟩ : (t : (spec₁ + spec₂).Domain) × (spec₁ + spec₂).Range t)) ''
-          c₂.toSet) := by
-    rw [Set.disjoint_left]
-    rintro ⟨t, r⟩ ⟨⟨t₁, r₁⟩, -, h₁⟩ ⟨⟨t₂, r₂⟩, -, h₂⟩
-    rw [← h₁] at h₂
-    exact absurd (Sigma.mk.inj h₂).1 (by simp)
-  rw [enncard, enncard, enncard, toSet_addEquiv, Set.encard_union_eq hdisj,
-    hinj₁.injOn.encard_image, hinj₂.injOn.encard_image]
-  simp
+  rw [enncard, toSet_addEquiv, Set.encard_union_eq, ENat.toENNReal_add]
+  · exact congrArg₂ (fun m n : ℕ∞ => (m + n : ℝ≥0∞))
+      ((Sum.inl_injective.sigma_map fun _ => Function.injective_id).encard_image _)
+      ((Sum.inr_injective.sigma_map fun _ => Function.injective_id).encard_image _)
+  · rw [Set.disjoint_left]
+    rintro _ ⟨_, -, rfl⟩ ⟨_, -, h⟩
+    simpa using congrArg Sigma.fst h
 
 end sum
 
@@ -742,12 +648,8 @@ variable {ι : Type u} {R S : OracleSpec.{u, v} ι} (e : ∀ input, R input ≃ 
 
 /-- Mapping retains chronological order, including repeated inputs. -/
 theorem mapAnswers_append (first second : QueryLog R) :
-    mapAnswers e (first ++ second) = mapAnswers e first ++ mapAnswers e second := by
-  let entryMap : ((input : ι) × R input) → Option ((input : ι) × S input) :=
-    fun entry => some ⟨entry.1, (e entry.1) entry.2⟩
-  change (first ++ second).filterMap entryMap =
-    first.filterMap entryMap ++ second.filterMap entryMap
-  exact List.filterMap_append
+    mapAnswers e (first ++ second) = mapAnswers e first ++ mapAnswers e second :=
+  List.filterMap_append
 
 /-- A singleton answer is converted at its original input. -/
 @[simp] theorem mapAnswers_singleton (input : ι) (answer : R input) :
@@ -807,7 +709,7 @@ def countQ (log : QueryLog spec) (p : spec.Domain → Prop) [DecidablePred p] : 
 lemma countQ_cons (entry : (t : spec.Domain) × spec.Range t) (log : QueryLog spec)
     (p : spec.Domain → Prop) [DecidablePred p] :
     countQ (entry :: log) p = if p entry.1 then countQ log p + 1 else countQ log p := by
-  by_cases hp : p entry.1 <;> simp [countQ, getQ_cons, hp, Nat.add_comm]
+  simp [countQ, apply_ite List.length]
 
 @[simp]
 lemma countQ_singleton (t : spec.Domain) (u : spec.Range t)
@@ -818,7 +720,7 @@ lemma countQ_singleton (t : spec.Domain) (u : spec.Range t)
 @[simp]
 lemma countQ_append (log log' : QueryLog spec) (p : spec.Domain → Prop) [DecidablePred p] :
     (log ++ log').countQ p = log.countQ p + log'.countQ p := by
-  simp [countQ, List.length_append]
+  simp [countQ]
 
 end countQ
 
@@ -853,7 +755,8 @@ lemma getQ_getElem?_eq_of_getQueryValue?_eq_some [DecidableEq ι]
 lemma getQueryValue?_eq_some_of_getQ_getElem? [DecidableEq ι]
     (log : QueryLog spec) (t : ι) (n : Nat) (u : spec.Range t)
     (h : (log.getQ (· = t))[n]? = some ⟨t, u⟩) :
-    getQueryValue? log t n = some u := by simp [getQueryValue?, h]
+    getQueryValue? log t n = some u := by
+  simp [getQueryValue?, h]
 
 /-- Every entry of `log.getQ (· = t)` has its first component equal to `t`. -/
 lemma getQ_eq_mem [DecidableEq ι] (log : QueryLog spec) (t : ι)
@@ -905,17 +808,7 @@ lemma countQ_eq_occurrences [DecidableEq ι] (log : QueryLog spec) (t : ι) :
   change log.countQ (· = t) = log.countP (fun event => decide (event.1 = t))
   induction log with
   | nil => rfl
-  | cons entry log ih =>
-      rcases entry with ⟨t', u⟩
-      by_cases h : t' = t
-      · subst t'
-        simp only [QueryLog.countQ, QueryLog.getQ_cons, ite_eq_left trivial,
-          List.length_cons]
-        rw [List.countP_cons_of_pos (by simp)]
-        simpa [QueryLog.countQ] using ih
-      · simp only [QueryLog.countQ, QueryLog.getQ_cons, ite_eq_right h]
-        rw [List.countP_cons_of_neg (by simp [h])]
-        simpa [QueryLog.countQ] using ih
+  | cons entry log ih => rw [countQ_cons, ih, List.countP_cons]; split <;> simp [*]
 
 /-- Query-log lookup is the `OracleSpec` specialization of dependent lookup
 on PolyFun traces. -/
@@ -928,20 +821,13 @@ lemma getQueryValue?_eq_getAt? [DecidableEq ι]
   | nil => rfl
   | cons entry log ih =>
       rw [FreeMonoid.ofList_cons]
-      rcases entry with ⟨t', u⟩
-      by_cases h : t' = t
-      · subst t'
-        cases n with
-        | zero =>
-            rw [getQueryValue?_cons_self_zero,
-              PFunctor.TraceList.getAt?_cons_self_zero]
+      obtain ⟨t', u⟩ := entry
+      obtain rfl | h := eq_or_ne t' t
+      · cases n with
+        | zero => rw [getQueryValue?_cons_self_zero, PFunctor.TraceList.getAt?_cons_self_zero]
         | succ n =>
-            rw [getQueryValue?_cons_self_succ,
-              PFunctor.TraceList.getAt?_cons_self_succ]
-            exact ih n
-      · rw [getQueryValue?_cons_of_ne ⟨t', u⟩ log t n (by simpa using h),
-          PFunctor.TraceList.getAt?_cons_of_ne h]
-        exact ih n
+            rw [getQueryValue?_cons_self_succ, PFunctor.TraceList.getAt?_cons_self_succ, ih]
+      · rw [getQueryValue?_cons_of_ne _ _ _ _ h, PFunctor.TraceList.getAt?_cons_of_ne h, ih]
 
 /-- Whether `log` has an entry for the query `t`. -/
 def wasQueried [DecidableEq ι] (log : QueryLog spec) (t : spec.Domain) : Bool :=
@@ -969,7 +855,7 @@ lemma wasQueried_cons_self [DecidableEq ι] {t : spec.Domain} {u : spec.Range t}
 lemma wasQueried_cons_of_ne [DecidableEq ι] {t t' : spec.Domain}
     {u : spec.Range t'} {log : QueryLog spec} (hne : t' ≠ t) :
     wasQueried (⟨t', u⟩ :: log) t = wasQueried log t := by
-  simp [wasQueried_eq_decide_mem_map_fst, List.mem_cons, hne.symm, eq_comm]
+  simp [wasQueried_eq_decide_mem_map_fst, hne.symm]
 
 @[simp]
 lemma wasQueried_nil [DecidableEq ι] (t : spec.Domain) :
@@ -1091,14 +977,14 @@ def update (seed : QuerySeed spec) (i : ι) (xs : List (spec.Range i)) : QuerySe
 
 @[simp]
 lemma update_self (seed : QuerySeed spec) (i : ι) (xs : List (spec.Range i)) :
-    seed.update i xs i = xs := by
-  exact functionUpdate_self seed i xs
+    seed.update i xs i = xs :=
+  functionUpdate_self seed i xs
 
 @[simp]
 lemma update_of_ne (seed : QuerySeed spec) (i : ι) (xs : List (spec.Range i))
     (j : ι) (hj : j ≠ i) :
-    seed.update i xs j = seed j := by
-  exact functionUpdate_of_ne seed i xs j hj
+    seed.update i xs j = seed j :=
+  functionUpdate_of_ne seed i xs j hj
 
 @[simp]
 lemma update_eq_self (seed : QuerySeed spec) (i : ι) : seed.update i (seed i) = seed :=
@@ -1112,9 +998,8 @@ lemma update_idem (seed : QuerySeed spec) (i : ι) (xs ys : List (spec.Range i))
 /-- Updates at distinct seed indices commute. -/
 lemma update_comm (seed : QuerySeed spec) {i j : ι} (h : i ≠ j)
     (xs : List (spec.Range i)) (ys : List (spec.Range j)) :
-    (seed.update i xs).update j ys = (seed.update j ys).update i xs := by
-  unfold update
-  exact Function.update_comm h xs ys seed
+    (seed.update i xs).update j ys = (seed.update j ys).update i xs :=
+  Function.update_comm (β := fun i => List (spec.Range i)) h xs ys seed
 
 /-- Append a list of values to the seed at index `i`. -/
 def addValues (seed : QuerySeed spec) {i : ι} (us : List (spec.Range i)) : QuerySeed spec :=
@@ -1124,18 +1009,15 @@ def addValues (seed : QuerySeed spec) {i : ι} (us : List (spec.Range i)) : Quer
 @[simp]
 lemma update_addValues_same (seed : QuerySeed spec) (i : ι)
     (us xs : List (spec.Range i)) :
-    (seed.addValues (i := i) us).update i xs = seed.update i xs := by
-  unfold addValues
-  exact update_idem seed i _ xs
+    (seed.addValues (i := i) us).update i xs = seed.update i xs :=
+  update_idem seed i _ xs
 
 /-- Appending at one seed index commutes with replacing a distinct index. -/
 lemma update_addValues_comm (seed : QuerySeed spec) {i j : ι} (h : i ≠ j)
     (us : List (spec.Range i)) (ys : List (spec.Range j)) :
     (seed.addValues (i := i) us).update j ys =
       (seed.update j ys).addValues (i := i) us := by
-  unfold addValues
-  rw [update_of_ne seed j ys i h]
-  exact update_comm seed h (seed i ++ us) ys
+  rw [addValues, addValues, update_of_ne seed j ys i h, update_comm seed h]
 
 @[simp]
 lemma addValues_self (seed : QuerySeed spec) {i : ι} (us : List (spec.Range i)) :
@@ -1215,16 +1097,11 @@ def takeAtIndex (seed : QuerySeed spec) (i : ι) (n : ℕ) : QuerySeed spec :=
 
 @[simp] lemma takeAtIndex_length (seed : QuerySeed spec) (i : ι) :
     seed.takeAtIndex i (seed i).length = seed :=
-  funext fun j => by
-    by_cases hj : j = i
-    · subst hj; simp [takeAtIndex]
-    · simp [takeAtIndex, hj]
+  by simp [takeAtIndex]
 
 lemma takeAtIndex_addValues_drop (seed : QuerySeed spec) (i : ι) (n : ℕ) :
     (seed.takeAtIndex i n).addValues ((seed i).drop n) = seed := by
-  ext j; by_cases hj : j = i
-  · subst hj; simp [takeAtIndex, addValues, List.take_append_drop]
-  · simp [takeAtIndex, addValues, hj]
+  simp [takeAtIndex, addValues]
 
 /-- Pop one value from index `i`, returning the consumed value and updated seed when nonempty. -/
 def pop (seed : QuerySeed spec) (i : ι) : Option (spec.Range i × QuerySeed spec) :=
@@ -1235,39 +1112,29 @@ def pop (seed : QuerySeed spec) (i : ι) : Option (spec.Range i × QuerySeed spe
 @[simp]
 lemma pop_eq_none_iff (seed : QuerySeed spec) (i : ι) :
     seed.pop i = none ↔ seed i = [] := by
-  unfold pop
-  cases hsi : seed i <;> simp
+  cases h : seed i <;> simp [pop, h]
 
 lemma pop_eq_some_of_cons (seed : QuerySeed spec) (i : ι)
     (u : spec.Range i) (us : List (spec.Range i))
     (h : seed i = u :: us) :
     seed.pop i = some (u, seed.update i us) := by
-  unfold pop
-  simp [h]
+  simp [pop, h]
 
 lemma cons_of_pop_eq_some (seed : QuerySeed spec) (i : ι)
     (u : spec.Range i) (rest : QuerySeed spec)
     (h : seed.pop i = some (u, rest)) :
     u :: rest i = seed i := by
   unfold pop at h
-  cases hsi : seed i with
-  | nil => simp [hsi] at h
-  | cons u0 us =>
-    simp only [hsi, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    simp
+  split at h <;> cases h
+  simp [*]
 
 lemma rest_eq_update_tail_of_pop_eq_some (seed : QuerySeed spec) (i : ι)
     (u : spec.Range i) (rest : QuerySeed spec)
     (h : seed.pop i = some (u, rest)) :
     rest = seed.update i ((seed i).tail) := by
   unfold pop at h
-  cases hsi : seed i with
-  | nil => simp [hsi] at h
-  | cons u0 us =>
-    simp only [hsi, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    simp
+  split at h <;> cases h
+  simp [*]
 
 /-- Construct a query seed from a list at a single index. -/
 def ofList {i : ι} (xs : List (spec.Range i)) : QuerySeed spec :=
@@ -1283,14 +1150,8 @@ lemma eq_addValues_iff (seed seed' : QuerySeed spec)
     {i : ι} (xs : List (spec.Range i)) :
     seed = seed'.addValues xs ↔ seed' i ++ xs = seed i ∧
       ∀ j, j ≠ i → seed' j = seed j := by
-  constructor
-  · rintro rfl
-    exact ⟨by simp, fun j hj => by simp [addValues, hj]⟩
-  · rintro ⟨happ, hother⟩
-    funext j
-    by_cases hj : j = i
-    · subst hj; rw [addValues_self]; exact happ.symm
-    · rw [addValues_of_ne _ _ hj, hother j hj]
+  refine ⟨by rintro rfl; simp +contextual, fun ⟨happ, hother⟩ => funext fun j => ?_⟩
+  obtain rfl | hj := eq_or_ne j i <;> simp [*]
 
 lemma addValues_eq_iff (seed seed' : QuerySeed spec)
     {i : ι} (xs : List (spec.Range i)) :
@@ -1301,53 +1162,33 @@ lemma addValues_eq_iff (seed seed' : QuerySeed spec)
 @[simp]
 lemma pop_prependValues_singleton (s' : QuerySeed spec) (i : ι) (u : spec.Range i) :
     (s'.prependValues [u]).pop i = some (u, s') := by
-  simp only [pop, prependValues, update_self, List.singleton_append, update_idem, update_eq_self]
+  simp [pop, prependValues]
 
 lemma prependValues_singleton_injective (i : ι) :
     Function.Injective (fun (p : spec.Range i × QuerySeed spec) => p.2.prependValues [p.1]) := by
   intro ⟨u₁, s₁⟩ ⟨u₂, s₂⟩ h
-  obtain ⟨hu, hst⟩ := List.cons_eq_cons.mp <|
-    by simpa only [prependValues_singleton] using congr_fun h i
-  refine Prod.ext hu (funext fun j => ?_)
-  by_cases hj : j = i
-  · exact hj ▸ hst
-  · simpa only [prependValues_of_ne _ _ hj] using congr_fun h j
+  simpa using congrArg (pop · i) h
 
 lemma eq_prependValues_of_pop_eq_some {seed : QuerySeed spec} {i : ι}
     {u : spec.Range i} {rest : QuerySeed spec} (h : seed.pop i = some (u, rest)) :
     rest.prependValues [u] = seed := by
-  have hcons := cons_of_pop_eq_some seed i u rest h
-  have hrest := rest_eq_update_tail_of_pop_eq_some seed i u rest h
-  funext j
-  by_cases hj : j = i
-  · subst hj; simpa [prependValues_singleton] using hcons
-  · rw [prependValues_of_ne _ _ hj, hrest]
-    exact update_of_ne seed i _ j hj
+  rw [prependValues, List.singleton_append, cons_of_pop_eq_some seed i u rest h,
+    rest_eq_update_tail_of_pop_eq_some seed i u rest h, update_idem, update_eq_self]
 
 lemma pop_takeAtIndex_prependValues_of_ne (s' : QuerySeed spec) (i₀ : ι) (k : ℕ)
     {t : ι} (u₀ : spec.Range t) (hti : t ≠ i₀) :
     ((s'.prependValues [u₀]).takeAtIndex i₀ k).pop t =
       some (u₀, s'.takeAtIndex i₀ k) := by
-  have h1 : ((s'.prependValues [u₀]).takeAtIndex i₀ k) t = u₀ :: s' t := by
-    rw [takeAtIndex_apply_of_ne _ _ _ _ hti, prependValues_singleton]
-  rw [pop_eq_some_of_cons _ _ u₀ (s' t) h1]
-  refine congrArg some (Prod.ext rfl (funext fun j => ?_))
-  by_cases hj : j = t <;> by_cases hji : j = i₀ <;> subst_vars <;>
-    simp_all [update_self, update_of_ne, takeAtIndex_apply_self,
-      takeAtIndex_apply_of_ne, prependValues_of_ne]
+  rw [← pop_prependValues_singleton (s'.takeAtIndex i₀ k), takeAtIndex, takeAtIndex,
+    prependValues, prependValues, update_of_ne _ _ _ _ hti, update_of_ne _ _ _ _ hti.symm,
+    update_comm _ hti]
 
 lemma pop_takeAtIndex_prependValues_self (s' : QuerySeed spec) (i₀ : ι)
     (u₀ : spec.Range i₀) {k : ℕ} (hk : 0 < k) :
     ((s'.prependValues [u₀]).takeAtIndex i₀ k).pop i₀ =
       some (u₀, s'.takeAtIndex i₀ (k - 1)) := by
-  have h1 : ((s'.prependValues [u₀]).takeAtIndex i₀ k) i₀ =
-      u₀ :: (s' i₀).take (k - 1) := by
-    simp only [takeAtIndex_apply_self, prependValues_singleton, List.take_cons hk]
-  rw [pop_eq_some_of_cons _ _ u₀ ((s' i₀).take (k - 1)) h1]
-  refine congrArg some (Prod.ext rfl (funext fun j => ?_))
-  by_cases hj : j = i₀ <;> subst_vars <;>
-    simp_all [update_self, update_of_ne, takeAtIndex_apply_self,
-      takeAtIndex_apply_of_ne, prependValues_of_ne]
+  rw [← pop_prependValues_singleton (s'.takeAtIndex i₀ (k - 1))]
+  simp [takeAtIndex, prependValues, List.take_cons hk]
 
 end QuerySeed
 

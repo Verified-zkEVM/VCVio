@@ -177,13 +177,8 @@ lemma run_ghostSignDrawBody_succ (pk : Stmt) (sk : Wit) (msg : M) (n : ℕ)
                 (ghostSignDrawBody ids M pk sk msg n).run re := by
   simp only [ghostSignDrawBody, bind_assoc, StateT.run_bind, OracleComp.liftM_run_StateT,
     pure_bind]
-  refine congrArg (ids.commit pk sk >>= ·) (funext fun ws => ?_)
-  obtain ⟨w, st⟩ := ws
-  refine congrArg (uniformSample Chal >>= ·) (funext fun ch => ?_)
-  refine congrArg (ids.respond pk sk st ch >>= ·) (funext fun oz => ?_)
-  cases oz with
-  | some z => simp [StateT.run_modify]
-  | none => simp [StateT.run_bind, StateT.run_pure, map_eq_bind_pure_comp, Function.comp]
+  refine bind_congr fun ws => bind_congr fun ch => bind_congr fun oz => ?_
+  cases oz <;> simp
 
 end scaffold
 

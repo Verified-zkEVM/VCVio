@@ -91,23 +91,16 @@ private theorem relabel_run
         (QueryImpl.ofLift unifSpec (OracleComp (weightedInterfaceSpec M M G₁)))
         sourceOracle)) p := by
   apply QueryImpl.simulateQ_simulateQ_eq_of_apply
+  have h (q : Explained F (AGM.Query M) (AGM.Group G₁ G₂)) := simulateQ_spec_query
+    (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
+    (forgetExplanations (LinearFunctional.sourceOracle (G₁ := G₁) (G₂ := G₂))) q
   rintro ⟨⟨(m | m) | n, gs⟩, cs⟩
-  · exact simulateQ_spec_query
-      (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
-      (forgetExplanations LinearFunctional.sourceOracle)
-      (⟨⟨.inl (.inr m), gs⟩, cs⟩ : Explained F (AGM.Query M) (AGM.Group G₁ G₂))
-  · exact simulateQ_spec_query
-      (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
-      (forgetExplanations LinearFunctional.sourceOracle)
-      (⟨⟨.inr m, gs⟩, cs⟩ : Explained F (AGM.Query M) (AGM.Group G₁ G₂))
-  · have h := simulateQ_spec_query
-      (spec := explainedSpec F (AGM.Group G₁ G₂) (AGM.Query M) AGM.Reply)
-      (forgetExplanations (LinearFunctional.sourceOracle (G₁ := G₁) (G₂ := G₂)))
-      (⟨⟨.inl (.inl n), gs⟩, cs⟩ : Explained F (AGM.Query M) (AGM.Group G₁ G₂))
-    have he : sourceInputs ([] : List G₁) ([] : List G₂) = fun _ => [] := by
+  · exact h ⟨⟨.inl (.inr m), gs⟩, cs⟩
+  · exact h ⟨⟨.inr m, gs⟩, cs⟩
+  · have he : sourceInputs ([] : List G₁) ([] : List G₂) = fun _ => [] := by
       funext b
       cases b <;> rfl
-    refine h.trans ?_
+    refine (h ⟨⟨.inl (.inl n), gs⟩, cs⟩).trans ?_
     change (do
       let a ← (liftM ((weightedInterfaceSpec M M G₁).query (.inl (.inl n))) :
         OracleComp (weightedInterfaceSpec M M G₁) (Fin (n + 1)))
@@ -140,9 +133,8 @@ theorem Adversary.toAlgebraic_toUnforgeableAdversary [Field F] [SampleableType F
     (AGM.initialInput g₁ g₂ pk)
   unfold Interaction.Adversary.run at h
   rw [run_value, game_sourceOracle] at h
-  have hd := congrArg (fun p =>
-    (fun out : Message M (AGM.Group G₁ G₂) =>
-      (out.data, (out.groups false).headD 0)) <$> p) h
+  have hd := congrArg ((fun out : Message M (AGM.Group G₁ G₂) =>
+    (out.data, (out.groups false).headD 0)) <$> ·) h
   simp only [Adversary.toAlgebraic, relabel_run, Functor.map_map,
     Pairing.sourceValue, Pairing.pairingMessage,
     AGM.initialInput, sourceInputs, initialInput] at hd ⊢

@@ -70,8 +70,7 @@ theorem map_lazyExecution_eq_run [DecidableEq Label] [SampleableType G]
       (∅, [])).trans (runGameWithCoins_run Prod.snd (provenanceSample n fun _ : Label => $ᵗ G) A
         ⟨(), fun _ => List.ofFn fixed⟩ _).symm)
   simp only [Functor.map_map, Prod.map, id_eq] at h
-  rw [lazyExecution, Functor.map_map]
-  exact h
+  rwa [lazyExecution, Functor.map_map]
 
 /-- The origins of the receipts are the fixed inputs followed by the hashed labels. -/
 theorem receiptState_origins (fixed : Fin n → G) (c : (Label →ₒ G).QueryCache)
@@ -171,17 +170,8 @@ theorem slotExecution_relation [DecidableEq Label] [SampleableType G]
 private theorem split_sample_bijective [SMul F G] (g : G)
     (hg : Function.Bijective (· • g : F → G)) :
     Function.Bijective (fun x : Origin n (Fin q) → F =>
-      ((fun i => x (.inl i) • g), (fun i => x (.inr i) • g))) := by
-  constructor
-  · intro x y h
-    funext i
-    apply hg.injective
-    cases i with
-    | inl i => exact congrFun (congrArg Prod.fst h) i
-    | inr i => exact congrFun (congrArg Prod.snd h) i
-  · rintro ⟨a, b⟩
-    choose x hx using fun i : Origin n (Fin q) => hg.surjective (Sum.elim a b i)
-    refine ⟨x, Prod.ext (funext fun i => hx (.inl i)) (funext fun i => hx (.inr i))⟩
+      ((fun i => x (.inl i) • g), (fun i => x (.inr i) • g))) :=
+  (Equiv.sumArrowEquivProdArrow _ _ G).bijective.comp hg.comp_left
 
 /-- The honest lazy trial equals execution with independent challenge coordinates for fixed
 inputs and first-use hash slots, when scalar multiplication by `g` is bijective. This is a joint
@@ -201,10 +191,8 @@ theorem lazyTrial_eq_slotTrial [DecidableEq Label] [SampleableType F] [Sampleabl
       (rawProgram (A.main ⟨(), fun _ => List.ofFn pair.1⟩)) pair.2
   have hs := (SampleableType.map_uniformSample_evalDistEq_of_bijective
     (split_sample_bijective (n := n) (q := q) g hg)).bind_left f
-  have hl := EvalDistEq.bind_right ($ᵗ (Fin n → G)) (fun fixed =>
-    SlotRenaming.simulateQ_honest_eq_uniform_table (q := q)
-      (rawProgram (A.main ⟨(), fun _ => List.ofFn fixed⟩)))
-  apply hl.trans
+  refine (EvalDistEq.bind_right ($ᵗ (Fin n → G)) fun fixed =>
+    SlotRenaming.simulateQ_honest_eq_uniform_table (q := q) _).trans ?_
   simpa only [SampleableType.uniformSample_prod_eq_bind, bind_assoc, pure_bind,
     bind_map_left, f, slotExecution] using hs.symm
 

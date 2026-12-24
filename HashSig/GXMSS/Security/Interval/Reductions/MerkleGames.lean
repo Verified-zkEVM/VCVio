@@ -215,7 +215,7 @@ private structure IntervalTCRState (H : Type) (h v : ℕ) (I : Interval h) where
   fillers : Fillers I H
   key : Option ((Fin (2 ^ h) → Fin v → H) × H)
 
-private noncomputable def tcrIntervalSetup [SampleableType H]
+private def tcrIntervalSetup [SampleableType H]
     (P : HashInstance PP T X H h w v) (I : Interval h) (capacity : ℕ) :
     OracleComp (unifSpec + (SM_DT_TCR_challengeSpec T X H +
       collectionSpec (SM_DT_TCR_Problem.standalone P.thf capacity).thColl))
@@ -308,7 +308,7 @@ private def intervalMerkleCandidate [DecidableEq T] [DecidableEq X] [DecidableEq
 hash inputs, stopping at the first refusal. If all are accepted, the endpoints and root form the
 key on which it runs the forger after the seed is revealed. It returns the registered target and
 colliding input found by `intervalMerkleCandidate`. -/
-noncomputable def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [SampleableType R]
+def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
@@ -329,7 +329,7 @@ noncomputable def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [S
       return intervalMerkleCandidate P enc I pp state.starts endpoints state.fillers out
 
 /-- The Merkle reduction at the complete tree's exact registration budget. -/
-noncomputable def merkleTargetCollisionAdversary [SampleableType H] [SampleableType R]
+def merkleTargetCollisionAdversary [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
