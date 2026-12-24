@@ -625,7 +625,7 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- Filtered adaptive interval splice interaction. A successful signing word below the
 selected cut kills the run; fresh inactive requests return failure and consume their epoch. -/
-noncomputable def filteredChainSpliceView [SampleableType R]
+def filteredChainSpliceView [SampleableType R]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M

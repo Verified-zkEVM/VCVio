@@ -131,7 +131,7 @@ private structure ChainState (T X H : Type) (h v : ℕ) (I : Interval h) where
   fallback : H
   fillers : Fillers I H
 
-private noncomputable def chainSetup [SampleableType H]
+private def chainSetup [SampleableType H]
     (P : HashInstance PP T X H h w v) (I : Interval h) :
     OracleComp (unifSpec + (SM_DT_TCR_challengeSpec T X H +
       collectionSpec (chainTCRProblem P).thColl)) (ChainState T X H h v I) := do
@@ -347,7 +347,7 @@ private theorem secondChain_registeredTarget_wins
       (List.getElem?_idxOf hm) hsound
 
 /-- Encoding collision experiment in the interval source signing interaction. -/
-noncomputable def encodingCollisionExperiment
+def encodingCollisionExperiment
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
@@ -370,7 +370,7 @@ theorem encodingCollisionMass_le_advantage
   simpa only [encodingCollisionExperiment, ← prEvent_eq_evalDist_singleton, prEvent_map]
     using intervalEncodingCollisionMass_le_advantage P enc qs K I A hbound
 
-private noncomputable def chainCollisionReduction
+private def chainCollisionReduction
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
@@ -389,7 +389,7 @@ private noncomputable def chainCollisionReduction
 
 /-- When the message and randomizer agree, submit the second chain input at the registered
 honest input of the first unequal OTS coordinate. -/
-noncomputable def sameMessageRandomizerChainTargetCollisionReduction
+def sameMessageRandomizerChainTargetCollisionReduction
     [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
@@ -400,7 +400,7 @@ noncomputable def sameMessageRandomizerChainTargetCollisionReduction
 
 /-- Register the chain inputs before learning the seed, then use the first smaller forged digit
 to find a collision with one of those inputs. -/
-noncomputable def chainCutTargetCollisionReduction [SampleableType H] [SampleableType R]
+def chainCutTargetCollisionReduction [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
@@ -408,7 +408,7 @@ noncomputable def chainCutTargetCollisionReduction [SampleableType H] [Sampleabl
       (GXMSS.Signature R H h v)) : SM_DT_TCR_Adversary (chainTCRProblem P) :=
   chainCollisionReduction P enc K I A (secondChainCandidate P enc)
 
-private noncomputable def sameMessageRandomizerChainCollisionEvent
+private def sameMessageRandomizerChainCollisionEvent
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
@@ -424,7 +424,7 @@ private noncomputable def sameMessageRandomizerChainCollisionEvent
         honest.ots ≠ signature.ots)
     | _ => false
 
-private noncomputable def chainCutCollisionEvent
+private def chainCutCollisionEvent
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
@@ -448,7 +448,7 @@ private noncomputable def chainCutCollisionEvent
 
 /-- Test the signing history for an active matching forgery with the signed message and
 randomizer and a different OTS vector. -/
-noncomputable def sameMessageRandomizerChainCollisionExperiment
+def sameMessageRandomizerChainCollisionExperiment
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
@@ -459,7 +459,7 @@ noncomputable def sameMessageRandomizerChainCollisionExperiment
     (scheme P enc K I).interactionWithSecretKey A
 
 /-- Test whether a forged chain fails to reach the signed value at the designated cut. -/
-noncomputable def chainCutCollisionExperiment
+def chainCutCollisionExperiment
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
@@ -725,10 +725,10 @@ variable [SampleableType H] [SampleableType R] (K : ℕ) (I : Interval h)
 
 /-- Register the honest chain targets once. On the resulting signing view, return the
 same-payload candidate if it wins the public collision test, or the designated-cut candidate. -/
-noncomputable def combinedChainTargetCollisionReduction : SM_DT_TCR_Adversary (chainTCRProblem P) :=
+def combinedChainTargetCollisionReduction : SM_DT_TCR_Adversary (chainTCRProblem P) :=
   chainCollisionReduction P enc K I A (combinedChainCandidate P enc)
 
-private noncomputable def candidateView : ProbComp (CandidateView PP T X H M R h v) := do
+private def candidateView : ProbComp (CandidateView PP T X H M R h v) := do
   let pp ← P.thf.seedGen
   let fallback ← ($ᵗ H)
   let starts ← GXMSS.sampleStarts H h v
@@ -802,14 +802,14 @@ open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash
   GXMSS.IntervalMerkle SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
-private noncomputable def intervalResultFromView {I : Interval h}
+private def intervalResultFromView {I : Interval h}
     (sk : GXMSS.Interval.SecretKey PP H h v I)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : ChainSpliceResult PP H M R h v :=
   ⟨out.1, sk.complete, out.2.1, out.2.2⟩
 
 /-- Observe the chain remainder on the interval signing interaction with its secret key. -/
-@[expose] noncomputable def activeRemainderExperiment
+@[expose] def activeRemainderExperiment
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
