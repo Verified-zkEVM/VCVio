@@ -39,9 +39,7 @@ theorem explainProgram_transcript_view [Field F]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (hash sign : R → G₁)
     (program : OracleComp (adversarySpec F M) (Message M (fun _ : PSort => Handle)))
     (st : Pairing.Tracked F (AGM.Group G₁ G₂) Gₜ) (tr : LinearFunctional.Transcript M) :
-    (fun a => (a.1.value.data,
-      (if (a.1.value.groups false).isEmpty then []
-        else (a.1.coefficients false).headD []), a.2)) <$>
+    (fun a => (a.1.value.data, (a.1.coefficients false).headD [], a.2)) <$>
       (simulateQ (LinearFunctional.transcriptOracle hash sign)
         (simulateQ (forgetExplanations LinearFunctional.sourceOracle)
           (simulateQ relabel
@@ -57,9 +55,7 @@ theorem explainProgram_transcript_view [Field F]
   induction program using OracleComp.inductionOn generalizing st tr with
   | pure out =>
       simp only [Pairing.explainProgram_pure, simulateQ_pure, StateT.run_pure, map_pure]
-      congr 1
-      cases ho : out.groups .g₁ <;>
-        simp [realReductionView, explain, Pairing.sourceMessage, ho]
+      rfl
   | query_bind q next ih =>
       rw [run_simulateQ_query_bind]
       simp only [map_bind]
