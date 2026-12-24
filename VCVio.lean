@@ -640,6 +640,9 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies.Cost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies.Registration
+public import VCVio.OracleComp.QueryTracking.RandomOracle.Observation
+public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBatch
+public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBind
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Derivations
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.GraphCost
@@ -665,6 +668,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
 public import VCVio.OracleComp.QueryTracking.RandomOracle.StatefulTable
+public import VCVio.OracleComp.QueryTracking.RandomOracle.TableProjection
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TableSlice
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Tape
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TouchRead
