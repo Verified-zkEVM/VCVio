@@ -58,13 +58,9 @@ private theorem queryFin_uniform [DecidableEq D] [SampleableType G]
     (simulateQ randomOracle (queryFin n labels)).run' cache =ᵈ ($ᵗ (Fin n → G)) := by
   induction n generalizing cache with
   | zero =>
-    apply EvalDistEq.of_forall_prEvent_eq
-    intro p
-    have hp : p = fun _ => p Fin.elim0 := funext fun x =>
-      congrArg p (Subsingleton.elim x Fin.elim0)
-    rw [hp]
-    simp only [queryFin, simulateQ_pure, StateT.run'_eq, StateT.run_pure, map_pure]
-    simp only [← bind_pure_comp, OracleComp.prEvent_bind_const]
+    have h := OracleComp.EvalDistEq.map_const ($ᵗ (Fin 0 → G)) (Fin.elim0 : Fin 0 → G)
+    rw [show (fun _ => Fin.elim0) = id from funext fun _ => Subsingleton.elim _ _, id_map] at h
+    simpa [queryFin] using h.symm
   | succ n ih =>
     have he : (simulateQ randomOracle (queryFin (n + 1) labels)).run' cache =
         (do
@@ -74,25 +70,11 @@ private theorem queryFin_uniform [DecidableEq D] [SampleableType G]
           pure (Fin.cons g gs)) := by
       simp [queryFin, StateT.run'_eq, StateT.run_bind, hfresh 0]
     rw [he]
-    refine EvalDistEq.trans (my := (do
-      let g ← $ᵗ G
-      let gs ← $ᵗ (Fin n → G)
-      pure (Fin.cons g gs) : ProbComp (Fin (n + 1) → G))) ?_ ?_
-    · apply EvalDistEq.bind_right
-      intro g
-      have hf : ∀ i : Fin n, (cache.cacheQuery (labels 0) g) (labels i.succ) = none := by
-        intro i
-        rw [QueryCache.cacheQuery_of_ne _ _ (fun h => Fin.succ_ne_zero i (hinj h))]
-        exact hfresh i.succ
-      exact (ih (fun i => labels i.succ) (hinj.comp (Fin.succ_injective n))
-        (cache.cacheQuery (labels 0) g) hf).bind_left
-          (fun gs => (pure (Fin.cons g gs) : ProbComp (Fin (n + 1) → G)))
-    · apply EvalDistEq.of_forall_prEvent_eq
-      intro p
-      simpa only [prEvent_norm] using
-        SampleableType.prEvent_uniformSample_pair_of_bijective
-          (g := fun (g : G) (gs : Fin n → G) => (Fin.cons g gs : Fin (n + 1) → G))
-          (Fin.consEquiv (fun _ : Fin (n + 1) => G)).bijective p
+    refine .trans (.bind_right _ fun g => .bind_left (ih _ (hinj.comp (Fin.succ_injective n)) _
+      fun i => ?_) _) (SampleableType.evalDistEq_uniformSample_pair_of_bijective
+        (Fin.consEquiv fun _ : Fin (n + 1) => G).bijective)
+    exact (QueryCache.cacheQuery_of_ne _ _ fun h => Fin.succ_ne_zero i (hinj h)).trans
+      (hfresh i.succ)
 
 /-- Query each basis label once, in the order of the index type's enumeration
 `FinEnum.equiv`. -/

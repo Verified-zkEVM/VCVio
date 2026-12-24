@@ -75,14 +75,14 @@ private def relGoalShape? (target : Expr) : Option RelGoalShape := do
   else
     none
 
+/-- Reduce the two computations of a relational goal with reducible `whnf`. -/
+private def whnfComps (oa ob : Expr) : MetaM (Expr × Expr) :=
+  return (← whnfReducible (← instantiateMVars oa), ← whnfReducible (← instantiateMVars ob))
+
 private def currentRelGoalShape? : TacticM (Option RelGoalShape) := do
-  let target ← instantiateMVars (← getMainTarget)
-  match relGoalShape? target with
-  | none => return none
-  | some shape =>
-      let oa ← whnfReducible (← instantiateMVars shape.oa)
-      let ob ← whnfReducible (← instantiateMVars shape.ob)
-      return some { shape with oa, ob }
+  let some shape := relGoalShape? (← instantiateMVars (← getMainTarget)) | return none
+  let (oa, ob) ← whnfComps shape.oa shape.ob
+  return some { shape with oa, ob }
 
 private def relCompsDefEq (oa ob : Expr) : TacticM Bool := do
   let saved ← saveState
@@ -219,33 +219,15 @@ def tryCloseRelGoalImmediate : TacticM Bool := withMainContext do
   return false
 
 private def relationalGoalParts? (target : Expr) : Option (Expr × Expr × Expr) :=
-  match relTripleGoalParts? target with
-  | some parts => some parts
-  | none =>
-      match relWPGoalParts? target with
-      | some parts => some parts
-      | none =>
-          match stdDoRelTripleGoalParts? target with
-          | some (_, oa, ob, post) => some (oa, ob, post)
-          | none => none
+  relTripleGoalParts? target <|> relWPGoalParts? target <|>
+    (stdDoRelTripleGoalParts? target).map (·.2)
 
 private def isStdDoRelTripleGoal (target : Expr) : Bool :=
   (stdDoRelTripleGoalParts? target).isSome
 
-private def sameMVarId (x y : MVarId) : Bool :=
-  x.name == y.name
-
 private def stripSuffix? (xs suffix : List MVarId) : Option (List MVarId) :=
-  if xs.length < suffix.length then
-    none
-  else
-    let splitAt := xs.length - suffix.length
-    let pref := xs.take splitAt
-    let tail := xs.drop splitAt
-    if (tail.zip suffix).all fun (x, y) => sameMVarId x y then
-      some pref
-    else
-      none
+  let (pref, tail) := xs.splitAt (xs.length - suffix.length)
+  if tail == suffix then some pref else none
 
 private def ownedSubgoalsAfterMainStep (before after : List MVarId) : List MVarId × List MVarId :=
   match before with
@@ -306,8 +288,7 @@ private def runStdDoRelTripleBindLeftRule : TacticM Bool := do
   let target ← instantiateMVars (← getMainTarget)
   let some (_pre, oa, ob, _post) := stdDoRelTripleGoalParts? target
     | return false
-  let oa ← whnfReducible (← instantiateMVars oa)
-  let ob ← whnfReducible (← instantiateMVars ob)
+  let (oa, ob) ← whnfComps oa ob
   unless isBindExpr oa && !isBindExpr ob do
     return false
   tryEvalTacticSyntax (← `(tactic|
@@ -318,8 +299,7 @@ private def runStdDoRelTripleBindRightRule : TacticM Bool := do
   let target ← instantiateMVars (← getMainTarget)
   let some (_pre, oa, ob, _post) := stdDoRelTripleGoalParts? target
     | return false
-  let oa ← whnfReducible (← instantiateMVars oa)
-  let ob ← whnfReducible (← instantiateMVars ob)
+  let (oa, ob) ← whnfComps oa ob
   unless !isBindExpr oa && isBindExpr ob do
     return false
   tryEvalTacticSyntax (← `(tactic|
@@ -357,15 +337,33 @@ private def tryCloseRelOwnedGoal : TacticM Bool := do
         | (repeat intro; split_ifs <;> simp only [Lean.Order.PartialOrder.rel])))
   return ok && (← getGoals).isEmpty
 
-private def closeOwnedRelSubgoals (owned : List MVarId) : TacticM (List MVarId) := do
+/-- Run `close` on each of the goals `owned` that is not yet assigned, and return the goals that
+it leaves. -/
+private def closeOwnedRelSubgoals (owned : List MVarId)
+    (close : TacticM Bool := tryCloseRelOwnedGoal) : TacticM (List MVarId) := do
   let mut remaining : List MVarId := []
   for goal in owned do
     if ← goal.isAssigned then
       continue
     setGoals [goal]
-    unless ← tryCloseRelOwnedGoal do
+    unless ← close do
       remaining := remaining ++ (← getGoals)
   return remaining
+
+/-- Run `closeOwnedRelSubgoals` on the goals that a step on the main goal of `before` produced,
+keeping the other goals of `before` after them. -/
+private def closeRelStepGoals (before : List MVarId) : TacticM Unit := do
+  let (owned, rest) := ownedSubgoalsAfterMainStep before (← getGoals)
+  setGoals ((← closeOwnedRelSubgoals owned) ++ rest)
+
+/-- Run `step`, and restore the tactic state if it throws or, with `requireClosed`, if it leaves
+a goal open. Returns whether the step was kept. -/
+private def tryRelStep (step : TacticM Unit) (requireClosed : Bool := false) : TacticM Bool := do
+  let saved ← saveState
+  if (← observing? step).isSome && (!requireClosed || (← getGoals).isEmpty) then
+    return true
+  saved.restore
+  return false
 
 /-- Cheap owned-goal closer used after explicit user-guided decomposition.
 
@@ -390,17 +388,6 @@ private def tryCloseRelOwnedGoalCheap : TacticM Bool := do
                 first | rfl | assumption | symm; assumption))
         | (simp only [OracleComp.ProgramLogic.Relational.EqRel]; symm; assumption)))
   return ok && (← getGoals).isEmpty
-
-/-- Run `tryCloseRelOwnedGoalCheap` on exactly the listed owned goals, preserving failures. -/
-private def closeOwnedRelSubgoalsCheap (owned : List MVarId) : TacticM (List MVarId) := do
-  let mut remaining : List MVarId := []
-  for goal in owned do
-    if ← goal.isAssigned then
-      continue
-    setGoals [goal]
-    unless ← tryCloseRelOwnedGoalCheap do
-      remaining := remaining ++ (← getGoals)
-  return remaining
 
 /-- After `relTriple_bind ?_ ?_` produces `[sample, continuation, …pre-existing]`,
 this helper tries to auto-close the sample subgoal (typically `RelTriple oa oa
@@ -433,7 +420,7 @@ private def closeSampleAndCheapContinuation : TacticM Unit := do
   match goalsBefore with
   | sample :: continuation :: rest =>
       let postSample ← closeOwnedRelSubgoals [sample]
-      let postCont ← closeOwnedRelSubgoalsCheap [continuation]
+      let postCont ← closeOwnedRelSubgoals [continuation] tryCloseRelOwnedGoalCheap
       setGoals (postCont ++ postSample ++ rest)
   | _ => pure ()
 
@@ -554,9 +541,7 @@ def runRelBindRuleUsing (R : TSyntax `term) : TacticM Bool := do
     return true
   -- Fallback 2: hint may be a bijection `f : α → α` (not a relation).
   -- Try the bijection-coupling recipe used when both sides bind a uniform sample.
-  if ← runRelBindBijRuleUsing R then
-    return true
-  return false
+  runRelBindBijRuleUsing R
 
 /-- Apply the relational rule for mapping both computations. -/
 def runRelMapRule : TacticM Bool := do
@@ -578,19 +563,13 @@ def runRelMapMRule : TacticM Bool := do
     refine OracleComp.ProgramLogic.Relational.relTriple_list_mapM
       (Rin := OracleComp.ProgramLogic.Relational.EqRel _) ?_ ?_))
 
-private def closeRelAssumptionSideGoals (before : List MVarId) : TacticM Unit := do
-  let after ← getGoals
-  let (owned, rest) := ownedSubgoalsAfterMainStep before after
-  let remainingOwned ← closeOwnedRelSubgoals owned
-  setGoals (remainingOwned ++ rest)
-
 /-- Apply relational list traversal with an explicit input-element relation. -/
 def runRelMapMRuleUsing (R : TSyntax `term) : TacticM Bool := do
   let before ← getGoals
   if ← tryEvalTacticSyntax (← `(tactic|
       refine OracleComp.ProgramLogic.Relational.relTriple_list_mapM
         (Rin := $R) ?_ ?_)) then
-    closeRelAssumptionSideGoals before
+    closeRelStepGoals before
     return true
   return false
 
@@ -605,7 +584,7 @@ def runRelFoldlMRuleUsing (R : TSyntax `term) : TacticM Bool := do
   if ← tryEvalTacticSyntax (← `(tactic|
       refine OracleComp.ProgramLogic.Relational.relTriple_list_foldlM
         (Rin := $R) ?_ ?_ ?_)) then
-    closeRelAssumptionSideGoals before
+    closeRelStepGoals before
     return true
   return false
 
@@ -648,10 +627,7 @@ def runRelCondRule : TacticM Bool := do
       tryEvalTacticSyntax (← `(tactic|
         (simp only [game_rule]
          apply OracleComp.ProgramLogic.Relational.relTriple_if <;> intro _))) then
-    let after ← getGoals
-    let (owned, rest) := ownedSubgoalsAfterMainStep before after
-    let remainingOwned ← closeOwnedRelSubgoals owned
-    setGoals (remainingOwned ++ rest)
+    closeRelStepGoals before
     return true
   return false
 
@@ -752,39 +728,23 @@ def runRelSimDistRule : TacticM Bool := withMainContext do
         apply OracleComp.ProgramLogic.Relational.relTriple_simulateQ_run'_of_impl_evalDistEq))
   | none => return false
 
-private def rawRelWPGoalParts? (target : Expr) : Option (Expr × Expr × Expr) := do
-  if let some parts := relWPGoalParts? target then
-    return parts
+/-- Extract the lower bound, both computations and the three postconditions from a goal
+`pre ≤ rwp oa ob post epost₁ epost₂` or `pre ⊑ rwp oa ob post epost₁ epost₂`. -/
+private def rawRelWPGoalFullParts? (target : Expr) :
+    Option (Expr × Expr × Expr × Expr × Expr × Expr) := do
   let target := target.consumeMData
-  let rhs ←
-    if target.isAppOfArity ``LE.le 4 ||
-        target.isAppOfArity ``Lean.Order.PartialOrder.rel 4 then
-      some (target.getArg! 3)
-    else
-      none
-  let app ← findAppWithHeadOutsideBinders? ``VCVio.ProgramLogic.rwp rhs
-  let args ← trailingArgs? app 5
-  let #[oa, ob, post, _epost₁, _epost₂] := args | none
-  some (oa, ob, post)
+  guard <| target.isAppOfArity ``LE.le 4 || target.isAppOfArity ``Lean.Order.PartialOrder.rel 4
+  let app ← findAppWithHeadOutsideBinders? ``VCVio.ProgramLogic.rwp (target.getArg! 3)
+  let #[oa, ob, post, epost₁, epost₂] ← trailingArgs? app 5 | none
+  some (target.getArg! 2, oa, ob, post, epost₁, epost₂)
+
+private def rawRelWPGoalParts? (target : Expr) : Option (Expr × Expr × Expr) :=
+  relWPGoalParts? target <|>
+    (rawRelWPGoalFullParts? target).map fun (_, oa, ob, post, _, _) => (oa, ob, post)
 
 private def isRawStdDoRelWPGoal (target : Expr) : Bool :=
   (rawRelWPGoalParts? target).isSome ||
     (findAppWithHead? ``VCVio.ProgramLogic.rwp target).isSome
-
-private def rawRelWPGoalFullParts? (target : Expr) :
-    Option (Expr × Expr × Expr × Expr × Expr × Expr) := do
-  let target := target.consumeMData
-  let pre ←
-    if target.isAppOfArity ``LE.le 4 ||
-        target.isAppOfArity ``Lean.Order.PartialOrder.rel 4 then
-      some (target.getArg! 2)
-    else
-      none
-  let rhs := target.getArg! 3
-  let app ← findAppWithHeadOutsideBinders? ``VCVio.ProgramLogic.rwp rhs
-  let args ← trailingArgs? app 5
-  let #[oa, ob, post, epost₁, epost₂] := args | none
-  some (pre, oa, ob, post, epost₁, epost₂)
 
 private def pureValue? (e : Expr) : Option Expr := do
   let e := e.consumeMData
@@ -821,8 +781,7 @@ private def runRawRelWPPureRule : TacticM Bool := do
       let target ← instantiateMVars (← goal.getType)
       let some (_pre, oa, ob, post, epost₁, epost₂) := rawRelWPGoalFullParts? target
         | return false
-      let oa ← whnfReducible (← instantiateMVars oa)
-      let ob ← whnfReducible (← instantiateMVars ob)
+      let (oa, ob) ← whnfComps oa ob
       let some a := pureValue? oa | return false
       let some b := pureValue? ob | return false
       try
@@ -853,8 +812,7 @@ private def runRawRelWPBindRule : TacticM Bool := do
   let target ← instantiateMVars (← getMainTarget)
   let some (_pre, oa, ob, _post, _epost₁, _epost₂) := rawRelWPGoalFullParts? target
     | return false
-  let oa ← whnfReducible (← instantiateMVars oa)
-  let ob ← whnfReducible (← instantiateMVars ob)
+  let (oa, ob) ← whnfComps oa ob
   unless isBindExpr oa && isBindExpr ob do
     return false
   tryEvalTacticSyntax (← `(tactic|
@@ -866,8 +824,7 @@ private def runRawRelWPBindLeftRule : TacticM Bool := do
   let target ← instantiateMVars (← getMainTarget)
   let some (_pre, oa, ob, _post, _epost₁, _epost₂) := rawRelWPGoalFullParts? target
     | return false
-  let oa ← whnfReducible (← instantiateMVars oa)
-  let ob ← whnfReducible (← instantiateMVars ob)
+  let (oa, ob) ← whnfComps oa ob
   unless isBindExpr oa && !isBindExpr ob do
     return false
   tryEvalTacticSyntax (← `(tactic|
@@ -879,8 +836,7 @@ private def runRawRelWPBindRightRule : TacticM Bool := do
   let target ← instantiateMVars (← getMainTarget)
   let some (_pre, oa, ob, _post, _epost₁, _epost₂) := rawRelWPGoalFullParts? target
     | return false
-  let oa ← whnfReducible (← instantiateMVars oa)
-  let ob ← whnfReducible (← instantiateMVars ob)
+  let (oa, ob) ← whnfComps oa ob
   unless !isBindExpr oa && isBindExpr ob do
     return false
   tryEvalTacticSyntax (← `(tactic|
@@ -895,27 +851,15 @@ private def runRawRelWPTheoremConseq (thm : TSyntax `term)
     (requireClosed : Bool := false) : TacticM Bool := do
   unless isRawStdDoRelWPGoal (← instantiateMVars (← getMainTarget)) do
     return false
-  let saved ← saveState
-  let ok ←
-    match ← observing? do
-      let before ← getGoals
-      evalTactic (← `(tactic|
-        refine VCVio.ProgramLogic.RelWP.rwp_consequence_rel _ _ _ _ _ _
-          (by
-            intro a b
-            by_cases h : a = b <;> simp [h, Lean.Order.PartialOrder.rel])
-          $thm))
-      let after ← getGoals
-      let (owned, rest) := ownedSubgoalsAfterMainStep before after
-      let remainingOwned ← closeOwnedRelSubgoals owned
-      setGoals (remainingOwned ++ rest)
-    with
-    | some _ => pure true
-    | none => pure false
-  if ok && (!requireClosed || (← getGoals).isEmpty) then
-    return true
-  saved.restore
-  return false
+  tryRelStep (requireClosed := requireClosed) do
+    let before ← getGoals
+    evalTactic (← `(tactic|
+      refine VCVio.ProgramLogic.RelWP.rwp_consequence_rel _ _ _ _ _ _
+        (by
+          intro a b
+          by_cases h : a = b <;> simp [h, Lean.Order.PartialOrder.rel])
+        $thm))
+    closeRelStepGoals before
 
 /-- Registered relational rules that are safe as deterministic structural steps.
 They may decompose the current goal, but they do not choose cuts, bijections, or
@@ -986,6 +930,16 @@ private def RelVCSpecTier.canRunInFallbackSearch : RelVCSpecTier → Bool
   | .fallback => true
   | _ => false
 
+/-- Apply the raw relational consequence rule of a `@[vcspec]` entry and close the easy side
+goals. -/
+private def runRawRelConsequenceStep (entry : VCSpecEntry) (requireClosed : Bool := false) :
+    TacticM Bool :=
+  tryRelStep (requireClosed := requireClosed) do
+    let before ← getGoals
+    unless ← runVCSpecEntryRawRelConsequence entry do
+      throwError "raw relational consequence rule did not apply"
+    closeRelStepGoals before
+
 private def runRawRelWPVCSpecBackward : TacticM Bool := do
   withVCGenRegisteredTiming do
     let target ← instantiateMVars (← getMainTarget)
@@ -997,32 +951,14 @@ private def runRawRelWPVCSpecBackward : TacticM Bool := do
       (entries.filter fun entry =>
         entry.kind == .relTriple && (relVCSpecTier entry).canRunInDefaultDirect)
     for entry in entries.toList.take 8 do
-      let saved ← saveState
       if entry.kind == .relWP then
-        let ok ←
-          match ← observing? do
-            let before ← getGoals
-            unless ← runVCSpecEntryRawRelConsequence entry do
-              throwError "raw relational consequence rule did not apply"
-            let after ← getGoals
-            let (owned, rest) := ownedSubgoalsAfterMainStep before after
-            let remainingOwned ← closeOwnedRelSubgoals owned
-            setGoals (remainingOwned ++ rest)
-          with
-          | some _ => pure true
-          | none => pure false
-        if ok then
+        if ← runRawRelConsequenceStep entry then
           return true
-        saved.restore
-      let ok ←
-        match ← observing? do
-          runVCSpecEntryCachedBackward entry
-        with
-        | some ok => pure ok
-        | none => pure false
-      if ok then
+      let cachedStep : TacticM Unit := do
+        unless ← runVCSpecEntryCachedBackward entry do
+          throwError "registered `@[vcspec]` rule did not apply"
+      if ← tryRelStep cachedStep then
         return true
-      saved.restore
     return false
 
 end Relational

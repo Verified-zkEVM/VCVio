@@ -60,21 +60,13 @@ theorem xdhTables_degreeLE [Field F] :
     DegreeLE (fun | .g₁ => 2 | .g₂ => 0 | .gₜ => 2)
       (xdhTable (X 0 * X 1 : MvPolynomial (Fin 3) F)) ∧
     DegreeLE (fun | .g₁ => 1 | .g₂ => 0 | .gₜ => 1) (xdhTable (F := F) (X 2)) := by
-  constructor
-  · intro s p hp
-    cases s with
-    | g₁ => exact (ddhTables_degreeLE (F := F)).1 () p hp
-    | g₂ =>
-      have hp : p = 1 := by simpa [xdhTable] using hp
-      simp [hp]
-    | gₜ => simp [xdhTable] at hp
-  · intro s p hp
-    cases s with
-    | g₁ => exact (ddhTables_degreeLE (F := F)).2 () p hp
-    | g₂ =>
-      have hp : p = 1 := by simpa [xdhTable] using hp
-      simp [hp]
-    | gₜ => simp [xdhTable] at hp
+  constructor <;> rintro (_ | _ | _) p hp
+  · exact ddhTables_degreeLE.1 () p hp
+  · simp [List.mem_singleton.mp hp]
+  · exact absurd hp List.not_mem_nil
+  · exact ddhTables_degreeLE.2 () p hp
+  · simp [List.mem_singleton.mp hp]
+  · exact absurd hp List.not_mem_nil
 
 end GroupModel
 
@@ -96,24 +88,11 @@ second-source generator, with the supplied public pairing and an empty target ta
 theorem uniformSample_fin_three [SampleableType F] :
     (do let a ← $ᵗ F; let b ← $ᵗ F; let c ← $ᵗ F
         pure (![a, b, c] : Fin 3 → F)) =ᵈ ($ᵗ (Fin 3 → F) : ProbComp _) := by
-  have hb : Function.Bijective (Function.uncurry
-      (fun (a : F) (bc : F × F) => (![a, bc.1, bc.2] : Fin 3 → F))) := by
-    constructor
-    · intro a b h
-      have h₀ := congrFun h 0
-      have h₁ := congrFun h 1
-      have h₂ := congrFun h 2
-      apply Prod.ext
-      · simpa [Function.uncurry] using h₀
-      · exact Prod.ext (by simpa [Function.uncurry] using h₁) (by simpa [Function.uncurry] using h₂)
-    · intro f
-      refine ⟨(f 0, f 1, f 2), ?_⟩
-      funext i
-      fin_cases i <;> rfl
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa only [SampleableType.uniformSample_prod_eq_bind, prEvent_norm] using
-    SampleableType.prEvent_uniformSample_pair_of_bijective hb p
+  have hb : Function.Bijective fun p : F × F × F => (![p.1, p.2.1, p.2.2] : Fin 3 → F) :=
+    ⟨fun a b h => by simpa [Prod.ext_iff] using h,
+      fun f => ⟨(f 0, f 1, f 2), by ext i; fin_cases i <;> rfl⟩⟩
+  simpa [SampleableType.uniformSample_prod_eq_bind] using
+    SampleableType.map_uniformSample_evalDistEq_of_bijective hb
 
 private theorem runGen_xdh [Field F] [DecidableEq F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -142,18 +121,10 @@ private theorem real_experiment_evalDistEq [Field F] [DecidableEq F] [Sampleable
       (do let x ← $ᵗ (Fin 3 → F)
           Prod.fst <$> runGen (symbolic F pairingSig (Fin 3))
             (fun _ p => MvPolynomial.eval x p) A (xdhTable (X 0 * X 1))) := by
-  have hs := (uniformSample_fin_three (F := F)).bind_left (fun x =>
-    Adversary.ofGeneric e A g₁ (x 0 • g₁) (x 1 • g₁) ((x 0 * x 1) • g₁) g₂)
-  have hc := EvalDistEq.bind_right ($ᵗ F : ProbComp F) (fun a =>
-    EvalDistEq.bind_right ($ᵗ F : ProbComp F) (fun b =>
-      OracleComp.EvalDistEq.bind_const ($ᵗ F)
-        (Adversary.ofGeneric e A g₁ (a • g₁) (b • g₁) ((a * b) • g₁) g₂)))
-  have heq := hc.symm.trans (by
-    simpa only [bind_assoc, pure_bind, Matrix.cons_val_zero, Matrix.cons_val_one] using hs)
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa [realExperiment, ← runGen_xdh e g₁ g₂ he, prEvent_norm] using
-    heq.prEvent_eq p
+  refine .trans (EvalDistEq.bind_right _ fun a => EvalDistEq.bind_right _ fun b =>
+    (OracleComp.EvalDistEq.bind_const ($ᵗ F) _).symm) ?_
+  simpa [← runGen_xdh e g₁ g₂ he] using (uniformSample_fin_three (F := F)).bind_left fun x =>
+    Adversary.ofGeneric e A g₁ (x 0 • g₁) (x 1 • g₁) ((x 0 * x 1) • g₁) g₂
 
 private theorem random_experiment_evalDistEq [Field F] [DecidableEq F] [SampleableType F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -164,12 +135,9 @@ private theorem random_experiment_evalDistEq [Field F] [DecidableEq F] [Sampleab
       (do let x ← $ᵗ (Fin 3 → F)
           Prod.fst <$> runGen (symbolic F pairingSig (Fin 3))
             (fun _ p => MvPolynomial.eval x p) A (xdhTable (X 2))) := by
-  have hs := (uniformSample_fin_three (F := F)).bind_left (fun x =>
-    Adversary.ofGeneric e A g₁ (x 0 • g₁) (x 1 • g₁) (x 2 • g₁) g₂)
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa [randomExperiment, ← runGen_xdh e g₁ g₂ he, prEvent_norm] using
-    hs.prEvent_eq p
+  simpa [randomExperiment, ← runGen_xdh e g₁ g₂ he] using
+    (uniformSample_fin_three (F := F)).bind_left fun x =>
+      Adversary.ofGeneric e A g₁ (x 0 • g₁) (x 1 • g₁) (x 2 • g₁) g₂
 
 /-- In a Type 3 pairing group, a generic XDH adversary with per-sort append budgets
 `n₁, n₂, nₜ` has advantage at most
@@ -190,53 +158,23 @@ theorem advantage_ofGeneric_le [Field F] [Fintype F] [SampleableType F]
       (3 * ((n₁ + 5).choose 2 + (nₜ + 1).choose 2) : ℕ) / (Fintype.card F : ℝ≥0∞) := by
   classical
   let : MeasurableSpace ((Fin 3 → F) × Bool) := ⊤
-  let D₀ : PSort → ℕ := fun | .g₁ => 2 | .g₂ => 0 | .gₜ => 2
-  let D₁ : PSort → ℕ := fun | .g₁ => 1 | .g₂ => 0 | .gₜ => 1
   let n : PSort → ℕ := fun | .g₁ => n₁ | .g₂ => n₂ | .gₜ => nₜ
-  have hD₀ : pairingSig.DegreeClosed D₀ := degreeClosed_pairingSig 2 0 2
-  have hD₁ : pairingSig.DegreeClosed D₁ := degreeClosed_pairingSig 1 0 1
-  have hn : ∀ s, IsQueryBoundP A (appendsTo s) (n s) := by
-    intro s
-    cases s
-    · exact hn₁
-    · exact hn₂
-    · exact hnₜ
-  let left : ProbComp ((Fin 3 → F) × Bool) := do
-    let x ← $ᵗ (Fin 3 → F)
-    let z ← runGen (symbolic F pairingSig (Fin 3))
-      (fun _ p => MvPolynomial.eval x p) A (xdhTable (X 0 * X 1))
-    pure (x, z.1)
-  let right : ProbComp ((Fin 3 → F) × Bool) := do
-    let x ← $ᵗ (Fin 3 → F)
-    let z ← runGen (symbolic F pairingSig (Fin 3))
-      (fun _ p => MvPolynomial.eval x p) A (xdhTable (X 2))
-    pure (x, z.1)
-  have hl : realExperiment g₁ g₂ (Adversary.ofGeneric e A) =ᵈ Prod.snd <$> left := by
-    simpa only [left, map_bind, map_pure, bind_pure_comp, Functor.map_map, Function.comp_def] using
-      real_experiment_evalDistEq e g₁ g₂ he A
-  have hr : randomExperiment g₁ g₂ (Adversary.ofGeneric e A) =ᵈ Prod.snd <$> right := by
-    simpa only [right, map_bind, map_pure, bind_pure_comp, Functor.map_map, Function.comp_def] using
-      random_experiment_evalDistEq e g₁ g₂ he A
-  rw [advantage, hl.evalDist_eq, hr.evalDist_eq]
-  have hb := measureETVDist_runGen_pairing_sameKernel_uniform_le hD₀ hD₁ A hn
-    (xdhTable (X 0 * X 1)) (xdhTable (X 2))
-    xdhTables_degreeLE.1 xdhTables_degreeLE.2 xdhTables_sameKernel
-  calc
-    _ ≤ measureETVDist (Prod.snd <$> left) (Prod.snd <$> right) :=
-      measure_absDiff_apply_le_measureETVDist _ _ (MeasurableSet.singleton true)
-    _ ≤ measureETVDist left right := measureETVDist_map_le _ _ _ Measurable.of_discrete
-    _ ≤ ∑ s, (((xdhTable (X 0 * X 1 : MvPolynomial (Fin 3) F) s).length + n s + 1).choose 2 :
-        ℝ≥0∞) * ((D₀ s : ℝ≥0∞) / Fintype.card F + (D₁ s : ℝ≥0∞) / Fintype.card F) := hb
-    _ = _ := by
-      change (∑ s ∈ ({.g₁, .g₂, .gₜ} : Finset PSort),
-        (((xdhTable (X 0 * X 1 : MvPolynomial (Fin 3) F) s).length + n s + 1).choose 2 :
-          ℝ≥0∞) * ((D₀ s : ℝ≥0∞) / Fintype.card F + (D₁ s : ℝ≥0∞) / Fintype.card F)) = _
-      rw [Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton]
-      simp only [xdhTable, n, D₀, D₁, List.length_cons, List.length_nil, zero_add,
-        Nat.cast_zero]
-      simp only [Nat.add_comm 4 n₁, Nat.add_assoc, Nat.reduceAdd,
-        Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat, Nat.cast_one, div_eq_mul_inv]
-      ring
+  have hn : ∀ s, IsQueryBoundP A (appendsTo s) (n s) := by rintro (_ | _ | _) <;> assumption
+  have hb := measureETVDist_runGen_pairing_sameKernel_uniform_le (degreeClosed_pairingSig 2 0 2)
+    (degreeClosed_pairingSig 1 0 1) A hn _ _ xdhTables_degreeLE.1 xdhTables_degreeLE.2
+    xdhTables_sameKernel
+  have hm := (measureETVDist_map_le _ _ Prod.snd Measurable.of_discrete).trans hb
+  simp only [map_bind, bind_pure_comp, Functor.map_map] at hm
+  rw [advantage, (real_experiment_evalDistEq e g₁ g₂ he A).evalDist_eq,
+    (random_experiment_evalDistEq e g₁ g₂ he A).evalDist_eq]
+  refine ((measure_absDiff_apply_le_measureETVDist _ _
+    (MeasurableSet.singleton true)).trans hm).trans_eq ?_
+  rw [show (Finset.univ : Finset PSort) = {.g₁, .g₂, .gₜ} from rfl,
+    Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton]
+  simp only [xdhTable, n, List.length_cons, List.length_nil, zero_add, add_zero, max_self]
+  rw [show 1 + 1 + 1 + 1 + n₁ + 1 = n₁ + 5 by omega]
+  push_cast [div_eq_mul_inv]
+  ring
 
 /-- A total group-operation budget bounds each append budget, giving the XDH bound
 `3 * ((q + 5).choose 2 + (q + 1).choose 2) / |F|`. Equality queries are free. -/

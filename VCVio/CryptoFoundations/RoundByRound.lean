@@ -82,14 +82,8 @@ def experiment (games : GameFamily Round Context)
 theorem evalDist_experiment_apply_true (games : GameFamily Round Context)
     (round : Round) (context : Context round) :
     𝒟[games.experiment round context] {true} =
-      Pr{let result ← games.sample round context}[games.event round context result] := by
-  rw [prEvent_eq_evalDist_map, experiment,
-    ← Functor.map_map (games.event round context)
-      (fun event : Prop => @decide event (Classical.propDecidable event)),
-    evalDist_map_apply_of_discrete _ _ (measurableSet_singleton true)]
-  congr 1
-  ext event
-  simp
+      Pr{let result ← games.sample round context}[games.event round context result] :=
+  (prEvent_eq_evalDist_of_discrete _ (· = true)).symm.trans (by simp [experiment])
 
 /-- Every indexed experiment succeeds with probability at most its round's error bound.
 
@@ -366,9 +360,7 @@ lemma toKnowledgeTransitionFamily_badEvent_iff (games : KnowledgeExtractionFamil
       (¬ games.relation (games.statement round.castSucc context)
             (games.extract round context message)
         ∧ games.escapeEvent round context message challenge) := by
-  constructor
-  · rintro ⟨_, hnr, hesc⟩; exact ⟨hnr, hesc⟩
-  · rintro ⟨hnr, hesc⟩; exact ⟨(), hnr, hesc⟩
+  exact ⟨fun ⟨_, h⟩ => h, fun h => ⟨(), h⟩⟩
 
 /-- When the directly extracted witness fails the relation, the transition bad-event probability on
 the doomed subtype is exactly the escape probability. -/
@@ -382,11 +374,10 @@ lemma prEvent_toKnowledgeTransitionFamily_badEvent_of_not_relation
       games.toKnowledgeTransitionFamily.badEvent round ⟨(context, message), hdoomed⟩
         challenge] =
       Pr{let challenge ← games.sampleChallenge round}[
-        games.escapeEvent round context message challenge] := by
-  apply prEvent_congr
-  intro challenge
-  rw [games.toKnowledgeTransitionFamily_badEvent_iff round context message hdoomed challenge]
-  exact ⟨fun h => h.2, fun h => ⟨hrel, h⟩⟩
+        games.escapeEvent round context message challenge] :=
+  prEvent_congr _ _ _ fun challenge =>
+    (games.toKnowledgeTransitionFamily_badEvent_iff round context message hdoomed challenge).trans
+      (and_iff_right hrel)
 
 /-- **Extensional round-by-round extraction bridge.** The extensional extraction condition with a
 per-round error holds exactly when the doomed-subtype knowledge-transition family is bounded by the
@@ -399,24 +390,19 @@ theorem extractionCondition_iff_isBounded (games : KnowledgeExtractionFamily rou
       games.toKnowledgeTransitionFamily.IsBounded error := by
   rw [KnowledgeTransitionFamily.isBounded_iff]
   constructor
-  · intro hEC round cm
-    obtain ⟨⟨context, message⟩, hdoomed⟩ := cm
+  · rintro hEC round ⟨⟨context, message⟩, hdoomed⟩
     by_cases hR : games.relation (games.statement round.castSucc context)
         (games.extract round context message)
-    · refine le_of_eq_of_le (prEvent_eq_zero_of_forall_not _ _ fun challenge hbad => ?_) zero_le
-      exact ((games.toKnowledgeTransitionFamily_badEvent_iff round context message hdoomed
-        challenge).mp hbad).1 hR
+    · exact (prEvent_eq_zero_of_forall_not _ _ fun _ ⟨_, hnr, _⟩ => hnr hR).trans_le zero_le
     · rw [games.prEvent_toKnowledgeTransitionFamily_badEvent_of_not_relation round context
         message hdoomed hR]
-      by_contra hle
-      rw [not_le] at hle
-      exact hR (hEC round context message hdoomed hle)
+      exact le_of_not_gt fun hlt => hR (hEC round context message hdoomed hlt)
   · intro hIB round context message hdoomed hlt
     by_contra hR
     have hbound := hIB round ⟨(context, message), hdoomed⟩
     rw [games.prEvent_toKnowledgeTransitionFamily_badEvent_of_not_relation round context
       message hdoomed hR] at hbound
-    exact absurd hbound (not_le.mpr hlt)
+    exact hlt.not_ge hbound
 
 end KnowledgeExtractionFamily
 

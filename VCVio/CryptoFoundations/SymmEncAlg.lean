@@ -146,11 +146,8 @@ theorem ciphertextRowsEqualAt_of_uniformKey_of_bijective [LawfulMonad m]
     (henc : ∀ k msg, 𝒟[encAlg.encrypt k msg] = Measure.dirac (enc k msg))
     (hbij : ∀ msg, Function.Bijective fun k ↦ enc k msg) :
     encAlg.ciphertextRowsEqualAt := by
-  intro msg₀ msg₁
-  refine EvalDistEq.of_evalDist_eq ?_
-  rw [evalDist_perfectSecrecyCipherGivenMsgExperiment_of_uniformKey_of_bijective encAlg enc
-      hkey henc hbij msg₀,
-    evalDist_perfectSecrecyCipherGivenMsgExperiment_of_uniformKey_of_bijective encAlg enc
-      hkey henc hbij msg₁]
+  refine fun msg₀ msg₁ ↦ EvalDistEq.of_evalDist_eq ?_
+  simp only [evalDist_perfectSecrecyCipherGivenMsgExperiment_of_uniformKey_of_bijective encAlg enc
+    hkey henc hbij]
 
 end SymmEncAlg

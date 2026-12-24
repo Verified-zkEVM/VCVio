@@ -120,11 +120,7 @@ inductive BatchProof (α : Type u) : {s : Skeleton} → LeafData Bool s → Type
 inhabitation invariant is part of the proof representation's basic API. -/
 theorem BatchProof.anySelected_of_batchProof {s : Skeleton} {sel : LeafData Bool s}
     (proof : BatchProof α sel) : sel.anySelected = true := by
-  induction proof with
-  | leaf => rfl
-  | internalBoth pl pr ihl ihr => simp [LeafData.anySelected, ihl, ihr]
-  | pruneRight hr rightRoot pl ih => simp [LeafData.anySelected, ih]
-  | pruneLeft hl leftRoot pr ih => simp [LeafData.anySelected, ih]
+  induction proof <;> simp_all [LeafData.anySelected]
 
 /-- A batch proof selects some leaf: the indexed witness form of
 `BatchProof.anySelected_of_batchProof`. -/
@@ -132,15 +128,8 @@ theorem BatchProof.exists_get_eq_true {s : Skeleton} {sel : LeafData Bool s}
     (p : BatchProof α sel) : ∃ idx : SkeletonLeafIndex s, sel.get idx = true := by
   induction p with
   | leaf => exact ⟨.ofLeaf, rfl⟩
-  | internalBoth pl pr ihl ihr =>
-    obtain ⟨idx, hidx⟩ := ihl
-    exact ⟨.ofLeft idx, by simpa using hidx⟩
-  | pruneRight hr rightRoot pl ih =>
-    obtain ⟨idx, hidx⟩ := ih
-    exact ⟨.ofLeft idx, by simpa using hidx⟩
-  | pruneLeft hl leftRoot pr ih =>
-    obtain ⟨idx, hidx⟩ := ih
-    exact ⟨.ofRight idx, by simpa using hidx⟩
+  | internalBoth _ _ ih _ | pruneRight _ _ _ ih => exact ih.imp' .ofLeft fun _ => id
+  | pruneLeft _ _ _ ih => exact ih.imp' .ofRight fun _ => id
 
 /-- The tuple of claimed values for the leaves selected by `sel`: one `α` per selected
 leaf, `PUnit` at unselected leaves, products at internal nodes.
@@ -236,17 +225,8 @@ lemma simulateQ_getPutativeBatchRoot {s : Skeleton} {sel : LeafData Bool s}
       getPutativeBatchRootWithHash (fun left right => f ⟨left, right⟩) v proof := by
   induction proof with
   | leaf => rfl
-  | internalBoth pl pr ihl ihr =>
-    simp only [getPutativeBatchRoot, getPutativeBatchRootWithHash, singleHash,
-      simulateQ_bind, ihl, ihr]
-    rfl
-  | pruneRight hr rightRoot pl ih =>
-    simp only [getPutativeBatchRoot, getPutativeBatchRootWithHash, singleHash,
-      simulateQ_bind, ih]
-    rfl
-  | pruneLeft hl leftRoot pr ih =>
-    simp only [getPutativeBatchRoot, getPutativeBatchRootWithHash, singleHash,
-      simulateQ_bind, ih]
+  | _ =>
+    simp only [getPutativeBatchRoot, getPutativeBatchRootWithHash, singleHash, simulateQ_bind, *]
     rfl
 
 /--

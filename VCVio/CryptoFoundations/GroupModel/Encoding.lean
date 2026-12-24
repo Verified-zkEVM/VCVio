@@ -44,8 +44,7 @@ theorem encImpl_map {F : Type} [CommSemiring F] {σ : Sig S}
       (encImpl enc' q).run (mapTbl (fun s => φ.toFun s) tbl) := by
   change Prod.map id (mapTbl fun s => φ.toFun s) <$>
     (pure (enc q.1 (lookup tbl q.1 q.2), tbl) : m _) = _
-  simp only [encImpl_apply, map_pure, Prod.map, id_eq, lookup_mapTbl]
-  rw [show enc' q.1 (φ.toFun q.1 (lookup tbl q.1 q.2)) =
-    enc q.1 (lookup tbl q.1 q.2) from congrFun (henc q.1) _]
+  simp only [encImpl_apply, map_pure, Prod.map, id_eq, lookup_mapTbl, ← henc q.1,
+    Function.comp_apply]
 
 end GroupModel

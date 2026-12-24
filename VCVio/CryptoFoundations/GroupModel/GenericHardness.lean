@@ -63,22 +63,18 @@ theorem runGen_group_mapTbl_evalAt [Field F] [DecidableEq F] [AddCommGroup G] [M
     runGen (Model.group G) (fun _ => id) A (mapTbl (fun _ => evalAt g x) tbl) =
       Prod.map id (mapTbl (fun _ => evalAt g x)) <$>
         runGen (symbolic F (discreteSig Unit) ι) (fun _ p => MvPolynomial.eval x p) A tbl := by
-  have h := runGen_map (evalHom.discrete (fun _ : Unit => g) x) (fun _ => id) A tbl
   have he : (fun s => ⇑((evalHom.discrete (fun _ : Unit => g) x).toFun s)) =
       (fun _ => ⇑(evalAt g x)) := by
     funext s p
     exact evalHom.discrete_apply _ _ _ _
+  have h := runGen_map (evalHom.discrete (fun _ : Unit => g) x) (fun _ => id) A tbl
   simp only [Function.comp_def, id_eq, evalHom.discrete_apply] at h
   rw [he] at h
-  change runGen (Model.discrete (fun _ : Unit => G)) _ _ _ = _
-  rw [← h]
-  congr 1
+  refine h.symm.trans (congrArg _ ?_)
   unfold runGen run
   rw [impl_congr (symbolic F (discreteSig Unit) ι) (fun _ p => evalAt g x p)
-    (fun _ p => MvPolynomial.eval x p) (by
-      intro s p r
-      simpa only [Function.comp_apply, id_eq, evalAt_apply] using
-        (smul_left_injective F hg).eq_iff) ProbComp]
+    (fun _ p => MvPolynomial.eval x p) (fun _ p r => by
+      simpa only [evalAt_apply] using (smul_left_injective F hg).eq_iff) ProbComp]
 
 /-- Shoup's generic bound for discrete logarithms (Shoup 1997), in the model with untyped
 handles, free equality, counted `add` and `smul`, and free coins (Maurer 2005): a generic
@@ -95,21 +91,13 @@ theorem dlogExperiment_ofGeneric_le [Field F] [Fintype F] [DecidableEq F] [Sampl
     Pr{let b ← DiffieHellman.dlogExperiment g (DLogAdversary.ofGeneric (G := G) A)}[b = true] ≤
       (((q + 3).choose 2 + 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
   let tbl : Tbl (fun _ : Unit => MvPolynomial Unit F) := fun _ => [1, MvPolynomial.X ()]
-  have hd : DegreeLE (fun _ => 1) tbl := by
-    intro s p hp
-    simp only [tbl, List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl <;> simp
   have hr (a : F) :
       runGen (Model.group G) (fun _ => id) A (fun _ => [g, a • g]) =
         Prod.map id (mapTbl (fun _ => evalAt g (fun _ : Unit => a))) <$>
           runGen (symbolic F groupSig Unit)
             (fun _ p => MvPolynomial.eval (fun _ : Unit => a) p) A tbl := by
-    have ht : mapTbl (fun _ : Unit => evalAt g (fun _ : Unit => a)) tbl =
-        (fun _ => [g, a • g]) := by
-      funext u
-      simp [mapTbl, tbl, evalAt_apply]
-    rw [← ht]
-    exact runGen_group_mapTbl_evalAt g hg (fun _ : Unit => a) A tbl
+    refine (congrArg _ (funext fun _ => ?_)).trans (runGen_group_mapTbl_evalAt g hg _ A tbl)
+    simp [mapTbl, tbl, evalAt_apply]
   have hs := (SampleableType.map_const_uniformSample_evalDistEq (α := F)).bind_left (fun x =>
     (fun z => z.1 = x ()) <$> runGen (symbolic F groupSig Unit)
       (fun _ p => MvPolynomial.eval x p) A tbl)
@@ -121,28 +109,19 @@ theorem dlogExperiment_ofGeneric_le [Field F] [Fintype F] [DecidableEq F] [Sampl
       prEvent_norm, bind_map_left, Functor.map_map, Function.comp_def,
       Prod.map, id_eq, decide_eq_true_eq] using hs.prEvent_eq id
   rw [he]
-  let W := fun (z : F × Tbl (fun _ : Unit => MvPolynomial Unit F)) =>
-    MvPolynomial.X () - MvPolynomial.C z.1
-  have hW (z : F × Tbl (fun _ : Unit => MvPolynomial Unit F)) :
-      (W z).totalDegree ≤ 1 := by
-    exact (MvPolynomial.totalDegree_sub_C_le _ _).trans (by simp)
-  have hE (x : Unit → F) (z : F × Tbl (fun _ : Unit => MvPolynomial Unit F))
-      (h : z.1 = x ()) : W z ≠ 0 ∧ MvPolynomial.eval x (W z) = 0 := by
-    constructor
-    · intro he
-      have hd := congrArg MvPolynomial.totalDegree (sub_eq_zero.mp he)
-      simp at hd
-    · simp [W, h]
-  have h := prEvent_runGen_symbolic_le_add_of_polynomial ($ᵗ (Unit → F))
-    (degreeClosed_discreteSig (fun _ : Unit => 1))
-    (fun _ f hf hd => prEvent_eval_eq_zero_univ_le_div f hf hd) A
-    (fun s => hq.appendsTo s) tbl hd W 1 (fun z _ => hW z)
-    (fun x z => z.1 = x ()) (fun x z _ he => hE x z he)
-    (fun f hf hd => prEvent_eval_eq_zero_univ_le_div f hf hd)
-  refine h.trans_eq ?_
-  simp only [Fintype.sum_unique, tbl, List.length_cons, List.length_nil, Nat.reduceAdd,
-    Nat.cast_one, Nat.add_comm 2 q, Nat.add_assoc, Nat.cast_add, ENNReal.add_div]
-  simp [div_eq_mul_inv]
+  have hroot {d : ℕ} (f : MvPolynomial Unit F) (hf : f ≠ 0) (hd : f.totalDegree ≤ d) :=
+    prEvent_eval_eq_zero_univ_le_div f hf hd
+  refine (prEvent_runGen_symbolic_le_add_of_polynomial ($ᵗ (Unit → F))
+    (degreeClosed_discreteSig (fun _ : Unit => 1)) (fun _ => hroot) A
+    (fun s => hq.appendsTo s) tbl (by simp [DegreeLE, tbl])
+    (fun z => MvPolynomial.X () - MvPolynomial.C z.1) 1
+    (fun z _ => (MvPolynomial.totalDegree_sub_C_le _ _).trans (by simp))
+    (fun x z => z.1 = x ()) (fun x z _ h => ⟨fun h₀ => ?_, by simp [h]⟩) hroot).trans_eq ?_
+  · simpa using congrArg MvPolynomial.totalDegree (sub_eq_zero.mp h₀)
+  · simp only [Finset.univ_unique, Finset.sum_singleton, tbl, List.length_cons, List.length_nil]
+    rw [show 0 + 1 + 1 + q + 1 = q + 3 by omega]
+    push_cast [div_eq_mul_inv]
+    ring
 
 /-- Shoup's generic bound for computational Diffie–Hellman (Shoup 1997), in the model with
 untyped handles, free equality, counted `add` and `smul`, and free coins (Maurer 2005): a generic

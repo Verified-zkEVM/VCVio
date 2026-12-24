@@ -123,6 +123,15 @@ writer result. `WriterT ω Option` loses the log on `none`; `OptionT (WriterT ω
 a log together with `none`. `VCVioTest/ModuleAPI/Counting.lean` checks both orders, repeated
 labels, unchanged answers, and the ordinary function monoid.
 
+## Private draws and cached answers
+
+To give every key its own value, drawn on first use, apply `QueryImpl.withCaching` to the
+sampler. `evalDist_simulateQ_withCaching_run'_eq_mPi` identifies this lazy run with one that
+draws a full table of independent values first. The laws can vary by key and need not be uniform.
+A prefilled cache takes precedence over the table. For dependent response types or another sampler
+of the table, `evalDist_simulateQ_withCaching_run'_eq_table` asks that the table's law be unchanged
+when one cell is drawn again. Both compare the output only, after discarding the cache.
+
 ## Runs with fixed answers
 
 `evalWithAnswerFn ans oa` answers every query with a fixed `ans : QueryImpl spec Id`, and

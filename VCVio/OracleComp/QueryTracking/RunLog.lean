@@ -159,10 +159,9 @@ theorem evalWithAnswerFn_eq_of_forall_mem_runLog {ans ans' : QueryImpl spec Id}
   induction oa using OracleComp.inductionOn with
   | pure a => rfl
   | query_bind t k ih =>
-    rw [runLog_query_bind] at h
-    have ht : ans t = ans' t := h _ List.mem_cons_self
+    rw [runLog_query_bind, List.forall_mem_cons] at h
     rw [evalWithAnswerFn_bind, evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query,
-      evalWithAnswerFn_liftM_query, ih (ans t) fun e he => h e (List.mem_cons_of_mem _ he), ht]
+      evalWithAnswerFn_liftM_query, ih _ h.2, h.1]
 
 /-- Answer functions that agree with `ans` at every query of the run with `ans` give the same
 log. -/
@@ -172,10 +171,8 @@ theorem runLog_eq_of_forall_mem_runLog {ans ans' : QueryImpl spec Id}
   induction oa using OracleComp.inductionOn with
   | pure a => rfl
   | query_bind t k ih =>
-    rw [runLog_query_bind] at h
-    have ht : ans t = ans' t := h _ List.mem_cons_self
-    rw [runLog_query_bind, runLog_query_bind,
-      ih (ans t) fun e he => h e (List.mem_cons_of_mem _ he), ht]
+    rw [runLog_query_bind, List.forall_mem_cons] at h
+    rw [runLog_query_bind, runLog_query_bind, ih _ h.2, h.1]
 
 /-! ## Query predicates and bounds -/
 
@@ -186,11 +183,8 @@ theorem forall_mem_runLog_of_allQueriesSatisfy (ans : QueryImpl spec Id) {P : ι
   | pure a => simp
   | query_bind t k ih =>
     rw [allQueriesSatisfy_query_bind_iff] at h
-    intro e he
-    rw [runLog_query_bind, List.mem_cons] at he
-    rcases he with rfl | he
-    · exact h.1
-    · exact ih (ans t) (h.2 (ans t)) e he
+    rw [runLog_query_bind, List.forall_mem_cons]
+    exact ⟨h.1, ih _ (h.2 _)⟩
 
 /-- Answer functions that agree on every query satisfying `P` give the same log, for a program
 whose queries all satisfy `P`. -/
@@ -211,17 +205,9 @@ theorem length_filterMap_runLog_le (ans : QueryImpl spec Id) {p : ι → Prop} [
   | pure a => simp
   | query_bind t k ih =>
     rw [isQueryBoundP_query_bind_iff] at h
+    have := ih _ (h.2 (ans t))
+    have := hf ⟨t, ans t⟩
     rw [runLog_query_bind, List.filterMap_cons]
-    cases hfe : f ⟨t, ans t⟩ with
-    | none =>
-      refine (ih (ans t) (h.2 (ans t))).trans ?_
-      split_ifs <;> omega
-    | some x =>
-      have hp : p t := hf ⟨t, ans t⟩ (by rw [hfe]; rfl)
-      have hn : 0 < n := h.1.resolve_left (not_not.2 hp)
-      have := ih (ans t) (h.2 (ans t))
-      simp only [hp, ↓reduceIte] at this
-      rw [List.length_cons]
-      omega
+    grind
 
 end OracleComp

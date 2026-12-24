@@ -83,12 +83,8 @@ lemma run_ghostSignProgramCont_overlay (msg : M)
         (zs.1, overlayCache M zs.2.1 zs.2.2)) <$>
       (ghostSignProgramCont M msg oz).run (re, gh) =
     (signProgramCont M msg oz).run (overlayCache M re gh) := by
-  cases oz with
-  | none => simp [ghostSignProgramCont, signProgramCont]
-  | some wcz =>
-      obtain ⟨w, c, z⟩ := wcz
-      simp only [ghostSignProgramCont, signProgramCont, StateT.run_bind, StateT.run_modify,
-        pure_bind, StateT.run_pure, map_pure, overlayCache_cacheQuery_ghost]
+  rcases oz with _ | ⟨w, c, z⟩ <;>
+    simp [ghostSignProgramCont, signProgramCont, overlayCache_cacheQuery_ghost]
 
 omit [SampleableType Chal] in
 /-- Overlay projection of `simGhostSignBody`: overlaying the ghost layer onto the base layer
@@ -103,8 +99,7 @@ lemma run_simGhostSignBody_overlay (pk : Stmt) (sk : Wit) (msg : M)
     (simSignBody M maxAttempts sim pk sk msg).run (overlayCache M re gh) := by
   simp only [simGhostSignBody, simSignBody, StateT.run_bind, OracleComp.liftM_run_StateT,
     bind_assoc, pure_bind, map_bind]
-  refine congrArg (firstSome (sim pk) maxAttempts >>= ·) (funext fun oz => ?_)
-  exact run_ghostSignProgramCont_overlay M msg oz re gh
+  exact bind_congr fun oz => run_ghostSignProgramCont_overlay M msg oz re gh
 
 omit [SampleableType Chal] in
 /-- Ghost-domain support fact for `simGhostSignBody`: every ghost-layer entry of an output
@@ -118,22 +113,16 @@ lemma simGhostSignBody_support_ghost (pk : Stmt) (msg : M)
     (q : M × Commit) (hq : z.2.2 q ≠ none) : gh q ≠ none ∨ q.1 = msg := by
   simp only [simGhostSignBody, StateT.run_bind, OracleComp.liftM_run_StateT, bind_assoc,
     pure_bind, support_bind, Set.mem_iUnion, exists_prop] at hz
-  obtain ⟨oz, -, hz⟩ := hz
-  cases oz with
-  | none =>
-      simp only [ghostSignProgramCont, StateT.run_pure, support_pure,
-        Set.mem_singleton_iff] at hz
-      subst hz
-      exact Or.inl hq
-  | some wcz =>
-      obtain ⟨w, c, z'⟩ := wcz
-      simp only [ghostSignProgramCont, StateT.run_bind, StateT.run_modify, pure_bind,
-        StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      subst hz
-      simp only at hq
-      by_cases hqw : q = (msg, w)
-      · exact Or.inr (by simp [hqw])
-      · exact Or.inl (by rwa [QueryCache.cacheQuery_of_ne _ _ hqw] at hq)
+  obtain ⟨_ | ⟨w, c, z'⟩, -, hz⟩ := hz
+  · simp only [ghostSignProgramCont, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    exact .inl hq
+  · simp only [ghostSignProgramCont, StateT.run_bind, StateT.run_modify, pure_bind,
+      StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    by_cases hqw : q = (msg, w)
+    · exact .inr (by rw [hqw])
+    · exact .inl (by rwa [QueryCache.cacheQuery_of_ne _ _ hqw] at hq)
 
 /-- State of the layered ghost-tagged NMA run: a base/ghost cache pair together with the
 signed-message list. (No bad flag is needed for the NMA bridge: the coupling is exact, not
@@ -165,10 +154,7 @@ omit [DecidableEq Commit] [DecidableEq M] [SampleableType Chal] in
 @[simp] lemma baseEmbed_empty :
     baseEmbed M (∅ : (M × Commit →ₒ Chal).QueryCache) =
       (∅ : (unifSpec + (M × Commit →ₒ Chal)).QueryCache) := by
-  ext t
-  cases t with
-  | inl n => rfl
-  | inr mc => rfl
+  ext (n | mc) <;> rfl
 
 omit [SampleableType Chal] in
 /-- Embedding commutes with caching a random-oracle point: `baseEmbed` of a base cache
@@ -177,17 +163,11 @@ lemma baseEmbed_cacheQuery (base : (M × Commit →ₒ Chal).QueryCache)
     (mc : M × Commit) (v : Chal) :
     baseEmbed M (base.cacheQuery mc v) =
       (baseEmbed M base).cacheQuery (.inr mc) v := by
-  ext t
-  cases t with
-  | inl n =>
-      rw [QueryCache.cacheQuery_of_ne _ _ (show (Sum.inl n : (unifSpec +
-        (M × Commit →ₒ Chal)).Domain) ≠ Sum.inr mc by simp), baseEmbed_inl, baseEmbed_inl]
-  | inr mc' =>
-      by_cases h : mc' = mc
-      · subst h; simp [baseEmbed, QueryCache.cacheQuery_self]
-      · rw [baseEmbed_inr, QueryCache.cacheQuery_of_ne _ _ h,
-          QueryCache.cacheQuery_of_ne _ _ (show (Sum.inr mc' : (unifSpec +
-            (M × Commit →ₒ Chal)).Domain) ≠ Sum.inr mc by simp [h]), baseEmbed_inr]
+  ext (n | mc')
+  · simp
+  · by_cases h : mc' = mc
+    · subst h; simp
+    · simp [h]
 
 /-- Layered ghost-tagged handler for the simulated hybrid.  Base oracles (uniform and the
 caching random oracle) write live RO reads to the *base* layer, reading through the overlay
@@ -249,27 +229,23 @@ lemma ghostNmaImpl_preserves_signed_inv (pk : Stmt) (sk : Wit)
     ∀ z ∈ support ((ghostNmaImpl M maxAttempts sim pk sk t).run s),
       ∀ q : M × Commit, z.2.1.2 q ≠ none → q.1 ∈ z.2.2 := by
   intro z hz
-  rcases t with (n | mc) | msg
-  · simp only [ghostNmaImpl_apply, StateT.run_mk, support_map] at hz
+  rcases t with (n | mc) | msg <;> simp only [ghostNmaImpl_apply, StateT.run_mk] at hz
+  · rw [support_map] at hz
     obtain ⟨u, -, rfl⟩ := hz
     exact hs
-  · simp only [ghostNmaImpl_apply, StateT.run_mk] at hz
-    cases hgh : s.1.2 mc with
-    | some v =>
-        simp only [hgh, support_pure, Set.mem_singleton_iff] at hz
-        subst hz
-        exact hs
-    | none =>
-        simp only [hgh, support_map] at hz
-        obtain ⟨cu, -, rfl⟩ := hz
-        exact hs
-  · simp only [ghostNmaImpl_apply, StateT.run_mk, support_map] at hz
+  · split at hz
+    · rw [support_pure, Set.mem_singleton_iff] at hz
+      exact hz ▸ hs
+    · rw [support_map] at hz
+      obtain ⟨cu, -, rfl⟩ := hz
+      exact hs
+  · rw [support_map] at hz
     obtain ⟨alc, halc, rfl⟩ := hz
     intro q hq
     rcases simGhostSignBody_support_ghost M maxAttempts sim pk msg s.1.1 s.1.2 alc halc q hq
-      with hgh | hmsg
+      with hgh | rfl
     · exact List.mem_cons_of_mem _ (hs q hgh)
-    · exact hmsg ▸ List.mem_cons_self
+    · exact List.mem_cons_self
 
 /-- **Whole-run ghost-domain invariant.** Lifting `ghostNmaImpl_preserves_signed_inv` through
 the full simulated run via `simulateQ_run_preserves_inv_of_query`: starting from the empty
@@ -281,14 +257,11 @@ lemma ghostNmaImpl_run_signed_inv (pk : Stmt) (sk : Wit) {β : Type}
     (oa : OracleComp ((unifSpec + (M × Commit →ₒ Chal)) +
       (M →ₒ Option (Commit × Resp))) β) :
     ∀ z ∈ support ((simulateQ (ghostNmaImpl M maxAttempts sim pk sk) oa).run ((∅, ∅), [])),
-      ∀ q : M × Commit, z.2.1.2 q ≠ none → q.1 ∈ z.2.2 := by
-  refine simulateQ_run_preserves_inv_of_query
-    (ghostNmaImpl M maxAttempts sim pk sk)
-    (inv := fun s => ∀ q : M × Commit, s.1.2 q ≠ none → q.1 ∈ s.2)
-    (fun t s hs => ghostNmaImpl_preserves_signed_inv M maxAttempts sim pk sk t s hs)
-    oa ((∅, ∅), []) ?_
-  intro q hq
-  exact absurd rfl hq
+      ∀ q : M × Commit, z.2.1.2 q ≠ none → q.1 ∈ z.2.2 :=
+  simulateQ_run_preserves_inv_of_query _
+    (fun s : NmaGhostState M Commit Chal => ∀ q : M × Commit, s.1.2 q ≠ none → q.1 ∈ s.2)
+    (ghostNmaImpl_preserves_signed_inv M maxAttempts sim pk sk) oa ((∅, ∅), [])
+    fun _ hq => absurd rfl hq
 
 /-- **Overlay projection of the layered NMA handler.** Each step of the
 layered ghost-tagged handler `ghostNmaImpl`, projected by overlaying the ghost layer onto the
@@ -304,38 +277,20 @@ lemma ghostNmaImpl_proj_hybrid (pk : Stmt) (sk : Wit)
           hybridSignImpl M (simSignBody M maxAttempts sim pk sk)) t).run
         (overlayCache M s.1.1 s.1.2, s.2) := by
   rcases t with (n | mc) | msg
-  · simp only [ghostNmaImpl_apply, StateT.run_mk, QueryImpl.add_apply_inl, hybridBaseImpl,
-      unifFwdImpl, QueryImpl.liftTarget_apply, Functor.map_map]
+  · rw [ghostNmaImpl_run_unif, Functor.map_map]
     rfl
   · refine Eq.trans ?_
       (hybridBaseImpl_run_ro M mc (overlayCache M s.1.1 s.1.2) s.2).symm
     rw [ghostNmaImpl_run_ro]
     cases hgh : s.1.2 mc with
-    | some v =>
-        rw [roStep_of_some M (overlayCache_apply_ghost_some (M := M) s.1.1 hgh)]
-        simp
+    | some v => simp [roStep_of_some M (overlayCache_apply_ghost_some M s.1.1 hgh)]
     | none =>
-        cases hre : s.1.1 mc with
-        | some v =>
-            rw [roStep_of_some M hre, roStep_of_some M (show overlayCache M
-              s.1.1 s.1.2 mc = some v by
-                rw [overlayCache_apply_ghost_none (M := M) s.1.1 hgh, hre])]
-            simp
-        | none =>
-            rw [roStep_of_none M hre, roStep_of_none M (show overlayCache M
-              s.1.1 s.1.2 mc = none by
-                rw [overlayCache_apply_ghost_none (M := M) s.1.1 hgh, hre])]
-            simp [overlayCache_cacheQuery_real_of_ghost_none (M := M) s.1.1 hgh]
-  · refine Eq.trans (b := (fun ac : Option (Commit × Resp) ×
-        (M × Commit →ₒ Chal).QueryCache => (ac.1, (ac.2, msg :: s.2))) <$>
-        (simSignBody M maxAttempts sim pk sk msg).run
-          (overlayCache M s.1.1 s.1.2)) ?_ ?_
-    · rw [ghostNmaImpl_run_sign,
-        ← run_simGhostSignBody_overlay M maxAttempts sim pk sk msg s.1.1 s.1.2]
-      refine (Functor.map_map _ _ _).trans (Eq.symm ?_)
-      exact (Functor.map_map _ _ _).trans rfl
-    · exact (hybridSignImpl_run M (simSignBody M maxAttempts sim pk sk) msg
-        (overlayCache M s.1.1 s.1.2) s.2).symm
+        rw [roStep, roStep, overlayCache_apply_ghost_none M s.1.1 hgh]
+        cases s.1.1 mc <;> simp [overlayCache_cacheQuery_real_of_ghost_none M s.1.1 hgh]
+  · refine Eq.trans ?_ (hybridSignImpl_run M (simSignBody M maxAttempts sim pk sk) msg
+      (overlayCache M s.1.1 s.1.2) s.2).symm
+    rw [ghostNmaImpl_run_sign, ← run_simGhostSignBody_overlay, Functor.map_map, Functor.map_map]
+    rfl
 
 /-- **Overlay projection, full-run form.** The full simulated run of the layered ghost-tagged NMA
 handler `ghostNmaImpl`, projected by overlaying the ghost layer onto the base layer, equals
@@ -351,11 +306,7 @@ lemma map_run_simulateQ_ghostNmaImpl_overlay {β : Type} (pk : Stmt) (sk : Wit)
       (simulateQ (hybridBaseImpl (Commit := Commit) (Chal := Chal) M +
           hybridSignImpl M (simSignBody M maxAttempts sim pk sk)) oa).run
         (overlayCache M s.1.1 s.1.2, s.2) :=
-  map_run_simulateQ_eq_of_query_map_eq
-    (ghostNmaImpl M maxAttempts sim pk sk)
-    (hybridBaseImpl (Commit := Commit) (Chal := Chal) M +
-      hybridSignImpl M (simSignBody M maxAttempts sim pk sk))
-    (fun g => (overlayCache M g.1.1 g.1.2, g.2))
+  map_run_simulateQ_eq_of_query_map_eq _ _ (fun g => (overlayCache M g.1.1 g.1.2, g.2))
     (ghostNmaImpl_proj_hybrid M maxAttempts sim pk sk) oa s
 
 /-- **Overlay projection at the initial empty layered state.** Starting from the empty layered

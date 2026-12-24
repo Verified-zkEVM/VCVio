@@ -41,6 +41,7 @@ public import VCVioTest.CryptoFoundations.SigningViewCountedRealization
 public import VCVioTest.CryptoFoundations.SigningViewEncoding
 public import VCVioTest.CryptoFoundations.SigningViewUnforgeability
 public import VCVioTest.CryptoFoundations.SigningViewUniverse
+public import VCVioTest.CryptoFoundations.StatefulSigning
 public import VCVioTest.CryptoFoundations.SymmEncAlgMeasure
 public import VCVioTest.CryptoFoundations.UniversalHash
 public import VCVioTest.CryptoFoundations.VectorCommitment
@@ -164,6 +165,7 @@ public import VCVioTest.OracleComp.PreservesInv
 public import VCVioTest.OracleComp.Query
 public import VCVioTest.OracleComp.QueryAndHandlerLaws
 public import VCVioTest.OracleComp.QueryLogRelabel
+public import VCVioTest.OracleComp.QueryTracking.DependentTable
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Guess
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Run
 public import VCVioTest.OracleComp.QueryTracking.QueryLog

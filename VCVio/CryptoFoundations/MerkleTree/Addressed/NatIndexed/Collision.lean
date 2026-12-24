@@ -64,33 +64,25 @@ theorem climbM_merkleRootM_step (idx : ℕ) (node : Y) (auth : List Y) (k : ℕ)
       simulateQ impl (merkleRootM leaf nodeHash k (2 * (idx / 2 ^ (k + 1)) + 1)) = some r ∧
       simulateQ impl (nodeHash (k + 1) (idx / 2 ^ (k + 1)) l r) = some w ∧
       simulateQ impl (nodeHash (k + 1) (idx / 2 ^ (k + 1)) l' r') = some w := by
-  have hk' : k < (auth.take (k + 1)).length := by simp [List.length_take]; omega
-  obtain ⟨v, w', hv, hw', hq⟩ :=
-    simulateQ_climbM_query_settled impl nodeHash idx node (auth.take (k + 1)) hclimb hk'
-  rw [List.take_take, Nat.min_self, hclimb] at hw'
-  rw [List.take_take, Nat.min_eq_left (Nat.le_succ k)] at hv
-  obtain rfl := Option.some.inj hw'
-  rw [List.getElem_take] at hq
+  rw [List.take_succ_eq_append_getElem hk, simulateQ_climbM_concat_eq_some_iff,
+    List.length_take_of_le hk.le] at hclimb
+  obtain ⟨v, hv, hq⟩ := hclimb
   obtain ⟨l, r, hl, hr, hq'⟩ :=
     (simulateQ_merkleRootM_succ_eq_some_iff impl leaf nodeHash k (idx / 2 ^ (k + 1))).mp hnode
   have hdiv : idx / 2 ^ (k + 1) = idx / 2 ^ k / 2 := by
     rw [Nat.pow_succ, Nat.div_div_eq_div_mul]
-  have hdm := Nat.div_add_mod (idx / 2 ^ k) 2
   split_ifs at hq with hpar
-  · have h2 : 2 * (idx / 2 ^ (k + 1)) = idx / 2 ^ k := by omega
-    have hs : sibling (idx / 2 ^ k) = 2 * (idx / 2 ^ (k + 1)) + 1 := by
-      simp only [sibling, hpar, ↓reduceIte]; omega
-    by_cases heq : (l, r) = (v, auth[k])
+  · by_cases heq : (l, r) = (v, auth[k])
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-      exact Or.inl ⟨l, hv, h2 ▸ hl, hs ▸ hr⟩
-    · exact Or.inr ⟨l, r, v, auth[k], heq, hl, hr, hq', hq⟩
-  · have h2 : 2 * (idx / 2 ^ (k + 1)) + 1 = idx / 2 ^ k := by omega
-    have hs : sibling (idx / 2 ^ k) = 2 * (idx / 2 ^ (k + 1)) := by
-      simp only [sibling, hpar, ↓reduceIte]; omega
-    by_cases heq : (l, r) = (auth[k], v)
+      rw [show 2 * (idx / 2 ^ (k + 1)) = idx / 2 ^ k by omega] at hl hr
+      exact .inl ⟨l, hv, hl, by rwa [sibling, ite_eq_left hpar]⟩
+    · exact .inr ⟨l, r, v, auth[k], heq, hl, hr, hq', hq⟩
+  · by_cases heq : (l, r) = (auth[k], v)
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-      exact Or.inl ⟨r, hv, h2 ▸ hr, hs ▸ hl⟩
-    · exact Or.inr ⟨l, r, auth[k], v, heq, hl, hr, hq', hq⟩
+      rw [show 2 * (idx / 2 ^ (k + 1)) + 1 = idx / 2 ^ k by omega] at hr
+      rw [show 2 * (idx / 2 ^ (k + 1)) = sibling (idx / 2 ^ k) by grind [sibling]] at hl
+      exact .inl ⟨r, hv, hr, hl⟩
+    · exact .inr ⟨l, r, auth[k], v, heq, hl, hr, hq', hq⟩
 
 /-- A settled climb from `node` at leaf `idx` along a path `auth` of length `hp` that reaches the
 settled honest root of the height-`hp` subtree containing `idx` either starts at the settled

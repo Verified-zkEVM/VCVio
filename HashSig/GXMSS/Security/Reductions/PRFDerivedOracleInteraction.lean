@@ -150,7 +150,7 @@ theorem fullRange_interaction_complete [DecidableEq H]
   exact handler_complete hash enc p budget _ query history
 
 /-- The complete interaction uses the original three-family PRF interface. -/
-@[expose] noncomputable def adaptiveInteraction [DecidableEq H]
+@[expose] def adaptiveInteraction [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
@@ -174,7 +174,7 @@ theorem adaptiveInteraction_fullRange [DecidableEq H]
   exact inputMap_roundtrip _ _ _ (fullRange_interaction_complete hash enc p budget adv)
 
 /-- A Boolean observation of the original three-family interaction. -/
-@[expose] noncomputable def randgenPRFReduction [DecidableEq H] [DecidableEq M]
+@[expose] def randgenPRFReduction [DecidableEq H] [DecidableEq M]
     [DecidableEq (Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))

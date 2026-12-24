@@ -110,9 +110,7 @@ cache untouched, pairing each sampled output with `s`. -/
 lemma run_liftM {α : Type} (oa : ProbComp α) (s : hashSpec.QueryCache) :
     (simulateQ (unifFwdImpl hashSpec + ro) (liftM oa)).run s =
       (fun x => (x, s)) <$> oa := by
-  rw [show simulateQ (unifFwdImpl hashSpec + ro) (liftM oa) =
-      simulateQ (unifFwdImpl hashSpec) oa from simulateQ_liftComp ro oa]
-  exact unifFwdImpl.simulateQ_run oa s
+  rw [← unifFwdImpl.simulateQ_run, ← simulateQ_liftComp ro, liftComp_eq_liftM]
 
 /-- The support of the `unifFwdImpl + ro` simulation of a lifted `ProbComp` run on cache `s`
 is the image of `support oa` under pairing each output with `s`. -/
@@ -138,11 +136,7 @@ lemma run'_liftM_bind {α β : Type} (oa : ProbComp α)
     (rest : α → StateT hashSpec.QueryCache ProbComp β) (s : hashSpec.QueryCache) :
     (simulateQ (unifFwdImpl hashSpec + ro) (liftM oa) >>= rest).run' s =
       oa >>= fun x => (rest x).run' s := by
-  change Prod.fst <$>
-    ((simulateQ (unifFwdImpl hashSpec + ro) (liftM oa) >>= rest).run s) =
-    oa >>= fun x => Prod.fst <$> (rest x).run s
-  rw [StateT.run_bind, run_liftM]
-  simp [map_bind]
+  rw [StateT.run'_bind', run_liftM, bind_map_left]
 
 /-- A computation with zero budget on a predicate that charges every `hashSpec` query queries
 only the uniform summand. -/
@@ -441,18 +435,10 @@ theorem prEvent_eq_one_simulateQ_romImpl_run_iff
     ↔
     ∀ f : QueryImpl spec Id, preexisting_cache.AgreesWithFn f →
       Pr{let x ← simulateQ (unifFwdAnswerImpl f) oa}[p x] = 1 := by
-  classical
-  rw [prEvent_eq_one_iff]
-  refine ⟨fun hsupp f hf => (prEvent_eq_one_iff _ _).2 fun a ha => ?_, fun h => ?_⟩
-  · obtain ⟨cache', hcache'⟩ :=
-      (exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff
-        oa preexisting_cache a).mp ⟨f, hf, ha⟩
-    exact hsupp (a, cache') hcache'
-  · rintro ⟨a, cache'⟩ ha
-    obtain ⟨f, hf, has⟩ :=
-      (exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff
-        oa preexisting_cache a).mpr ⟨cache', ha⟩
-    exact (prEvent_eq_one_iff _ _).1 (h f hf) a has
+  simp only [prEvent_eq_one_iff, Prod.forall]
+  have h := exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff oa preexisting_cache
+  exact ⟨fun hs f hf a ha => ((h a).1 ⟨f, hf, ha⟩).elim (hs a), fun hs a c hc =>
+    let ⟨f, hf, ha⟩ := (h a).2 ⟨c, hc⟩; hs f hf a ha⟩
 
 /-- Probability-one form of the combined uniform-query/random-oracle characterization. The
 visible state is discarded before the output event is measured. -/
@@ -464,25 +450,8 @@ theorem evalDist_apply_setOf_simulateQ_romImpl_run'_eq_one_iff
     ↔
     ∀ f : QueryImpl spec Id, preexisting_cache.AgreesWithFn f →
       𝒟[simulateQ (unifFwdAnswerImpl f) oa] {x | p x} = 1 := by
-  rw [OracleComp.evalDist_apply_setOf_eq_one_iff_forall_mem_support]
-  constructor
-  · intro h f hf
-    rw [OracleComp.evalDist_apply_setOf_eq_one_iff_forall_mem_support]
-    intro a ha
-    obtain ⟨cache', hcache'⟩ :=
-      (exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff
-        oa preexisting_cache a).mp ⟨f, hf, ha⟩
-    apply h a
-    rw [StateT.run'_eq, support_map]
-    exact Set.mem_image_of_mem Prod.fst hcache'
-  · intro h a ha
-    rw [StateT.run'_eq, support_map, Set.mem_image] at ha
-    obtain ⟨⟨a', cache'⟩, ha', rfl⟩ := ha
-    obtain ⟨f, hf, haf⟩ :=
-      (exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff
-        oa preexisting_cache a').mpr ⟨cache', ha'⟩
-    exact (OracleComp.evalDist_apply_setOf_eq_one_iff_forall_mem_support
-      (simulateQ (unifFwdAnswerImpl f) oa) p).mp (h f hf) a' haf
+  simpa only [StateT.run'_eq, ← prEvent_eq_evalDist_of_discrete, prEvent_map] using
+    prEvent_eq_one_simulateQ_romImpl_run_iff oa preexisting_cache p
 
 /-- Support characterization for lazy random-oracle simulation.
 
@@ -496,34 +465,13 @@ theorem exists_agreesWithFn_evalWithAnswerFn_eq_iff_mem_support
     ↔
     (∃ cache' : spec.QueryCache,
       (a, cache') ∈ support ((simulateQ randomOracle oa).run cache)) := by
-  classical
-  induction oa using OracleComp.inductionOn generalizing cache a with
-  | pure x =>
-    simp only [simulateQ_pure, StateT.run_pure, evalWithAnswerFn_pure, support_pure,
-      Set.mem_singleton_iff, Prod.mk.injEq]
-    refine ⟨fun ⟨_, _, h⟩ => ⟨cache, h.symm, rfl⟩, fun ⟨_, ha, _⟩ => ?_⟩
-    obtain ⟨f, hf⟩ := QueryCache.exists_agreesWithFn (spec := spec) cache
-    exact ⟨f, hf, ha.symm⟩
-  | query_bind t k ih =>
-    have h_eval : ∀ f : QueryImpl spec Id, evalWithAnswerFn f (liftM (spec.query t) >>= k)
-        = evalWithAnswerFn f (k (f t)) := fun f => by
-      rw [evalWithAnswerFn_bind,
-        show evalWithAnswerFn f (liftM (spec.query t)) = f t from simulateQ_spec_query f t]
-    simp_rw [h_eval]
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
-    rcases hcache : cache t with _ | u
-    · simp only [support_randomOracle_run_bind_of_uncached t hcache, Set.mem_iUnion]
-      refine ⟨fun ⟨f, hf, ha⟩ => ?_, fun ⟨cache', u, hcache'⟩ => ?_⟩
-      · obtain ⟨cache', hcache'⟩ := (ih (f t) (cache.cacheQuery t (f t)) a).mp
-          ⟨f, (QueryCache.agreesWithFn_cacheQuery_iff cache t (f t) f hcache).mpr ⟨hf, rfl⟩, ha⟩
-        exact ⟨cache', f t, hcache'⟩
-      · obtain ⟨f, hagree, ha⟩ := (ih u (cache.cacheQuery t u) a).mpr ⟨cache', hcache'⟩
-        obtain ⟨hf, hfu⟩ := (QueryCache.agreesWithFn_cacheQuery_iff cache t u f hcache).mp hagree
-        exact ⟨f, hf, hfu ▸ ha⟩
-    · rw [QueryImpl.withCaching_run_some _ hcache, pure_bind]
-      refine ⟨fun ⟨f, hf, ha⟩ => (ih u cache a).mp ⟨f, hf, hf hcache ▸ ha⟩, fun hsupp => ?_⟩
-      obtain ⟨f, hf, ha⟩ := (ih u cache a).mpr hsupp
-      exact ⟨f, hf, hf hcache ▸ ha⟩
+  have hf (f : QueryImpl spec Id) :
+      simulateQ (unifFwdAnswerImpl f) (liftComp oa (unifSpec + spec)) =
+        pure (evalWithAnswerFn f oa) :=
+    (QueryImpl.simulateQ_add_liftComp_right _ _ oa).trans (simulateQ_liftTarget f oa)
+  simpa only [hf, OracleSpec.romImpl, QueryImpl.simulateQ_add_liftComp_right, mem_support_pure_iff,
+    eq_comm (a := a)] using exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff
+      (liftComp oa (unifSpec + spec)) cache a
 
 /-- Probability-one form of the random-oracle support characterization.
 
@@ -535,18 +483,10 @@ theorem prEvent_eq_one_simulateQ_randomOracle_run_iff
     Pr{let v ← (simulateQ randomOracle oa).run preexisting_cache}[p v.1] = 1
     ↔
     ∀ f : QueryImpl spec Id, preexisting_cache.AgreesWithFn f → p (evalWithAnswerFn f oa) := by
-  classical
-  rw [prEvent_eq_one_iff]
-  refine ⟨fun hsupp f hf => ?_, fun h => ?_⟩
-  · obtain ⟨cache', hcache'⟩ :=
-      (exists_agreesWithFn_evalWithAnswerFn_eq_iff_mem_support oa preexisting_cache
-        (evalWithAnswerFn f oa)).mp ⟨f, hf, rfl⟩
-    exact hsupp _ hcache'
-  · rintro ⟨a, cache'⟩ hac
-    obtain ⟨f, hf, ha⟩ :=
-      (exists_agreesWithFn_evalWithAnswerFn_eq_iff_mem_support oa preexisting_cache a).mpr
-        ⟨cache', hac⟩
-    exact ha ▸ h f hf
+  simp only [prEvent_eq_one_iff, Prod.forall]
+  have h := exists_agreesWithFn_evalWithAnswerFn_eq_iff_mem_support oa preexisting_cache
+  exact ⟨fun hs f hf => ((h _).1 ⟨f, hf, rfl⟩).elim (hs _), fun hs a c hc =>
+    let ⟨f, hf, ha⟩ := (h a).2 ⟨c, hc⟩; ha ▸ hs f hf⟩
 
 /-- A lifted `ProbComp`, run beside uniform forwarding, samples and leaves the cache. -/
 lemma run_simulateQ_unifFwdImpl_add_liftM {ι τ : Type} {spec : OracleSpec.{0, 0} ι}

@@ -104,17 +104,11 @@ lemma ext_getElem {x y : Bytes k} (h : ∀ i (hi : i < k), x.toVector[i] = y.toV
 
 lemma read_append_left {l₁ l₂ : List UInt8} {off : ℕ} (h : off + k ≤ l₁.length) :
     (read (l₁ ++ l₂) off : Bytes k) = read l₁ off :=
-  ext_getElem fun i hi => by
-    simp only [read, Vector.getElem_ofFn, List.getD_eq_getElem?_getD]
-    rw [List.getElem?_append_left (by omega)]
+  ext_getElem fun i hi => by grind [read]
 
 lemma read_append_right {l₁ l₂ : List UInt8} {off : ℕ} (h : l₁.length ≤ off) :
     (read (l₁ ++ l₂) off : Bytes k) = read l₂ (off - l₁.length) :=
-  ext_getElem fun i hi => by
-    simp only [read, Vector.getElem_ofFn, List.getD_eq_getElem?_getD]
-    rw [List.getElem?_append_right (by omega)]
-    congr 2
-    omega
+  ext_getElem fun i hi => by grind [read]
 
 @[simp] lemma read_toList (x : Bytes k) : (read x.toList 0 : Bytes k) = x :=
   ext_getElem fun i hi => by
@@ -409,11 +403,7 @@ def generate (h : ByteArray → Bytes 32) (m : ℕ) [NeZero n] (salt : Bytes 16)
 lemma natToBytesBE_succ (x w : ℕ) :
     Encoding.natToBytesBE x (w + 1) =
       UInt8.ofNat (x / 256 ^ w % 256) :: Encoding.natToBytesBE x w := by
-  simp only [Encoding.natToBytesBE, List.range_succ_eq_map, List.map_cons, List.map_map,
-    Nat.add_sub_cancel, Nat.sub_zero]
-  congr 2
-  funext i
-  simp only [Function.comp_apply, Nat.sub_sub, Nat.succ_eq_add_one, Nat.add_comm 1 i]
+  simp [Encoding.natToBytesBE, List.range_succ_eq_map, Function.comp_def, Nat.sub_sub, Nat.add_comm]
 
 lemma beNat_natToBytesBE (x w : ℕ) : beNat (Encoding.natToBytesBE x w) = x % 256 ^ w := by
   induction w with
@@ -436,11 +426,7 @@ lemma be_injOn (w : ℕ) : Set.InjOn (be w) (Set.Iio (256 ^ w)) := by
 lemma read_linkBytes (puzzle : Puzzle b n) {i : ℕ} (hi : i < n) :
     (Bytes.read (linkBytes puzzle) (b * i) : Bytes b) = linkAt puzzle i := by
   refine Bytes.ext_getElem fun j hj => ?_
-  have hlt : b * i + j < n * b := by
-    calc b * i + j < b * i + b := by omega
-      _ = b * (i + 1) := by ring
-      _ ≤ b * n := Nat.mul_le_mul_left _ hi
-      _ = n * b := Nat.mul_comm _ _
+  have hlt : b * i + j < n * b := Nat.mul_add_lt_mul_of_lt_of_lt hi hj
   have hdiv : (b * i + j) / b = i := by
     rw [Nat.mul_add_div (by omega), Nat.div_eq_of_lt hj, Nat.add_zero]
   have hmod : (b * i + j) % b = j := by rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hj]
@@ -484,11 +470,10 @@ lemma decodeWith_encodeList {m : ℕ} (hv : Valid b n m) (puzzle : Puzzle b n) :
     funext i
     rw [read_encodeList_link m puzzle (by omega)]
     simp [linkAt]
-  have h0 : (encodeList m puzzle).take 4 = magic := by simp [encodeList, magic]
-  have h4 : (encodeList m puzzle).getD 4 0 = 1 := by simp [encodeList, magic, ctxList]
-  have h6 : (encodeList m puzzle).getD 6 0 = 0 := by simp [encodeList, magic, ctxList]
-  have h7 : (encodeList m puzzle).getD 7 0 = 0 := by simp [encodeList, magic, ctxList]
-  simp only [decodeWith, h0, h4, h6, h7, hv, length_encodeList, and_self, ↓reduceDIte,
+  have hhead : (encodeList m puzzle).take 4 = magic ∧ (encodeList m puzzle).getD 4 0 = 1 ∧
+      (encodeList m puzzle).getD 6 0 = 0 ∧ (encodeList m puzzle).getD 7 0 = 0 := by
+    simp [encodeList, magic, ctxList]
+  simp only [decodeWith, hhead, hv, length_encodeList, and_self, ↓reduceDIte,
     read_encodeList_salt, read_encodeList_commitment, hf, hz]
 
 /-- Decoding an encoded puzzle with valid parameters gives it back. -/

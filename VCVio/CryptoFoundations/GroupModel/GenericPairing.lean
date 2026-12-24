@@ -50,22 +50,14 @@ theorem runGen_pairing_mapTbl_evalHom [Field F] [DecidableEq F]
         runGen (symbolic F pairingSig ι) (fun _ p => MvPolynomial.eval x p) A tbl := by
   have hg₁ : g₁ ≠ 0 := by rintro rfl; simp at he
   have hg₂ : g₂ ≠ 0 := by rintro rfl; simp at he
-  have h := runGen_map (evalHom.pairing e g₁ g₂ x) (fun _ => id) A tbl
-  simp only [Function.comp_def, id_eq] at h
-  rw [← h]
-  congr 1
+  refine (runGen_map (evalHom.pairing e g₁ g₂ x) (fun _ => id) A tbl).symm.trans (congrArg _ ?_)
   unfold runGen run
-  rw [impl_congr (symbolic F pairingSig ι)
-    (fun s p => (evalHom.pairing e g₁ g₂ x).toFun s p)
-    (fun _ p => MvPolynomial.eval x p) (by
-      intro s p r
-      cases s
-      · simp only [evalHom.pairing_apply_g₁, evalAt_apply]
-        exact (smul_left_injective F hg₁).eq_iff
-      · simp only [evalHom.pairing_apply_g₂, evalAt_apply]
-        exact (smul_left_injective F hg₂).eq_iff
-      · simp only [evalHom.pairing_apply_gₜ, evalAt_apply]
-        exact (smul_left_injective F he).eq_iff) ProbComp]
+  rw [impl_congr (symbolic F pairingSig ι) _ (fun _ p => MvPolynomial.eval x p) (by
+    rintro (_ | _ | _) p r <;>
+      simp only [Function.comp_apply, evalHom.pairing_apply_g₁, evalHom.pairing_apply_g₂,
+        evalHom.pairing_apply_gₜ, evalAt_apply]
+    exacts [(smul_left_injective F hg₁).eq_iff, (smul_left_injective F hg₂).eq_iff,
+      (smul_left_injective F he).eq_iff]) ProbComp]
 
 end GroupModel
 
@@ -208,8 +200,8 @@ theorem experiment_ofGeneric_le_of_total {F G₁ G₂ Gₜ : Type}
     (hq : IsQueryBoundP A (fun i => isGroupOp i = true) q) :
     Pr{let b ← experiment g₁ g₂ (Adversary.ofGeneric (q₁ := q₁) (q₂ := q₂) e A)}[b = true] ≤
       (((q₁ + q + 2).choose 2 * q₁ + (q₂ + q + 2).choose 2 * q₂ +
-        (q + 1).choose 2 * (q₁ + q₂) + 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
-  exact experiment_ofGeneric_le e g₁ g₂ he q₁ q₂ A q q q
+        (q + 1).choose 2 * (q₁ + q₂) + 1 : ℕ) : ℝ≥0∞) / Fintype.card F :=
+  experiment_ofGeneric_le e g₁ g₂ he q₁ q₂ A q q q
     (hq.appendsTo .g₁) (hq.appendsTo .g₂) (hq.appendsTo .gₜ)
 
 end PairingDLog

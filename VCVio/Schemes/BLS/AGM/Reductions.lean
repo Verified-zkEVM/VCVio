@@ -127,39 +127,18 @@ private theorem fixedRun_groups {F M G₁ G₂ Gₜ : Type} [Field F]
       simp only [impl₁, impl₂, QueryImpl.apply_compose, forgetExplanations_apply, sourceOracle,
         sourceFixedOracle_apply, simulateQ_map, simulateQ_spec_query, StateT.run_map,
         StateT.run_mk, bind_pure_comp, Functor.map_map]
-    · rw [fixedOracle_run_random]
-      change (fun r : Fin (n + 1) =>
-          ((⟨r, sourceInputs [] []⟩ : Message _ (Group G₁ G₂)),
-            received input.groups hash sign tr)) <$> (unifSpec.query n : ProbComp _) =
-        (fun r : Fin (n + 1) =>
-          ((⟨r, sourceInputs [] []⟩ : Message _ (Group G₁ G₂)),
-            extend (received input.groups hash sign tr) (sourceInputs [] []))) <$>
-          (unifSpec.query n : ProbComp _)
-      congr 1
-      funext r
-      apply Prod.ext
-      · rfl
-      · funext s
-        cases s <;> simp [received, sourceInputs, extend]
-    · rw [fixedOracle_run_hash]
-      simp only [map_pure, Prod.map_apply', id_eq]
-      apply congrArg pure
-      apply Prod.ext
-      · rfl
-      · funext s
-        cases s <;> simp [received, sourceInputs, extend, List.append_assoc]
-    · rw [fixedOracle_run_sign]
-      simp only [map_pure, Prod.map_apply', id_eq]
-      apply congrArg pure
-      apply Prod.ext
-      · rfl
-      · funext s
-        cases s <;> simp [received, sourceInputs, extend, List.append_assoc]
-  have h := map_run_simulateQ_eq_of_query_map_eq impl₁ impl₂
-    (received input.groups hash sign) hstep (A.main input) []
-  rw [received_empty] at h
-  simpa only [impl₁, QueryImpl.simulateQ_compose, impl₂, Adversary.run,
-    fixedRun, rawMain, input, Prod.map_def, id_eq] using h
+    · rw [fixedOracle_run_random, Functor.map_map]
+      refine .trans ?_ (Functor.map_map _ _ _).symm
+      refine congrArg (· <$> (unifSpec.query n : ProbComp _)) (funext fun r => Prod.ext rfl ?_)
+      funext s
+      cases s <;> simp [received, sourceInputs, extend]
+    all_goals
+      simp only [fixedOracle_run_hash, fixedOracle_run_sign, map_pure, Prod.map_apply', id_eq]
+      refine congrArg pure (Prod.ext rfl (funext fun s => ?_))
+      cases s <;> simp [received, sourceInputs, extend]
+  simpa only [impl₁, QueryImpl.simulateQ_compose, impl₂, Adversary.run, fixedRun, rawMain, input,
+    Prod.map_def, id_eq, received_empty] using map_run_simulateQ_eq_of_query_map_eq impl₁ impl₂
+      (received input.groups hash sign) hstep (A.main input) []
 
 private theorem fixedRun_valid {F M G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -171,8 +150,7 @@ private theorem fixedRun_valid {F M G₁ G₂ Gₜ : Type} [Field F]
     z.1.Valid (received (initialInput g₁ g₂ pk).groups hash sign z.2) := by
   apply A.toAdversary.run_valid (sourceFixedOracle hash sign) (initialInput g₁ g₂ pk)
     (z.1, received (initialInput g₁ g₂ pk).groups hash sign z.2)
-  rw [← fixedRun_groups]
-  rw [support_map]
+  rw [← fixedRun_groups, support_map]
   exact ⟨z, hz, rfl⟩
 
 private theorem valid_head {F M G₁ G₂ : Type} [Semiring F]
@@ -188,8 +166,7 @@ private theorem valid_head {F M G₁ G₂ : Type} [Semiring F]
       | nil => simp [hg, hc] at hv
       | cons c cs =>
           rw [hg, hc] at hv
-          have he := (List.forall₂_cons.mp hv).1.2
-          simpa [BLS.coefficients, sourceForgery, hg, hc] using he
+          simpa [BLS.coefficients, sourceForgery, hg, hc] using (List.forall₂_cons.mp hv).1.2
 
 private theorem fixedRun_good_sound {F M G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -240,24 +217,18 @@ private theorem indexed_cached_step {M R G : Type} [DecidableEq M] [SampleableTy
       (indexedOracle (fun _ => $ᵗ R) hash sign none q).run st =
       (cachedOracle hash sign q).run (st.signed, valueCache st) := by
   rcases q with ((n | m) | m)
-  · change (fun z => (z.1, z.2.signed, valueCache z.2)) <$>
-      ((fun r => (r, st)) <$> (unifSpec.query n : ProbComp _)) = _
-    simp only [Functor.map_map, cachedOracle_apply, StateT.run]
+  · rw [indexedOracle_run_unif, Functor.map_map]
     rfl
-  · rw [indexedOracle_run_hash]
-    simp only [Functor.map_map]
-    rw [indexedEntry_signed none m st (fun v c l => (hash v, l, c))]
-    have h := congrArg (fun oa => (fun z => (hash z.1, st.signed, z.2)) <$> oa)
-      (indexedEntry_valueCache none m st)
-    simpa only [Functor.map_map, cachedOracle_apply, StateT.run] using h
-  · rw [indexedOracle_run_sign]
-    simp only [Functor.map_map]
-    change (fun z => (sign z.1.1, z.2.signed ++ [m], valueCache z.2)) <$>
-      (indexedEntry (fun _ => $ᵗ R) none m).run st = _
-    rw [indexedEntry_signed none m st (fun v c l => (sign v, l ++ [m], c))]
-    have h := congrArg (fun oa => (fun z => (sign z.1, st.signed ++ [m], z.2)) <$> oa)
-      (indexedEntry_valueCache none m st)
-    simpa only [Functor.map_map, cachedOracle_apply, StateT.run] using h
+  · rw [indexedOracle_run_hash, Functor.map_map]
+    refine (indexedEntry_signed none m st fun v c l => (hash v, l, c)).trans ?_
+    change _ = (fun z => (hash z.1, st.signed, z.2)) <$>
+      ((M →ₒ R).randomOracle m).run (valueCache st)
+    rw [← indexedEntry_valueCache none, Functor.map_map]
+  · rw [indexedOracle_run_sign, Functor.map_map]
+    refine (indexedEntry_signed none m st fun v c l => (sign v, l ++ [m], c)).trans ?_
+    change _ = (fun z => (sign z.1, st.signed ++ [m], z.2)) <$>
+      ((M →ₒ R).randomOracle m).run (valueCache st)
+    rw [← indexedEntry_valueCache none, Functor.map_map]
 
 @[simps -isSimp]
 private def cachedTranscriptOracle {M R G : Type} [DecidableEq M] [SampleableType R]
@@ -309,9 +280,6 @@ private theorem indexed_transcript {M R G α : Type} [DecidableEq M] [Sampleable
   have ht := map_run_simulateQ_eq_of_query_map_eq _ _
     (fun st : Transcript M × (M →ₒ R).QueryCache => (signedMessages st.1, st.2))
     (transcript_cached_step hash sign) oa ([], ∅)
-  have hempty : (OracleState.empty : OracleState R M).signed = [] := rfl
-  have hcache : valueCache (OracleState.empty : OracleState R M) = ∅ := rfl
-  simp only [hempty, hcache, signedMessages, List.filterMap_nil] at hi ht
   have he := congrArg (fun p => (fun z => (z.1, z.2.1)) <$> p) (hi.trans ht.symm)
   simp only [Functor.map_map, Prod.map_def, id_eq] at he
   rw [simulateQ_map, StateT.run'_eq, StateT.run_map, transcript_cached_compose]
@@ -334,18 +302,12 @@ private theorem unforgeableAdvantage_eq_target {F M G₁ G₂ Gₜ : Type}
            (rawMain A (κ • g₁, κ • g₂)))).run' ∅}[
       z.1.value.data ∉ signedMessages z.2.1 ∧ (sourceForgery z.1).2 = κ • (z.2.2 • g₁)] := by
   rw [unforgeableAdvantage_eq_indexed A.toUnforgeableAdversary hg₁ he]
-  let : MeasurableSpace F := ⊤
-  rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-  apply MeasureTheory.lintegral_congr
-  intro κ
-  have h := indexed_transcript (fun ρ : F => ρ • g₁) (fun ρ => κ • (ρ • g₁))
-    (withFinalHash (A.toUnforgeableAdversary.main (κ • g₁, κ • g₂)))
-  have hp := congrArg (fun oa => Pr{let z ← oa}[
-    z.1.1.1 ∉ z.2 ∧ z.1.1.2 = κ • z.1.2]) h
+  refine prEvent_bind_congr_of_support _ _ _ fun κ _ => ?_
+  have hp := congrArg (fun oa => Pr{let z ← oa}[z.1.1.1 ∉ z.2 ∧ z.1.1.2 = κ • z.1.2])
+    (indexed_transcript (fun ρ : F => ρ • g₁) (fun ρ => κ • (ρ • g₁))
+      (withFinalHash (A.toUnforgeableAdversary.main (κ • g₁, κ • g₂))))
   simp only [prEvent_map] at hp
-  rw [show (fun z => Winning (κ • ·) z) =
-      (fun z => z.1.1.1 ∉ z.2.signed ∧ z.1.1.2 = κ • z.1.2) from rfl]
-  rw [hp]
+  refine Eq.trans hp ?_
   simp only [withFinalHash, AlgebraicAdversary.toUnforgeableAdversary, rawMain,
     targetProgram, bind_map_left, simulateQ_bind, simulateQ_map,
     simulateQ_spec_query, StateT.run_bind, StateT.run_map,
@@ -375,15 +337,12 @@ private theorem unforgeableAdvantage_eq_table {F M G₁ G₂ Gₜ : Type}
         (sourceForgery z.1).2 =
           κ • (GroupModel.LinearFunctional.extendTable S 0 ρ z.1.value.data • g₁)] := by
   rw [unforgeableAdvantage_eq_target A hg₁ he]
-  let : MeasurableSpace F := ⊤
-  rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-  apply MeasureTheory.lintegral_congr
-  intro κ
+  refine prEvent_bind_congr_of_support _ _ _ fun κ _ => ?_
   have h := simulateQ_romImpl_evalDistEq_finite_table S _
     (targetProgram_covered S _ (· • g₁) (fun ρ => κ • (ρ • g₁)) _ (hS κ)) (0 : F)
-  have hp := h.prEvent_eq (fun z => z.1.value.data ∉ signedMessages z.2.1 ∧
-    (sourceForgery z.1).2 = κ • (z.2.2 • g₁))
-  simpa only [targetProgram_table, prEvent_norm, Function.comp_def] using hp
+  simpa only [targetProgram_table, prEvent_norm, Function.comp_def] using
+    h.prEvent_eq fun z => z.1.value.data ∉ signedMessages z.2.1 ∧
+      (sourceForgery z.1).2 = κ • (z.2.2 • g₁)
 
 private theorem reductionRun_eq_table {F M G₁ G₂ Gₜ R V : Type}
     [Field F] [AddCommGroup G₁] [Module F G₁]

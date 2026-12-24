@@ -91,18 +91,15 @@ theorem SequentialCommitter.runCommitments_preserves_checkpointLogsPrefixCumulat
     (hresult : result ∈ support
       (committer.runCommitments rounds firstRound state extractorState)) :
     result.2.CheckpointLogsPrefixCumulativeLog := by
-  induction rounds generalizing firstRound state extractorState result with
+  induction rounds generalizing firstRound state extractorState with
   | zero =>
       simp only [SequentialCommitter.runCommitments, mem_support_pure_iff] at hresult
-      subst result
-      exact hstate
+      exact hresult ▸ hstate
   | succ rounds ih =>
       simp only [SequentialCommitter.runCommitments, mem_support_bind_iff] at hresult
-      obtain ⟨phaseResult, _hphase, hrest⟩ := hresult
-      obtain ⟨⟨tag, root, nextState⟩, phaseLog⟩ := phaseResult
-      exact ih (firstRound + 1) nextState (extractorState.record tag phaseLog root)
-        (ExtractorState.CheckpointLogsPrefixCumulativeLog.record hstate tag phaseLog root)
-        result hrest
+      obtain ⟨⟨⟨tag, root, nextState⟩, phaseLog⟩, -, hrest⟩ := hresult
+      exact ih _ _ _
+        (ExtractorState.CheckpointLogsPrefixCumulativeLog.record hstate tag phaseLog root) hrest
 
 /-- Every supported run from the canonical empty state has prefix-ordered checkpoint logs. -/
 theorem SequentialCommitter.runFromEmpty_checkpointLogsPrefixCumulativeLog
@@ -129,25 +126,16 @@ theorem SequentialCommitter.runCommitments_accounting
       (committer.runCommitments rounds firstRound state extractorState)) :
     result.2.checkpoints.length = extractorState.checkpoints.length + rounds ∧
       extractorState.cumulativeLog <+: result.2.cumulativeLog := by
-  induction rounds generalizing firstRound state extractorState result with
+  induction rounds generalizing firstRound state extractorState with
   | zero =>
       simp only [SequentialCommitter.runCommitments, mem_support_pure_iff] at hresult
-      subst result
-      exact ⟨by simp, List.prefix_rfl⟩
+      simp [hresult]
   | succ rounds ih =>
       simp only [SequentialCommitter.runCommitments, mem_support_bind_iff] at hresult
-      obtain ⟨phaseResult, _hphase, hrest⟩ := hresult
-      obtain ⟨⟨tag, root, nextState⟩, phaseLog⟩ := phaseResult
-      have haccount := ih (firstRound + 1) nextState
-        (extractorState.record tag phaseLog root) result hrest
-      constructor
-      · calc
-          result.2.checkpoints.length =
-              (extractorState.record tag phaseLog root).checkpoints.length + rounds := haccount.1
-          _ = (extractorState.checkpoints.length + 1) + rounds := by
-            rw [ExtractorState.record_checkpoints_length]
-          _ = extractorState.checkpoints.length + (rounds + 1) := by omega
-      · exact (List.prefix_append extractorState.cumulativeLog phaseLog).trans haccount.2
+      obtain ⟨⟨⟨tag, root, nextState⟩, phaseLog⟩, -, hrest⟩ := hresult
+      obtain ⟨hlength, hprefix⟩ := ih _ _ _ hrest
+      rw [ExtractorState.record_checkpoints_length] at hlength
+      exact ⟨by omega, (List.prefix_append _ phaseLog).trans hprefix⟩
 
 /-- A supported sequential run adds exactly `rounds` checkpoints. -/
 theorem SequentialCommitter.runCommitments_checkpoint_count
