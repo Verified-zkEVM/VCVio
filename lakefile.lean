@@ -85,7 +85,7 @@ observation, pure states and oracle unitaries), shared with CatCrypt-core.
 -/
 require QuantumFoundations from git
   "https://github.com/lean-crypto-foundations/QuantumFoundations" @
-  "5546692aba9f272fefff6b2af03220f17f69ba92"
+  "30465c1778273a4f1786dbed05f07006a2ad2a1c"
 
 require "leanprover-community" / "mathlib" @ git "v4.37.0"
 
