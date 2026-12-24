@@ -69,20 +69,14 @@ lemma overlayCache_cacheQuery_uncacheQuery
     overlayCache M (re.cacheQuery q c) (uncacheQuery M gh q) =
       (overlayCache M re gh).cacheQuery q c := by
   ext q'
-  by_cases hq : q' = q
-  · subst hq
-    simp [overlayCache, uncacheQuery]
-  · simp [overlayCache, uncacheQuery, hq]
+  obtain rfl | hq := eq_or_ne q' q <;> simp [overlayCache, uncacheQuery, *]
 
 omit [SampleableType Chal] in
 lemma overlayCache_cacheQuery_ghost
     (re gh : (M × Commit →ₒ Chal).QueryCache) (q : M × Commit) (c : Chal) :
     overlayCache M re (gh.cacheQuery q c) = (overlayCache M re gh).cacheQuery q c := by
   ext q'
-  by_cases hq : q' = q
-  · subst hq
-    simp [overlayCache]
-  · simp [overlayCache, hq]
+  obtain rfl | hq := eq_or_ne q' q <;> simp [overlayCache, *]
 
 omit [DecidableEq Commit] [SampleableType Chal] [DecidableEq M] in
 lemma overlayCache_apply_ghost_some
@@ -104,10 +98,7 @@ lemma overlayCache_cacheQuery_real_of_ghost_none
     {q : M × Commit} (h : gh q = none) (c : Chal) :
     overlayCache M (re.cacheQuery q c) gh = (overlayCache M re gh).cacheQuery q c := by
   ext q'
-  by_cases hq : q' = q
-  · subst hq
-    simp [overlayCache, h]
-  · simp [overlayCache, hq]
+  obtain rfl | hq := eq_or_ne q' q <;> simp [overlayCache, *]
 
 /-- Signing body on the layered cache: run the abort loop privately, recording each
 rejected attempt's would-be programming in the ghost layer and programming the accepted
@@ -146,17 +137,11 @@ lemma run_ghostSignBody_overlay (pk : Stmt) (sk : Wit) (msg : M) :
   | (n + 1), re, gh => by
     simp only [ghostSignBody, progSignBody, progSignAttempt, bind_assoc, StateT.run_bind,
       OracleComp.liftM_run_StateT, map_bind, pure_bind, StateT.run_modify]
-    refine congrArg (ids.commit pk sk >>= ·) (funext fun wst => ?_)
-    obtain ⟨w, st⟩ := wst
-    refine congrArg (uniformSample Chal >>= ·) (funext fun c => ?_)
-    refine congrArg (ids.respond pk sk st c >>= ·) (funext fun oz => ?_)
+    refine bind_congr fun ⟨w, st⟩ => bind_congr fun c => bind_congr fun oz => ?_
     cases oz with
-    | some z =>
-        simp only [StateT.run_bind, StateT.run_modify, pure_bind, StateT.run_pure,
-          map_pure, overlayCache_cacheQuery_uncacheQuery]
+    | some z => simp [overlayCache_cacheQuery_uncacheQuery]
     | none =>
-        simp only [StateT.run_bind, StateT.run_modify, pure_bind,
-          run_ghostSignBody_overlay pk sk msg n re (gh.cacheQuery (msg, w) c),
+        simp [run_ghostSignBody_overlay pk sk msg n re (gh.cacheQuery (msg, w) c),
           overlayCache_cacheQuery_ghost]
 
 /-- Ghost-forgetting projection (deferred sampling): dropping the ghost layer from
@@ -174,19 +159,12 @@ lemma run_ghostSignBody_fst (pk : Stmt) (sk : Wit) (msg : M) :
   | (n + 1), re, gh => by
     simp only [ghostSignBody, firstSome_succ, IdenSchemeWithAbort.honestExecution,
       bind_assoc, StateT.run_bind, OracleComp.liftM_run_StateT, map_bind, pure_bind]
-    refine congrArg (ids.commit pk sk >>= ·) (funext fun wst => ?_)
-    obtain ⟨w, st⟩ := wst
-    refine congrArg (uniformSample Chal >>= ·) (funext fun c => ?_)
-    refine congrArg (ids.respond pk sk st c >>= ·) (funext fun oz => ?_)
+    refine bind_congr fun ⟨w, st⟩ => bind_congr fun c => bind_congr fun oz => ?_
     cases oz with
-    | some z =>
-        simp only [Option.map_some, StateT.run_bind, StateT.run_modify, pure_bind,
-          StateT.run_pure, map_pure, signProgramCont]
+    | some z => simp [signProgramCont]
     | none =>
-        simp only [Option.map_none, StateT.run_bind, StateT.run_modify, pure_bind]
-        rw [run_ghostSignBody_fst pk sk msg n re (gh.cacheQuery (msg, w) c)]
-        simp only [IdenSchemeWithAbort.honestExecution, StateT.run_bind,
-          OracleComp.liftM_run_StateT, bind_assoc, pure_bind]
+        simp [run_ghostSignBody_fst pk sk msg n re (gh.cacheQuery (msg, w) c),
+          IdenSchemeWithAbort.honestExecution]
 
 /-- `run_ghostSignBody_fst` at the attempt budget of the scheme: forgetting the ghost
 layer of `ghostSignBody` recovers `transSignBody` on the real layer. -/
@@ -229,10 +207,7 @@ lemma randomOracle_run_eq_roStep (re : (M × Commit →ₒ Chal).QueryCache) (mc
     ((randomOracle : QueryImpl (M × Commit →ₒ Chal)
         (StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp)) mc).run re =
       roStep M re mc := by
-  rw [randomOracle.apply_eq]
-  cases hre : re mc with
-  | some v => simp [roStep, hre]
-  | none => simp [roStep, hre, StateT.run_bind]
+  cases hre : re mc <;> simp [roStep, hre]
 
 /-- The state of the ghost-instrumented hybrid run: layered cache, signed-message list,
 and the bad flag for adversarial reads of the ghost layer. -/
@@ -275,20 +250,7 @@ lemma ghostHybridImpl_agree_good (pk : Stmt) (sk : Wit)
            (s, false)}[x = (u, (s', false))] := by
   rcases t with (n | mc) | msg
   · rfl
-  · simp only [ghostHybridImpl_apply, StateT.run_mk]
-    cases hgh : s.1.2 mc with
-    | some v =>
-        simp only [↓reduceIte]
-        rw [prEvent_eq_zero_of_not_mem_support _ (by
-            intro h
-            rw [support_pure] at h
-            simpa using congrArg (fun z : _ × GhostState M Commit Chal => z.2.2) h),
-          prEvent_eq_zero_of_not_mem_support _ (by
-            intro h
-            rw [ite_eq_right Bool.false_ne_true, support_map] at h
-            obtain ⟨cu, -, hcu⟩ := h
-            simpa using congrArg (fun z : _ × GhostState M Commit Chal => z.2.2) hcu)]
-    | none => rfl
+  · cases hgh : s.1.2 mc <;> simp [hgh]
   · rfl
 
 /-- The ghost-instrumented handlers never unset the bad flag. -/
@@ -298,28 +260,8 @@ lemma ghostHybridImpl_bad_mono (progSide : Bool) (pk : Stmt) (sk : Wit)
     ∀ z ∈ support ((ghostHybridImpl ids M maxAttempts progSide pk sk t).run p),
       z.2.2 = true := by
   intro z hz
-  rcases t with (n | mc) | msg
-  · simp only [ghostHybridImpl_apply, StateT.run_mk, support_map] at hz
-    obtain ⟨_, _, rfl⟩ := hz
-    exact hp
-  · simp only [ghostHybridImpl_apply, StateT.run_mk] at hz
-    rcases hgh : p.1.1.2 mc with _ | v
-    · simp only [hgh, support_map] at hz
-      obtain ⟨_, _, rfl⟩ := hz
-      exact hp
-    · simp only [hgh] at hz
-      cases progSide with
-      | true =>
-          simp only [↓reduceIte, support_pure, Set.mem_singleton_iff] at hz
-          subst hz
-          rfl
-      | false =>
-          rw [ite_eq_right Bool.false_ne_true, support_map] at hz
-          obtain ⟨_, _, rfl⟩ := hz
-          rfl
-  · simp only [ghostHybridImpl_apply, StateT.run_mk, support_map] at hz
-    obtain ⟨_, _, rfl⟩ := hz
-    exact hp
+  rcases t with (n | mc) | msg <;> simp only [ghostHybridImpl_apply, StateT.run_mk] at hz <;>
+    grind
 
 /-! ### Ghost-blind handler
 
