@@ -300,6 +300,7 @@ public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseExecution
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Potential
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.ResourceBounds
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.RomRuntime
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Sequential
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.SequentialBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Stateful
@@ -597,6 +598,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.StoppedPa
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AnnotatedRead
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AnswerRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
+public import VCVio.OracleComp.QueryTracking.RandomOracle.CacheOverlay
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Cost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Hint

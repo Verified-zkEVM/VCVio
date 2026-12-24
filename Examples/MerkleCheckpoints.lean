@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.DelayedObservation
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.RomRuntime
 import VCVio.EvalDist.Monad.UniformTable
 
 /-!
@@ -17,6 +18,11 @@ probability one half, while a terminal-log observer reports zero. The extraction
 term is exactly one half. Honest construction and batch verification also demonstrate
 why fresh random responses across phases differ from one retained random function:
 shared-cache acceptance is one, whereas resampling gives one half.
+
+The last section runs the game in the random oracle model with a private fair coin, drawn before
+the game, that decides whether the adversary makes the late query and opens. The checkpoint still
+extracts the frozen tree, the frozen-checkpoint failure and the drift become one quarter, and the
+terminal-log observer still reports zero.
 -/
 
 public section
@@ -273,5 +279,145 @@ theorem honestReset_probability : 𝒟[honestReset] {true} = (1 : ENNReal) / 2 :
     simp
   simp only [hinner, lintegral_const, measure_univ, mul_one]
 
+/-! ## A private coin in the random oracle model
+
+A fair coin, drawn before the game, decides whether the adversary makes the late query and opens
+its claim. On tails it opens nothing. The game runs in the random oracle model through
+`extractabilityInnerOfCoins`. The tests below compute its exact failure probabilities from the
+deterministic game above, through `simulateQ_romImpl_liftComp_extractabilityInner_run'_evalDistEq`.
+They fail if the coin stops gating the late query, if the random-oracle-model run of the game
+stops having the law of `extractabilityExperiment`, or if the coin theorem gains a hypothesis that
+this adversary does not meet.
+-/
+
+/-- Commit like `adversary`, then open nothing without querying. -/
+abbrev quietAdversary : Adversary Unit Query Unit Bool config where
+  committer := adversary.committer
+  opening _ _ := pure []
+
+/-- On heads, play `adversary`; on tails, play `quietAdversary`. -/
+abbrev coinAdversary (coin : Bool) : Adversary Unit Query Unit Bool config :=
+  if coin then adversary else quietAdversary
+
+/-- The transcript of `quietAdversary`: the frozen checkpoint and no attempts. -/
+@[expose]
+def quietOutcome : Transcript Unit Query Unit Bool config :=
+  { extractorState
+    attempts := []
+    terminalSuffix := [] }
+
+theorem quietGame_eq :
+    extractabilityExperiment model config 1 quietAdversary = pure quietOutcome := by
+  simp [extractabilityExperiment, extractabilityInner, SequentialCommitter.runFromEmpty,
+    SequentialCommitter.runCommitments, ExtractorState.empty, ExtractorState.record,
+    verifyOpeningClaims, OracleSpec.withCacheOverlay, OracleComp.withQueryLog, quietOutcome,
+    extractorState, checkpoint]
+
+/-- One adversary's game, lifted into `unifSpec + (Query →ₒ Bool)` and run in the random oracle
+model from the empty cache. -/
+@[expose]
+def romGame (adv : Adversary Unit Query Unit Bool config) :
+    ProbComp (Transcript Unit Query Unit Bool config) :=
+  (simulateQ (Query →ₒ Bool).romImpl
+    (liftComp (extractabilityInner model config 1 adv) (unifSpec + (Query →ₒ Bool)))).run' ∅
+
+/-- The coin game in the random oracle model. -/
+@[expose]
+def coinGame : ProbComp (Transcript Unit Query Unit Bool config) :=
+  (simulateQ (Query →ₒ Bool).romImpl
+    (extractabilityInnerOfCoins model config 1 ($ᵗ Bool) coinAdversary)).run' ∅
+
+theorem coinGame_eq :
+    coinGame = ($ᵗ Bool >>= fun coin =>
+      if coin then romGame adversary else romGame quietAdversary) := by
+  rw [coinGame, extractabilityInnerOfCoins, simulateQ_bind, roSim.run'_liftM_bind]
+  exact bind_congr fun coin => by cases coin <;> rfl
+
+/-- Each event has the average of its probabilities under the two adversaries. -/
+theorem coinGame_apply (s : Set (Transcript Unit Query Unit Bool config)) :
+    𝒟[coinGame] s =
+      (𝒟[extractabilityExperiment model config 1 adversary] s + Measure.dirac quietOutcome s) /
+        2 := by
+  rw [coinGame_eq, ProbComp.evalDist_uniformBool_ite_apply _ _ (by trivial), romGame, romGame,
+    (simulateQ_romImpl_liftComp_extractabilityInner_run'_evalDistEq model config 1
+      adversary).evalDist_eq,
+    (simulateQ_romImpl_liftComp_extractabilityInner_run'_evalDistEq model config 1
+      quietAdversary).evalDist_eq, quietGame_eq, evalDist_pure]
+
+/-- The checkpoint is recorded before any query on both sides of the coin, so it always extracts
+`frozenTree_eq`'s tree. -/
+theorem coinGame_extractorState :
+    𝒟[coinGame] {tr | tr.extractorState = extractorState} = 1 := by
+  have hgame : 𝒟[extractabilityExperiment model config 1 adversary]
+      {tr | tr.extractorState = extractorState} = 1 := by
+    rw [game_law, Measure.map_apply (measurable_of_countable _) (by trivial)]
+    rw [Set.eq_univ_of_forall (s := outcome ⁻¹' _) fun _ => by simp [outcome], measure_univ]
+  rw [coinGame_apply, hgame, Measure.dirac_apply_of_mem (by simp [quietOutcome]),
+    one_add_one_eq_two]
+  exact ENNReal.div_self two_ne_zero ENNReal.ofNat_ne_top
+
+private theorem half_add_zero_div_two : ((1 : ENNReal) / 2 + 0) / 2 = 1 / 4 := by
+  norm_num [ENNReal.div_eq_inv_mul,
+    ← ENNReal.mul_inv (Or.inr ENNReal.ofNat_ne_top) (Or.inl ENNReal.ofNat_ne_top)]
+
+theorem coinGame_publicFailure :
+    𝒟[coinGame] {tr | tr.HasOpeningOrEqualRootDisagreement model} = (1 : ENNReal) / 4 := by
+  have hquiet : ¬ quietOutcome.HasOpeningOrEqualRootDisagreement model := by
+    simp [Transcript.HasOpeningOrEqualRootDisagreement, OpeningOrEqualRootDisagreement,
+      HasAcceptedOpeningDisagreement, HasEqualRootExtractionDisagreement, quietOutcome,
+      extractorState]
+  rw [coinGame_apply, publicFailure_probability, Measure.dirac_apply' _ (by trivial),
+    Set.indicator_of_notMem hquiet]
+  exact half_add_zero_div_two
+
+theorem coinGame_lateFailure :
+    𝒟[coinGame] {tr | LateOpeningFailure model.view tr} = 0 := by
+  have hquiet : ¬ LateOpeningFailure model.view quietOutcome := by
+    simp [LateOpeningFailure, quietOutcome]
+  rw [coinGame_apply, lateFailure_probability, Measure.dirac_apply' _ (by trivial),
+    Set.indicator_of_notMem hquiet]
+  simp
+
+theorem coinGame_drift :
+    𝒟[coinGame] {tr | Drift model.view tr} = (1 : ENNReal) / 4 := by
+  have hquiet : ¬ Drift model.view quietOutcome := by
+    rintro ⟨⟨⟩, checkpoint, hmem, hne⟩
+    cases List.mem_singleton.mp hmem
+    exact hne rfl
+  rw [coinGame_apply, drift_probability, Measure.dirac_apply' _ (by trivial),
+    Set.indicator_of_notMem hquiet]
+  exact half_add_zero_div_two
+
+/-- Both adversaries make at most one Merkle query: none while committing, at most one while
+opening. -/
+theorem coinAdversary_prefixQueryBound (coin : Bool) :
+    (coinAdversary coin).IsAdversaryPrefixQueryBound 1 1 := by
+  have hbound := (coinAdversary coin).isAdversaryPrefixQueryBound_of_schedule 1 (fun _ => 0) 1
+    (fun _ _ => by cases coin <;> trivial)
+    (fun _ _ => by
+      cases coin
+      · trivial
+      · exact isTotalQueryBound_query_bind_iff.mpr ⟨by decide, fun _ => trivial⟩)
+  simpa [commitmentQueryBudget] using hbound
+
+/-- Both adversaries open at most one claim, and each claim costs the verifier one query. -/
+theorem coinAdversary_verifierQueryBound (coin : Bool) :
+    (coinAdversary coin).HasVerifierQueryBound 1 := by
+  refine (coinAdversary coin).hasVerifierQueryBound_of_openingCountBound 1 1 ?_
+    (fun tag => by cases tag; decide)
+  intro _ _ claims hclaims
+  cases coin <;> simp [coinAdversary] at hclaims <;> simp [hclaims]
+
+/-- The bound for private coins applies to the coin game with a budget of one Merkle query. The
+coin draw is not charged. With only two digests the right side is `6 / 2 = 3`, so this shows which
+hypotheses the bound needs and not a useful value. For 32-bit digests the same bound is
+`6 / 2 ^ 32`, as the test library checks. -/
+theorem coinGame_strongBound :
+    Pr{let z ← coinGame}[Transcript.HasAnyCheckpointExtractionDisagreement model z] ≤
+      (multiCheckpointROMErrorNumerator 3 1 1 1 : ENNReal) * (Nat.card Bool : ENNReal)⁻¹ :=
+  anyCheckpointDisagreement_romImpl_bound_of_coins model config 1 ($ᵗ Bool) coinAdversary 1 3 1 1
+    3 (fun coin _ => coinAdversary_prefixQueryBound coin)
+    (fun coin _ => coinAdversary_verifierQueryBound coin) (fun tag => by cases tag; decide) le_rfl
+    le_rfl
 
 end MerkleCheckpoints

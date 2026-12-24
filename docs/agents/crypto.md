@@ -243,6 +243,13 @@ so programs the oracle at the cached points. `romImpl` is reducibly
 `unifFwdImpl hashSpec + hashSpec.randomOracle`, so the `roSim` lemmas, stated for
 `unifFwdImpl hashSpec + ro` with a general hash handler `ro`, apply to it.
 
+A computation `oa : OracleComp hashSpec α` that uses only the hash oracle can also run against
+`hashSpec.cachingOracle` under uniform answer measures, as in games written with
+`OracleSpec.withCacheOverlay`. `OracleSpec.simulateQ_romImpl_liftComp_run_evalDistEq` shows that
+lifting `oa` into `unifSpec + hashSpec` and running it under `romImpl` gives the same joint law of
+output and final cache, from any initial cache. `ProbCompRuntime.rom_evalDist_liftComp` restates
+this for the runtime, so a bound proved for the cache overlay holds in `ProbCompRuntime.rom`.
+
 ### KEM–DEM hybrid composition
 
 `VCVio.Schemes.KEMDEM.Measure` defines the preparation, encapsulation, and final
