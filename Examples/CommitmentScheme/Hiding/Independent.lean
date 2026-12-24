@@ -309,10 +309,13 @@ theorem bad_le_hit [Inhabited C] (s : S) :
   rw [evalWithAnswerFn_withQueryLog] at hw
   simp [(A.agree s w hn).2] at hw
 
+end
+
 /-- Sum of ideal salt-hit probabilities is exactly the first binomial moment. -/
 theorem sum_hit_eq_marks :
     (∑ s : S, Pr{let w ← $ᵗ World M S C}[s ∈ A.touched w]) =
       (hasseDeriv 1 (SpotCheck.profile ($ᵗ World M S C) A.touched)).eval 1 := by
+  let _ := Fintype.ofFinite C
   rw [SpotCheck.marks]
   simp_rw [prEvent_eq_tsum_ite ($ᵗ World M S C) (fun w => _ ∈ A.touched w), tsum_fintype]
   rw [sum_comm]
@@ -343,6 +346,7 @@ theorem distance_le_marks :
 /-- The expected number of distinct salts is at most the query budget. -/
 theorem marks_le_budget [Inhabited C] [Inhabited S] :
     (hasseDeriv 1 (SpotCheck.profile ($ᵗ World M S C) A.touched)).eval 1 ≤ t := by
+  let _ := Fintype.ofFinite C
   rw [SpotCheck.marks]
   have h := tsum_prEvent_eq_one ($ᵗ World M S C)
   rw [tsum_fintype] at h
@@ -370,14 +374,11 @@ theorem mixed_distance_le_marks [SampleableType S] :
   rw [SampleableType.prEvent_uniformSample_eq_singleton]
   rfl
 
-end
-
 /-- The usual budget bound follows by forgetting repeated salts. -/
 theorem distance_le_budget [Inhabited C] [Inhabited S] :
     (∑ s : S, measureETVDist (A.real s <$> ($ᵗ World M S C))
       (A.ideal <$> ($ᵗ World M S C))) / Fintype.card S ≤
       (t : ℝ≥0∞) / Fintype.card S := by
-  let _ := Fintype.ofFinite C
   exact A.distance_le_marks.trans (ENNReal.div_le_div_right A.marks_le_budget _)
 
 section
@@ -386,7 +387,7 @@ attribute [local instance] Fintype.ofFinite
 
 /-- The experiment that samples a salt internally has the same output law as the
 real experiment with a uniform eager table. -/
-theorem mixed_real_eq_cached [Inhabited M] [SampleableType S] [Inhabited C] [Inhabited S] :
+theorem mixed_real_eq_cached [SampleableType S] [Inhabited C] [Inhabited S] :
     𝒟[($ᵗ S) >>= fun s => A.real s <$> ($ᵗ World M S C)] =
       𝒟[hidingMixedReal A] := by
   let _ : MeasurableSpace S := ⊤

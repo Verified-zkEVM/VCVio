@@ -145,8 +145,8 @@ Reading order:
    exhibits the explicit log-scanning extractor `CMExtract` and proves
    `extractability_bound` (`(t·(t-1) + 2) / (2·|C|)`, for `t ≥ 3`).
 4. **Hiding.** [`hiding_bound_independent`](../../Examples/CommitmentScheme/Hiding/Independent.lean)
-   compares `hidingMixedReal A` with `A.independent`. Both use a shared cache across the
-   two adversary phases. The real game samples a uniform hidden salt and reads the
+   compares `hidingMixedReal` with `HidingAdversary.independent`. In each game, the two
+   adversary phases share one cache. The real game samples a uniform hidden salt and reads the
    commitment at that salt. The ideal game samples a fresh commitment outside the cache.
    The total variation distance is at most `t / |S|` for a client making at most `t` queries.
    The proof first bounds it by the expected fraction of distinct salts read in the ideal
