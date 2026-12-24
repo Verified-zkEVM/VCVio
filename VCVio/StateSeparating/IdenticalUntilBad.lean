@@ -89,8 +89,8 @@ theorem advantage_le_queryBound_mul_slack_add_prEvent_bad
 
 /-- Invariant-gated state-dependent ε-perturbed identical-until-bad.
 
-The costly-step total-variation hypothesis is required only for states satisfying `Inv`.
-The generated query-slack function charges the intended `ε s` on invariant states and
+The charged-step total-variation hypothesis is required only for states satisfying `Inv`.
+The generated query-slack function charges the intended `querySlack s` on invariant states and
 the conservative fallback cost `1` elsewhere. -/
 theorem advantage_le_expectedQuerySlack_add_prEvent_bad_of_inv
     (h₀ h₁ : QueryImpl.Stateful unifSpec E (σ × Bool))
@@ -115,17 +115,15 @@ theorem advantage_le_expectedQuerySlack_add_prEvent_bad_of_inv
     h₀ h₁ s_init chargedQuery (fun s => if Inv s then querySlack s else 1) ?_
     h_step_uncharged h_mono₀ A h_bound
   intro t hSt s
-  by_cases hs : Inv s
-  · simpa only [hs, ↓reduceIte] using h_step_charged t hSt s hs
-  · let : MeasurableSpace (E.Range t × σ × Bool) := ⊤
-    simp only [hs, ↓reduceIte]
-    exact measureETVDist_le_one _ _
+  let : MeasurableSpace (E.Range t × σ × Bool) := ⊤
+  split_ifs with hs
+  exacts [h_step_charged t hSt s hs, measureETVDist_le_one _ _]
 
 /-- Invariant-preserving state-dependent ε-perturbed identical-until-bad.
 
 If the real handler preserves `Inv` from the initial no-bad state, then the
 fallback branch in the invariant-gated cost is unreachable, so the final
-expected-cost term uses the tight query-slack function `ε`. -/
+expected-cost term uses the tight query-slack function `querySlack`. -/
 theorem advantage_le_expectedQuerySlack_add_prEvent_bad_of_inv_preserved
     (h₀ h₁ : QueryImpl.Stateful unifSpec E (σ × Bool))
     (s_init : σ)
@@ -147,15 +145,9 @@ theorem advantage_le_expectedQuerySlack_add_prEvent_bad_of_inv_preserved
       ≤ expectedQuerySlack h₀ chargedQuery querySlack A queryBudget (s_init, false)
         + Pr{let z ← (simulateQ h₀ A).run (s_init, false)}[z.2.2 = true] := by
   classical
-  have h_cost_eq :
-      expectedQuerySlack h₀ chargedQuery (fun s => if Inv s then querySlack s else 1)
-          A queryBudget (s_init, false)
-        = expectedQuerySlack h₀ chargedQuery querySlack A queryBudget (s_init, false) :=
-    expectedQuerySlack_eq_of_inv h₀ chargedQuery Inv
-      (ε := fun s => if Inv s then querySlack s else 1) (ε' := querySlack)
-      (fun s hs => by simp [hs]) h_pres A queryBudget (s_init, false)
-      (fun _ => h_init_inv)
-  rw [← h_cost_eq]
+  rw [← expectedQuerySlack_eq_of_inv h₀ chargedQuery Inv
+    (ε := fun s => if Inv s then querySlack s else 1) (fun s hs => by simp [hs]) h_pres A
+    queryBudget (s_init, false) fun _ => h_init_inv]
   exact advantage_le_expectedQuerySlack_add_prEvent_bad_of_inv
     h₀ h₁ s_init Inv chargedQuery querySlack h_step_charged h_step_uncharged
       h_mono₀ A h_bound

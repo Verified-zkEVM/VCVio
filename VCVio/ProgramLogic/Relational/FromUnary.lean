@@ -73,7 +73,7 @@ theorem relTriple_of_triple_of_implies {oa : OracleComp spec₁ α} {ob : Oracle
     (hP : ⦃ True ⦄ oa ⦃ P ⦄) (hQ : ⦃ True ⦄ ob ⦃ Q ⦄)
     (hImp : ∀ a b, P a → Q b → R a b) :
     RelTriple oa ob R :=
-  relTriple_post_mono (relTriple_prod_of_triple hP hQ) (fun _ _ ⟨hp, hq⟩ => hImp _ _ hp hq)
+  relTriple_post_mono (relTriple_prod_of_triple hP hQ) fun _ _ ⟨hp, hq⟩ => hImp _ _ hp hq
 
 /-! ## Smoke tests -/
 
@@ -93,6 +93,6 @@ private example (x : α) :
   relTriple_of_triple_of_implies (P := fun a => a = x) (Q := fun a => a = x)
     ⟨fun _ => (OracleComp.Necessary.wp_iff_forall_support _ _).2 (by simp)⟩
     ⟨fun _ => (OracleComp.Necessary.wp_iff_forall_support _ _).2 (by simp)⟩
-    (fun _ _ hP hQ => by dsimp [EqRel]; rw [hP, hQ])
+    fun _ _ hP hQ => hP.trans hQ.symm
 
 end OracleComp.ProgramLogic.Relational
