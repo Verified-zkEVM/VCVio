@@ -100,15 +100,11 @@ omit [DecidableEq S] in
 per-challenge acceptance probability. This is the shape `acceptRatio` is stated in. -/
 theorem advSucc_eq_sum_div (V : (ι → S) → Y → Bool) (A : (ι → S) → ProbComp Y) :
     advSucc V A = (∑ c : ι → S, Pr{let y ← A c}[V c y]) / Fintype.card (ι → S) := by
-  classical
   -- The statement mentions no measure on the challenge space, so the discrete structure the
   -- averaging step needs is introduced here rather than carried as a hypothesis.
   let _ : MeasurableSpace (ι → S) := ⊤
-  let _ : MeasurableSingletonClass (ι → S) := ⟨fun _ => trivial⟩
-  have key := prEvent_bind_eq_lintegral_of_discrete ($ᵗ (ι → S))
-    (fun c => (fun y => V c y = true) <$> A c) id
-  simp only [id_map, Functor.map_map, id_eq] at key
-  rw [advSucc, key, SampleableType.evalDist_uniformSample, lintegral_uniformOn_univ]
+  rw [advSucc, prEvent_bind_bind_eq_lintegral_of_discrete ($ᵗ (ι → S)) A fun c y => V c y = true,
+    SampleableType.evalDist_uniformSample, lintegral_uniformOn_univ]
 
 /-! ## Transfer to the table bound -/
 
@@ -127,9 +123,7 @@ omit [DecidableEq S] in
 theorem acceptRatio_acceptTable_indepTable (V : (ι → S) → Y → Bool)
     (A : (ι → S) → ProbComp Y) :
     acceptRatio (acceptTable V (indepTable A)) = advSucc V A := by
-  rw [acceptRatio, advSucc_eq_sum_div]
-  exact congrArg (· / _)
-    (Finset.sum_congr rfl fun c _ => prEvent_apply_acceptTable_indepTable V A c)
+  simp only [acceptRatio, advSucc_eq_sum_div, prEvent_apply_acceptTable_indepTable]
 
 /-- **The success and output clauses of Lemma 7.1, for an adversary.** Against the response table
 of an adversary whose randomness is pre-sampled per challenge, the coordinate fork returns
@@ -154,11 +148,7 @@ theorem prEvent_eq_acceptTable_indepTable (V : (ι → S) → Y → Bool) (A : (
     (ρ : (ι → S) → Bool) :
     Pr{let ρ' ← acceptTable V (indepTable A)}[ρ' = ρ]
       = ∏ c : ι → S, Pr{let b ← verdict V A c}[b = ρ c] := by
-  simp only [acceptTable, indepTable]
-  rw [prEvent_map,
-    prEvent_congr (Fintype.mPi A) (fun τ : (ι → S) → Y => (fun c => V c (τ c)) = ρ)
-      (fun τ => ∀ c, V c (τ c) = ρ c) (fun τ => by simp [funext_iff]),
-    prEvent_forall_coord_mPi A fun c y => V c y = ρ c]
-  exact Finset.prod_congr rfl fun c _ => by rw [verdict, prEvent_map]
+  simp only [acceptTable, indepTable, verdict, prEvent_map, funext_iff]
+  exact prEvent_forall_coord_mPi A fun c y => V c y = ρ c
 
 end OracleComp

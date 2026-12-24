@@ -45,10 +45,8 @@ theorem climb_append (nodeHash : ℕ → ℕ → Y → Y → Y) (idx : ℕ) (nod
     climb nodeHash idx node (auth₁ ++ auth₂) =
       climb (fun h i => nodeHash (h + auth₁.length) i) (idx / 2 ^ auth₁.length)
         (climb nodeHash idx node auth₁) auth₂ := by
-  have h := congrArg Id.run
+  simpa only [idRun_climbM, Id.run_bind, Id.run_pure] using congrArg Id.run
     (climbM_append (m := Id) (fun h i l r => pure (nodeHash h i l r)) idx node auth₁ auth₂)
-  simp only [idRun_climbM, Id.run_bind, Id.run_pure] at h
-  exact h
 
 /-- A climb along a path is the climb along its first `z` entries, then the climb along the
 rest in the tree above height `z`. -/
@@ -58,7 +56,6 @@ theorem climb_eq_climb_drop_climb_take (nodeHash : ℕ → ℕ → Y → Y → Y
       climb (fun h i => nodeHash (h + z) i) (idx / 2 ^ z)
         (climb nodeHash idx node (auth.take z)) (auth.drop z) := by
   have h := climb_append nodeHash idx node (auth.take z) (auth.drop z)
-  rw [List.take_append_drop, List.length_take, Nat.min_eq_left hz] at h
-  exact h
+  rwa [List.take_append_drop, List.length_take, Nat.min_eq_left hz] at h
 
 end PerfectMerkleTree

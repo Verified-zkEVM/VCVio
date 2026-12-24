@@ -28,6 +28,10 @@ index computation distributed as `$ᵗ Fin (max q 1)`, such as a lifted uniform 
 `OracleComp` with a uniform oracle. The factor `q` cannot be lowered: a list of `q` entries of
 which only one satisfies `S` meets the bound with equality. The pointwise counting fact is
 `List.ite_exists_mem_le_sum_getD`.
+
+`prEvent_or_exists_mem_le_mul_prEvent_getD` is the variant in which the computation also returns
+the default, and the event may hold at the default. The index is drawn from `Fin (q + 1)`, so some
+index always reads the default, and the factor is `q + 1`.
 -/
 
 public section
@@ -87,3 +91,51 @@ theorem prEvent_exists_mem_le_mul_prEvent_getD {α : Type} {q : ℕ}
     Pr{let l ← mx}[∃ x ∈ l, S x] ≤
       q * Pr{let l ← mx; let i ← $ᵗ Fin (max q 1)}[S (l.getD i d)] :=
   prEvent_exists_mem_le_mul_prEvent_getD_of_evalDistEq mx hmx _ EvalDistEq.rfl S d
+
+/-- At a list `l` of length at most `q` with a default `d`, one of which satisfies `S`, an index
+drawn uniformly from `Fin (q + 1)` reads an entry satisfying `S` with probability at least
+`1 / (q + 1)`. -/
+private lemma inv_le_prEvent_uniformSample_getD {α : Type} {q : ℕ} {l : List α}
+    (hl : l.length ≤ q) (S : α → Prop) (d : α) (h : S d ∨ ∃ x ∈ l, S x) :
+    ((q + 1 : ℕ) : ℝ≥0∞)⁻¹ ≤ Pr{let i ← $ᵗ Fin (q + 1)}[S (l.getD i d)] := by
+  classical
+  obtain ⟨j, hj⟩ : ∃ j : Fin (q + 1), S (l.getD j d) := by
+    rcases h with h | ⟨x, hx, h⟩
+    · exact ⟨Fin.last q, by simpa [List.getElem?_eq_none hl] using h⟩
+    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hx
+      exact ⟨⟨k, by omega⟩, by simpa [hk] using h⟩
+  rw [SampleableType.prEvent_uniformSample, Fintype.card_fin, ← one_div]
+  gcongr
+  exact_mod_cast Finset.card_pos.mpr ⟨j, by simpa using hj⟩
+
+/-- **Guessing an index, with a fallback.** In any monad, let `mx` return a default and a list of at
+most `q` entries, and let `mi` be distributed as a uniform index of `Fin (q + 1)`. The probability
+that the default or some entry satisfies `S` is at most `q + 1` times the probability that `S`
+holds at the index drawn by `mi`, after `mx`, where an index past the end of the list reads the
+default. -/
+theorem prEvent_or_exists_mem_le_mul_prEvent_getD_of_evalDistEq
+    {m : Type → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [WeaklyLawfulMonadAttach m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α : Type} {q : ℕ}
+    (mx : m (α × List α)) (hmx : ∀ z ∈ support mx, z.2.length ≤ q)
+    (mi : m (Fin (q + 1))) (hmi : mi =ᵈ ($ᵗ Fin (q + 1) : ProbComp (Fin (q + 1))))
+    (S : α → Prop) :
+    Pr{let z ← mx}[S z.1 ∨ ∃ x ∈ z.2, S x] ≤
+      ((q + 1 : ℕ) : ℝ≥0∞) * Pr{let z ← mx; let i ← mi}[S (z.2.getD i z.1)] := by
+  have h := mul_le_prEvent_bind_of_forall mx
+    (fun z => (fun i : Fin (q + 1) => z.2.getD i z.1) <$> mi)
+    (fun z => (S z.1 ∨ ∃ x ∈ z.2, S x) ∧ z.2.length ≤ q) S le_rfl fun z hz => by
+      rw [prEvent_map, hmi.prEvent_eq]
+      exact inv_le_prEvent_uniformSample_getD hz.2 S z.1 hz.1
+  rw [← ENNReal.div_le_iff' (by simp) (by simp), div_eq_mul_inv,
+    prEvent_congr_of_support _ _ _ fun z hz => (and_iff_left (hmx z hz)).symm]
+  simpa only [prEvent_norm] using h
+
+/-- **Guessing an index, with a fallback.** If `mx` returns a default and a list of at most `q`
+entries, the probability that the default or some entry satisfies `S` is at most `q + 1` times the
+probability that `S` holds at an index drawn uniformly from `Fin (q + 1)` after `mx`, where an index
+past the end of the list reads the default. -/
+theorem prEvent_or_exists_mem_le_mul_prEvent_getD {α : Type} {q : ℕ}
+    (mx : ProbComp (α × List α)) (hmx : ∀ z ∈ support mx, z.2.length ≤ q) (S : α → Prop) :
+    Pr{let z ← mx}[S z.1 ∨ ∃ x ∈ z.2, S x] ≤
+      ((q + 1 : ℕ) : ℝ≥0∞) * Pr{let z ← mx; let i ← $ᵗ Fin (q + 1)}[S (z.2.getD i z.1)] :=
+  prEvent_or_exists_mem_le_mul_prEvent_getD_of_evalDistEq mx hmx _ EvalDistEq.rfl S

@@ -50,8 +50,7 @@ theorem tokenExperiment_not_unfinished
   rintro ⟨service, hservice, next, hnext, hout⟩
   obtain ⟨value, hvalue⟩ := token_terminal_of_mem_support certificate fuel _ _
     (hinv service hservice) (hbound service hservice) hnext
-  rw [hvalue] at hout
-  cases hout
+  exact nomatch hout.trans hvalue
 
 /-- An activation certificate assigns zero observation measure to unfinished execution. -/
 theorem tokenLaw_unfinished_zero [MeasurableSpace (Option (Outcome result))]
@@ -60,10 +59,9 @@ theorem tokenLaw_unfinished_zero [MeasurableSpace (Option (Outcome result))]
     (hinv : ∀ service ∈ support setup, invariant (initial network service))
     (hbound : ∀ service ∈ support setup, certificate.rank (initial network service) ≤ fuel) :
     tokenLaw network impl setup fuel {none} = 0 := by
-  rw [tokenLaw_eq_evalDist]
-  by_contra hne
-  exact tokenExperiment_not_unfinished certificate setup fuel hinv hbound <|
-    (mem_support_iff_evalDist_singleton_pos _ _).mpr (pos_iff_ne_zero.mpr hne)
+  rw [tokenLaw_eq_evalDist, ← prEvent_eq_evalDist_singleton]
+  exact prEvent_eq_zero_of_not_mem_support _
+    (tokenExperiment_not_unfinished certificate setup fuel hinv hbound)
 
 /-- Every supported run keeps its full consumed activation count. -/
 theorem token_elapsed_of_mem_support (fuel : ℕ) (state next : State network S)

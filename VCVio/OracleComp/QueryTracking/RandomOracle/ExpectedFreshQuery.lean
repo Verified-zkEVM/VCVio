@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 module
 public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
+import VCVio.OracleComp.QueryTracking.RandomOracle.Observation
 
 /-!
 # Expected charges for distinct cached random-oracle queries
@@ -164,77 +165,11 @@ theorem prEvent_fixedTableLoggedRun_queries_mem_update [DecidableEq D]
     Pr{let z ← (fixedTableLoggedRun oa (Function.update g t u) cache)}[
       t ∈ freshKeysOfLog z.1.2] =
     Pr{let z ← (fixedTableLoggedRun oa g cache)}[t ∈ freshKeysOfLog z.1.2] := by
-  induction oa using OracleComp.inductionOn generalizing cache with
-  | pure a =>
-      simp [fixedTableLoggedRun]
-  | query_bind q k ih =>
-      cases q with
-      | inl n =>
-          have hrun (G : ∀ d, R d) :
-              fixedTableLoggedRun (liftM ((unifSpec + ofFn R).query (.inl n)) >>= k)
-                G cache =
-              (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp) n) >>= fun x =>
-                fixedTableLoggedRun (k x) G cache := by
-            rw [fixedTableLoggedRun_bind, fixedTableLoggedRun_uniformQuery]
-            simp only [bind_map_left, List.nil_append, Prod.mk.eta]
-            simp
-          rw [hrun, hrun]
-          apply prEvent_bind_congr
-          intro x
-          exact ih x cache
-      | inr s =>
-          have hrun (G : ∀ d, R d) :
-              fixedTableLoggedRun (liftM ((unifSpec + ofFn R).query (.inr s)) >>= k)
-                G cache =
-              (((QueryImpl.ofFn G).liftTarget ProbComp).withCaching s).run cache >>= fun p =>
-                (fun z => ((z.1.1, [⟨s, p.1⟩] ++ z.1.2), z.2)) <$>
-                  fixedTableLoggedRun (k p.1) G p.2 := by
-            rw [fixedTableLoggedRun_bind, fixedTableLoggedRun_hashQuery]
-            simp only [bind_map_left]
-          by_cases hst : s = t
-          · subst s
-            have hcase (G : ∀ d, R d) :
-                Pr{let z ← (fixedTableLoggedRun
-                  (liftM ((unifSpec + ofFn R).query (.inr t)) >>= k) G cache)}[
-                    t ∈ freshKeysOfLog z.1.2] = 1 := by
-              let run := fixedTableLoggedRun
-                (liftM ((unifSpec + ofFn R).query (.inr t)) >>= k) G cache
-              calc
-                Pr{let z ← run}[t ∈ freshKeysOfLog z.1.2] =
-                    Pr{let z ← run}[True] := by
-                  dsimp [run]
-                  rw [hrun]
-                  apply prEvent_bind_congr
-                  intro p
-                  simp
-                _ = 1 := by
-                  dsimp [run]
-                  let : MeasurableSpace
-                      ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
-                  rw [prEvent_true_eq_evalDist_apply_univ]
-                  exact OracleComp.evalDist_apply_univ_eq_one _
-            exact (hcase (Function.update g t u)).trans (hcase g).symm
-          · rw [hrun, hrun]
-            have hanswer : Function.update g t u s = g s :=
-              Function.update_of_ne hst u g
-            have hhandler :
-                (((QueryImpl.ofFn (Function.update g t u)).liftTarget ProbComp).withCaching s).run
-                  cache =
-                  (((QueryImpl.ofFn g).liftTarget ProbComp).withCaching s).run cache := by
-              rcases hc : cache s with _ | v
-              · rw [QueryImpl.withCaching_run_none _ hc,
-                  QueryImpl.withCaching_run_none _ hc]
-                simp [QueryImpl.ofFn_apply, hanswer]
-              · rw [QueryImpl.withCaching_run_some _ hc,
-                  QueryImpl.withCaching_run_some _ hc]
-            rw [hhandler]
-            apply prEvent_bind_congr
-            intro p
-            rw [prEvent_map, prEvent_map]
-            have hts : t ≠ s := Ne.symm hst
-            simp only [List.singleton_append, freshKeysOfLog_cons,
-              Finset.mem_insert, hts, false_or]
-            exact ih p.1 p.2
+  have h := prEvent_fixedTableLoggedRun_eq_of_agree oa (Function.update g t u) g cache
+    (fun z => t ∉ freshKeysOfLog z.1.2)
+    fun z hz i hi => Function.update_of_ne (fun e => hz (e.subst hi)) ..
+  rw [prEvent_not_eq_one_sub, prEvent_not_eq_one_sub] at h
+  exact (ENNReal.sub_right_inj ENNReal.one_ne_top (prEvent_le_one _) (prEvent_le_one _)).1 h
 
 end OracleComp
 

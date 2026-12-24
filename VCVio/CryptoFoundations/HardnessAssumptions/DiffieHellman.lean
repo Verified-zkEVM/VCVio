@@ -81,7 +81,6 @@ for any `Module F G`, whether or not `g` generates `G`.
 
 @[expose] public section
 
-
 open OracleComp OracleSpec ENNReal
 
 namespace DiffieHellman
@@ -212,24 +211,15 @@ section DDHBranch
 
 variable [SampleableType F]
 
-/-- The DDH game is a uniform-bit branch over the real and random DDH experiments. -/
-private lemma evalDist_ddhGame_eq_branch (g : G) (adversary : DDHAdversary F G) :
-    𝒟[ddhGame g adversary] =
-    𝒟[do
-      let bit ← ($ᵗ Bool)
-      let z ← if bit then ddhRealExperiment g adversary
-               else ddhRandomExperiment g adversary
-      pure (bit == z)] := by
-  unfold ddhGame
-  rw [evalDist_bind_congr_of_support _ _ _ fun a _ => OracleComp.evalDist_bind_bind_swap _ _ _,
-    OracleComp.evalDist_bind_bind_swap]
-  refine evalDist_bind_congr_of_support _ _ _ fun bit _ => ?_
-  cases bit <;> simp [ddhRealExperiment, ddhRandomExperiment]
-
 /-- The Boolean bias of the DDH game is the DDH advantage. -/
 theorem boolBias_evalDist_ddhGame (g : G) (adversary : DDHAdversary F G) :
     𝒟[ddhGame g adversary].boolBias = ddhAdvantage g adversary := by
-  rw [ddhAdvantage, ← evalDist_boolBias_bind_uniformBool, evalDist_ddhGame_eq_branch]
+  rw [ddhAdvantage, ← evalDist_boolBias_bind_uniformBool, ddhGame,
+    evalDist_bind_congr_of_support _ _ _ fun a _ => OracleComp.evalDist_bind_bind_swap _ _ _,
+    OracleComp.evalDist_bind_bind_swap]
+  congr 1
+  refine evalDist_bind_congr_of_support _ _ _ fun bit _ => ?_
+  cases bit <;> simp [ddhRealExperiment, ddhRandomExperiment]
 
 end DDHBranch
 
@@ -261,9 +251,8 @@ theorem evalDist_ddhRandomExperiment_cdhToDDHReduction_true
     ← prEvent_eq_evalDist_singleton]
   refine prEvent_bind_eq_of_forall_eq _ (prEvent_true_eq_one _) _ _ fun h => ?_
   obtain ⟨c₀, rfl⟩ := hg.surjective h
-  simp only [prEvent_norm, decide_eq_true_eq]
-  rw [prEvent_congr _ _ (· = c₀) fun c => ⟨fun h => (hg.injective h).symm, fun h => h ▸ rfl⟩]
-  exact SampleableType.prEvent_uniformSample_eq_singleton c₀
+  simp only [prEvent_norm, decide_eq_true_eq, hg.injective.eq_iff]
+  exact SampleableType.prEvent_uniformSample_eq_singleton' c₀
 
 /-- Concrete form of the hardness implication `DDH ⇒ CDH`: when `a ↦ a • g` is a bijection from
 `F` onto `G`, a CDH solver succeeds with probability at most `1 / |F|` plus the DDH advantage of
@@ -296,29 +285,20 @@ theorem dlogSuccess_sq_le_cdhSuccess_dlogToCDHReduction
     let x ← $ᵗ F
     let x' ← adversary g (x • g)
     return (x, x')
-  let pairs : ProbComp ((F × F) × F × F) := do
-    let z₁ ← attempt
-    let z₂ ← attempt
-    return (z₁, z₂)
   have hdlog : 𝒟[dlogExperiment g adversary] {true} = Pr{let z ← attempt}[z.2 = z.1] := by
     rw [← prEvent_eq_evalDist_singleton _ true]
     simp only [dlogExperiment, attempt, prEvent_norm, decide_eq_true_eq]
-  have hcdh : Pr{let w ← pairs}[(w.1.2 * w.2.2) • g = (w.1.1 * w.2.1) • g] =
-      𝒟[cdhExperiment g (dlogToCDHReduction (F := F) adversary)] {true} := by
-    rw [← prEvent_eq_evalDist_singleton _ true]
-    simp only [pairs, attempt, cdhExperiment, dlogToCDHReduction, prEvent_norm,
-      decide_eq_true_eq, prEvent_def]
-    refine congrArg (fun μ : MeasureTheory.Measure Prop => μ {True}) ?_
-    refine evalDist_bind_congr_of_support _ _ _ fun a _ => ?_
-    exact OracleComp.evalDist_bind_bind_swap _ _ _
   calc 𝒟[dlogExperiment g adversary] {true} ^ 2
-      = Pr{let z ← attempt}[z.2 = z.1] * Pr{let z ← attempt}[z.2 = z.1] := by rw [hdlog, sq]
-    _ = Pr{let w ← pairs}[w.1.2 = w.1.1 ∧ w.2.2 = w.2.1] := by
-        rw [← prEvent_bind_bind_and]
-        simp only [pairs, attempt, prEvent_norm]
-    _ ≤ Pr{let w ← pairs}[(w.1.2 * w.2.2) • g = (w.1.1 * w.2.1) • g] :=
-        prEvent_mono _ _ _ fun w ⟨h₁, h₂⟩ => by rw [h₁, h₂]
-    _ = _ := hcdh
+      = Pr{let z₁ ← attempt; let z₂ ← attempt}[z₁.2 = z₁.1 ∧ z₂.2 = z₂.1] := by
+        rw [hdlog, sq, prEvent_bind_bind_and]
+    _ ≤ Pr{let z₁ ← attempt; let z₂ ← attempt}[(z₁.2 * z₂.2) • g = (z₁.1 * z₂.1) • g] :=
+        prEvent_bind_mono_of_support _ _ _ fun z₁ _ =>
+          prEvent_mono _ _ _ fun z₂ ⟨h₁, h₂⟩ => by rw [h₁, h₂]
+    _ = _ := by
+        rw [← prEvent_eq_evalDist_singleton _ true]
+        simp only [attempt, cdhExperiment, dlogToCDHReduction, prEvent_norm, decide_eq_true_eq]
+        exact prEvent_bind_congr_of_support _ _ _ fun a _ =>
+          OracleComp.prEvent_bind_bind_swap _ _ _
 
 /-- Concrete form of the hardness implication `DDH ⇒ DLog`: when `a ↦ a • g` is a bijection from
 `F` onto `G`, the square of a DLog solver's success probability is at most `1 / |F|` plus the DDH

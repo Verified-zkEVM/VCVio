@@ -90,9 +90,7 @@ private theorem filler_marginal :
     Function.Injective.comp Sum.inr_injective Sum.inl_injective⟩
   vectorInput := ⟨fun vector => Sum.inr (Sum.inr vector),
     Function.Injective.comp Sum.inr_injective Sum.inr_injective⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun c t => Sum.inl_ne_inr (a := c) (b := t)
+  tweak := Function.Embedding.refl _
 
 /-- All four projection laws are proved for the canonical product sampler. -/
 theorem projection_laws :

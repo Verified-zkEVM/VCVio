@@ -24,7 +24,7 @@ satisfying user-specified PPT and fairness predicates.
 * `AsyncRun process envAction` — an infinite execution of the async
   runtime, structured as in `Concurrent.ProcessOver.Run` but
   threading the runtime alphabet `RuntimeEvent Event`.
-* `Ticketed Party Δ Event State` — an `EnvOpenProcess` paired with
+* `Ticketed Party m Δ Event State` — an `EnvOpenProcess` paired with
   a stable ticket map for its underlying process steps. Lifts
   `Concurrent.ProcessOver.Ticketed` to the env-open setting.
 * `Ticketed.enabledAt` / `Ticketed.firedAt` — process-side ticket
@@ -32,9 +32,9 @@ satisfying user-specified PPT and fairness predicates.
 * `Ticketed.WeakFairOn` / `StrongFairOn` / `WeakFair` /
   `StrongFair` — process-side fairness predicates lifted from
   `Concurrent.Fairness`.
-* `SchedulerPair Party m State Event` — the joint adversary type
-  for the async runtime: a process scheduler plus a sibling env
-  scheduler.
+* `SchedulerPair Party m schedulerSampler State Event` — the joint
+  adversary type for the async runtime: a process scheduler plus a
+  sibling env scheduler.
 * `secureAgainstFair mkSem real ideal ε isPPT isFair` — fair-PPT
   computational emulation: every scheduler pair that is both PPT
   and fair distinguishes real from ideal with advantage at most
@@ -72,8 +72,8 @@ The lifted security layer pins move types, env state, env event
 alphabets, and the underlying open-process universes to `0`. This
 matches the universe constraints already imposed by
 `AsyncRuntime.lean` (whose runtime monad is `m : Type → Type`), and
-is required for `(openTheory.{u, 0, 0}
-Party).Closed` to be well-formed.
+is required for `(openTheory.{u, 0, 0, 0} Party m schedulerSampler).Closed`
+to be well-formed.
 -/
 
 @[expose] public section
@@ -159,7 +159,7 @@ end AsyncRun
 /-! ## Ticketed env-open processes -/
 
 /--
-`Ticketed Party Δ Event State` packages an `EnvOpenProcess` with a
+`Ticketed Party m Δ Event State` packages an `EnvOpenProcess` with a
 stable ticket map for its underlying open process.
 
 This lifts `Concurrent.ProcessOver.Ticketed` to the env-open
@@ -294,10 +294,7 @@ theorem weakFairOn_of_strongFairOn
     (run : AsyncRun ticketed.process.toProcess ticketed.envAction)
     (ticket : ticketed.Ticket) :
     StrongFairOn ticketed run ticket → WeakFairOn ticketed run ticket :=
-  fun hSF hEA => by
-    obtain ⟨N, hN⟩ := Concurrent.ProcessOver.Run.eventuallyAlways_iff.mp hEA
-    exact hSF <| Concurrent.ProcessOver.Run.infinitelyOften_iff.mpr fun N' =>
-      ⟨max N N', le_max_right _ _, hN _ (le_max_left _ _)⟩
+  fun hSF hEA => hSF (Concurrent.ProcessOver.Run.infinitelyOften_of_eventuallyAlways hEA)
 
 /-- Strong fairness implies weak fairness for the whole run. -/
 theorem weakFair_of_strongFair
@@ -311,7 +308,7 @@ end Ticketed
 /-! ## Scheduler pairs -/
 
 /--
-`SchedulerPair Party m State Event` bundles the two sibling
+`SchedulerPair Party m schedulerSampler State Event` bundles the two sibling
 samplers driving the async runtime: a process scheduler and an
 env scheduler, each indexed by the closed open-theory process
 they will run against.
@@ -336,12 +333,16 @@ Fair-PPT computational emulation up to advantage `ε`.
 
 `mkSem` is a *scheduler-parametric* `Semantics` constructor: given
 a scheduler pair, it produces a `Semantics` for the open-process
-theory `openTheory.{u, 0, 0} Party`. The canonical instantiation is
+theory `openTheory.{u, 0, 0, 0} Party m schedulerSampler`. An
+instantiation is
 
 ```
-fun s => processSemanticsAsync Party close envAction
-  initState init s.proc s.env fuel observe
+fun s => processSemanticsAsync Party schedulerSampler sem envAction
+  initEnvState init s.env fuel observe
 ```
+
+`processSemanticsAsync` takes the process-side samplers from each
+process's `stepSampler`, so this instantiation does not use `s.proc`.
 
 `isPPT` is the user's PPT class on scheduler pairs (typically
 specialized to `PolyQueries`-style query bounds plus polynomial

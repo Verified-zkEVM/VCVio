@@ -80,11 +80,10 @@ theorem Coeffs.eval_single (tbl : List (Coeffs F × G)) (h : Handle) :
 /-- Appending a value does not affect a representation with zero fresh coefficient. -/
 theorem Coeffs.eval_append (r : Coeffs F) (tbl : List (Coeffs F × G)) (e : Coeffs F × G)
     (hr : r tbl.length = 0) : r.eval (tbl ++ [e]) = r.eval tbl := by
-  simp only [Coeffs.eval_eq_sum, List.length_append, List.length_singleton, Finset.sum_range_succ]
-  rw [hr, zero_smul, add_zero]
-  apply Finset.sum_congr rfl
-  intro i hi
-  rw [List.getD_append _ _ _ _ (Finset.mem_range.mp hi)]
+  simp only [Coeffs.eval_eq_sum, List.length_append, List.length_singleton, Finset.sum_range_succ,
+    hr, zero_smul, add_zero]
+  exact Finset.sum_congr rfl fun i hi => by
+    rw [List.getD_append _ _ _ _ (Finset.mem_range.mp hi)]
 
 end Evaluation
 
@@ -97,35 +96,31 @@ variable {F S : Type} [CommSemiring F] {G : S → Type}
 theorem explains_trackInputs (xs : (s : S) → List (G s)) :
     Explains (F := F) (fun s => List.range (xs s).length) (trackInputs xs) := by
   constructor
+  · simp [trackInputs]
   · intro s h hh
-    simpa [trackInputs] using List.mem_range.mp hh
-  · intro s h hh
-    simp only [lookup, trackInputs]
-    rw [List.getD_eq_getElem _ _ (by simpa using List.mem_range.mp hh)]
-    simp
+    simp [lookup, trackInputs, List.mem_range.mp hh]
   · intro s e he h hh
-    simp only [trackInputs, List.mem_mapIdx] at he
-    obtain ⟨i, hi, rfl⟩ := he
-    by_cases hih : i = h
-    · subst h
-      exact List.mem_range.mpr hi
-    · exact False.elim (hh (by simp [hih]))
+    obtain ⟨i, hi, rfl⟩ := List.mem_mapIdx.mp he
+    obtain rfl : i = h := by
+      by_contra hih
+      simp [hih] at hh
+    exact List.mem_range.mpr hi
   · intro s e he
-    simp only [trackInputs, List.mem_mapIdx] at he
-    obtain ⟨i, hi, rfl⟩ := he
-    rw [Coeffs.eval_single]
-    simp [trackInputs, hi]
-  · intro s
-    exact List.nodup_range
+    obtain ⟨i, hi, rfl⟩ := List.mem_mapIdx.mp he
+    simp [Coeffs.eval_single, trackInputs, hi]
+  · exact fun _ => List.nodup_range
+
+private theorem lookup_mem {V : S → Type} [∀ s, Zero (V s)] (tbl : Tbl V) (s : S) (h : Handle)
+    (hh : h < (tbl s).length) : lookup tbl s h ∈ tbl s := by
+  rw [lookup, List.getD_eq_getElem _ _ hh]
+  exact List.getElem_mem hh
 
 /-- All lookups, including invalid handles, have support among the given handles. -/
 theorem Explains.lookup_support {«given» : S → List Handle} {tbl : Tbl (fun s => Coeffs F × G s)}
     (ht : Explains «given» tbl) (s : S) (h j : Handle) (hj : (lookup tbl s h).1 j ≠ 0) :
     j ∈ «given» s := by
   by_cases hh : h < (tbl s).length
-  · apply ht.support_subset s _ _ j hj
-    rw [lookup, List.getD_eq_getElem _ _ hh]
-    exact List.getElem_mem _
+  · exact ht.support_subset s _ (lookup_mem tbl s h hh) j hj
   · simp [lookup_eq_zero tbl s h (Nat.le_of_not_gt hh)] at hj
 
 /-- Every lookup is the value of its representation, also at invalid handles. -/
@@ -133,22 +128,29 @@ theorem Explains.lookup_eval {«given» : S → List Handle} {tbl : Tbl (fun s =
     (ht : Explains «given» tbl) (s : S) (h : Handle) :
     (lookup tbl s h).2 = (lookup tbl s h).1.eval (tbl s) := by
   by_cases hh : h < (tbl s).length
-  · apply ht.eq_eval s
-    rw [lookup, List.getD_eq_getElem _ _ hh]
-    exact List.getElem_mem _
+  · exact ht.eq_eval s _ (lookup_mem tbl s h hh)
   · simp [lookup_eq_zero tbl s h (Nat.le_of_not_gt hh)]
 
 /-- No explained representation uses the next free table handle. -/
 theorem Explains.fresh_zero {«given» : S → List Handle}
     {tbl : Tbl (fun s => Coeffs F × G s)} (ht : Explains «given» tbl)
     (s : S) (r : Coeffs F) (hr : ∀ j, r j ≠ 0 → j ∈ «given» s) :
-    r (tbl s).length = 0 := by
-  by_contra h
-  exact (Nat.lt_irrefl _ (ht.given_lt s _ (hr _ h)))
+    r (tbl s).length = 0 :=
+  by_contra fun h => Nat.lt_irrefl _ (ht.given_lt s _ (hr _ h))
 
 section Append
 
 variable [DecidableEq S]
+
+private theorem forall_mem_append {V : S → Type} {tbl : Tbl V} {s : S} {e : V s}
+    {P : (t : S) → V t → Prop} (h : ∀ t, ∀ v ∈ tbl t, P t v) (he : P s e) :
+    ∀ t, ∀ v ∈ GroupModel.append tbl s e t, P t v := by
+  intro t v hv
+  obtain rfl | hts := eq_or_ne t s
+  · simp only [GroupModel.append, Function.update_self, List.mem_append, List.mem_singleton] at hv
+    obtain hv | rfl := hv
+    exacts [h t v hv, he]
+  · exact h t v (by simpa [GroupModel.append, hts] using hv)
 
 /-- Appending an explained element preserves the basis and the invariant. -/
 theorem Explains.append {«given» : S → List Handle} {tbl : Tbl (fun s => Coeffs F × G s)}
@@ -157,43 +159,18 @@ theorem Explains.append {«given» : S → List Handle} {tbl : Tbl (fun s => Coe
     Explains «given» (GroupModel.append tbl s e) := by
   have old_eval (t : S) (r : Coeffs F) (hr : ∀ j, r j ≠ 0 → j ∈ «given» t) :
       r.eval (GroupModel.append tbl s e t) = r.eval (tbl t) := by
-    by_cases hts : t = s
-    · subst t
-      simp only [GroupModel.append, Function.update_self]
-      exact Coeffs.eval_append _ _ _ (ht.fresh_zero _ _ hr)
-    · simp [GroupModel.append, Function.update_of_ne hts]
+    obtain rfl | hts := eq_or_ne t s
+    · simpa [GroupModel.append] using Coeffs.eval_append _ _ _ (ht.fresh_zero _ _ hr)
+    · simp [GroupModel.append, hts]
   constructor
-  · intro t h hh
-    have := ht.given_lt t h hh
-    by_cases hts : t = s
-    · subst t
-      simp only [GroupModel.append, Function.update_self, List.length_append, List.length_singleton]
-      exact Nat.lt_succ_of_lt (ht.given_lt s h hh)
-    · simpa [GroupModel.append, Function.update_of_ne hts] using this
+  · exact fun t h hh => (ht.given_lt t h hh).trans_le (extends_append tbl s e t).length_le
   · intro t h hh
     rw [lookup_append_old _ _ _ _ _ (ht.given_lt t h hh)]
     exact ht.repr_given t h hh
-  · intro t v hv j hj
-    by_cases hts : t = s
-    · subst t
-      simp only [GroupModel.append, Function.update_self, List.mem_append, List.mem_singleton] at hv
-      rcases hv with hv | rfl
-      · exact ht.support_subset s v hv j hj
-      · exact hs j hj
-    · exact ht.support_subset t v
-        (by simpa [GroupModel.append, Function.update_of_ne hts] using hv) j hj
-  · intro t v hv
-    by_cases hts : t = s
-    · subst t
-      simp only [GroupModel.append, Function.update_self, List.mem_append, List.mem_singleton] at hv
-      rcases hv with hv | rfl
-      · rw [old_eval s v.1 (ht.support_subset s v hv)]
-        exact ht.eq_eval s v hv
-      · rw [old_eval s v.1 hs]
-        exact he
-    · have hv' : v ∈ tbl t := by simpa [GroupModel.append, Function.update_of_ne hts] using hv
-      rw [old_eval t v.1 (ht.support_subset t v hv')]
-      exact ht.eq_eval t v hv'
+  · exact forall_mem_append ht.support_subset hs
+  · exact forall_mem_append
+      (fun t v hv => (ht.eq_eval t v hv).trans (old_eval t v.1 (ht.support_subset t v hv)).symm)
+      (he.trans (old_eval s e.1 hs).symm)
   · exact ht.given_nodup
 
 /-- Receive a module element as a new basis entry at its fresh table handle. -/
@@ -294,38 +271,23 @@ theorem impl_tracking_preservesInv {U : S → Type} [∀ s, DecidableEq (U s)]
   intro q tbl ht z hz
   cases q with
   | add s a b =>
-    simp only [impl_apply, push, StateT.run_modifyGet, MonadAttach.mem_support] at hz
     obtain rfl := LawfulMonadAttach.eq_of_canReturn_pure hz
-    apply ht.append
-    · intro j hj
-      by_contra hn
-      have ha : (lookup tbl s a).1 j = 0 := by
-        by_contra ha
-        exact hn (ht.lookup_support s a j ha)
-      have hb : (lookup tbl s b).1 j = 0 := by
-        by_contra hb
-        exact hn (ht.lookup_support s b j hb)
-      exact hj (by simp [ha, hb])
-    · change (lookup tbl s a).2 + (lookup tbl s b).2 =
-        ((lookup tbl s a).1 + (lookup tbl s b).1).eval (tbl s)
-      rw [Coeffs.eval_add, ← ht.lookup_eval s a, ← ht.lookup_eval s b]
+    refine ht.append _ _ (fun j hj => ?_) ?_
+    · by_contra hn
+      have h (a : Handle) : (lookup tbl s a).1 j = 0 := by_contra (hn ∘ ht.lookup_support s a j)
+      exact hj (by simp [h])
+    · exact (congrArg₂ (· + ·) (ht.lookup_eval s a) (ht.lookup_eval s b)).trans
+        (Coeffs.eval_add _ _ _).symm
   | smul s c a =>
-    simp only [impl_apply, push, StateT.run_modifyGet, MonadAttach.mem_support] at hz
     obtain rfl := LawfulMonadAttach.eq_of_canReturn_pure hz
-    apply ht.append
-    · intro j hj
-      apply ht.lookup_support s a j
-      intro ha
-      exact hj (by simp [ha])
-    · change c • (lookup tbl s a).2 = (c • (lookup tbl s a).1).eval (tbl s)
-      rw [Coeffs.eval_smul, ← ht.lookup_eval s a]
+    exact ht.append _ _ (fun j hj => ht.lookup_support s a j fun ha => hj (by simp [ha]))
+      ((congrArg (c • ·) (ht.lookup_eval s a)).trans (Coeffs.eval_smul _ _ _).symm)
   | eq s a b =>
     simp only [impl_apply, StateT.run_bind, StateT.run_get, pure_bind,
       MonadAttach.mem_support] at hz
     obtain rfl := LawfulMonadAttach.eq_of_canReturn_pure hz
     exact ht
-  | lin o a => exact o.elim
-  | bil o a b => exact o.elim
+  | lin o | bil o => exact o.elim
 
 /-- Every reachable table of a generic run, under any observation, retains explanations over the
 given handles and extends the input table. -/
@@ -337,10 +299,8 @@ theorem explains_of_mem_support_runGen {U : S → Type} [∀ s, DecidableEq (U s
     (hz : z ∈ support (runGen (tracking (Model.discrete G)) obs oa tbl)) :
     Explains «given» z.2 ∧ Tbl.Extends tbl z.2 := by
   refine ⟨?_, runGen_extends _ obs oa tbl z hz⟩
-  apply simulateQ_run_preservesInv _ _
-    ((impl_tracking_preservesInv «given»).add ?_) oa tbl ht z hz
-  intro t
-  exact StateT.preservesInv_monadLift _ _
+  exact simulateQ_run_preservesInv _ _ ((impl_tracking_preservesInv «given»).add
+    fun _ => StateT.preservesInv_monadLift _ _) oa tbl ht z hz
 
 end Append
 
@@ -350,15 +310,11 @@ theorem Explains.lookup_eq_sum_given {«given» : S → List Handle}
     (lookup tbl s h).2 =
       ((«given» s).map fun j => (lookup tbl s h).1 j • (lookup tbl s j).2).sum := by
   rw [ht.lookup_eval s h, Coeffs.eval_eq_sum, ← List.sum_toFinset _ (ht.given_nodup s)]
-  symm
-  apply Finset.sum_subset
-  · intro j hj
-    exact Finset.mem_range.mpr (ht.given_lt s j (List.mem_toFinset.mp hj))
-  · intro j _ hj
-    have hc : (lookup tbl s h).1 j = 0 := by
-      by_contra hc
-      exact hj (List.mem_toFinset.mpr (ht.lookup_support s h j hc))
-    simp [hc]
+  refine (Finset.sum_subset (fun j hj => Finset.mem_range.mpr
+    (ht.given_lt s j (List.mem_toFinset.mp hj))) fun j _ hj => ?_).symm
+  have hc : (lookup tbl s h).1 j = 0 :=
+    by_contra (hj ∘ List.mem_toFinset.mpr ∘ ht.lookup_support s h j)
+  simp [hc]
 
 /-- Coefficient and value lists read off in the order of `given` represent every lookup. -/
 theorem Explains.lookup_eq_zipWith {«given» : S → List Handle}
@@ -366,11 +322,7 @@ theorem Explains.lookup_eq_zipWith {«given» : S → List Handle}
     (lookup tbl s h).2 =
       (List.zipWith (fun c g => c • g) ((«given» s).map (lookup tbl s h).1)
         ((«given» s).map fun j => (lookup tbl s j).2)).sum := by
-  rw [ht.lookup_eq_sum_given s h]
-  congr 1
-  induction «given» s with
-  | nil => rfl
-  | cons j js ih => simp
+  rw [ht.lookup_eq_sum_given s h, List.zipWith_map, List.zipWith_self]
 
 end Invariant
 

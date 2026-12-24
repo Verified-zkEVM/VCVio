@@ -66,8 +66,7 @@ variable [LawfulMonad m] [ExactMonadAttach m]
 @[simp]
 lemma support_liftM (mx : m α) :
     support (liftM mx : ExceptT ε m α) = support mx := by
-  ext x
-  simp
+  ext x; simp
 
 end EvalSet
 
@@ -78,8 +77,7 @@ support of `mx.run`. Errors in the run are not outputs. -/
 noncomputable instance (ε : Type u) (m : Type u → Type v) [Monad m]
     [DecidableEq ε] [MonadAttach m] [HasEvalFinset m] :
     HasEvalFinset (ExceptT ε m) where
-  finSupport mx := (finSupport mx.run).preimage Except.ok
-    (by intro a b; simp [Except.ok.injEq])
+  finSupport mx := (finSupport mx.run).preimage Except.ok (by simp)
   coe_finSupport mx := by ext x; simp
 
 variable [DecidableEq ε] [MonadAttach m] [HasEvalFinset m]
@@ -91,16 +89,13 @@ lemma finSupport_def [DecidableEq α] (mx : ExceptT ε m α) :
 
 @[simp low]
 lemma mem_finSupport_iff' [DecidableEq α] (mx : ExceptT ε m α) (x : α) :
-    x ∈ finSupport mx ↔ Except.ok x ∈ finSupport mx.run := by
-  rw [finSupport_def]
-  exact Finset.mem_preimage
+    x ∈ finSupport mx ↔ Except.ok x ∈ finSupport mx.run :=
+  Finset.mem_preimage
 
 @[simp]
 lemma finSupport_liftM [LawfulMonad m] [ExactMonadAttach m] [DecidableEq α] (mx : m α) :
     finSupport (liftM mx : ExceptT ε m α) = finSupport mx := by
-  ext x
-  rw [mem_finSupport_iff', mem_finSupport_iff_mem_support, mem_finSupport_iff_mem_support]
-  simp
+  ext x; simp [mem_finSupport_iff_mem_support]
 
 end EvalFinset
 

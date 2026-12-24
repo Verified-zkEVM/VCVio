@@ -5,7 +5,6 @@ Authors: Quang Dao
 -/
 module
 
--- import Mathlib.CategoryTheory.Monad.Basic
 public import Mathlib.Control.Lawful -- Enables inferInstance : LawfulMonad (OptionT m)
 public import Batteries.Control.OptionT
 
@@ -84,48 +83,29 @@ attribute [local simp] MonadLift.monadLift Bind.bind
 
 instance : LawfulMonadTransformer (ReaderT ρ) where
   monad_functor := inferInstance
-  liftOf_pure _ := rfl
-  liftOf_bind _ _ := rfl
+  liftOf_pure := LawfulMonadLift.monadLift_pure
+  liftOf_bind := LawfulMonadLift.monadLift_bind
 
 instance : LawfulMonadTransformer (ExceptT ε) where
   monad_functor := inferInstance
-  liftOf_pure _ := map_pure _ _
-  liftOf_bind _ _ := by
-    dsimp [ExceptT.lift, ExceptT.mk, ExceptT.bind]
-    rw [map_bind]
-    symm
-    exact bind_map_left _ _ _
+  liftOf_pure := LawfulMonadLift.monadLift_pure
+  liftOf_bind := LawfulMonadLift.monadLift_bind
 
 instance : LawfulMonadTransformer (StateT σ) where
   monad_functor := inferInstance
-  liftOf_pure _ := funext fun _ => pure_bind _ _
-  liftOf_bind _ _ := by
-    funext
-    dsimp [StateT.lift, StateT.bind]
-    symm
-    rw [bind_pure_comp, bind_map_left]
-    rw [bind_pure_comp, map_bind]
-    congr
-    funext
-    exact bind_pure_comp _ _
+  liftOf_pure := LawfulMonadLift.monadLift_pure
+  liftOf_bind := LawfulMonadLift.monadLift_bind
 
 instance : LawfulMonadTransformer OptionT where
   monad_functor := inferInstance
-  liftOf_pure _ := pure_bind _ _
-  liftOf_bind _ _ := by
-    dsimp [OptionT.lift, OptionT.bind, OptionT.mk]
-    symm
-    rw [bind_pure_comp, bind_map_left]
-    rw [bind_pure_comp, map_bind]
-    congr
-    funext
-    exact bind_pure_comp _ _
+  liftOf_pure := LawfulMonadLift.monadLift_pure
+  liftOf_bind := LawfulMonadLift.monadLift_bind
 
 end
 
 namespace MonadTransformer
 
-/-- A monad transformer is covariant if it lifts monad morphisms to monad morphisms. -/
+/-- A monad transformer is covariant if a lift from `m` to `n` induces one from `t m` to `t n`. -/
 class IsCovariant (t : (Type u → Type v) → Type u → Type w) [MonadTransformer t] where
   /-- The lift from `t m` to `t n` induced by a lift from `m` to `n`. -/
   functorMap {m n : Type u → Type v} [MonadLiftT m n] :

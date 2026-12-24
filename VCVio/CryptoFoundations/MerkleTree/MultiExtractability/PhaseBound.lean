@@ -79,24 +79,16 @@ theorem prEvent_stablePhaseRunFrom_logged_le
     nodeBudget checkpointCount overhead prefixComp remaining cached log hbound
     cache hno hcacheBound hlogCache hcacheLog hstable
   · intro currentCache currentLog query response hstableCurrent hresponse hcacheLogCurrent
-    obtain ⟨⟨entryQuery, entryValue⟩, hentry, hquery, hvalue⟩ :=
-      hcacheLogCurrent query response hresponse
-    have hentryEq :
-        (⟨entryQuery, entryValue⟩ : (_query : Query) × Y) = ⟨query, response⟩ := by
-      rw [Sigma.ext_iff]
-      exact ⟨hquery, heq_of_eq hvalue⟩
-    rw [← hentryEq]
-    exact hstableCurrent.append_cached view entryQuery entryValue hentry
+    obtain ⟨entry, hentry, rfl, rfl⟩ := hcacheLogCurrent query response hresponse
+    exact hstableCurrent.append_cached view entry.1 entry.2 hentry
   · intro currentCache currentLog query response hstableCurrent _hnone _hno hresponse
     exact hstableCurrent.append_of_not_mem_liveTargetSet view query response hresponse
   · intro currentCached currentCache currentLog hkeys hlogCacheCurrent _hcacheLogCurrent _
     obtain ⟨keys, hkeysCard, hkeysMem⟩ := hkeys
-    apply (state.liveTargetSet_card_le_sharedExtractedLabelCountBound_of_cover view currentLog
-      currentCache keys currentCached hkeysCard {
-        log_agrees := fun query response hentry =>
-          hlogCacheCurrent ⟨query, response⟩ hentry
-        cache_keys := hkeysMem }).trans
-    exact sharedExtractedLabelCountBound_mono_budget hnodeBudget hcheckpointCount
+    exact (state.liveTargetSet_card_le_sharedExtractedLabelCountBound_of_cover view currentLog
+      currentCache keys currentCached hkeysCard
+      ⟨fun query response hentry => hlogCacheCurrent ⟨query, response⟩ hentry, hkeysMem⟩).trans
+      (sharedExtractedLabelCountBound_mono_budget hnodeBudget hcheckpointCount)
   · exact hterminal
 
 /-- A stateful phase is bounded by any uniform node/checkpoint envelope containing its immutable
@@ -147,31 +139,12 @@ theorem prEvent_stablePhaseRunFrom_le
     Pr{let z ← adaptivePrefixRunFrom (ι := Query) (Y := Y) (X := X) (R := R) suffix prefixComp
            cache log}[win z.1] ≤
       (multiCheckpointErrorNumerator nodeBudget checkpointCount overhead
-        remaining cached : ENNReal) * (Nat.card Y : ENNReal)⁻¹ := by
-  apply prEvent_onlineAdaptivePrefixRunFrom_le suffix continuation win
-    (state.liveTargetSet view) (fun _ currentLog => state.StableAt view currentLog)
-    nodeBudget checkpointCount overhead prefixComp remaining cached hbound
-    cache log hno hcacheBound hlogCache hcacheLog hstable
-  · intro currentCache currentLog query response hstableCurrent hresponse hcacheLogCurrent
-    obtain ⟨⟨entryQuery, entryValue⟩, hentry, hquery, hvalue⟩ :=
-      hcacheLogCurrent query response hresponse
-    have hentryEq :
-        (⟨entryQuery, entryValue⟩ : (_query : Query) × Y) = ⟨query, response⟩ := by
-      rw [Sigma.ext_iff]
-      exact ⟨hquery, heq_of_eq hvalue⟩
-    rw [← hentryEq]
-    exact hstableCurrent.append_cached view entryQuery entryValue hentry
-  · intro currentCache currentLog query response hstableCurrent _hnone _hno hresponse
-    exact hstableCurrent.append_of_not_mem_liveTargetSet view query response hresponse
-  · intro currentCached currentCache currentLog hkeys hlogCacheCurrent _hcacheLogCurrent _
-    obtain ⟨keys, hkeysCard, hkeysMem⟩ := hkeys
-    apply (state.liveTargetSet_card_le_sharedExtractedLabelCountBound_of_cover view currentLog
-      currentCache keys currentCached hkeysCard {
-        log_agrees := fun query response hentry =>
-          hlogCacheCurrent ⟨query, response⟩ hentry
-        cache_keys := hkeysMem }).trans
-    exact sharedExtractedLabelCountBound_mono_budget hnodeBudget hcheckpointCount
-  · exact hterminal
+        remaining cached : ENNReal) * (Nat.card Y : ENNReal)⁻¹ :=
+  prEvent_stablePhaseRunFrom_logged_le view state suffix (fun x _ => continuation x) win
+    nodeBudget checkpointCount overhead prefixComp remaining cached log
+    ((isTotalQueryBound_loggedAccountingBind_const_iff prefixComp log continuation remaining).2
+      hbound)
+    cache hno hcacheBound hlogCache hcacheLog hstable hnodeBudget hcheckpointCount hterminal
 
 /-- Exact-state specialization of `prEvent_stablePhaseRunFrom_le`. This is convenient for a
 terminal phase that will not record additional checkpoints. -/

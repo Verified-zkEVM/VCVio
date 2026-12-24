@@ -52,23 +52,18 @@ theorem eq_div_pow_or_exists_sibling {idx hp z t : ℕ} (hidx : idx < 2 ^ hp) (h
     t = idx / 2 ^ z ∨ ∃ s, z ≤ s ∧ s < hp ∧ t / 2 ^ (s - z) = sibling (idx / 2 ^ s) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hz
   clear hz
+  rw [Nat.add_sub_cancel_left] at ht
   induction k generalizing z t with
-  | zero =>
-    simp only [Nat.add_zero, Nat.sub_self, pow_zero, Nat.lt_one_iff] at ht
-    exact Or.inl (by rw [ht, Nat.div_eq_of_lt (by simpa using hidx)])
+  | zero => exact .inl (by rw [Nat.div_eq_of_lt (by simpa using hidx)]; simpa using ht)
   | succ k ih =>
-    have hidx' : idx < 2 ^ (z + 1 + k) := by rwa [Nat.add_right_comm]
-    have ht' : t / 2 < 2 ^ (z + 1 + k - (z + 1)) := by
-      rw [show z + 1 + k - (z + 1) = k by omega]
-      rw [show z + (k + 1) - z = k + 1 by omega, pow_succ] at ht
-      omega
-    rcases ih hidx' ht' with h | ⟨s, hzs, hs, hsib⟩
+    rw [← Nat.add_assoc, Nat.add_right_comm] at hidx
+    rcases ih hidx (t := t / 2) (by omega) with h | ⟨s, hzs, hs, hsib⟩
     · by_cases hte : t = idx / 2 ^ z
-      · exact Or.inl hte
-      · refine Or.inr ⟨z, le_rfl, by omega, ?_⟩
+      · exact .inl hte
+      · refine .inr ⟨z, le_rfl, by omega, ?_⟩
         rw [Nat.sub_self, pow_zero, Nat.div_one]
         exact eq_sibling_of_div_two_eq (by rw [h, pow_succ, Nat.div_div_eq_div_mul]) hte
-    · refine Or.inr ⟨s, by omega, by omega, ?_⟩
+    · refine .inr ⟨s, by omega, by omega, ?_⟩
       rw [← hsib, div_pow_eq_div_pow_div_pow t 1 (s - z) (by omega), pow_one, Nat.sub_sub]
 
 end PerfectMerkleTree

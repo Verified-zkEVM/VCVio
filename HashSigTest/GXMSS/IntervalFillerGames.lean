@@ -82,9 +82,9 @@ def testHash : HashInstance Unit TestTweak TestInput Bool 3 1 1 where
   digestInput := ⟨TestInput.digest, by intro a b hab; cases hab; rfl⟩
   pairInput := ⟨TestInput.pair, by intro a b hab; cases hab; rfl⟩
   vectorInput := ⟨TestInput.vector, by intro a b hab; cases hab; rfl⟩
-  chainTweak := ⟨TestTweak.chain, by intro a b hab; cases hab; rfl⟩
-  treeTweak := ⟨TestTweak.tree, by intro a b hab; cases hab; rfl⟩
-  chain_ne_tree := by intro c t heq; cases heq
+  tweak := ⟨Sum.elim TestTweak.chain TestTweak.tree,
+    Function.Injective.sumElim (by intro a b hab; cases hab; rfl) (by intro a b hab; cases hab; rfl)
+      (by intro c t heq; cases heq)⟩
 
 def word : IncomparableEncoding.Codeword 1 2 := fun _ => 0
 

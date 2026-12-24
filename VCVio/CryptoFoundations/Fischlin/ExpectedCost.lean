@@ -82,10 +82,7 @@ theorem searchCostRun_cons (pk : Stmt) (sk : Wit) (sc : PrvState) (msg : M)
     Function.comp_apply, pure_bind, one_mul, Prod.mk.eta, bind_pure_comp,
     StateT.run_bind, StateT.run_lift, StateT.run_get, StateT.run_pure, hfresh,
     StateT.run_modifyGet, ofAdd_add, ofAdd_toAdd]
-  apply bind_congr
-  intro r
-  apply bind_congr
-  intro h
+  refine bind_congr fun r => bind_congr fun h => ?_
   by_cases hh : h = 0
   · simp [hh]
   · simp [hh]
@@ -119,8 +116,7 @@ theorem searchCostRun_cons_cached (pk : Stmt) (sk : Wit) (sc : PrvState) (msg : 
     Function.comp_apply, pure_bind, one_mul, Prod.mk.eta, bind_pure_comp,
     StateT.run_bind, StateT.run_lift, StateT.run_get, StateT.run_pure, hcache,
     ofAdd_add, ofAdd_toAdd]
-  apply bind_congr
-  intro r
+  refine bind_congr fun r => ?_
   by_cases hh : cached r = 0
   · simp [hh]
   · simp [hh]
@@ -162,42 +158,31 @@ private theorem searchQueryCount_cons (pk : Stmt) (sk : Wit) (sc : PrvState) (ms
             searchQueryCount σ ρ b M pk sk sc msg comList i cs best' cache') := by
   simp only [searchQueryCount, searchCostRun_cons σ ρ b M pk sk sc msg comList i c cs
     best cache hfresh, map_bind]
-  apply bind_congr
-  intro r
-  apply bind_congr
-  intro h
-  by_cases hh : h.val = 0 <;> simp [hh]
+  exact bind_congr fun r => bind_congr fun h => by by_cases hh : h.val = 0 <;> simp [hh]
 
 private theorem integral_count_succ (run : ProbComp ℕ) :
     ∫⁻ (n : ℕ), (n : ℝ≥0∞) ∂𝒟[(fun n : ℕ => 1 + n) <$> run] =
       1 + ∫⁻ n, (n : ℝ≥0∞) ∂𝒟[run] := by
   rw [lintegral_evalDist_map run Measurable.of_discrete Measurable.of_discrete]
-  simp only [Nat.cast_add, Nat.cast_one]
-  rw [lintegral_add_left measurable_const]
-  simp only [lintegral_const, OracleComp.evalDist_apply_univ_eq_one, mul_one]
+  simp [lintegral_add_left]
 
 private theorem uniform_nonzero_mass :
     𝒟[$ᵗ Fin (2 ^ b)] {h | h.val ≠ 0} = 1 - (2 ^ b : ℝ≥0∞)⁻¹ := by
   have : NeZero (2 ^ b) := ⟨(Nat.two_pow_pos b).ne'⟩
-  have hset : {h : Fin (2 ^ b) | h.val ≠ 0} = ({0} : Set (Fin (2 ^ b)))ᶜ := by
-    ext h
-    simp
-  rw [hset, SampleableType.evalDist_uniformSample, measure_compl (measurableSet_singleton 0)]
-  · simp
-  · exact measure_ne_top _ _
+  rw [show {h : Fin (2 ^ b) | h.val ≠ 0} = {0}ᶜ by ext; simp,
+    prob_compl_eq_one_sub (measurableSet_singleton 0)]
+  simp
 
 private theorem integral_zero_continue (t : ℝ≥0∞) :
     ∫⁻ h : Fin (2 ^ b), (if h.val = 0 then 1 else 1 + t) ∂𝒟[$ᵗ Fin (2 ^ b)] =
       1 + (1 - (2 ^ b : ℝ≥0∞)⁻¹) * t := by
-  have hf : (fun h : Fin (2 ^ b) => if h.val = 0 then (1 : ℝ≥0∞) else 1 + t) =
-      (fun h => 1 + {h : Fin (2 ^ b) | h.val ≠ 0}.indicator (fun _ => t) h) := by
-    funext h
-    simp only [Set.indicator, Set.mem_ofPred_eq, ne_eq]
-    split_ifs <;> simp_all
-  rw [hf, lintegral_add_left measurable_const, lintegral_indicator MeasurableSet.of_discrete]
+  have hf (h : Fin (2 ^ b)) : (if h.val = 0 then (1 : ℝ≥0∞) else 1 + t) =
+      1 + {h : Fin (2 ^ b) | h.val ≠ 0}.indicator (fun _ => t) h := by
+    by_cases hh : h.val = 0 <;> simp_all [Set.indicator]
+  simp only [hf]
+  rw [lintegral_add_left measurable_const, lintegral_indicator MeasurableSet.of_discrete]
   simp only [lintegral_const, OracleComp.evalDist_apply_univ_eq_one, mul_one,
-    Measure.restrict_apply_univ,
-    uniform_nonzero_mass, mul_comm t]
+    Measure.restrict_apply_univ, uniform_nonzero_mass, mul_comm t]
 
 /-- Exact expected queries of the instrumented search. Every remaining challenge must be fresh
 for every possible response, and the challenge list must have no duplicates. -/
@@ -268,18 +253,9 @@ theorem searchExpectedQueries_eq_sum (pk : Stmt) (sk : Wit) (sc : PrvState) (msg
 theorem geometricSearchSum_eq (n : ℕ) :
     ∑ j ∈ Finset.range n, (1 - (2 ^ b : ℝ≥0∞)⁻¹) ^ j =
       (2 ^ b : ℝ≥0∞) * (1 - (1 - (2 ^ b : ℝ≥0∞)⁻¹) ^ n) := by
-  have hpos : (0 : ℝ≥0) < 2 ^ b := pow_pos (by norm_num) _
-  have hinv : (2 ^ b : ℝ≥0)⁻¹ ≤ 1 := by
-    apply inv_le_one_of_one_le₀
-    exact one_le_pow₀ (by norm_num)
+  have hinv : (2 ^ b : ℝ≥0)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)
   have h := geom_sum_mul_of_le_one (tsub_le_self : 1 - (2 ^ b : ℝ≥0)⁻¹ ≤ 1) n
-  rw [tsub_tsub_cancel_of_le hinv] at h
-  have hclosed : (∑ j ∈ Finset.range n, (1 - (2 ^ b : ℝ≥0)⁻¹) ^ j) =
-      (2 ^ b : ℝ≥0) * (1 - (1 - (2 ^ b : ℝ≥0)⁻¹) ^ n) := by
-    rw [← h]
-    rw [mul_left_comm, mul_inv_cancel₀ hpos.ne', mul_one]
-  have hcast := congrArg (fun x : ℝ≥0 => (x : ℝ≥0∞)) hclosed
-  simpa only [ENNReal.ofNNReal_finsetSum, ENNReal.coe_sub, ENNReal.coe_mul, ENNReal.coe_pow,
-    ENNReal.coe_one, ENNReal.coe_ofNat, ENNReal.coe_inv hpos.ne'] using hcast
+  rw [tsub_tsub_cancel_of_le hinv, mul_inv_eq_iff_eq_mul₀ (by positivity), mul_comm] at h
+  simpa using congrArg ENNReal.ofNNReal h
 
 end Fischlin

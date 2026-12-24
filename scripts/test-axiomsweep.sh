@@ -28,12 +28,33 @@ expect_status() {
   fi
 }
 
+# expect_warnings LABEL WARNING...: the log of `expect_status` run LABEL holds exactly these
+# warnings, once each. The fixtures' deliberate `sorry` warnings are checked here rather than
+# printed, so a warning in the output of this script is always a regression.
+expect_warnings() {
+  local log="$FIXTURE_TMP/${1}.log"
+  shift
+  local expected="" actual
+  if (($#)); then
+    expected="$(printf 'warning: %s\n' "$@" | LC_ALL=C sort)"
+  fi
+  actual="$(grep '^warning: ' "$log" | LC_ALL=C sort || true)"
+  if [[ "$actual" != "$expected" ]]; then
+    echo "ERROR: the warnings in $(basename "$log") differ from the expected ones" >&2
+    diff <(printf '%s\n' "$expected") <(printf '%s\n' "$actual") >&2 || true
+    return 1
+  fi
+}
+
 CLEAN_REPORT="$FIXTURE_TMP/clean.json"
 TAINTED_REPORT="$FIXTURE_TMP/tainted.json"
 TAINTED_REPORT_2="$FIXTURE_TMP/tainted-2.json"
 UNIMPORTED_REPORT="$FIXTURE_TMP/unimported.json"
 
-lake build VCVioAxiomSweepTestFixtures
+expect_status 0 fixture-build lake build VCVioAxiomSweepTestFixtures
+expect_warnings fixture-build \
+  'scripts/VCVioAxiomSweepTestFixtures/Tainted/DirectSorry.lean:14:7: declaration uses `sorry`' \
+  'scripts/VCVioAxiomSweepTestFixtures/Unimported.lean:14:7: declaration uses `sorry`'
 lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Clean --out "$CLEAN_REPORT"
 lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Tainted --out "$TAINTED_REPORT"
 lake exe axiomsweep --root VCVioAxiomSweepTestFixtures.Tainted --out "$TAINTED_REPORT_2"

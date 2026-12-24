@@ -201,19 +201,14 @@ theorem allQueriesSatisfy_mapOracles {sigAlg : SignatureAlg (OracleComp spec) M 
     (hG : ∀ t, AllQueriesSatisfy (G t) allowed) (pk : PK) :
     AllQueriesSatisfy ((adv.mapOracles G (sigAlg' := sigAlg')).main pk)
       (Sum.elim allowed fun _ ↦ True) := by
-  classical
-  rw [UnforgeableAdversary.mapOracles_main, ← isQueryBoundP_zero_iff]
-  have h₀ := (isQueryBoundP_zero_iff (adv.main pk) (fun _ ↦ True)).2
-    (allQueriesSatisfy_of_forall (fun _ ↦ trivial) _)
-  simp only [not_true_eq_false] at h₀
-  refine IsQueryBoundP.simulateQ_of_step h₀ (fun _ h ↦ h.elim) ?_
+  rw [UnforgeableAdversary.mapOracles_main]
+  have h₀ := allQueriesSatisfy_of_forall (P := fun _ ↦ True) (fun _ ↦ trivial) (adv.main pk)
+  refine h₀.simulateQ ?_
   rintro (t | m) -
-  · simp only [QueryImpl.addLift_def, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply]
-    exact IsQueryBoundP.liftComp_subSpec (fun _ ↦ Iff.rfl)
-      ((isQueryBoundP_zero_iff (G t) allowed).2 (hG t))
-  · simp only [QueryImpl.addLift_def, QueryImpl.add_apply_inr, QueryImpl.liftTarget_apply]
-    exact IsQueryBoundP.liftComp_subSpec (q := fun t ↦ ¬Sum.elim allowed (fun _ ↦ True) t)
-      (p := fun _ ↦ False) (fun _ ↦ iff_of_false not_false (not_not_intro trivial)) (by simp)
+  · rw [QueryImpl.addLift_def, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
+      ← liftComp_eq_liftM, liftComp_def]
+    exact (hG t).simulateQ fun i hi ↦ (allQueriesSatisfy_query_iff _ _).2 hi
+  · exact (allQueriesSatisfy_query_iff _ _).2 trivial
 
 /-- An adversary whose ambient oracles are interpreted through `G` makes at most as many signing
 queries as a budget `n` of the adversary for a predicate `p` holding at every signing query: its
@@ -224,16 +219,15 @@ theorem isQueryBoundP_mapOracles_main_isRight {sigAlg : SignatureAlg (OracleComp
     IsQueryBoundP ((adv.mapOracles G (sigAlg' := sigAlg')).main pk) (fun t ↦ t.isRight = true)
       n := by
   rw [UnforgeableAdversary.mapOracles_main]
-  refine hadv.simulateQ_of_step (fun t _ ↦ ?_) fun t ht ↦ ?_ <;> rcases t with t | m <;>
-    simp only [QueryImpl.addLift_def, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-      QueryImpl.liftTarget_apply]
-  · exact (IsQueryBoundP.liftComp_subSpec (p := fun _ ↦ False) (fun _ ↦ by simp; rfl)
-      (isQueryBoundP_false (G t) 0)).mono zero_le_one
-  · exact IsQueryBoundP.liftComp_subSpec (p := fun _ ↦ True) (fun _ ↦ by simp; rfl)
-      ((isQueryBoundP_query_iff _ _ _).2 fun _ ↦ Nat.one_pos)
-  · exact IsQueryBoundP.liftComp_subSpec (p := fun _ ↦ False) (fun _ ↦ by simp; rfl)
-      (isQueryBoundP_false (G t) 0)
-  · exact (ht (hp m)).elim
+  have hG (t : ι) : IsQueryBoundP (G.addLift (QueryImpl.id' (M →ₒ S)) (.inl t) :
+      OracleComp (spec' + (M →ₒ S)) _) (fun t ↦ t.isRight = true) 0 :=
+    IsQueryBoundP.liftComp_subSpec (p := fun _ ↦ False)
+      (fun _ ↦ iff_of_false not_false Bool.false_ne_true) (isQueryBoundP_false (G t) 0)
+  refine hadv.simulateQ_of_step ?_ ?_ <;> rintro (t | m) h
+  · exact (hG t).mono zero_le_one
+  · exact (isQueryBoundP_query_iff _ _ _).2 fun _ ↦ Nat.one_pos
+  · exact hG t
+  · exact (h (hp m)).elim
 
 end MapOracles
 
