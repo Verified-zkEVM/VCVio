@@ -131,18 +131,19 @@ private def nativeSrcPresent (pkg : NPackage __name__)
     (marker : System.FilePath) : FetchM Bool := do
   (pkg.dir / marker).pathExists
 
-/-- Build an empty stub archive for `libName`, logging that the native backend
-from `submodule` is disabled. A missing submodule is the expected state when
-VCVio is built as a dependency (`logInfo`) but usually an oversight when
-building in-repo (`logWarning`). -/
+/-- Build an empty stub archive for `libName`, logging at `info` level that the
+native backend from `submodule` is disabled. A missing submodule is the normal
+state of a dependency checkout and of a clone without `--recursive`, and no
+proof library needs a native backend. The native test executables need all of
+them, and `nativeBackends` stops their build with an error when one is
+missing. -/
 private def buildNativeStub (pkg : NPackage __name__)
     (libName submodule : String) : FetchM (Job System.FilePath) := do
-  let msg := s!"{libName}: native backend disabled because '{submodule}' is \
+  logInfo s!"{libName}: native backend disabled because '{submodule}' is \
 not checked out; building an empty stub archive instead. Executables still \
 link unless they reference VCVio's native FFI symbols. To enable the \
 backend, run `git submodule update --init --recursive` in '{pkg.dir}' and \
 rebuild."
-  if pkg.isRoot then logWarning msg else logInfo msg
   buildStaticLib (pkg.staticLibDir / nameToStaticLib libName) #[]
 
 /-- `third_party/mlkem-native` marker for `leanhashing`: the FIPS 202 header
@@ -368,6 +369,23 @@ extern_lib leanfalcon pkg := do
   else
     buildNativeStub pkg "leanfalcon" "third_party/c-fn-dsa"
 
+/-- Fails, naming each missing submodule, unless the sources of every native
+backend are checked out. The native test executables need it, so building one
+without the backends fails here with the command that fetches them, before its
+root module is compiled, instead of at the link step with undefined symbols. -/
+target nativeBackends pkg : Unit := do
+  let markers := #[("third_party/mlkem-native", mlkemFips202Header),
+    ("third_party/mlkem-native", mlkemNativeSrc),
+    ("third_party/mldsa-native", mldsaNativeSrc), ("third_party/c-fn-dsa", fndsaHeader)]
+  let missing ← markers.filterM fun (_, marker) => return !(← nativeSrcPresent pkg marker)
+  unless missing.isEmpty do
+    let submodules := (missing.map (·.1)).toList.eraseDups
+    error s!"the native test executables need the native backends, but \
+{", ".intercalate submodules} {if submodules.length == 1 then "is" else "are"} \
+not checked out. Run `git submodule update --init --recursive` in '{pkg.dir}' \
+and rebuild."
+  return .nil
+
 /-- Test support modules (helpers, vectors). -/
 lean_lib VCVioTest
 
@@ -498,14 +516,17 @@ script test (args) do
 /-- ML-KEM test executable (links against mlkem-native FFI). -/
 lean_exe mlkem_test where
   root := `LatticeCryptoTest.MLKEM.Main
+  needs := #[nativeBackends]
 
 /-- ML-DSA test executable (links against mldsa-native FFI). -/
 lean_exe mldsa_test where
   root := `LatticeCryptoTest.MLDSA.Main
+  needs := #[nativeBackends]
 
 /-- Falcon test executable (links against c-fn-dsa FFI). -/
 lean_exe falcon_test where
   root := `LatticeCryptoTest.Falcon.Main
+  needs := #[nativeBackends]
 
 /-- SLH-DSA-SHA2-128-24 known-answer test: pure-Lean concrete verify vs the C reference vector. -/
 lean_exe slhdsa_kat where

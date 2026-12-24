@@ -96,7 +96,7 @@ build boundaries and the staged consolidation.
   `Interop/Aeneas` carries Rust code extracted by hax and Aeneas. **Strict TCB isolation**: nothing
   in core VCVio depends on it. See `Interop/README.md` and `docs/agents/interop.md`.
 - `csrc/`: C FFI shims used for differential testing against native ML-DSA, ML-KEM, and Falcon code.
-- `third_party/`: native backends as git submodules; when they are not checked out (fresh clones, Lake dependency checkouts), the native `extern_lib` targets build as empty stub archives.
+- `third_party/`: native backends as git submodules; when they are not checked out (fresh clones, Lake dependency checkouts), the native `extern_lib` targets build as empty stub archives, logged at `info` level, and building a native test executable stops with an error that names the missing submodules.
 
 ## Placement policy
 
