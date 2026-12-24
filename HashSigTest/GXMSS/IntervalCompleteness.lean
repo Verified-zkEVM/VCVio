@@ -33,9 +33,7 @@ open IncomparableEncoding IntervalMerkle ENNReal OracleComp
     Function.Injective.comp Sum.inr_injective Sum.inl_injective⟩
   vectorInput := ⟨fun vector => Sum.inr (Sum.inr vector),
     Function.Injective.comp Sum.inr_injective Sum.inr_injective⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun c t => Sum.inl_ne_inr (a := c) (b := t)
+  tweak := Function.Embedding.refl _
 
 /-- The true randomizer returns the singleton zero word; false is returned failure. -/
 @[expose] def enc : IncomparableEncoding Unit Unit Bool (Fin 8) 1 2 where

@@ -40,17 +40,13 @@ abbrev Input := Bool ⊕ ((Bool × Bool) ⊕ (Fin 1 → Bool))
   digestInput := ⟨Sum.inl, by intro a b hab; exact Sum.inl.inj hab⟩
   pairInput := ⟨fun x => .inr (.inl x), by intro a b hab; exact Sum.inl.inj (Sum.inr.inj hab)⟩
   vectorInput := ⟨fun x => .inr (.inr x), by intro a b hab; exact Sum.inr.inj (Sum.inr.inj hab)⟩
-  chainTweak := ⟨fun (e, i, j) => .inl (e.val, i.val, j.val), by
-    intro a b hab
-    simpa only [Sum.inl.injEq, Prod.ext_iff, Fin.ext_iff] using hab⟩
-  treeTweak := ⟨fun (z, i) => .inr (z.val, i.val), by
-    intro a b hab
-    simpa only [Sum.inr.injEq, Prod.ext_iff, Fin.ext_iff] using hab⟩
-  chain_ne_tree := by
-    intro c t heq
-    cases c
-    cases t
-    cases heq
+  tweak := Function.Embedding.sumMap
+    ⟨fun (e, i, j) => (e.val, i.val, j.val), by
+      intro a b hab
+      simpa only [Prod.ext_iff, Fin.ext_iff] using hab⟩
+    ⟨fun (z, i) => (z.val, i.val), by
+      intro a b hab
+      simpa only [Prod.ext_iff, Fin.ext_iff] using hab⟩
 
 
 /-- False randomness returns failure; true randomness emits the singleton zero word. -/
