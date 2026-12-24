@@ -8,18 +8,26 @@ module
 
 public import VCVio.ProgramLogic.Relational.SimulateQ.StateDependent
 public import VCVio.OracleComp.EvalDist.Sum
+import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
-# Bounds on the probability of a bad flag
+# Bounds on the probability of a bad event
 
-This file bounds the probability that a single run of a handler ends with its bad flag set. The
-handler's state is `σ × Bool`, where the flag records a bad event. The identical-until-bad bounds
-of `SimulateQ/UntilBad.lean` and `SimulateQ/StateDependent.lean` leave this probability as an
-additive term. The results here bound it.
+This file bounds the probability that a single run of a handler ends with a bad event. For the
+flag bounds the handler's state is `σ × Bool`, where the flag records a bad event.
+`prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry` takes instead a set `bad` of
+states of a handler over `σ`. The identical-until-bad bounds of `SimulateQ/UntilBad.lean` and
+`SimulateQ/StateDependent.lean` leave this probability as an additive term. The results here
+bound it.
 
 * `prEvent_bad_simulateQ_run_le_expectedQuerySlack` assumes that each charged query from a good
   state `(s, false)` sets the flag with probability at most `R s * ε`, and bounds the
   probability of a set flag by the resulting `expectedQuerySlack`.
+* `prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry` is the same bound for the
+  handler `QueryImpl.withBadEntry`, which sets a flag at each step from outside a set of states
+  `bad` into it. Its flag records that the run entered `bad` from outside it.
+* `prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry` bounds the probability that a
+  run from a state outside `bad` ends in `bad` by the same slack.
 * `avgBadM` averages the probability of a set flag over starting states with a weight function
   `ν`, instead of fixing one starting state. It splits off one query at a time like
   `expectedQuerySlack`, with the weights after the query given by `postStepJointM` and
@@ -39,6 +47,11 @@ All declarations below are in the namespace `OracleComp.ProgramLogic.Relational`
 
 * `prEvent_bad_simulateQ_run_le_expectedQuerySlack`: the probability that the flag is set at the
   end of a run from a good state is at most `expectedQuerySlack` with slack `R s * ε`.
+* `prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry`: the probability that a run of
+  `QueryImpl.withBadEntry` from `(s, false)` enters `bad` from outside it is at most the same
+  slack for `QueryImpl.withBadEntry`.
+* `prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry`: the probability that a run from
+  a state outside `bad` ends in `bad` is at most the same slack for `QueryImpl.withBadEntry`.
 * `avgBadM_query_bind_eq_tsum_output`: `avgBadM` of `query t >>= cont` is the sum over answers
   `u` of `avgBadM` of `cont u` with the weights `postStepOutM impl ν t u`.
 -/
@@ -123,6 +136,123 @@ theorem prEvent_bad_simulateQ_run_le_expectedQuerySlack
       · rw [expectedQuerySlackStep_free _ _ _ _ _ _ _ h]
         refine (h_free_step t s h _).trans (wp_mono _ fun z => ?_)
         simpa only [h, ↓reduceIte] using hpt z
+
+/-- A step followed by a continuation sets the flag with probability at most the probability
+that the step sets it, plus the expected probability that the continuation sets it from the
+unflagged outputs of the step. -/
+private lemma prEvent_flag_bind_le {β δ : Type} (mx : OracleComp spec' (β × σ × Bool))
+    (k : β × σ × Bool → OracleComp spec' (δ × σ × Bool)) :
+    Pr{let z ← mx >>= k}[z.2.2 = true] ≤ Pr{let z ← mx}[z.2.2 = true] +
+      wp mx fun z => if z.2.2 then 0 else Pr{let w ← k z}[w.2.2 = true] := by
+  rw [prEvent_eq_wp_indicator (mx >>= k), wp_bind, prEvent_eq_wp_indicator mx, ← wp_add]
+  refine wp_mono _ fun z => ?_
+  rcases z with ⟨v, s, b⟩
+  rw [← prEvent_eq_wp_indicator]
+  cases b <;> simp [prEvent_le_one]
+
+/-- **Bad-entry flag bound, charged per query.**
+
+Let `bad` be a set of states of a handler `impl` over `σ`. Suppose that a charged query from a
+state `s` outside `bad` leads into `bad` with probability at most `R s * ε` (`h_charged`).
+Suppose also that a free query from a state outside `bad` never leads into `bad` (`h_free`). Run
+the handler `impl.withBadEntry bad` on a computation making at most `qS` charged queries, from
+`(s, false)`. It ends with the flag set with probability at most
+`expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false)`.
+
+The flag of `QueryImpl.withBadEntry` records that the run entered `bad` from outside it, at some
+step. This is the event that identical-until-bad arguments use. It follows from
+`prEvent_bad_simulateQ_run_le_expectedQuerySlack` applied to `withBadEntry`. -/
+theorem prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry
+    (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop) [DecidablePred bad]
+    (charged : spec.Domain → Prop) [DecidablePred charged] (R : σ → ℝ≥0∞) (ε : ℝ≥0∞)
+    (h_charged : ∀ (t : spec.Domain) (s : σ), charged t → ¬ bad s →
+      Pr{let z ← (impl t).run s}[bad z.2] ≤ R s * ε)
+    (h_free : ∀ (t : spec.Domain) (s : σ), ¬ charged t → ¬ bad s →
+      Pr{let z ← (impl t).run s}[bad z.2] = 0)
+    (oa : OracleComp spec γ) {qS : ℕ} (h_qb : oa.IsQueryBoundP charged qS) (s : σ) :
+    Pr{let z ← (simulateQ (impl.withBadEntry bad) oa).run (s, false)}[z.2.2 = true] ≤
+      expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false) := by
+  -- From `(s, false)`, the lifted step sets the flag exactly when `impl` enters `bad` from `s`.
+  have hflag : ∀ (t : spec.Domain) (s : σ),
+      Pr{let z ← (impl.withBadEntry bad t).run (s, false)}[z.2.2 = true] =
+        if bad s then 0 else Pr{let z ← (impl t).run s}[bad z.2] := by
+    intro t s
+    rw [QueryImpl.withBadEntry_apply_run, prEvent_map]
+    split_ifs with hb <;> simp [hb]
+  exact prEvent_bad_simulateQ_run_le_expectedQuerySlack (impl.withBadEntry bad) charged R ε
+    (fun t s ht k => (prEvent_flag_bind_le _ k).trans (add_le_add (by
+      rw [hflag]
+      split_ifs with hb
+      · exact zero_le
+      · exact h_charged t s ht hb) le_rfl))
+    (fun t s ht k => (prEvent_flag_bind_le _ k).trans_eq (by
+      rw [hflag]
+      split_ifs with hb
+      · exact zero_add _
+      · rw [h_free t s ht hb, zero_add]))
+    oa h_qb s
+
+/-- **Bad-event bound for a set of states, charged per query.**
+
+Let `bad` be a set of states of a handler `impl` over `σ`. Suppose that a charged query from a
+state `s` outside `bad` leads into `bad` with probability at most `R s * ε` (`h_charged`).
+Suppose also that a free query from a state outside `bad` never leads into `bad` (`h_free`). Then
+a run of a computation making at most `qS` charged queries, from a state `s` outside `bad`, ends
+in `bad` with probability at most
+`expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false)`.
+
+It follows from `prEvent_bad_simulateQ_run_le_expectedQuerySlack` applied to `withBadEntry`: a run
+that ends in `bad` has set the flag. The flag form is
+`prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry`. The bound needs no monotonicity
+of `bad`: the run may leave `bad` and enter it again. If `bad` is monotone (no step leaves it),
+then "the final state is in `bad`" is the event "the run ever entered `bad`". This is the
+monotone-predicate setting of prEvent_bad_simulateQ_le_q_mul in Google DeepMind's
+code-verification repository at `808b4b7` (`Computational/Proofs/GameHop/Fel.lean`).
+
+Related bounds:
+
+* DeepMind's prEvent_bad_simulateQ_le_q_mul charges a constant `δ` from the states outside `bad`
+  that satisfy an invariant `I`. When `I` does not depend on the budget, it follows from the
+  constant-slack case of this bound for the set `fun s => bad s ∨ ¬ I s`. There
+  `expectedQuerySlack_const_le_queryBudget_mul` bounds the slack by `qS * δ`. DeepMind derives
+  the budget-indexed case from wp_simulateQ_pot_le with its monotonicity hypothesis.
+  `OracleComp.lintegral_run_le_add_mul_of_isQueryBoundP` adapts that statement.
+* `OracleComp.prEvent_simulateQ_run_le_sum_of_isQueryBoundP` is the form for `ProbComp` handlers
+  with a counter in the state. Their charged step leads into `bad` with probability at most `w`
+  of the counter, for a monotone `w`, and raises the counter by at most one. It gives the closed
+  form `∑ i < q, w (cnt s + i)` and needs no monotonicity of `bad` either. Use it for such a
+  counter. Use this bound for a handler over `OracleComp spec'` with any answer measures, or for a
+  slack that the resource folds of `SimulateQ/StateDependent.lean` bound.
+* `OracleComp.IsPotentialStep.prEvent_le_expected` bounds the probability that a run of a
+  `ProbComp` handler from a state outside a set `P` ends in `P` by the expected final value of a
+  potential. Each step out of `P` raises that potential by at least its probability of entering
+  `P`. It has no query budget. -/
+theorem prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry
+    (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop) [DecidablePred bad]
+    (charged : spec.Domain → Prop) [DecidablePred charged] (R : σ → ℝ≥0∞) (ε : ℝ≥0∞)
+    (h_charged : ∀ (t : spec.Domain) (s : σ), charged t → ¬ bad s →
+      Pr{let z ← (impl t).run s}[bad z.2] ≤ R s * ε)
+    (h_free : ∀ (t : spec.Domain) (s : σ), ¬ charged t → ¬ bad s →
+      Pr{let z ← (impl t).run s}[bad z.2] = 0)
+    (oa : OracleComp spec γ) {qS : ℕ} (h_qb : oa.IsQueryBoundP charged qS) (s : σ)
+    (hs : ¬ bad s) :
+    Pr{let z ← (simulateQ impl oa).run s}[bad z.2] ≤
+      expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false) := by
+  have hbound := prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry impl bad charged R
+    ε h_charged h_free oa h_qb s
+  -- Forgetting the flag gives back the run of `impl`, and on that run `bad` implies the flag.
+  have hmap : Prod.map id Prod.fst <$> (simulateQ (impl.withBadEntry bad) oa).run (s, false) =
+      (simulateQ impl oa).run s :=
+    map_run_simulateQ_eq_of_query_map_eq (impl.withBadEntry bad) impl Prod.fst
+      (fun t ⟨s', b⟩ => by simp [Functor.map_map]) oa (s, false)
+  have hinv := simulateQ_run_preserves_inv_of_query (impl.withBadEntry bad)
+    (fun p : σ × Bool => bad p.1 → p.2 = true) (by
+      rintro t ⟨s', b⟩ hb y hy hby
+      rw [QueryImpl.withBadEntry_apply_run, support_map] at hy
+      obtain ⟨⟨v, s''⟩, -, rfl⟩ := hy
+      by_cases h : bad s' <;> simp_all) oa (s, false) (fun h => absurd h hs)
+  rw [← hmap, prEvent_map]
+  exact (prEvent_mono_of_support _ _ _ fun z hz => hinv z hz).trans hbound
 
 /-- The flag-guarded expectation over a step's outputs is the sum over its unflagged outputs.
 This is the form in which a handler discharges the step premises of
