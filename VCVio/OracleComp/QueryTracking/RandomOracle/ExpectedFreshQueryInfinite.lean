@@ -134,7 +134,7 @@ theorem exists_path_freshQueryCharge_le_of_mem_support_randomOracleLoggedRun [De
     (hz : z ∈ support (randomOracleLoggedRun program cache)) :
     ∃ p : PFunctor.FreeM.Path program, freshQueryCharge error z.1.2 ≤
       PFunctor.FreeM.Path.charge
-        (⟨Sum.elim (fun _ => 0) error⟩ : CostModel (unifSpec + ofFn R) ENNReal).queryCost _ p := by
+        ((Sum.elim (fun _ => 0) error) : (unifSpec + ofFn R).Domain → ENNReal) _ p := by
   induction program using OracleComp.inductionOn generalizing cache z with
   | pure a =>
     change z ∈ support (pure ((a, []), cache) : ProbComp _) at hz
@@ -156,7 +156,7 @@ theorem exists_path_freshQueryCharge_le_of_mem_support_randomOracleLoggedRun [De
       refine ⟨⟨u, p⟩, ?_⟩
       change freshQueryCharge error (⟨t, u⟩ :: w.1.2) ≤ error t +
         PFunctor.FreeM.Path.charge
-          (⟨Sum.elim (fun _ => 0) error⟩ : CostModel (unifSpec + ofFn R) ENNReal).queryCost _ p
+          ((Sum.elim (fun _ => 0) error) : (unifSpec + ofFn R).Domain → ENNReal) _ p
       rw [freshQueryCharge, freshKeysOfLog_cons]
       by_cases ht : t ∈ freshKeysOfLog w.1.2
       · rw [Finset.insert_eq_of_mem ht]
@@ -169,7 +169,7 @@ costs `error t` bounds the expected fresh-query charge. -/
 theorem expectedFreshQueryCharge_le_of_worstCaseCostBound [DecidableEq D]
     [∀ d, SampleableType (R d)] (program : OracleComp (unifSpec + ofFn R) α)
     (error : D → ENNReal) (B : ENNReal)
-    (hbound : WorstCaseCostBound program ⟨Sum.elim (fun _ => 0) error⟩ B) :
+    (hbound : WorstCaseCostBound program (Sum.elim (fun _ => 0) error) B) :
     expectedFreshQueryCharge program error ≤ B := by
   let : MeasurableSpace ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
   unfold expectedFreshQueryCharge
@@ -187,7 +187,7 @@ theorem prEvent_randomOracle_le_of_worstCaseCostBound [DecidableEq D]
     [∀ d, SampleableType (R d)]
     (oa : OracleComp (unifSpec + ofFn R) α)
     (event : α → Prop) (bad : D → (∀ d, R d) → Prop) (error : D → ENNReal) (B : ENNReal)
-    (hbound : WorstCaseCostBound oa ⟨Sum.elim (fun _ => 0) error⟩ B)
+    (hbound : WorstCaseCostBound oa (Sum.elim (fun _ => 0) error) B)
     (htrace : ∀ g z, z ∈ support (fixedTableLoggedRun oa g ∅) →
       event z.1.1 → ∃ t ∈ freshKeysOfLog z.1.2, bad t g)
     (hbad : ∀ t g, Pr{let u ← $ᵗ (R t)}[bad t (Function.update g t u)] ≤ error t) :

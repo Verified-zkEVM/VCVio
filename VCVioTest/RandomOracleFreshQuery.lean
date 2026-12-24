@@ -135,17 +135,17 @@ namespace FreshQueryConsumer
 
 private theorem query_weight (t : Bool) :
     WorstCaseCostBound (liftM ((ofFn Answer).query t) : OracleComp (ofFn Answer) (Answer t))
-      ⟨keyError⟩ (keyError t) := by
+      keyError (keyError t) := by
   have h : WorstCaseCostBound
       ((liftM ((ofFn Answer).query t) : OracleComp (ofFn Answer) (Answer t)) >>= pure)
-      ⟨keyError⟩ (keyError t) := by
+      keyError (keyError t) := by
     rw [worstCaseCostBound_query_bind_iff]
     simp [costDist, instrumentedRun]
   simpa using h
 
 /-- The actual instrumented adaptive client spends at most the sum of its two key charges. -/
 theorem nonuniformAdaptive_budget :
-    WorstCaseCostBound nonuniformAdaptive ⟨keyError⟩ (1 / 3 + 1 / 2) := by
+    WorstCaseCostBound nonuniformAdaptive keyError (1 / 3 + 1 / 2) := by
   unfold nonuniformAdaptive
   classical
   apply WorstCaseCostBound.bind (A := 1 / 3) (B := 1 / 2)
@@ -154,7 +154,7 @@ theorem nonuniformAdaptive_budget :
     split
     · simp
     · have h := WorstCaseCostBound.bind (query_weight false)
-        (fun second : Answer false => (worstCaseCostBound_pure (!second) ⟨keyError⟩ 0).mpr le_rfl)
+        (fun second : Answer false => (worstCaseCostBound_pure (!second) keyError 0).mpr le_rfl)
       simpa [keyError] using h
 
 /-- The actual cached failure event is bounded by `5 / 6`; a uniform two-query bound

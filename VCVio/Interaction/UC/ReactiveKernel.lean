@@ -56,10 +56,7 @@ theorem activate_congr
     | effect operation =>
       simp only [activate, hv, bind_pure_comp]
       rw [evalDist_map_of_discrete, evalDist_map_of_discrete, h]
-    | receive => simp only [activate, hv]
-    | send packet => simp only [activate, hv]
-    | tick => simp only [activate, hv]
-    | yield => simp only [activate, hv]
+    | receive | send _ | tick | yield => simp only [activate, hv]
 
 /-- One FIFO schedule action preserves its joint residual-state law. -/
 theorem fifoStep_congr
@@ -80,11 +77,7 @@ theorem runToken_congr
   induction fuel generalizing state with
   | zero => rfl
   | succ fuel ih =>
-    simp only [runToken, evalDist_bind_of_discrete]
-    rw [activate_congr h]
-    apply Measure.bind_congr_right
-    filter_upwards [] with state
-    exact ih state
+    simp only [runToken, evalDist_bind_of_discrete, activate_congr h, ih]
 
 /-- Every fixed FIFO schedule preserves residual queues, machines, and service-state laws. -/
 theorem runFIFO_congr
@@ -95,11 +88,7 @@ theorem runFIFO_congr
   induction schedule generalizing state with
   | nil => rfl
   | cons activation rest ih =>
-    simp only [runFIFO, evalDist_bind_of_discrete]
-    rw [fifoStep_congr h]
-    apply Measure.bind_congr_right
-    filter_upwards [] with state
-    exact ih state
+    simp only [runFIFO, evalDist_bind_of_discrete, fifoStep_congr h, ih]
 
 /-- Any observation of the complete token residual state respects joint local replacement. -/
 theorem runToken_observe_congr {Observation : Type} [MeasurableSpace Observation]
@@ -142,11 +131,7 @@ theorem tokenLaw_congr
     tokenLaw network left setup fuel = tokenLaw network right setup fuel := by
   let : MeasurableSpace (State network S) := ⊤
   let : DiscreteMeasurableSpace (State network S) := ⟨fun _ => trivial⟩
-  rw [tokenLaw_eq_evalDist, tokenLaw_eq_evalDist]
-  simp only [tokenExperiment, evalDist_bind_of_discrete]
-  apply Measure.bind_congr_right
-  filter_upwards [] with state
-  rw [runToken_congr (network := network) h]
+  simp only [tokenLaw_eq_evalDist, tokenExperiment, evalDist_bind_of_discrete, runToken_congr h]
 
 /-- Actual setup-sampled FIFO observations respect joint local-handler laws. -/
 theorem fifoLaw_congr
@@ -156,11 +141,7 @@ theorem fifoLaw_congr
     fifoLaw network left setup schedule = fifoLaw network right setup schedule := by
   let : MeasurableSpace (State network S) := ⊤
   let : DiscreteMeasurableSpace (State network S) := ⟨fun _ => trivial⟩
-  rw [fifoLaw_eq_evalDist, fifoLaw_eq_evalDist]
-  simp only [fifoExperiment, evalDist_bind_of_discrete]
-  apply Measure.bind_congr_right
-  filter_upwards [] with state
-  rw [runFIFO_congr (network := network) h]
+  simp only [fifoLaw_eq_evalDist, fifoExperiment, evalDist_bind_of_discrete, runFIFO_congr h]
 
 end ReactiveRuntime
 

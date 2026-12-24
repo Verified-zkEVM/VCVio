@@ -58,9 +58,8 @@ theorem programmed_extraction [Field F] [SampleableType F]
     obtain ⟨v, i, hc'⟩ := hall p hp
     cases v with
     | none =>
-      have hij : i = j := ht p.2 i hc'
-      subst i
-      exact False.elim (hne (hi.unique p.2 msg none none j hc' hc))
+      obtain rfl := ht p.2 i hc'
+      exact (hne (hi.unique p.2 msg none none i hc' hc)).elim
     | some r => simp [cachedHash, cachedScalar, hc', hash]
   · exact hv.trans hr
 

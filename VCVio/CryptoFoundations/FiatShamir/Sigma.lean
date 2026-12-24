@@ -220,6 +220,26 @@ variable (σ : SigmaProtocol ProbComp Stmt Wit Commit PrvState Chal Resp rel)
 variable {m : Type → Type u} [Monad m] [LawfulMonad m]
   [MonadLiftT ProbComp m]
 
+/-- Run with additive cost, signing returns the signature of the uninstrumented run together with
+the cost of its one random-oracle query, at the commitment that the signature records. -/
+private lemma sign_run_withAddCost_eq {ω : Type} [AddMonoid ω]
+    (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (sk : Wit) (msg : M)
+    (costFn : M × Commit → ω) :
+    WriterT.run
+        (HasQuery.Program.withAddCost
+          (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ω m)] =>
+            (FiatShamir (m := AddWriterT ω m) σ hr M).sign pk sk msg)
+          runtime costFn) =
+      (fun sig ↦ (sig, Multiplicative.ofAdd (costFn (msg, sig.1)))) <$>
+        HasQuery.Program.eval
+          (fun [HasQuery (M × Commit →ₒ Chal) m] =>
+            (FiatShamir (m := m) σ hr M).sign pk sk msg)
+          runtime := by
+  have hlift {α : Type} (oa : ProbComp α) : WriterT.run (monadLift oa : AddWriterT ω m α) =
+      (·, 1) <$> (monadLift oa : m α) := rfl
+  simp [HasQuery.Program.eval, HasQuery.Program.withAddCost, FiatShamir,
+    QueryImpl.withAddCost_apply, AddWriterT.addTell, hlift]
+
 private lemma sign_outputs_withAddCost_eq_eval {ω : Type} [AddMonoid ω]
     (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (sk : Wit) (msg : M)
     (costFn : M × Commit → ω) :
@@ -232,65 +252,7 @@ private lemma sign_outputs_withAddCost_eq_eval {ω : Type} [AddMonoid ω]
         (fun [HasQuery (M × Commit →ₒ Chal) m] =>
           (FiatShamir (m := m) σ hr M).sign pk sk msg)
         runtime := by
-  suffices h :
-      (do
-        let a ← WriterT.run (monadLift (σ.commit pk sk) : AddWriterT ω m (Commit × PrvState))
-        let r ← runtime (msg, a.1.1)
-        (fun z : Resp × Multiplicative ω ↦ (a.1.1, z.1)) <$>
-          WriterT.run (monadLift (σ.respond pk sk a.1.2 r) : AddWriterT ω m Resp)) =
-      (do
-        let a ← (monadLift (σ.commit pk sk) : m (Commit × PrvState))
-        let r ← runtime (msg, a.1)
-        Prod.mk a.1 <$> (monadLift (σ.respond pk sk a.2 r) : m Resp)) by
-    simpa [HasQuery.Program.eval, HasQuery.Program.withAddCost, AddWriterT.outputs, FiatShamir,
-      QueryImpl.withAddCost_apply, AddWriterT.addTell] using h
-  change (do
-      let a ← WriterT.run (monadLift ((monadLift (σ.commit pk sk) : m (Commit × PrvState))) :
-        AddWriterT ω m (Commit × PrvState))
-      let r ← runtime (msg, a.1.1)
-      (fun z : Resp × Multiplicative ω ↦ (a.1.1, z.1)) <$>
-        WriterT.run (monadLift ((monadLift (σ.respond pk sk a.1.2 r) : m Resp)) :
-          AddWriterT ω m Resp)) = _
-  simp [bind_map_left]
-
-private lemma sign_costs_withAddCost_eq {ω : Type} [AddMonoid ω]
-    (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (sk : Wit) (msg : M)
-    (costFn : M × Commit → ω) :
-    AddWriterT.costs
-        (HasQuery.Program.withAddCost
-          (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ω m)] =>
-            (FiatShamir (m := AddWriterT ω m) σ hr M).sign pk sk msg)
-          runtime costFn) =
-      (fun sig ↦ costFn (msg, sig.1)) <$>
-        HasQuery.Program.eval
-          (fun [HasQuery (M × Commit →ₒ Chal) m] =>
-            (FiatShamir (m := m) σ hr M).sign pk sk msg)
-          runtime := by
-  suffices h :
-      (do
-        let a ← WriterT.run (monadLift (σ.commit pk sk) : AddWriterT ω m (Commit × PrvState))
-        let r ← runtime (msg, a.1.1)
-        (fun z : Resp × Multiplicative ω ↦
-          Multiplicative.toAdd a.2 +
-            (costFn (msg, a.1.1) + Multiplicative.toAdd z.2)) <$>
-          WriterT.run (monadLift (σ.respond pk sk a.1.2 r) : AddWriterT ω m Resp)) =
-      (do
-        let a ← (monadLift (σ.commit pk sk) : m (Commit × PrvState))
-        let r ← runtime (msg, a.1)
-        (fun _ ↦ costFn (msg, a.1)) <$>
-          (monadLift (σ.respond pk sk a.2 r) : m Resp)) by
-    simpa [HasQuery.Program.eval, HasQuery.Program.withAddCost, AddWriterT.costs, FiatShamir,
-      QueryImpl.withAddCost_apply, AddWriterT.addTell] using h
-  change (do
-      let a ← WriterT.run (monadLift ((monadLift (σ.commit pk sk) : m (Commit × PrvState))) :
-        AddWriterT ω m (Commit × PrvState))
-      let r ← runtime (msg, a.1.1)
-      (fun z : Resp × Multiplicative ω ↦
-        Multiplicative.toAdd a.2 +
-          (costFn (msg, a.1.1) + Multiplicative.toAdd z.2)) <$>
-        WriterT.run (monadLift ((monadLift (σ.respond pk sk a.1.2 r) : m Resp)) :
-          AddWriterT ω m Resp)) = _
-  simp [bind_map_left]
+  simp [sign_run_withAddCost_eq]
 
 /-- Fiat-Shamir signing has query cost determined by its output: the signature `(c, s)` records
 the unique queried commitment `c`, so the total weighted query cost is exactly
@@ -302,8 +264,7 @@ theorem sign_usesCostAsQueryCost {ω : Type} [AddMonoid ω]
       (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ω m)] =>
         (FiatShamir (m := AddWriterT ω m) σ hr M).sign pk sk msg)
       runtime costFn (fun sig ↦ costFn (msg, sig.1)) := by
-  rw [HasQuery.UsesCostAs, AddWriterT.costsAs_iff, sign_outputs_withAddCost_eq_eval]
-  exact sign_costs_withAddCost_eq σ hr M runtime pk sk msg costFn
+  simp [HasQuery.UsesCostAs, sign_run_withAddCost_eq]
 
 /-- Fiat-Shamir signing has expected weighted query cost equal to the expectation of the queried
 commitment cost over the output signature distribution. -/
@@ -326,12 +287,8 @@ theorem sign_expectedQueryCost_eq_outputExpectation {ω : Type}
 /-- Fiat-Shamir signing makes exactly one random-oracle query under unit-cost instrumentation. -/
 theorem sign_usesExactlyOneQuery
     (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (sk : Wit) (msg : M) :
-    Queries[ (FiatShamir σ hr M).sign pk sk msg in runtime ] = 1 := by
-  change HasQuery.UsesCostAs
-    (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] =>
-      (FiatShamir (m := AddWriterT ℕ m) σ hr M).sign pk sk msg)
-    runtime (fun _ ↦ 1) (fun _ ↦ 1)
-  exact sign_usesCostAsQueryCost σ hr M runtime pk sk msg fun _ ↦ (1 : ℕ)
+    Queries[ (FiatShamir σ hr M).sign pk sk msg in runtime ] = 1 :=
+  sign_usesCostAsQueryCost σ hr M runtime pk sk msg fun _ ↦ (1 : ℕ)
 
 /-- Fiat-Shamir verification incurs exactly the weighted cost assigned to the single
 random-oracle query on `(msg, sig.1)`. -/
@@ -366,9 +323,8 @@ instrumentation. -/
 theorem verify_usesExactlyOneQuery
     (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (msg : M)
     (sig : Commit × Resp) :
-    Queries[ (FiatShamir σ hr M).verify pk msg sig in runtime ] = 1 := by
-  simpa [HasQuery.UsesExactlyQueries] using
-    verify_usesExactQueryCost σ hr M runtime pk msg sig fun _ ↦ (1 : ℕ)
+    Queries[ (FiatShamir σ hr M).verify pk msg sig in runtime ] = 1 :=
+  verify_usesExactQueryCost σ hr M runtime pk msg sig fun _ ↦ (1 : ℕ)
 
 attribute [simp] sign_usesExactlyOneQuery verify_usesExactlyOneQuery
 
@@ -393,40 +349,10 @@ private lemma perfectlyCorrect_evalDist_eq [SampleableType Chal] (msg : M) :
         pure (σ.verify pk c r s)] := by
   rw [runtime_eq_runtimeWithCache_empty, runtimeWithCache_evalDist]
   dsimp only [inROM, FiatShamir]
-  simp only [simulateQ_bind, simulateQ_pure]
-  have hpeel : ∀ {α β : Type} (oa : ProbComp α)
-      (rest : α → StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp β)
-      (s : (M × Commit →ₒ Chal).QueryCache),
-      (simulateQ (M × Commit →ₒ Chal).romImpl (monadLift oa) >>= rest).run' s =
-        oa >>= fun x => (rest x).run' s :=
-    fun oa rest s => roSim.run'_liftM_bind
-      (randomOracle : QueryImpl (M × Commit →ₒ Chal)
-        (StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp)) oa rest s
-  have hSimQuery : ∀ (q : M × Commit),
-      simulateQ (M × Commit →ₒ Chal).romImpl (HasQuery.query q) = randomOracle q :=
-    roSim.simulateQ_HasQuery_query randomOracle
-  have hro_miss : ∀ {β : Type} (q : M × Commit)
-      (rest : Chal → StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp β),
-      ((randomOracle : QueryImpl (M × Commit →ₒ Chal)
-          (StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp)) q >>= rest).run' ∅ =
-        $ᵗ Chal >>= fun r =>
-          (rest r).run' ((∅ : (M × Commit →ₒ Chal).QueryCache).cacheQuery q r) := by
-    intro β q rest
-    rw [StateT.run'_bind']
-    simp [randomOracle, QueryImpl.withCaching_apply, uniformSampleImpl_apply]
-  simp only [monad_norm]
-  rw [hpeel]
-  simp_rw [hpeel, hSimQuery, hro_miss, hpeel]
-  have hro_hit : ∀ {β : Type} (q : M × Commit) (r : Chal)
-      (rest : Chal → StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp β),
-      ((randomOracle : QueryImpl (M × Commit →ₒ Chal)
-          (StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp)) q >>= rest).run'
-          ((∅ : (M × Commit →ₒ Chal).QueryCache).cacheQuery q r) =
-        (rest r).run' ((∅ : (M × Commit →ₒ Chal).QueryCache).cacheQuery q r) := by
-    intro β q r rest
-    rw [StateT.run'_bind']
-    simp [randomOracle, QueryImpl.withCaching_apply]
-  simp_rw [hro_hit, StateT.run'_pure']
+  have hlift {α : Type} (oa : ProbComp α) (cache : (M × Commit →ₒ Chal).QueryCache) :
+      (simulateQ (M × Commit →ₒ Chal).romImpl (monadLift oa)).run cache = (·, cache) <$> oa :=
+    simulateQ_romImpl_liftM_run oa cache
+  simp [StateT.run'_eq, hlift]
 
 open scoped Classical in
 /-- If the Σ-protocol is perfectly complete, the Fiat-Shamir signature scheme is perfectly
@@ -438,34 +364,11 @@ theorem perfectlyCorrect [SampleableType Chal]
       (FiatShamir.inROM σ hr M)
       (runtime M) := by
   intro msg
-  rw [perfectlyCorrect_evalDist_eq σ hr M msg, ← prEvent_eq_evalDist_singleton]
-  vcstep
-  vcstep using (fun x => OracleComp.ProgramLogic.propInd (x ∈ support hr.gen))
-  · simpa [OracleComp.ProgramLogic.propInd] using
-      OracleComp.ProgramLogic.triple_support (oa := hr.gen)
-  · intro x
-    rcases x with ⟨pk, sk⟩
-    by_cases hx : (pk, sk) ∈ support hr.gen
-    · have hrel : rel pk sk = true := hr.gen_sound pk sk hx
-      simpa [← OracleComp.ProgramLogic.propInd_eq_ite, hx] using
-        (OracleComp.ProgramLogic.triple_prEvent_eq_one
-          (oa := do
-            let (c, e) ← σ.commit pk sk
-            let r ← $ᵗ Chal
-            let s ← σ.respond pk sk e r
-            pure (σ.verify pk c r s))
-          (p := (· = true))
-          (h := by
-            rw [prEvent_eq_evalDist_singleton]
-            exact hc.evalDist_uniform_challenge_eq_one hrel))
-    · simpa [← OracleComp.ProgramLogic.propInd_eq_ite, hx] using
-        (OracleComp.ProgramLogic.triple_zero
-          (oa := do
-            let (c, e) ← σ.commit pk sk
-            let r ← $ᵗ Chal
-            let s ← σ.respond pk sk e r
-            pure (σ.verify pk c r s))
-          (post := fun y => if y = true then 1 else 0))
+  rw [perfectlyCorrect_evalDist_eq σ hr M msg]
+  refine (evalDist_apply_setOf_eq_one_iff_forall_mem_support _ (· = true)).2 fun b hb => ?_
+  obtain ⟨⟨pk, sk⟩, hgen, hb⟩ := (mem_support_bind_iff _ _ _).1 hb
+  exact (evalDist_apply_setOf_eq_one_iff_forall_mem_support _ (· = true)).1
+    (hc.evalDist_uniform_challenge_eq_one (hr.gen_sound pk sk hgen)) b hb
 
 end correctness
 

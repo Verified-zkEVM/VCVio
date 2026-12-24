@@ -262,6 +262,16 @@ keeping the same underlying fixed hash function still accepts, as
 `reset_same_table_accepts` proves. This distinguishes a representation change from a
 change to the oracle's stateful behavior.
 
+The last section runs the game in the random oracle model through
+`MerkleTreeMultiExtractability.extractabilityInnerOfCoins`. A fair coin, drawn before the game,
+decides whether the adversary makes the late query and opens its claim. The recorded checkpoint is
+the same on both sides of the coin. The frozen-checkpoint failure and the drift are `1/4`
+(`coinGame_publicFailure`, `coinGame_drift`), and the terminal-log observer still reports zero
+(`coinGame_lateFailure`). `coinGame_strongBound` applies
+`MerkleTreeMultiExtractability.anyCheckpointDisagreement_romImpl_bound_of_coins` with a budget of
+one Merkle query; the coin draw is not charged. With two digests that bound is `3`, and
+`VCVioTest/MerkleCheckpoints.lean` has the same game with 32-bit digests, where it is `6 / 2 ^ 32`.
+
 ## Bounded Schnorr transform guarantees
 
 `VCVio/Schemes/Schnorr/Transforms.lean` instantiates the Fiat–Shamir and Fischlin extraction bounds

@@ -41,7 +41,8 @@ theorem dlog_generic_zmod_five :
   dsimp only
   apply (dlogExperiment_ofGeneric_le (1 : ZMod 5) one_ne_zero _ 0 ?_).trans
   · norm_num [ZMod.card, Nat.choose]
-  · exact ⟨by decide, fun _ => ⟨by decide, fun _ => trivial⟩⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨by decide, fun _ => trivial⟩⟩
 
 /-- The same adversary wins with probability exactly `3/5`: it answers the challenges `1` and
 `0` from its comparisons and guesses `2` otherwise. -/
@@ -88,6 +89,7 @@ theorem cdh_generic_zmod_101 :
   dsimp only
   apply (cdhExperiment_ofGeneric_le (1 : ZMod 101) one_ne_zero _ 1 ?_).trans
   · norm_num [ZMod.card, Nat.choose]
-  · exact ⟨by decide, fun _ => trivial⟩
+  · apply (OracleComp.isQueryBoundP_def (spec := genSpec (ZMod 101) groupSig) _ _ _).2
+    exact ⟨by decide, fun _ => trivial⟩
 
 end GroupModel

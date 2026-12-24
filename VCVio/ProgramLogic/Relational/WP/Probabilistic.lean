@@ -53,12 +53,6 @@ variable {α β γ δ : Type}
 The relational expectation of a `Prob`-valued postcondition is at most `1`: every coupling has
 total mass at most `1`, and the postcondition is at most `1` at every point. -/
 
-private lemma eRelWP_le_one_of_post_le_one
-    (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
-    (post : α → β → ℝ≥0∞) (hpost : ∀ a b, post a b ≤ 1) :
-    OracleComp.ProgramLogic.Relational.eRelWP oa ob post ≤ 1 :=
-  OracleComp.ProgramLogic.Relational.eRelWP_le oa ob post 1 hpost
-
 /-- `rwpVal oa ob post` is `eRelWP oa ob` applied to the `ℝ≥0∞` values of the `Prob`-valued
 postcondition `post`. It is at most one, and `instRelWP_prob` uses it as the value of its
 relational weakest precondition. -/
@@ -69,7 +63,7 @@ noncomputable def rwpVal
 
 private theorem rwpVal_le_one (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β)
     (post : α → β → Prob) : rwpVal oa ob post ≤ 1 :=
-  eRelWP_le_one_of_post_le_one oa ob _ (fun a b => (post a b).val_le_one)
+  OracleComp.ProgramLogic.Relational.eRelWP_le oa ob _ 1 fun a b => (post a b).val_le_one
 
 variable [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
 
@@ -86,20 +80,10 @@ noncomputable scoped instance instRelWP_prob :
     intro post _epost₁ _epost₂
     change (post a b).val ≤ rwpVal (pure a : OracleComp spec₁ _) (pure b : OracleComp spec₂ _) post
     rw [rwpVal, OracleComp.ProgramLogic.Relational.eRelWP_pure]
-  trans_bind_le {α β γ δ} oa ob f g := by
-    intro post _epost₁ _epost₂
-    change OracleComp.ProgramLogic.Relational.eRelWP oa ob (fun a b =>
-      OracleComp.ProgramLogic.Relational.eRelWP (f a) (g b) (fun x y => (post x y).val)) ≤
-        OracleComp.ProgramLogic.Relational.eRelWP (oa >>= f) (ob >>= g)
-          (fun x y => (post x y).val)
-    exact OracleComp.ProgramLogic.Relational.eRelWP_bind_le
-      (spec₁ := spec₁) (spec₂ := spec₂) oa ob f g (fun x y => (post x y).val)
-  trans_monotone {α β} oa ob post post' _epost₁ _epost₁' _epost₂ _epost₂' := by
-    intro _h₁ _h₂ hpost
-    change rwpVal oa ob post ≤ rwpVal oa ob post'
-    exact OracleComp.ProgramLogic.Relational.eRelWP_mono
-      (spec₁ := spec₁) (spec₂ := spec₂)
-      (fun a b => (show (post a b).val ≤ (post' a b).val from hpost a b))
+  trans_bind_le oa ob f g post _epost₁ _epost₂ :=
+    OracleComp.ProgramLogic.Relational.eRelWP_bind_le oa ob f g fun x y => (post x y).val
+  trans_monotone _oa _ob _post _post' _epost₁ _epost₁' _epost₂ _epost₂' _h₁ _h₂ hpost :=
+    OracleComp.ProgramLogic.Relational.eRelWP_mono hpost
 
 /-! ## Using quantitative bounds
 

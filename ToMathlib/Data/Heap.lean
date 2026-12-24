@@ -103,11 +103,8 @@ theorem ofFn_toFn (h : Heap Ident) : ofFn h.toFn = h := rfl
 
 /-- Heaps with identical values in every cell are equal. -/
 @[ext]
-protected theorem ext {h₁ h₂ : Heap Ident} (h : ∀ i, h₁ i = h₂ i) : h₁ = h₂ := by
-  cases h₁
-  cases h₂
-  congr 1
-  exact funext h
+protected theorem ext {h₁ h₂ : Heap Ident} (h : ∀ i, h₁ i = h₂ i) : h₁ = h₂ :=
+  congrArg ofFn (funext h)
 
 /-- The default heap: every cell holds its `CellSpec`-prescribed default. -/
 def empty : Heap Ident := ofFn (fun i => CellSpec.default i)
@@ -140,17 +137,13 @@ theorem get_update_of_ne [DecidableEq Ident] {h : Heap Ident} {i j : Ident}
 
 @[simp]
 theorem update_eq_self [DecidableEq Ident] (h : Heap Ident) (i : Ident) :
-    h.update i (h.get i) = h := by
-  apply Heap.ext
-  intro j
-  exact congrFun (Function.update_eq_self i h.toFn) j
+    h.update i (h.get i) = h :=
+  congrArg ofFn (Function.update_eq_self i h.toFn)
 
 @[simp]
 theorem update_idem [DecidableEq Ident] (h : Heap Ident) (i : Ident)
-    (v w : CellSpec.type i) : (h.update i v).update i w = h.update i w := by
-  apply Heap.ext
-  intro j
-  exact congrFun (Function.update_idem v w h.toFn) j
+    (v w : CellSpec.type i) : (h.update i v).update i w = h.update i w :=
+  congrArg ofFn (Function.update_idem v w h.toFn)
 
 end Heap
 
@@ -227,16 +220,9 @@ theorem split_update_inl {α β : Type u}
     (h : Heap (α ⊕ β)) (a : α) (v : CellSpec.type a) :
     split α β (h.update (.inl a) v) =
       ((split α β h).1.update a v, (split α β h).2) := by
-  apply Prod.ext
-  · apply Heap.ext
-    intro i
-    by_cases hi : i = a
-    · subst hi
-      simp [split, Heap.update]
-    · simp [split, Heap.update, hi]
-  · apply Heap.ext
-    intro i
-    simp [split, Heap.update]
+  ext i
+  · obtain rfl | hi := eq_or_ne i a <;> simp [split, Heap.update, *]
+  · simp [split, Heap.update]
 
 /-- Splitting after an update on the right identifier set updates only the
 right split component. -/
@@ -246,16 +232,9 @@ theorem split_update_inr {α β : Type u}
     (h : Heap (α ⊕ β)) (b : β) (v : CellSpec.type b) :
     split α β (h.update (.inr b) v) =
       ((split α β h).1, (split α β h).2.update b v) := by
-  apply Prod.ext
-  · apply Heap.ext
-    intro i
-    simp [split, Heap.update]
-  · apply Heap.ext
-    intro i
-    by_cases hi : i = b
-    · subst hi
-      simp [split, Heap.update]
-    · simp [split, Heap.update, hi]
+  ext i
+  · simp [split, Heap.update]
+  · obtain rfl | hi := eq_or_ne i b <;> simp [split, Heap.update, *]
 
 /-- Rebuilding a split heap after updating the left component is the same as
 updating the composite heap at the corresponding `Sum.inl` cell. -/
@@ -265,16 +244,7 @@ theorem split_symm_update_inl {α β : Type u}
     (p : Heap α × Heap β) (a : α) (v : CellSpec.type a) :
     (split α β).symm (p.1.update a v, p.2) =
       ((split α β).symm p).update (.inl a) v := by
-  apply Heap.ext
-  intro i
-  cases i with
-  | inl a' =>
-      by_cases ha' : a' = a
-      · subst ha'
-        simp [split, Heap.update]
-      · simp [split, Heap.update, ha']
-  | inr b =>
-      simp [split, Heap.update]
+  simp [Equiv.symm_apply_eq]
 
 /-- Rebuilding a split heap after updating the right component is the same as
 updating the composite heap at the corresponding `Sum.inr` cell. -/
@@ -284,16 +254,7 @@ theorem split_symm_update_inr {α β : Type u}
     (p : Heap α × Heap β) (b : β) (v : CellSpec.type b) :
     (split α β).symm (p.1, p.2.update b v) =
       ((split α β).symm p).update (.inr b) v := by
-  apply Heap.ext
-  intro i
-  cases i with
-  | inl a =>
-      simp [split, Heap.update]
-  | inr b' =>
-      by_cases hb' : b' = b
-      · subst hb'
-        simp [split, Heap.update]
-      · simp [split, Heap.update, hb']
+  simp [Equiv.symm_apply_eq]
 
 end Heap
 

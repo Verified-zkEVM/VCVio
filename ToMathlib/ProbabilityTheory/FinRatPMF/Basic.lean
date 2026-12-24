@@ -73,79 +73,48 @@ def probOfList [DecidableEq α] (l : List (α × ℚ≥0)) (x : α) : ℚ≥0 :=
 def supportOfList [DecidableEq α] (l : List (α × ℚ≥0)) : Finset α :=
   (l.filter (fun a => a.2 ≠ 0)).map Prod.fst |>.toFinset
 
-private lemma sum_eq_zero_of_forall_eq_zero (l : List ℚ≥0)
-    (h : ∀ q ∈ l, q = 0) : l.sum = 0 := by
-  induction l with
-  | nil => simp
-  | cons q qs ih =>
-    simp [h q (by simp), ih (by
-      intro r hr
-      exact h r (by simp [hr]))]
+private lemma probOfList_cons [DecidableEq α] (a : α × ℚ≥0) (l : List (α × ℚ≥0)) (x : α) :
+    probOfList (a :: l) x = (if a.1 = x then a.2 else 0) + probOfList l x := by
+  by_cases h : a.1 = x <;> simp [probOfList, h]
 
-private lemma probOfList_ne_zero_of_mem [DecidableEq α] {l : List (α × ℚ≥0)} {x : α} {q : ℚ≥0}
-    (hmem : (x, q) ∈ l) (hq : q ≠ 0) : probOfList l x ≠ 0 := by
-  have hqmem : q ∈ (l.filter (fun a => a.1 = x)).map Prod.snd := by
-    apply List.mem_map.2
-    refine ⟨(x, q), ?_, rfl⟩
-    simpa using hmem
-  have hle : q ≤ probOfList l x := by
-    simpa [probOfList] using
-      (List.single_le_sum (fun _ _ => by exact zero_le) q hqmem)
-  exact (lt_of_lt_of_le (show 0 < q from pos_iff_ne_zero.mpr hq) hle).ne'
-
-private lemma probOfList_eq_zero_of_not_mem_supportOfList [DecidableEq α]
-    (l : List (α × ℚ≥0)) {x : α} (hx : x ∉ supportOfList l) : probOfList l x = 0 := by
-  simp only [supportOfList, List.mem_toFinset, List.mem_map, List.mem_filter] at hx
-  unfold probOfList
-  apply sum_eq_zero_of_forall_eq_zero
-  intro q hq
-  rcases List.mem_map.1 hq with ⟨a, ha, rfl⟩
-  have ha' : a ∈ l.filter (fun b => b.1 = x) := ha
-  simp only [List.mem_filter] at ha'
-  have hzero : a.2 = 0 := by
-    by_contra hne
-    exact hx ⟨a, ⟨ha'.1, by simpa using hne⟩, by simpa using ha'.2⟩
-  exact hzero
+private lemma probOfList_append [DecidableEq α] (l₁ l₂ : List (α × ℚ≥0)) (x : α) :
+    probOfList (l₁ ++ l₂) x = probOfList l₁ x + probOfList l₂ x := by
+  simp [probOfList]
 
 private lemma mem_supportOfList_iff [DecidableEq α] (l : List (α × ℚ≥0)) (x : α) :
     x ∈ supportOfList l ↔ probOfList l x ≠ 0 := by
-  constructor
-  · intro hx
-    rcases List.mem_toFinset.1 hx with hx
-    rcases List.mem_map.1 hx with ⟨a, ha, hax⟩
-    rcases List.mem_filter.1 ha with ⟨ha, hne⟩
-    subst x
-    exact probOfList_ne_zero_of_mem ha (by simpa using hne)
-  · intro hx
-    by_contra hnot
-    exact hx (probOfList_eq_zero_of_not_mem_supportOfList l hnot)
+  simp [supportOfList, probOfList, List.sum_eq_zero_iff, and_comm]
 
-private lemma supportOfList_eq_keys [DecidableEq α] {l : List (α × ℚ≥0)}
-    (h : ∀ a ∈ l, a.2 ≠ 0) :
-    supportOfList l = (l.map Prod.fst).toFinset := by
-  ext x
-  constructor
-  · intro hx
-    rcases List.mem_toFinset.1 hx with hx
-    rcases List.mem_map.1 hx with ⟨a, ha, hax⟩
-    rcases List.mem_filter.1 ha with ⟨ha, _⟩
-    exact List.mem_toFinset.2 (List.mem_map.2 ⟨a, ha, hax⟩)
-  · intro hx
-    rcases List.mem_toFinset.1 hx with hx
-    rcases List.mem_map.1 hx with ⟨a, ha, hax⟩
-    subst x
-    exact List.mem_toFinset.2
-      (List.mem_map.2 ⟨a, List.mem_filter.2 ⟨ha, by simpa using h a ha⟩, rfl⟩)
+/-- A weighted sum over the entries of `l` can be taken outcome by outcome over any finite set that
+contains the outcomes of nonzero weight. -/
+private lemma sum_probOfList_mul [DecidableEq α] {s : Finset α} (w : α → ℚ≥0)
+    {l : List (α × ℚ≥0)} (h : ∀ a ∈ l, a.2 ≠ 0 → a.1 ∈ s) :
+    ∑ x ∈ s, probOfList l x * w x = (l.map fun a => a.2 * w a.1).sum := by
+  induction l with
+  | nil => simp [probOfList]
+  | cons a l ih =>
+    rw [List.forall_mem_cons] at h
+    simp only [probOfList_cons, add_mul, Finset.sum_add_distrib, ih h.2, List.map_cons,
+      List.sum_cons, ite_mul, zero_mul, Finset.sum_ite_eq, add_left_inj]
+    split_ifs with ha
+    · rfl
+    · simp [not_ne_iff.mp (mt h.1 ha)]
+
+private lemma mem_supportOfList_of_mem [DecidableEq α] {l : List (α × ℚ≥0)} :
+    ∀ a ∈ l, a.2 ≠ 0 → a.1 ∈ supportOfList l := fun a ha h => by
+  simpa [supportOfList] using ⟨a.2, ha, h⟩
+
+private lemma sum_probOfList [DecidableEq α] (l : List (α × ℚ≥0)) :
+    ∑ x ∈ supportOfList l, probOfList l x = (l.map Prod.snd).sum := by
+  simpa using sum_probOfList_mul (fun _ => 1) (mem_supportOfList_of_mem (l := l))
 
 @[ext] lemma ext {p q : Raw α} (h : p.data = q.data) : p = q := by
   cases p
-  cases q
   cases h
-  simp
+  rfl
 
-lemma ext_toList {p q : Raw α} (h : p.toList = q.toList) : p = q := by
-  apply ext
-  simpa [Raw.toList] using congrArg List.toArray h
+lemma ext_toList {p q : Raw α} (h : p.toList = q.toList) : p = q :=
+  ext (Array.toList_inj.mp h)
 
 /-! ### Bind sum auxiliary lemma -/
 
@@ -154,11 +123,7 @@ private lemma bind_sum_aux (l : List (α × ℚ≥0)) (g : α → Raw β) :
     = (l.map (fun (a, p) => p * ((g a).toList.map Prod.snd).sum)).sum := by
   induction l with
   | nil => simp
-  | cons hd tl ih =>
-    simp only [List.flatMap_cons, List.map_append, List.sum_append, List.map_cons,
-      List.sum_cons, List.map_map, Function.comp_def]
-    rw [List.sum_map_mul_left]
-    congr 1
+  | cons hd tl ih => simp [ih, Function.comp_def, List.sum_map_mul_left]
 
 /-! ### Monad operations -/
 
@@ -180,12 +145,8 @@ instance [Repr α] : ToString (Raw α) where
 @[expose]
 protected def bind (f : Raw α) (g : α → Raw β) : Raw β :=
   ⟨(f.toList.flatMap (fun (a, p) => (g a).toList.map (fun (b, q) => (b, p * q)))).toArray, by
-    change ((f.toList.flatMap (fun (a, p) => (g a).toList.map (fun (b, q) => (b, p * q)))).map
-      Prod.snd).sum = 1
-    rw [bind_sum_aux]
-    simp only [Raw.toList]
-    simp_rw [Raw.sum_eq_one, mul_one]
-    exact f.sum_eq_one⟩
+    rw [List.toList_toArray, bind_sum_aux]
+    simp [Raw.toList, Raw.sum_eq_one]⟩
 
 instance : Monad Raw where
   pure := Raw.pure
@@ -196,54 +157,27 @@ instance : Monad Raw where
 
 @[simp] lemma bind_toList (f : Raw α) (g : α → Raw β) :
     (f >>= g).toList =
-      f.toList.flatMap (fun (a, p) => (g a).toList.map (fun (b, q) => (b, p * q))) := by
-  change
-    ((f.toList.flatMap (fun (a, p) => (g a).toList.map (fun (b, q) => (b, p * q)))).toArray).toList
-      = _
-  rw [List.toList_toArray]
+      f.toList.flatMap (fun (a, p) => (g a).toList.map (fun (b, q) => (b, p * q))) :=
+  List.toList_toArray
 
 instance : LawfulMonad Raw := LawfulMonad.mk'
-  (id_map := fun x => by
-    apply ext_toList
-    simp [Functor.map, Raw.bind, Raw.pure, Raw.toList])
-  (pure_bind := fun x f => by
-    apply ext_toList
-    simp)
-  (bind_assoc := fun m f g => by
-    apply ext_toList
-    simp [List.flatMap_assoc, List.map_flatMap, List.flatMap_map, List.map_map,
-      Function.comp_def, mul_assoc])
-  (bind_pure_comp := fun f x => by
-    cases x
-    rfl)
-
-private lemma sum_replicate_inv_length_eq_one (n : ℕ) (hn : n ≠ 0) :
-    (List.replicate n ((n : ℚ≥0)⁻¹)).sum = 1 := by
-  rw [List.sum_replicate, nsmul_eq_mul, mul_inv_cancel₀]
-  exact_mod_cast hn
+  (id_map := fun x => ext_toList (by simp [Functor.map, Raw.bind, Raw.pure, Raw.toList]))
+  (pure_bind := fun x f => ext_toList (by simp))
+  (bind_assoc := fun m f g => ext_toList (by
+    simp [List.flatMap_assoc, List.map_flatMap, List.flatMap_map, Function.comp_def, mul_assoc]))
+  (bind_pure_comp := fun _ _ => rfl)
 
 /-- Uniform distribution over a nonempty list, treating repeated entries as repeated tickets. -/
 @[expose]
 protected def uniformList (l : List α) (hl : l ≠ []) : Raw α :=
   let w : ℚ≥0 := (l.length : ℚ≥0)⁻¹
   ⟨(l.map fun a => (a, w)).toArray, by
-    have hlen : l.length ≠ 0 := by
-      intro hlen
-      exact hl (List.eq_nil_iff_length_eq_zero.2 hlen)
-    have hmap : List.map Prod.snd (List.map (fun a => (a, w)) l) = List.replicate l.length w := by
-      simp [Function.comp_def]
-    rw [show (((l.map (fun a => (a, w))).toArray.toList.map Prod.snd).sum) =
-        (List.map Prod.snd (List.map (fun a => (a, w)) l)).sum by rw [List.toList_toArray],
-      hmap]
-    simpa [w] using sum_replicate_inv_length_eq_one l.length hlen⟩
+    simpa [w, Function.comp_def] using mul_inv_cancel₀ (a := (l.length : ℚ≥0)) (by simpa using hl)⟩
 
 /-- Uniform distribution over a finite inhabited type. -/
 @[expose]
 protected def uniform [FinEnum α] [Inhabited α] : Raw α :=
-  Raw.uniformList (FinEnum.toList α) <| by
-    intro hnil
-    have hmem : default ∈ FinEnum.toList α := FinEnum.mem_toList default
-    simp [hnil] at hmem
+  Raw.uniformList (FinEnum.toList α) <| List.ne_nil_of_mem (FinEnum.mem_toList default)
 
 /-- Fair coin. -/
 @[expose]
@@ -267,283 +201,101 @@ def prob [DecidableEq α] (p : Raw α) (x : α) : ℚ≥0 :=
 `Bool` for any `Decidable` instance on the same `Prop`. -/
 lemma prob_eq_prob (inst1 inst2 : DecidableEq α) (p : Raw α) (x : α) :
     @prob _ inst1 p x = @prob _ inst2 p x := by
-  unfold prob probOfList
-  have hpred :
-      (fun a : α × ℚ≥0 => @decide (a.1 = x) (inst1 a.1 x)) =
-      fun a : α × ℚ≥0 => @decide (a.1 = x) (inst2 a.1 x) := by
-    funext a
-    cases inst1 a.1 x <;> cases inst2 a.1 x <;> simp_all
-  simp [hpred]
+  rw [Subsingleton.elim inst1 inst2]
 
-/-- The finite support: the set of outcomes appearing in the array. -/
+/-- The finite support: the outcomes that some entry of the array gives a nonzero weight. -/
 @[expose]
 def support [DecidableEq α] (p : Raw α) : Finset α :=
   supportOfList p.toList
 
 lemma prob_eq_zero_of_not_mem_support [DecidableEq α] (p : Raw α) {x : α}
-    (hx : x ∉ p.support) : p.prob x = 0 := by
-  simpa [prob, support] using probOfList_eq_zero_of_not_mem_supportOfList p.toList hx
+    (hx : x ∉ p.support) : p.prob x = 0 :=
+  not_not.mp (mt (mem_supportOfList_iff p.toList x).mpr hx)
 
 lemma mem_support_iff [DecidableEq α] (p : Raw α) (x : α) :
-    x ∈ p.support ↔ p.prob x ≠ 0 := by
-  simpa [prob, support] using mem_supportOfList_iff p.toList x
-
-private lemma filter_cons_sum [DecidableEq α] (hd : α × ℚ≥0) (tl : List (α × ℚ≥0)) (x : α) :
-    ((hd :: tl).filter (fun a => a.1 = x) |>.map Prod.snd).sum =
-    (if hd.1 = x then hd.2 else 0) +
-    (tl.filter (fun a => a.1 = x) |>.map Prod.snd).sum := by
-  simp only [List.filter_cons, decide_eq_true_eq]
-  split <;> simp_all [List.map_cons, List.sum_cons]
-
-private lemma list_prob_eq_zero [DecidableEq α] {l : List (α × ℚ≥0)} {x : α}
-    (hx : x ∉ (l.map Prod.fst).toFinset) :
-    (l.filter (fun a => a.1 = x) |>.map Prod.snd).sum = 0 := by
-  suffices l.filter (fun a => a.1 = x) = [] by simp [this]
-  rw [List.filter_eq_nil_iff]
-  simp only [List.mem_toFinset, List.mem_map] at hx
-  exact fun a ha => by simp only [decide_eq_true_eq]; intro heq; exact hx ⟨a, ha, heq ▸ rfl⟩
-
-private lemma list_sum_prob_eq [DecidableEq α] (l : List (α × ℚ≥0)) :
-    (l.map Prod.fst |>.toFinset).sum
-      (fun x => (l.filter (fun a => a.1 = x) |>.map Prod.snd).sum) =
-    (l.map Prod.snd).sum := by
-  induction l with
-  | nil => simp
-  | cons hd tl ih =>
-    simp only [List.map_cons, List.toFinset_cons, List.sum_cons]
-    simp_rw [filter_cons_sum, Finset.sum_add_distrib]
-    congr 1
-    · simp
-    · by_cases hm : hd.1 ∈ (tl.map Prod.fst).toFinset
-      · rw [Finset.insert_eq_of_mem hm]; exact ih
-      · rw [Finset.sum_insert hm, list_prob_eq_zero hm, zero_add]; exact ih
+    x ∈ p.support ↔ p.prob x ≠ 0 :=
+  mem_supportOfList_iff p.toList x
 
 /-- Sum of `prob` over the support recovers the total weight. -/
 lemma sum_prob_eq_sum [DecidableEq α] (p : Raw α) :
-    p.support.sum p.prob = (p.toList.map Prod.snd).sum := by
-  let s : Finset α := p.toList.map Prod.fst |>.toFinset
-  have hs : p.support ⊆ s := by
-    intro x hx
-    rcases List.mem_toFinset.1 hx with hx
-    rcases List.mem_map.1 hx with ⟨a, ha, hax⟩
-    rcases List.mem_filter.1 ha with ⟨ha, _⟩
-    exact List.mem_toFinset.2 (List.mem_map.2 ⟨a, ha, hax⟩)
-  calc
-    p.support.sum p.prob = s.sum p.prob :=
-      Finset.sum_subset hs (by
-        intro x _ hx
-        exact prob_eq_zero_of_not_mem_support p hx)
-    _ = (p.toList.map Prod.snd).sum := by
-      change (p.toList.map Prod.fst |>.toFinset).sum
-        (fun x => (p.toList.filter (fun a => a.1 = x) |>.map Prod.snd).sum) =
-          (p.toList.map Prod.snd).sum
-      exact list_sum_prob_eq p.toList
+    p.support.sum p.prob = (p.toList.map Prod.snd).sum :=
+  sum_probOfList p.toList
 
-lemma sum_prob_eq_one [DecidableEq α] (p : Raw α) : p.support.sum p.prob = 1 := by
-  rw [sum_prob_eq_sum]
-  simpa [Raw.toList] using p.sum_eq_one
+lemma sum_prob_eq_one [DecidableEq α] (p : Raw α) : p.support.sum p.prob = 1 :=
+  (sum_prob_eq_sum p).trans p.sum_eq_one
 
 @[simp] lemma prob_pure [DecidableEq α] (a x : α) :
     (pure a : Raw α).prob x = if x = a then 1 else 0 := by
-  simp only [Raw.prob, probOfList, pure_toList]
-  by_cases h : x = a
-  · simp [h]
-  · have h' : ¬ a = x := by simpa [eq_comm] using h
-    simp [h, h']
+  rw [prob, pure_toList, probOfList_cons]
+  simp [probOfList, eq_comm]
 
 @[simp] lemma support_pure [DecidableEq α] (a : α) :
     (pure a : Raw α).support = {a} := by
   ext x
-  by_cases h : x = a
-  · subst h
-    simp [mem_support_iff]
-  · simp [mem_support_iff, prob_pure, h]
+  simp [mem_support_iff]
 
-private lemma probOfList_map_const_eq_length_filter [DecidableEq α]
-    (l : List α) (w : ℚ≥0) (x : α) :
-    probOfList (l.map fun a => (a, w)) x = ((l.filter fun a => a = x).length : ℚ≥0) * w := by
+private lemma probOfList_map_const [DecidableEq α] {l : List α} (hl : l.Nodup) (w : ℚ≥0) (x : α) :
+    probOfList (l.map fun a => (a, w)) x = if x ∈ l then w else 0 := by
   induction l with
   | nil => simp [probOfList]
-  | cons a tl ih =>
-    by_cases h : a = x
-    · subst h
-      rw [show probOfList (List.map (fun b => (b, w)) (a :: tl)) a =
-          w + probOfList (List.map (fun b => (b, w)) tl) a by
-            unfold probOfList
-            simp]
-      rw [ih]
-      simp [add_mul, add_comm]
-    · rw [show probOfList (List.map (fun b => (b, w)) (a :: tl)) x =
-          probOfList (List.map (fun b => (b, w)) tl) x by
-            unfold probOfList
-            simp [h]]
-      rw [ih]
-      simp [h]
-
-private lemma filter_eq_singleton_of_nodup [DecidableEq α] {l : List α} (hnd : l.Nodup)
-    {x : α} (hx : x ∈ l) : l.filter (fun a => a = x) = [x] := by
-  induction l with
-  | nil => cases hx
-  | cons a tl ih =>
-    rw [List.nodup_cons] at hnd
-    rcases hnd with ⟨hatl, hndtl⟩
-    by_cases hax : a = x
-    · subst hax
-      have hnot : a ∉ tl := by
-        simpa using hatl
-      have hnil : tl.filter (fun y => y = a) = [] := by
-        apply List.filter_eq_nil_iff.2
-        intro y hy
-        simp only [decide_eq_true_eq]
-        intro hya
-        exact hnot (hya.symm ▸ hy)
-      simp [hnil]
-    · have hx' : x ∈ tl := by
-        cases hx with
-        | head => exact False.elim (hax rfl)
-        | tail _ hx' => exact hx'
-      simp only [hax, decide_false, Bool.false_eq_true, not_false_eq_true, List.filter_cons_of_neg]
-      exact ih hndtl hx'
+  | cons a l ih =>
+    rw [List.nodup_cons] at hl
+    rw [List.map_cons, probOfList_cons, ih hl.2]
+    obtain rfl | h := eq_or_ne a x
+    · simp [hl.1]
+    · simp [h, h.symm]
 
 /-- Point probabilities for `uniformList` on a duplicate-free list. -/
 lemma prob_uniformList_of_nodup [DecidableEq α] {l : List α} (hl : l ≠ []) (hnd : l.Nodup)
     (x : α) :
-    (Raw.uniformList l hl).prob x = if x ∈ l then (l.length : ℚ≥0)⁻¹ else 0 := by
-  have htoList :
-      (Raw.uniformList l hl).toList = l.map fun a => (a, ((l.length : ℚ≥0)⁻¹)) := by
-    simp [Raw.uniformList, Raw.toList]
-  rw [Raw.prob, htoList, probOfList_map_const_eq_length_filter]
-  by_cases hx : x ∈ l
-  · rw [ite_eq_left hx, filter_eq_singleton_of_nodup hnd hx]
-    simp
-  · rw [ite_eq_right hx]
-    have hnil : l.filter (fun a => a = x) = [] := by
-      apply List.filter_eq_nil_iff.2
-      intro y hy
-      simp only [decide_eq_true_eq]
-      intro hyx
-      exact hx (hyx ▸ hy)
-    simp [hnil]
+    (Raw.uniformList l hl).prob x = if x ∈ l then (l.length : ℚ≥0)⁻¹ else 0 :=
+  probOfList_map_const hnd _ x
 
 /-- Uniform distributions over duplicate-free lists have support exactly the listed elements. -/
 lemma support_uniformList_of_nodup [DecidableEq α] {l : List α} (hl : l ≠ []) (hnd : l.Nodup) :
     (Raw.uniformList l hl).support = l.toFinset := by
   ext x
-  rw [Raw.mem_support_iff, prob_uniformList_of_nodup hl hnd]
-  by_cases hx : x ∈ l
-  · simp [hx, hl]
-  · simp [hx]
+  simp [mem_support_iff, prob_uniformList_of_nodup hl hnd, hl]
 
 /-- Point probabilities of `Raw.uniform`. -/
 @[simp] lemma prob_uniform [FinEnum α] [Inhabited α] (x : α) :
     (Raw.uniform (α := α)).prob x = (Fintype.card α : ℚ≥0)⁻¹ := by
-  have hl : FinEnum.toList α ≠ [] := by
-    intro hnil
-    have hmem : default ∈ FinEnum.toList α := FinEnum.mem_toList default
-    simp [hnil] at hmem
-  rw [Raw.uniform, prob_uniformList_of_nodup hl FinEnum.nodup_toList,
+  rw [Raw.uniform, prob_uniformList_of_nodup _ FinEnum.nodup_toList,
     ite_eq_left (FinEnum.mem_toList x)]
   congr 1
 
 /-- `Raw.uniform` has full finite support. -/
 @[simp] lemma support_uniform [DecidableEq α] [FinEnum α] [Inhabited α] :
     (Raw.uniform (α := α)).support = Finset.univ := by
-  classical
   ext x
-  simp only [Finset.mem_univ, iff_true, Raw.mem_support_iff]
-  have hcard : (Fintype.card α : ℚ≥0) ≠ 0 := by
-    exact_mod_cast (Fintype.card_ne_zero : Fintype.card α ≠ 0)
-  have hprob : (Raw.uniform (α := α)).prob x = (Fintype.card α : ℚ≥0)⁻¹ := by
-    calc
-      (Raw.uniform (α := α)).prob x
-          = @Raw.prob _ (FinEnum.decEq) (Raw.uniform (α := α)) x :=
-              Raw.prob_eq_prob inferInstance (FinEnum.decEq) (Raw.uniform (α := α)) x
-      _ = (Fintype.card α : ℚ≥0)⁻¹ := prob_uniform (α := α) x
-  simp [hprob]
+  rw [mem_support_iff, prob_eq_prob inferInstance FinEnum.decEq, prob_uniform]
+  simp
 
 /-- Point probabilities of `Raw.coin`. -/
 @[simp] lemma prob_coin (b : Bool) : Raw.coin.prob b = 2⁻¹ := by
-  simpa [Raw.coin] using
-    prob_uniformList_of_nodup (α := Bool) (l := [true, false]) (by simp)
-      (by simp) b
+  simpa [Raw.coin] using prob_uniformList_of_nodup (l := [true, false]) (by simp) (by simp) b
 
 @[simp] lemma support_coin : Raw.coin.support = {true, false} := by
-  simpa [Raw.coin] using
-    support_uniformList_of_nodup (α := Bool) (l := [true, false]) (by simp) (by simp)
+  simpa [Raw.coin] using support_uniformList_of_nodup (l := [true, false]) (by simp) (by simp)
 
 @[simp] lemma prob_bernoulli_true (p : ℚ≥0) (hp : p ≤ 1) :
     (Raw.bernoulli p hp).prob true = p := by
-  unfold Raw.bernoulli Raw.prob probOfList Raw.toList
-  simp
+  simp [Raw.bernoulli, prob, probOfList, toList]
 
 @[simp] lemma prob_bernoulli_false (p : ℚ≥0) (hp : p ≤ 1) :
     (Raw.bernoulli p hp).prob false = 1 - p := by
-  unfold Raw.bernoulli Raw.prob probOfList Raw.toList
-  simp
+  simp [Raw.bernoulli, prob, probOfList, toList]
 
 lemma prob_le_one [DecidableEq α] (p : Raw α) (x : α) : p.prob x ≤ 1 := by
   by_cases hx : x ∈ p.support
-  · calc
-      p.prob x ≤ p.support.sum p.prob := Finset.single_le_sum (fun _ _ => by exact zero_le ) hx
-      _ = 1 := sum_prob_eq_one p
+  · exact (Finset.single_le_sum (fun _ _ => zero_le) hx).trans_eq (sum_prob_eq_one p)
   · simp [prob_eq_zero_of_not_mem_support p hx]
-
-private lemma probOfList_append [DecidableEq α] (l₁ l₂ : List (α × ℚ≥0)) (x : α) :
-    probOfList (l₁ ++ l₂) x = probOfList l₁ x + probOfList l₂ x := by
-  unfold probOfList
-  rw [List.filter_append, List.map_append, List.sum_append]
-
-private lemma filter_map_mul_eq [DecidableEq α] (l : List (α × ℚ≥0)) (p : ℚ≥0) (x : α) :
-    (l.map (fun (a, q) => (a, p * q))).filter (fun a => a.1 = x) =
-      (l.filter (fun a => a.1 = x)).map (fun (a, q) => (a, p * q)) := by
-  induction l with
-  | nil => simp
-  | cons hd tl ih =>
-    by_cases h : hd.1 = x <;> simp [h, ih]
 
 private lemma probOfList_map_mul [DecidableEq α] (l : List (α × ℚ≥0)) (p : ℚ≥0) (x : α) :
     probOfList (l.map fun (a, q) => (a, p * q)) x = p * probOfList l x := by
-  unfold probOfList
-  rw [filter_map_mul_eq]
-  simpa [List.map_map, Function.comp_def] using
-    List.sum_map_mul_left ((l.filter fun a => a.1 = x).map Prod.snd) id p
-
-private lemma list_sum_prob_mul_eq [DecidableEq α] (l : List (α × ℚ≥0)) (w : α → ℚ≥0) :
-    (l.map Prod.fst |>.toFinset).sum (fun x => probOfList l x * w x) =
-    (l.map (fun (a, p) => p * w a)).sum := by
   induction l with
   | nil => simp [probOfList]
-  | cons hd tl ih =>
-    let s : Finset α := (tl.map Prod.fst).toFinset
-    simp only [List.map_cons, List.toFinset_cons, List.sum_cons]
-    calc
-      (insert hd.1 s).sum (fun x => probOfList (hd :: tl) x * w x)
-          = (insert hd.1 s).sum
-              (fun x => (((if hd.1 = x then hd.2 else 0) + probOfList tl x) * w x)) := by
-                refine Finset.sum_congr rfl ?_
-                intro x hx
-                have hprob :
-                    probOfList (hd :: tl) x = (if hd.1 = x then hd.2 else 0) + probOfList tl x := by
-                  simpa [probOfList] using filter_cons_sum hd tl x
-                exact congrArg (fun q => q * w x) hprob
-      _ = (insert hd.1 s).sum (fun x => (if hd.1 = x then hd.2 else 0) * w x) +
-            (insert hd.1 s).sum (fun x => probOfList tl x * w x) := by
-        simp_rw [add_mul]
-        rw [Finset.sum_add_distrib]
-      _ = hd.2 * w hd.1 + (List.map (fun x => x.2 * w x.1) tl).sum := by
-        congr 1
-        · calc
-            (insert hd.1 s).sum (fun x => (if hd.1 = x then hd.2 else 0) * w x)
-                = ∑ x ∈ insert hd.1 s, if hd.1 = x then hd.2 * w x else 0 := by
-                    simp_rw [ite_mul, zero_mul]
-            _ = hd.2 * w hd.1 := by simp
-        · by_cases hm : hd.1 ∈ s
-          · rw [Finset.insert_eq_of_mem hm]
-            exact ih
-          · have hzero : probOfList tl hd.1 = 0 := by
-              simpa [probOfList] using list_prob_eq_zero hm
-            rw [Finset.sum_insert hm, hzero, zero_mul, zero_add]
-            exact ih
+  | cons a l ih => simp [probOfList_cons, ih, mul_add]
 
 private lemma probOfList_bind_eq_sum [DecidableEq β]
     (l : List (α × ℚ≥0)) (g : α → Raw β) (y : β) :
@@ -557,48 +309,12 @@ private lemma probOfList_bind_eq_sum [DecidableEq β]
 
 @[simp] lemma prob_bind [DecidableEq α] [DecidableEq β] (m : Raw α) (f : α → Raw β) (y : β) :
     (m >>= f).prob y = m.support.sum (fun a => m.prob a * (f a).prob y) := by
-  let s : Finset α := m.toList.map Prod.fst |>.toFinset
-  have hs : m.support ⊆ s := by
-    intro x hx
-    rcases List.mem_toFinset.1 hx with hx
-    rcases List.mem_map.1 hx with ⟨a, ha, hax⟩
-    rcases List.mem_filter.1 ha with ⟨ha, _⟩
-    exact List.mem_toFinset.2 (List.mem_map.2 ⟨a, ha, hax⟩)
-  calc
-    (m >>= f).prob y = (m.toList.map (fun (a, p) => p * (f a).prob y)).sum := by
-      rw [Raw.prob, bind_toList, probOfList_bind_eq_sum]
-    _ = s.sum (fun a => m.prob a * (f a).prob y) := by
-      symm
-      simpa [s, Raw.prob, Raw.toList] using
-        list_sum_prob_mul_eq m.toList (fun a => (f a).prob y)
-    _ = m.support.sum (fun a => m.prob a * (f a).prob y) := by
-      symm
-      exact Finset.sum_subset hs (by
-        intro x _ hx
-        simp [prob_eq_zero_of_not_mem_support m hx])
+  rw [prob, bind_toList, probOfList_bind_eq_sum]
+  exact (sum_probOfList_mul (fun a => (f a).prob y) mem_supportOfList_of_mem).symm
 
 lemma mem_support_bind_iff [DecidableEq α] [DecidableEq β] (m : Raw α) (f : α → Raw β) (y : β) :
     y ∈ (m >>= f).support ↔ ∃ x ∈ m.support, y ∈ (f x).support := by
-  rw [mem_support_iff, prob_bind]
-  constructor
-  · intro hy
-    have hpos : 0 < ∑ x ∈ m.support, m.prob x * (f x).prob y := pos_iff_ne_zero.mpr hy
-    rcases Finset.sum_pos_iff.mp hpos with ⟨x, hx, hxpos⟩
-    have hfy : (f x).prob y ≠ 0 := by
-      by_contra hzero
-      rw [hzero, mul_zero] at hxpos
-      exact lt_irrefl _ hxpos
-    exact ⟨x, hx, (mem_support_iff (f x) y).2 hfy⟩
-  · rintro ⟨x, hx, hy⟩
-    have hmx : m.prob x ≠ 0 := (mem_support_iff m x).1 hx
-    have hfy : (f x).prob y ≠ 0 := (mem_support_iff (f x) y).1 hy
-    have hpos : 0 < m.prob x * (f x).prob y :=
-      mul_pos (pos_iff_ne_zero.mpr hmx) (pos_iff_ne_zero.mpr hfy)
-    have hle :
-        m.prob x * (f x).prob y ≤ ∑ a ∈ m.support, m.prob a * (f a).prob y :=
-      Finset.single_le_sum
-        (f := fun a => m.prob a * (f a).prob y) (fun _ _ => by exact zero_le) hx
-    exact pos_iff_ne_zero.mp (lt_of_lt_of_le hpos hle)
+  simp [mem_support_iff, Finset.sum_eq_zero_iff]
 
 @[simp] lemma support_bind [DecidableEq α] [DecidableEq β] (m : Raw α) (f : α → Raw β) :
     (m >>= f).support = m.support.biUnion (fun x => (f x).support) := by
@@ -622,74 +338,43 @@ private lemma getD_foldl_addWeight_eq_probOfList [DecidableEq α] [BEq α] [Hash
     (l.foldl addWeight m).getD x 0 = m.getD x 0 + probOfList l x := by
   induction l generalizing m with
   | nil => simp [probOfList]
-  | cons hd tl ih =>
-    rw [List.foldl_cons, ih]
-    unfold addWeight
-    by_cases h : hd.1 = x
-    · have hbeq : (hd.1 == x) = true := by simp [h]
-      rw [Std.HashMap.getD_insert]
-      simp [probOfList, h, add_assoc, add_left_comm, add_comm]
-    · have hbeq : (hd.1 == x) = false := by simp [h]
-      rw [Std.HashMap.getD_insert]
-      simp [probOfList, h, hbeq]
+  | cons a l ih =>
+    rw [List.foldl_cons, ih, addWeight, Std.HashMap.getD_insert, probOfList_cons, ← add_assoc]
+    by_cases h : a.1 = x <;> simp [h]
 
 private lemma getD_accumulateWeights_eq_prob [DecidableEq α] [BEq α] [Hashable α]
     [LawfulBEq α] [LawfulHashable α] (xs : Array (α × ℚ≥0)) (x : α) :
     (accumulateWeights xs).getD x 0 = probOfList xs.toList x := by
-  unfold accumulateWeights
-  rw [← Array.foldl_toList (f := addWeight) (init := ({} : Std.HashMap α ℚ≥0)) (xs := xs)]
-  simpa using getD_foldl_addWeight_eq_probOfList xs.toList ({} : Std.HashMap α ℚ≥0) x
+  simp [accumulateWeights, ← Array.foldl_toList, getD_foldl_addWeight_eq_probOfList]
 
-private lemma pairwise_ne_keys_toList [BEq α] [Hashable α] [LawfulBEq α] [LawfulHashable α]
-    (m : Std.HashMap α ℚ≥0) :
-    m.toList.Pairwise (fun a b => a.1 ≠ b.1) := by
-  refine (Std.HashMap.distinct_keys_toList (m := m)).imp ?_
-  intro a b hab hEq
-  simp [hEq] at hab
+private lemma probOfList_eq_zero [DecidableEq α] {l : List (α × ℚ≥0)} {x : α}
+    (h : ∀ a ∈ l, a.1 ≠ x) : probOfList l x = 0 := by
+  rw [probOfList, List.filter_eq_nil_iff.mpr (by simpa using h)]
+  rfl
 
-private lemma probOfList_eq_find?_getD [DecidableEq α] [BEq α] [LawfulBEq α]
-    (l : List (α × ℚ≥0)) (x : α)
-    (hpair : l.Pairwise (fun a b => a.1 ≠ b.1)) :
-    probOfList l x = ((l.find? (fun a => a.1 == x)).map Prod.snd).getD 0 := by
+private lemma probOfList_eq_of_mem [DecidableEq α] {l : List (α × ℚ≥0)} {x : α} {q : ℚ≥0}
+    (hl : l.Pairwise fun a b => a.1 ≠ b.1) (h : (x, q) ∈ l) : probOfList l x = q := by
   induction l with
-  | nil => simp [probOfList]
-  | cons a tl ih =>
-    rw [List.pairwise_cons] at hpair
-    rcases hpair with ⟨ha, hpair⟩
-    by_cases h : a.1 = x
-    · have hnil : tl.filter (fun b => b.1 = x) = [] := by
-        apply List.filter_eq_nil_iff.2
-        intro b hb
-        simp only [decide_eq_true_eq]
-        intro hb'
-        exact ha _ hb (h.trans hb'.symm)
-      have hbeq : (a.1 == x) = true := by simp [h]
-      simp [probOfList, h, hnil]
-    · have hbeq : (a.1 == x) = false := by simp [h]
-      simpa [probOfList, h, hbeq] using ih hpair
+  | nil => simp at h
+  | cons a l ih =>
+    rw [List.pairwise_cons] at hl
+    rw [probOfList_cons]
+    rcases List.mem_cons.mp h with rfl | h
+    · simp [probOfList_eq_zero fun b hb => (hl.1 b hb).symm]
+    · simp [hl.1 _ h, ih hl.2 h]
 
 private lemma probOfList_toList_eq_getD [DecidableEq α] [BEq α] [Hashable α]
     [LawfulBEq α] [LawfulHashable α] (m : Std.HashMap α ℚ≥0) (x : α) :
     probOfList m.toList x = m.getD x 0 := by
-  rw [probOfList_eq_find?_getD m.toList x (pairwise_ne_keys_toList m),
-    Std.HashMap.getD_eq_getD_getElem?]
-  cases hopt : m[x]? with
+  rw [Std.HashMap.getD_eq_getD_getElem?]
+  cases h : m[x]? with
   | none =>
-    have hnot : x ∉ m := by
-      rw [Std.HashMap.mem_iff_isSome_getElem?]
-      simp [hopt]
-    have hfind : m.toList.find? (fun a => a.1 == x) = none :=
-      (Std.HashMap.find?_toList_eq_none_iff_not_mem (m := m) (k := x)).2 hnot
-    simp [hfind]
+    refine probOfList_eq_zero fun a ha hax => ?_
+    simp [← hax, Std.HashMap.mem_toList_iff_getElem?_eq_some.mp ha] at h
   | some q =>
-    have hxmem : x ∈ m := by
-      rw [Std.HashMap.mem_iff_isSome_getElem?]
-      simp [hopt]
-    have hkey : m.getKey? x = some x := Std.HashMap.getKey?_eq_some (m := m) hxmem
-    have hfind : m.toList.find? (fun a => a.1 == x) = some (x, q) :=
-      (Std.HashMap.find?_toList_eq_some_iff_getKey?_eq_some_and_getElem?_eq_some
-        (m := m) (k := x) (k' := x) (v := q)).2 ⟨hkey, hopt⟩
-    simp [hfind]
+    refine probOfList_eq_of_mem (Std.HashMap.distinct_keys_toList.imp ?_)
+      (Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr h)
+    simp
 
 /-- The hash map sending each outcome of positive probability under `p` to that probability. -/
 @[expose]
@@ -700,57 +385,11 @@ def normalizeMap [BEq α] [Hashable α] (p : Raw α) :
 private lemma probOfNormalizeMap_eq_prob [DecidableEq α] [BEq α] [Hashable α]
     [LawfulBEq α] [LawfulHashable α] (p : Raw α) (x : α) :
     probOfList (normalizeMap p).toList x = p.prob x := by
-  rw [probOfList_toList_eq_getD]
-  unfold normalizeMap
-  rw [Std.HashMap.getD_filter']
-  have hacc : (accumulateWeights p.data).getD x 0 = p.prob x := by
-    simpa [Raw.prob, Raw.toList] using getD_accumulateWeights_eq_prob p.data x
-  rw [Std.HashMap.getD_eq_getD_getElem?] at hacc
-  cases hopt : (accumulateWeights p.data)[x]? with
-  | none =>
-    simp [hopt] at hacc
-    simp [hacc]
-  | some q =>
-    have hacc' : q = p.prob x := by simpa [hopt] using hacc
-    by_cases hq : q = 0
-    · have hprob : p.prob x = 0 := hacc'.symm.trans hq
-      rw [Option.filter_some, ite_eq_right (by simp [hq]), Option.getD_none]
-      exact hprob.symm
-    · have hprob : p.prob x ≠ 0 := by simpa [hacc'] using hq
-      calc
-        (Option.filter (fun q => decide (q ≠ 0)) (some q)).getD 0 = q := by
-          rw [Option.filter_some]
-          have hpred : decide (q ≠ 0) = true := by simp [hq]
-          simp [hpred]
-        _ = p.prob x := hacc'
-
-private lemma snd_ne_zero_of_mem_normalizeMap_toList [BEq α] [Hashable α]
-    [LawfulBEq α] (p : Raw α) {a : α × ℚ≥0}
-    (ha : a ∈ (normalizeMap p).toList) : a.2 ≠ 0 := by
-  have hsome : (normalizeMap p)[a.1]? = some a.2 :=
-    (Std.HashMap.mem_toList_iff_getElem?_eq_some (m := normalizeMap p)
-      (k := a.1) (v := a.2)).1 ha
-  unfold normalizeMap at hsome
-  rw [Std.HashMap.getElem?_filter'] at hsome
-  cases hacc : (accumulateWeights p.data)[a.1]? with
-  | none => simp [hacc] at hsome
-  | some q =>
-    by_cases hq : q = 0
-    · simp only [ne_eq, decide_not, hacc, hq, Option.filter_eq_some_iff, Option.some.injEq,
-        Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not] at hsome
-      exact False.elim (hsome.2 hsome.1.symm)
-    · simp only [ne_eq, decide_not, hacc, Option.filter_eq_some_iff, Option.some.injEq,
-        Bool.not_eq_eq_eq_not, Bool.not_true, decide_eq_false_iff_not] at hsome
-      exact hsome.2
-
-private lemma normalizeMap_keys_eq_support [DecidableEq α] [BEq α] [Hashable α]
-    [LawfulBEq α] [LawfulHashable α] (p : Raw α) :
-    ((normalizeMap p).toList.map Prod.fst).toFinset = p.support := by
-  rw [← supportOfList_eq_keys (l := (normalizeMap p).toList)]
-  · ext x
-    rw [mem_supportOfList_iff, mem_support_iff, probOfNormalizeMap_eq_prob]
-  · intro a ha
-    exact snd_ne_zero_of_mem_normalizeMap_toList p ha
+  rw [probOfList_toList_eq_getD, normalizeMap, Std.HashMap.getD_filter', prob, toList,
+    ← getD_accumulateWeights_eq_prob, Std.HashMap.getD_eq_getD_getElem?]
+  cases (accumulateWeights p.data)[x]? with
+  | none => rfl
+  | some q => by_cases hq : q = 0 <;> simp [Option.filter_some, hq]
 
 /-- Merge duplicate outcomes and discard zero-weight entries. This implementation is linear in the
 number of raw entries up to hash-map operations, so it avoids the repeated `support/prob` rescans
@@ -759,40 +398,28 @@ that would make normalization quadratic. -/
 protected def normalize [DecidableEq α] [BEq α] [Hashable α] [LawfulBEq α] [LawfulHashable α]
     (p : Raw α) : Raw α :=
   ⟨(normalizeMap p).toList.toArray, by
-    have hkeys : ((normalizeMap p).toList.map Prod.fst).toFinset = p.support :=
-      normalizeMap_keys_eq_support p
-    calc
-      (((normalizeMap p).toList.map Prod.snd).sum) =
-          (((normalizeMap p).toList.map Prod.fst).toFinset.sum
-            (probOfList (normalizeMap p).toList)) := by
-        symm
-        exact list_sum_prob_eq (normalizeMap p).toList
-      _ = p.support.sum p.prob := by
-        rw [hkeys]
-        refine Finset.sum_congr rfl ?_
-        intro x _
-        exact probOfNormalizeMap_eq_prob p x
-      _ = 1 := sum_prob_eq_one p⟩
+    have h : probOfList (normalizeMap p).toList = p.prob :=
+      funext (probOfNormalizeMap_eq_prob p)
+    have hs : supportOfList (normalizeMap p).toList = p.support := by
+      ext x
+      rw [mem_supportOfList_iff, h, mem_support_iff]
+    rw [List.toList_toArray, ← sum_probOfList, hs, h, sum_prob_eq_one]⟩
 
 @[simp] lemma normalize_toList [DecidableEq α] [BEq α] [Hashable α] [LawfulBEq α]
     [LawfulHashable α] (p : Raw α) :
-    p.normalize.toList = (normalizeMap p).toList := by
-  unfold Raw.normalize
-  simp [Raw.toList]
+    p.normalize.toList = (normalizeMap p).toList :=
+  List.toList_toArray
 
 @[simp] lemma prob_normalize [DecidableEq α] [BEq α] [Hashable α] [LawfulBEq α]
     [LawfulHashable α] (p : Raw α) (x : α) :
     p.normalize.prob x = p.prob x := by
-  unfold Raw.prob
-  rw [normalize_toList]
-  exact probOfNormalizeMap_eq_prob p x
+  rw [prob, normalize_toList, probOfNormalizeMap_eq_prob]
 
 @[simp] lemma support_normalize [DecidableEq α] [BEq α] [Hashable α] [LawfulBEq α]
     [LawfulHashable α] (p : Raw α) :
     p.normalize.support = p.support := by
   ext x
-  rw [mem_support_iff, mem_support_iff, prob_normalize]
-
+  simp [mem_support_iff]
 
 end Raw
 
@@ -818,8 +445,11 @@ lemma SameDist.trans {p q r : Raw α} (hpq : SameDist p q) (hqr : SameDist q r) 
 
 lemma SameDist.prob_eq [DecidableEq α] {p q : Raw α} (h : SameDist p q) (x : α) :
     p.prob x = q.prob x := by
-  simpa [Raw.prob_eq_prob (Classical.decEq _) inferInstance p x,
-    Raw.prob_eq_prob (Classical.decEq _) inferInstance q x] using h x
+  simpa only [Raw.prob_eq_prob (Classical.decEq _) inferInstance] using h x
+
+private lemma SameDist.of_prob_eq [DecidableEq α] {p q : Raw α} (h : ∀ x, p.prob x = q.prob x) :
+    SameDist p q := fun x => by
+  simpa only [Raw.prob_eq_prob (Classical.decEq _) inferInstance] using h x
 
 lemma SameDist.support_eq [DecidableEq α] {p q : Raw α} (h : SameDist p q) :
     p.support = q.support := by
@@ -829,28 +459,15 @@ lemma SameDist.support_eq [DecidableEq α] {p q : Raw α} (h : SameDist p q) :
 lemma SameDist.bind_congr {p q : Raw α}
     {f g : α → Raw β} (hpq : SameDist p q) (hfg : ∀ x, SameDist (f x) (g x)) :
     SameDist (p >>= f) (q >>= g) := by
-  intro y
-  rw [show @Raw.prob _ (Classical.decEq β) (p >>= f) y =
-      (@Raw.support _ (Classical.decEq α) p).sum
-        (fun x => @Raw.prob _ (Classical.decEq α) p x *
-          @Raw.prob _ (Classical.decEq β) (f x) y) by
-        exact @Raw.prob_bind _ _ (Classical.decEq α) (Classical.decEq β) p f y]
-  rw [show @Raw.prob _ (Classical.decEq β) (q >>= g) y =
-      (@Raw.support _ (Classical.decEq α) q).sum
-        (fun x => @Raw.prob _ (Classical.decEq α) q x *
-          @Raw.prob _ (Classical.decEq β) (g x) y) by
-        exact @Raw.prob_bind _ _ (Classical.decEq α) (Classical.decEq β) q g y]
-  rw [show @Raw.support _ (Classical.decEq α) p = @Raw.support _ (Classical.decEq α) q by
-        exact @SameDist.support_eq _ (Classical.decEq α) p q hpq]
-  refine Finset.sum_congr rfl ?_
-  intro x hx
-  rw [hpq x, hfg x y]
+  classical
+  refine .of_prob_eq fun y => ?_
+  rw [Raw.prob_bind, Raw.prob_bind, hpq.support_eq]
+  exact Finset.sum_congr rfl fun x _ => by rw [hpq.prob_eq x, (hfg x).prob_eq y]
 
 lemma SameDist.map_congr {p q : Raw α}
     (hpq : SameDist p q) (f : α → β) :
     SameDist (f <$> p) (f <$> q) := by
-  change SameDist (p.bind (fun x => Raw.pure (f x))) (q.bind (fun x => Raw.pure (f x)))
-  exact SameDist.bind_congr (β := β) hpq fun x => SameDist.refl (Raw.pure (f x))
+  simpa only [← bind_pure_comp] using hpq.bind_congr fun x => .refl (pure (f x))
 
 instance : IsEquiv (Raw α) SameDist where
   refl := SameDist.refl
@@ -864,18 +481,12 @@ instance Raw.instSetoid : Setoid (Raw α) where
 namespace Raw
 
 lemma sameDist_normalize [DecidableEq α] [BEq α] [Hashable α] [LawfulBEq α]
-    [LawfulHashable α] (p : Raw α) : SameDist p p.normalize := by
-  intro x
-  rw [Raw.prob_eq_prob (Classical.decEq _) inferInstance p x,
-    Raw.prob_eq_prob (Classical.decEq _) inferInstance p.normalize x,
-    prob_normalize]
+    [LawfulHashable α] (p : Raw α) : SameDist p p.normalize :=
+  .of_prob_eq fun x => (prob_normalize p x).symm
 
 lemma sameDist_normalize_normalize [DecidableEq α] [BEq α] [Hashable α] [LawfulBEq α]
-    [LawfulHashable α] (p : Raw α) : SameDist p.normalize.normalize p.normalize := by
-  intro x
-  rw [Raw.prob_eq_prob (Classical.decEq _) inferInstance p.normalize.normalize x,
-    Raw.prob_eq_prob (Classical.decEq _) inferInstance p.normalize x,
-    prob_normalize]
+    [LawfulHashable α] (p : Raw α) : SameDist p.normalize.normalize p.normalize :=
+  (sameDist_normalize p.normalize).symm
 
 end Raw
 
@@ -909,25 +520,12 @@ noncomputable instance : Monad FinRatPMF where
   pure a := mk (Raw.pure a)
   bind ma f := Quotient.liftOn ma
     (fun p => mk (Raw.bind p (fun a => Quotient.out (f a))))
-    (by
-      classical
-      intro p q hpq
-      apply Quotient.sound
-      refine SameDist.bind_congr hpq ?_
-      intro a
-      exact SameDist.refl (Quotient.out (f a))
-    )
+    fun _ _ hpq => Quotient.sound (SameDist.bind_congr hpq fun a => .refl (Quotient.out (f a)))
 
 lemma bind_eq_out (ma : FinRatPMF α) (f : α → FinRatPMF β) :
     ma >>= f = mk (Raw.bind (Quotient.out ma) (fun a => Quotient.out (f a))) := by
-  classical
-  refine Quotient.inductionOn ma ?_
-  intro p
-  apply Quotient.sound
-  refine SameDist.bind_congr ?_ ?_
-  · exact SameDist.symm <| Quotient.exact (Quotient.out_eq (mk p : FinRatPMF α))
-  · intro a
-    exact SameDist.refl (Quotient.out (f a))
+  conv_lhs => rw [← Quotient.out_eq ma]
+  rfl
 
 /-- Binding a raw quotient value chooses a representative for each continuation. -/
 lemma bind_mk (p : Raw α) (f : α → FinRatPMF β) :
@@ -939,10 +537,8 @@ lemma bind_mk (p : Raw α) (f : α → FinRatPMF β) :
 
 /-- The quotient constructor preserves bind with raw continuations. -/
 @[simp] lemma bind_mk_mk (p : Raw α) (f : α → Raw β) :
-    (mk p >>= fun a => mk (f a)) = mk (p >>= f) := by
-  rw [bind_mk]
-  apply Quotient.sound
-  exact SameDist.bind_congr (.refl p) fun a => Quotient.exact (mk_out (mk (f a)))
+    (mk p >>= fun a => mk (f a)) = mk (p >>= f) :=
+  Quotient.sound (SameDist.bind_congr (.refl p) fun a => Quotient.exact (mk_out (mk (f a))))
 
 private lemma out_bind_sameDist (ma : FinRatPMF α) (f : α → FinRatPMF β) :
     SameDist (Quotient.out (ma >>= f))
@@ -973,30 +569,20 @@ instance instDecidableSameDist [DecidableEq α] (p q : Raw α) : Decidable (Same
   let s := p.support ∪ q.support
   classical
   by_cases hs : ∀ x ∈ s, p.prob x = q.prob x
-  · refine isTrue ?_
-    intro x
-    by_cases hx : x ∈ s
-    · simpa [Raw.prob_eq_prob (Classical.decEq _) inferInstance p x,
-        Raw.prob_eq_prob (Classical.decEq _) inferInstance q x] using hs x hx
-    · have hpx : p.prob x = 0 := Raw.prob_eq_zero_of_not_mem_support p (by
-        intro hxp
-        exact hx (Finset.mem_union.2 <| Or.inl hxp))
-      have hqx : q.prob x = 0 := Raw.prob_eq_zero_of_not_mem_support q (by
-        intro hxq
-        exact hx (Finset.mem_union.2 <| Or.inr hxq))
-      rw [Raw.prob_eq_prob (Classical.decEq _) inferInstance p x,
-        Raw.prob_eq_prob (Classical.decEq _) inferInstance q x, hpx, hqx]
-  · refine isFalse ?_
-    intro hpq
-    apply hs
-    intro x hx
-    exact SameDist.prob_eq hpq x
+  · exact isTrue (by
+      refine .of_prob_eq fun x => ?_
+      by_cases hx : x ∈ s
+      · exact hs x hx
+      · rw [Finset.notMem_union] at hx
+        rw [Raw.prob_eq_zero_of_not_mem_support p hx.1,
+          Raw.prob_eq_zero_of_not_mem_support q hx.2])
+  · exact isFalse fun hpq => hs fun x _ => hpq.prob_eq x
 
 instance [DecidableEq α] : BEq (Raw α) where
   beq p q := decide (SameDist p q)
 
 @[simp] lemma beq_iff_sameDist [DecidableEq α] (p q : Raw α) :
-    (p == q) = true ↔ SameDist p q := by
-  change decide (SameDist p q) = true ↔ SameDist p q; simp
+    (p == q) = true ↔ SameDist p q :=
+  decide_eq_true_iff
 
 end FinRatPMF

@@ -131,56 +131,52 @@ lemma sealInput_of_sealRoute_eq_some {x : ByteArray} {t : (sealTypedSpec b n).Do
       exact hx
     · cases h
 
+/-- The bytes of the labelled input of a key and a nonce, for a label of 15 bytes. -/
+private lemma data_toList_labelled_key_nonce {label : String} (hlabel : label.utf8ByteSize = 15)
+    (k : Bytes 32) (η : Bytes 16) :
+    (labelled label (k.toByteArray ++ η.toByteArray)).data.toList =
+      (15 : UInt8) :: (labelBytes label ++ (k.toList ++ η.toList)) := by
+  simp [data_toList_labelled, hlabel]
+
+/-- The labelled input of a key and a nonce is read as no typed point, for a label of 15 bytes that
+is none of the puzzle labels. -/
+private lemma parsePoint_labelled_key_nonce {label : String} (hlabel : label.utf8ByteSize = 15)
+    (hstart : label ≠ "leanseal/v1/start") (hmask : label ≠ "leanseal/v1/mask")
+    (hacc : label ≠ "leanseal/v1/acc") (hkey : label ≠ "leanseal/v1/key")
+    (hcommit : label ≠ "leanseal/v1/commit") (k : Bytes 32) (η : Bytes 16) :
+    parsePoint (b := b) (n := n)
+      (labelled label (k.toByteArray ++ η.toByteArray)).data.toList = none := by
+  rw [data_toList_labelled_key_nonce hlabel, parsePoint,
+    unlabel_cons _ _ _ (by rw [length_labelBytes, hlabel]; rfl)]
+  simp [length_labelBytes, hlabel, labelBytes_ne hstart, labelBytes_ne hmask, labelBytes_ne hacc,
+    labelBytes_ne hkey, labelBytes_ne hcommit]
+
 lemma data_toList_subkeyInput_inl (k : Bytes 32) (η : Bytes 16) :
     (subkeyInput (.inl (k, η))).data.toList =
-      (15 : UInt8) :: (labelBytes "leanseal/v1/enc" ++ (k.toList ++ η.toList)) := by
-  simp only [subkeyInput, data_toList_labelled, String.toUTF8_eq_toByteArray,
-    String.size_toByteArray, Nat.toUInt8_eq, ByteArray.data_append, Array.toList_append,
-    data_toList_toByteArray, List.cons.injEq, and_true]
-  decide
+      (15 : UInt8) :: (labelBytes "leanseal/v1/enc" ++ (k.toList ++ η.toList)) :=
+  data_toList_labelled_key_nonce (by decide) k η
 
 lemma data_toList_subkeyInput_inr (k : Bytes 32) (η : Bytes 16) :
     (subkeyInput (.inr (k, η))).data.toList =
-      (15 : UInt8) :: (labelBytes "leanseal/v1/mac" ++ (k.toList ++ η.toList)) := by
-  simp only [subkeyInput, data_toList_labelled, String.toUTF8_eq_toByteArray,
-    String.size_toByteArray, Nat.toUInt8_eq, ByteArray.data_append, Array.toList_append,
-    data_toList_toByteArray, List.cons.injEq, and_true]
-  decide
+      (15 : UInt8) :: (labelBytes "leanseal/v1/mac" ++ (k.toList ++ η.toList)) :=
+  data_toList_labelled_key_nonce (by decide) k η
 
 /-- A subkey input is 64 bytes long. -/
 lemma size_subkeyInput (q : SubkeyPoint) : (subkeyInput q).size = 64 := by
   rw [← ByteArray.size_data, ← Array.length_toList]
   rcases q with ⟨k, η⟩ | ⟨k, η⟩
-  · rw [data_toList_subkeyInput_inl]
-    simp [length_labelBytes, show "leanseal/v1/enc".utf8ByteSize = 15 by decide]
-  · rw [data_toList_subkeyInput_inr]
-    simp [length_labelBytes, show "leanseal/v1/mac".utf8ByteSize = 15 by decide]
+  · simp [data_toList_subkeyInput_inl, length_labelBytes,
+      show "leanseal/v1/enc".utf8ByteSize = 15 by decide]
+  · simp [data_toList_subkeyInput_inr, length_labelBytes,
+      show "leanseal/v1/mac".utf8ByteSize = 15 by decide]
 
 /-- A subkey input is read as no typed point: it is 64 bytes long, not 52, and its label is none
 of the puzzle labels. -/
 lemma parsePoint_subkeyInput (q : SubkeyPoint) :
     parsePoint (b := b) (n := n) (subkeyInput q).data.toList = none := by
-  rcases q with ⟨k, η⟩ | ⟨k, η⟩
-  · rw [data_toList_subkeyInput_inl, parsePoint]
-    simp only [List.length_cons, List.length_append, Bytes.length_toList, length_labelBytes,
-      show "leanseal/v1/enc".utf8ByteSize = 15 by decide, Nat.reduceAdd, Nat.reduceEqDiff,
-      ↓reduceIte]
-    rw [unlabel_cons _ _ _ (by rw [length_labelBytes]; decide)]
-    simp only [labelBytes_ne (show "leanseal/v1/enc" ≠ "leanseal/v1/start" by decide),
-      labelBytes_ne (show "leanseal/v1/enc" ≠ "leanseal/v1/mask" by decide),
-      labelBytes_ne (show "leanseal/v1/enc" ≠ "leanseal/v1/acc" by decide),
-      labelBytes_ne (show "leanseal/v1/enc" ≠ "leanseal/v1/key" by decide),
-      labelBytes_ne (show "leanseal/v1/enc" ≠ "leanseal/v1/commit" by decide), ↓reduceIte]
-  · rw [data_toList_subkeyInput_inr, parsePoint]
-    simp only [List.length_cons, List.length_append, Bytes.length_toList, length_labelBytes,
-      show "leanseal/v1/mac".utf8ByteSize = 15 by decide, Nat.reduceAdd, Nat.reduceEqDiff,
-      ↓reduceIte]
-    rw [unlabel_cons _ _ _ (by rw [length_labelBytes]; decide)]
-    simp only [labelBytes_ne (show "leanseal/v1/mac" ≠ "leanseal/v1/start" by decide),
-      labelBytes_ne (show "leanseal/v1/mac" ≠ "leanseal/v1/mask" by decide),
-      labelBytes_ne (show "leanseal/v1/mac" ≠ "leanseal/v1/acc" by decide),
-      labelBytes_ne (show "leanseal/v1/mac" ≠ "leanseal/v1/key" by decide),
-      labelBytes_ne (show "leanseal/v1/mac" ≠ "leanseal/v1/commit" by decide), ↓reduceIte]
+  rcases q with ⟨k, η⟩ | ⟨k, η⟩ <;>
+  exact parsePoint_labelled_key_nonce (by decide) (by decide) (by decide) (by decide) (by decide)
+    (by decide) k η
 
 /-- A subkey input is the hash input of no typed point. -/
 lemma route_subkeyInput (q : SubkeyPoint) : route (b := b) (n := n) (subkeyInput q) = none := by
@@ -195,8 +191,8 @@ lemma parseSubkey_subkeyInput (q : SubkeyPoint) :
     simp [Bytes.read_append_left, Bytes.read_append_right]
   · rw [data_toList_subkeyInput_inr, parseSubkey,
       unlabel_cons _ _ _ (by rw [length_labelBytes]; decide)]
-    simp only [labelBytes_ne (show "leanseal/v1/mac" ≠ "leanseal/v1/enc" by decide), ↓reduceIte]
-    simp [Bytes.read_append_left, Bytes.read_append_right]
+    simp [labelBytes_ne (show "leanseal/v1/mac" ≠ "leanseal/v1/enc" by decide),
+      Bytes.read_append_left, Bytes.read_append_right]
 
 /-- `sealRoute` reads every point of `sealTypedSpec` back from its input, for fewer than `2^32`
 chains. -/
@@ -210,20 +206,18 @@ theorem sealRoute_sealInput (hn : n < 2 ^ 32) (t : (sealTypedSpec b n).Domain) :
 `sealTypedSpec` have distinct SHA-256 inputs: subkey inputs are no hash inputs of typed points,
 the two subkey labels differ, and the fixed-width payload `K ‖ η` determines the subkey point. -/
 theorem sealInput_injective (hn : n < 2 ^ 32) :
-    Function.Injective (sealInput (b := b) (n := n)) := fun t t' h =>
-  Option.some.inj ((sealRoute_sealInput hn t).symm.trans
-    ((congrArg sealRoute h).trans (sealRoute_sealInput hn t')))
+    Function.Injective (sealInput (b := b) (n := n)) :=
+  Function.IsPartialInv.injective fun t _ =>
+    ⟨sealInput_of_sealRoute_eq_some, fun h => h ▸ sealRoute_sealInput hn t⟩
 
 /-- `sealRoute` recognizes exactly the inputs of points of `sealTypedSpec`: it returns `none` on
 every other byte string. -/
 theorem sealRoute_eq_none_iff (hn : n < 2 ^ 32) (x : ByteArray) :
     sealRoute (b := b) (n := n) x = none ↔ ∀ t, sealInput (b := b) (n := n) t ≠ x := by
-  refine ⟨fun h t ht => ?_, fun h => ?_⟩
-  · subst ht
-    simp [sealRoute_sealInput hn] at h
-  · cases hr : sealRoute (b := b) (n := n) x with
-    | none => rfl
-    | some t => exact absurd (sealInput_of_sealRoute_eq_some hr) (h t)
+  refine ⟨?_, fun h => Option.eq_none_iff_forall_ne_some.2 fun t ht =>
+    h t (sealInput_of_sealRoute_eq_some ht)⟩
+  rintro h t rfl
+  simp [sealRoute_sealInput hn] at h
 
 end Input
 

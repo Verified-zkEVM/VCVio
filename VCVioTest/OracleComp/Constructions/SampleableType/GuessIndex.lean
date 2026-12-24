@@ -14,7 +14,9 @@ public import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 `prEvent_exists_mem_le_mul_prEvent_getD` at `q = 0`, where it forces the event to have
 probability `0`, and at a fixed list of `q = 3` entries with one satisfying entry, where both
-sides are `1`, so no factor below `q` would do.
+sides are `1`, so no factor below `q` would do. `prEvent_or_exists_mem_le_mul_prEvent_getD` at a
+list of `q = 2` entries where only the default satisfies the event: both sides are `1` again, so
+the factor `q + 1` cannot drop to `q`.
 -/
 
 public section
@@ -49,5 +51,19 @@ example : Pr{let l ← (pure [0, 1, 2] : ProbComp (List ℕ))}[∃ x ∈ l, x = 
 
 example : ((3 : ℕ) : ℝ≥0∞) * 3⁻¹ = 1 :=
   ENNReal.mul_inv_cancel (by simp) (by simp)
+
+/-- Only the last index of `Fin 3` reads the default `7` of the list `[0, 1]`. -/
+example : Pr{let z ← (pure (7, [0, 1]) : ProbComp (ℕ × List ℕ)); let i ← $ᵗ Fin 3}[
+    z.2.getD i z.1 = 7] = 3⁻¹ := by
+  simp only [pure_bind, SampleableType.prEvent_uniformSample, Fintype.card_fin]
+  rw [show (Finset.univ.filter fun i : Fin 3 ↦ [0, 1].getD i 7 = 7).card = 1 by decide]
+  simp
+
+/-- The bound with a fallback is tight at `[0, 1]` with default `7`, where both sides are `1`. -/
+example : 1 ≤ ((2 + 1 : ℕ) : ℝ≥0∞) *
+    Pr{let z ← (pure (7, [0, 1]) : ProbComp (ℕ × List ℕ)); let i ← $ᵗ Fin (2 + 1)}[
+      z.2.getD i z.1 = 7] := by
+  simpa using prEvent_or_exists_mem_le_mul_prEvent_getD
+    (pure (7, [0, 1]) : ProbComp (ℕ × List ℕ)) (q := 2) (by simp) (· = 7)
 
 end VCVioTest.GuessIndex

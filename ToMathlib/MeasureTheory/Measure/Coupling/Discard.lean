@@ -33,14 +33,10 @@ theorem IsSubcouplingWithResidual.discard (μ : Measure α) {k l : α → Measur
     (heq : ∀ᵐ x ∂μ, x ∈ good → k x = l x) :
     IsSubcouplingWithResidual (((μ.restrict good).bind k).map fun x => (x, x))
       ((μ.restrict goodᶜ).bind k) (μ.bind k) (μ.bind l) := by
-  have hretained : (μ.restrict good).bind k = (μ.restrict good).bind l := by
-    apply bind_congr_right
-    filter_upwards [heq.filter_mono (ae_mono restrict_le_self), ae_restrict_mem hgood] with x hx hg
-    exact hx hg
+  have hc := IsCoupling.refl ((μ.restrict good).bind k)
   constructor
-  · rw [(IsCoupling.refl ((μ.restrict good).bind k)).fst_eq,
-      ← bind_add_left _ _ hk, restrict_add_restrict_compl hgood]
-  · rw [(IsCoupling.refl ((μ.restrict good).bind k)).snd_eq, hretained]
+  · rw [hc.fst_eq, ← bind_add_left _ _ hk, restrict_add_restrict_compl hgood]
+  · rw [hc.snd_eq, bind_congr_right ((ae_restrict_iff' hgood).2 heq)]
     exact bind_mono_left restrict_le_self hl
 
 /-- A subprobability continuation cannot increase the mass of a discarded initial region. -/
@@ -48,9 +44,7 @@ theorem bind_restrict_apply_univ_le (μ : Measure α) {k : α → Measure β}
     (hk : Measurable k) [∀ x, IsSubprobabilityMeasure (k x)] (bad : Set α) :
     ((μ.restrict bad).bind k) Set.univ ≤ μ bad := by
   rw [bind_apply MeasurableSet.univ hk.aemeasurable]
-  calc
-    _ ≤ ∫⁻ _ : α, (1 : ℝ≥0∞) ∂μ.restrict bad := lintegral_mono fun x => measure_univ_le _
-    _ = μ bad := by simp
+  exact (lintegral_mono fun x => measure_univ_le (k x)).trans_eq (by simp)
 
 /-- Discarding an exceptional initial-state region bounds event loss by that region's mass.
 The local agreement is almost everywhere and no losslessness assumption is required. -/
@@ -61,12 +55,10 @@ theorem bind_apply_le_of_discard (μ : Measure α) {k l : α → Measure β}
     (μ.bind k) event ≤ (μ.bind l) event + μ bad := by
   have hc := IsSubcouplingWithResidual.discard μ hk hl hbad.compl heq
   have hpost : ∀ᵐ z ∂((μ.restrict badᶜ).bind k).map (fun x => (x, x)),
-      z.1 ∈ event → z.2 ∈ event := by
-    apply (ae_map_iff (measurable_id.prodMk measurable_id).aemeasurable
-      (by measurability)).2
-    exact Filter.Eventually.of_forall fun _ h => h
+      z.1 ∈ event → z.2 ∈ event :=
+    (ae_map_iff (by fun_prop) (by measurability)).2 (.of_forall fun _ h => h)
   have h := hc.event_le_add_residual hevent hevent hpost
-  simp only [compl_compl] at h
+  rw [compl_compl] at h
   exact h.trans (add_le_add le_rfl (bind_restrict_apply_univ_le μ hk bad))
 
 end MeasureTheory.Measure

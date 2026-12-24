@@ -39,8 +39,8 @@ variable {F T : Type} {G : Bool → Type}
 private theorem lookup_erase [Zero F] [∀ b, Zero (G b)]
     (tbl : Tbl (fun b => Coeffs F × G b)) (b : Bool) (h : Handle) :
     lookup (mapTbl (fun _ x => (x.1, (0 : F))) tbl) b h =
-      ((lookup tbl b h).1, 0) := by
-  exact List.getD_map (tbl b) 0 (fun x => (x.1, (0 : F)))
+      ((lookup tbl b h).1, 0) :=
+  List.getD_map (tbl b) 0 (fun x => (x.1, (0 : F)))
 
 private theorem eraseSourceValues_groupStep [CommSemiring F] [DecidableEq F]
     [∀ b, AddCommMonoid (G b)] [∀ b, Module F (G b)] [∀ b, DecidableEq (G b)]
@@ -48,15 +48,9 @@ private theorem eraseSourceValues_groupStep [CommSemiring F] [DecidableEq F]
     eraseSourceValues (st.1, (groupStep q st.2).2) =
       ((eraseSourceValues st).1, (groupStep q (eraseSourceValues st).2).2) := by
   cases q with
-  | add b a c =>
-    simp only [groupStep, eraseSourceValues, mapTbl_append, lookup_erase,
-      Prod.fst_add, Prod.mk_add_mk, add_zero]
-  | smul b c a =>
-    simp only [groupStep, eraseSourceValues, mapTbl_append, lookup_erase,
-      Prod.smul_fst, Prod.smul_mk, smul_zero]
-  | eq b a c => rfl
-  | lin o a => exact o.elim
-  | bil o a b => exact o.elim
+  | add | smul => simp [groupStep, eraseSourceValues, mapTbl_append, lookup_erase]
+  | eq => rfl
+  | lin o | bil o => exact o.elim
 
 /-- Updating erased metadata agrees with erasing a real step's state.
 Equality answers are deliberately absent from this identity. -/
@@ -67,26 +61,16 @@ theorem eraseValues_step [CommSemiring F] [DecidableEq F]
     (q : GroupModel.Query F pairingSig) (st : Tracked F G T) :
     eraseValues (step e q st).2 =
       (step (0 : F →ₗ[F] F →ₗ[F] F) q (eraseValues st)).2 := by
-  cases q with
-  | add s a b => cases s with
-    | g₁ =>
-      exact congrArg (fun x => (x, st.2.map fun _ => (0 : F)))
-          (eraseSourceValues_groupStep (.add false a b) st.1)
-    | g₂ =>
-      exact congrArg (fun x => (x, st.2.map fun _ => (0 : F)))
-          (eraseSourceValues_groupStep (.add true a b) st.1)
-    | gₜ => simp [step, eraseValues]
-  | smul s c a => cases s with
-    | g₁ =>
-      exact congrArg (fun x => (x, st.2.map fun _ => (0 : F)))
-          (eraseSourceValues_groupStep (.smul false c a) st.1)
-    | g₂ =>
-      exact congrArg (fun x => (x, st.2.map fun _ => (0 : F)))
-          (eraseSourceValues_groupStep (.smul true c a) st.1)
-    | gₜ => simp [step, eraseValues]
-  | eq s a b => cases s <;> rfl
-  | lin o a => exact o.elim
-  | bil o a b => simp [step, eraseValues]
+  have source (q : GroupModel.Query F (discreteSig Bool)) :=
+    congrArg (fun x => (x, st.2.map fun _ => (0 : F))) (eraseSourceValues_groupStep q st.1)
+  match q with
+  | .add .g₁ a b => exact source (.add false a b)
+  | .add .g₂ a b => exact source (.add true a b)
+  | .smul .g₁ c a => exact source (.smul false c a)
+  | .smul .g₂ c a => exact source (.smul true c a)
+  | .eq .g₁ .. | .eq .g₂ .. | .eq .gₜ .. => rfl
+  | .add .gₜ .. | .smul .gₜ .. | .bil .. => simp [step, eraseValues]
+  | .lin o _ => exact o.elim
 
 private theorem eraseSourceValues_receiveAt [Zero F] [One F]
     (st : GroupModel.Tracked F G) (b : Bool) (xs : List (G b)) :
@@ -95,9 +79,7 @@ private theorem eraseSourceValues_receiveAt [Zero F] [One F]
   induction xs generalizing st with
   | nil => rfl
   | cons x xs ih =>
-    simp only [receiveAt, List.foldl_cons, List.map_cons] at *
-    rw [ih]
-    congr 1
+    refine (ih _).trans (congrArg (receiveAt b _) ?_)
     simp only [eraseSourceValues, mapTbl_append, mapTbl, List.length_map]
 
 /-- Installing source replies in erased metadata depends only on their lengths. -/
@@ -105,11 +87,8 @@ theorem eraseSourceValues_receive [Zero F] [One F]
     (st : GroupModel.Tracked F G) (xs : Groups G) :
     eraseSourceValues (receive st xs) =
       receive (eraseSourceValues st) (fun b => (xs b).map fun _ => (0 : F)) := by
-  apply Prod.ext
-  · funext b
-    exact congrArg (fun z => z.1 b) (eraseSourceValues_receiveAt st b (xs b))
-  · funext b
-    exact congrArg (fun z => z.2 b) (eraseSourceValues_receiveAt st b (xs b))
+  have h b := eraseSourceValues_receiveAt st b (xs b)
+  exact Prod.ext (funext fun b => congrArg (·.1 b) (h b)) (funext fun b => congrArg (·.2 b) (h b))
 
 /-- Erasing values preserves every coefficient of an outgoing source explanation. -/
 theorem explain_eraseSourceValues_coefficients [Zero F] [∀ b, Zero (G b)]

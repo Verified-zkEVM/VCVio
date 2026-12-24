@@ -78,45 +78,23 @@ measure of the measures `𝒟[g i]`. The factors may lose mass. -/
 theorem evalDist_mOfFn (n : ℕ) (g : Fin n → m α) :
     𝒟[Fin.mOfFn n g] = Measure.pi fun i ↦ 𝒟[g i] := by
   induction n with
-  | zero =>
-      simpa [Fin.mOfFn] using
-        (Measure.pi_of_empty (fun i : Fin 0 ↦ 𝒟[g i]) Fin.elim0).symm
+  | zero => simpa [Fin.mOfFn] using (Measure.pi_of_empty (fun i : Fin 0 ↦ 𝒟[g i]) Fin.elim0).symm
   | succ n ih =>
-      let e : (Fin (n + 1) → α) ≃ᵐ α × (Fin n → α) :=
-        MeasurableEquiv.piFinSuccAbove (fun _ ↦ α) 0
-      apply (MeasurableEquiv.map_measurableEquiv_injective e)
-      calc
-        (𝒟[Fin.mOfFn (n + 1) g]).map e =
-            𝒟[e <$> Fin.mOfFn (n + 1) g] :=
-          (evalDist_map (Fin.mOfFn (n + 1) g) e.measurable).symm
-        _ = 𝒟[do
-              let a ← g 0
-              let rest ← Fin.mOfFn n (fun i ↦ g i.succ)
-              return (a, rest)] := by
-          congr 1
-          simp [Fin.mOfFn, e, monad_norm]
-        _ = 𝒟[g 0].prod 𝒟[Fin.mOfFn n (fun i ↦ g i.succ)] :=
-          evalDist_pair (g 0) (Fin.mOfFn n fun i ↦ g i.succ)
-        _ = 𝒟[g 0].prod (Measure.pi fun i : Fin n ↦ 𝒟[g i.succ]) := by rw [ih]
-        _ = (Measure.pi fun i : Fin (n + 1) ↦ 𝒟[g i]).map e := by
-          simpa [e] using
-            (measurePreserving_piFinSuccAbove
-              (fun i : Fin (n + 1) ↦ 𝒟[g i]) 0).map_eq.symm
+      have h := (measurePreserving_piFinSuccAbove (fun i ↦ 𝒟[g i]) 0).symm
+      rw [Fin.mOfFn_succ_eq_map_pair, evalDist_map _ (by simpa [Fin.consEquiv] using h.measurable),
+        evalDist_pair, ih]
+      simpa [Fin.consEquiv] using h.map_eq
 
 /-- Independent draws, each uniform on its own set, denote the uniform measure on the
 corresponding product set. -/
-theorem evalDist_mOfFn_uniformOn_pi [Finite α] [MeasurableSingletonClass α]
-    (n : ℕ) (g : Fin n → m α)
-    (s : Fin n → Set α) (hg : ∀ i, 𝒟[g i] = uniformOn (s i)) :
+theorem evalDist_mOfFn_uniformOn_pi [Finite α] [MeasurableSingletonClass α] (n : ℕ)
+    (g : Fin n → m α) (s : Fin n → Set α) (hg : ∀ i, 𝒟[g i] = uniformOn (s i)) :
     𝒟[Fin.mOfFn n g] = uniformOn (Set.univ.pi s) := by
-  rw [evalDist_mOfFn]
-  simp_rw [hg]
-  exact uniformOn_pi.symm
+  simpa only [evalDist_mOfFn, hg] using uniformOn_pi.symm
 
 /-- A constant family with uniform output measure denotes the uniform measure on its tuple
 space. -/
-theorem evalDist_mOfFn_const_uniform [Finite α] [MeasurableSingletonClass α]
-    (n : ℕ) (mx : m α)
+theorem evalDist_mOfFn_const_uniform [Finite α] [MeasurableSingletonClass α] (n : ℕ) (mx : m α)
     (h : 𝒟[mx] = uniformOn Set.univ) :
     𝒟[Fin.mOfFn n (fun _ ↦ mx)] = uniformOn Set.univ := by
   simpa using evalDist_mOfFn_uniformOn_pi n (fun _ ↦ mx) (fun _ ↦ Set.univ) (fun _ ↦ h)
@@ -162,13 +140,9 @@ results back as a function on `ι`, denotes the product measure of the family's 
 theorem evalDist_map_arrowCongr_mOfFn [Fintype ι] {n : ℕ} (e : Fin n ≃ ι) (f : ι → m α) :
     𝒟[Equiv.arrowCongr e (Equiv.refl α) <$> Fin.mOfFn n fun k ↦ f (e k)] =
       Measure.pi fun i ↦ 𝒟[f i] := by
-  have hfun : (⇑(Equiv.arrowCongr e (Equiv.refl α))) =
-      (⇑(MeasurableEquiv.piCongrLeft (fun _ : ι ↦ α) e)) := by
-    funext w i
-    simp [Equiv.arrowCongr, MeasurableEquiv.piCongrLeft, Equiv.piCongrLeft]
-  rw [hfun, evalDist_map _ (MeasurableEquiv.piCongrLeft (fun _ : ι ↦ α) e).measurable,
-    evalDist_mOfFn]
-  exact Measure.pi_map_piCongrLeft e (fun i ↦ 𝒟[f i])
+  refine (evalDist_map _ (MeasurableEquiv.arrowCongr' e (.refl α)).measurable).trans ?_
+  rw [evalDist_mOfFn]
+  exact (measurePreserving_arrowCongr' _ (fun i ↦ 𝒟[f i]) e (.refl α) fun _ ↦ .id _).map_eq
 
 namespace FinEnum
 
@@ -184,9 +158,7 @@ set. -/
 theorem evalDist_mPi_uniformOn_pi [Finite α] [MeasurableSingletonClass α] (f : ι → m α)
     (s : ι → Set α) (hf : ∀ i, 𝒟[f i] = uniformOn (s i)) :
     𝒟[FinEnum.mPi f] = uniformOn (Set.univ.pi s) := by
-  rw [evalDist_mPi]
-  simp_rw [hf]
-  exact uniformOn_pi.symm
+  simpa only [evalDist_mPi, hf] using uniformOn_pi.symm
 
 /-- A constant family with uniform output measure denotes the uniform measure on its product
 space. -/
@@ -244,59 +216,59 @@ variable [Fintype ι]
 /-- The measure of `Fintype.mPi f`, which runs the family `f` over the finite type `ι`, is the
 product measure of the measures `𝒟[f i]`. The factors may lose mass. -/
 theorem evalDist_mPi (f : ι → m α) : 𝒟[Fintype.mPi f] = Measure.pi fun i ↦ 𝒟[f i] :=
-  letI := Fintype.finEnum ι; FinEnum.evalDist_mPi f
+  let := Fintype.finEnum ι; FinEnum.evalDist_mPi f
 
 /-- A finite family, uniform on potentially different sets, denotes the uniform measure on
 their product set. -/
 theorem evalDist_mPi_uniformOn_pi [Finite α] [MeasurableSingletonClass α] (f : ι → m α)
     (s : ι → Set α) (hf : ∀ i, 𝒟[f i] = uniformOn (s i)) :
     𝒟[Fintype.mPi f] = uniformOn (Set.univ.pi s) :=
-  letI := Fintype.finEnum ι; FinEnum.evalDist_mPi_uniformOn_pi f s hf
+  let := Fintype.finEnum ι; FinEnum.evalDist_mPi_uniformOn_pi f s hf
 
 /-- A constant finite family with uniform output measure denotes the uniform measure on its
 product space. -/
 theorem evalDist_mPi_const_uniform [Finite α] [MeasurableSingletonClass α] (mx : m α)
     (h : 𝒟[mx] = uniformOn Set.univ) :
     𝒟[Fintype.mPi (fun _ : ι ↦ mx)] = uniformOn Set.univ :=
-  letI := Fintype.finEnum ι; FinEnum.evalDist_mPi_const_uniform mx h
+  let := Fintype.finEnum ι; FinEnum.evalDist_mPi_const_uniform mx h
 
 /-- The success mass of a finite independent family factors over its indices. -/
 @[simp]
 theorem evalDist_mPi_apply_univ (f : ι → m α) :
     𝒟[Fintype.mPi f] Set.univ = ∏ i, 𝒟[f i] Set.univ :=
-  letI := Fintype.finEnum ι; FinEnum.evalDist_mPi_apply_univ f
+  let := Fintype.finEnum ι; FinEnum.evalDist_mPi_apply_univ f
 
 /-- If every factor `f i` is lossless, then `Fintype.mPi f` is lossless. -/
 instance evalDist.instIsProbabilityMeasureMPi (f : ι → m α)
     [∀ i, IsProbabilityMeasure 𝒟[f i]] : IsProbabilityMeasure 𝒟[Fintype.mPi f] :=
-  letI := Fintype.finEnum ι; evalDist.instIsProbabilityMeasureFinEnumMPi f
+  let := Fintype.finEnum ι; evalDist.instIsProbabilityMeasureFinEnumMPi f
 
 /-- The measure of coordinate `i` of `Fintype.mPi f` is `𝒟[f i]` scaled by the product of the
 total masses of the other factors. -/
 theorem evalDist_map_eval_mPi_eq_smul [DecidableEq ι] (f : ι → m α) (i : ι) :
     (𝒟[Fintype.mPi f]).map (Function.eval i) =
       (∏ j ∈ Finset.univ.erase i, 𝒟[f j] Set.univ) • 𝒟[f i] :=
-  letI := Fintype.finEnum ι; FinEnum.evalDist_map_eval_mPi_eq_smul f i
+  let := Fintype.finEnum ι; FinEnum.evalDist_map_eval_mPi_eq_smul f i
 
 /-- Reading off one coordinate of a finite independent product recovers that factor's
 denotation when every factor has full mass. -/
 theorem evalDist_map_eval_mPi (f : ι → m α) (hf : ∀ i, 𝒟[f i] Set.univ = 1) (i : ι) :
     (𝒟[Fintype.mPi f]).map (Function.eval i) = 𝒟[f i] :=
-  letI := Fintype.finEnum ι; FinEnum.evalDist_map_eval_mPi f hf i
+  let := Fintype.finEnum ι; FinEnum.evalDist_map_eval_mPi f hf i
 
 /-- Integrating one coordinate retains the other factors' success masses. -/
 theorem lintegral_evalDist_mPi_coord_eq_mul [DecidableEq ι] (f : ι → m α) (i : ι)
     (g : α → ℝ≥0∞) (hg : Measurable g) :
     (∫⁻ v, g (v i) ∂𝒟[Fintype.mPi f]) =
       (∏ j ∈ Finset.univ.erase i, 𝒟[f j] Set.univ) * ∫⁻ x, g x ∂𝒟[f i] :=
-  letI := Fintype.finEnum ι; FinEnum.lintegral_evalDist_mPi_coord_eq_mul f i g hg
+  let := Fintype.finEnum ι; FinEnum.lintegral_evalDist_mPi_coord_eq_mul f i g hg
 
 /-- Integrating a function of one coordinate only requires its marginal distribution. -/
 theorem lintegral_evalDist_mPi_coord (f : ι → m α)
     (hf : ∀ i, 𝒟[f i] Set.univ = 1) (i : ι)
     (g : α → ℝ≥0∞) (hg : Measurable g) :
     (∫⁻ v, g (v i) ∂𝒟[Fintype.mPi f]) = ∫⁻ x, g x ∂𝒟[f i] :=
-  letI := Fintype.finEnum ι; FinEnum.lintegral_evalDist_mPi_coord f hf i g hg
+  let := Fintype.finEnum ι; FinEnum.lintegral_evalDist_mPi_coord f hf i g hg
 
 end mPi
 
@@ -312,17 +284,9 @@ of running the whole family and reading its results off along `e`. -/
 theorem Fin.mOfFn_evalDistEq_map_mPi {n : ℕ} (e : Fin n ≃ ι) (f : ι → m α) :
     Fin.mOfFn n (fun k ↦ f (e k)) =ᵈ (fun g k ↦ g (e k)) <$> Fintype.mPi f := by
   let : MeasurableSpace α := ⊤
-  have h : Fin.mOfFn n (fun k ↦ f (e k)) =
-      (fun g k ↦ g (e k)) <$> (Equiv.arrowCongr e (Equiv.refl α) <$>
-        Fin.mOfFn n fun k ↦ f (e k)) := by
-    rw [Functor.map_map]
-    conv_lhs => rw [← id_map (Fin.mOfFn n fun k ↦ f (e k))]
-    congr 1
-    funext w k
-    simp [Equiv.arrowCongr]
-  rw [h]
-  refine EvalDistEq.map (EvalDistEq.of_evalDist_eq ?_) _
-  rw [evalDist_map_arrowCongr_mOfFn, evalDist_mPi]
+  have h : (Equiv.arrowCongr e (Equiv.refl α) <$> Fin.mOfFn n fun k ↦ f (e k)) =ᵈ Fintype.mPi f :=
+    .of_evalDist_eq (by rw [evalDist_map_arrowCongr_mOfFn, evalDist_mPi])
+  simpa using h.map fun g k ↦ g (e k)
 
 /-- Sampling along an enumeration is sampling the table. For a list `l` that contains every
 element of a finite type exactly once, running a family at the entries of `l` in order has the
@@ -360,7 +324,7 @@ theorem evalDist_map_coord_mPi {α β : Type} {m : Type → Type v}
     [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     [MeasurableSpace β] {ι : Type} [Fintype ι] (g : ι → m α) (f : ι → α → β) :
     𝒟[(fun v i ↦ f i (v i)) <$> Fintype.mPi g] = Measure.pi fun i ↦ 𝒟[f i <$> g i] :=
-  letI := Fintype.finEnum ι; FinEnum.evalDist_map_coord_mPi g f
+  let := Fintype.finEnum ι; FinEnum.evalDist_map_coord_mPi g f
 
 /-- A measurable family of factors gives a measurable family of independent products. -/
 @[fun_prop]
@@ -371,27 +335,16 @@ theorem measurable_evalDist_mOfFn {α : Type u} {ρ : Type w} {m : Type u → Ty
     (hg : ∀ i, Measurable fun r ↦ 𝒟[g r i]) :
     Measurable fun r ↦ 𝒟[Fin.mOfFn n (g r)] := by
   induction n with
-  | zero =>
-      simp only [Fin.mOfFn, evalDist_pure]
-      exact measurable_const
+  | zero => simp [Fin.mOfFn]
   | succ n ih =>
       let κ := evalDistKernel (fun r ↦ g r 0) (hg 0)
-      let η := evalDistKernel (fun r ↦ Fin.mOfFn n fun i ↦ g r i.succ)
-        (ih (fun r i ↦ g r i.succ) (fun i ↦ hg i.succ))
-      have hcons : Measurable (fun z : α × (Fin n → α) ↦
-          (Fin.cons z.1 z.2 : Fin (n + 1) → α)) := by
-        apply measurable_pi_iff.mpr
-        intro i
-        exact Fin.cases measurable_fst (fun j ↦ (measurable_pi_apply j).comp measurable_snd) i
-      have h (r : ρ) :
-          ((κ ×ₖ η).map (fun z : α × (Fin n → α) ↦ (Fin.cons z.1 z.2 : Fin (n + 1) → α))) r =
-            𝒟[Fin.mOfFn (n + 1) (g r)] := by
-        rw [Kernel.map_apply _ hcons, Kernel.prod_apply]
-        simp only [κ, η, evalDistKernel_apply]
-        rw [Fin.mOfFn_succ_eq_map_pair, evalDist_map _ hcons, evalDist_pair]
-      rw [← funext h]
-      exact ((κ ×ₖ η).map (fun z : α × (Fin n → α) ↦
-        (Fin.cons z.1 z.2 : Fin (n + 1) → α))).measurable
+      let η := evalDistKernel (fun r ↦ Fin.mOfFn n fun i ↦ g r i.succ) (ih _ fun i ↦ hg i.succ)
+      have hcons : Measurable fun z : α × (Fin n → α) ↦ (Fin.cons z.1 z.2 : Fin (n + 1) → α) :=
+        measurable_pi_iff.mpr <|
+          Fin.cases measurable_fst fun j ↦ (measurable_pi_apply j).comp measurable_snd
+      convert ((κ ×ₖ η).map fun z ↦ (Fin.cons z.1 z.2 : Fin (n + 1) → α)).measurable with r
+      rw [Kernel.map_apply _ hcons, Kernel.prod_apply, Fin.mOfFn_succ_eq_map_pair,
+        evalDist_map _ hcons, evalDist_pair, evalDistKernel_apply, evalDistKernel_apply]
 
 /-- If each factor `g r i` has a measure that is measurable in the parameter `r`, then the
 measure of `FinEnum.mPi (g r)` is measurable in `r`. -/
@@ -402,16 +355,9 @@ theorem FinEnum.measurable_evalDist_mPi {α : Type} {ρ : Type w} {m : Type → 
     (g : ρ → ι → m α) (hg : ∀ i, Measurable fun r ↦ 𝒟[g r i]) :
     Measurable fun r ↦ 𝒟[FinEnum.mPi (g r)] := by
   let e := (FinEnum.equiv (α := ι)).symm
-  let reindex := MeasurableEquiv.piCongrLeft (fun _ : ι ↦ α) e
-  have hfun : (⇑(Equiv.arrowCongr e (Equiv.refl α))) = ⇑reindex := by
-    funext w i
-    simp [reindex, Equiv.arrowCongr, MeasurableEquiv.piCongrLeft, Equiv.piCongrLeft]
-  have h (r : ρ) : 𝒟[FinEnum.mPi (g r)] =
-      (𝒟[Fin.mOfFn (FinEnum.card ι) fun k ↦ g r (e k)]).map reindex := by
-    rw [FinEnum.mPi, hfun, evalDist_map _ reindex.measurable]
-  simp_rw [h]
-  exact (Measure.measurable_map reindex reindex.measurable).comp
-    (measurable_evalDist_mOfFn _ _ fun k ↦ hg (e k))
+  have he := (MeasurableEquiv.arrowCongr' e (.refl α)).measurable
+  rw [show (fun r ↦ 𝒟[FinEnum.mPi (g r)]) = _ from funext fun r ↦ evalDist_map _ he]
+  exact (Measure.measurable_map _ he).comp (measurable_evalDist_mOfFn _ _ fun k ↦ hg (e k))
 
 /-- If each factor `g r i` has a measure that is measurable in the parameter `r`, then the
 measure of `Fintype.mPi (g r)` is measurable in `r`. -/
@@ -421,4 +367,4 @@ theorem measurable_evalDist_mPi {α : Type} {ρ : Type w} {m : Type → Type v}
     [MeasurableSpace α] [MeasurableSpace ρ] {ι : Type} [Fintype ι]
     (g : ρ → ι → m α) (hg : ∀ i, Measurable fun r ↦ 𝒟[g r i]) :
     Measurable fun r ↦ 𝒟[Fintype.mPi (g r)] :=
-  letI := Fintype.finEnum ι; FinEnum.measurable_evalDist_mPi g hg
+  let := Fintype.finEnum ι; FinEnum.measurable_evalDist_mPi g hg

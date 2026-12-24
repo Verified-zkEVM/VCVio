@@ -33,10 +33,8 @@ private theorem isoExperiment_coCDHReduction_evalDistEq {F G₁ G₂ Gₜ M : Ty
           CoCDH.isoExperiment g₂ (coCDHReductionAt ψ A j.val)) := by
   unfold CoCDH.isoExperiment coCDHReduction
   simp only [bind_assoc]
-  refine EvalDistEq.trans ?_ (OracleComp.EvalDistEq.bind_bind_swap _ _ _)
-  apply EvalDistEq.bind_right
-  intro x
-  exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
+  exact (EvalDistEq.bind_right _ fun x => OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans
+    (OracleComp.EvalDistEq.bind_bind_swap _ _ _)
 
 /-- The exact uniform-guess identity for the Type 2 solver. The factor counts direct hashes,
 signing hashes, and final verification messages; the maximum ensures a nonempty range. -/

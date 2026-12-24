@@ -76,9 +76,8 @@ theorem mem_targets_root_or_log_input (s : Skeleton)
     (log : (nodeSpec Address Y).QueryLog) (root : Y) {target : Y}
     (htarget : target ∈ targets s addressKey log root) :
     target = root ∨
-      ∃ entry ∈ log, target = entry.1.input.1 ∨ target = entry.1.input.2 := by
-  simpa [queryView] using
-    (MerkleTreeExtractor.mem_targets_root_or_log_input queryView s addressKey log root htarget)
+      ∃ entry ∈ log, target = entry.1.input.1 ∨ target = entry.1.input.2 :=
+  MerkleTreeExtractor.mem_targets_root_or_log_input queryView s addressKey log root htarget
 
 /-- The leaf and authentication path exposed by an extracted partial tree. -/
 abbrev ExtractedOpening (Y : Type v) {s : Skeleton} (idx : SkeletonLeafIndex s) :=

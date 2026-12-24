@@ -79,11 +79,11 @@ theorem tableQueryLog_simulateQ {D' : Type} {R' : D' → Type} (g : ∀ d, R' d)
 private theorem query_budget_tail [∀ d, Nonempty (R d)]
     (t : D) (k : R t → OracleComp (ofFn R) α) (error : D → ENNReal) (B : ENNReal)
     (hB : B ≠ ⊤)
-    (hb : WorstCaseCostBound (liftM ((ofFn R).query t) >>= k) ⟨error⟩ B) :
-    error t ≤ B ∧ ∀ u, WorstCaseCostBound (k u) ⟨error⟩ (B - error t) := by
-  have h := (worstCaseCostBound_query_bind_iff t k ⟨error⟩ B).mp hb
+    (hb : WorstCaseCostBound (liftM ((ofFn R).query t) >>= k) error B) :
+    error t ≤ B ∧ ∀ u, WorstCaseCostBound (k u) error (B - error t) := by
+  have h := (worstCaseCostBound_query_bind_iff t k error B).mp hb
   obtain ⟨u⟩ : Nonempty (R t) := inferInstance
-  obtain ⟨z, hz⟩ := support_nonempty (costDist (k u) ⟨error⟩)
+  obtain ⟨z, hz⟩ := support_nonempty (costDist (k u) error)
   have he : error t ≤ B := (le_add_right (le_refl _)).trans (h u z hz)
   refine ⟨he, fun u => ?_⟩
   rw [worstCaseCostBound_iff_support_bound]
@@ -259,7 +259,7 @@ Each key has its own all-background-table resampling bound; repeated calls still
 their key charge in the cost model, even though the cache preserves their answer. -/
 theorem prEvent_freshBadQuery_le_weighted (oa : OracleComp (ofFn R) α)
     (error : D → ENNReal) (B : ENNReal)
-    (hbound : WorstCaseCostBound oa ⟨error⟩ B) (c : (ofFn R).QueryCache)
+    (hbound : WorstCaseCostBound oa error B) (c : (ofFn R).QueryCache)
     (bad : D → (∀ d, R d) → Prop)
     (hbad : ∀ t g, Pr{let u ← $ᵗ (R t)}[bad t (Function.update g t u)] ≤ error t) :
     Pr{let g ← $ᵗ (∀ d, R d)}[freshBadQuery oa c g bad] ≤ B := by
@@ -293,7 +293,7 @@ theorem prEvent_freshBadQuery_le_weighted (oa : OracleComp (ofFn R) α)
 /-- The weighted bad-query bound for the actual cached execution on a finite key domain. -/
 theorem prEvent_randomOracle_le_of_bad_queries_weighted_finite (oa : OracleComp (ofFn R) α)
     (error : D → ENNReal) (B : ENNReal)
-    (hbound : WorstCaseCostBound oa ⟨error⟩ B) (event : α → Prop)
+    (hbound : WorstCaseCostBound oa error B) (event : α → Prop)
     (bad : D → (∀ d, R d) → Prop)
     (hbad : ∀ t g, Pr{let u ← $ᵗ (R t)}[bad t (Function.update g t u)] ≤ error t)
     (htrace : ∀ g, event (evalWithAnswerFn (QueryImpl.ofFn g) oa) →
@@ -380,8 +380,8 @@ private theorem restrictQueries_queryBound (S : Finset D) (oa : OracleComp (ofFn
 
 private theorem restrictQueries_costBound [∀ d, Nonempty (R d)]
     (S : Finset D) (oa : OracleComp (ofFn R) α) (h : AllQueriesSatisfy oa (· ∈ S))
-    (error : D → ENNReal) (B : ENNReal) (hb : WorstCaseCostBound oa ⟨error⟩ B) :
-    WorstCaseCostBound (restrictQueries S oa h) ⟨fun t => error t.val⟩ B := by
+    (error : D → ENNReal) (B : ENNReal) (hb : WorstCaseCostBound oa error B) :
+    WorstCaseCostBound (restrictQueries S oa h) (fun t => error t.val) B := by
   induction oa using OracleComp.inductionOn generalizing B with
   | pure a => simp [restrictQueries_pure]
   | query_bind t k ih =>
@@ -544,7 +544,7 @@ the bad predicate may inspect unqueried cells. Weights are probability charges. 
 theorem prEvent_randomOracle_le_of_bad_queries_weighted [DecidableEq D]
     [∀ d, SampleableType (R d)]
     (oa : OracleComp (ofFn R) α) (error : D → ENNReal) (B : ENNReal)
-    (hbound : WorstCaseCostBound oa ⟨error⟩ B) (event : α → Prop)
+    (hbound : WorstCaseCostBound oa error B) (event : α → Prop)
     (bad : D → (∀ d, R d) → Prop)
     (hbad : ∀ t g, Pr{let u ← $ᵗ (R t)}[bad t (Function.update g t u)] ≤ error t)
     (htrace : ∀ g, event (evalWithAnswerFn (QueryImpl.ofFn g) oa) →

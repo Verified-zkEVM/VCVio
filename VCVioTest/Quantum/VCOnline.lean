@@ -25,19 +25,30 @@ open scoped ENNReal
 -- Each `#check` fails if its declaration is renamed, made private or hidden from an ordinary import
 -- of `VCVio.Quantum.VC.Merkle.Online`. These are the only checks of the two recording-grade
 -- theorems, the empty-label boundary, and the weighted-sum and commutator bounds.
+#guard_msgs (drop info) in
 #check RecReg.swap_eq_of_extract_eq_on_occupied
+#guard_msgs (drop info) in
 #check VCOracle.withRecord_jointPost_grade
+#guard_msgs (drop info) in
 #check VCOracle.withRecordME_jointPost_grade
 
+#guard_msgs (drop info) in
 #check SaltedMerkle.instability_onlineLabel_list_le
+#guard_msgs (drop info) in
 #check SaltedMerkle.instability_onlineLabel_empty
+#guard_msgs (drop info) in
 #check online_weighted_sum_sq_le
 
+#guard_msgs (drop info) in
 #check RecReg.swap_rest_eq_iff
+#guard_msgs (drop info) in
 #check cellControlled_apply
 
+#guard_msgs (drop info) in
 #check SaltedMerkle.instability_onlineLabel_list_le_jointBudget
+#guard_msgs (drop info) in
 #check SaltedMerkle.l2_opNorm_online_commutator_sq_le
+#guard_msgs (drop info) in
 #check online_weighted_rpow_sum_le
 
 example : (Finset.range 6).sum onlineStepWeight = 25 := by
@@ -74,13 +85,18 @@ end
 -- The recording-defect bounds and the final indistinguishability theorem. The last `#check` is the
 -- only check that `Quantum.VCOracle.onlineIndistinguishable_of_recording_source_bounds` is
 -- exposed through an ordinary import.
+#guard_msgs (drop info) in
 #check Quantum.recordUnitary_swap_apply
 
+#guard_msgs (drop info) in
 #check Quantum.l2_opNorm_recordingDefect_le
+#guard_msgs (drop info) in
 #check Quantum.l2_opNorm_familyDefect_source_le
 
+#guard_msgs (drop info) in
 #check SaltedMerkle.instability_online_keys_le
 
+#guard_msgs (drop info) in
 #check Quantum.VCOracle.onlineIndistinguishable_of_recording_source_bounds
 
 public section

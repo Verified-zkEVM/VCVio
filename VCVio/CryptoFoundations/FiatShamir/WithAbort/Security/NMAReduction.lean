@@ -78,25 +78,10 @@ lemma simulateQ_unifSim_run {α : Type}
     (simulateQ unifSim oa).run cache =
       (fun r => (r, cache)) <$> (liftComp oa (unifSpec + (M × Commit →ₒ Chal))) := by
   intro spec fwd unifSim
-  induction oa using OracleComp.inductionOn generalizing cache with
-  | pure x => simp [unifSim, fwd]
-  | query_bind t k ih =>
-      rw [simulateQ_bind, StateT.run_bind, simulateQ_query]
-      simp only [OracleQuery.input_query, OracleQuery.cont_query, id_map]
-      -- `unifSim t` forwards the uniform query `t` straight through into the sum spec, leaving
-      -- the cache untouched.
-      have hstep : (unifSim t).run cache
-          = (liftComp (query t : OracleComp unifSpec _) spec) >>= fun u => pure (u, cache) := by
-        simp only [unifSim, fwd, QueryImpl.liftTarget_apply, HasQuery.toQueryImpl_apply]
-        change ((liftM (query (Sum.inl t)) :
-            StateT (unifSpec + (M × Commit →ₒ Chal)).QueryCache
-              (OracleComp (unifSpec + (M × Commit →ₒ Chal))) _)).run cache = _
-        rw [OracleComp.liftM_run_StateT]
-        refine congrArg (· >>= fun u => pure (u, cache)) ?_
-        rfl
-      rw [hstep, liftComp_bind, map_bind, bind_assoc]
-      simp only [pure_bind]
-      exact bind_congr (fun u => ih u cache)
+  refine (simulateQ_readOnly_run unifSim (fun _ => ⟨fun n => liftM (spec.query (.inl n))⟩)
+    (fun n cache => ?_) oa cache).trans rfl
+  rw [← bind_pure_comp]
+  exact OracleComp.liftM_run_StateT _ cache
 
 /-- The inner *managed* handler of the NMA reduction: forward uniform queries to the live
 spec (`unifSim`), answer hash queries through the managed cache (`roSim`, forwarding misses
@@ -193,131 +178,55 @@ private lemma hproj2_unif (pk : Stmt) (sk : Wit) (n : unifSpec.Domain)
     HasQuery.toQueryImpl_apply, nmaInnerImpl, unifFwdImpl, proj2]
   rfl
 
-/-- **Linked-run projection, random-oracle step — cached-read sub-case.** On a random-oracle query
-at a
-point `mc` whose ghost layer misses (`hgm`) and whose base layer already holds a value `v`
-(`hbh : s.1.1 mc = some v`), the layered ghost-tagged handler `ghostNmaImpl`, projected by
-`proj2`, matches the linked managed handler `nmaLinkImpl` applied to the projected state. Both
-sides read the cached value: `ghostNmaImpl` returns `roStep`'s cached branch (base hit), while
-the linked `roSim` finds the same value in the inner managed cache (`baseEmbed base`, which holds
-the base entry at `.inr mc`) and short-circuits, so neither cache layer is written.
-
-The two other RO sub-cases are handled by the siblings `hproj2_ro_fresh` and
-`hproj2_ro_ghost_hit`:
-
-* **fresh live read** (`s.1.1 mc = none`, ghost miss, `hproj2_ro_fresh`): the read resamples; both
-  sides write the sampled value to base/inner (`baseEmbed_cacheQuery`) and to overlay/outer
-  (`overlayCache_cacheQuery_real_of_ghost_none`, via the `randomOracle_run_eq_roStep` round-trip),
-  reducing to a `roStep`-on-`overlayCache` match under the inner-`roSim` / outer-`randomOracle`
-  nested-simulation `.run` plumbing.
-* **ghost hit** (`s.1.2 mc ≠ none`, `hproj2_ro_ghost_hit`): `ghostNmaImpl` returns the ghost value
-  leaving its state untouched, whereas the linked `roSim` re-reads through the runtime
-  `randomOracle`, recovering the same value from `overlayCache base ghost`. Because `proj2` places
-  the *overlay* in the inner slot and only the base layer in the outer slot, the re-cached point is
-  already present on the projected side, so the step is an equality without needing a
-  reachable-state side condition. -/
-private lemma hproj2_ro (pk : Stmt) (sk : Wit) (mc : M × Commit) (v : Chal)
-    (s : NmaGhostState M Commit Chal) (hgm : s.1.2 mc = none) (hbh : s.1.1 mc = some v) :
-    Prod.map id (proj2 M) <$> (ghostNmaImpl M maxAttempts sim pk sk (.inl (.inr mc))).run s =
-      (nmaLinkImpl M maxAttempts sim pk (.inl (.inr mc))).run (proj2 M s) := by
-  rw [ghostNmaImpl_run_ro, nmaLinkImpl, QueryImpl.Stateful.link_impl_apply_run]
-  simp only [nmaOuterImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, proj2]
-  rw [hgm]
-  -- The inner managed cache is now `baseEmbed (overlayCache base ghost)`; since the ghost layer
-  -- misses at `mc` (`hgm`), the overlay agrees with the base layer there (`= some v`), so `roSim`
-  -- finds the value in the inner cache and short-circuits without touching either cache layer.
-  have hov : overlayCache M s.1.1 s.1.2 mc = some v :=
-    (overlayCache_apply_ghost_none (M := M) s.1.1 hgm).trans hbh
-  erw [StateT.run_bind, StateT.run_get]
-  simp only [pure_bind, baseEmbed_inr, hov, roStep_of_some M hbh, map_pure, nmaInnerImpl]
-  erw [StateT.run_pure]
-  simp only [map_pure, QueryImpl.Stateful.Frame.linkReshape, QueryImpl.Stateful.Frame.prod,
-    PFunctor.Lens.State.fst, PFunctor.Lens.State.snd, Prod.map, id_eq, proj2]
-  rfl
-
-/-- **Linked-run projection, random-oracle step — ghost-hit sub-case.** On a random-oracle query at
-a
-point `mc` whose ghost layer already holds a value `v` (`hgh : s.1.2 mc = some v`), the layered
+/-- **Linked-run projection, random-oracle step, cached point.** On a random-oracle query at a
+point `mc` that the overlay of the ghost layer onto the base layer maps to `v`, the layered
 ghost-tagged handler `ghostNmaImpl`, projected by `proj2`, matches the linked managed handler
-`nmaLinkImpl` applied to the projected state. `ghostNmaImpl` returns the ghost value leaving its
-state untouched; under `proj2` the inner managed cache is `baseEmbed (overlayCache base ghost)`,
-which carries the ghost value at `.inr mc` (`overlayCache_apply_ghost_some`), so the linked
-`roSim` finds it and short-circuits without touching either layer. Placing the overlay — rather
-than the bare base layer — in the inner slot is what makes this sub-case an exact equality, with
-no reachability side condition on the state. -/
-private lemma hproj2_ro_ghost_hit (pk : Stmt) (sk : Wit) (mc : M × Commit) (v : Chal)
-    (s : NmaGhostState M Commit Chal) (hgh : s.1.2 mc = some v) :
+`nmaLinkImpl` applied to the projected state. Both sides return `v` and leave their caches
+unchanged: `ghostNmaImpl` finds `v` in the ghost layer or, if that misses, in the base layer,
+while the linked `roSim` finds it in the inner managed cache, which `proj2` sets to the embedded
+overlay. Placing the overlay, rather than the bare base layer, in the inner slot is what makes a
+ghost hit an exact equality, with no reachability side condition on the state. -/
+private lemma hproj2_ro_hit (pk : Stmt) (sk : Wit) (mc : M × Commit) (v : Chal)
+    (s : NmaGhostState M Commit Chal) (hov : overlayCache M s.1.1 s.1.2 mc = some v) :
     Prod.map id (proj2 M) <$> (ghostNmaImpl M maxAttempts sim pk sk (.inl (.inr mc))).run s =
       (nmaLinkImpl M maxAttempts sim pk (.inl (.inr mc))).run (proj2 M s) := by
-  rw [ghostNmaImpl_run_ro, nmaLinkImpl, QueryImpl.Stateful.link_impl_apply_run]
-  simp only [nmaOuterImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, proj2]
-  rw [hgh]
-  -- The overlay holds the ghost value at `mc`, so the inner managed cache `baseEmbed (overlay
-  -- base ghost)` does too; `roSim` short-circuits.
-  have hov : overlayCache M s.1.1 s.1.2 mc = some v :=
-    overlayCache_apply_ghost_some (M := M) s.1.1 hgh
-  erw [StateT.run_bind, StateT.run_get]
-  simp only [pure_bind, baseEmbed_inr, hov, map_pure, nmaInnerImpl]
-  erw [StateT.run_pure]
-  simp only [map_pure, QueryImpl.Stateful.Frame.linkReshape, QueryImpl.Stateful.Frame.prod,
-    PFunctor.Lens.State.fst, PFunctor.Lens.State.snd, Prod.map, id_eq, proj2]
+  have hghost : (ghostNmaImpl M maxAttempts sim pk sk (.inl (.inr mc))).run s = pure (v, s) := by
+    rw [ghostNmaImpl_run_ro]
+    cases hgh : s.1.2 mc with
+    | some w => simpa [overlayCache, hgh] using hov
+    | none =>
+        rw [overlayCache_apply_ghost_none M _ hgh] at hov
+        simp [roStep_of_some M hov]
+  have houter : (nmaOuterImpl M maxAttempts sim pk (.inl (.inr mc))).run
+      (baseEmbed M (overlayCache M s.1.1 s.1.2)) =
+        pure (v, baseEmbed M (overlayCache M s.1.1 s.1.2)) := by
+    simp [nmaOuterImpl, hov]
+  rw [hghost, nmaLinkImpl, proj2, QueryImpl.Stateful.link_impl_apply_run, houter]
   rfl
 
-/-- **Linked-run projection, random-oracle step — fresh-live-read sub-case.** On a random-oracle
-query at a point `mc` whose ghost layer misses (`hgm`) and whose base layer also misses
-(`hbm : s.1.1 mc = none`), the layered ghost-tagged handler `ghostNmaImpl`, projected by
-`proj2`, matches the linked managed handler `nmaLinkImpl` applied to the projected state.
-Both sides resample a fresh value `c`; `ghostNmaImpl` writes it to the base layer (`roStep`'s
-miss branch), while the linked `roSim` misses the inner managed cache (`baseEmbed base`,
-which has no entry at `.inr mc` since `base mc = none`) and forwards to the runtime
-`randomOracle` (the `randomOracle_run_eq_roStep` round-trip), caching the result both in the
-inner managed cache and the outer runtime cache. Under `proj2`, the inner write matches
-`baseEmbed_cacheQuery` and the outer write matches `overlayCache_cacheQuery_real_of_ghost_none`. -/
+/-- **Linked-run projection, random-oracle step, fresh point.** On a random-oracle query at a
+point `mc` that both cache layers miss, the layered ghost-tagged handler `ghostNmaImpl`,
+projected by `proj2`, matches the linked managed handler `nmaLinkImpl` applied to the projected
+state. Both sides sample a fresh value: `ghostNmaImpl` writes it to the base layer, while the
+linked `roSim` misses the inner managed cache and forwards to the runtime `randomOracle`, so the
+value is written to the inner and the outer cache. Under `proj2` the inner write matches
+`baseEmbed_cacheQuery` and `overlayCache_cacheQuery_real_of_ghost_none`. -/
 private lemma hproj2_ro_fresh (pk : Stmt) (sk : Wit) (mc : M × Commit)
-    (s : NmaGhostState M Commit Chal) (hgm : s.1.2 mc = none) (hbm : s.1.1 mc = none) :
+    (s : NmaGhostState M Commit Chal) (hov : overlayCache M s.1.1 s.1.2 mc = none) :
     Prod.map id (proj2 M) <$> (ghostNmaImpl M maxAttempts sim pk sk (.inl (.inr mc))).run s =
       (nmaLinkImpl M maxAttempts sim pk (.inl (.inr mc))).run (proj2 M s) := by
-  rw [ghostNmaImpl_run_ro, nmaLinkImpl, QueryImpl.Stateful.link_impl_apply_run]
-  simp only [nmaOuterImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, proj2]
-  rw [hgm]
-  -- The inner managed cache is now `baseEmbed (overlayCache base ghost)`; since both the ghost
-  -- layer (`hgm`) and the base layer (`hbm`) miss at `mc`, the overlay misses there too, so
-  -- `roSim`'s inner lookup misses and forwards to the outer runtime `randomOracle`.
-  have hov : overlayCache M s.1.1 s.1.2 mc = none := by simp [overlayCache, hgm, hbm]
-  erw [StateT.run_bind, StateT.run_get]
-  simp only [pure_bind, baseEmbed_inr, hov]
-  rw [QueryImpl.liftTarget_apply, HasQuery.toQueryImpl_apply]
-  -- Reduce the inner `roSim` body run to a single `query` followed by an inner-cache write,
-  -- then push `simulateQ nmaInnerImpl` through it: the `.inr mc` query is answered by the
-  -- runtime `randomOracle`, whose run is `roStep` on the outer cache.
-  conv_rhs =>
-    enter [2, 1, 2]
-    change (query (Sum.inr mc) : OracleComp (unifSpec + (M × Commit →ₒ Chal)) _) >>=
-      fun v => pure (v, (baseEmbed M (overlayCache M s.1.1 s.1.2)).cacheQuery (Sum.inr mc) v)
-  rw [simulateQ_bind]
-  simp only [simulateQ_pure]
-  conv_rhs =>
-    enter [2, 1, 1]
-    rw [show (query (Sum.inr mc) : OracleComp (unifSpec + (M × Commit →ₒ Chal)) _) =
-        liftM ((unifSpec + (M × Commit →ₒ Chal)).query (Sum.inr mc)) from rfl,
-      simulateQ_spec_query]
-    simp only [nmaInnerImpl, QueryImpl.add_apply_inr]
-  rw [StateT.run_bind]
-  conv_rhs => enter [2, 1]; erw [randomOracle_run_eq_roStep]
-  -- Both sides resample: the layered run's base layer and the linked run's outer cache (now the
-  -- base layer too) both miss at `mc`.
-  rw [roStep_of_none M hbm]
-  -- Normalise both sides to a single resample, mapping `c` to a `(c, inner, outer)` triple.
-  simp only [bind_pure_comp, StateT.run_pure]
-  conv_lhs => erw [Functor.map_map, Functor.map_map]
-  conv_rhs => erw [Functor.map_map, Functor.map_map]
-  refine map_congr fun c => ?_
-  -- Reconcile the cache writes on the two layers: the inner write matches `baseEmbed`'s
-  -- `cacheQuery`, the outer write matches the overlay's `cacheQuery` (ghost misses at `mc`).
-  simp only [Prod.map, id_eq, proj2, QueryImpl.Stateful.Frame.linkReshape,
-    QueryImpl.Stateful.Frame.prod, PFunctor.Lens.State.fst, PFunctor.Lens.State.snd,
-    PFunctor.Lens.State.put, PFunctor.Lens.State.mk]
-  rw [overlayCache_cacheQuery_real_of_ghost_none (M := M) s.1.1 hgm, baseEmbed_cacheQuery]
+  obtain ⟨hgm, hbm⟩ : s.1.2 mc = none ∧ s.1.1 mc = none := by simpa [overlayCache] using hov
+  have houter : (nmaOuterImpl M maxAttempts sim pk (.inl (.inr mc))).run
+      (baseEmbed M (overlayCache M s.1.1 s.1.2)) =
+        (fun v => (v, baseEmbed M ((overlayCache M s.1.1 s.1.2).cacheQuery mc v))) <$>
+          ((M × Commit →ₒ Chal).query mc : OracleComp (unifSpec + (M × Commit →ₒ Chal)) _) := by
+    simp [nmaOuterImpl, hov, baseEmbed_cacheQuery]
+    rfl
+  rw [ghostNmaImpl_run_ro, nmaLinkImpl, proj2, QueryImpl.Stateful.link_impl_apply_run, houter,
+    simulateQ_map, StateT.run_map, nmaInnerImpl, roSim.simulateQ_liftM_spec_query,
+    randomOracle_run_eq_roStep, roStep_of_none M hbm, hgm]
+  simp [proj2, overlayCache_cacheQuery_real_of_ghost_none M _ hgm]
+  rfl
 
 /-- **Linked-run projection, signing-query step — exact per-step equality.**
 
@@ -410,90 +319,38 @@ private lemma hproj2_sign (pk : Stmt) (sk : Wit) (msg : M)
       -- or not it coincides with a prior live read.
       rw [overlayCache_cacheQuery_ghost, baseEmbed_cacheQuery]
 
-/-- **Linked-run projection, unified per-step coupling in distribution.** For *every* oracle
-query `t` and
-every layered state `s`, the `proj2`-projected layered NMA step has the same output/state
-distribution as the linked managed step on the projected state. This bundles the four per-step
-lemmas (`hproj2_unif`, `hproj2_ro`/`hproj2_ro_ghost_hit`/`hproj2_ro_fresh`, `hproj2_sign`): under
-the projection `proj2 ((base, ghost), signed) = (baseEmbed (overlayCache base ghost), base)` each
-step is an exact equality (the random-oracle and signing steps do not depend on any reachability
-or no-collision side condition), so the coupling holds unconditionally on all of `t`. This is the
-per-query hypothesis for the whole-run state-projection `relTriple_simulateQ_run`. -/
+/-- **Linked-run projection, unified per-step form.** For *every* oracle query `t` and every
+layered state `s`, the `proj2`-projected layered NMA step has the same output/state distribution
+as the linked managed step on the projected state. This bundles the four per-step lemmas
+(`hproj2_unif`, `hproj2_ro_hit`/`hproj2_ro_fresh`, `hproj2_sign`). None of them needs a
+reachability or no-collision side condition, so the statement holds for all `t` and `s`. This is
+the per-query hypothesis of
+`OracleComp.evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq`. -/
 private lemma hproj2_evalDistEq (pk : Stmt) (sk : Wit)
     (t : ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))).Domain)
     (s : NmaGhostState M Commit Chal) :
     (Prod.map id (proj2 M) <$> (ghostNmaImpl M maxAttempts sim pk sk t).run s) =ᵈ
         ((nmaLinkImpl M maxAttempts sim pk t).run (proj2 M s)) := by
   rcases t with (n | mc) | msg
-  · rw [hproj2_unif M maxAttempts sim pk sk n s]
-  · rcases hgh : s.1.2 mc with _ | v
-    · rcases hbh : s.1.1 mc with _ | w
-      · rw [hproj2_ro_fresh M maxAttempts sim pk sk mc s hgh hbh]
-      · rw [hproj2_ro M maxAttempts sim pk sk mc w s hgh hbh]
-    · rw [hproj2_ro_ghost_hit M maxAttempts sim pk sk mc v s hgh]
+  · rw [hproj2_unif]
+  · cases hov : overlayCache M s.1.1 s.1.2 mc with
+    | some v => rw [hproj2_ro_hit M maxAttempts sim pk sk mc v s hov]
+    | none => rw [hproj2_ro_fresh M maxAttempts sim pk sk mc s hov]
   · exact hproj2_sign M maxAttempts sim pk sk msg s
-
-/-- **Graph coupling along a function.** If pushing `oa` forward through `F` matches `ob` in
-distribution, then `oa` and `ob` are related (as a `RelTriple`) by the graph relation
-`fun a b => F a = b`. This is the reverse direction of `evalDistEq_map_of_relTriple`: the
-witnessing coupling is the deterministic coupling of `oa` with `F <$> oa`, whose first marginal
-is `𝒟[oa]` and whose second marginal is `𝒟[ob]` (as `F <$> oa =ᵈ ob`), supported on the graph. -/
-private lemma relTriple_graph_of_evalDistEq_map
-    {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
-    [OracleSpec.AnswerMeasure spec₁] [OracleSpec.AnswerMeasure spec₂]
-    [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
-    {α' σ' : Type} (F : α' → σ')
-    (oa : OracleComp spec₁ α') (ob : OracleComp spec₂ σ')
-    (h : (F <$> oa) =ᵈ ob) :
-    OracleComp.ProgramLogic.Relational.RelTriple oa ob (fun a b => F a = b) := by
-  open OracleComp.ProgramLogic.Relational in
-  have h0 : RelTriple oa (F <$> oa) (fun a b => F a = b) := by
-    simpa using relTriple_map (f := id) (g := F) (R := fun a b => F a = b)
-      (relTriple_refl_of_mem_support oa (R := fun a b => F a = F b) fun _ _ => rfl)
-  exact OracleComp.ProgramLogic.Relational.relTriple_of_evalDistEq_right h h0
 
 /-- **Linked-run projection, whole-run state projection.** The full layered ghost-tagged NMA run
 `(simulateQ ghostNmaImpl (adv.main pk)).run s`, projected by `proj2`, has the same output/state
 distribution as the linked managed run `(simulateQ nmaLinkImpl (adv.main pk)).run (proj2 s)`. This
-lifts the per-step coupling `hproj2_evalDistEq` through `relTriple_simulateQ_run` with the state
-relation `R s' p := proj2 s' = p` (output-equal, `proj2`-related states), the per-step `RelTriple`
-being recovered from the per-step equality in distribution by the graph coupling
-`relTriple_graph_of_evalDistEq_map`. -/
+lifts the per-step form `hproj2_evalDistEq` through the state projection in distribution
+`OracleComp.evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq`. -/
 lemma evalDistEq_map_run_simulateQ_ghostNmaImpl_proj2 {β : Type} (pk : Stmt) (sk : Wit)
     (oa : OracleComp ((unifSpec + (M × Commit →ₒ Chal)) +
       (M →ₒ Option (Commit × Resp))) β)
     (s : NmaGhostState M Commit Chal) :
     (Prod.map id (proj2 M) <$> (simulateQ (ghostNmaImpl M maxAttempts sim pk sk) oa).run s) =ᵈ
-        ((simulateQ (nmaLinkImpl M maxAttempts sim pk) oa).run (proj2 M s)) := by
-  -- State relation: `s'` and `p` are related iff `p` is the `proj2`-projection of `s'`.
-  have hrel := OracleComp.ProgramLogic.Relational.relTriple_simulateQ_run
-    (impl₁ := ghostNmaImpl M maxAttempts sim pk sk)
-    (impl₂ := nmaLinkImpl M maxAttempts sim pk)
-    (R_state := fun (s' : NmaGhostState M Commit Chal) p => proj2 M s' = p)
-    (oa := oa)
-    (himpl := fun t s₁ s₂ hs => ?_)
-    (s₁ := s) (s₂ := proj2 M s) rfl
-  · -- The whole-run `RelTriple` carries `p₁.1 = p₂.1 ∧ proj2 p₁.2 = p₂.2`, i.e. the graph of
-    -- `Prod.map id proj2`. Re-express it as a graph relation and extract the `map`-equality.
-    have hrel' : OracleComp.ProgramLogic.Relational.RelTriple
-        ((simulateQ (ghostNmaImpl M maxAttempts sim pk sk) oa).run s)
-        ((simulateQ (nmaLinkImpl M maxAttempts sim pk) oa).run (proj2 M s))
-        (fun p₁ p₂ => Prod.map id (proj2 M) p₁ = p₂) :=
-      OracleComp.ProgramLogic.Relational.relTriple_post_mono hrel
-        (fun p₁ p₂ ⟨h1, h2⟩ => Prod.ext h1 h2)
-    have := OracleComp.ProgramLogic.Relational.evalDistEq_map_of_relTriple
-      (f := Prod.map id (proj2 M)) (g := id) hrel'
-    simpa using this
-  · -- Per-step coupling from the unified per-step equality in distribution, via the graph coupling.
-    subst hs
-    refine OracleComp.ProgramLogic.Relational.relTriple_post_mono
-      (relTriple_graph_of_evalDistEq_map (F := Prod.map id (proj2 M))
-        ((ghostNmaImpl M maxAttempts sim pk sk t).run s₁)
-        ((nmaLinkImpl M maxAttempts sim pk t).run (proj2 M s₁))
-        (hproj2_evalDistEq M maxAttempts sim pk sk t s₁)) ?_
-    rintro p₁ p₂ rfl
-    exact ⟨rfl, rfl⟩
-
+        ((simulateQ (nmaLinkImpl M maxAttempts sim pk) oa).run (proj2 M s)) :=
+  evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq _ _ _
+    (hproj2_evalDistEq M maxAttempts sim pk sk) oa s
 
 /-- The managed-RO NMA reduction for Fiat-Shamir with aborts: run the CMA adversary,
 forwarding uniform queries, answering live hash queries through a managed cache, and
@@ -558,8 +415,8 @@ lemma managedRun_eq_link_run (pk : Stmt) :
           ((M × Commit →ₒ Chal).QueryCache)).linkReshape (∅, ∅) <$>
         (simulateQ (nmaInnerImpl M)
           ((simulateQ (nmaOuterImpl M maxAttempts sim pk)
-            (adv.main pk)).run ∅)).run ∅ := by
-  exact (QueryImpl.Stateful.simulateQ_link_run _ _ (adv.main pk) ∅ ∅)
+            (adv.main pk)).run ∅)).run ∅ :=
+  QueryImpl.Stateful.simulateQ_link_run _ _ (adv.main pk) ∅ ∅
 
 omit [SampleableType Chal] in
 /-- If a cache misses at the forgery's verification point `Sum.inr (msg, w')`, the overlay
@@ -573,23 +430,11 @@ lemma withCacheOverlay_verify_eq_of_miss
     withCacheOverlay cache
         ((FiatShamirWithAbort.inROM ids hr M maxAttempts).verify pk msg σ) =
       (FiatShamirWithAbort.inROM ids hr M maxAttempts).verify pk msg σ := by
-  cases σ with
-  | none => simp only [FiatShamirWithAbort, withCacheOverlay_pure]
-  | some wz =>
-      obtain ⟨w', z⟩ := wz
-      have hm : cache (Sum.inr (msg, w')) = none := hmiss w' z rfl
-      change withCacheOverlay _
-          ((query (Sum.inr (msg, w')) :
-            OracleComp (unifSpec + (M × Commit →ₒ Chal))
-              ((unifSpec + (M × Commit →ₒ Chal)).Range (Sum.inr (msg, w')))) >>=
-            fun c => pure (ids.verify pk w' c z)) =
-        (query (Sum.inr (msg, w')) :
-            OracleComp (unifSpec + (M × Commit →ₒ Chal))
-              ((unifSpec + (M × Commit →ₒ Chal)).Range (Sum.inr (msg, w')))) >>=
-            fun c => pure (ids.verify pk w' c z)
-      rw [withCacheOverlay_bind_pure, bind_pure_comp]
-      congr 1
-      exact withCacheOverlay_query_miss _ (Sum.inr (msg, w')) hm
+  rcases σ with _ | ⟨w', z⟩
+  · simp only [FiatShamirWithAbort, withCacheOverlay_pure]
+  · refine (withCacheOverlay_bind_pure _ _ _).trans ((congrArg _
+      (withCacheOverlay_query_miss _ (Sum.inr (msg, w')) (hmiss w' z rfl))).trans ?_)
+    exact (bind_pure_comp _ _).symm
 
 /-- **Verify-tail pointwise split** (the per-forgery content of the NMA bridge). On a common
 ghost-tagged output state `((base, ghost), signed)` satisfying the ghost-domain invariant
@@ -736,10 +581,9 @@ lemma hybridSimRun_le_managedRun_verify (pk : Stmt) (sk : Wit) :
   -- and forwards a miss to `fwd` (re-simulated by the inner `randomOracle`, the
   -- `randomOracle_run_eq_roStep` round-trip) and `sigSim` runs a whole
   -- `simulateQ unifSim (firstSome (sim pk) maxAttempts)`. Against that nested form every per-step
-  -- coupling is an exact unconditional equality — `hproj2_unif`, `hproj2_ro`,
-  -- `hproj2_ro_ghost_hit`, `hproj2_ro_fresh`, `hproj2_sign` — bundled as `hproj2_evalDistEq` and
-  -- lifted to the whole run by `evalDistEq_map_run_simulateQ_ghostNmaImpl_proj2` (via
-  -- `relTriple_simulateQ_run` and the graph coupling `relTriple_graph_of_evalDistEq_map`).
+  -- coupling is an exact unconditional equality — `hproj2_unif`, `hproj2_ro_hit`,
+  -- `hproj2_ro_fresh`, `hproj2_sign` — bundled as `hproj2_evalDistEq` and lifted to the whole
+  -- run by `evalDistEq_map_run_simulateQ_ghostNmaImpl_proj2`.
   -- The supporting facts are `ghostNmaImpl_preserves_signed_inv` (every ghost-layer point's msg
   -- lies in `signed`, the NMA analogue of `ghostHybridImpl_preserves_signed_inv`, backed by
   -- `simGhostSignBody_support_ghost`) and `baseEmbed`
@@ -894,45 +738,15 @@ lemma prEvent_hybridExp_sim_le_managedRoNmaAdvantage :
             ≤
       SignatureAlg.managedRoNmaAdvantage (runtime M)
         (simulatedNmaAdv ids hr M maxAttempts sim adv) := by
-  classical
-  -- Abbreviation for the runtime random-oracle simulator.
-  set ro : QueryImpl (M × Commit →ₒ Chal)
-      (StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp) := randomOracle with hro
-  -- Normal form of the managed-RO NMA experiment: the runtime's `withStateOracle`
-  -- semantics unfolds to a single `simulateQ … |>.run' ∅`, and the lifted key
-  -- generation pulls out as an ordinary `ProbComp` bind via `roSim.run'_liftM_bind`.
-  have hRHS : SignatureAlg.managedRoNmaAdvantage (runtime M)
-        (simulatedNmaAdv ids hr M maxAttempts sim adv) =
-      Pr{let x ← (hr.gen >>= fun pksk =>
-        (simulateQ (unifFwdImpl (M × Commit →ₒ Chal) + ro)
-          ((simulatedNmaAdv ids hr M maxAttempts sim adv).main pksk.1 >>= fun result =>
-            withCacheOverlay result.2
-              ((FiatShamirWithAbort ids hr M maxAttempts).verify
-                pksk.1 result.1.1 result.1.2))).run' ∅)}[x = true] := by
-    unfold SignatureAlg.managedRoNmaAdvantage SignatureAlg.managedRoNmaExperiment
-    -- Expose the bundled `withStateOracle` semantics as a run-normal-form ProbComp.
-    rw [runtime_evalDist_eq_simulateQ_run', ← prEvent_eq_evalDist_singleton]
-    change Pr{let x ← ((simulateQ (unifFwdImpl (M × Commit →ₒ Chal) + ro)
-        (do
-          let (pk, _) ← (FiatShamirWithAbort ids hr M maxAttempts).keygen
-          let result ← (simulatedNmaAdv ids hr M maxAttempts sim adv).main pk
-          withCacheOverlay result.2
-            ((FiatShamirWithAbort ids hr M maxAttempts).verify
-              pk result.1.1 result.1.2))).run' ∅)}[x = true] = _
-    -- `keygen = monadLift hr.gen`; pull it out of the simulation.
-    rw [show (FiatShamirWithAbort ids hr M maxAttempts).keygen =
-      (liftM hr.gen : OracleComp (unifSpec + (M × Commit →ₒ Chal)) (Stmt × Wit)) from rfl]
-    rw [simulateQ_bind, roSim.run'_liftM_bind]
-  rw [hRHS]
-  -- Reduce to a per-key statement under the shared `hr.gen` prefix.
-  refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun pksk _ => ?_
-  -- Per-key core: the simulated hybrid (with the freshness check) is bounded by the
-  -- managed-cache run of `simulatedNmaAdv` followed by overlay verification. This is the
-  -- cache-overlay invariant: the inner managed cache `roSim` plus the runtime's outer
-  -- `randomOracle` layer reproduces the single-cache hybrid, and on fresh forgeries the
-  -- overlay agrees with the live oracle at the verification point.
-  obtain ⟨pk, sk⟩ := pksk
-  exact hybridExp_sim_le_managedRun_perKey ids hr M maxAttempts sim adv ro hro pk sk
+  unfold SignatureAlg.managedRoNmaAdvantage SignatureAlg.managedRoNmaExperiment
+  -- The runtime's semantics is a single simulation, and the lifted key generation
+  -- `keygen = liftM hr.gen` pulls out of it as an ordinary `ProbComp` bind.
+  rw [runtime_evalDist_eq_simulateQ_run', ← prEvent_eq_evalDist_singleton,
+    show (FiatShamirWithAbort ids hr M maxAttempts).keygen =
+      (liftM hr.gen : OracleComp (unifSpec + (M × Commit →ₒ Chal)) (Stmt × Wit)) from rfl,
+    simulateQ_bind, roSim.run'_liftM_bind]
+  exact prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun ⟨pk, sk⟩ _ =>
+    hybridExp_sim_le_managedRun_perKey ids hr M maxAttempts sim adv _ rfl pk sk
 
 end scaffold
 

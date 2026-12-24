@@ -49,6 +49,8 @@ caller updates on hits and misses. `QueryImpl.withCachingTraceAppend` (in
   `so.withCaching` on a cache hit and on a cache miss.
 * `QueryImpl.withCaching_run_eq_cacheQuery`: every possible outcome of one step records its
   answer at the queried input and leaves every other cache entry unchanged.
+* `cachingOracle.simulateQ_run_simulateQ`: answering the misses of `cachingOracle` with a handler
+  `so` is running `so.withCaching`.
 * `OracleComp.simulateQ_cachingOracle_cache_le`: a run of `cachingOracle` only extends the cache.
 * `QueryImpl.withCachingAux_run_proj_eq`: if `miss` returns the same answers as `base`, dropping
   the auxiliary state from a `withCachingAux` run gives the `base.withCaching` run.
@@ -418,7 +420,7 @@ lemma isQueryBoundP_run_withCaching
       exact (OracleComp.isQueryBoundP_map_iff (p := p) _ _ _).mpr h
   | some u =>
       rw [withCaching_run_some _ hcache]
-      trivial
+      exact OracleComp.isQueryBoundP_pure _ _ _
 
 lemma isTotalQueryBound_run_withCaching
     (so : QueryImpl spec (OracleComp spec')) (t : spec.Domain) {n : ℕ}
@@ -542,6 +544,15 @@ lemma run_none {t : spec.Domain} {cache : spec.QueryCache} (h : cache t = none) 
 lemma simulateQ_query (t : spec.Domain) :
     simulateQ cachingOracle (liftM (query t)) = cachingOracle t := by
   simp [_root_.simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query]
+
+/-- Answering the misses of the self-caching oracle with `so` is running `so.withCaching`. This is
+an equality of programs, from every cache and in every lawful monad. -/
+theorem simulateQ_run_simulateQ {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    {ι₀ : Type u} [DecidableEq ι₀] {spec₀ : OracleSpec.{u, u} ι₀} {α : Type u}
+    (so : QueryImpl spec₀ m) (oa : OracleComp spec₀ α) (cache : spec₀.QueryCache) :
+    simulateQ so ((simulateQ spec₀.cachingOracle oa).run cache) =
+      (simulateQ so.withCaching oa).run cache :=
+  simulateQ_StateT_compose _ so _ (fun t c => by cases h : c t <;> simp [h]) oa cache
 
 /-! ### Forward query bounds for `cachingOracle`
 

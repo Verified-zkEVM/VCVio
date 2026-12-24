@@ -91,8 +91,7 @@ theorem isQueryBound_adaptAdversary {Puzzle Key : Type} {adv : Adversary (D →�
       (fun t b hb => by
         rcases t with k | xs
         · simp
-        · simp only [onlineCanQuery_inr] at hb
-          refine Prod.ext ?_ ?_ <;> simp <;> omega) σ.2
+        · exact Prod.ext (Nat.add_sub_of_le hb.1) (Nat.add_sub_of_le hb.2)) σ.2
   exact (isQueryBound_map_iff _ _ _ _ _).2 hrun
 
 end adapter

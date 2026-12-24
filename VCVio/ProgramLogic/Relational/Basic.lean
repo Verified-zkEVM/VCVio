@@ -216,11 +216,8 @@ lemma relTriple_refl_of_mem_support (oa : OracleComp spec₁ α) {R : RelPost α
     (hR : ∀ a ∈ support oa, R a a) :
     RelTriple (spec₁ := spec₁) (spec₂ := spec₁) oa oa R := by
   let : MeasurableSpace α := ⊤
-  refine relTriple_iff_relWP.2 ⟨Measure.Coupling.refl 𝒟[oa], ?_⟩
-  rw [Measure.Coupling.refl_joint]
-  exact ae_map_of_ae_mem_countable (measurable_id.prodMk measurable_id)
-    (PFunctor.FreeM.support_countable oa)
-    ((ae_mem_support oa).mono fun a ha ↦ ⟨ha, hR a ha⟩)
+  exact relTriple_iff_relWP.2 <| ((relWP_refl_of_countableEvalDist oa).and_of_ae_left
+    (ae_mem_support oa)).mono fun a _ h ↦ h.2 ▸ hR a h.1
 
 /-- Every computation is coupled with itself on equality of outputs. -/
 @[simp]
@@ -245,11 +242,8 @@ theorem relTriple_prod {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β}
     RelTriple oa ob (fun a b => P a ∧ Q b) := by
   let : MeasurableSpace α := ⊤
   let : MeasurableSpace β := ⊤
-  have : IsProbabilityMeasure 𝒟[oa] := ⟨evalDist_apply_univ_eq_one oa⟩
-  have : IsProbabilityMeasure 𝒟[ob] := ⟨evalDist_apply_univ_eq_one ob⟩
-  let c := Measure.Coupling.prod 𝒟[oa] 𝒟[ob]
-  exact relTriple_iff_relWP.2 ⟨c, (ae_mem_support_prod c).mono fun z hz ↦
-    ⟨hP z.1 hz.1, hQ z.2 hz.2⟩⟩
+  exact relTriple_iff_relWP.2 ⟨.prod 𝒟[oa] 𝒟[ob],
+    (ae_mem_support_prod _).mono fun z hz ↦ ⟨hP z.1 hz.1, hQ z.2 hz.2⟩⟩
 
 /-- The independent product coupling relates any two computations by the constantly true
 postcondition. This discharges any `RelTriple` goal whose postcondition is
@@ -274,8 +268,8 @@ lemma relTriple_symm {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ β} {
   let : MeasurableSpace α := ⊤
   let : MeasurableSpace β := ⊤
   obtain ⟨c, hc⟩ := relTriple_iff_relWP.1 h
-  refine relTriple_iff_relWP.2 ⟨c.swap, ?_⟩
-  exact (MeasurableEquiv.prodComm (α := α) (β := β)).measurableEmbedding.ae_map_iff.2 hc
+  exact relTriple_iff_relWP.2
+    ⟨c.swap, (MeasurableEquiv.prodComm (α := α) (β := β)).measurableEmbedding.ae_map_iff.2 hc⟩
 
 /-- Transport a relational triple across equality in distribution of the left computation. -/
 lemma relTriple_of_evalDistEq_left
@@ -288,10 +282,8 @@ lemma relTriple_of_evalDistEq_left
     RelTriple oa ob R := by
   let : MeasurableSpace α := ⊤
   let : MeasurableSpace β := ⊤
-  obtain ⟨c, hc⟩ := relTriple_iff_relWP.1 h
-  exact relTriple_iff_relWP.2
-    ⟨⟨c.joint, ⟨c.isCoupling.fst_eq.trans heq.evalDist_eq.symm,
-      c.isCoupling.snd_eq⟩⟩, hc⟩
+  rw [relTriple_iff_relWP, relWP_iff_couplingPost] at h ⊢
+  rwa [CouplingPost, ExpectationWP.RelWP, heq.evalDist_eq]
 
 /-- Transport a relational triple across equality in distribution of the right computation. -/
 lemma relTriple_of_evalDistEq_right
@@ -304,9 +296,8 @@ lemma relTriple_of_evalDistEq_right
     RelTriple oa ob' R := by
   let : MeasurableSpace α := ⊤
   let : MeasurableSpace β := ⊤
-  obtain ⟨c, hc⟩ := relTriple_iff_relWP.1 h
-  exact relTriple_iff_relWP.2
-    ⟨⟨c.joint, ⟨c.isCoupling.fst_eq, c.isCoupling.snd_eq.trans heq.evalDist_eq⟩⟩, hc⟩
+  rw [relTriple_iff_relWP, relWP_iff_couplingPost] at h ⊢
+  rwa [CouplingPost, ExpectationWP.RelWP, ← heq.evalDist_eq]
 
 /-- Bind composition rule for relational triples. -/
 lemma relTriple_bind
@@ -341,18 +332,13 @@ lemma relTriple_bind_bind_swap_eqRel
       (ob >>= fun b => oa >>= fun a => f a b)
       (EqRel γ) := by
   let : MeasurableSpace γ := ⊤
-  exact relTriple_eqRel_of_evalDistEq
-    (EvalDistEq.of_evalDist_eq (OracleComp.evalDist_bind_bind_swap oa ob f))
+  exact relTriple_eqRel_of_evalDistEq (.of_evalDist_eq (evalDist_bind_bind_swap oa ob f))
 
 /-- Computations related by an equality-relation relational triple are equal in distribution. -/
 lemma evalDistEq_of_relTriple_eqRel {oa : OracleComp spec₁ α} {ob : OracleComp spec₂ α}
     (h : RelTriple oa ob (EqRel α)) : oa =ᵈ ob := by
   let : MeasurableSpace α := ⊤
-  obtain ⟨c, hc⟩ := relTriple_iff_relWP.1 h
-  refine EvalDistEq.of_evalDist_eq ?_
-  calc 𝒟[oa] = c.joint.map Prod.fst := c.isCoupling.fst_eq.symm
-    _ = c.joint.map Prod.snd := Measure.map_congr hc
-    _ = 𝒟[ob] := c.isCoupling.snd_eq
+  exact .of_relWP_eq (relTriple_iff_relWP.1 h)
 
 /-- Equality-relation relational triples identify the output measures in every measurable
 structure. -/
@@ -375,14 +361,10 @@ lemma prEvent_le_of_relTriple {oa : OracleComp spec₁ α} {ob : OracleComp spec
     Pr{let a ← oa}[p a] ≤ Pr{let b ← ob}[q b] := by
   let : MeasurableSpace α := ⊤
   let : MeasurableSpace β := ⊤
-  obtain ⟨c, hc⟩ := relTriple_iff_relWP.1 h
   rw [prEvent_eq_evalDist_of_discrete, prEvent_eq_evalDist_of_discrete]
-  calc 𝒟[oa] {a | p a} = c.joint.fst {a | p a} := by rw [c.isCoupling.fst_eq]
-    _ = c.joint (Prod.fst ⁻¹' {a | p a}) := Measure.fst_apply MeasurableSet.of_discrete
-    _ ≤ c.joint (Prod.snd ⁻¹' {b | q b}) :=
-      measure_mono_ae (hc.mono fun z hR hp ↦ himp z.1 z.2 hR hp)
-    _ = c.joint.snd {b | q b} := (Measure.snd_apply MeasurableSet.of_discrete).symm
-    _ = 𝒟[ob] {b | q b} := by rw [c.isCoupling.snd_eq]
+  simpa using ExpectationWP.CouplingPost.apply_le_add (relTriple_iff_relWP.1 h)
+    (s := {a | p a}) (t := {b | q b}) (u := ∅) .of_discrete .of_discrete .empty
+    fun a b hR hp ↦ .inl (himp a b hR hp)
 
 /-- Transitivity through an intermediate computation related to the left side by `EqRel`. -/
 lemma relTriple_trans_eqRel_left
@@ -452,15 +434,9 @@ lemma relTriple_of_projected_eq {A S T : Type}
     (heq : Prod.map id proj <$> source =ᵈ target)
     (hsource : ∀ result ∈ support source, relation result.2 (proj result.2)) :
     RelTriple source target (fun left right => left.1 = right.1 ∧ relation left.2 right.2) := by
-  have hself : RelTriple source source
-      (fun left right => left.1 = right.1 ∧ relation left.2 (proj right.2)) := by
-    apply relTriple_refl_of_mem_support
-    intro result hresult
-    exact ⟨rfl, hsource result hresult⟩
-  have hmap : RelTriple (id <$> source) (Prod.map id proj <$> source)
-      (fun left right => left.1 = right.1 ∧ relation left.2 right.2) :=
-    relTriple_map (f := id) (g := Prod.map id proj) hself
-  simpa only [id_map] using relTriple_of_evalDistEq_right heq hmap
+  simpa only [id_map] using relTriple_of_evalDistEq_right heq
+    (relTriple_map (f := id) (R := fun left right => left.1 = right.1 ∧ relation left.2 right.2)
+      (relTriple_refl_of_mem_support source fun result h => ⟨rfl, hsource result h⟩))
 
 private lemma list_eq_of_forall₂_eqRel {xs ys : List α}
     (hxy : List.Forall₂ (EqRel α) xs ys) : xs = ys := by
@@ -485,9 +461,7 @@ lemma relTriple_replicate_eqRel
     {oa ob : OracleComp spec₁ α} (n : ℕ)
     (hstep : RelTriple oa ob (EqRel α)) :
     RelTriple (oa.replicate n) (ob.replicate n) (EqRel (List α)) :=
-  relTriple_post_mono
-    (h := relTriple_replicate (n := n) (R := EqRel α) hstep)
-    fun _ _ => list_eq_of_forall₂_eqRel
+  relTriple_post_mono (relTriple_replicate n hstep) fun _ _ => list_eq_of_forall₂_eqRel
 
 /-- Lift pointwise relational reasoning through finite list traversals. -/
 lemma relTriple_list_mapM
@@ -500,10 +474,10 @@ lemma relTriple_list_mapM
   induction hxy with
   | nil =>
     simp only [List.mapM_nil]
-    exact relTriple_pure_pure (R := List.Forall₂ Rout) (a := []) (b := []) List.Forall₂.nil
-  | @cons a b xs ys hab htl ih =>
+    exact relTriple_pure_pure List.Forall₂.nil
+  | cons hab _ ih =>
     simp only [List.mapM_cons]
-    exact relTriple_bind (hfg a b hab) fun x y hxy =>
+    exact relTriple_bind (hfg _ _ hab) fun x y hxy =>
       relTriple_bind ih fun xs' ys' hxs => relTriple_pure_pure (List.Forall₂.cons hxy hxs)
 
 /-- Same-input equality-coupling specialization of `relTriple_list_mapM`. -/
@@ -513,9 +487,7 @@ lemma relTriple_list_mapM_eqRel
     (hfg : ∀ a, RelTriple (f a) (g a) (EqRel β)) :
     RelTriple (xs.mapM f) (xs.mapM g) (EqRel (List β)) :=
   relTriple_post_mono
-    (h := relTriple_list_mapM (Rin := EqRel α) (Rout := EqRel β)
-      (hxy := by rw [EqRel, List.forall₂_eq_eq_eq])
-      (hfg := by rintro a _ rfl; simpa using hfg a))
+    (relTriple_list_mapM (Rin := Eq) (by rw [List.forall₂_eq_eq_eq]) fun a _ h => h ▸ hfg a)
     fun _ _ => list_eq_of_forall₂_eqRel
 
 /-- Loop-invariant rule for bounded left folds over related input lists. -/
@@ -533,10 +505,10 @@ lemma relTriple_list_foldlM
   induction hxy generalizing s₁ s₂ with
   | nil =>
     rw [List.foldlM_nil, List.foldlM_nil]
-    exact relTriple_pure_pure (R := S) (a := s₁) (b := s₂) hs
-  | @cons a b xs ys hab htl ih =>
+    exact relTriple_pure_pure hs
+  | cons hab _ ih =>
     rw [List.foldlM_cons, List.foldlM_cons]
-    exact relTriple_bind (hfg a b hab s₁ s₂ hs) fun t₁ t₂ ht => ih ht
+    exact relTriple_bind (hfg _ _ hab s₁ s₂ hs) fun _ _ ht => ih ht
 
 /-- Same-input specialization of `relTriple_list_foldlM`. -/
 lemma relTriple_list_foldlM_same
@@ -548,14 +520,9 @@ lemma relTriple_list_foldlM_same
     {s₁ : σ₁} {s₂ : σ₂}
     (hs : S s₁ s₂)
     (hfg : ∀ a t₁ t₂, S t₁ t₂ → RelTriple (f t₁ a) (g t₂ a) S) :
-    RelTriple (xs.foldlM f s₁) (xs.foldlM g s₂) S := by
-  refine relTriple_list_foldlM
-    (Rin := EqRel α) (hs := hs)
-    (hxy := by simp [EqRel]) ?_
-  intro a b hab t₁ t₂ ht
-  dsimp [EqRel] at hab
-  cases hab
-  simpa using hfg a t₁ t₂ ht
+    RelTriple (xs.foldlM f s₁) (xs.foldlM g s₂) S :=
+  relTriple_list_foldlM (Rin := Eq) hs (by rw [List.forall₂_eq_eq_eq])
+    fun a _ hab t₁ t₂ ht => hab ▸ hfg a t₁ t₂ ht
 
 /-! ## Synchronized branching rule -/
 
@@ -586,7 +553,7 @@ lemma relTriple_if_of_iff {c₁ c₂ : Prop} [Decidable c₁] [Decidable c₂]
   · rw [ite_eq_right h, ite_eq_right (mt hc.2 h)]
     exact hfalse h
 
-/-- Pure-left rule: the left side is a pure value, applied via bind decomposition. -/
+/-- With `pure a` on the left, the postcondition `R` may be strengthened by `x = a`. -/
 lemma relTriple_pure_left {a : α} {ob : OracleComp spec₂ β}
     {R : RelPost α β}
     (h : RelTriple (pure a : OracleComp spec₁ α) ob
@@ -594,7 +561,7 @@ lemma relTriple_pure_left {a : α} {ob : OracleComp spec₂ β}
     RelTriple (pure a : OracleComp spec₁ α) ob R :=
   relTriple_post_mono h (fun _ _ ⟨_, hr⟩ => hr)
 
-/-- Pure-right rule: the right side is a pure value, applied via bind decomposition. -/
+/-- With `pure b` on the right, the postcondition `R` may be strengthened by `y = b`. -/
 lemma relTriple_pure_right {oa : OracleComp spec₁ α} {b : β}
     {R : RelPost α β}
     (h : RelTriple oa (pure b : OracleComp spec₂ β)
@@ -612,50 +579,21 @@ section uniformAnswerMeasure
 
 variable [UniformAnswerMeasure spec₁] [UniformAnswerMeasure spec₂]
 
-/-- A coupling with a Dirac first marginal forces the first coordinate, so an almost-sure
-relation holds between that value and every possible output of the second
-computation, each of which has positive mass under uniform response measures. -/
-private theorem forall_mem_support_of_couplingPost_pure_left {a : α} {y : OracleComp spec₂ β}
-    {post : RelPost α β} (h : CouplingPost (pure a : OracleComp spec₁ α) y post) :
-    ∀ b ∈ support y, post a b := by
-  let : MeasurableSpace α := ⊤
-  let : MeasurableSpace β := ⊤
-  obtain ⟨c, hc⟩ := h
-  intro b hb
-  by_contra hpost
-  have hmeas : MeasurableSet {x : α | x = a} := measurableSet_singleton a
-  have hfst : ∀ᵐ z ∂c.joint, z.1 = a := by
-    refine (ae_map_iff measurable_fst.aemeasurable hmeas).1 ?_
-    rw [show c.joint.map Prod.fst = 𝒟[(pure a : OracleComp spec₁ α)] from c.isCoupling.fst_eq,
-      evalDist_pure]
-    exact (ae_dirac_iff hmeas).2 rfl
-  have hbad : c.joint {z | ¬(z.1 = a ∧ post z.1 z.2)} = 0 := ae_iff.1 (hfst.and hc)
-  have hnull : c.joint (Prod.snd ⁻¹' {b}) = 0 := by
-    refine measure_mono_null (t := {z | ¬(z.1 = a ∧ post z.1 z.2)}) ?_ hbad
-    intro z hz hgood
-    refine hpost ?_
-    obtain ⟨h₁, h₂⟩ := hgood
-    have h₃ : z.2 = b := hz
-    rwa [h₁, h₃] at h₂
-  have hpos := (mem_support_iff_evalDist_singleton_pos y b).1 hb
-  rw [← c.isCoupling.snd_eq, Measure.snd_apply (measurableSet_singleton b), hnull] at hpos
-  exact lt_irrefl 0 hpos
-
-/-- A pure first computation is coupled with any computation whose reachable outputs all
-satisfy the relation with its value. -/
-private theorem couplingPost_pure_left_of_forall_mem_support {a : α} {y : OracleComp spec₂ β}
-    {post : RelPost α β} (h : ∀ b ∈ support y, post a b) :
-    CouplingPost (pure a : OracleComp spec₁ α) y post := by
-  let : MeasurableSpace α := ⊤
-  let : MeasurableSpace β := ⊤
-  have : IsProbabilityMeasure 𝒟[y] := ⟨evalDist_apply_univ_eq_one y⟩
-  let c := Measure.Coupling.prod 𝒟[(pure a : OracleComp spec₁ α)] 𝒟[y]
-  refine ⟨c, (ae_mem_support_prod c).mono fun z hz ↦ ?_⟩
-  obtain ⟨hz₁, hz₂⟩ := hz
-  have hz₁ : z.1 = a := by simpa using hz₁
-  exact hz₁ ▸ h z.2 hz₂
-
 variable [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
+
+/-- A pure first computation is coupled with `y` exactly when its value is related to every
+possible output of `y`. In a coupling, the pairs `(a', b)` with `a' ≠ a` have probability 0, and
+under uniform answer measures every possible output `b` has positive probability. -/
+private theorem couplingPost_pure_left_iff {a : α} {y : OracleComp spec₂ β} {post : RelPost α β} :
+    CouplingPost (pure a : OracleComp spec₁ α) y post ↔ ∀ b ∈ support y, post a b := by
+  refine ⟨fun h ↦ ?_, fun h ↦ relTriple_iff_relWP.1 <| relTriple_post_mono
+    (relTriple_prod (P := (· = a)) (by simp) h) fun _ _ hab ↦ hab.1 ▸ hab.2⟩
+  let : MeasurableSpace α := ⊤
+  let : MeasurableSpace β := ⊤
+  have hbad := ExpectationWP.CouplingPost.apply_right_le_add h (s := ∅) (t := {b | ¬post a b})
+    (u := {a}ᶜ) .empty .of_discrete .of_discrete fun a' b hR hb ↦
+      .inr fun ha ↦ hb (Set.mem_singleton_iff.1 ha ▸ hR)
+  simpa [← prEvent_eq_evalDist_of_discrete, prEvent_eq_zero_iff] using hbad
 
 /-- Anchoring instance for the qualitative `Prop`-valued relational logic on `OracleComp`.
 
@@ -672,20 +610,14 @@ instance instAnchored :
       MonadAttach.toWPMonadDemonic MonadAttach.toWPMonadDemonic _ :=
   letI := MonadAttach.toWPMonadDemonic (m := OracleComp spec₁)
   letI := MonadAttach.toWPMonadDemonic (m := OracleComp spec₂)
-  { rwp_pure_left := fun {α β} a y post => by
-      refine propext ⟨fun h ↦ ?_, fun h ↦ ?_⟩
-      · rw [OracleComp.ProgramLogic.PropLogic.wp_iff_forall_support]
-        exact forall_mem_support_of_couplingPost_pure_left h
-      · rw [OracleComp.ProgramLogic.PropLogic.wp_iff_forall_support] at h
-        exact couplingPost_pure_left_of_forall_mem_support h
-    rwp_pure_right := fun {α β} x b post => by
-      refine propext ⟨fun h ↦ ?_, fun h ↦ ?_⟩
-      · rw [OracleComp.ProgramLogic.PropLogic.wp_iff_forall_support]
-        exact forall_mem_support_of_couplingPost_pure_left
-          (relTriple_iff_relWP.1 (relTriple_symm (relTriple_iff_relWP.2 h)))
-      · rw [OracleComp.ProgramLogic.PropLogic.wp_iff_forall_support] at h
-        exact relTriple_iff_relWP.1 (relTriple_symm (spec₁ := spec₂) (spec₂ := spec₁)
-          (relTriple_iff_relWP.2 (couplingPost_pure_left_of_forall_mem_support h))) }
+  { rwp_pure_left := fun a y post => by
+      rw [OracleComp.ProgramLogic.PropLogic.wp_iff_forall_support]
+      exact propext couplingPost_pure_left_iff
+    rwp_pure_right := fun x b post => by
+      rw [OracleComp.ProgramLogic.PropLogic.wp_iff_forall_support]
+      refine propext (Iff.trans ⟨fun h ↦ ?_, fun h ↦ ?_⟩
+        (couplingPost_pure_left_iff (spec₁ := spec₂) (post := fun b a ↦ post a b))) <;>
+        exact relTriple_iff_relWP.1 (relTriple_symm (relTriple_iff_relWP.2 h)) }
 
 /-- The graph of a bijection on a query's responses couples the query with itself. -/
 theorem isCoupling_query_graph (t : spec₁.Domain) {f : spec₁.Range t → spec₁.Range t}
@@ -715,9 +647,8 @@ lemma relTriple_query_bij (t : spec₁.Domain)
       (fun a b => f a = b) := by
   let : MeasurableSpace (spec₁.Range t) := ⊤
   have hgraph : Measurable fun a : spec₁.Range t ↦ (a, f a) := Measurable.of_discrete
-  refine relTriple_iff_relWP.2 ⟨⟨_, isCoupling_query_graph t hf⟩, ?_⟩
-  exact (ae_map_iff hgraph.aemeasurable (Set.to_countable _).measurableSet).2
-    (Filter.Eventually.of_forall fun _ ↦ rfl)
+  exact relTriple_iff_relWP.2 ⟨⟨_, isCoupling_query_graph t hf⟩,
+    (ae_map_iff hgraph.aemeasurable .of_discrete).2 (.of_forall fun _ ↦ rfl)⟩
 
 /-- Bind rule specialized to two equal oracle queries coupled by a bijection.
 
@@ -735,7 +666,7 @@ lemma relTriple_bind_query_bij (t : spec₁.Domain)
       S :=
   relTriple_bind (R := fun a b => b = f a)
     (relTriple_post_mono (relTriple_query_bij t hf) fun _ _ h => h.symm)
-    fun a b hb => by simpa [hb] using hfg a
+    fun a _ hb => hb ▸ hfg a
 
 end uniformAnswerMeasure
 
@@ -763,9 +694,8 @@ lemma relTriple_uniformSample_bij
     RelTriple ($ᵗ α) ($ᵗ α) R := by
   let : MeasurableSpace α := ⊤
   have hgraph : Measurable fun a : α ↦ (a, f a) := Measurable.of_discrete
-  refine relTriple_iff_relWP.2 ⟨⟨_, isCoupling_uniformSample_graph hf⟩, ?_⟩
-  exact (ae_map_iff hgraph.aemeasurable (Set.to_countable _).measurableSet).2
-    (Filter.Eventually.of_forall hR)
+  exact relTriple_iff_relWP.2 ⟨⟨_, isCoupling_uniformSample_graph hf⟩,
+    (ae_map_iff hgraph.aemeasurable .of_discrete).2 (.of_forall hR)⟩
 
 /-- Bind rule specialized to two uniform samples coupled by a bijection.
 
@@ -778,11 +708,9 @@ lemma relTriple_bind_uniformSample_bij
     {S : RelPost γ δ}
     (hfg : ∀ a, RelTriple (fa a) (fb (f a)) S)
     (hf : Function.Bijective f) :
-    RelTriple (($ᵗ α : ProbComp α) >>= fa) (($ᵗ α : ProbComp α) >>= fb) S := by
-  refine relTriple_bind (R := fun a b => b = f a) ?_ ?_
-  · exact relTriple_uniformSample_bij hf _ (fun _ => rfl)
-  · intro a b hb
-    simpa [hb] using hfg a
+    RelTriple (($ᵗ α : ProbComp α) >>= fa) (($ᵗ α : ProbComp α) >>= fb) S :=
+  relTriple_bind (relTriple_uniformSample_bij hf (fun a b => b = f a) fun _ => rfl)
+    fun a _ hb => hb ▸ hfg a
 
 /-- Identity coupling for uniform sampling. -/
 lemma relTriple_uniformSample_refl :

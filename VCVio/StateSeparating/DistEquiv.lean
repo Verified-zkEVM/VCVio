@@ -97,30 +97,8 @@ theorem of_run_eq {left : Stateful I E σ₀} {right : Stateful I E σ₁}
 /-- Local equality of the joint response and state measures lifts through every client. -/
 theorem of_step [LawfulEvalDistSemantics (OracleComp I)] {left right : Stateful I E σ}
     (h : ∀ operation state, (left operation).run state =ᵈ (right operation).run state)
-    (state : σ) : DistEquiv left state right state := by
-  intro α _ client
-  let : MeasurableSpace σ := ⊤
-  simp only [Stateful.run, StateT.run'_eq, _root_.evalDist_map _ measurable_fst]
-  exact congrArg (Measure.map Prod.fst)
-    (evalDist_simulateQ_run_congr left right h client state)
-
-omit [EvalDistSemantics (OracleComp I)] in
-/-- Transporting a handler's state along an equivalence does not change what a client
-observes: simulating with the transported handler is the original simulation with the final
-state mapped back. -/
-private theorem simulateQ_run_transport {left : Stateful I E σ₁} (φ : σ₀ ≃ σ₁)
-    {α : Type} (client : OracleComp E α) (state : σ₀) :
-    (simulateQ (⟨fun operation ↦ StateT.mk fun s ↦
-        Prod.map id φ.symm <$> (left operation).run (φ s)⟩ : Stateful I E σ₀) client).run state =
-      Prod.map id φ.symm <$> (simulateQ left client).run (φ state) := by
-  induction client using OracleComp.inductionOn generalizing state with
-  | pure value => simp
-  | query_bind operation next ih =>
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query,
-      id_map, StateT.run_bind, StateT.run_mk, bind_map_left, map_bind, Prod.map_fst, id_eq,
-      Prod.map_snd]
-    refine congrArg _ (funext fun output ↦ ?_)
-    rw [ih, Equiv.apply_symm_apply]
+    (state : σ) : DistEquiv left state right state := fun client ↦
+  ((evalDistEq_simulateQ_run left right h client state).map Prod.fst).evalDist_eq
 
 /-- Local measure equality up to a state equivalence lifts through every client. -/
 theorem of_step_bij [LawfulEvalDistSemantics (OracleComp I)] {left : Stateful I E σ₀}
@@ -128,14 +106,12 @@ theorem of_step_bij [LawfulEvalDistSemantics (OracleComp I)] {left : Stateful I 
     (h : ∀ operation state,
       (left operation).run state =ᵈ Prod.map id φ.symm <$> (right operation).run (φ state))
     (state : σ₀) : DistEquiv left state right (φ state) := by
-  let transported : Stateful I E σ₀ := ⟨fun operation ↦ StateT.mk fun s ↦
-    Prod.map id φ.symm <$> (right operation).run (φ s)⟩
-  have hstep : DistEquiv left state transported state :=
-    of_step (fun operation s ↦ h operation s) state
-  intro α _ client
-  refine (hstep client).trans (congrArg evalDist ?_)
-  simp only [Stateful.run, StateT.run'_eq, transported, simulateQ_run_transport,
-    Functor.map_map, Prod.map_fst, id_eq]
+  refine DistEquiv.trans (of_step (right := right.transportState φ.symm) h state)
+    (of_run_eq fun client ↦ ?_)
+  have := map_run_simulateQ_eq_of_query_map_eq right (right.transportState φ.symm) φ.symm
+    (by simp) client (φ state)
+  rw [φ.symm_apply_apply] at this
+  simp [Stateful.run, StateT.run'_eq, ← this]
 
 /-- Equivalent handlers assign equal mass to every observable event. -/
 theorem prEvent_eq [LawfulEvalDistSemantics (OracleComp I)]
@@ -143,9 +119,8 @@ theorem prEvent_eq [LawfulEvalDistSemantics (OracleComp I)]
     {s₀ : σ₀} {s₁ : σ₁} (h : DistEquiv left s₀ right s₁)
     {α : Type} (client : OracleComp E α) (event : α → Prop) :
     Pr{let output ← left.run s₀ client}[event output] =
-      Pr{let output ← right.run s₁ client}[event output] := by
-  let : MeasurableSpace α := ⊤
-  rw [prEvent_eq_evalDist_of_discrete, prEvent_eq_evalDist_of_discrete, h client]
+      Pr{let output ← right.run s₁ client}[event output] :=
+  (h.run_evalDistEq client).prEvent_eq event
 
 /-- Boolean distinguishing advantage vanishes for equivalent probability-only handlers. -/
 theorem boolDist_eq_zero
@@ -200,15 +175,14 @@ theorem parSum_congr {h₁ h₁' : Stateful I₁ E₁ σ₁} {h₂ h₂' : State
     (hh₂ : ∀ operation state, (h₂ operation).run state =ᵈ (h₂' operation).run state)
     (s₁ : σ₁) (s₂ : σ₂) :
     DistEquiv (h₁.parSum h₂) (s₁, s₂) (h₁'.parSum h₂') (s₁, s₂) := by
-  refine of_step (fun operation state ↦ ?_) (s₁, s₂)
-  obtain ⟨a, b⟩ := state
-  rcases operation with t | t
+  refine of_step ?_ (s₁, s₂)
+  rintro (t | t) ⟨a, b⟩
   · rw [parSum_apply_inl_run, parSum_apply_inl_run]
-    exact EvalDistEq.map (((evalDistEq_liftComp_uniform _).trans (hh₁ t a)).trans
-      (evalDistEq_liftComp_uniform _).symm) _
+    exact ((evalDistEq_liftComp_uniform _).trans
+      ((hh₁ t a).trans (evalDistEq_liftComp_uniform _).symm)).map _
   · rw [parSum_apply_inr_run, parSum_apply_inr_run]
-    exact EvalDistEq.map (((evalDistEq_liftComp_uniform _).trans (hh₂ t b)).trans
-      (evalDistEq_liftComp_uniform _).symm) _
+    exact ((evalDistEq_liftComp_uniform _).trans
+      ((hh₂ t b).trans (evalDistEq_liftComp_uniform _).symm)).map _
 
 end parSum
 

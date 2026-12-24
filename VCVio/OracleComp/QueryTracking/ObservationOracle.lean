@@ -192,9 +192,7 @@ lemma runObs_liftM_query_inl [LawfulMonad m] (base : QueryImpl spec m)
     (encode : Ev → ω) (t : spec.Domain) :
     runObs base encode ((liftM (OracleSpec.query t : OracleQuery spec _) :
         OracleComp (spec + ObsSpec Ev) _)) = (·, 1) <$> base t := by
-  change (simulateQ ((eraseObsImpl base).withCost (obsCostFn encode))
-    (liftM ((spec + ObsSpec Ev).query (Sum.inl t)))).run = _
-  rw [simulateQ_spec_query, QueryImpl.withCost_apply, eraseObsImpl_inl]
+  refine (congrArg WriterT.run (simulateQ_spec_query _ (Sum.inl t))).trans ?_
   simp [obsCostFn]
 
 /-- `runObs` on a lifted base-spec computation: the trace is `1` (monoid identity). -/
@@ -218,9 +216,7 @@ lemma runObs_observe [LawfulMonad m] (base : QueryImpl spec m) (encode : Ev → 
     runObs base encode (observe (Ev := Ev) e :
         OracleComp (spec + ObsSpec Ev) PUnit) =
       pure (PUnit.unit, encode e) := by
-  change (simulateQ ((eraseObsImpl base).withCost (obsCostFn encode))
-    (liftM ((spec + ObsSpec Ev).query (Sum.inr e)))).run = _
-  rw [simulateQ_spec_query, QueryImpl.withCost_apply, eraseObsImpl_inr]
+  refine (congrArg WriterT.run (simulateQ_spec_query _ (Sum.inr e))).trans ?_
   simp [obsCostFn]
 
 end runObs

@@ -37,7 +37,7 @@ theorem initialReductionState_metadata [Zero F] [One F]
       Pairing.eraseValues (initialRealReductionState (F := F) (M := M) (T := T) g pk).1 := by
   simp only [initialReductionState, initialRealReductionState, Pairing.eraseValues,
     Pairing.eraseSourceValues, List.map_nil]
-  congr 2
+  rfl
 
 /-- Valid visible handles with the prescribed source values initialize the execution relation. -/
 theorem reductionRelated_initial [Zero F] [One F]
@@ -85,9 +85,7 @@ theorem runGen_reductionZeros [CommSemiring F]
     append, zero_smul, List.cons_append, List.nil_append, bind_pure_comp, map_pure,
     ne_eq, reduceCtorEq, not_false_eq_true, Function.update_of_ne,
     PFunctor.FreeM.pure_inj, Prod.mk.injEq]
-  refine ⟨rfl, ?_⟩
-  funext s
-  cases s <;> simp
+  exact ⟨rfl, funext fun s => by cases s <;> simp⟩
 
 /-- Zero allocation initializes the good branch with the challenge points as its public key. -/
 theorem reductionRelated_good [Zero F] [One F]
@@ -97,10 +95,9 @@ theorem reductionRelated_good [Zero F] [One F]
       (fun s => sourceChallengeTable (T := T) g x s ++ [0])
       (initialRealReductionState g x) := by
   apply reductionRelated_initial
-  · intro s
-    exact List.prefix_append _ _
-  · intro s
-    cases s <;> simp [sourceZeroHandles, initialReductionState, sourceChallengeTable, lookup]
+  · exact fun s => List.prefix_append _ _
+  · rintro (_ | _ | _) <;>
+      simp [sourceZeroHandles, initialReductionState, sourceChallengeTable, lookup]
   all_goals simp [sourceChallengeTable, lookup]
 
 /-- Installing a sampled public key initializes the bad branch after the private zero entries. -/
@@ -114,10 +111,8 @@ theorem reductionRelated_bad [CommSemiring F]
            | .gₜ => [0])
       (initialRealReductionState g (fun b => κ • g b)) := by
   apply reductionRelated_initial
-  · intro s
-    cases s <;> simp [sourceChallengeTable]
-  · intro s
-    cases s <;> simp [sourceZeroHandles, initialReductionState, lookup]
+  · rintro (_ | _ | _) <;> simp [sourceChallengeTable]
+  · rintro (_ | _ | _) <;> simp [sourceZeroHandles, initialReductionState, lookup]
   all_goals simp [lookup]
 
 end BLS.Generic
