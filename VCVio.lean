@@ -491,6 +491,7 @@ public import VCVio.OracleComp.Constructions.ReplicateMeasure
 public import VCVio.OracleComp.Constructions.SampleableType
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.GuessIndex
+public import VCVio.OracleComp.Constructions.SampleableType.Hybrid
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.Constructions.SampleableType.SchwartzZippel
 public import VCVio.OracleComp.Constructions.SampleableType.ZMod
