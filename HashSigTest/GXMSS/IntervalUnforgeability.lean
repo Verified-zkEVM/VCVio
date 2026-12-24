@@ -25,7 +25,7 @@ open SyncSignatureAlg
 
 /-- The interval theorem applies to a singleton code with no two-codeword witness. -/
 theorem singleton_endpoint :
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme ActiveSecurityProbe.hash
+    strongUnforgeableAdvantage (GXMSS.Interval.intervalScheme ActiveSecurityProbe.hash
       ActiveSecurityProbe.encoding 1 ActiveSecurityProbe.whole)
       ProbCompRuntime.probComp ActiveSecurityProbe.adversary ≤
       strongUnforgeabilityBound ActiveSecurityProbe.hash ActiveSecurityProbe.encoding 1 1

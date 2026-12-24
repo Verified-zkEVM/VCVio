@@ -126,7 +126,7 @@ def expectedHistory : History (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) :=
 
 def expectedView (e : Fin 8) :
     ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) :=
-  ((GXMSS.Interval.keys testHash middle () starts fillers).1, (e, true, testSignature),
+  ((GXMSS.Interval.intervalKeys testHash middle () starts fillers).1, (e, true, testSignature),
     expectedHistory)
 
 /-- With retry budget zero every request is refused. The history keeps the first request at each
@@ -184,8 +184,9 @@ example : testHash.thf.eval () (tweak testHash pair0) (embed testHash .childPair
 
 /-- The bound for the forger above, for either family. -/
 example (f : Family) :
-    Pr{let p ← (GXMSS.Interval.scheme testHash testEncoding 0 middle).interactionWithSecretKey
-        (requests 0)}[
+    Pr{let p ←
+        (GXMSS.Interval.intervalScheme testHash testEncoding 0 middle).interactionWithSecretKey
+          (requests 0)}[
         openingEvent testHash testEncoding 0 middle f p.1.complete.seed p.1.fillers p.2 = true] ≤
       TweakableHash.SM_DT_UD_Advantage
           (udAdversary testHash testEncoding 0 middle (requests 0) f) +

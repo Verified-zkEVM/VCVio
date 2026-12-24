@@ -24,7 +24,7 @@ so obtained and searches the forgery's opening for a collision with a recorded t
 The registration is adaptive: each target is a hash input built from earlier answers. Its run
 against the game's oracles records the positive chain steps of every epoch (`endpointTargets`)
 followed by the hash inputs of the tree in left, right, parent order, and returns the endpoints
-and the root of `GXMSS.Interval.keys`.
+and the root of `GXMSS.Interval.intervalKeys`.
 -/
 
 public section
@@ -226,8 +226,8 @@ private def tcrIntervalSetup [SampleableType H]
   return ⟨starts, fillers, key⟩
 
 /-- Run against the game's oracles, the setup samples the starts and the fillers, obtains the
-endpoints and the root of `GXMSS.Interval.keys`, and records the positive chain steps followed by
-the hash inputs of the tree with fillers. -/
+endpoints and the root of `GXMSS.Interval.intervalKeys`, and records the positive chain steps
+followed by the hash inputs of the tree with fillers. -/
 private theorem tcrIntervalSetup_run [SampleableType H] [DecidableEq T]
     (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP) (capacity : ℕ)
     (hcap : (merkleTcrProblem P).numTargets ≤ capacity) :
@@ -323,9 +323,9 @@ def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [SampleableType 
     | none => pure (0, P.vectorInput (state.starts 0))
     | some (endpoints, root) => do
       let pk : GXMSS.PublicKey PP H := ⟨root, pp⟩
-      let sk : GXMSS.Interval.SecretKey PP H h v I :=
+      let sk : IntervalSecretKey PP H h v I :=
         ⟨⟨pp, state.starts, endpoints⟩, state.fillers⟩
-      let out ← (scheme P enc K I).interactionWithKeys A pk sk
+      let out ← (intervalScheme P enc K I).interactionWithKeys A pk sk
       return intervalMerkleCandidate P enc I pp state.starts endpoints state.fillers out
 
 /-- The Merkle reduction at the complete tree's exact registration budget. -/

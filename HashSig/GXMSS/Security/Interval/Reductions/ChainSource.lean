@@ -812,8 +812,8 @@ private theorem runContextSpliced_honest_interval
       (P.chain pp guess.epoch guess.chain 0
         (guess.position.val + 1) (starts guess.epoch guess.chain))
       starts = (do
-        let (pk, sk) := GXMSS.Interval.keys P I pp starts fillers
-        let view ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
+        let (pk, sk) := intervalKeys P I pp starts fillers
+        let view ← (intervalScheme P enc K I).interactionWithKeys A pk sk
         let (publicKey, forgery, history) := view
         pure (⟨publicKey, sk.complete, forgery, history⟩ : ChainSpliceResult PP H M R h v)) := by
   have hend := splicedEndpoints_honest P pp guess starts
@@ -823,7 +823,7 @@ private theorem runContextSpliced_honest_interval
   rw [hend]
   dsimp only
   rw [hkernel]
-  simp only [intervalChainContext, GXMSS.Interval.keys_eq, GXMSS.keys,
+  simp only [intervalChainContext, intervalKeys_eq, keys,
     SyncSignatureAlg.interactionWithKeys, bind_assoc]
   rfl
 
@@ -856,8 +856,8 @@ private def fixedSelectedSourceProgram
       (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
     (fillers : Fillers I H) : ProbComp Bool := do
   let starts ← GXMSS.sampleStarts H h v
-  let (pk, sk) := GXMSS.Interval.keys P I pp starts fillers
-  let view ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
+  let (pk, sk) := intervalKeys P I pp starts fillers
+  let view ← (intervalScheme P enc K I).interactionWithKeys A pk sk
   let (publicKey, forgery, history) := view
   pure (intervalSelectedChainObservation P enc K I fillers guess
     ⟨publicKey, sk.complete, forgery, history⟩)

@@ -37,7 +37,7 @@ epoch it returns `none` without a query. -/
 @[expose] def oracleSign (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h) (core : GXMSS.Interval.SecretKey PP H h v I)
+    (budget : ℕ) (I : Interval h) (core : IntervalSecretKey PP H h v I)
     (epoch : Fin (2 ^ h)) (message : M) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
       (Option (Signature R H h v)) :=
@@ -50,7 +50,7 @@ epoch it returns `none` without a query. -/
 theorem oracleSign_bound (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (I : Interval h) (core : GXMSS.Interval.SecretKey PP H h v I)
+    (I : Interval h) (core : IntervalSecretKey PP H h v I)
     (epoch : Fin (2 ^ h)) (message : M) :
     IsTotalQueryBound (oracleSign hash enc p budget I core epoch message) budget := by
   unfold oracleSign
@@ -67,7 +67,7 @@ theorem oracleSign_bound (hash : HashInstance PP T X H h w v)
 theorem oracleSign_bound_of_not_isActive (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (I : Interval h) (core : GXMSS.Interval.SecretKey PP H h v I)
+    (I : Interval h) (core : IntervalSecretKey PP H h v I)
     (epoch : Fin (2 ^ h)) (message : M) (hinactive : ¬ Epoch.IsActive I epoch) :
     IsTotalQueryBound (oracleSign hash enc p budget I core epoch message) 0 := by
   unfold oracleSign
@@ -105,9 +105,9 @@ the setup queries `keyMaterialQueries` and keeps the derived secret key, and sig
     (budget : ℕ) (I : Interval h) :
     SyncSignatureAlg
       (OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response))
-      M (PublicKey PP H) (GXMSS.Interval.SecretKey PP H h v I)
+      M (PublicKey PP H) (IntervalSecretKey PP H h v I)
         (Signature R H h v) (Fin (2 ^ h)) where
-  keygen := (fun material => GXMSS.Interval.keys hash I material.1 material.2.1 material.2.2) <$>
+  keygen := (fun material => intervalKeys hash I material.1 material.2.1 material.2.2) <$>
     keyMaterialQueries I projection
   sign := oracleSign hash enc projection budget I
   verify := GXMSS.verify hash enc

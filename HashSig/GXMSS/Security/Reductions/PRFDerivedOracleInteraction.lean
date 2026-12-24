@@ -55,7 +55,7 @@ private theorem startQueries_complete (p : GXMSS.PRFDerived.Interpretation PP H 
 private theorem oracleSign_complete (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (core : GXMSS.Interval.SecretKey PP H h v (Interval.full h))
+    (core : GXMSS.Interval.IntervalSecretKey PP H h v (Interval.full h))
     (ep : Fin (2 ^ h)) (message : M) :
     AllQueriesSatisfy
       (GXMSS.Interval.PRFDerived.Unforgeability.oracleSign hash enc (intervalProjection p)
@@ -76,7 +76,7 @@ private theorem oracleSign_complete (hash : HashInstance PP T X H h w v)
 private theorem handler_complete [DecidableEq H] (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (core : GXMSS.Interval.SecretKey PP H h v (Interval.full h))
+    (core : GXMSS.Interval.IntervalSecretKey PP H h v (Interval.full h))
     (query : (unifSpec + SyncSignatureAlg.signingSpec (Fin (2 ^ h)) M
       (Signature R H h v)).Domain)
     (history : SyncSignatureAlg.History (Fin (2 ^ h)) M (Signature R H h v)) :

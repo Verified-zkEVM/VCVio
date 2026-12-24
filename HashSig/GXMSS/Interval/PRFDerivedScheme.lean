@@ -11,7 +11,7 @@ public import HashSig.GXMSS.PRFDerivedScheme
 /-!
 # PRF-derived generalized XMSS with an active interval
 
-The scheme `GXMSS.Interval.scheme` with all secret material derived from one key of a keyed
+The scheme `GXMSS.Interval.intervalScheme` with all secret material derived from one key of a keyed
 function. Its inputs are those of `GXMSS.PRFDerived.Query` and one more kind for the filler of
 each frontier node. Chain starts are derived only at active epochs; inactive epochs reuse the
 starts of the first active epoch. Only the active rows affect the public key and the signatures
@@ -82,8 +82,8 @@ theorem Query.complete_injective : Function.Injective
 /-- Transient material is recomputed from the one retained evaluator key. -/
 @[expose] def transientCore (hash : HashInstance PP T X H h w v) (I : Interval h)
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
-    (key : Key) : GXMSS.Interval.SecretKey PP H h v I :=
-  (GXMSS.Interval.keys hash I (publicSeed evaluate p key)
+    (key : Key) : IntervalSecretKey PP H h v I :=
+  (intervalKeys hash I (publicSeed evaluate p key)
     (starts I evaluate p key (publicSeed evaluate p key))
     (fillers I evaluate p key (publicSeed evaluate p key))).2
 
@@ -91,7 +91,7 @@ theorem Query.complete_injective : Function.Injective
 @[expose] def keys (hash : HashInstance PP T X H h w v) (I : Interval h)
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (key : Key) : PublicKey PP H × Key :=
-  ((GXMSS.Interval.keys hash I (publicSeed evaluate p key)
+  ((intervalKeys hash I (publicSeed evaluate p key)
     (starts I evaluate p key (publicSeed evaluate p key))
     (fillers I evaluate p key (publicSeed evaluate p key))).1, key)
 
@@ -107,7 +107,7 @@ complete-tree scheme for the evaluator restricted to the complete-tree queries. 
 that encodes. -/
 @[expose] def signResult (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (I : Interval h) (sk : GXMSS.Interval.SecretKey PP H h v I)
+    (I : Interval h) (sk : IntervalSecretKey PP H h v I)
     (ep : Fin (2 ^ h)) (msg : M) (randomizers : List R) :
     FirstSuccess.Result R (Signature R H h v) :=
   (GXMSS.PRFDerived.retryResult enc sk.complete.seed msg ep randomizers).map
@@ -175,7 +175,7 @@ theorem verify_of_run_output [DecidableEq H] (hash : HashInstance PP T X H h w v
       Option.map_eq_some_iff] at hsig
     obtain ⟨wr, hout, rfl⟩ := hsig
     have hword := GXMSS.PRFDerived.encode_of_retryResult_output enc _ msg ep _ wr hout
-    have hc := GXMSS.Interval.consistent_keys hash I (publicSeed evaluate p key)
+    have hc := intervalConsistent_intervalKeys hash I (publicSeed evaluate p key)
       (starts I evaluate p key (publicSeed evaluate p key))
       (fillers I evaluate p key (publicSeed evaluate p key))
     exact GXMSS.Interval.verify_signatureOfWord_isActive hash enc I _ _ hc ep he msg wr hword
@@ -211,13 +211,13 @@ theorem keys_full (hash : HashInstance PP T X H h w v)
     (evaluate : Evaluator Key PP M Response h v) (p : Interpretation PP H R Response)
     (key : Key) : keys hash (Interval.full h) evaluate p key =
       GXMSS.PRFDerived.keys hash (fun k q => evaluate k (Query.complete q)) p.toComplete key := by
-  simp [keys, GXMSS.PRFDerived.keys, GXMSS.Interval.keys_eq, GXMSS.keys,
+  simp [keys, GXMSS.PRFDerived.keys, intervalKeys_eq, GXMSS.keys,
     GXMSS.IntervalMerkle.root_full, starts_full, publicSeed, GXMSS.PRFDerived.publicSeed]
 
 /-- At the full interval, `signResult` is the complete-tree `signResult`. -/
 theorem signResult_full (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (sk : GXMSS.Interval.SecretKey PP H h v (Interval.full h))
+    (sk : IntervalSecretKey PP H h v (Interval.full h))
     (ep : Fin (2 ^ h)) (msg : M) (randomizers : List R) :
     signResult hash enc (Interval.full h) sk ep msg randomizers =
       GXMSS.PRFDerived.signResult hash enc sk.complete ep msg randomizers := by
@@ -237,7 +237,7 @@ theorem run_full (hash : HashInstance PP T X H h w v)
         key ep msg := by
   unfold run
   rw [ite_eq_left (Epoch.isActive_full ep), signResult_full]
-  simp [GXMSS.PRFDerived.run, transientCore, GXMSS.Interval.keys, GXMSS.keys,
+  simp [GXMSS.PRFDerived.run, transientCore, intervalKeys, GXMSS.keys,
     GXMSS.PRFDerived.transientCore, starts_full, publicSeed, GXMSS.PRFDerived.publicSeed,
     retryRandomizers, GXMSS.PRFDerived.retryRandomizers]
 

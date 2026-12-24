@@ -42,14 +42,14 @@ theorem ideal_adaptive_strong_correspondence_of_used_frontier [SampleableType H]
     (hretry : RetrySamplingLaw projection) (hfiller : UsedFillerSamplingLaw I projection) :
     𝒟[PRFScheme.prfIdealExperiment
       (prfReduction hash enc projection budget I adv)] =
-    𝒟[(GXMSS.Interval.scheme hash enc budget I).strongUnforgeableExperiment adv] := by
+    𝒟[(intervalScheme hash enc budget I).strongUnforgeableExperiment adv] := by
   let : MeasurableSpace (SyncSignatureAlg.ExperimentResult
     (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) := ⊤
   have hcorr := ideal_interaction_correspondence_of_used_frontier hash enc projection budget I adv
     hseed hstart hretry hfiller
   unfold IdealInteractionCorrespondence at hcorr
   have h := (EvalDistEq.of_evalDist_eq hcorr).map
-    (SyncSignatureAlg.strongValid (GXMSS.Interval.scheme hash enc budget I))
+    (SyncSignatureAlg.strongValid (intervalScheme hash enc budget I))
   unfold prfReduction PRFScheme.prfIdealExperiment SyncSignatureAlg.strongUnforgeableExperiment
   rw [simulateQ_map, StateT.run'_map']
   exact h.evalDist_eq
@@ -70,7 +70,7 @@ theorem ideal_adaptive_strong_correspondence [SampleableType H]
     (hretry : RetrySamplingLaw projection) (hfiller : FillerSamplingLaw projection) :
     𝒟[PRFScheme.prfIdealExperiment
       (prfReduction hash enc projection budget I adv)] =
-    𝒟[(GXMSS.Interval.scheme hash enc budget I).strongUnforgeableExperiment adv] := by
+    𝒟[(intervalScheme hash enc budget I).strongUnforgeableExperiment adv] := by
   exact ideal_adaptive_strong_correspondence_of_used_frontier hash enc projection budget I adv
     hseed hstart hretry (fun _ => hfiller)
 
@@ -98,7 +98,7 @@ theorem adaptive_strong_additive_bound_of_used_frontier
       ProbCompRuntime.probComp adv ≤
     prf.prfAdvantage (prfReduction hash enc projection budget I adv) +
       SyncSignatureAlg.strongUnforgeableAdvantage
-        (GXMSS.Interval.scheme hash enc budget I) ProbCompRuntime.probComp adv := by
+        (intervalScheme hash enc budget I) ProbCompRuntime.probComp adv := by
   have hcorr := ideal_adaptive_strong_correspondence_of_used_frontier hash enc projection budget I
     adv hseed hstart hretry hfiller
   have h := Measure.apply_true_le_add_boolDist
@@ -117,7 +117,7 @@ theorem adaptive_strong_additive_bound
       ProbCompRuntime.probComp adv ≤
     prf.prfAdvantage (prfReduction hash enc projection budget I adv) +
       SyncSignatureAlg.strongUnforgeableAdvantage
-        (GXMSS.Interval.scheme hash enc budget I) ProbCompRuntime.probComp adv := by
+        (intervalScheme hash enc budget I) ProbCompRuntime.probComp adv := by
   exact adaptive_strong_additive_bound_of_used_frontier hash enc prf projection budget I adv
     hseed hstart hretry (fun _ => hfiller)
 
