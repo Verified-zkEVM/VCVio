@@ -37,7 +37,7 @@ epoch it returns `none` without a query. -/
 @[expose] def oracleSign (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h) (core : GXMSS.Interval.SecretKey PP H h v I)
+    (budget : ℕ) (I : Interval h) (core : IntervalSecretKey PP H h v I)
     (epoch : Fin (2 ^ h)) (message : M) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
       (Option (Signature R H h v)) :=
@@ -50,7 +50,7 @@ epoch it returns `none` without a query. -/
 theorem oracleSign_bound (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (I : Interval h) (core : GXMSS.Interval.SecretKey PP H h v I)
+    (I : Interval h) (core : IntervalSecretKey PP H h v I)
     (epoch : Fin (2 ^ h)) (message : M) :
     IsTotalQueryBound (oracleSign hash enc p budget I core epoch message) budget := by
   unfold oracleSign
@@ -67,7 +67,7 @@ theorem oracleSign_bound (hash : HashInstance PP T X H h w v)
 theorem oracleSign_bound_of_not_isActive (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (I : Interval h) (core : GXMSS.Interval.SecretKey PP H h v I)
+    (I : Interval h) (core : IntervalSecretKey PP H h v I)
     (epoch : Fin (2 ^ h)) (message : M) (hinactive : ¬ Epoch.IsActive I epoch) :
     IsTotalQueryBound (oracleSign hash enc p budget I core epoch message) 0 := by
   unfold oracleSign
@@ -98,16 +98,16 @@ theorem oracleSign_real
 the setup queries `keyMaterialQueries` and keeps the derived secret key, and signing is
 `oracleSign`. Answering the function oracle with the real PRF gives the PRF-derived scheme
 (`prfRealExperiment_prfReduction`). -/
-@[expose] noncomputable def oracleScheme [DecidableEq H]
+@[expose] def oracleScheme [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (budget : ℕ) (I : Interval h) :
     SyncSignatureAlg
       (OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response))
-      M (PublicKey PP H) (GXMSS.Interval.SecretKey PP H h v I)
+      M (PublicKey PP H) (IntervalSecretKey PP H h v I)
         (Signature R H h v) (Fin (2 ^ h)) where
-  keygen := (fun material => GXMSS.Interval.keys hash I material.1 material.2.1 material.2.2) <$>
+  keygen := (fun material => intervalKeys hash I material.1 material.2.1 material.2.2) <$>
     keyMaterialQueries I projection
   sign := oracleSign hash enc projection budget I
   verify := GXMSS.verify hash enc
@@ -115,7 +115,7 @@ the setup queries `keyMaterialQueries` and keeps the derived secret key, and sig
 /-- The unforgeability interaction of `oracleScheme` with the function oracle left open: make
 the setup queries, then run the adversary with its uniform sampling forwarded and its signing
 queries answered by `oracleSign`. -/
-@[expose] noncomputable def oracleInteraction [DecidableEq H]
+@[expose] def oracleInteraction [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
@@ -134,7 +134,7 @@ queries answered by `oracleSign`. -/
 /-- The PRF distinguisher built from a strong-unforgeability adversary: run `oracleInteraction`
 against the function oracle and output whether the adversary forged. It never sees the PRF key;
 the public key it hands the adversary is computed from oracle answers. -/
-@[expose] noncomputable def prfReduction [DecidableEq H] [DecidableEq M]
+@[expose] def prfReduction [DecidableEq H] [DecidableEq M]
     [DecidableEq (Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))

@@ -71,11 +71,7 @@ variable [MonadAttach m] [ExactMonadAttach m]
 /-- Reachable outputs of a lifted computation are reachable in the computation. -/
 theorem mem_support_of_mem_support_lift {mx : m α} {a : α}
     (ha : a ∈ support (OptionT.lift mx)) : a ∈ support mx := by
-  rw [MonadAttach.mem_support, MonadAttach.OptionT.canReturn_iff, OptionT.run_lift,
-    MonadAttach.mem_support_bind] at ha
-  obtain ⟨a', ha', h⟩ := ha
-  rw [MonadAttach.mem_support_pure] at h
-  exact Option.some_injective _ h ▸ ha'
+  simpa [MonadAttach.OptionT.canReturn_iff] using ha
 
 variable [EvalDistSemantics m] [LawfulEvalDistSemantics m]
 

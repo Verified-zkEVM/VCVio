@@ -24,7 +24,7 @@ so obtained and searches the forgery's opening for a collision with a recorded t
 The registration is adaptive: each target is a hash input built from earlier answers. Its run
 against the game's oracles records the positive chain steps of every epoch (`endpointTargets`)
 followed by the hash inputs of the tree in left, right, parent order, and returns the endpoints
-and the root of `GXMSS.Interval.keys`.
+and the root of `GXMSS.Interval.intervalKeys`.
 -/
 
 public section
@@ -215,7 +215,7 @@ private structure IntervalTCRState (H : Type) (h v : ℕ) (I : Interval h) where
   fillers : Fillers I H
   key : Option ((Fin (2 ^ h) → Fin v → H) × H)
 
-private noncomputable def tcrIntervalSetup [SampleableType H]
+private def tcrIntervalSetup [SampleableType H]
     (P : HashInstance PP T X H h w v) (I : Interval h) (capacity : ℕ) :
     OracleComp (unifSpec + (SM_DT_TCR_challengeSpec T X H +
       collectionSpec (SM_DT_TCR_Problem.standalone P.thf capacity).thColl))
@@ -226,8 +226,8 @@ private noncomputable def tcrIntervalSetup [SampleableType H]
   return ⟨starts, fillers, key⟩
 
 /-- Run against the game's oracles, the setup samples the starts and the fillers, obtains the
-endpoints and the root of `GXMSS.Interval.keys`, and records the positive chain steps followed by
-the hash inputs of the tree with fillers. -/
+endpoints and the root of `GXMSS.Interval.intervalKeys`, and records the positive chain steps
+followed by the hash inputs of the tree with fillers. -/
 private theorem tcrIntervalSetup_run [SampleableType H] [DecidableEq T]
     (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP) (capacity : ℕ)
     (hcap : (merkleTcrProblem P).numTargets ≤ capacity) :
@@ -308,7 +308,7 @@ private def intervalMerkleCandidate [DecidableEq T] [DecidableEq X] [DecidableEq
 hash inputs, stopping at the first refusal. If all are accepted, the endpoints and root form the
 key on which it runs the forger after the seed is revealed. It returns the registered target and
 colliding input found by `intervalMerkleCandidate`. -/
-noncomputable def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [SampleableType R]
+def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
@@ -323,13 +323,13 @@ noncomputable def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [S
     | none => pure (0, P.vectorInput (state.starts 0))
     | some (endpoints, root) => do
       let pk : GXMSS.PublicKey PP H := ⟨root, pp⟩
-      let sk : GXMSS.Interval.SecretKey PP H h v I :=
+      let sk : IntervalSecretKey PP H h v I :=
         ⟨⟨pp, state.starts, endpoints⟩, state.fillers⟩
-      let out ← (scheme P enc K I).interactionWithKeys A pk sk
+      let out ← (intervalScheme P enc K I).interactionWithKeys A pk sk
       return intervalMerkleCandidate P enc I pp state.starts endpoints state.fillers out
 
 /-- The Merkle reduction at the complete tree's exact registration budget. -/
-noncomputable def merkleTargetCollisionAdversary [SampleableType H] [SampleableType R]
+def merkleTargetCollisionAdversary [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)

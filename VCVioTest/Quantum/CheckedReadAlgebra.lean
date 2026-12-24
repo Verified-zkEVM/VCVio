@@ -65,9 +65,13 @@ example (χ : AddChar (ZMod 1 × ZMod 2) ℂ) (D D' : Database Unit (ZMod 1)) :
   rw [checkedReadFourier_conj_apply]
   simp
 
+#guard_msgs (drop info) in
 #check @DatabaseSupportedOn.conj_checkedReadProjector
+#guard_msgs (drop info) in
 #check @QuerySupportedOn.conj_selectedCheckedReadProjector
+#guard_msgs (drop info) in
 #check @truncatedCheckedRead_eq
+#guard_msgs (drop info) in
 #check @truncatedValidity_eq
 
 

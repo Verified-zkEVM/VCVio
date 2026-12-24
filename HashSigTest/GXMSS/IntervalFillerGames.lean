@@ -79,9 +79,9 @@ def testHash : HashInstance Unit TestTweak TestInput Bool 3 1 1 where
   digestInput := ⟨TestInput.digest, by intro a b hab; cases hab; rfl⟩
   pairInput := ⟨TestInput.pair, by intro a b hab; cases hab; rfl⟩
   vectorInput := ⟨TestInput.vector, by intro a b hab; cases hab; rfl⟩
-  chainTweak := ⟨TestTweak.chain, by intro a b hab; cases hab; rfl⟩
-  treeTweak := ⟨TestTweak.tree, by intro a b hab; cases hab; rfl⟩
-  chain_ne_tree := by intro c t heq; cases heq
+  tweak := ⟨Sum.elim TestTweak.chain TestTweak.tree,
+    Function.Injective.sumElim (by intro a b hab; cases hab; rfl) (by intro a b hab; cases hab; rfl)
+      (by intro c t heq; cases heq)⟩
 
 def word : IncomparableEncoding.Codeword 1 2 := fun _ => 0
 
@@ -126,7 +126,7 @@ def expectedHistory : History (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) :=
 
 def expectedView (e : Fin 8) :
     ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) :=
-  ((GXMSS.Interval.keys testHash middle () starts fillers).1, (e, true, testSignature),
+  ((GXMSS.Interval.intervalKeys testHash middle () starts fillers).1, (e, true, testSignature),
     expectedHistory)
 
 /-- With retry budget zero every request is refused. The history keeps the first request at each
@@ -184,8 +184,9 @@ example : testHash.thf.eval () (tweak testHash pair0) (embed testHash .childPair
 
 /-- The bound for the forger above, for either family. -/
 example (f : Family) :
-    Pr{let p ← (GXMSS.Interval.scheme testHash testEncoding 0 middle).interactionWithSecretKey
-        (requests 0)}[
+    Pr{let p ←
+        (GXMSS.Interval.intervalScheme testHash testEncoding 0 middle).interactionWithSecretKey
+          (requests 0)}[
         openingEvent testHash testEncoding 0 middle f p.1.complete.seed p.1.fillers p.2 = true] ≤
       TweakableHash.SM_DT_UD_Advantage
           (udAdversary testHash testEncoding 0 middle (requests 0) f) +

@@ -76,9 +76,8 @@ theorem perfectlyHiding_of_forall [FinEnum ι] [Ring F] [SampleableType F]
   intro pp hpp a b
   obtain ⟨d, hd⟩ := (hh pp hpp).surjective
     (representationEval (fun i => pp (some i)) a - representationEval (fun i => pp (some i)) b)
-  have hb : Function.Bijective (fun r : F => r + d) :=
-    ⟨fun _ _ he => add_right_cancel he, fun r => ⟨r - d, sub_add_cancel r d⟩⟩
-  have he := (SampleableType.map_uniformSample_evalDistEq_of_bijective hb).map
+  have he := (SampleableType.map_uniformSample_evalDistEq_of_bijective
+    (Equiv.addRight d).bijective).map
     (fun r => commitValue (fun i => pp (some i)) (pp none) b r)
   have hv (r : F) : commitValue (fun i => pp (some i)) (pp none) b (r + d) =
       commitValue (fun i => pp (some i)) (pp none) a r := by
@@ -113,11 +112,7 @@ private theorem openingDifference_wins [Fintype ι] [Field F]
     openingDifference a b r s ≠ 0 ∧
       ∑ i, openingDifference a b r s i • pp i = 0 := by
   constructor
-  · intro hz
-    apply hne
-    apply sub_eq_zero.mp
-    funext i
-    exact congrFun hz (some i)
+  · exact fun hz => hne (funext fun i => sub_eq_zero.mp (congrFun hz (some i)))
   · have hd := sub_eq_zero.mpr he
     simpa [commitValue, representationEval, openingDifference, Fintype.sum_option,
       sub_smul, Finset.sum_sub_distrib, add_sub_add_comm, add_comm] using hd
@@ -132,9 +127,7 @@ theorem bindingAdvantage_le_relation [FinEnum ι]
   rw [bindingAdvantage, ← prEvent_eq_evalDist_singleton _ true]
   simp only [bindingExperiment, scheme, uniformSetup, plainExperiment, experiment,
     plainAdversary, StateT.run'_eq, map_run_plainImpl, bindingReduction, prEvent_norm]
-  apply prEvent_bind_mono_of_support
-  intro x _
-  apply prEvent_mono
+  refine prEvent_bind_mono_of_support _ _ _ fun x _ => prEvent_mono _ _ _ ?_
   rintro ⟨c, a, r, b, s⟩ hw
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hw ⊢
   -- The experiment sums over `Option ι` with the `Fintype` instance of its enumeration.

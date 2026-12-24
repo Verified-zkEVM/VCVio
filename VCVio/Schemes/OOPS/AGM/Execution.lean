@@ -78,13 +78,10 @@ theorem fixedRun_good_sound {F T G₁ G₂ Gₜ : Type} [Field F]
       List.map_nil, List.map_map]
     congr 1
     · simp [f]
-    · apply List.map_congr_left
-      intro q _
+    · refine List.map_congr_left fun q _ => ?_
       cases q <;> simp [f, smul_smul, mul_comm]
   rw [hb, evaluate_map] at hv
-  dsimp only
-  change (z.1.value.groups false).headD 0 = _
-  rw [← hv]
+  refine hv.symm.trans ?_
   simp [f, basis, add_smul, mul_smul]
 
 private theorem reductionRun_eq_table {F T G₁ G₂ Gₜ R V : Type} [Field F]

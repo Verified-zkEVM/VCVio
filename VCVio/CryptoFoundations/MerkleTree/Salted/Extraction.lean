@@ -44,9 +44,8 @@ variable {X Y Msg Salt : Type} [DecidableEq X] [LinearOrder Y] [SampleableType S
 theorem openingQueryBound (L : ℕ) (hL : ∀ i, 2 ^ d i ≤ L) :
     OpeningQueryBound (fun i ↦ nonadaptiveCheck enc (d i)) (2 * L - 1) := by
   intro i rt ans td pf hpf pairs hpairs
-  have heq : pf = opening (d i) ans.dom td := by
+  obtain rfl : pf = opening (d i) ans.dom td := by
     simpa [scheme, DetVectorCommitment.toVectorCommitment] using hpf
-  subst pf
   have h := length_pairs_opening_le enc rt ans ans.dom td pairs hpairs
   have hi := hL i
   omega

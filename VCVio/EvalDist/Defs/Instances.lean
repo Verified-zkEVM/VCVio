@@ -31,15 +31,11 @@ namespace Id
 
 instance : HasEvalFinset Id where
   finSupport x := {x}
-  coe_finSupport x := by
-    change (↑({x.run} : Finset _) : Set _) = support (pure x.run : Id _)
-    rw [Finset.coe_singleton]
-    exact (MonadAttach.support_pure x.run).symm
+  coe_finSupport x := (Finset.coe_singleton _).trans (MonadAttach.support_pure x.run).symm
 
 @[grind =]
-lemma support_eq_singleton (x : Id α) : support x = {x.run} := by
-  change support (pure x.run : Id _) = {x.run}
-  exact MonadAttach.support_pure _
+lemma support_eq_singleton (x : Id α) : support x = {x.run} :=
+  MonadAttach.support_pure x.run
 
 @[simp, grind =]
 lemma finSupport_eq_singleton [DecidableEq α] (x : Id α) : finSupport x = {x.run} := rfl

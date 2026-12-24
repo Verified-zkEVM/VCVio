@@ -84,32 +84,21 @@ theorem degreeClosed_pairingSig (d₁ d₂ dₜ : ℕ) :
 
 private theorem lookup_mem {A : Type} [Zero A] (tbl : Tbl (fun _ : S => A)) (s : S) (a : Handle) :
     lookup tbl s a ∈ tbl s ++ [0] := by
-  by_cases h : a < (tbl s).length
-  · simp only [lookup, List.getD_eq_getElem _ _ h, List.mem_append, List.mem_singleton]
-    exact Or.inl (List.getElem_mem h)
-  · rw [lookup, List.getD_eq_default _ _ (Nat.le_of_not_gt h)]
-    simp
+  grind [lookup]
 
 /-- Reading a degree-bounded table, including the zero default, preserves the bound. -/
 theorem DegreeLE.lookup [CommSemiring F] {D : S → ℕ} {tbl : Tbl (fun _ : S => MvPolynomial ι F)}
     (h : DegreeLE D tbl) (s : S) (a : Handle) : (lookup tbl s a).totalDegree ≤ D s := by
-  have hm := lookup_mem tbl s a
-  simp only [List.mem_append, List.mem_singleton] at hm
-  rcases hm with hm | hm
+  obtain hm | hm := List.mem_append.mp (lookup_mem tbl s a)
   · exact h s _ hm
-  · simp [hm]
+  · simp [List.mem_singleton.mp hm]
 
 private theorem degreeLE_append [CommSemiring F] [DecidableEq S] {D : S → ℕ}
     {tbl : Tbl (fun _ : S => MvPolynomial ι F)} (h : DegreeLE D tbl)
     (s : S) (p : MvPolynomial ι F) (hp : p.totalDegree ≤ D s) : DegreeLE D (append tbl s p) := by
   intro t v hv
-  by_cases ht : t = s
-  · subst t
-    simp only [append, Function.update_self, List.mem_append, List.mem_singleton] at hv
-    rcases hv with hv | rfl
-    · exact h s v hv
-    · exact hp
-  · exact h t v (by simpa [append, ht] using hv)
+  rw [append, Function.update_apply] at hv
+  grind [DegreeLE]
 
 /-- One symbolic group query preserves the degree bound, for any observation. -/
 theorem impl_degreeLE [CommSemiring F] [DecidableEq S]
@@ -120,41 +109,17 @@ theorem impl_degreeLE [CommSemiring F] [DecidableEq S]
     (z : spec F σ t × Tbl (fun _ : S => MvPolynomial ι F))
     (hz : z ∈ support ((impl (symbolic F σ ι) obs ProbComp t).run tbl)) :
     DegreeLE D z.2 := by
-  cases t with
-  | add s a b =>
-    simp only [impl_apply, push, StateT.run, modifyGet, MonadStateOf.modifyGet,
-      StateT.modifyGet] at hz
-    replace hz := (mem_support_pure_iff _ _).mp hz
-    subst z
-    exact degreeLE_append htbl s _ ((MvPolynomial.totalDegree_add _ _).trans
-      (max_le (htbl.lookup s a) (htbl.lookup s b)))
-  | smul s c a =>
-    simp only [impl_apply, push, StateT.run, modifyGet, MonadStateOf.modifyGet,
-      StateT.modifyGet] at hz
-    replace hz := (mem_support_pure_iff _ _).mp hz
-    subst z
-    exact degreeLE_append htbl s _ ((MvPolynomial.totalDegree_smul_le c _).trans
-      (htbl.lookup s a))
-  | eq s a b =>
-    have h := impl_table_step (symbolic F σ ι) obs (.eq s a b) tbl z hz
-    have he : z.2 = tbl := h
-    simpa only [he] using htbl
-  | lin o a =>
-    simp only [impl_apply, push, StateT.run, modifyGet, MonadStateOf.modifyGet,
-      StateT.modifyGet] at hz
-    replace hz := (mem_support_pure_iff _ _).mp hz
-    subst z
-    apply degreeLE_append htbl (σ.ltgt o)
-    simpa only [symbolic_lin_apply] using (htbl.lookup (σ.lsrc o) a).trans (hD.1 o)
-  | bil o a b =>
-    simp only [impl_apply, push, StateT.run, modifyGet, MonadStateOf.modifyGet,
-      StateT.modifyGet] at hz
-    replace hz := (mem_support_pure_iff _ _).mp hz
-    subst z
-    apply degreeLE_append htbl (σ.tgt o)
-    simp only [symbolic_bil_apply]
-    exact (MvPolynomial.totalDegree_mul _ _).trans
-      ((Nat.add_le_add (htbl.lookup (σ.src₁ o) a) (htbl.lookup (σ.src₂ o) b)).trans (hD.2 o))
+  cases t <;> obtain rfl := (mem_support_pure_iff _ _).mp hz
+  case add s a b => exact degreeLE_append htbl s _ ((MvPolynomial.totalDegree_add _ _).trans
+    (max_le (htbl.lookup s a) (htbl.lookup s b)))
+  case smul s c a => exact degreeLE_append htbl s _ ((MvPolynomial.totalDegree_smul_le c _).trans
+    (htbl.lookup s a))
+  case eq => exact htbl
+  case lin o a => exact degreeLE_append htbl _ _ (by
+    simpa only [symbolic_lin_apply] using (htbl.lookup _ a).trans (hD.1 o))
+  case bil o a b => exact degreeLE_append htbl _ _ (by
+    simpa only [symbolic_bil_apply] using (MvPolynomial.totalDegree_mul _ _).trans
+      ((Nat.add_le_add (htbl.lookup _ a) (htbl.lookup _ b)).trans (hD.2 o)))
 
 /-- Every reachable table of a symbolic generic run has the initial degree bound. -/
 theorem runGen_degreeLE [CommSemiring F] [DecidableEq S]
@@ -166,19 +131,10 @@ theorem runGen_degreeLE [CommSemiring F] [DecidableEq S]
     (z : α × Tbl (fun _ : S => MvPolynomial ι F))
     (hz : z ∈ support (runGen (symbolic F σ ι) obs oa tbl)) :
     DegreeLE D z.2 := by
-  induction oa using OracleComp.inductionOn generalizing tbl with
-  | pure a =>
-    simp only [runGen, run, simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
-    subst z
-    exact htbl
-  | query_bind t k ih =>
-    simp only [runGen, run, simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
-      mem_support_bind_iff] at hz
-    obtain ⟨w, hw, hz⟩ := hz
-    apply ih w.1 w.2 _ hz
-    cases t with
-    | inl t => exact impl_degreeLE hD obs t tbl htbl w hw
-    | inr t => simpa only [preservesTbl_coins t tbl w hw] using htbl
+  refine simulateQ_run_preserves_inv_of_query _ (DegreeLE D) ?_ oa tbl htbl z hz
+  rintro (t | t) tbl htbl w hw
+  · exact impl_degreeLE hD obs t tbl htbl w hw
+  · exact (preservesTbl_coins t tbl w hw).symm ▸ htbl
 
 /-! ## Collisions in the final table -/
 
@@ -191,17 +147,14 @@ private theorem tableCollision_mono {A B : Type} [Zero A] {obs : S → A → B}
     {tbl tbl' : Tbl (fun _ : S => A)} (hp : ∀ s, tbl s <+: tbl' s)
     (h : TableCollision obs tbl) : TableCollision obs tbl' := by
   obtain ⟨s, p, hp', q, hq, hne, he⟩ := h
-  refine ⟨s, p, ?_, q, ?_, hne, he⟩
-  all_goals
-    rw [List.mem_append] at *
-    exact Or.imp (fun h => (hp s).subset h) id (by assumption)
+  have hs : tbl s ++ [0] ⊆ tbl' s ++ [0] := ((hp s).sublist.append_right [0]).subset
+  exact ⟨s, p, hs hp', q, hs hq, hne, he⟩
 
 private theorem isCollision_tableCollision {A B : Type} [Zero A] {σ : Sig S}
     {K : Type} {obs : S → A → B} {tbl : Tbl (fun _ : S => A)} {t : Query K σ}
     (h : IsCollision obs tbl t) : TableCollision obs tbl := by
-  cases t with
-  | eq s a b => exact ⟨s, _, lookup_mem tbl s a, _, lookup_mem tbl s b, h⟩
-  | _ => exact h.elim
+  match t, h with
+  | .eq s a b, h => exact ⟨s, _, lookup_mem tbl s a, _, lookup_mem tbl s b, h⟩
 
 private theorem runFlag_tableCollision {K A B : Type} [CommSemiring K] [DecidableEq S]
     [AddCommMonoid A] [Module K A] [DecidableEq A] [DecidableEq B] {σ : Sig S}
@@ -212,34 +165,16 @@ private theorem runFlag_tableCollision {K A B : Type} [CommSemiring K] [Decidabl
     (hz : z ∈ support (runFlag M obs (fun _ => id)
       ((QueryImpl.ofLift unifSpec ProbComp).liftTarget (StateT (Tbl (fun _ : S => A)) ProbComp))
       oa st)) : z.2.2 = true → TableCollision obs z.2.1 := by
-  induction oa using OracleComp.inductionOn generalizing st with
-  | pure a =>
-    simp only [runFlag, simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
-    subst z
-    exact hst
-  | query_bind t k ih =>
-    simp only [runFlag, simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
-      mem_support_bind_iff] at hz
-    obtain ⟨w, hw, hz⟩ := hz
-    apply ih w.1 w.2 _ hz
-    cases t with
-    | inl t =>
-      simp only [QueryImpl.add_apply_inl, flagHandler,
-        QueryImpl.mem_support_extendState_run_iff] at hw
-      intro hb
-      have hp := impl_prefix M (fun _ => id) t st.1 (w.1, w.2.1) hw.1
-      apply tableCollision_mono hp
-      rw [hw.2, Bool.or_eq_true] at hb
-      rcases hb with hb | hb
-      · exact hst hb
-      · exact isCollision_tableCollision (of_decide_eq_true hb)
-    | inr t =>
-      simp only [QueryImpl.add_apply_inr, liftGameFlag,
-        QueryImpl.mem_support_extendState_run_iff] at hw
-      intro hb
-      have he : w.2.1 = st.1 := preservesTbl_coins t st.1 (w.1, w.2.1) hw.1
-      rw [he]
-      exact hst (hw.2 ▸ hb)
+  refine simulateQ_run_preserves_inv_of_query _
+    (fun st => st.2 = true → TableCollision obs st.1) ?_ oa st hst z hz
+  rintro (t | t) st hst w hw hb
+  · rw [QueryImpl.add_apply_inl, flagHandler, QueryImpl.mem_support_extendState_run_iff] at hw
+    rw [hw.2, Bool.or_eq_true, decide_eq_true_iff] at hb
+    exact tableCollision_mono (impl_prefix M _ t st.1 _ hw.1)
+      (hb.elim hst isCollision_tableCollision)
+  · rw [QueryImpl.add_apply_inr, liftGameFlag, QueryImpl.mem_support_extendState_run_iff] at hw
+    rw [show w.2.1 = st.1 from preservesTbl_coins t st.1 _ hw.1]
+    exact hst (hw.2 ▸ hb)
 
 /-- A collision during exact comparison implies a collision among final entries and zero.
 This bound includes equality queries whose handles are out of range. -/
@@ -249,17 +184,8 @@ theorem collisionProbGen_le_tableCollision {K A B : Type} [CommSemiring K] [Deci
     (oa : OracleComp (genSpec K σ) α) (tbl : Tbl (fun _ : S => A)) :
     collisionProbGen M obs oa tbl ≤
       Pr{let z ← runGen M (fun _ => id) oa tbl}[TableCollision obs z.2] := by
-  let game := (QueryImpl.ofLift unifSpec ProbComp).liftTarget
-    (StateT (Tbl (fun _ : S => A)) ProbComp)
-  change Pr{let z ← runFlag M obs (fun _ => id) game oa (tbl, false)}[z.2.2 = true] ≤ _
-  have h := prEvent_mono_of_support (runFlag M obs (fun _ => id) game oa (tbl, false))
-    (fun z => z.2.2 = true) (fun z => TableCollision obs z.2.1)
-    (fun z hz => runFlag_tableCollision M obs oa (tbl, false) (by simp) z hz)
-  have he := runFlag_project M obs (fun _ => id) game oa (tbl, false)
-  change Prod.map id Prod.fst <$> runFlag M obs (fun _ => id) game oa (tbl, false) =
-    runGen M (fun _ => id) oa tbl at he
-  rw [← he]
-  simpa only [Functor.map_map, Function.comp_def, Prod.map] using h
+  rw [runGen, ← runFlag_project M obs (fun _ => id) _ oa (tbl, false), Functor.map_map]
+  exact prEvent_mono_of_support _ _ _ (runFlag_tableCollision M obs oa (tbl, false) (by simp))
 
 /-! ## Counting polynomial collisions -/
 
@@ -273,11 +199,10 @@ private theorem pair_collision_le [CommRing F] (xs : ProbComp (ι → F)) {d : �
     Pr{let x ← xs}[p ≠ q ∧ MvPolynomial.eval x p = MvPolynomial.eval x q] ≤ ε := by
   by_cases h : p = q
   · simp [h]
-  · apply (prEvent_mono xs _ (fun x => MvPolynomial.eval x (p - q) = 0) ?_).trans
-      (hε (p - q) (sub_ne_zero.mpr h) ((MvPolynomial.totalDegree_sub _ _).trans
-        (max_le hp hq)))
-    intro x hx
-    simpa only [map_sub, sub_eq_zero] using hx.2
+  · refine (prEvent_mono xs _ (fun x => MvPolynomial.eval x (p - q) = 0) fun x hx => ?_).trans
+      (hε (p - q) (sub_ne_zero.mpr h)
+        ((MvPolynomial.totalDegree_sub _ _).trans (max_le hp hq)))
+    rw [map_sub, hx.2, sub_self]
 
 private theorem list_collision_le [CommRing F] (xs : ProbComp (ι → F)) {d : ℕ} {ε : ℝ≥0∞}
     (hε : ∀ f : MvPolynomial ι F, f ≠ 0 → f.totalDegree ≤ d →
@@ -286,9 +211,7 @@ private theorem list_collision_le [CommRing F] (xs : ProbComp (ι → F)) {d : �
     Pr{let x ← xs}[ListCollision ps x] ≤ (ps.length.choose 2 : ℝ≥0∞) * ε := by
   classical
   induction ps with
-  | nil =>
-    rw [prEvent_eq_zero_of_forall_not xs _ (by simp [ListCollision])]
-    exact zero_le
+  | nil => simp [prEvent_eq_zero_of_forall_not, ListCollision]
   | cons p ps ih =>
     have hu : Pr{let x ← xs}[∃ q ∈ ps, p ≠ q ∧
         MvPolynomial.eval x p = MvPolynomial.eval x q] ≤ (ps.length : ℝ≥0∞) * ε := by
@@ -297,29 +220,16 @@ private theorem list_collision_le [CommRing F] (xs : ProbComp (ι → F)) {d : �
         (fun q hq => pair_collision_le xs hε p q (hd p (by simp))
           (hd q (List.mem_cons_of_mem p (List.mem_toFinset.mp hq))))
       simp only [List.mem_toFinset] at h
-      apply h.trans
-      gcongr
-      exact List.toFinset_card_le ps
+      grw [h, List.toFinset_card_le]
     have hm : Pr{let x ← xs}[ListCollision (p :: ps) x] ≤
         Pr{let x ← xs}[(∃ q ∈ ps, p ≠ q ∧
           MvPolynomial.eval x p = MvPolynomial.eval x q) ∨ ListCollision ps x] := by
       apply prEvent_mono
-      intro x hx
-      obtain ⟨a, ha, b, hb, hn, he⟩ := hx
-      simp only [List.mem_cons] at ha hb
-      rcases ha with rfl | ha
-      · rcases hb with rfl | hb
-        · exact (hn rfl).elim
-        · exact Or.inl ⟨b, hb, hn, he⟩
-      · rcases hb with rfl | hb
-        · exact Or.inl ⟨a, ha, Ne.symm hn, he.symm⟩
-        · exact Or.inr ⟨a, ha, b, hb, hn, he⟩
-    refine (hm.trans (prEvent_or_le xs _ _)).trans ?_
-    have hi := ih (fun q hq => hd q (List.mem_cons_of_mem p hq))
-    calc
-      _ ≤ (ps.length : ℝ≥0∞) * ε + (ps.length.choose 2 : ℝ≥0∞) * ε := add_le_add hu hi
-      _ = _ := by rw [List.length_cons, Nat.choose_succ_succ, Nat.choose_one_right,
-        Nat.cast_add, add_mul]
+      rintro x ⟨a, ha, b, hb, hn, he⟩
+      grind [ListCollision]
+    rw [List.length_cons, Nat.choose_succ_succ, Nat.choose_one_right, Nat.cast_add, add_mul]
+    exact (hm.trans (prEvent_or_le xs _ _)).trans
+      (add_le_add hu (ih fun q hq => hd q (List.mem_cons_of_mem p hq)))
 
 /-- A root bound for each sort controls collisions among its entries and its zero default. -/
 theorem tableCollision_prob_le [CommRing F] [Fintype S]
@@ -329,37 +239,19 @@ theorem tableCollision_prob_le [CommRing F] [Fintype S]
     (tbl : Tbl (fun _ : S => MvPolynomial ι F)) (hd : DegreeLE D tbl) :
     Pr{let x ← xs}[TableCollision (fun _ p => MvPolynomial.eval x p) tbl] ≤
       ∑ s, (((tbl s).length + 1).choose 2 : ℝ≥0∞) * ε s := by
-  apply (prEvent_exists_le xs (fun s x => ListCollision (tbl s ++ [0]) x)).trans
-  apply Finset.sum_le_sum
-  intro s _
-  have hdeg : ∀ p ∈ tbl s ++ [0], p.totalDegree ≤ D s := by
-    intro p hp
-    simp only [List.mem_append, List.mem_singleton] at hp
-    rcases hp with hp | rfl
-    · exact hd s p hp
-    · simp
-  simpa only [List.length_append, List.length_singleton] using
-    list_collision_le xs (hε s) (tbl s ++ [0]) hdeg
+  refine (prEvent_exists_le xs (fun s x => ListCollision (tbl s ++ [0]) x)).trans
+    (Finset.sum_le_sum fun s _ => ?_)
+  have h := list_collision_le xs (hε s) (tbl s ++ [0]) (by simpa [or_imp, forall_and] using hd s)
+  simpa only [List.length_append, List.length_singleton] using h
 
 private theorem sum_choose_succ_le (m : S → ℕ) (t : Finset S) :
     ∑ s ∈ t, (m s + 1).choose 2 ≤ ((∑ s ∈ t, m s) + 1).choose 2 := by
-  classical
-  have hadd (a b : ℕ) :
-      (a + 1).choose 2 + (b + 1).choose 2 ≤ (a + b + 1).choose 2 := by
-    induction b with
-    | zero => simp
-    | succ b ih =>
-      rw [Nat.choose_succ_succ (b + 1) 1,
-        Nat.choose_one_right]
-      rw [show a + (b + 1) + 1 = (a + b + 1) + 1 by omega,
-        Nat.choose_succ_succ (a + b + 1) 1, Nat.choose_one_right]
-      simp only [Nat.reduceSucc] at *
-      omega
-  induction t using Finset.induction_on with
-  | empty => simp
-  | @insert a t ha ih =>
-    simp only [Finset.sum_insert ha]
-    exact (Nat.add_le_add_left ih _).trans (hadd _ _)
+  refine Finset.le_sum_of_subadditive (N := ℕᵒᵈ) (fun k => .toDual ((k + 1).choose 2)) le_rfl
+    (fun a b => ?_) t m
+  change (a + 1).choose 2 + (b + 1).choose 2 ≤ (a + b + 1).choose 2
+  induction b with
+  | zero => simp
+  | succ b ih => grind [Nat.choose_succ_succ', Nat.choose_one_right]
 
 /-! ## Joint total variation and event bounds -/
 
@@ -386,35 +278,27 @@ theorem measureETVDist_runGen_symbolic_le_of_support [CommRing F] [DecidableEq F
       B := by
   let : MeasurableSpace (ι → F) := ⊤
   let : MeasurableSpace (α × Tbl (fun _ : S => MvPolynomial ι F)) := ⊤
-  let M := symbolic F σ ι
-  let exactRun := runGen M (fun _ => id) oa tbl
-  let bad := fun x (z : α × Tbl (fun _ : S => MvPolynomial ι F)) =>
-    TableCollision (fun _ p => MvPolynomial.eval x p) z.2
-  have hpoint (x : ι → F) :
-      measureETVDist
-        ((fun z => (x, z)) <$> runGen M (fun _ p => MvPolynomial.eval x p) oa tbl)
-        ((fun z => (x, z)) <$> exactRun) ≤ Pr{let z ← exactRun}[bad x z] :=
-    (measureETVDist_map_le _ _ _ Measurable.of_discrete).trans
-      ((measureETVDist_runGen_le_collisionProbGen M _ oa tbl).trans
-        (collisionProbGen_le_tableCollision M _ oa tbl))
-  have hmix := measureETVDist_bind_bind_le_lintegral xs
-    (fun x => (fun z => (x, z)) <$> runGen M (fun _ p => MvPolynomial.eval x p) oa tbl)
-    (fun x => (fun z => (x, z)) <$> exactRun)
-    Measurable.of_discrete Measurable.of_discrete
-    (fun x => Pr{let z ← exactRun}[bad x z]) (Filter.Eventually.of_forall hpoint)
   simp only [bind_pure_comp]
-  refine hmix.trans ?_
-  rw [← prEvent_bind_bind_eq_lintegral_of_discrete xs (fun _ => exactRun) bad,
-    prEvent_bind_map_swap]
-  have hbnd := prEvent_bind_le_of_forall_le_of_support exactRun
-    (fun z => (fun x => bad x z) <$> xs) id (ε :=
-      B) (by
-    intro z hz
-    have hzdeg := runGen_degreeLE hD (fun _ => id) oa tbl hd z hz
-    have hb := tableCollision_prob_le xs hε z.2 hzdeg
-    simp only [Functor.map_map, id_eq]
-    exact hb.trans (hB z hz))
-  simpa only [map_bind, id_map] using hbnd
+  refine (measureETVDist_bind_bind_le_lintegral xs _ _ .of_discrete .of_discrete _
+    (.of_forall fun x => (measureETVDist_map_le _ _ _ .of_discrete).trans
+      ((measureETVDist_runGen_le_collisionProbGen _ _ oa tbl).trans
+        (collisionProbGen_le_tableCollision _ _ oa tbl)))).trans ?_
+  rw [← prEvent_bind_bind_eq_lintegral_of_discrete xs
+    (fun _ => runGen (symbolic F σ ι) (fun _ => id) oa tbl)
+    (fun x z => TableCollision (fun _ p => MvPolynomial.eval x p) z.2), prEvent_bind_map_swap]
+  exact prEvent_bind_le_of_support fun z hz =>
+    (tableCollision_prob_le xs hε z.2 (runGen_degreeLE hD _ oa tbl hd z hz)).trans (hB z hz)
+
+/-- Per-sort append budgets bound the sorted collision sum of every reachable exact output. -/
+private theorem sum_choose_mul_le_of_target [CommRing F] [DecidableEq F] [DecidableEq ι]
+    [Fintype S] [DecidableEq S] {α : Type} {σ : Sig S} {n : S → ℕ} (ε : S → ℝ≥0∞)
+    (oa : OracleComp (genSpec F σ) α) (hn : ∀ s, IsQueryBoundP oa (appendsTo s) (n s))
+    (tbl : Tbl (fun _ : S => MvPolynomial ι F)) (z : α × Tbl (fun _ : S => MvPolynomial ι F))
+    (hz : z ∈ support (runGen (symbolic F σ ι) (fun _ => id) oa tbl)) :
+    ∑ s, (((z.2 s).length + 1).choose 2 : ℝ≥0∞) * ε s ≤
+      ∑ s, (((tbl s).length + n s + 1).choose 2 : ℝ≥0∞) * ε s := by
+  gcongr with s
+  exact runGen_length_le_of_target _ _ s (hn s) tbl z hz
 
 /-- **T3ₛ.** Per-sort operation budgets bound joint total variation with the hidden point
 and the full output table. -/
@@ -435,13 +319,9 @@ theorem measureETVDist_runGen_symbolic_le_of_target [CommRing F] [DecidableEq F]
       (do let x ← xs
           let z ← runGen (symbolic F σ ι) (fun _ => id) oa tbl
           pure (x, z)) ≤
-      ∑ s, (((tbl s).length + n s + 1).choose 2 : ℝ≥0∞) * ε s := by
-  apply measureETVDist_runGen_symbolic_le_of_support xs hD hε oa tbl hd
-  intro z hz
-  apply Finset.sum_le_sum
-  intro s _
-  have hs := runGen_length_le_of_target (symbolic F σ ι) (fun _ => id) s (hn s) tbl z hz
-  gcongr
+      ∑ s, (((tbl s).length + n s + 1).choose 2 : ℝ≥0∞) * ε s :=
+  measureETVDist_runGen_symbolic_le_of_support xs hD hε oa tbl hd
+    (sum_choose_mul_le_of_target ε oa hn tbl)
 
 /-- One total operation budget at independent sorts bounds the sorted collision sum of every
 reachable exact output with one root bound. -/
@@ -453,14 +333,9 @@ private theorem sum_choose_mul_le_of_total [CommRing F] [DecidableEq F] [Decidab
     (hz : z ∈ support (runGen (symbolic F (discreteSig S) ι) (fun _ => id) oa tbl)) :
     ∑ s, (((z.2 s).length + 1).choose 2 : ℝ≥0∞) * ε ≤
       (((∑ s, (tbl s).length) + q + 1).choose 2 : ℝ≥0∞) * ε := by
-  rw [← Finset.sum_mul]
-  have hc := sum_choose_succ_le (fun s => (z.2 s).length) Finset.univ
-  have hs := runGen_sum_length_le (symbolic F (discreteSig S) ι) (fun _ => id) hq tbl z hz
-  have hcast : (∑ s, (((z.2 s).length + 1).choose 2 : ℝ≥0∞)) ≤
-      (((∑ s, (tbl s).length) + q + 1).choose 2 : ℝ≥0∞) := by
-    rw [← Nat.cast_sum]
-    exact_mod_cast hc.trans (Nat.choose_le_choose 2 (Nat.add_le_add_right hs 1))
-  gcongr
+  rw [← Finset.sum_mul, ← Nat.cast_sum]
+  grw [sum_choose_succ_le (fun s => (z.2 s).length) Finset.univ,
+    runGen_sum_length_le _ _ hq tbl z hz]
 
 /-- **T3, the master bound** (Shoup 1997). Evaluated and exact equality differ in total
 variation by at most `choose (initial size + operation budget + 1) 2 * ε`, jointly with the hidden
@@ -482,8 +357,8 @@ theorem measureETVDist_runGen_symbolic_le [CommRing F] [DecidableEq F] [Decidabl
       (do let x ← xs
           let z ← runGen (symbolic F (discreteSig S) ι) (fun _ => id) oa tbl
           pure (x, z)) ≤
-      (((∑ s, (tbl s).length) + q + 1).choose 2 : ℝ≥0∞) * ε := by
-  exact measureETVDist_runGen_symbolic_le_of_support xs (degreeClosed_discreteSig _)
+      (((∑ s, (tbl s).length) + q + 1).choose 2 : ℝ≥0∞) * ε :=
+  measureETVDist_runGen_symbolic_le_of_support xs (degreeClosed_discreteSig _)
     (fun _ => hε) oa tbl hd (sum_choose_mul_le_of_total ε oa hq tbl)
 
 /-- Event form of T3ₛ over reachable outputs: if the sorted collision sum of every reachable
@@ -514,23 +389,13 @@ theorem prEvent_runGen_symbolic_le_add_of_support [CommRing F] [DecidableEq F] [
           (fun _ p => MvPolynomial.eval x p) oa tbl)}[
           (x, z) ∈ E] +
       B) := by
-  let left : ProbComp ((ι → F) × (α × Tbl (fun _ : S => MvPolynomial ι F))) := do
-    let x ← xs
-    let z ← runGen (symbolic F σ ι) (fun _ p => MvPolynomial.eval x p) oa tbl
-    pure (x, z)
-  let right : ProbComp ((ι → F) × (α × Tbl (fun _ : S => MvPolynomial ι F))) := do
-    let x ← xs
-    let z ← runGen (symbolic F σ ι) (fun _ => id) oa tbl
-    pure (x, z)
-  have h : measureETVDist left right ≤ _ :=
-    measureETVDist_runGen_symbolic_le_of_support xs hD hε oa tbl hd hB
-  have hl := (prEvent_le_prEvent_add_measureETVDist left right (· ∈ E) hE.mem).trans
-    (add_le_add le_rfl h)
-  rw [measureETVDist_comm] at h
-  have hr := (prEvent_le_prEvent_add_measureETVDist right left (· ∈ E) hE.mem).trans
-    (add_le_add le_rfl h)
-  simpa only [left, right, map_bind, map_pure, bind_pure_comp, Functor.map_map,
-    Function.comp_def] using And.intro hl hr
+  have h := measureETVDist_runGen_symbolic_le_of_support xs hD hε oa tbl hd hB
+  have h' := h
+  rw [measureETVDist_comm] at h'
+  simpa only [map_bind, map_pure, bind_pure_comp, Functor.map_map, Function.comp_def] using
+    And.intro ((prEvent_le_prEvent_add_measureETVDist _ _ (· ∈ E) hE.mem).trans
+        (add_le_add_right h _))
+      ((prEvent_le_prEvent_add_measureETVDist _ _ (· ∈ E) hE.mem).trans (add_le_add_right h' _))
 
 /-- Event form of T3ₛ with per-sort budgets: with at most `n s` appends to each sort `s`, every
 measurable event on the hidden point and the full run output has evaluated and exact
@@ -559,13 +424,9 @@ theorem prEvent_runGen_symbolic_le_add_of_target [CommRing F] [DecidableEq F] [D
       Pr{let x ← xs; let z ← (runGen (symbolic F σ ι)
           (fun _ p => MvPolynomial.eval x p) oa tbl)}[
           (x, z) ∈ E] +
-      (∑ s, (((tbl s).length + n s + 1).choose 2 : ℝ≥0∞) * ε s)) := by
-  apply prEvent_runGen_symbolic_le_add_of_support xs hD hε oa tbl hd _ E hE
-  intro z hz
-  apply Finset.sum_le_sum
-  intro s _
-  have hs := runGen_length_le_of_target (symbolic F σ ι) (fun _ => id) s (hn s) tbl z hz
-  gcongr
+      (∑ s, (((tbl s).length + n s + 1).choose 2 : ℝ≥0∞) * ε s)) :=
+  prEvent_runGen_symbolic_le_add_of_support xs hD hε oa tbl hd
+    (sum_choose_mul_le_of_target ε oa hn tbl) E hE
 
 /-- Event form of T3 at independent sorts with one total budget: with at most `q` group
 operations, every measurable event on the hidden point and the full run output has evaluated and
@@ -629,17 +490,11 @@ theorem prEvent_runGen_symbolic_le_add_of_polynomial_of_support
   have hs : Pr{let x ← xs; let z ← (runGen (symbolic F σ ι)
       (fun _ => id) oa tbl)}[E x z] ≤ ε' := by
     rw [prEvent_bind_map_swap]
-    simpa only [map_bind, Functor.map_map, id_eq] using
-      prEvent_bind_le_of_forall_le_of_support
-        (runGen (symbolic F σ ι) (fun _ => id) oa tbl)
-        (fun z => (fun x => E x z) <$> xs) id (fun z hz => by
-          simp only [Functor.map_map, id_eq]
-          by_cases hw : W z = 0
-          · rw [prEvent_eq_zero_of_forall_not xs _ (fun x hx => (hE x z hz hx).1 hw)]
-            exact zero_le
-          · exact (prEvent_mono xs _ _ (fun x hx => (hE x z hz hx).2)).trans
-              (hroot (W z) hw (hW z hz)))
-  exact hm.trans ((add_le_add hs le_rfl).trans_eq (add_comm _ _))
+    refine prEvent_bind_le_of_support fun z hz => ?_
+    by_cases hw : W z = 0
+    · simp [prEvent_eq_zero_of_forall_not xs _ fun x hx => (hE x z hz hx).1 hw]
+    · exact (prEvent_mono xs _ _ fun x hx => (hE x z hz hx).2).trans (hroot (W z) hw (hW z hz))
+  exact hm.trans ((add_le_add_left hs _).trans_eq (add_comm _ _))
 
 /-- **T8 with per-sort budgets.** The collision sum uses the budget and degree of each sort;
 the output polynomial contributes one further root-probability bound. -/
@@ -662,14 +517,9 @@ theorem prEvent_runGen_symbolic_le_add_of_polynomial [CommRing F] [DecidableEq F
       Pr{let x ← xs}[MvPolynomial.eval x f = 0] ≤ ε') :
     Pr{let x ← xs; let z ← (runGen (symbolic F σ ι)
       (fun _ p => MvPolynomial.eval x p) oa tbl)}[E x z] ≤
-      (∑ s, (((tbl s).length + n s + 1).choose 2 : ℝ≥0∞) * ε s) + ε' := by
-  apply prEvent_runGen_symbolic_le_add_of_polynomial_of_support xs hD hε oa tbl hd _
-    W k hW E hE hroot
-  intro z hz
-  apply Finset.sum_le_sum
-  intro s _
-  have hs := runGen_length_le_of_target (symbolic F σ ι) (fun _ => id) s (hn s) tbl z hz
-  gcongr
+      (∑ s, (((tbl s).length + n s + 1).choose 2 : ℝ≥0∞) * ε s) + ε' :=
+  prEvent_runGen_symbolic_le_add_of_polynomial_of_support xs hD hε oa tbl hd
+    (sum_choose_mul_le_of_target ε oa hn tbl) W k hW E hE hroot
 
 /-- Uniform hidden points over a finite field give the Schwartz–Zippel specialization
 `choose (initial size + operation budget + 1) 2 * (d / card F)` of the joint master bound
@@ -689,9 +539,7 @@ theorem measureETVDist_runGen_symbolic_uniform_le [CommRing F] [IsDomain F] [Dec
           let z ← runGen (symbolic F (discreteSig S) ι) (fun _ => id) oa tbl
           pure (x, z)) ≤
       (((∑ s, (tbl s).length) + q + 1).choose 2 : ℝ≥0∞) *
-        ((d : ℝ≥0∞) / Fintype.card F) := by
-  apply measureETVDist_runGen_symbolic_le ($ᵗ (ι → F)) _ oa hq tbl hd
-  intro f hf hdeg
-  exact prEvent_eval_eq_zero_univ_le_div f hf hdeg
+        ((d : ℝ≥0∞) / Fintype.card F) :=
+  measureETVDist_runGen_symbolic_le ($ᵗ (ι → F)) prEvent_eval_eq_zero_univ_le_div oa hq tbl hd
 
 end GroupModel

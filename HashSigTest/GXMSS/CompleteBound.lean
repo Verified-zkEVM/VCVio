@@ -96,7 +96,7 @@ private theorem repeated_view (pk : GXMSS.PublicKey Unit Bool) (sk : GXMSS.Secre
 
 /-- The full-range game accepts the fallback after refusal and rejects an exact replay. -/
 private theorem replay_result (firstMsg : Bool) :
-    (GXMSS.Interval.scheme hash lowEncoding 1 (Interval.full 3)).strongUnforgeableExperiment
+    (GXMSS.Interval.intervalScheme hash lowEncoding 1 (Interval.full 3)).strongUnforgeableExperiment
       (replay firstMsg) = (do
         let _ ← GXMSS.sampleStarts Bool 3 1
         let _ ← ($ᵗ Unit : ProbComp Unit)

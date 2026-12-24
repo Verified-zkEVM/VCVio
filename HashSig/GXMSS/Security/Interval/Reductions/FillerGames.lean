@@ -46,7 +46,7 @@ variable [SampleableType H] (P : HashInstance PP T X H h w v) (I : Interval h) (
 
 /-- Undetectability of the scheme's hash on the inputs of family `f`, with one target for each
 frontier node of the family. -/
-@[expose, reducible] noncomputable def udProblem :
+@[expose, reducible] def udProblem :
     SM_DT_UD_Problem Empty PP T X (Input f H v) H :=
   .standalone P.thf (embed P f) (embed P f).injective ($ᵗ Input f H v) ($ᵗ H)
     (targetCapacity f I)
@@ -112,7 +112,7 @@ variable [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
 
 /-- Run the forger on the given fillers and report whether its forgery opens a filler of family
 `f`. -/
-private noncomputable def observe (pp : PP) (fillers : Fillers I H) : ProbComp Bool := do
+private def observe (pp : PP) (fillers : Fillers I H) : ProbComp Bool := do
   let out ← view P enc K I A pp fillers
   pure (openingEvent P enc K I f pp fillers out)
 
@@ -250,7 +250,7 @@ private theorem hybrid_ideal_evalDistEq_interaction :
     (hybrid P enc K I A f fun pp =>
         Fintype.mPi fun n => SM_DT_UD_response .ideal (udProblem P I f) pp (tweak P n)) =ᵈ
       (fun p => openingEvent P enc K I f p.1.complete.seed p.1.fillers p.2) <$>
-        (scheme P enc K I).interactionWithSecretKey A := by
+        (intervalScheme P enc K I).interactionWithSecretKey A := by
   refine EvalDistEq.trans ?_ (map_interactionWithSecretKey_evalDistEq_view P enc K I A
     fun pp fillers out => openingEvent P enc K I f pp fillers out).symm
   refine EvalDistEq.bind_right _ fun pp => ?_
@@ -268,7 +268,7 @@ private theorem hybrid_ideal_evalDistEq_interaction :
 the secret key, with probability at most the undetectability advantage of `udAdversary` plus the
 preimage advantage of `preAdversary`. -/
 theorem prEvent_openingEvent_le_advantages [DecidableEq T] :
-    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         openingEvent P enc K I f p.1.complete.seed p.1.fillers p.2 = true] ≤
       SM_DT_UD_Advantage (udAdversary P enc K I A f) +
         SM_DT_PRE_Advantage (preAdversary P enc K I A f) := by

@@ -77,6 +77,12 @@ def check (ref : IO.Ref TestState) (name : String) (ok : Bool)
     IO.println s!"  ✗ {name} {detail}"
     ref.modify fun s => { s with failed := s.failed + 1 }
 
+/-- The value a native call returns on an input it must accept. A `none` means the backend
+rejected a valid input, so the run stops with an error naming the call. -/
+def requireNative {α : Type} (what : String) : Option α → IO α
+  | some a => pure a
+  | none => throw <| IO.userError s!"{what}: the native backend rejected a valid input"
+
 /-! ## Hex formatting -/
 
 /-- Render a byte as two lowercase hexadecimal characters. -/

@@ -427,7 +427,7 @@ private theorem intervalSplicedSigningOracle_eq_context [SampleableType R]
 /-- The adversary's interaction with interval generalized XMSS whose chains are spliced at `guess`
 with `response`: the public key has the root of the tree with the spliced endpoints and the
 fillers, and signing queries are answered by `intervalSplicedSign`. -/
-noncomputable def chainSpliceView [SampleableType R]
+def chainSpliceView [SampleableType R]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
@@ -543,7 +543,7 @@ private theorem intervalSplicedSign_honest
       (P.chain pp (guess.epoch) (guess.chain) 0
         ((guess.position).val + 1) (starts (guess.epoch) (guess.chain)))
       starts (GXMSS.endpoints P pp starts) fillers =
-    GXMSS.Interval.sign P enc K I
+    intervalSign P enc K I
       ⟨⟨pp, starts, GXMSS.endpoints P pp starts⟩, fillers⟩  := by
   funext ep msg
   have hsig : (contextSplicedSignatureOfWord (R := R) P (intervalChainContext P I fillers) pp guess
@@ -556,7 +556,7 @@ private theorem intervalSplicedSign_honest
     exact intervalSplicedSignatureOfWord_honest P I pp guess starts fillers ep wr
   dsimp only [intervalSplicedSign, contextSplicedSign]
   rw [hsig]
-  simp only [intervalChainContext, GXMSS.Interval.sign, decide_eq_true_eq]
+  simp only [intervalChainContext, intervalSign, decide_eq_true_eq]
 
 private theorem intervalSplicedSigningOracle_honest
     [SampleableType H] [SampleableType R] [DecidableEq H]
@@ -568,7 +568,7 @@ private theorem intervalSplicedSigningOracle_honest
       (P.chain pp (guess.epoch) (guess.chain) 0
         ((guess.position).val + 1) (starts (guess.epoch) (guess.chain)))
       starts (GXMSS.endpoints P pp starts) fillers =
-    signingOracle (GXMSS.Interval.scheme P enc K I)
+    signingOracle (intervalScheme P enc K I)
       ⟨⟨pp, starts, GXMSS.endpoints P pp starts⟩, fillers⟩  := by
   exact congrArg signingKernelOracle (intervalSplicedSign_honest P enc K I pp guess starts fillers)
 
@@ -590,7 +590,7 @@ theorem chainSpliceView_honest [SampleableType H] [SampleableType R] [DecidableE
     (epoch, chain, position) starts fillers
   simp only [Guess.epoch, Guess.chain, Guess.position] at hend hkernel
   simp only [chainSpliceView, hend, hkernel, GXMSS.Interval.viewFromKeys,
-    SyncSignatureAlg.interactionWithKeys, GXMSS.Interval.keys_eq, GXMSS.keys]
+    SyncSignatureAlg.interactionWithKeys, intervalKeys_eq, keys]
   rfl
 
 /-- Every successful record in a replacement interaction retains its exact retry witness. -/
@@ -621,15 +621,15 @@ private theorem chainSpliceView_successful_record_signature
     (intervalChainContext P I fillers) A pp guess response starts result hresult ep msg sig hrecord
   exact ⟨wr, hsig, hvalue⟩
 
-private theorem intervalSign_full [SampleableType R]
+private theorem exists_signatureOfWord_of_mem_support_intervalSign [SampleableType R]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (sk : GXMSS.Interval.SecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
+    (sk : IntervalSecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
     (sig : GXMSS.Signature R H h v)
-    (hs : some sig ∈ support (GXMSS.Interval.sign P enc K I sk ep msg)) :
+    (hs : some sig ∈ support (intervalSign P enc K I sk ep msg)) :
     ∃ wr, sig = GXMSS.Interval.signatureOfWord P I sk ep wr ∧
       enc.encode sk.complete.seed msg wr.2 ep = some wr.1 := by
-  unfold GXMSS.Interval.sign at hs
+  unfold intervalSign at hs
   split at hs
   · simp only [support_map, Set.mem_image] at hs
     obtain ⟨answer, hanswer, heq⟩ := hs
@@ -655,7 +655,7 @@ private theorem viewFromKeys_successful_record_signature
     (ep : Fin (2 ^ h)) (msg : M) (sig : GXMSS.Signature R H h v)
     (hrecord : let (_, _, history) := out; history ep = some (msg, some sig)) :
     ∃ wr, sig = GXMSS.Interval.signatureOfWord P I
-        (GXMSS.Interval.keys P I pp starts fillers).2 ep wr ∧
+        (intervalKeys P I pp starts fillers).2 ep wr ∧
       enc.encode pp msg wr.2 ep = some wr.1 := by
   unfold GXMSS.Interval.viewFromKeys SyncSignatureAlg.interactionWithKeys at hout
   rw [mem_support_bind_iff] at hout
@@ -663,11 +663,12 @@ private theorem viewFromKeys_successful_record_signature
   simp only [MonadAttach.mem_support] at hreturn
   obtain rfl := LawfulMonadAttach.eq_of_canReturn_pure hreturn
   exact runWithSigningOracle_preserves_successfulHistorySatisfies
-    (GXMSS.Interval.scheme P enc K I) (GXMSS.Interval.keys P I pp starts fillers).2
+    (intervalScheme P enc K I) (intervalKeys P I pp starts fillers).2
     (fun ep msg sig => ∃ wr,
-      sig = GXMSS.Interval.signatureOfWord P I (GXMSS.Interval.keys P I pp starts fillers).2
+      sig = GXMSS.Interval.signatureOfWord P I (intervalKeys P I pp starts fillers).2
         ep wr ∧ enc.encode pp msg wr.2 ep = some wr.1)
-    (intervalSign_full P enc K I (GXMSS.Interval.keys P I pp starts fillers).2)
+    (exists_signatureOfWord_of_mem_support_intervalSign P enc K I
+      (intervalKeys P I pp starts fillers).2)
     (A.forge _) emptyHistory (successfulHistorySatisfies_empty _) _ hrun ep msg sig hrecord
 
 private theorem intervalSplicedSignatureOfWord_selected

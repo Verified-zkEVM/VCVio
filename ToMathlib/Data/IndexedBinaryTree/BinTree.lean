@@ -85,14 +85,8 @@ on the right followed by the nodes of its left and then its right subtree. -/
 @[expose] def equivBinaryTree (N : Type v) : BinTree Unit N ≃ BinaryTree N where
   toFun := toBinaryTree
   invFun := ofBinaryTree
-  left_inv t := by
-    induction t with
-    | leaf => rfl
-    | node value left right ihl ihr => simp only [toBinaryTree, ofBinaryTree, ihl, ihr]
-  right_inv t := by
-    induction t with
-    | nil => rfl
-    | node value left right ihl ihr => simp only [toBinaryTree, ofBinaryTree, ihl, ihr]
+  left_inv t := by induction t <;> simp_all [toBinaryTree, ofBinaryTree]
+  right_inv t := by induction t <;> simp_all [toBinaryTree, ofBinaryTree]
 
 end BinTree
 
@@ -134,9 +128,8 @@ variable {α : Type u}
 theorem FullData.skeleton_toBinTree : {s : Skeleton} → (t : FullData α s) →
     t.toBinTree.skeleton = s
   | _, .leaf _ => rfl
-  | _, .internal _ left right => by
-    rw [toBinTree_internal, BinTree.skeleton_node, skeleton_toBinTree left,
-      skeleton_toBinTree right]
+  | _, .internal _ left right =>
+    congrArg₂ Skeleton.internal (skeleton_toBinTree left) (skeleton_toBinTree right)
 
 theorem BinTree.toBinTree_toFullData : (t : BinTree α α) → t.toFullData.toBinTree = t
   | .leaf _ => rfl

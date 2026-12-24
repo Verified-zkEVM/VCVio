@@ -139,18 +139,8 @@ lemma nmaHashQueryBound_bind {α β : Type}
 lemma nmaHashQueryBound_liftComp_zero {α : Type} (oa : ProbComp α) :
     nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
       (oa := OracleComp.liftComp oa (unifSpec + (M × Commit →ₒ Chal))) 0 := by
-  rw [nmaHashQueryBound, OracleComp.liftComp_def]
-  refine OracleComp.IsQueryBoundP.simulateQ_of_step
-    (p := fun _ : ℕ => False)
-    (impl := ⟨fun t => (liftM (unifSpec.query t) :
-      OracleComp (unifSpec + (M × Commit →ₒ Chal)) (unifSpec.Range t))⟩)
-    (OracleComp.isQueryBoundP_false oa 0)
-    (fun _ h => h.elim) ?_
-  intro t _
-  change (liftM ((unifSpec + (M × Commit →ₒ Chal)).query (Sum.inl t)) :
-      OracleComp (unifSpec + (M × Commit →ₒ Chal)) _).IsQueryBoundP _ 0
-  rw [OracleComp.isQueryBoundP_query_iff]
-  simp
+  refine IsQueryBoundP.of_imp ?_ (isQueryBoundP_liftM_isRight oa)
+  rintro (_ | _) <;> simp
 
 /-- The reciprocal `1 / |challenge|` of the size of a finite challenge space, in `ℝ≥0∞`. It is
 the probability that a uniform challenge hits a fixed value, the factor that appears in the

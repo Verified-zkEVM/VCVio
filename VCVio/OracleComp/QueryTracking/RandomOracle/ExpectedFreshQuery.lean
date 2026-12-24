@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 module
 public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
+import VCVio.OracleComp.QueryTracking.RandomOracle.Observation
 
 /-!
 # Expected charges for distinct cached random-oracle queries
@@ -27,30 +28,6 @@ private theorem cacheQuery_eq_self_of_eq_some [DecidableEq D] {c : (ofFn R).Quer
     {u : R t} (h : c t = some u) : c.cacheQuery t u = c := by
   ext t' : 1
   rcases eq_or_ne t' t with rfl | ht <;> simp [*]
-
-/-- A private uniform query of a fixed-table run leaves the log and the cache as they are. -/
-private theorem fixedTableLoggedRun_uniformQuery_bind [DecidableEq D] (n : ℕ)
-    (k : Fin (n + 1) → OracleComp (unifSpec + ofFn R) α) (g : ∀ d, R d)
-    (cache : (ofFn R).QueryCache) :
-    fixedTableLoggedRun (liftM ((unifSpec + ofFn R).query (.inl n)) >>= k) g cache =
-      (liftM (unifSpec.query n) : ProbComp _) >>= fun u => fixedTableLoggedRun (k u) g cache := by
-  rw [fixedTableLoggedRun_bind, fixedTableLoggedRun_uniformQuery, bind_map_left]
-  simp
-
-/-- A hash query of a fixed-table run answers from the cache, or else from the table. It logs and
-caches that answer. -/
-private theorem fixedTableLoggedRun_hashQuery_bind [DecidableEq D] (t : D)
-    (k : R t → OracleComp (unifSpec + ofFn R) α) (g : ∀ d, R d) (cache : (ofFn R).QueryCache) :
-    fixedTableLoggedRun (liftM ((unifSpec + ofFn R).query (.inr t)) >>= k) g cache =
-      (fun q => ((q.1.1, ⟨t, (cache t).getD (g t)⟩ :: q.1.2), q.2)) <$>
-        fixedTableLoggedRun (k ((cache t).getD (g t))) g
-          (cache.cacheQuery t ((cache t).getD (g t))) := by
-  rw [fixedTableLoggedRun_bind, fixedTableLoggedRun_hashQuery, bind_map_left]
-  rcases hc : cache t with _ | u
-  · rw [QueryImpl.withCaching_run_none _ hc]
-    exact (bind_map_left _ _ _).trans (pure_bind _ _)
-  · rw [QueryImpl.withCaching_run_some _ hc, pure_bind]
-    simp [cacheQuery_eq_self_of_eq_some hc]
 
 /-- Sampling a finite complete answer assignment and then running fixed-table interleaved
 execution gives the joint distribution of the actual cached run: output, ordered RO log, and
@@ -110,17 +87,11 @@ theorem prEvent_fixedTableLoggedRun_queries_mem_update [DecidableEq D]
     Pr{let z ← (fixedTableLoggedRun oa (Function.update g t u) cache)}[
       t ∈ freshKeysOfLog z.1.2] =
     Pr{let z ← (fixedTableLoggedRun oa g cache)}[t ∈ freshKeysOfLog z.1.2] := by
-  induction oa using OracleComp.inductionOn generalizing cache with
-  | pure a => simp [fixedTableLoggedRun]
-  | query_bind q k ih =>
-    rcases q with n | s
-    · rw [fixedTableLoggedRun_uniformQuery_bind, fixedTableLoggedRun_uniformQuery_bind]
-      exact prEvent_bind_congr _ _ _ _ _ fun x => ih x cache
-    · rw [fixedTableLoggedRun_hashQuery_bind, fixedTableLoggedRun_hashQuery_bind, prEvent_map,
-        prEvent_map]
-      rcases eq_or_ne s t with rfl | hst
-      · simp
-      · simpa [hst, hst.symm] using ih _ _
+  have h := prEvent_fixedTableLoggedRun_eq_of_agree oa (Function.update g t u) g cache
+    (fun z => t ∉ freshKeysOfLog z.1.2)
+    fun z hz i hi => Function.update_of_ne (fun e => hz (e.subst hi)) ..
+  rw [prEvent_not_eq_one_sub, prEvent_not_eq_one_sub] at h
+  exact (ENNReal.sub_right_inj ENNReal.one_ne_top (prEvent_le_one _) (prEvent_le_one _)).1 h
 
 end OracleComp
 

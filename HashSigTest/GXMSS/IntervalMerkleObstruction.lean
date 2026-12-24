@@ -29,7 +29,7 @@ theorem bound_zero_chains {PP T X H M R : Type} {h w : ℕ}
     (I : Interval h)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h 0)) :
-    Pr{let p ← (Interval.scheme P enc K I).interactionWithSecretKey A}[
+    Pr{let p ← (Interval.intervalScheme P enc K I).interactionWithSecretKey A}[
         merkleObstructionEvent P enc K I p.1 p.2 = true] ≤
       SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K I A) :=
   prEvent_merkleObstructionEvent_le_advantage P enc K I A

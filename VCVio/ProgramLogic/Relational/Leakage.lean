@@ -83,13 +83,19 @@ def LeakageBound (ε : ℝ≥0∞) (oa₁ : OracleComp spec₁ (α × ω))
 
 /-! ### Bridge Lemmas -/
 
+/-- `ProbLeakFree` is equality in distribution of the two traces. -/
+private lemma probLeakFree_iff_evalDistEq
+    {oa₁ : OracleComp spec₁ (α × ω)} {oa₂ : OracleComp spec₂ (β × ω)} :
+    ProbLeakFree oa₁ oa₂ ↔ Prod.snd <$> oa₁ =ᵈ Prod.snd <$> oa₂ :=
+  evalDistEq_iff_evalDist_eq.symm
+
 /-- Projecting a coupling with almost surely equal traces gives equal trace laws. -/
 theorem traceNoninterference_implies_probLeakFree
     [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
     {oa₁ : OracleComp spec₁ (α × ω)} {oa₂ : OracleComp spec₂ (β × ω)}
     (h : TraceNoninterference oa₁ oa₂) :
     ProbLeakFree oa₁ oa₂ :=
-  evalDistEq_iff_evalDist_eq.mp (ProgramLogic.Relational.evalDistEq_map_of_relTriple h)
+  probLeakFree_iff_evalDistEq.2 (ProgramLogic.Relational.evalDistEq_map_of_relTriple h)
 
 /-- `ProbLeakFree` is equivalent to `LeakageBound 0`. -/
 theorem probLeakFree_iff_leakageBound_zero
@@ -174,9 +180,8 @@ theorem traceNoninterference_map_fst
     [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
     {oa₁ : OracleComp spec₁ (α × ω)} {oa₂ : OracleComp spec₂ (β × ω)}
     (h : TraceNoninterference oa₁ oa₂) {δ : Type} (f₁ : α → γ) (f₂ : β → δ) :
-    TraceNoninterference (Prod.map f₁ id <$> oa₁) (Prod.map f₂ id <$> oa₂) := by
-  simp only [TraceNoninterference] at h ⊢
-  exact ProgramLogic.Relational.relTriple_map h
+    TraceNoninterference (Prod.map f₁ id <$> oa₁) (Prod.map f₂ id <$> oa₂) :=
+  ProgramLogic.Relational.relTriple_map h
 
 /-- Mapping the trace component with the same function preserves distributional trace
 independence. -/
@@ -184,12 +189,8 @@ theorem probLeakFree_map_snd
     {oa₁ : OracleComp spec₁ (α × ω)} {oa₂ : OracleComp spec₂ (β × ω)}
     (h : ProbLeakFree oa₁ oa₂) {ω' : Type} (g : ω → ω') :
     ProbLeakFree (Prod.map id g <$> oa₁) (Prod.map id g <$> oa₂) := by
-  let : MeasurableSpace ω := ⊤
-  let : MeasurableSpace ω' := ⊤
-  change 𝒟[Prod.snd <$> (Prod.map id g <$> oa₁)] = 𝒟[Prod.snd <$> (Prod.map id g <$> oa₂)]
-  rw [snd_map_prod_map_eq_map, snd_map_prod_map_eq_map,
-    evalDist_map_of_discrete (Prod.snd <$> oa₁), evalDist_map_of_discrete (Prod.snd <$> oa₂),
-    show 𝒟[Prod.snd <$> oa₁] = 𝒟[Prod.snd <$> oa₂] from h]
+  rw [probLeakFree_iff_evalDistEq, snd_map_prod_map_eq_map, snd_map_prod_map_eq_map]
+  exact (probLeakFree_iff_evalDistEq.1 h).map g
 
 /-- Mapping the trace component with the same function preserves approximate trace
 independence. -/
@@ -210,10 +211,9 @@ theorem traceNoninterference_map_snd
     [∀ t, Finite (spec₁.Range t)] [∀ t, Finite (spec₂.Range t)]
     {oa₁ : OracleComp spec₁ (α × ω)} {oa₂ : OracleComp spec₂ (β × ω)}
     (h : TraceNoninterference oa₁ oa₂) {ω' : Type} (g : ω → ω') :
-    TraceNoninterference (Prod.map id g <$> oa₁) (Prod.map id g <$> oa₂) := by
-  simp only [TraceNoninterference] at h ⊢
-  exact ProgramLogic.Relational.relTriple_map
-    (ProgramLogic.Relational.relTriple_post_mono h fun {_ _} hw => congrArg g hw)
+    TraceNoninterference (Prod.map id g <$> oa₁) (Prod.map id g <$> oa₂) :=
+  ProgramLogic.Relational.relTriple_map
+    (ProgramLogic.Relational.relTriple_post_mono h fun _ _ => congrArg g)
 
 /-! ### Sequential composition
 
@@ -237,11 +237,10 @@ theorem traceNoninterference_bind
     {f₂ : (β × ω) → OracleComp spec₂ (δ × ω')}
     (h : TraceNoninterference oa₁ oa₂)
     (hf : ∀ a b w, TraceNoninterference (f₁ (a, w)) (f₂ (b, w))) :
-    TraceNoninterference (oa₁ >>= f₁) (oa₂ >>= f₂) := by
-  simp only [TraceNoninterference] at h ⊢
-  refine ProgramLogic.Relational.relTriple_bind h fun ⟨a, w₁⟩ ⟨b, w₂⟩ hw => ?_
-  subst hw
-  exact hf a b w₁
+    TraceNoninterference (oa₁ >>= f₁) (oa₂ >>= f₂) :=
+  ProgramLogic.Relational.relTriple_bind h fun ⟨a, w⟩ ⟨b, _⟩ hw => by
+    obtain rfl : w = _ := hw
+    exact hf a b w
 
 /-- Equal incoming trace laws give equal final trace laws when both continuations read only
 the incoming trace and produce the same trace law for each common input trace. -/
@@ -252,13 +251,8 @@ theorem probLeakFree_bind_of_trace_only
     {f : ω → OracleComp spec₁ (γ × ω')} {g : ω → OracleComp spec₂ (δ × ω')}
     (hfg : ∀ w, ProbLeakFree (f w) (g w)) :
     ProbLeakFree (oa₁ >>= fun z => f z.2) (oa₂ >>= fun z => g z.2) := by
-  let : MeasurableSpace ω := ⊤
-  let : MeasurableSpace ω' := ⊤
-  change 𝒟[Prod.snd <$> (oa₁ >>= fun z => f z.2)] = 𝒟[Prod.snd <$> (oa₂ >>= fun z => g z.2)]
-  rw [snd_map_bind_snd _ f, snd_map_bind_snd _ g, evalDist_bind_of_discrete (Prod.snd <$> oa₁),
-    evalDist_bind_of_discrete (Prod.snd <$> oa₂),
-    show 𝒟[Prod.snd <$> oa₁] = 𝒟[Prod.snd <$> oa₂] from h,
-    show (fun w => 𝒟[Prod.snd <$> f w]) = fun w => 𝒟[Prod.snd <$> g w] from funext hfg]
+  rw [probLeakFree_iff_evalDistEq, snd_map_bind_snd _ f, snd_map_bind_snd _ g]
+  exact (probLeakFree_iff_evalDistEq.1 h).bind fun w => probLeakFree_iff_evalDistEq.1 (hfg w)
 
 /-- An incoming leakage bound of `ε` still holds after bind if the continuations read only
 the incoming trace and give exactly equal trace laws for each common input trace. -/

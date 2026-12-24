@@ -71,7 +71,7 @@ theorem native_interaction :
 theorem native_strong_measure :
     𝒟[PRFScheme.prfIdealExperiment (prfReduction ActiveSecurityProbe.hash
       ActiveSecurityProbe.encoding projection 1 (Interval.full 0) ActiveSecurityProbe.adversary)] =
-      𝒟[(GXMSS.Interval.scheme ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
+      𝒟[(GXMSS.Interval.intervalScheme ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
         1 (Interval.full 0)).strongUnforgeableExperiment ActiveSecurityProbe.adversary] := by
   exact ideal_adaptive_strong_correspondence_of_used_frontier ActiveSecurityProbe.hash
     ActiveSecurityProbe.encoding projection 1 (Interval.full 0) ActiveSecurityProbe.adversary

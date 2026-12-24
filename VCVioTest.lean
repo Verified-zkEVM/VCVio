@@ -6,6 +6,7 @@ public import VCVioTest.AdaptiveTrialCount
 public import VCVioTest.Algorithms.Hash
 public import VCVioTest.AnswerTapeAdaptedUnion
 public import VCVioTest.Asymptotics.Negligible
+public import VCVioTest.BoundedObservation
 public import VCVioTest.CacheReplay
 public import VCVioTest.CachedPointsBound
 public import VCVioTest.CompensatedState
@@ -20,6 +21,7 @@ public import VCVioTest.CryptoFoundations.FiatShamirStateSteps
 public import VCVioTest.CryptoFoundations.FiatShamirWithAbortCanary
 public import VCVioTest.CryptoFoundations.FiatShamirWithAbortInstance
 public import VCVioTest.CryptoFoundations.FujisakiOkamotoOneWay
+public import VCVioTest.CryptoFoundations.FujisakiOkamotoTTransform
 public import VCVioTest.CryptoFoundations.KEMAno
 public import VCVioTest.CryptoFoundations.KeyedHashCovering
 public import VCVioTest.CryptoFoundations.LeftOrRight
@@ -40,6 +42,7 @@ public import VCVioTest.CryptoFoundations.SigningViewCountedRealization
 public import VCVioTest.CryptoFoundations.SigningViewEncoding
 public import VCVioTest.CryptoFoundations.SigningViewUnforgeability
 public import VCVioTest.CryptoFoundations.SigningViewUniverse
+public import VCVioTest.CryptoFoundations.StatefulSigning
 public import VCVioTest.CryptoFoundations.SymmEncAlgMeasure
 public import VCVioTest.CryptoFoundations.UniversalHash
 public import VCVioTest.CryptoFoundations.VectorCommitment
@@ -147,6 +150,7 @@ public import VCVioTest.ModuleAPI.Counting
 public import VCVioTest.ModuleAPI.Heap
 public import VCVioTest.ModuleAPI.QueryImpl
 public import VCVioTest.MonadProbability
+public import VCVioTest.ObservationBind
 public import VCVioTest.OptionalAnswer
 public import VCVioTest.OracleComp.AdaptiveMeasure
 public import VCVioTest.OracleComp.BudgetedPotential
@@ -162,6 +166,7 @@ public import VCVioTest.OracleComp.PreservesInv
 public import VCVioTest.OracleComp.Query
 public import VCVioTest.OracleComp.QueryAndHandlerLaws
 public import VCVioTest.OracleComp.QueryLogRelabel
+public import VCVioTest.OracleComp.QueryTracking.DependentTable
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Guess
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Run
 public import VCVioTest.OracleComp.QueryTracking.QueryLog

@@ -57,10 +57,7 @@ def pathLog (node : Y × Y → X) (leaf : X) : {s : Skeleton} →
 theorem length_pathLog (node : Y × Y → X) (leaf : X) {s : Skeleton}
     (i : SkeletonLeafIndex s) (root : Y) (p : List.Vector (Y × Y) i.depth) :
     (pathLog node leaf i root p).length = i.depth + 1 := by
-  induction i generalizing root with
-  | ofLeaf => rfl
-  | ofLeft i ih => simp [pathLog, ih, SkeletonLeafIndex.depth]
-  | ofRight i ih => simp [pathLog, ih, SkeletonLeafIndex.depth]
+  fun_induction pathLog <;> simp_all [SkeletonLeafIndex.depth]
 
 /-- The sibling projection of a successfully read labelled path is the usual Merkle proof. -/
 theorem readPath_siblings {s : Skeleton} (t : FullData (Option Y) s)
@@ -70,23 +67,14 @@ theorem readPath_siblings {s : Skeleton} (t : FullData (Option Y) s)
   induction i with
   | ofLeaf =>
       cases t
-      simp only [readPath, Option.some.injEq] at h
-      subst p
+      cases h
       rfl
-  | ofLeft i ih =>
-      cases t with
-      | internal root l r =>
-        simp only [readPath, Option.bind_eq_bind, Option.bind_eq_some_iff,
+  | ofLeft i ih | ofRight i ih =>
+      cases t
+      simp only [readPath, Option.bind_eq_bind, Option.bind_eq_some_iff,
           Option.pure_def, Option.some.injEq] at h
-        obtain ⟨a, ha, b, hb, tail, ht, rfl⟩ := h
-        simp [InductiveMerkleTree.generateProof, hb, ih l tail ht]
-  | ofRight i ih =>
-      cases t with
-      | internal root l r =>
-        simp only [readPath, Option.bind_eq_bind, Option.bind_eq_some_iff,
-          Option.pure_def, Option.some.injEq] at h
-        obtain ⟨a, ha, b, hb, tail, ht, rfl⟩ := h
-        simp [InductiveMerkleTree.generateProof, hb, ih r tail ht]
+      obtain ⟨a, ha, b, hb, tail, ht, rfl⟩ := h
+      simp [InductiveMerkleTree.generateProof, hb, ih _ tail ht]
 
 /-- The query log of all prescribed checks of a partial tree, using a supplied root and optional
 leaf inputs. -/
@@ -105,20 +93,13 @@ def treeLog (node : Y × Y → X) : {s : Skeleton} → FullData (Option Y) s →
 theorem length_treeLog_le (node : Y × Y → X) {s : Skeleton} (t : FullData (Option Y) s)
     (inputs : SkeletonLeafIndex s → Option X) (root : Y) :
     (treeLog node t inputs root).length ≤ 2 * s.leafCount - 1 := by
-  induction t generalizing root with
-  | leaf value =>
-      cases inputs .ofLeaf <;> simp [treeLog, Skeleton.leafCount]
-  | @internal l r value left right ihl ihr =>
-      simp only [treeLog]
-      cases hl : left.getRootValue <;> cases hr : right.getRootValue <;>
-        simp only [List.length_nil, Nat.zero_le, List.length_cons, List.length_append]
-      rename_i a b
-      have h₁ := ihl (fun i => inputs (.ofLeft i)) a
-      have h₂ := ihr (fun i => inputs (.ofRight i)) b
-      have := Skeleton.leafCount_pos l
-      have := Skeleton.leafCount_pos r
-      simp only [Skeleton.leafCount_internal]
-      omega
+  fun_induction treeLog with
+  | case1 _ inputs => cases inputs .ofLeaf <;> simp
+  | case2 l r =>
+      have := l.leafCount_pos
+      have := r.leafCount_pos
+      grind [Skeleton.leafCount_internal]
+  | case3 => simp
 
 /-- Every check read along one path occurs in the log of that tree. -/
 theorem pathLog_subset_treeLog (node : Y × Y → X) {s : Skeleton} (t : FullData (Option Y) s)
@@ -129,33 +110,24 @@ theorem pathLog_subset_treeLog (node : Y × Y → X) {s : Skeleton} (t : FullDat
   induction i generalizing root with
   | ofLeaf =>
       cases t
-      simp only [readPath, Option.some.injEq] at h
-      subst p
+      cases h
       simp [pathLog, treeLog, hleaf]
   | ofLeft i ih =>
-      cases t with
-      | internal value l r =>
-        simp only [readPath, Option.bind_eq_bind, Option.bind_eq_some_iff,
-          Option.pure_def, Option.some.injEq] at h
-        obtain ⟨a, ha, b, hb, tail, ht, rfl⟩ := h
-        simp only [pathLog, List.Vector.head_cons, List.Vector.tail_cons,
-          treeLog, ha, hb, List.mem_cons, List.mem_append]
-        intro q hq
-        rcases hq with hq | hq
-        · exact Or.inl hq
-        · exact Or.inr (Or.inl (ih l (fun j => inputs (.ofLeft j)) a tail ht hleaf q hq))
+      cases t
+      simp only [readPath, Option.bind_eq_bind, Option.bind_eq_some_iff,
+        Option.pure_def, Option.some.injEq] at h
+      obtain ⟨a, ha, b, hb, tail, ht, rfl⟩ := h
+      have := ih _ (fun j => inputs (.ofLeft j)) a tail ht hleaf
+      simp only [pathLog, treeLog, ha, hb, List.Vector.head_cons, List.Vector.tail_cons]
+      grind
   | ofRight i ih =>
-      cases t with
-      | internal value l r =>
-        simp only [readPath, Option.bind_eq_bind, Option.bind_eq_some_iff,
-          Option.pure_def, Option.some.injEq] at h
-        obtain ⟨a, ha, b, hb, tail, ht, rfl⟩ := h
-        simp only [pathLog, List.Vector.head_cons, List.Vector.tail_cons,
-          treeLog, ha, hb, List.mem_cons, List.mem_append]
-        intro q hq
-        rcases hq with hq | hq
-        · exact Or.inl hq
-        · exact Or.inr (Or.inr (ih r (fun j => inputs (.ofRight j)) a tail ht hleaf q hq))
+      cases t
+      simp only [readPath, Option.bind_eq_bind, Option.bind_eq_some_iff,
+        Option.pure_def, Option.some.injEq] at h
+      obtain ⟨a, ha, b, hb, tail, ht, rfl⟩ := h
+      have := ih _ (fun j => inputs (.ofRight j)) a tail ht hleaf
+      simp only [pathLog, treeLog, ha, hb, List.Vector.head_cons, List.Vector.tail_cons]
+      grind
 
 /-- In a consistent partial tree, a present child has a present sibling and parent, and their
 labels satisfy the node relation. -/
@@ -178,31 +150,24 @@ theorem PartialTreeConsistent.readPath {G : X → Y → Prop} {node : Y × Y →
       ∀ q ∈ pathLog node leaf i root p, G q.1 q.2 := by
   induction i with
   | ofLeaf =>
-      cases t with
-      | leaf value =>
-        exact ⟨a, List.Vector.nil, ha, rfl, by simpa [pathLog] using hleaf⟩
+      cases t
+      exact ⟨a, .nil, ha, rfl, by simpa [pathLog] using hleaf⟩
   | ofLeft i ih =>
       cases t with
       | internal value l r =>
-        obtain ⟨a', p, ha', hp, hchecks⟩ := ih hc.1 ha
-        obtain ⟨root, aa, b, hroot, haa, hb, hnode⟩ :=
-          hc.2.2 (Or.inl (by simp [ha']))
-        rw [ha'] at haa
-        cases haa
-        refine ⟨root, List.Vector.cons (a', b) p, hroot, ?_, ?_⟩
-        · simp [MerkleTreeHashing.readPath, ha', hb, hp]
-        · simpa [pathLog] using And.intro hnode hchecks
+        obtain ⟨_, p, ha', hp, hchecks⟩ := ih hc.1 ha
+        obtain ⟨root, a', b, hroot, haa, hb, hnode⟩ := hc.2.2 (.inl (by simp [ha']))
+        obtain rfl := Option.some.inj (haa.symm.trans ha')
+        exact ⟨root, (a', b) ::ᵥ p, hroot, by simp [MerkleTreeHashing.readPath, ha', hb, hp],
+          by simpa [pathLog] using ⟨hnode, hchecks⟩⟩
   | ofRight i ih =>
       cases t with
       | internal value l r =>
-        obtain ⟨a', p, ha', hp, hchecks⟩ := ih hc.2.1 ha
-        obtain ⟨root, b, aa, hroot, hb, haa, hnode⟩ :=
-          hc.2.2 (Or.inr (by simp [ha']))
-        rw [ha'] at haa
-        cases haa
-        refine ⟨root, List.Vector.cons (a', b) p, hroot, ?_, ?_⟩
-        · simp [MerkleTreeHashing.readPath, ha', hb, hp]
-        · simpa [pathLog] using And.intro hnode hchecks
+        obtain ⟨_, p, ha', hp, hchecks⟩ := ih hc.2.1 ha
+        obtain ⟨root, b, a', hroot, hb, haa, hnode⟩ := hc.2.2 (.inr (by simp [ha']))
+        obtain rfl := Option.some.inj (haa.symm.trans ha')
+        exact ⟨root, (a', b) ::ᵥ p, hroot, by simp [MerkleTreeHashing.readPath, ha', hb, hp],
+          by simpa [pathLog] using ⟨hnode, hchecks⟩⟩
 
 /-- A tree hashed with a fixed function satisfies all its node equations. -/
 theorem partialTreeConsistent_populateUp (node : Y × Y → X) (H : X → Y)
@@ -212,17 +177,15 @@ theorem partialTreeConsistent_populateUp (node : Y × Y → X) (H : X → Y)
   induction leaves with
   | leaf a => trivial
   | internal l r ihl ihr =>
-      refine ⟨ihl, ihr, fun _ => ?_⟩
-      exact ⟨_, _, _, rfl, FullData.map_getRootValue _ _, FullData.map_getRootValue _ _, rfl⟩
+      exact ⟨ihl, ihr, fun _ =>
+        ⟨_, _, _, rfl, FullData.map_getRootValue _ _, FullData.map_getRootValue _ _, rfl⟩⟩
 
 /-- The entirely unknown tree satisfies every node relation. -/
 theorem partialTreeConsistent_none (G : X → Y → Prop) (node : Y × Y → X) (s : Skeleton) :
     PartialTreeConsistent G node (populateDown s (fun _ : Option Y => (none, none)) none) := by
   induction s with
   | leaf => trivial
-  | internal l r ihl ihr =>
-      refine ⟨ihl, ihr, ?_⟩
-      simp
+  | internal l r ihl ihr => exact ⟨ihl, ihr, by simp⟩
 
 /-- A sound child resolver reconstructs a consistent partial tree on every table. -/
 theorem partialTreeConsistent_treeWith (G : X → Y → Prop) (node : Y × Y → X)
@@ -235,11 +198,11 @@ theorem partialTreeConsistent_treeWith (G : X → Y → Prop) (node : Y × Y →
       simp only [MerkleTreeExtractor.treeWith]
       cases h : resolve () root with
       | none =>
-          refine ⟨partialTreeConsistent_none G node l, partialTreeConsistent_none G node r, ?_⟩
-          simp
+          exact ⟨partialTreeConsistent_none G node l, partialTreeConsistent_none G node r, by simp⟩
       | some c =>
-          refine ⟨ihl c.1, ihr c.2, fun _ => ⟨root, c.1, c.2, rfl, ?_, ?_, hsound _ _ h⟩⟩ <;>
-            exact MerkleTreeExtractor.treeWith_getRootValue _ _ _ _
+          exact ⟨ihl c.1, ihr c.2, fun _ => ⟨root, c.1, c.2, rfl,
+            MerkleTreeExtractor.treeWith_getRootValue ..,
+            MerkleTreeExtractor.treeWith_getRootValue .., hsound _ _ h⟩⟩
 
 /-- When a resolver recovers every prescribed node pair, extraction recovers the exact labelled
 path and its leaf label. -/
@@ -254,23 +217,11 @@ theorem readPath_treeWith_of_checks (node : Y × Y → X) (D : X → Option Y)
         some a ∧ D leaf = some a := by
   induction i generalizing root with
   | ofLeaf =>
-      have hp : p = List.Vector.nil := List.Vector.eq_nil p
-      subst p
-      exact ⟨rfl, root, rfl, hchecks ⟨leaf, root⟩ (by simp [pathLog])⟩
-  | ofLeft i ih =>
-      have hc := hresolve root p.head (hchecks ⟨node p.head, root⟩ (by simp [pathLog]))
-      have ht := ih p.head.1 p.tail (fun q hq => hchecks q (by simp [pathLog, hq]))
-      simp only [MerkleTreeExtractor.treeWith, hc]
-      constructor
-      · simp [readPath, MerkleTreeExtractor.treeWith_getRootValue, ht.1]
-      · exact ht.2
-  | ofRight i ih =>
-      have hc := hresolve root p.head.swap
-        (hchecks ⟨node p.head.swap, root⟩ (by simp [pathLog]))
-      have ht := ih p.head.1 p.tail (fun q hq => hchecks q (by simp [pathLog, hq]))
-      simp only [MerkleTreeExtractor.treeWith, hc]
-      constructor
-      · simp [readPath, MerkleTreeExtractor.treeWith_getRootValue, ht.1]
-      · exact ht.2
+      exact ⟨congrArg some p.eq_nil.symm, root, rfl, hchecks ⟨leaf, root⟩ (by simp [pathLog])⟩
+  | ofLeft i ih | ofRight i ih =>
+      obtain ⟨hhead, htail⟩ := List.forall_mem_cons.mp hchecks
+      obtain ⟨hp, hleaf⟩ := ih p.head.1 p.tail htail
+      simp only [MerkleTreeExtractor.treeWith, hresolve root _ hhead]
+      exact ⟨by simp [readPath, hp], hleaf⟩
 
 end MerkleTreeHashing

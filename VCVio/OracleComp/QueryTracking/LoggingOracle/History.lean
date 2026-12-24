@@ -78,6 +78,17 @@ private def bindEquiv {P : PFunctor.{0, 0}} {α β : Type}
   exact (Equiv.cast (congrArg (fun p : PFunctor.FreeM P β => Path p)
     (PFunctor.FreeM.append_output_eq_bind body next).symm)).trans appendEquiv
 
+/-- Along an equation `left = body >>= next`, every path of `left` joins a path of `body` with a
+path of `next` at its output. -/
+private theorem exists_cast_bindEquiv {P : PFunctor.{0, 0}} {α β : Type}
+    {left : PFunctor.FreeM P β} {body : PFunctor.FreeM P α} {next : α → PFunctor.FreeM P β}
+    (eqn : left = body >>= next) (path : Path left) :
+    ∃ (head : Path body) (tail : Path (next (output body head))),
+      (Equiv.cast (congrArg (fun p : PFunctor.FreeM P β => Path p) eqn)).symm
+        ((bindEquiv body next).symm ⟨head, tail⟩) = path := by
+  subst eqn
+  exact ⟨_, _, (bindEquiv body next).symm_apply_apply path⟩
+
 private def pushMap {P : PFunctor.{0, 0}} {α β : Type} (f : α → β) :
     (body : PFunctor.FreeM P α) → Path body → Path (f <$> body)
   | .pure _, _ => ⟨⟩
@@ -153,10 +164,7 @@ private theorem ambient_step
   rw [QueryImpl.simulateQ_add_query_bind_left]
   simp only [QueryImpl.liftTarget_apply, WriterT.run_bind', WriterT.run_monadLift',
     StateT.run_bind, StateT.run_map, bind_map_left, List.empty_eq, List.nil_append]
-  apply bind_congr
-  intro z
-  change id <$> _ = _
-  exact PFunctor.FreeM.id_map _
+  exact bind_congr fun _ => PFunctor.FreeM.id_map _
 
 private theorem service_step
     (ambient : QueryImpl spec (StateT σ (OracleComp targetSpec)))
@@ -171,8 +179,6 @@ private theorem service_step
   rw [QueryImpl.simulateQ_add_query_bind_right]
   simp only [WriterT.run_bind', QueryImpl.run_withLogging_apply, StateT.run_bind,
     StateT.run_pure, StateT.run_map, bind_assoc]
-  apply bind_congr
-  intro z
   rfl
 
 /-- Join the paths of a history into one execution path of the logged run of `body` from `s`. -/
@@ -213,53 +219,22 @@ theorem LoggedHistory.fullPath_surjective
     ∀ s (path : LoggedRunPath ambient service body s),
       ∃ h : LoggedHistory ambient service body s, h.fullPath = path := by
   induction body using OracleComp.inductionOn with
-  | pure value =>
-    intro s path
-    cases path
-    exact ⟨.done value s, rfl⟩
+  | pure value => exact fun s _ => ⟨.done value s, rfl⟩
   | query_bind input next ih =>
     intro s path
     cases input with
     | inl request =>
-      let headProgram := (ambient request).run s
-      let suffix := fun z : spec.Range request × σ => loggedRun ambient service (next z.1) z.2
-      let equation := ambient_step ambient service request next s
-      let castPath := Equiv.cast (congrArg
-        (fun p : OracleComp targetSpec ((α × QueryLog sig) × σ) => Path p) equation)
-      let path' := castPath path
-      let pieces := bindEquiv headProgram suffix path'
-      obtain ⟨tail, htail⟩ :=
-        ih (output headProgram pieces.1).1 (output headProgram pieces.1).2 pieces.2
-      refine ⟨.ambient request next s pieces.1 tail, ?_⟩
-      apply castPath.injective
-      change castPath (castPath.symm
-        ((bindEquiv headProgram suffix).symm ⟨pieces.1, tail.fullPath⟩)) = path'
-      rw [Equiv.apply_symm_apply]
-      rw [htail]
-      exact (bindEquiv headProgram suffix).symm_apply_apply path'
+      obtain ⟨head, tail, rfl⟩ :=
+        exists_cast_bindEquiv (ambient_step ambient service request next s) path
+      obtain ⟨tail, rfl⟩ := ih _ _ tail
+      exact ⟨.ambient request next s head tail, rfl⟩
     | inr request =>
-      let headProgram := (service request).run s
-      let suffix := fun z : sig.Range request × σ => (fun result : (α × QueryLog sig) × σ =>
-        ((result.1.1, [⟨request, z.1⟩] ++ result.1.2), result.2)) <$>
-          loggedRun ambient service (next z.1) z.2
-      let equation := service_step ambient service request next s
-      let castPath := Equiv.cast (congrArg
-        (fun p : OracleComp targetSpec ((α × QueryLog sig) × σ) => Path p) equation)
-      let path' := castPath path
-      let pieces := bindEquiv headProgram suffix path'
-      let returned := output headProgram pieces.1
-      let erase := fun result : (α × QueryLog sig) × σ =>
-        ((result.1.1, [⟨request, returned.1⟩] ++ result.1.2), result.2)
-      let remainder := loggedRun ambient service (next returned.1) returned.2
-      let tailPath := Path.pullMap erase remainder pieces.2
-      obtain ⟨tail, htail⟩ := ih returned.1 returned.2 tailPath
-      refine ⟨.service request next s pieces.1 tail, ?_⟩
-      apply castPath.injective
-      change castPath (castPath.symm ((bindEquiv headProgram suffix).symm
-        ⟨pieces.1, pushMap erase remainder tail.fullPath⟩)) = path'
-      rw [Equiv.apply_symm_apply]
-      rw [htail, pushMap_pullMap]
-      exact (bindEquiv headProgram suffix).symm_apply_apply path'
+      obtain ⟨head, tail, rfl⟩ :=
+        exists_cast_bindEquiv (service_step ambient service request next s) path
+      obtain ⟨history, hhistory⟩ := ih _ _ (Path.pullMap _ _ tail)
+      refine ⟨.service request next s head history, ?_⟩
+      rw [← pushMap_pullMap _ _ tail, ← hhistory]
+      rfl
 
 /-- One service call: its request, the state before the call, and an execution path of the call. -/
 structure LoggedHistory.Checkpoint
@@ -302,14 +277,9 @@ private theorem output_bindEquiv {P : PFunctor.{0, 0}} {a b : Type}
     (body : PFunctor.FreeM P a) (next : a → PFunctor.FreeM P b)
     (head : Path body) (tail : Path (next (output body head))) :
     output (body >>= next) ((bindEquiv body next).symm ⟨head, tail⟩) =
-      output (next (output body head)) tail := by
-  change output (body >>= next)
-    ((Equiv.cast (congrArg (fun p : PFunctor.FreeM P b => Path p)
-      (PFunctor.FreeM.append_output_eq_bind body next).symm)).symm
-      (Path.append body (fun p => next (output body p)) head tail)) = _
-  rw [output_cast_symm]
-  · exact output_append body (fun p => next (output body p)) head tail
-  · exact (PFunctor.FreeM.append_output_eq_bind body next).symm
+      output (next (output body head)) tail :=
+  (output_cast_symm (PFunctor.FreeM.append_output_eq_bind body next).symm _).trans
+    (output_append body (fun p => next (output body p)) head tail)
 
 private theorem output_pushMap {P : PFunctor.{0, 0}} {a b : Type} (f : a → b) :
     (body : PFunctor.FreeM P a) → (path : Path body) →
@@ -339,9 +309,8 @@ theorem LoggedHistory.checkpoints_log
       (output _ ((Equiv.cast (congrArg
         (fun p : OracleComp targetSpec ((α × QueryLog sig) × σ) => Path p)
         (ambient_step ambient service request next initial))).symm _)).1.2
-    rw [output_cast_symm, output_bindEquiv]
-    · exact tail.checkpoints_log
-    · exact ambient_step ambient service request next initial
+    rw [output_cast_symm (ambient_step ambient service request next initial), output_bindEquiv]
+    exact tail.checkpoints_log
   | _, _, .service request next initial head tail => by
     change LoggedHistory.Checkpoint.entry
       (⟨request, initial, head⟩ : LoggedHistory.Checkpoint service) ::
@@ -349,11 +318,9 @@ theorem LoggedHistory.checkpoints_log
       (output _ ((Equiv.cast (congrArg
         (fun p : OracleComp targetSpec ((α × QueryLog sig) × σ) => Path p)
         (service_step ambient service request next initial))).symm _)).1.2
-    rw [output_cast_symm, output_bindEquiv, output_pushMap]
-    · change _ :: _ = _ :: _
-      rw [tail.checkpoints_log]
-      rfl
-    · exact service_step ambient service request next initial
+    rw [output_cast_symm (service_step ambient service request next initial), output_bindEquiv,
+      output_pushMap, tail.checkpoints_log]
+    rfl
 
 /-- Every possible result `z` of the logged run, made of the output, the service log `z.1.2` and
 the final state, is the result of the full path of some history whose checkpoint entries are
@@ -370,9 +337,8 @@ theorem exists_loggedHistory_of_mem_support
       output _ h.fullPath = z ∧
       h.checkpoints.map LoggedHistory.Checkpoint.entry = z.1.2 := by
   rw [PFunctor.FreeM.support_eq_range_output] at hz
-  obtain ⟨path, hpath⟩ := hz
-  obtain ⟨h, samePath⟩ := LoggedHistory.fullPath_surjective ambient service body s path
-  have same : output _ h.fullPath = z := by rw [samePath]; exact hpath
-  exact ⟨h, same, h.checkpoints_log.trans (congrArg (fun p => p.1.2) same)⟩
+  obtain ⟨path, rfl⟩ := hz
+  obtain ⟨h, rfl⟩ := LoggedHistory.fullPath_surjective ambient service body s path
+  exact ⟨h, rfl, h.checkpoints_log⟩
 
 end QueryImpl

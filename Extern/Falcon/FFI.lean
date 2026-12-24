@@ -37,14 +37,15 @@ opaque falcon512KeygenSeeded : @& ByteArray → ByteArray × ByteArray
 
 /-- Deterministic signing for Falcon-512 (logn=9, raw message, no context).
     Input: signing key `sk`, message `msg`, PRNG seed.
-    Output: signature bytes (empty on failure). -/
+    Output: the signature bytes, or `none` when `sk` has the wrong length or the backend reports
+    failure. -/
 @[extern "lean_falcon512_sign_seeded"]
 opaque falcon512SignSeeded : @& ByteArray → @& ByteArray → @& ByteArray →
-  ByteArray
+  Option ByteArray
 
 /-- Verification for Falcon-512 (logn=9, raw message, no context).
     Input: public key `pk`, message `msg`, signature `sig`.
-    Returns `1` on success, `0` on failure. -/
+    Returns `1` on success, `0` on failure or when `pk` has the wrong length. -/
 @[extern "lean_falcon512_verify"]
 opaque falcon512Verify : @& ByteArray → @& ByteArray → @& ByteArray → UInt8
 
@@ -56,14 +57,15 @@ opaque falcon1024KeygenSeeded : @& ByteArray → ByteArray × ByteArray
 
 /-- Deterministic signing for Falcon-1024 (logn=10, raw message, no context).
     Input: signing key `sk`, message `msg`, PRNG seed.
-    Output: signature bytes (empty on failure). -/
+    Output: the signature bytes, or `none` when `sk` has the wrong length or the backend reports
+    failure. -/
 @[extern "lean_falcon1024_sign_seeded"]
 opaque falcon1024SignSeeded : @& ByteArray → @& ByteArray → @& ByteArray →
-  ByteArray
+  Option ByteArray
 
 /-- Verification for Falcon-1024 (logn=10, raw message, no context).
     Input: public key `pk`, message `msg`, signature `sig`.
-    Returns `1` on success, `0` on failure. -/
+    Returns `1` on success, `0` on failure or when `pk` has the wrong length. -/
 @[extern "lean_falcon1024_verify"]
 opaque falcon1024Verify : @& ByteArray → @& ByteArray → @& ByteArray → UInt8
 

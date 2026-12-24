@@ -86,15 +86,9 @@ universe u
 theorem flip_cacheHasCollision_compl {ι : Type u} {spec : OracleSpec.{u, u} ι}
     [DecidableEq ι] [AnswerMeasure spec] (t : ℕ) :
     flip {D : QueryCache spec | CacheHasCollision D} {D | CacheHasCollision D}ᶜ t = 0 := by
-  apply nonpos_iff_eq_zero.mp
-  apply flip_le_iff.mpr
-  intro D hD _ x hx
-  have hempty : {a : spec.Range x | D.cacheQuery x a ∈
-      ({D : QueryCache spec | CacheHasCollision D}ᶜ)} = ∅ := by
-    ext a
-    simp only [Set.mem_ofPred_eq, Set.mem_compl_iff, Set.mem_empty_iff_false, iff_false]
-    exact not_not.mpr (CacheHasCollision.mono (le_cacheQuery D hx) hD)
-  rw [updateProb, hempty, MeasureTheory.measure_empty]
+  refine nonpos_iff_eq_zero.mp (flip_le_iff.mpr fun D hD _ x hx => ?_)
+  refine (MeasureTheory.measure_mono_null (t := ∅) (fun a ha => ?_) MeasureTheory.measure_empty).le
+  exact ha (CacheHasCollision.mono (le_cacheQuery D hx) hD)
 
 variable {ι : Type} {spec : OracleSpec.{0, 0} ι} [DecidableEq ι]
 

@@ -35,9 +35,7 @@ open IncomparableEncoding OracleComp OracleSpec SyncSignatureAlg TweakableHash
     Function.Injective.comp Sum.inr_injective Sum.inl_injective⟩
   vectorInput := ⟨fun vector => Sum.inr (Sum.inr vector),
     Function.Injective.comp Sum.inr_injective Sum.inr_injective⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun c t => Sum.inl_ne_inr (a := c) (b := t)
+  tweak := Function.Embedding.refl _
 
 private def honestWord : Codeword 2 4 := fun i => if i = 0 then 1 else 0
 
@@ -70,14 +68,14 @@ private def fillers : Fillers whole Bool := fun _ => false
 
 private def honest (a b : Bool) : GXMSS.Signature Unit Bool 0 2 :=
   GXMSS.Interval.signatureOfWord hash whole
-    (GXMSS.Interval.keys hash whole () (starts a b) fillers).2 0 (honestWord, ())
+    (GXMSS.Interval.intervalKeys hash whole () (starts a b) fillers).2 0 (honestWord, ())
 
 private def flip (sig : GXMSS.Signature Unit Bool 0 2) : GXMSS.Signature Unit Bool 0 2 :=
   { sig with ots := fun i => if i = 0 then !sig.ots 0 else sig.ots 1 }
 
 private def source (a b msg changeOTS : Bool) :
     ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 1) Bool (GXMSS.Signature Unit Bool 0 2) :=
-  let (pk, _) := GXMSS.Interval.keys hash whole () (starts a b) fillers
+  let (pk, _) := GXMSS.Interval.intervalKeys hash whole () (starts a b) fillers
   (pk, (0, msg, if changeOTS then flip (honest a b) else honest a b),
     Function.update emptyHistory 0 (some (true, some (honest a b))))
 
@@ -156,15 +154,15 @@ private theorem actual_source (a b msg changeOTS : Bool) :
     simp only [runWithSigningOracle, runWithSigningKernel,
       run_simulateQ_query_bind, simulateQ_pure, StateT.run_pure] <;>
     dsimp only [StateT.run, StateT.bind, StateT.pure, signingKernelOracle] <;>
-    simp [GXMSS.Interval.scheme, GXMSS.Interval.sign, IncomparableEncoding.retry_one,
-      IncomparableEncoding.attempt, encoding, emptyHistory,
+    simp [GXMSS.Interval.intervalScheme, GXMSS.Interval.intervalSign,
+      IncomparableEncoding.retry_one, IncomparableEncoding.attempt, encoding, emptyHistory,
       record, Epoch.IsActive, whole, source, honest, flip,
-      GXMSS.Interval.keys, map_eq_bind_pure_comp, bind_assoc] <;> rfl
+      GXMSS.Interval.intervalKeys, map_eq_bind_pure_comp, bind_assoc] <;> rfl
 
 /-- Altering the signed OTS vector triggers the same-payload branch on the signed message
 and the cut branch on the other message. Exact replay triggers neither. -/
 private theorem collision_branches (a b msg changeOTS : Bool) :
-    let sk := (GXMSS.Interval.keys hash whole () (starts a b) fillers).2
+    let sk := (GXMSS.Interval.intervalKeys hash whole () (starts a b) fillers).2
     (fun out => (sameMessageRandomizerChainCollisionEvent hash encoding 1 whole sk out,
       chainCutCollisionEvent hash encoding 1 whole sk out)) <$>
         GXMSS.Interval.viewFromKeys hash encoding 1 whole (adversary msg changeOTS) ()
@@ -182,7 +180,7 @@ private theorem collision_branches (a b msg changeOTS : Bool) :
 /-- Equal codewords for one message with two different randomizers trigger the encoding
 collision even when the forged OTS vector differs from the signed vector. -/
 private theorem changed_randomizer (a b : Bool) :
-    let (pk, sk) := GXMSS.Interval.keys hash whole () (starts a b) fillers
+    let (pk, sk) := GXMSS.Interval.intervalKeys hash whole () (starts a b) fillers
     let signed := GXMSS.Interval.signatureOfWord hash whole sk 0 (honestWord, false)
     let altered := { signed with
       randomizer := true
@@ -210,8 +208,9 @@ private noncomputable def fallbackProgram : ProbComp Bool := do
   pure (decide (fallback ≠ starts 0 0))
 
 private theorem noQueries_run (pk : GXMSS.PublicKey Unit Bool)
-    (sk : GXMSS.Interval.SecretKey Unit Bool 0 2 whole) :
-      (GXMSS.Interval.scheme constantHash encoding 1 whole).interactionWithKeys noQueries pk sk =
+    (sk : GXMSS.Interval.IntervalSecretKey Unit Bool 0 2 whole) :
+      (GXMSS.Interval.intervalScheme constantHash encoding 1 whole).interactionWithKeys noQueries
+          pk sk =
         pure (pk, (0, true, ⟨(), fun _ => false, fun _ => false⟩), emptyHistory) := by
   simp only [interactionWithKeys, noQueries, Forgery, ExperimentResult, runWithSigningOracle,
     runWithSigningKernel, simulateQ_pure, StateT.run_pure, pure_bind]
