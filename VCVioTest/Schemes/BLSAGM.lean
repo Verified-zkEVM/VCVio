@@ -78,14 +78,11 @@ theorem goodReduction_oneHash (X Y : K) :
     OracleQuery.cont_query, Functor.map_map, id_eq, id_map, StateT.run_map, bind_map_left,
     simulateQ_bind, QueryImpl.add_apply_inr, QueryImpl.withCaching_apply, uniformSampleImpl_apply,
     map_bind, StateT.run'_eq, StateT.run_bind, StateT.run_get, pure_bind, BLS.coefficients,
-    List.isEmpty_iff, List.headD_eq_head?_getD, List.mapIdx_cons, Nat.ofNat_pos, ↓reduceDIte,
-    Fin.zero_eta, Fin.isValue, Option.getD_some, Nat.one_lt_ofNat, Fin.mk_one, Nat.lt_add_one,
-    Fin.reduceFinMk, List.mapIdx_nil, List.sum_cons, List.sum_nil, add_zero, List.map_cons,
-    Fin.coe_ofNat_eq_mod, Nat.zero_mod, OfNat.zero_ne_ofNat, ↓reduceIte, Nat.one_mod,
-    OfNat.one_ne_ofNat, zero_mul, Nat.mod_succ, one_mul, List.map_nil, List.cons_ne_self,
-    List.ofFn_succ, Fin.val_succ, Nat.reduceEqDiff, zero_ne_one, Fin.val_eq_zero, List.ofFn_zero,
-    List.head?_cons, getElem?_pos, List.getElem_cons_zero, zero_smul, List.getElem?_cons_succ,
-    Order.lt_two_iff, zero_le]
+    List.headD_eq_head?_getD, List.mapIdx_cons, Nat.ofNat_pos, Fin.isValue, Option.getD_some,
+    List.sum_cons, List.map_cons, Fin.coe_ofNat_eq_mod, Nat.zero_mod, OfNat.zero_ne_ofNat,
+    ↓reduceIte, List.map_nil, List.ofFn_succ, Fin.val_succ, Nat.reduceEqDiff, zero_ne_one,
+    Fin.val_eq_zero, List.ofFn_zero, List.head?_cons, getElem?_pos, List.getElem_cons_zero,
+    zero_smul, List.getElem?_cons_succ, Order.lt_two_iff, zero_le]
   rw [GroupModel.LinearFunctional.transcriptOracle_hash]
   simp [GroupModel.LinearFunctional.readTranscript]
 
