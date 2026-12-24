@@ -37,7 +37,7 @@ reach for. `binding_bound_via_cr_chain` proves the same shape of bound by
 reduction through the standard-model collision-resistance layer
 (`bindingAdvantage_toCommitment_le_keyedCRAdvantage` in
 `VCVio/CryptoFoundations/HashCommitment.lean` composed with
-`romCRAdvantage_le_birthday`); it is looser by roughly `1 + 4/t²` for large
+`romCRAdvantage_le_birthday`); it is looser by roughly `1 + 4/t` for large
 `t` but composes directly out of generic primitives.
 
 ## Proof structure (for `binding_bound`)
@@ -355,7 +355,7 @@ Pr[binding win] ≤ (t + 2)·(t + 1) / (2·|C|).
 ```
 
 Looser than `binding_bound` above by roughly `(t+2)(t+1) / (t(t-1)+2)` —
-about `1 + 4/t²` for large `t` — but produced by the same proof shape as
+about `1 + 4/t` for large `t` — but produced by the same proof shape as
 the standard-model `binding ≤ keyed-CR ≤ birthday` chain that runs through
 `bindingAdvantage_toCommitment_le_keyedCRAdvantage`
 (`VCVio/CryptoFoundations/HashCommitment.lean`) and
