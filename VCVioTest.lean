@@ -40,6 +40,7 @@ public import VCVioTest.CryptoFoundations.SigningViewCountedRealization
 public import VCVioTest.CryptoFoundations.SigningViewEncoding
 public import VCVioTest.CryptoFoundations.SigningViewUnforgeability
 public import VCVioTest.CryptoFoundations.SigningViewUniverse
+public import VCVioTest.CryptoFoundations.StatefulSigning
 public import VCVioTest.CryptoFoundations.SymmEncAlgMeasure
 public import VCVioTest.CryptoFoundations.UniversalHash
 public import VCVioTest.CryptoFoundations.VectorCommitment

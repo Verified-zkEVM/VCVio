@@ -50,6 +50,8 @@ under substitution with `simulateQ` and along the execution paths of `PFunctor.F
 
 * `QueryImpl.fst_map_run_withLogging`: mapping `Prod.fst` over `(simulateQ so.withLogging mx).run`
   gives `simulateQ so mx`.
+* `OracleComp.fst_map_runWithLoggedOracle`: dropping the log of `runWithLoggedOracle impl oa` gives
+  `simulateQ (spec.passthrough + impl) oa`.
 * `loggingOracle.fst_map_run_simulateQ`: `Prod.fst <$> (simulateQ spec.loggingOracle oa).run = oa`.
 * `OracleComp.isTotalQueryBound_run_simulateQ_loggingOracle_iff`: a logged run satisfies exactly
   the total query bounds of the computation. Nearby lemmas give the `IsQueryBoundP` and
@@ -787,7 +789,39 @@ lemma runWithLoggedOracle_def (impl : QueryImpl spec' m) (oa : OracleComp (spec 
     runWithLoggedOracle impl oa = (simulateQ (spec.passthrough + impl.withLogging) oa).run :=
   rfl
 
+/-- Dropping the log of a logged run gives the run without logging. -/
+theorem fst_map_runWithLoggedOracle [LawfulMonad m] (impl : QueryImpl spec' m)
+    (oa : OracleComp (spec + spec') α) :
+    Prod.fst.{u, u} <$> runWithLoggedOracle impl oa = simulateQ (spec.passthrough + impl) oa := by
+  let trace (t : (spec + spec').Domain) (v : (spec + spec').Range t) : QueryLog spec' :=
+    match t with
+    | .inl _ => []
+    | .inr q => [⟨q, v⟩]
+  have h : spec.passthrough + impl.withLogging =
+      (spec.passthrough + impl).withTraceAppend trace := by
+    apply QueryImpl.ext
+    rintro (n | q)
+    · refine WriterT.ext _ _ ?_
+      simp [trace, QueryImpl.withTraceAppend_apply, QueryImpl.liftTarget_apply]
+      rfl
+    · rw [QueryImpl.withTraceAppend_apply]
+      exact QueryImpl.withLogging_apply impl q
+  rw [runWithLoggedOracle_def, h]
+  exact (spec.passthrough + impl).fst_map_run_withTraceAppend trace oa
+
 end runWithLoggedOracle
+
+/-- Logging the queries of a stateful handler beside passed-through imports and dropping the log
+gives the unlogged run, with the same final state. -/
+theorem map_run_simulateQ_passthrough_add_withLogging {ν : Type*} {ι σ α : Type u}
+    {I : OracleSpec.{_, u} ν} {spec : OracleSpec.{u, u} ι}
+    (impl : QueryImpl spec (StateT σ (OracleComp I)))
+    (program : OracleComp (I + spec) α) (state : σ) :
+    (fun z : (α × QueryLog spec) × σ => (z.1.1, z.2)) <$>
+      ((simulateQ (I.passthrough + impl.withLogging) program).run).run state =
+      (simulateQ (I.passthrough + impl) program).run state :=
+  (StateT.run_map _ _ _).symm.trans
+    (congrArg (·.run state) (fst_map_runWithLoggedOracle impl program))
 
 /-- Query logging is resource-transparent: it preserves the exact total query-bound predicate. -/
 theorem isTotalQueryBound_withQueryLog_iff {α : Type}

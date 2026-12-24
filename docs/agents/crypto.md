@@ -150,6 +150,20 @@ Fiat-Shamir with Aborts transform.
 - `SymmEncAlg`, `AsymmEncAlg`, `SignatureAlg`, `ChallengeVerifyProtocol` and `SigmaProtocol` are
   plain structures over an abstract monad `m`, taken as their first argument.
 - Instantiate them with `ProbComp`, `OracleComp spec`, `OptionT (OracleComp spec)`, or another monad at the security surface that needs those effects.
+- For signatures, check the type of the experiment before choosing a monad. The ordinary transcript
+  takes `SignatureAlg (OracleComp spec)`. An algorithm in `OptionT (OracleComp spec)` needs
+  an explicit interpretation of failure before it can enter this game.
+- To let the client continue after rejection, use `SigningView` with an `Option` reply.
+  A missing reply, aborting the computation, and returning a fallback signature produce
+  different experiments. State which requests count for freshness and for the budget.
+- For private evolving signing state see `SignatureAlg.statefulTranscriptExperiment`, built on
+  `SignatureAlg.runWithStatefulSigner`, which also returns the final state for a later phase.
+  `statefulTranscriptExperiment_const` recovers ordinary signing. Apply the ordinary or strong
+  win predicate to the transcript. Both use the log of replies.
+  Use `isChargeBound_runWithStatefulSigner` with `Sum.elim c price` to charge the client's
+  ambient requests at `c` and each signing request at `price msg`. Prove the price covers
+  signing from every state. The transcript theorem `isChargeBound_statefulTranscriptExperiment`
+  adds the key generation and verification budgets.
 - Probability and failure semantics are supplied by the surrounding experiment or semantic class, not by parent classes on the algorithm structure.
 
 ### Instantiation pattern
