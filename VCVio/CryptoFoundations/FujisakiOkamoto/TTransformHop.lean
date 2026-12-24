@@ -19,22 +19,21 @@ simulation `TTransform.simImpl`, guesses or records the challenge message. That 
 decryption bad event in the same run.
 
 The proof fixes the random oracle as an eager table. With the table fixed, the real oracles and the
-simulation agree until the bad event `TTransform.simBad`. Either the adversary hashed the
-challenge message, or a recorded message decrypts wrongly under its coins. Otherwise some valid
-ciphertext decrypts to a message that was not recorded when it was queried.
+simulation agree until a bad event, which is one of three. The adversary hashed the challenge
+message or submitted it to the plaintext-checking oracle. A recorded message other than the
+challenge message decrypts wrongly under its coins. A validity query is a valid ciphertext whose
+plaintext was not recorded before the query.
 
 ## Main definitions
 
 * `TTransform.realRun`: the real game for a fixed key pair and challenge message.
 * `TTransform.badRun`: the simulated game followed by `TTransform.badCheck`. That check reads the
-  random oracle to decide the decryption part of the bad event.
+  random oracle to decide the last two of the three events.
 
 ## Main statements
 
 * `TTransform.OW_PCVA_Advantage_eq_realRun`: the OW-PCVA advantage as a probability over the key
   pair, the challenge message and `realRun`.
-* `TTransform.prEvent_table_real_le`: the coupling of the real oracles with the simulation for a
-  fixed table.
 * `TTransform.OW_PCVA_Advantage_le_programmedRun_add_badRun`: the game hop.
 
 ## References
@@ -50,14 +49,16 @@ open OracleComp OracleSpec ENNReal MeasureTheory OracleComp.ProgramLogic.Relatio
 
 namespace TTransform
 
-variable {M PK SK R C : Type} [DecidableEq M] [DecidableEq C] [SampleableType R]
-  (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+variable {M PK SK R C : Type} (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+
+/-! ## The oracles against a fixed table -/
+
+section table
 
 /-- The random oracle answered from the eager table `g`, with uniform queries forwarded. -/
-@[expose] def tableImpl (g : M → R) : QueryImpl (oracleSpec M R) ProbComp :=
+private def tableImpl (g : M → R) : QueryImpl (oracleSpec M R) ProbComp :=
   unifFwdAnswerImpl (QueryImpl.ofFn (spec := M →ₒ R) g)
 
-omit [DecidableEq M] [SampleableType R] in
 /-- A hash query against `tableImpl g` returns the table entry. -/
 private lemma simulateQ_tableImpl_hash (g : M → R) (m : M) :
     simulateQ (tableImpl g)
@@ -65,75 +66,79 @@ private lemma simulateQ_tableImpl_hash (g : M → R) (m : M) :
   simp [tableImpl, unifFwdAnswerImpl]
   rfl
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] in
-/-- `List.anyM` against `tableImpl g` when every test returns a fixed value. -/
-private lemma simulateQ_tableImpl_anyM {α : Type} (g : M → R) (L : List α)
-    (f : α → OracleComp (oracleSpec M R) Bool) (b : α → Bool)
-    (hf : ∀ a, simulateQ (tableImpl g) (f a) = pure (b a)) :
-    simulateQ (tableImpl g) (L.anyM f) = pure (L.any b) := by
-  induction L with
-  | nil => simp
-  | cons a L ih =>
-    rw [List.anyM_cons, simulateQ_bind, hf, pure_bind, List.any_cons]
-    cases b a
-    · simpa using ih
-    · simp
-
-omit [DecidableEq M] [SampleableType R] in
-/-- Against `tableImpl g`, `validTest` searches the list with the table coins. -/
-private lemma simulateQ_tableImpl_validTest (g : M → R) (pk : PK) (c : C) (L : List M) :
-    simulateQ (tableImpl g) (validTest pke pk c L) =
-      pure (L.any fun m => decide (pke.encrypt pk m (g m) = c)) :=
-  simulateQ_tableImpl_anyM g L _ _ fun m => by
-    rw [simulateQ_map, simulateQ_tableImpl_hash, map_pure]
-
-omit [DecidableEq M] [SampleableType R] in
 /-- A random-oracle query against `tableImpl g` returns the table entry. -/
 private lemma simulateQ_tableImpl_query (g : M → R) (m : M) :
     simulateQ (tableImpl g)
       (liftM ((M →ₒ R).query m) : OracleComp (oracleSpec M R) R) = pure (g m) :=
   simulateQ_tableImpl_hash g m
 
+/-- The part of `simBad` that depends on the secret key: the last two events. -/
+private def decBad (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) : Prop :=
+  (∃ m ∈ s.1, m ≠ msg ∧ pke.decrypt sk (pke.encrypt pk m (g m)) ≠ some m) ∨
+    ∃ e ∈ s.2, ∃ x, pke.decrypt sk e.1 = some x ∧ x ∉ e.2 ∧ pke.encrypt pk x (g x) = e.1
+
+/-- The bad event of the hop for the table `g` and challenge message `msg`. It is the disjunction
+of three events, one for each hop of HHK17, Figure 6:
+
+* `msg` is recorded. This is the flag `QUERY` of game G₃.
+* A recorded message other than `msg` decrypts wrongly under its table coins. This is a
+  problematic query in the hop from G₁ to G₂.
+* A logged validity query is a valid ciphertext whose plaintext was not recorded before it. This
+  is the case in which G₀ and G₁ answer differently. -/
+private def simBad (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) : Prop :=
+  msg ∈ s.1 ∨ decBad pke pk sk msg g s
+
+/-- The bad event persists when the recorded messages and the validity log grow. -/
+private lemma simBad_mono (pk : PK) (sk : SK) (msg : M) (g : M → R) {s s' : SimState M C}
+    (hs : simBad pke pk sk msg g s) (h1 : s.1 ⊆ s'.1) (h2 : s.2 ⊆ s'.2) :
+    simBad pke pk sk msg g s' :=
+  hs.imp (@h1 _) (.imp (fun ⟨m, hm, h⟩ => ⟨m, h1 hm, h⟩) fun ⟨e, he, h⟩ => ⟨e, h2 he, h⟩)
+
+variable [DecidableEq C]
+
+/-- Against `tableImpl g`, `validTest` searches the list with the table coins. -/
+private lemma simulateQ_tableImpl_validTest (g : M → R) (pk : PK) (c : C) (L : List M) :
+    simulateQ (tableImpl g) (validTest pke pk c L) =
+      pure (L.any fun m => decide (pke.encrypt pk m (g m) = c)) := by
+  simp only [validTest, simulateQ_list_anyM, simulateQ_map, simulateQ_tableImpl_hash, map_pure,
+    List.anyM_pure]
+
 /-- Decryption of the T transform with the random oracle fixed to the table `g`: decrypt, then
 accept only if re-encrypting with the table coins gives back the ciphertext. -/
-@[expose] def tableDecrypt (pk : PK) (sk : SK) (g : M → R) (c : C) : Option M :=
-  match pke.decrypt sk c with
-  | none => none
-  | some x => if pke.encrypt pk x (g x) = c then some x else none
+private def tableDecrypt (pk : PK) (sk : SK) (g : M → R) (c : C) : Option M :=
+  (pke.decrypt sk c).filter fun m => pke.encrypt pk m (g m) = c
 
-omit [SampleableType R] in
+private lemma tableDecrypt_eq_some_iff {pk : PK} {sk : SK} {g : M → R} {c : C} {m : M} :
+    tableDecrypt pke pk sk g c = some m ↔
+      pke.decrypt sk c = some m ∧ pke.encrypt pk m (g m) = c := by
+  simp [tableDecrypt]
+
+private lemma tableDecrypt_isSome_iff {pk : PK} {sk : SK} {g : M → R} {c : C} :
+    (tableDecrypt pke pk sk g c).isSome ↔
+      ∃ m, pke.decrypt sk c = some m ∧ pke.encrypt pk m (g m) = c := by
+  simp [Option.isSome_iff_exists, tableDecrypt_eq_some_iff]
+
+variable [DecidableEq M]
+
 /-- Against `tableImpl g`, the real plaintext-checking oracle compares with `tableDecrypt`. -/
 private lemma simulateQ_tableImpl_real_check (g : M → R) (pk : PK) (sk : SK) (cStar c : C) (m : M) :
     simulateQ (tableImpl g) (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke)
       (pk, sk) cStar (.inr (.inl (c, m)))) =
         pure (decide (tableDecrypt pke pk sk g c = some m)) := by
-  simp only [OW_PCVA_queryImpl, TTransform, TTransform.decrypt, QueryImpl.passthrough_add,
-    QueryImpl.add_apply_inr]
-  unfold tableDecrypt
-  split
-  · simp_all
-  · rename_i x hx
-    simp [hx, simulateQ_tableImpl_query]
+  cases h : pke.decrypt sk c <;>
+    simp [OW_PCVA_queryImpl, TTransform, TTransform.decrypt, tableDecrypt, h, Option.filter,
+      simulateQ_tableImpl_query]
 
-omit [SampleableType R] in
 /-- Against `tableImpl g`, the real validity oracle refuses the challenge and otherwise checks
 that `tableDecrypt` succeeds. -/
 private lemma simulateQ_tableImpl_real_valid (g : M → R) (pk : PK) (sk : SK) (cStar c : C) :
     simulateQ (tableImpl g) (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke)
       (pk, sk) cStar (.inr (.inr c))) =
         pure (if c = cStar then false else (tableDecrypt pke pk sk g c).isSome) := by
-  simp only [OW_PCVA_queryImpl, TTransform, TTransform.decrypt, QueryImpl.passthrough_add,
-    QueryImpl.add_apply_inr]
-  by_cases hc : c = cStar
-  · simp [hc]
-  · simp only [hc, ite_false]
-    unfold tableDecrypt
-    split
-    · simp_all
-    · rename_i x hx
-      simp [hx, simulateQ_tableImpl_query]
+  by_cases hc : c = cStar <;> cases h : pke.decrypt sk c <;>
+    simp [OW_PCVA_queryImpl, TTransform, TTransform.decrypt, tableDecrypt, h, hc, Option.filter,
+      simulateQ_tableImpl_query]
 
-omit [SampleableType R] in
 /-- Against `tableImpl g`, the real hash oracle returns the table entry. -/
 private lemma simulateQ_tableImpl_real_hash (g : M → R) (pk : PK) (sk : SK) (cStar : C) (m : M) :
     simulateQ (tableImpl g) (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke)
@@ -141,174 +146,138 @@ private lemma simulateQ_tableImpl_real_hash (g : M → R) (pk : PK) (sk : SK) (c
   simp [OW_PCVA_queryImpl, tableImpl, unifFwdAnswerImpl]
   rfl
 
-/-- The bad event of the hop for the table `g` and challenge message `msg`. Either `msg` is
-recorded, or a recorded message other than `msg` decrypts wrongly under its table coins. Otherwise
-a logged validity query is a valid ciphertext for a message not recorded before it. -/
-@[expose] def simBad (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) : Prop :=
-  msg ∈ s.1 ∨ (∃ m ∈ s.1, m ≠ msg ∧ pke.decrypt sk (pke.encrypt pk m (g m)) ≠ some m) ∨
-    ∃ e ∈ s.2, ∃ x, pke.decrypt sk e.1 = some x ∧ x ∉ e.2 ∧ pke.encrypt pk x (g x) = e.1
-
-omit [DecidableEq M] [SampleableType R] in
-/-- One step of `simTableImpl` runs one step of `simImpl` against the table. -/
-private lemma simImpl_table_run (g : M → R) (pk : PK) (cStar : C) (t) (s : SimState M C) :
-    ((tableImpl g).mapStateTBase (simImpl pke pk cStar) t).run s =
-      simulateQ (tableImpl g) ((simImpl pke pk cStar t).run s) := rfl
-
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] in
-/-- One step of a handler composed with `mapStateTBase`. -/
-private lemma mapStateTBase_run {ι₀ ι₁ σ : Type} {spec₀ : OracleSpec ι₀} {spec₁ : OracleSpec ι₁}
-    (outer : QueryImpl spec₁ ProbComp) (inner : QueryImpl spec₀ (StateT σ (OracleComp spec₁)))
-    (t : spec₀.Domain) (s : σ) :
-    ((outer.mapStateTBase inner) t).run s = simulateQ outer ((inner t).run s) := rfl
-
-/-- The real OW-PCVA oracles of `TTransform pke` against the table `g`, as a handler with trivial
-state. -/
-@[expose] def realTableImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C) :
-    QueryImpl (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke))
-      (StateT Unit ProbComp) :=
-  (tableImpl g).mapStateTBase
-    ((OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke) (pk, sk)
-      cStar).liftTarget (StateT Unit (OracleComp (oracleSpec M R))))
-
-/-- The key-free simulation `simImpl` against the table `g`. -/
-@[expose] def simTableImpl (g : M → R) (pk : PK) (cStar : C) :
-    QueryImpl (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke))
-      (StateT (SimState M C) ProbComp) :=
-  (tableImpl g).mapStateTBase (simImpl pke pk cStar)
-
-omit [SampleableType R] [DecidableEq M] [DecidableEq C] in
-/-- The bad event persists when the recorded messages and the validity log grow. -/
-private lemma simBad_mono (pk : PK) (sk : SK) (msg : M) (g : M → R) {s s' : SimState M C}
-    (hs : simBad pke pk sk msg g s) (h1 : ∀ x ∈ s.1, x ∈ s'.1) (h2 : ∀ e ∈ s.2, e ∈ s'.2) :
-    simBad pke pk sk msg g s' := by
-  rcases hs with h | ⟨m, hm, hne⟩ | ⟨e, he, hx⟩
-  · exact Or.inl (h1 _ h)
-  · exact Or.inr (Or.inl ⟨m, h1 _ hm, hne⟩)
-  · exact Or.inr (Or.inr ⟨e, h2 _ he, hx⟩)
-
-omit [SampleableType R] in
 /-- **Identical until bad.** For a fixed table, the real oracles and the simulation agree until
 `simBad`. So the adversary wins the real game no more often than it wins the simulated game or
 triggers the bad event. -/
-theorem prEvent_table_real_le (g : M → R) (pk : PK) (sk : SK) (msg : M) (cStar : C)
+private theorem prEvent_tableImpl_real_le_simImpl (g : M → R) (pk : PK) (sk : SK) (msg : M)
+    (cStar : C)
     (oa : OracleComp (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke)) M) :
-    Pr{let z ← (simulateQ (realTableImpl pke g pk sk cStar) oa).run Unit.unit}[z.1 = msg] ≤
-      Pr{let z ← (simulateQ (simTableImpl pke g pk cStar) oa).run ([], [])}[
+    Pr{let z ← simulateQ (tableImpl g) (simulateQ (OW_PCVA_queryImpl
+        (TTransform (m := OracleComp (oracleSpec M R)) pke) (pk, sk) cStar) oa)}[z = msg] ≤
+      Pr{let z ← simulateQ (tableImpl g)
+          ((simulateQ (simImpl pke pk cStar) oa).run ([], []))}[
         z.1 = msg ∨ simBad pke pk sk msg g z.2] := by
   have h := relTriple_simulateQ_run_until_bad
-    (simTableImpl pke g pk cStar) (realTableImpl pke g pk sk cStar)
-    (fun _ _ => True) (simBad pke pk sk msg g) oa ?_ ?_ ([], []) () (Or.inr trivial)
-  · exact prEvent_le_of_relTriple (relTriple_symm h) fun a b hab hp => by
-      rcases hab with hb | ⟨he, -⟩
-      · exact Or.inr hb
-      · exact Or.inl (he.trans hp)
+    ((tableImpl g).mapStateTBase (simImpl pke pk cStar))
+    ((tableImpl g ∘ₛ OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke)
+      (pk, sk) cStar).liftTarget (StateT Unit ProbComp))
+    (fun _ _ => True) (simBad pke pk sk msg g) oa ?_ ?_ ([], []) () (.inr trivial)
+  · have h' := prEvent_le_of_relTriple (p := fun z => z.1 = msg)
+      (q := fun z => z.1 = msg ∨ simBad pke pk sk msg g z.2) (relTriple_symm h)
+      fun a b hab hp => hab.elim .inr fun he => .inl (he.1.trans hp)
+    simpa [prEvent_norm, simulateQ_liftTarget, QueryImpl.simulateQ_compose,
+      QueryImpl.simulateQ_mapStateTBase_run] using h'
   · intro t s₁ s₂ _ hbad
-    rw [simTableImpl, realTableImpl, mapStateTBase_run, mapStateTBase_run,
-      QueryImpl.liftTarget_apply_run]
+    simp only [QueryImpl.mapStateTBase_apply, StateT.run_mk, QueryImpl.liftTarget_apply_run,
+      QueryImpl.compose_apply]
     rcases t with (n | m) | (⟨c, m⟩ | c)
     · have hq : (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke) (pk, sk)
           cStar) (Sum.inl (Sum.inl n)) = liftM ((oracleSpec M R).query (.inl n)) := by
         simp [OW_PCVA_queryImpl]
-      rw [simImpl_run_unif, hq, simulateQ_map, simulateQ_map]
+      rw [simImpl_run_unif, hq, simulateQ_map]
       exact relTriple_map (relTriple_refl_of_mem_support _ fun a _ => Or.inr ⟨rfl, trivial⟩)
-    · rw [simImpl_run_hash, simulateQ_map, simulateQ_tableImpl_hash, simulateQ_map,
+    · rw [simImpl_run_hash, simulateQ_map, simulateQ_tableImpl_hash,
         simulateQ_tableImpl_real_hash]
       simp only [map_pure]
       exact relTriple_pure_pure (Or.inr ⟨rfl, trivial⟩)
-    · rw [simImpl_run_check, simulateQ_map, simulateQ_tableImpl_hash, simulateQ_map,
+    · rw [simImpl_run_check, simulateQ_map, simulateQ_tableImpl_hash,
         simulateQ_tableImpl_real_check]
       simp only [map_pure]
-      refine relTriple_pure_pure ?_
-      by_cases hb : simBad pke pk sk msg g (s₁.1 ++ [m], s₁.2)
-      · exact Or.inl hb
-      refine Or.inr ⟨?_, trivial⟩
-      have hm : m ≠ msg := fun h => hb (Or.inl (by simp [h]))
+      refine relTriple_pure_pure (or_iff_not_imp_left.mpr fun hb => ⟨?_, trivial⟩)
+      have hm : m ≠ msg := fun h => hb (.inl (by simp [h]))
       have hdec : pke.decrypt sk (pke.encrypt pk m (g m)) = some m := by
         by_contra hne
-        exact hb (Or.inr (Or.inl ⟨m, by simp, hm, hne⟩))
-      refine decide_eq_decide.mpr ?_
-      unfold tableDecrypt
-      constructor
-      · rintro rfl
-        simp [hdec]
-      · intro h
-        split at h
-        · simp at h
-        · rename_i x hx
-          split_ifs at h with he
-          cases h
-          exact he
+        exact hb (.inr (.inl ⟨m, by simp, hm, hne⟩))
+      rw [decide_eq_decide, tableDecrypt_eq_some_iff]
+      exact ⟨fun h => ⟨h ▸ hdec, h⟩, And.right⟩
     · rw [simImpl_run_valid]
       by_cases hc : c = cStar
-      · simp only [hc, ite_true, simulateQ_pure, simulateQ_map, simulateQ_tableImpl_real_valid,
-          map_pure]
-        exact relTriple_pure_pure (Or.inr ⟨rfl, trivial⟩)
+      · simp only [hc, ite_true, simulateQ_pure, simulateQ_tableImpl_real_valid, map_pure]
+        exact relTriple_pure_pure (.inr ⟨rfl, trivial⟩)
       simp only [hc, ite_false, simulateQ_map, simulateQ_tableImpl_real_valid,
         simulateQ_tableImpl_validTest, map_pure]
-      refine relTriple_pure_pure ?_
-      by_cases hb : simBad pke pk sk msg g (s₁.1, s₁.2 ++ [(c, s₁.1)])
-      · exact Or.inl hb
-      refine Or.inr ⟨?_, trivial⟩
-      have hQ : msg ∉ s₁.1 := fun h => hb (Or.inl h)
-      have h1 : ∀ m ∈ s₁.1, pke.decrypt sk (pke.encrypt pk m (g m)) = some m := by
-        intro m hm
+      refine relTriple_pure_pure (or_iff_not_imp_left.mpr fun hb => ⟨?_, trivial⟩)
+      have h1 (m : M) (hm : m ∈ s₁.1) : pke.decrypt sk (pke.encrypt pk m (g m)) = some m := by
         by_contra hne
-        exact hb (Or.inr (Or.inl ⟨m, hm, fun h => hQ (h ▸ hm), hne⟩))
-      have h2 : ∀ x, pke.decrypt sk c = some x → x ∉ s₁.1 → pke.encrypt pk x (g x) ≠ c := by
-        intro x hx hxQ he
-        exact hb (Or.inr (Or.inr ⟨(c, s₁.1), by simp, x, hx, hxQ, he⟩))
-      unfold tableDecrypt
-      rw [Bool.eq_iff_iff]
+        exact hb (.inr (.inl ⟨m, hm, fun h => hb (.inl (h ▸ hm)), hne⟩))
+      rw [Bool.eq_iff_iff, tableDecrypt_isSome_iff]
       simp only [List.any_eq_true, decide_eq_true_eq]
-      constructor
-      · rintro ⟨m, hm, he⟩
-        rw [← he, h1 m hm]
-        simp
-      · intro h
-        split at h
-        · simp at h
-        · rename_i x hx
-          split_ifs at h with he
-          · by_cases hxQ : x ∈ s₁.1
-            · exact ⟨x, hxQ, he⟩
-            · exact absurd he (h2 x hx hxQ)
-          · simp at h
+      refine ⟨fun ⟨m, hm, he⟩ => ⟨m, he ▸ h1 m hm, he⟩, fun ⟨x, hx, he⟩ => ⟨x, ?_, he⟩⟩
+      by_contra hxs
+      exact hb (.inr (.inr ⟨(c, s₁.1), by simp, x, hx, hxs, he⟩))
   · intro t s hb z hz
-    rw [simTableImpl, mapStateTBase_run] at hz
-    rcases t with (n | m) | (⟨c, m⟩ | c)
-    · rw [simImpl_run_unif, simulateQ_map, support_map] at hz
-      obtain ⟨u, -, rfl⟩ := hz
-      exact hb
-    · rw [simImpl_run_hash, simulateQ_map, simulateQ_tableImpl_hash, map_pure, support_pure,
-        Set.mem_singleton_iff] at hz
-      subst hz
-      exact simBad_mono pke pk sk msg g hb (fun x hx => List.mem_append_left _ hx) fun e he => he
-    · rw [simImpl_run_check, simulateQ_map, simulateQ_tableImpl_hash, map_pure, support_pure,
-        Set.mem_singleton_iff] at hz
-      subst hz
-      exact simBad_mono pke pk sk msg g hb (fun x hx => List.mem_append_left _ hx) fun e he => he
-    · rw [simImpl_run_valid] at hz
-      split_ifs at hz
-      · rw [simulateQ_pure, support_pure, Set.mem_singleton_iff] at hz
-        subst hz
-        exact hb
-      · rw [simulateQ_map, simulateQ_tableImpl_validTest, map_pure, support_pure,
-          Set.mem_singleton_iff] at hz
-        subst hz
-        exact simBad_mono pke pk sk msg g hb (fun x hx => hx) fun e he => List.mem_append_left _ he
+    simp only [QueryImpl.mapStateTBase_apply, StateT.run_mk] at hz
+    refine simBad_mono pke pk sk msg g hb ?_ ?_ <;>
+    · rcases t with (n | m) | (⟨c, m⟩ | c)
+      on_goal 4 => by_cases hc : c = cStar
+      all_goals
+        simp only [simImpl_run_unif, simImpl_run_hash, simImpl_run_check, simImpl_run_valid,
+          simulateQ_map, simulateQ_tableImpl_hash, simulateQ_tableImpl_validTest, map_pure,
+          support_map, support_pure, Set.mem_singleton_iff, Set.mem_image, *, ite_true, ite_false,
+          simulateQ_pure] at hz
+        obtain ⟨u, -, rfl⟩ := hz
+        simp
 
-omit [DecidableEq M] [DecidableEq C] [SampleableType R] in
-/-- A handler lifted to `StateT Unit` runs as the handler itself. -/
-private lemma run_simulateQ_liftTarget_unit {ι ι' α : Type} {spec : OracleSpec ι}
-    {spec' : OracleSpec ι'}
-    (impl : QueryImpl spec (OracleComp spec')) (oa : OracleComp spec α) :
-    (simulateQ (impl.liftTarget (StateT Unit (OracleComp spec'))) oa).run () =
-      (fun a => (a, ())) <$> simulateQ impl oa := by
-  simp [simulateQ_liftTarget]
+end table
 
-variable [SampleableType M]
+/-! ## The games -/
 
-omit [SampleableType M] in
+section games
+
+variable [DecidableEq M] [DecidableEq C]
+
+/-- Decide the decryption bad event for the final simulation state by reading the random oracle:
+whether a recorded message other than `msg` decrypts wrongly under its coins, or a logged validity
+query is a valid ciphertext whose plaintext was not recorded before it. -/
+@[expose] def badCheck (pk : PK) (sk : SK) (msg : M) (s : SimState M C) :
+    OracleComp (oracleSpec M R) Bool := do
+  let b₁ ← s.1.anyM fun m =>
+    if m = msg then pure false else
+      (fun r => decide (pke.decrypt sk (pke.encrypt pk m r) ≠ some m)) <$>
+        (liftM ((oracleSpec M R).query (.inr m)) : OracleComp (oracleSpec M R) R)
+  let b₂ ← s.2.anyM fun e =>
+    match pke.decrypt sk e.1 with
+    | none => pure false
+    | some x => if x ∈ e.2 then pure false else
+      (fun r => decide (pke.encrypt pk x r = e.1)) <$>
+        (liftM ((oracleSpec M R).query (.inr x)) : OracleComp (oracleSpec M R) R)
+  return b₁ || b₂
+
+/-- Against `tableImpl g`, `badCheck` decides `decBad`. -/
+private lemma simulateQ_tableImpl_badCheck (g : M → R) (pk : PK) (sk : SK) (msg : M)
+    (s : SimState M C) [Decidable (decBad pke pk sk msg g s)] :
+    simulateQ (tableImpl g) (badCheck pke pk sk msg s) =
+      pure (decide (decBad pke pk sk msg g s)) := by
+  have h₁ (m : M) : simulateQ (tableImpl g) (if m = msg then pure false else
+      (fun r => decide (pke.decrypt sk (pke.encrypt pk m r) ≠ some m)) <$>
+        (liftM ((oracleSpec M R).query (.inr m)) : OracleComp (oracleSpec M R) R)) =
+      pure (decide (m ≠ msg ∧ pke.decrypt sk (pke.encrypt pk m (g m)) ≠ some m)) := by
+    split_ifs with h
+    · simp [h]
+    · rw [simulateQ_map, simulateQ_tableImpl_hash, map_pure]
+      simp [h]
+  have h₂ (e : C × List M) : simulateQ (tableImpl g) (match pke.decrypt sk e.1 with
+      | none => pure false
+      | some x => if x ∈ e.2 then pure false else
+        (fun r => decide (pke.encrypt pk x r = e.1)) <$>
+          (liftM ((oracleSpec M R).query (.inr x)) : OracleComp (oracleSpec M R) R)) =
+      pure (decide (∃ x, pke.decrypt sk e.1 = some x ∧ x ∉ e.2 ∧
+        pke.encrypt pk x (g x) = e.1)) := by
+    rcases pke.decrypt sk e.1 with _ | x
+    · simp
+    · dsimp only
+      split_ifs with h
+      · simp [h]
+      · rw [simulateQ_map, simulateQ_tableImpl_hash, map_pure]
+        simp [h]
+  simp only [badCheck, simulateQ_bind, simulateQ_list_anyM, h₁, h₂, List.anyM_pure, pure_bind,
+    simulateQ_pure]
+  congr 1
+  rw [Bool.eq_iff_iff, decide_eq_true_iff]
+  simp only [Bool.or_eq_true, List.any_eq_true, decide_eq_true_eq, decBad]
+
+variable [SampleableType R]
+
 /-- A hash query against the empty lazy cache samples a fresh answer and caches it. -/
 private lemma romImpl_query_run_empty (msg : M) :
     (simulateQ (M →ₒ R).romImpl (liftM ((oracleSpec M R).query (.inr msg)) :
@@ -329,7 +298,7 @@ against the real oracles, and returns the adversary's guess. -/
 
 /-- The OW-PCVA advantage is the probability that `realRun` returns the challenge message, over
 the key pair and a uniform challenge message. -/
-lemma OW_PCVA_Advantage_eq_realRun
+lemma OW_PCVA_Advantage_eq_realRun [SampleableType M]
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke)) :
     OW_PCVA_Advantage TTransform.runtime adversary =
       Pr{let ks ← pke.keygen; let msg ← $ᵗ M; let z ← realRun pke adversary ks msg}[z = msg] := by
@@ -347,148 +316,6 @@ lemma OW_PCVA_Advantage_eq_realRun
     StateT.run_bind, StateT.run_monadLift, StateT.run_modifyGet, romImpl_query_run_empty,
     bind_map_left, monadLift_self]
 
-omit [SampleableType M] [SampleableType R] in
-/-- Running against `realTableImpl` is running the real oracles against the table. -/
-private lemma run_simulateQ_realTableImpl (g : M → R) (pk : PK) (sk : SK) (cStar : C)
-    (oa : OracleComp (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke)) M) :
-    (simulateQ (realTableImpl pke g pk sk cStar) oa).run () =
-      (fun a => (a, ())) <$> simulateQ (tableImpl g)
-        (simulateQ (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke) (pk, sk)
-          cStar) oa) := by
-  rw [realTableImpl, ← QueryImpl.simulateQ_mapStateTBase_run, run_simulateQ_liftTarget_unit,
-    simulateQ_map]
-
-/-- The real game against the table `g`, on the challenge whose coins are `g msg`. -/
-@[expose] def realTableRun
-    (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
-    (g : M → R) (ks : PK × SK) (msg : M) : ProbComp (M × Unit) :=
-  (simulateQ (realTableImpl pke g ks.1 ks.2 (pke.encrypt ks.1 msg (g msg)))
-    (adversary ks.1 (pke.encrypt ks.1 msg (g msg)))).run ()
-
-/-- The simulated game against the table `g`, on the challenge whose coins are `g msg`. -/
-@[expose] def simTableRun
-    (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
-    (g : M → R) (pk : PK) (msg : M) : ProbComp (M × SimState M C) :=
-  (simulateQ (simTableImpl pke g pk (pke.encrypt pk msg (g msg)))
-    (adversary pk (pke.encrypt pk msg (g msg)))).run ([], [])
-
-omit [SampleableType M] in
-/-- `realRun` with the lazy random oracle replaced by a uniform eager table. -/
-private theorem prEvent_realRun_eq_table [Fintype M]
-    (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
-    (ks : PK × SK) (msg : M) :
-    Pr{let z ← realRun pke adversary ks msg}[z = msg] =
-      Pr{let g ← $ᵗ (M → R); let z ← realTableRun pke adversary g ks msg}[z.1 = msg] := by
-  unfold realTableRun
-  let : MeasurableSpace M := ⊤
-  have h := evalDist_simulateQ_romImpl_run'_eq_completeTable (spec := M →ₒ R) (do
-    let r ← (liftM ((oracleSpec M R).query (.inr msg)) : OracleComp (oracleSpec M R) R)
-    simulateQ (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke) ks
-      (pke.encrypt ks.1 msg r)) (adversary ks.1 (pke.encrypt ks.1 msg r))) ∅
-  simp only [completeTable_empty] at h
-  rw [realRun, (EvalDistEq.of_evalDist_eq h).prEvent_eq]
-  simp only [prEvent_norm]
-  congr 1
-  refine bind_congr fun g => ?_
-  rw [run_simulateQ_realTableImpl, Functor.map_map]
-  change _ <$> simulateQ (tableImpl g) _ = _
-  rw [simulateQ_bind, simulateQ_tableImpl_hash, pure_bind]
-
-omit [SampleableType M] in
-/-- `programmedRun` with the lazy random oracle replaced by a uniform eager table. -/
-private theorem prEvent_programmedRun_eq_table [Fintype M] (p : M × SimState M C → Prop)
-    (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
-    (pk : PK) (msg : M) :
-    Pr{let z ← programmedRun pke adversary pk msg}[p z] =
-      Pr{let g ← $ᵗ (M → R); let z ← simTableRun pke adversary g pk msg}[p z] := by
-  unfold simTableRun
-  let : MeasurableSpace (M × SimState M C) := ⊤
-  have h := evalDist_simulateQ_romImpl_run'_eq_completeTable (spec := M →ₒ R) (do
-    let r ← (liftM ((oracleSpec M R).query (.inr msg)) : OracleComp (oracleSpec M R) R)
-    (simulateQ (simImpl pke pk (pke.encrypt pk msg r)) (adversary pk (pke.encrypt pk msg r))).run
-      ([], [])) ∅
-  simp only [completeTable_empty] at h
-  rw [programmedRun, (EvalDistEq.of_evalDist_eq h).prEvent_eq]
-  simp only [prEvent_norm]
-  congr 1
-  refine bind_congr fun g => ?_
-  change _ <$> simulateQ (tableImpl g) _ = _
-  rw [simulateQ_bind, simulateQ_tableImpl_hash, pure_bind, simTableImpl,
-    QueryImpl.simulateQ_mapStateTBase_run]
-
-/-- The decryption part of `simBad`, without the event that the challenge message is recorded. -/
-@[expose] def decBad (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) : Prop :=
-  (∃ m ∈ s.1, m ≠ msg ∧ pke.decrypt sk (pke.encrypt pk m (g m)) ≠ some m) ∨
-    ∃ e ∈ s.2, ∃ x, pke.decrypt sk e.1 = some x ∧ x ∉ e.2 ∧ pke.encrypt pk x (g x) = e.1
-
-omit [SampleableType M] [DecidableEq M] [DecidableEq C] [SampleableType R] in
-/-- `simBad` splits into the recorded challenge message and `decBad`. -/
-private lemma simBad_iff (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) :
-    simBad pke pk sk msg g s ↔ msg ∈ s.1 ∨ decBad pke pk sk msg g s := Iff.rfl
-
-/-- Decide `decBad` for the final simulation state by reading the random oracle. It reads at each
-recorded message other than `msg`, and at the decryption of each logged validity query that was
-not recorded before it. -/
-@[expose] def badCheck (pk : PK) (sk : SK) (msg : M) (s : SimState M C) :
-    OracleComp (oracleSpec M R) Bool := do
-  let b₁ ← s.1.anyM fun m =>
-    if m = msg then pure false else
-      (fun r => decide (pke.decrypt sk (pke.encrypt pk m r) ≠ some m)) <$>
-        (liftM ((oracleSpec M R).query (.inr m)) : OracleComp (oracleSpec M R) R)
-  let b₂ ← s.2.anyM fun e =>
-    match pke.decrypt sk e.1 with
-    | none => pure false
-    | some x => if x ∈ e.2 then pure false else
-      (fun r => decide (pke.encrypt pk x r = e.1)) <$>
-        (liftM ((oracleSpec M R).query (.inr x)) : OracleComp (oracleSpec M R) R)
-  return b₁ || b₂
-
-/-- Boolean form of `decBad`. -/
-@[expose] def decBadB (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) : Bool :=
-  (s.1.any fun m => decide (m ≠ msg ∧ pke.decrypt sk (pke.encrypt pk m (g m)) ≠ some m)) ||
-    s.2.any fun e => match pke.decrypt sk e.1 with
-      | none => false
-      | some x => decide (x ∉ e.2 ∧ pke.encrypt pk x (g x) = e.1)
-
-omit [SampleableType M] [SampleableType R] in
-/-- `decBadB` decides `decBad`. -/
-private lemma decBadB_eq_true_iff (pk : PK) (sk : SK) (msg : M) (g : M → R) (s : SimState M C) :
-    decBadB pke pk sk msg g s = true ↔ decBad pke pk sk msg g s := by
-  simp only [decBadB, decBad, Bool.or_eq_true, List.any_eq_true, decide_eq_true_eq]
-  refine or_congr Iff.rfl (exists_congr fun e => and_congr_right fun _ => ?_)
-  rcases pke.decrypt sk e.1 with _ | x
-  · simp
-  · simp
-
-omit [SampleableType M] [SampleableType R] in
-/-- Against `tableImpl g`, `badCheck` returns `decBadB` for the table `g`. -/
-private lemma simulateQ_tableImpl_badCheck (g : M → R) (pk : PK) (sk : SK) (msg : M)
-    (s : SimState M C) :
-    simulateQ (tableImpl g) (badCheck pke pk sk msg s) = pure (decBadB pke pk sk msg g s) := by
-  rw [badCheck, simulateQ_bind,
-    simulateQ_tableImpl_anyM g _ _
-      (fun m => decide (m ≠ msg ∧ pke.decrypt sk (pke.encrypt pk m (g m)) ≠ some m)) ?_,
-    pure_bind, simulateQ_bind,
-    simulateQ_tableImpl_anyM g _ _
-      (fun e => match pke.decrypt sk e.1 with
-        | none => false
-        | some x => decide (x ∉ e.2 ∧ pke.encrypt pk x (g x) = e.1)) ?_,
-    pure_bind, simulateQ_pure, decBadB]
-  · intro e
-    rcases pke.decrypt sk e.1 with _ | x
-    · simp
-    · by_cases hx : x ∈ e.2
-      · simp [hx]
-      · simp only [hx, ite_false]
-        rw [simulateQ_map, simulateQ_tableImpl_hash]
-        simp
-  · intro m
-    by_cases hm : m = msg
-    · simp [hm]
-    · simp only [hm, ite_false]
-      rw [simulateQ_map, simulateQ_tableImpl_hash]
-      simp [hm]
-
 /-- The game of `programmedRun` followed by `badCheck` on its final state, for the key pair `ks`
 and challenge message `msg`. -/
 @[expose] def badRun
@@ -500,60 +327,46 @@ and challenge message `msg`. -/
       (adversary ks.1 (pke.encrypt ks.1 msg r))).run ([], [])
     badCheck pke ks.1 ks.2 msg z.2)).run' ∅
 
-omit [SampleableType M] in
-/-- `badRun` with the lazy random oracle replaced by a uniform eager table. -/
-private theorem prEvent_badRun_eq_table [Fintype M]
-    (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
-    (ks : PK × SK) (msg : M) :
-    Pr{let b ← badRun pke adversary ks msg}[b = true] =
-      Pr{let g ← $ᵗ (M → R)
-         let z ← simTableRun pke adversary g ks.1 msg}[decBadB pke ks.1 ks.2 msg g z.2 = true] := by
-  unfold simTableRun
-  let : MeasurableSpace Bool := ⊤
-  have h := evalDist_simulateQ_romImpl_run'_eq_completeTable (spec := M →ₒ R) (do
-    let r ← (liftM ((oracleSpec M R).query (.inr msg)) : OracleComp (oracleSpec M R) R)
-    let z ← (simulateQ (simImpl pke ks.1 (pke.encrypt ks.1 msg r))
-      (adversary ks.1 (pke.encrypt ks.1 msg r))).run ([], [])
-    badCheck pke ks.1 ks.2 msg z.2) ∅
-  simp only [completeTable_empty] at h
-  rw [badRun, (EvalDistEq.of_evalDist_eq h).prEvent_eq]
-  simp only [prEvent_norm]
-  congr 1
-  refine bind_congr fun g => ?_
-  change _ <$> simulateQ (tableImpl g) _ = _
-  rw [simulateQ_bind, simulateQ_tableImpl_hash, pure_bind, simulateQ_bind, simTableImpl,
-    QueryImpl.simulateQ_mapStateTBase_run]
-  simp only [simulateQ_tableImpl_badCheck, map_bind, map_pure]
-  rw [map_eq_bind_pure_comp]
+/-- A program that first reads `G(msg)`, in the random oracle model from the empty cache, has the
+output law of the same program against a uniform table. -/
+private lemma prEvent_run'_romImpl_hash_bind_eq_table [Fintype M] {α : Type} (msg : M)
+    (k : R → OracleComp (oracleSpec M R) α) (p : α → Prop) :
+    Pr{let z ← (simulateQ (M →ₒ R).romImpl (do
+        let r ← (liftM ((oracleSpec M R).query (.inr msg)) : OracleComp (oracleSpec M R) R)
+        k r)).run' ∅}[p z] =
+      Pr{let g ← $ᵗ (M → R); let z ← simulateQ (tableImpl g) (k (g msg))}[p z] := by
+  let : MeasurableSpace α := ⊤
+  rw [(EvalDistEq.of_evalDist_eq
+    (evalDist_simulateQ_romImpl_run'_eq_completeTable (spec := M →ₒ R) _ ∅)).prEvent_eq]
+  simp only [completeTable_empty, prEvent_norm, simulateQ_bind]
   rfl
 
 /-- The game hop for a fixed key pair and challenge message. -/
-private theorem prEvent_realRun_le_add
+private theorem prEvent_realRun_le_programmedRun_add_badRun [Finite M]
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke))
     (ks : PK × SK) (msg : M) :
     Pr{let z ← realRun pke adversary ks msg}[z = msg] ≤
       Pr{let z ← programmedRun pke adversary ks.1 msg}[z.1 = msg ∨ msg ∈ z.2.1] +
         Pr{let b ← badRun pke adversary ks msg}[b = true] := by
+  classical
   let := Fintype.ofFinite M
-  rw [prEvent_realRun_eq_table, prEvent_programmedRun_eq_table, prEvent_badRun_eq_table]
   let : MeasurableSpace (M → R) := ⊤
-  rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete, prEvent_bind_of_discrete,
+  rw [realRun, programmedRun, badRun, prEvent_run'_romImpl_hash_bind_eq_table,
+    prEvent_run'_romImpl_hash_bind_eq_table, prEvent_run'_romImpl_hash_bind_eq_table,
+    prEvent_bind_of_discrete, prEvent_bind_of_discrete, prEvent_bind_of_discrete,
     ← lintegral_add_left Measurable.of_discrete]
   refine lintegral_mono fun g => ?_
-  refine (prEvent_table_real_le pke g ks.1 ks.2 msg _ _).trans ?_
+  refine (prEvent_tableImpl_real_le_simImpl pke g ks.1 ks.2 msg _ _).trans ?_
   refine (prEvent_mono_of_support _ _
-    (fun z => (z.1 = msg ∨ msg ∈ z.2.1) ∨ decBad pke ks.1 ks.2 msg g z.2)
-    fun z _ hz => ?_).trans ((prEvent_or_le _ _ _).trans ?_)
-  · rcases hz with hz | hz | hz
-    exacts [Or.inl (Or.inl hz), Or.inl (Or.inr hz), Or.inr hz]
-  · simp only [prEvent_norm, decBadB_eq_true_iff]
-    rfl
+    (fun z : M × SimState M C => (z.1 = msg ∨ msg ∈ z.2.1) ∨ decBad pke ks.1 ks.2 msg g z.2)
+    fun _ _ hz => or_assoc.mpr hz).trans ((prEvent_or_le _ _ _).trans (le_of_eq ?_))
+  simp only [simulateQ_bind, simulateQ_tableImpl_badCheck, prEvent_norm, decide_eq_true_eq]
 
 /-- **The game hop of HHK17, Theorem 3.1.** The OW-PCVA advantage against the T transform is at
 most a sum of two terms. The first is the probability that the adversary, run against the key-free
 simulation, guesses or records the challenge message. The second is the probability of the
 decryption bad event in that run. -/
-theorem OW_PCVA_Advantage_le_programmedRun_add_badRun
+theorem OW_PCVA_Advantage_le_programmedRun_add_badRun [SampleableType M]
     (adversary : OW_PCVA_Adversary (TTransform (m := OracleComp (oracleSpec M R)) pke)) :
     OW_PCVA_Advantage TTransform.runtime adversary ≤
       Pr{let ks ← pke.keygen
@@ -567,6 +380,8 @@ theorem OW_PCVA_Advantage_le_programmedRun_add_badRun
   refine lintegral_mono fun ks => ?_
   rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete, prEvent_bind_of_discrete,
     ← lintegral_add_left Measurable.of_discrete]
-  exact lintegral_mono fun msg => prEvent_realRun_le_add pke adversary ks msg
+  exact lintegral_mono fun msg => prEvent_realRun_le_programmedRun_add_badRun pke adversary ks msg
+
+end games
 
 end TTransform
