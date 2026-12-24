@@ -17,8 +17,8 @@ phase with a value in `τ`. On a finite set `S` of tags, `OracleComp.PartitionHy
 fixed game `fallback` instead of the output when the tag is in `S`. The single-tag game
 `OracleComp.PartitionHybrid.hybridOnly` at a tag `t` keeps the output only when the tag is `t`.
 The distance of the two games is at most the sum over the tags of the distances of their
-single-tag games, where the distance is `MeasureTheory.Measure.boolDist`, the absolute difference
-of the probabilities of returning `true`.
+single-tag games. Here the distance is `MeasureTheory.Measure.boolDist`, the absolute difference of
+the probabilities of returning `true`.
 
 The bounds hold for every `fallback`, because every computation in `OracleComp spec` with answer
 measures has total mass one. The choice of `fallback` decides how a reduction answers a tag that it

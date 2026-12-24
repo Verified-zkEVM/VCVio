@@ -46,7 +46,7 @@ The first phase draws a fair bit, which is also the tag. On the tag `true` the t
 from the tag `true`. The fallback game is `pure false`, not a fair coin. -/
 
 /-- The game that returns `b` when the drawn bit is `true`, and `true` otherwise. -/
-private def out (b tag : Bool) : ProbComp Bool := pure (if tag then b else true)
+def out (b tag : Bool) : ProbComp Bool := pure (if tag then b else true)
 
 /-- A game that starts with a fair bit returns `true` with the average of the two probabilities. -/
 private theorem evalDist_coin_bind (f : Bool → ProbComp Bool) :
@@ -55,14 +55,16 @@ private theorem evalDist_coin_bind (f : Bool → ProbComp Bool) :
   congr 3 with b
   cases b <;> rfl
 
-private theorem boolDist_out :
+/-- The two games are at distance `1 / 2`. -/
+theorem boolDist_out :
     𝒟[($ᵗ Bool) >>= out true].boolDist 𝒟[($ᵗ Bool) >>= out false] = 2⁻¹ := by
   have half : ENNReal.absDiff 1 2⁻¹ = 2⁻¹ := by
     rw [ENNReal.absDiff, ENNReal.one_sub_inv_two, tsub_eq_zero_of_le (by norm_num), add_zero]
   simp [Measure.boolDist, evalDist_coin_bind, out, half, one_add_one_eq_two,
     ENNReal.div_self two_ne_zero ENNReal.ofNat_ne_top]
 
-private theorem boolDist_hybridOnly (t : Bool) :
+/-- Only the single-tag games at `true` differ, and they are at distance `1 / 2`. -/
+theorem boolDist_hybridOnly (t : Bool) :
     𝒟[hybridOnly (pure false) ($ᵗ Bool) id (out true) t].boolDist
       𝒟[hybridOnly (pure false) ($ᵗ Bool) id (out false) t] = if t then 2⁻¹ else 0 := by
   cases t <;> simp [hybridOnly, Measure.boolDist, evalDist_coin_bind, out]
