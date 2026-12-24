@@ -33,8 +33,10 @@ namespace MLKEM
 namespace Correctness
 namespace FailureCertificate
 
-/-- The packed ML-KEM-768 noise distribution of one coefficient, with digit width `21300`. -/
-@[expose] def packed768 : ℕ := packedNoise 21300 3 2 2 10 4
+/-- The packed ML-KEM-768 noise distribution of one coefficient, with digit width `21300`.
+It is only evaluated by the kernel and has no compiled code, which would compute it when the
+module loads. -/
+@[expose] noncomputable def packed768 : ℕ := packedNoise 21300 3 2 2 10 4
 
 set_option exponentiation.threshold 800 in
 /-- The four `ℕ` facts behind the ML-KEM-768 certificate, checked by one kernel evaluation. -/

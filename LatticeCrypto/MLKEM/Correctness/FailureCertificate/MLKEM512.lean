@@ -33,8 +33,10 @@ namespace MLKEM
 namespace Correctness
 namespace FailureCertificate
 
-/-- The packed ML-KEM-512 noise distribution of one coefficient, with digit width `17300`. -/
-@[expose] def packed512 : ℕ := packedNoise 17300 2 3 2 10 4
+/-- The packed ML-KEM-512 noise distribution of one coefficient, with digit width `17300`.
+It is only evaluated by the kernel and has no compiled code, which would compute it when the
+module loads. -/
+@[expose] noncomputable def packed512 : ℕ := packedNoise 17300 2 3 2 10 4
 
 set_option exponentiation.threshold 600 in
 /-- The four `ℕ` facts behind the ML-KEM-512 certificate, checked by one kernel evaluation. -/
