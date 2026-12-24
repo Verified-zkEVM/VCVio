@@ -181,11 +181,10 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   are named laws (`concreteEncoding_byteEncode12Vec_size`, `concreteEncoding_byteEncodeDUVec_size`,
   `concreteEncoding_byteEncodeDV_size`) tied to `Params.publicKeyBytes` / `Params.ciphertextBytes`.
 - `LatticeCrypto/MLKEM/Correctness/`: the decryption-failure bound of the concrete K-PKE.
-  `NoiseIdentity.lean` is the exact decryption-noise identity, `CoefficientModel.lean` and
+  `NoiseIdentity.lean` is the exact decryption-noise identity. `CoefficientModel.lean` and
   `FailureCertificate/` hold the packed-integer coefficient model and its kernel-checked
-  certificates for ML-KEM-512, -768 and -1024, and `Delta.lean` proves
-  `KPKE.deltaCorrect_mlkem512`, `…768`, `…1024` from the unproved premise
-  `KPKE.CoefficientFailureBound`.
+  certificates for ML-KEM-512, -768 and -1024. `Delta.lean` proves `KPKE.deltaCorrect_mlkem512`,
+  `…768`, `…1024` from the unproved premise `KPKE.CoefficientFailureBound`.
 - `Extern/MLKEM/`: FFI bindings and the FFI-backed instance wiring. The per-parameter aliases
   `mlkem512Encoding` / `mlkem768Encoding` / `mlkem1024Encoding` are `abbrev`s so the generic
   `concreteEncoding` instances resolve through them; `LatticeCryptoTest/MLKEM/Helpers.lean`

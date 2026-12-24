@@ -17,10 +17,11 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.Defs
 /-!
 # K-PKE δ-correctness from a per-coefficient failure premise
 
-This module bounds the expected-maximum decryption-failure probability `δ` (the `deltaCorrect`
-predicate of `AsymmEncAlg.ExplicitCoins`) of the concrete ML-KEM K-PKE `KPKE.asExplicitCoins`
-by a per-coefficient premise, `KPKE.CoefficientFailureBound`, and instantiates the premise with
-the numerical certificates of `FailureCertificate` at the three ML-KEM parameter sets.
+This module bounds the expected-maximum decryption-failure probability `δ` of the concrete ML-KEM
+K-PKE `KPKE.asExplicitCoins` by a per-coefficient premise, `KPKE.CoefficientFailureBound`. Here
+`δ` is the one in the `deltaCorrect` predicate of `AsymmEncAlg.ExplicitCoins`. The module then
+instantiates the premise with the numerical certificates of `FailureCertificate` at the three
+ML-KEM parameter sets.
 
 ## Main definitions
 
@@ -41,9 +42,9 @@ the numerical certificates of `FailureCertificate` at the three ML-KEM parameter
 ## Status of the premise
 
 `KPKE.CoefficientFailureBound` is an **unproved** sufficient condition. It is stronger than the
-uniform-independent compression heuristic used in ML-KEM security estimates: it asserts the
+uniform-independent compression heuristic used in ML-KEM security estimates. It asserts the
 per-coefficient failure probability directly from the counts of the independent-sum noise model
-(see `FailureCertificate`), and it does not follow from the ML-KEM definitions in Lean. The
+(see `FailureCertificate`). It does not follow from the ML-KEM definitions in Lean. The
 approach (decryption-failure bounds from the coefficient distributions of the noise) follows
 Barbosa et al. and the BAIF `secure-messaging` development (`Beneficial-AI-Foundation/
 secure-messaging` at `ce61ea080e33`); the code here is written independently.
@@ -335,9 +336,9 @@ For every coefficient `i`, the probability over a uniform seed `d` and uniform c
 coefficient `i` decodes wrongly is at most `F_b / D` for bit `b`.
 
 This premise is **unproved**. It is a sufficient condition stronger than the uniform-independent
-compression heuristic used in ML-KEM security estimates: it treats the coefficient noise as the
-independent sum of the noise terms whose count distribution the certificate computes, and it
-asserts the resulting failure fraction directly. It is not derived from the ML-KEM definitions
+compression heuristic used in ML-KEM security estimates. It treats the coefficient noise as the
+independent sum of the noise terms whose count distribution the certificate computes. It asserts
+the resulting failure fraction directly. It is not derived from the ML-KEM definitions
 in Lean, and the numerical certificates do not establish it. -/
 @[expose] def CoefficientFailureBound (ring : NTTRingOps)
     (prims : Primitives params (concreteEncoding params)) (D F0 F1 : ℕ) : Prop :=

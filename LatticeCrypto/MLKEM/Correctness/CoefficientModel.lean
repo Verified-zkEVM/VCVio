@@ -29,13 +29,13 @@ Each term is a distribution on `Z_q`, stored as a sparse list of `(residue, coun
 Products of independent `Z_q`-valued terms are convolutions on the additive group `Z_q`, and the
 count of `N_i = r` is the coefficient of `X^r` in the product of all these convolutions. The
 count is computed by packing a distribution into one natural number, `P = Σ_r c_r · 2^{w·r}` with
-digit width `w`, so that multiplication of packed numbers, reduced modulo `2^{w·q} − 1`, is cyclic
+digit width `w`. Multiplication of packed numbers, reduced modulo `2^{w·q} − 1`, is then cyclic
 convolution on `Z_q`.
 
 Exact digit extraction requires a no-carry condition: every digit of every intermediate packed
 number stays below `2^w`. That condition is not proved here. The parameter-set certificates
-(`FailureCertificate/MLKEM*.lean`) instead check, by `decide +kernel` on the computed packed value
-`P`, that the total mass `D` is below `2^w - 1`, that `P % (2^w - 1) = D`, and that the failing
+(`FailureCertificate/MLKEM*.lean`) instead check three facts by `decide +kernel` on the computed
+packed value `P`. The total mass `D` is below `2^w - 1`, `P % (2^w - 1) = D`, and the failing
 mass is at most `D`. These are checks on the computed numbers; the link between `rangeMass` and
 the naive count is not established in Lean.
 
