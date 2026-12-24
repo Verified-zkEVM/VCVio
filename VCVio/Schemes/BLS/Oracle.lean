@@ -109,8 +109,7 @@ theorem indexedOracle_run_sign {V M G : Type} [DecidableEq M] (draw : ℕ → Pr
 
 private theorem eraseSelection_recordSign {V M : Type}
     (s : OracleState V M) (j : Option ℕ) (msg : M) (idx : ℕ) :
-    (s.recordSign j msg idx).eraseSelection = s.eraseSelection.recordSign none msg idx := by
-  simp [OracleState.recordSign, OracleState.eraseSelection]
+    (s.recordSign j msg idx).eraseSelection = s.eraseSelection.recordSign none msg idx := rfl
 
 private theorem indexedEntry_eraseSelection {V M : Type} [DecidableEq M]
     (draw : ℕ → ProbComp V) (j : Option ℕ) (msg : M) (s : OracleState V M) :
@@ -127,9 +126,7 @@ private theorem indexedOracle_eraseSelection {V M G : Type} [DecidableEq M]
     Prod.map id OracleState.eraseSelection <$> (indexedOracle draw hash sign j t).run s =
       (indexedOracle draw hash sign none t).run s.eraseSelection := by
   rcases t with (t | msg) | msg
-  · change Prod.map id OracleState.eraseSelection <$>
-      ((fun v => (v, s)) <$> (unifSpec.query t : ProbComp _)) = _
-    simp only [Functor.map_map]
+  · rw [indexedOracle_run_unif, indexedOracle_run_unif, Functor.map_map]
     rfl
   · rw [indexedOracle_run_hash, indexedOracle_run_hash, ← indexedEntry_eraseSelection draw j msg s]
     simp [Functor.map_map, Prod.map]

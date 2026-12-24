@@ -43,7 +43,6 @@ theorem winExperiment_eq_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
         (decide (e (forgery z.1).2 g₂ =
           e (weightedValue (extendTable S 0 ρ) (terms z.1.value.data) • g₁) (κ • g₂))) =
         true] := by
-  classical
   rw [ProbCompRuntime.rom_evalDist]
   have hx : winExperiment e g₂ win A.toUnforgeableAdversary = (do
       let κ ← (liftM ($ᵗ F) : OracleComp (unifSpec + (Index Slot dimension →ₒ G₁)) F)
@@ -54,15 +53,11 @@ theorem winExperiment_eq_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
     rw [winExperiment_eq]
     simp only [weightedLabelTargetProgram, indexedWeightedExtractionProgram, map_bind, hash,
       bind_pure_comp, Functor.map_map]
-  rw [hx]
-  rw [← prEvent_eq_evalDist_singleton]
+  rw [hx, ← prEvent_eq_evalDist_singleton]
   simp only [simulateQ_bind, romImpl]
   rw [roSim.run'_liftM_bind]
   simp only [simulateQ_map, StateT.run'_eq, StateT.run_map, prEvent_norm]
-  let : MeasurableSpace F := ⊤
-  rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-  apply MeasureTheory.lintegral_congr
-  intro κ
+  refine prEvent_bind_congr_of_support _ _ _ fun κ _ => ?_
   simpa only [StateT.run'_eq, prEvent_norm] using
     (weightedLabelTargetProgram_scalar_table terms (fun out => out.value.data) g₁ hg₁ κ
       (A.rawMain (κ • g₂)) S (hS κ)).prEvent_eq
@@ -145,10 +140,7 @@ theorem eventExperiment_eq_table {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ
   simp only [eventExperiment, bind_pure_comp, simulateQ_bind, romImpl]
   rw [roSim.run'_liftM_bind]
   simp only [simulateQ_map, StateT.run'_eq, StateT.run_map, prEvent_norm, decide_eq_true_eq]
-  let : MeasurableSpace F := ⊤
-  rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-  apply MeasureTheory.lintegral_congr
-  intro κ
+  refine prEvent_bind_congr_of_support _ _ _ fun κ _ => ?_
   simpa only [StateT.run'_eq, prEvent_norm] using
     (weightedLabelOracle_scalar_table terms (fun out => out.value.data) g₁ hg₁ κ
     (A.rawMain (κ • g₂)) S (hS κ)).prEvent_eq (fun z => P z.1 z.2)

@@ -146,25 +146,18 @@ theorem collisionFinder_spec [DecidableEq C] [DecidableEq B]
       h (collisionFinder h iv encodeLen msg msg').1 =
         h (collisionFinder h iv encodeLen msg msg').2 := by
   by_cases hlen : msg.length = msg'.length
-  · have hlen' : (pad encodeLen msg).reverse.length = (pad encodeLen msg').reverse.length := by
-      simp [pad, hlen]
-    have hne' : (pad encodeLen msg).reverse ≠ (pad encodeLen msg').reverse := by
-      rw [reverse_pad, reverse_pad]
-      intro hp
-      exact hne (List.reverse_injective (List.cons.inj hp).2)
+  · have hne' : (pad encodeLen msg).reverse ≠ (pad encodeLen msg').reverse := by
+      simp [reverse_pad, hne]
     rw [hash_eq_chain_reverse, hash_eq_chain_reverse] at heq
-    obtain ⟨x, x', hfind, hxx⟩ := find?_zip_inputsRev_spec h iv hlen' hne' heq
-    simp only [collisionFinder, hfind, Option.getD_some]
-    exact hxx
+    obtain ⟨x, x', hfind, hxx⟩ := find?_zip_inputsRev_spec h iv (by simp [pad, hlen]) hne' heq
+    simpa only [collisionFinder, hfind, Option.getD_some] using hxx
   · have hx : (chain h iv msg, encodeLen msg.length) ≠
         (chain h iv msg', encodeLen msg'.length) :=
       fun hp => hlen (hEnc (Prod.mk.inj hp).2)
-    have hfind : ((inputsRev h iv (pad encodeLen msg).reverse).zip
-        (inputsRev h iv (pad encodeLen msg').reverse)).find? (fun p => p.1 ≠ p.2) =
-        some ((chain h iv msg, encodeLen msg.length),
-          (chain h iv msg', encodeLen msg'.length)) := by
-      simp [reverse_pad, inputsRev, hx]
-    simp only [collisionFinder, hfind, Option.getD_some]
+    have hfind : collisionFinder h iv encodeLen msg msg' =
+        ((chain h iv msg, encodeLen msg.length), (chain h iv msg', encodeLen msg'.length)) := by
+      simp [collisionFinder, reverse_pad, inputsRev, hx]
+    rw [hfind]
     exact ⟨hx, by simpa [hash, chain, pad] using heq⟩
 
 /-! ## Collision resistance -/
@@ -177,6 +170,25 @@ Merkle–Damgård hash: run the adversary and apply `collisionFinder` to its two
   ((fun msgs : List B × List B => collisionFinder h iv encodeLen msgs.1 msgs.2) <$>
     (adversary : ProbComp (List B × List B)) : ProbComp ((C × B) × (C × B)))
 
+/-- Applying `collisionFinder` to the messages of a CR adversary against the hash wins the CR
+experiment for `h` at least as often. -/
+private lemma evalDist_crExperiment_hash_le [DecidableEq C] [DecidableEq B]
+    (h : C × B → C) (iv : C) (encodeLen : ℕ → B) (A : ProbComp (List B × List B))
+    (hA : ∀ msgs ∈ support A,
+      encodeLen msgs.1.length = encodeLen msgs.2.length → msgs.1.length = msgs.2.length) :
+    𝒟[crExperiment (hash h iv encodeLen) A] {true} ≤
+      𝒟[crExperiment h ((fun msgs : List B × List B =>
+        collisionFinder h iv encodeLen msgs.1 msgs.2) <$> A :
+          ProbComp ((C × B) × (C × B)))] {true} := by
+  unfold crExperiment
+  rw [bind_map_left]
+  refine OracleComp.evalDist_bind_apply_mono_of_support _ _ _ (MeasurableSet.singleton true)
+    fun ⟨msg, msg'⟩ hmem => ?_
+  by_cases hwin : msg ≠ msg' ∧ hash h iv encodeLen msg = hash h iv encodeLen msg'
+  · have hcoll := collisionFinder_spec h iv encodeLen (hA _ hmem) hwin.1 hwin.2
+    simp [hwin, hcoll]
+  · simp [hwin]
+
 /-- **Merkle–Damgård preserves collision resistance.** If the length blocks of every message pair
 the adversary can output differ whenever the lengths differ (for instance, `encodeLen` is
 injective, or the adversary outputs only messages shorter than `N` blocks and `encodeLen` is
@@ -187,23 +199,8 @@ theorem crAdvantage_le_crAdvantage_crReduction [DecidableEq C] [DecidableEq B]
     (hEnc : ∀ msgs ∈ support (m := ProbComp) adversary,
       encodeLen msgs.1.length = encodeLen msgs.2.length → msgs.1.length = msgs.2.length) :
     crAdvantage (hash h iv encodeLen) adversary ≤
-      crAdvantage h (crReduction h iv encodeLen adversary) := by
-  have key (A : ProbComp (List B × List B))
-      (hA : ∀ msgs ∈ support A,
-        encodeLen msgs.1.length = encodeLen msgs.2.length → msgs.1.length = msgs.2.length) :
-      𝒟[crExperiment (hash h iv encodeLen) A] {true} ≤
-        𝒟[crExperiment h ((fun msgs : List B × List B =>
-          collisionFinder h iv encodeLen msgs.1 msgs.2) <$> A :
-            ProbComp ((C × B) × (C × B)))] {true} := by
-    unfold crExperiment
-    rw [bind_map_left]
-    refine OracleComp.evalDist_bind_apply_mono_of_support _ _ _ (MeasurableSet.singleton true)
-      fun ⟨msg, msg'⟩ hmem => ?_
-    by_cases hwin : msg ≠ msg' ∧ hash h iv encodeLen msg = hash h iv encodeLen msg'
-    · have hcoll := collisionFinder_spec h iv encodeLen (hA _ hmem) hwin.1 hwin.2
-      simp [hwin, hcoll]
-    · simp [hwin]
-  exact key adversary hEnc
+      crAdvantage h (crReduction h iv encodeLen adversary) :=
+  evalDist_crExperiment_hash_le h iv encodeLen adversary hEnc
 
 /-! ## Keyed hash families -/
 
@@ -238,14 +235,10 @@ theorem keyedCRAdvantage_le_keyedCRAdvantage_keyedCRReduction [DecidableEq C] [D
     keyedCRAdvantage (keyedHashFamily H iv encodeLen) adversary ≤
       keyedCRAdvantage H (keyedCRReduction H iv encodeLen adversary) := by
   let : MeasurableSpace K := ⊤
-  unfold keyedCRAdvantage keyedCRExperiment keyedCRReduction keyedHashFamily
-  simp only [monad_norm]
   refine evalDist_bind_apply_mono_of_discrete _ _ _ (MeasurableSet.singleton true) fun k => ?_
-  refine OracleComp.evalDist_bind_apply_mono_of_support _ _ _ (MeasurableSet.singleton true)
-    fun ⟨msg, msg'⟩ hmem => ?_
-  by_cases hwin : msg ≠ msg' ∧ hash (H.hash k) iv encodeLen msg = hash (H.hash k) iv encodeLen msg'
-  · have hcoll := collisionFinder_spec (H.hash k) iv encodeLen (hEnc k _ hmem) hwin.1 hwin.2
-    simp [hwin, hcoll]
-  · simp [hwin]
+  have h := evalDist_crExperiment_hash_le (H.hash k) iv encodeLen (adversary k) (hEnc k)
+  simp only [crExperiment, bind_map_left] at h
+  simp only [keyedHashFamily, keyedCRReduction, bind_assoc, pure_bind]
+  exact h
 
 end MerkleDamgard

@@ -20,6 +20,13 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 
 namespace SynchronizedPS.AGM
 
+/-- A fixed period table answers a hash query with its entry. -/
+private theorem simulateQ_unifFwdAnswerImpl_query {T G₁ : Type} (H : T → G₁) (t : T) :
+    simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H))
+      (liftM ((T →ₒ G₁).query t) : OracleComp (unifSpec + (T →ₒ G₁)) G₁) = pure (H t) :=
+  QueryImpl.simulateQ_add_liftM_query_right unifSpec.passthrough
+    ((QueryImpl.ofFn H).liftTarget ProbComp) t
+
 private theorem fixed_writerTMapBase {F T G₁ G₂ Gₜ : Type}
     [Field F] [SampleableType F] [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup G₂] [Module F G₂] [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ] [DecidableEq T]
@@ -33,14 +40,11 @@ private theorem fixed_writerTMapBase {F T G₁ G₂ Gₜ : Type}
       QueryImpl.withLogging ⟨fun m : T × F =>
         (pure ((sk.1 + sk.2 * m.2) • H m.1) : ProbComp G₁)⟩ := by
   ext q : 1
+  apply WriterT.ext
   rcases q with q | m
-  · apply WriterT.ext
-    simp [QueryImpl.writerTMapBase, QueryImpl.liftTarget]
-  · apply WriterT.ext
-    have hId (a : G₁) : (liftM (m := Id) (a : Id G₁) : ProbComp G₁) = pure a := rfl
-    simp [QueryImpl.writerTMapBase, SignatureAlg.signingOracle, QueryImpl.withLogging_apply,
-      scheme, map_eq_bind_pure_comp, unifFwdAnswerImpl,
-      QueryImpl.simulateQ_add_liftM_query_right, hId]
+  · simp [QueryImpl.writerTMapBase, QueryImpl.liftTarget]
+  · simp [QueryImpl.writerTMapBase, SignatureAlg.signingOracle, QueryImpl.withLogging_apply,
+      scheme, map_eq_bind_pure_comp, simulateQ_unifFwdAnswerImpl_query]
 
 /-- Fixing the period table preserves the exact signing-message projection of the existing
 signing-oracle runner, including order and repeated requests. -/
@@ -60,15 +64,8 @@ theorem runWithSigningOracle_fixedTable {F T G₁ G₂ Gₜ α : Type}
   let hq : HasQuery (unifSpec + (T →ₒ G₁)) ProbComp := base.toHasQuery
   rw [SignatureAlg.runWithSigningOracle_def, QueryImpl.simulateQ_writerTMapBase_run,
     fixed_writerTMapBase]
-  have hr := QueryImpl.map_run_withLogging_inputs_eq_run_appendInputLog
-    (spec₀ := unifSpec + (T →ₒ G₁))
-    (loggedSpec := (T × F) →ₒ G₁) (m₀ := ProbComp) sign oa []
-  change (fun z => (z.1, [] ++ z.2.map fun q => q.1)) <$>
-      (simulateQ (base.liftTarget (WriterT (QueryLog ((T × F) →ₒ G₁)) ProbComp) +
-        QueryImpl.withLogging sign) oa).run = _ at hr
-  simp only [List.nil_append] at hr
-  rw [hr]
-  symm
+  refine (QueryImpl.map_run_withLogging_inputs_eq_run_appendInputLog
+    (spec₀ := unifSpec + (T →ₒ G₁)) sign oa []).trans ?_
   have hstep : ∀ q tr, Prod.map id weightedSignedMessages <$>
       ((weightedFixedOracle H
         (fun m => (sk.1 + sk.2 * m.2) • H m.1)) q).run tr =
@@ -78,16 +75,11 @@ theorem runWithSigningOracle_fixedTable {F T G₁ G₂ Gₜ α : Type}
     rcases q with ((n | i) | m) <;>
       simp only [QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
         QueryImpl.liftTarget_apply, StateT.run_monadLift, monadLift_self,
-        QueryImpl.run_appendInputLog_apply]
-    all_goals
+        QueryImpl.run_appendInputLog_apply] <;>
       simp [weightedFixedOracle_apply, weightedSignedMessages, base, sign, StateT.run,
         unifFwdAnswerImpl, List.filterMap_cons]
     rfl
-  have h := map_run_simulateQ_eq_of_query_map_eq _ _ weightedSignedMessages hstep oa []
-  change _ = (simulateQ (base.liftTarget (StateT (List (T × F)) ProbComp) +
-    QueryImpl.appendInputLog sign) oa).run []
-  simpa only [weightedFixedRun, Prod.map_def, id_eq, weightedSignedMessages,
-    List.filterMap_nil] using h
+  exact (map_run_simulateQ_eq_of_query_map_eq _ _ weightedSignedMessages hstep oa []).symm
 
 open scoped Classical in
 /-- Interpreting the entire certified-key experiment by one fixed period hash table preserves
@@ -110,24 +102,14 @@ theorem unforgeableExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
           decide (e (H z.1.1.1) ((x + y * z.1.1.2 + offset (z.1.2.1.1 ++ z.1.2.1.2)) • g₂) =
             e z.1.2.2 g₂)) := by
   classical
-  have hlift := fun {α : Type} (oa : ProbComp α) =>
-    simulateQ_unifFwdAnswerImpl_liftM (QueryImpl.ofFn H) oa
-  have hquery (t : T) : simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H))
-      (liftM ((T →ₒ G₁).query t) : OracleComp (unifSpec + (T →ₒ G₁)) G₁) =
-      (pure (H t) : ProbComp G₁) := by
-    have hId (a : G₁) : (liftM (m := Id) (a : Id G₁) : ProbComp G₁) = pure a := rfl
-    simp [unifFwdAnswerImpl, QueryImpl.simulateQ_add_liftM_query_right, hId]
   simp only [AggregateSignatureAlg.Synchronized.unforgeableExperiment,
     show (scheme (Period := T) e g₂).keygen = (do
       let x ← (liftM ($ᵗ F) : OracleComp (unifSpec + (T →ₒ G₁)) F)
       let y ← liftM ($ᵗ F)
       return (publicKeyOf g₂ (x, y), (x, y))) from rfl,
-    bind_assoc, pure_bind, simulateQ_bind, simulateQ_pure, hlift, aggregateVerify_certified,
-    hquery]
-  apply bind_congr
-  intro x
-  apply bind_congr
-  intro y
+    bind_assoc, pure_bind, simulateQ_bind, simulateQ_pure, simulateQ_unifFwdAnswerImpl_liftM,
+    aggregateVerify_certified, simulateQ_unifFwdAnswerImpl_query]
+  refine bind_congr fun x => bind_congr fun y => ?_
   have h := congrArg (fun oc => (fun z :
       AggregateSignatureAlg.Synchronized.Forgery T F (F × F) G₁ × List (T × F) =>
       decide (z.1.1 ∉ z.2) && decide (AggregateSignatureAlg.Synchronized.OnePerPeriod z.2) &&
@@ -166,21 +148,15 @@ theorem unforgeableAdvantage_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
               offset (z.1.value.data.2.1 ++ z.1.value.data.2.2)) • g₂) =
               e (forgery z.1).2.2 g₂] := by
   classical
-  have hbij : Function.Bijective (fun ρ : S → F => fun i => ρ i • g₁) := by
-    constructor
-    · intro a b h
-      exact funext fun i => hg₁.1 (congrFun h i)
-    · intro H
-      choose ρ hρ using fun i => hg₁.2 (H i)
-      exact ⟨ρ, funext hρ⟩
+  have hbij : Function.Bijective fun (ρ : S → F) i => ρ i • g₁ := hg₁.comp_left
   have h := (SampleableType.map_uniformSample_evalDistEq_of_bijective hbij).bind_left
     (fun H : S → G₁ => simulateQ
       (unifFwdAnswerImpl (QueryImpl.ofFn (extendTable S 0 H)))
       (AggregateSignatureAlg.Synchronized.unforgeableExperiment
         (publicKeyOf g₂) A.toUnforgeableAdversary))
   rw [AggregateSignatureAlg.Synchronized.unforgeableAdvantage, ProbCompRuntime.rom_evalDist,
-    ← prEvent_eq_evalDist_singleton]
-  rw [(simulateQ_romImpl_evalDistEq_finite_table S _ hS (0 : G₁)).prEvent_eq,
+    ← prEvent_eq_evalDist_singleton,
+    (simulateQ_romImpl_evalDistEq_finite_table S _ hS (0 : G₁)).prEvent_eq,
     ← h.prEvent_eq (· = true)]
   have htab (ρ : S → F) : extendTable S 0 (fun i => ρ i • g₁) =
       (fun i => extendTable S 0 ρ i • g₁) :=
