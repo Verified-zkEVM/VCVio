@@ -30,6 +30,8 @@ returns the whole pool, and `NegHypergeom.expectedDraws_le` already covers that 
 ## Main statements
 
 * `ProbComp.drawUntil_map`: relabelling the pool by any map relabels the values drawn.
+* `ProbComp.subperm_of_mem_support_drawUntil`: what a run draws is, up to order, a sublist of the
+  pool.
 * `ProbComp.countP_of_mem_support_drawUntil`: every run collects `min r (pool.countP accept)`
   accepting values.
 * `ProbComp.lintegral_evalDist_length_drawUntil`: the expected number of draws is
@@ -62,32 +64,17 @@ variable {α : Type u} {p : α → Bool}
 /-- Deleting an accepting position lowers the accepting count by one. -/
 theorem countP_eraseIdx_of_pos {l : List α} {i : ℕ} (hi : i < l.length) (hp : p l[i] = true) :
     (l.eraseIdx i).countP p + 1 = l.countP p := by
-  conv_rhs => rw [← List.take_append_drop i l]
-  rw [eraseIdx_eq_take_drop_succ, countP_append, countP_append, ← List.getElem_cons_drop hi,
-    countP_cons, hp]
-  simp
-  omega
+  simpa [hp] using (getElem_cons_eraseIdx_perm hi).countP_eq p
 
 /-- In a duplicate-free list, deleting a position removes that value entirely. -/
 theorem getElem_notMem_eraseIdx {l : List α} (hl : l.Nodup) {i : ℕ} (hi : i < l.length) :
-    l[i] ∉ l.eraseIdx i := by
-  have hsplit : l = l.take i ++ l[i] :: l.drop (i + 1) := by
-    conv_lhs => rw [← List.take_append_drop i l]
-    rw [← List.getElem_cons_drop hi]
-  rw [eraseIdx_eq_take_drop_succ, mem_append]
-  rw [hsplit, nodup_append] at hl
-  obtain ⟨-, htail, hdisj⟩ := hl
-  refine fun hmem => hmem.elim (fun htake => ?_) (fun hdrop => ?_)
-  · exact hdisj _ htake _ (mem_cons_self ..) rfl
-  · exact (nodup_cons.mp htail).1 hdrop
+    l[i] ∉ l.eraseIdx i :=
+  (nodup_cons.mp ((getElem_cons_eraseIdx_perm hi).nodup_iff.mpr hl)).1
 
 /-- Deleting a rejecting position leaves the accepting count alone. -/
 theorem countP_eraseIdx_of_neg {l : List α} {i : ℕ} (hi : i < l.length) (hp : p l[i] = false) :
     (l.eraseIdx i).countP p = l.countP p := by
-  conv_rhs => rw [← List.take_append_drop i l]
-  rw [eraseIdx_eq_take_drop_succ, countP_append, countP_append, ← List.getElem_cons_drop hi,
-    countP_cons, hp]
-  simp
+  simpa [hp] using (getElem_cons_eraseIdx_perm hi).countP_eq p
 
 end List
 
@@ -108,7 +95,7 @@ theorem lintegral_evalDist_length_cons_map (y : S) (mc : ProbComp (List S)) :
 /-- Draw uniformly at random from `pool` without replacement, keeping every value drawn, until `r`
 of them have been accepted or the pool is exhausted. -/
 @[expose]
-noncomputable def drawUntil (accept : S → Bool) : ℕ → List S → ProbComp (List S)
+def drawUntil (accept : S → Bool) : ℕ → List S → ProbComp (List S)
   | 0, _ => pure []
   | _ + 1, [] => pure []
   | r + 1, x :: xs => do
@@ -116,11 +103,7 @@ noncomputable def drawUntil (accept : S → Bool) : ℕ → List S → ProbComp 
       let y := (x :: xs)[(i : ℕ)]'(by simpa using i.isLt)
       (y :: ·) <$> drawUntil accept (if accept y then r else r + 1) ((x :: xs).eraseIdx i)
   termination_by _ l => l.length
-  decreasing_by
-    have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-    rw [List.length_eraseIdx_of_lt hi]
-    simp only [List.length_cons] at hi ⊢
-    omega
+  decreasing_by grind
 
 @[simp] theorem drawUntil_zero (accept : S → Bool) (l : List S) :
     drawUntil accept 0 l = pure [] := by rw [drawUntil]
@@ -149,37 +132,15 @@ the pool commutes with it, injective or not. -/
 theorem drawUntil_map {T : Type} (g : S → T) (accept : T → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n →
       drawUntil accept r (l.map g) = List.map g <$> drawUntil (accept ∘ g) r l := by
-  induction n with
-  | zero =>
-      intro r l hl
-      obtain rfl := List.length_eq_zero_iff.mp hl
-      simp
-  | succ n ih =>
-      intro r l hl
-      cases r with
-      | zero => simp
-      | succ r =>
-          obtain ⟨x, xs, rfl⟩ := List.exists_cons_of_length_eq_add_one hl
-          rw [List.map_cons, drawUntil_cons, drawUntil_cons, map_bind,
-            uniformFin_bind_congr (List.length_map g)]
-          refine bind_congr fun i => ?_
-          simp only [Fin.val_cast]
-          have hxs : xs.length = n := by simpa using hl
-          rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨j, rfl⟩
-          · simp only [Fin.val_zero, List.getElem_cons_zero, List.eraseIdx_cons_zero,
-              Function.comp_apply]
-            rw [ih _ _ hxs]
-            simp only [Functor.map_map, Function.comp_def]
-            rfl
-          · have hj : (j : ℕ) < xs.length := by simp
-            have hlen : (x :: xs.eraseIdx j).length = n := by
-              rw [List.length_cons, List.length_eraseIdx_of_lt hj]
-              omega
-            simp only [Fin.val_succ, List.getElem_cons_succ, List.eraseIdx_cons_succ,
-              List.getElem_map, List.eraseIdx_map, Function.comp_apply]
-            simp only [← List.map_cons, ih _ _ hlen]
-            simp only [Functor.map_map, Function.comp_def]
-            rfl
+  rintro r l -
+  induction r, l using drawUntil.induct (accept ∘ g) with
+  | case1 | case2 => simp
+  | case3 r x xs ih =>
+      rw [List.map_cons, drawUntil_cons, drawUntil_cons, map_bind,
+        uniformFin_bind_congr (List.length_map g)]
+      refine bind_congr fun i => ?_
+      simp only [← List.map_cons, List.getElem_map, List.eraseIdx_map, Fin.val_cast]
+      exact (congrArg _ (ih i)).trans (by simp)
 
 /-! ## What the loop returns
 
@@ -187,111 +148,62 @@ Success is a property of the pool alone: the loop collects `r` accepting values 
 pool holds that many, and otherwise stops having drained it. A caller can therefore read off from
 the pool, before running the loop, whether it will collect `r` accepting values. -/
 
+/-- A run against a nonempty pool draws at some index, and what follows is a run against the pool
+with that index removed. -/
+theorem mem_support_drawUntil_cons_iff (accept : S → Bool) (r : ℕ) (x : S) (xs : List S)
+    {d : List S} :
+    d ∈ support (drawUntil accept (r + 1) (x :: xs)) ↔
+      ∃ i : Fin (xs.length + 1),
+        d = ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) :: d.tail ∧
+          d.tail ∈ support (drawUntil accept
+            (if accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) then r else r + 1)
+            ((x :: xs).eraseIdx i)) := by
+  simp only [drawUntil_cons, mem_support_bind_iff, support_map, Set.mem_image]
+  exact ⟨fun ⟨i, _, _, h, hd⟩ => ⟨i, by subst hd; exact ⟨rfl, h⟩⟩,
+    fun ⟨i, hd, h⟩ => ⟨i, by simp, _, h, hd.symm⟩⟩
+
+/-- A run draws each pool entry at most once, in some order. -/
+theorem subperm_of_mem_support_drawUntil (accept : S → Bool) (r : ℕ) (l : List S) :
+    ∀ d ∈ support (drawUntil accept r l), d.Subperm l := by
+  induction r, l using drawUntil.induct accept with
+  | case1 | case2 => simp
+  | case3 r x xs ih =>
+      intro d hd
+      obtain ⟨i, hd, hrest⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
+      rw [hd]
+      exact ((List.subperm_cons _).2 (ih i _ hrest)).trans
+        (List.getElem_cons_eraseIdx_perm i.isLt).subperm
+
 /-- Every value that a run draws comes from the pool. -/
 theorem mem_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → ∀ d ∈ support (drawUntil accept r l),
-      ∀ y ∈ d, y ∈ l := by
-  induction n with
-  | zero =>
-      intro r l hl d hd
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      simp_all
-  | succ n ih =>
-      intro r l hl d hd
-      cases r with
-      | zero => simp_all
-      | succ r =>
-        obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-          cases l with
-          | nil => simp at hl
-          | cons x xs => exact ⟨x, xs, rfl⟩
-        have hxs : xs.length = n := by simpa using hl
-        rw [drawUntil_cons, mem_support_bind_iff] at hd
-        obtain ⟨i, -, hd⟩ := hd
-        rw [support_map] at hd
-        obtain ⟨rest, hrest, rfl⟩ := hd
-        have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-        have hlen : ((x :: xs).eraseIdx i).length = n := by
-          rw [List.length_eraseIdx_of_lt hi]; simpa using hxs
-        intro y hy
-        rcases List.mem_cons.mp hy with rfl | hy
-        · exact List.getElem_mem hi
-        · exact List.mem_of_mem_eraseIdx (ih _ _ hlen rest hrest y hy)
+      ∀ y ∈ d, y ∈ l :=
+  fun r l _ d hd _ hy => (subperm_of_mem_support_drawUntil accept r l d hd).subset hy
 
 /-- A run on a pool without duplicates draws no value twice. -/
 theorem nodup_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → l.Nodup → ∀ d ∈ support (drawUntil accept r l),
-      d.Nodup := by
-  induction n with
-  | zero =>
-      intro r l hl _ d hd
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      simp_all
-  | succ n ih =>
-      intro r l hl hnd d hd
-      cases r with
-      | zero => simp_all
-      | succ r =>
-        obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-          cases l with
-          | nil => simp at hl
-          | cons x xs => exact ⟨x, xs, rfl⟩
-        have hxs : xs.length = n := by simpa using hl
-        rw [drawUntil_cons, mem_support_bind_iff] at hd
-        obtain ⟨i, -, hd⟩ := hd
-        rw [support_map] at hd
-        obtain ⟨rest, hrest, rfl⟩ := hd
-        have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-        have hlen : ((x :: xs).eraseIdx i).length = n := by
-          rw [List.length_eraseIdx_of_lt hi]; simpa using hxs
-        refine List.nodup_cons.mpr ⟨fun hmem => ?_, ih _ _ hlen (hnd.eraseIdx i) rest hrest⟩
-        exact List.getElem_notMem_eraseIdx hnd hi
-          (mem_of_mem_support_drawUntil accept _ _ _ hlen rest hrest _ hmem)
+      d.Nodup := fun r l _ hnd d hd =>
+  have ⟨_, hperm, hsub⟩ := subperm_of_mem_support_drawUntil accept r l d hd
+  hperm.nodup_iff.mp (hsub.nodup hnd)
 
 /-- The loop collects `min r (accepting values in the pool)` of them: it stops either because it
 has enough or because the pool ran out. -/
 theorem countP_of_mem_support_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n → ∀ d ∈ support (drawUntil accept r l),
       d.countP accept = min r (l.countP accept) := by
-  induction n with
-  | zero =>
-      intro r l hl d hd
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      simp_all
-  | succ n ih =>
-      intro r l hl d hd
-      cases r with
-      | zero => simp_all
-      | succ r =>
-        obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-          cases l with
-          | nil => simp at hl
-          | cons x xs => exact ⟨x, xs, rfl⟩
-        have hxs : xs.length = n := by simpa using hl
-        rw [drawUntil_cons, mem_support_bind_iff] at hd
-        obtain ⟨i, -, hd⟩ := hd
-        rw [support_map] at hd
-        obtain ⟨rest, hrest, rfl⟩ := hd
-        have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-        have hlen : ((x :: xs).eraseIdx i).length = n := by
-          rw [List.length_eraseIdx_of_lt hi]; simpa using hxs
-        cases hacc : accept ((x :: xs)[(i : ℕ)]) with
-        | false =>
-            rw [hacc] at hrest
-            simp only [Bool.false_eq_true, ite_false] at hrest
-            have hcount := ih _ _ hlen rest hrest
-            have hneg := List.countP_eraseIdx_of_neg hi hacc
-            rw [List.countP_cons, hacc]
-            simp only [Bool.false_eq_true, ite_false]
-            omega
-        | true =>
-            rw [hacc] at hrest
-            simp only [ite_true] at hrest
-            have hcount := ih _ _ hlen rest hrest
-            have hpos := List.countP_eraseIdx_of_pos hi hacc
-            rw [List.countP_cons, hacc]
-            simp only [ite_true]
-            omega
+  rintro r l -
+  induction r, l using drawUntil.induct accept with
+  | case1 | case2 => simp
+  | case3 r x xs ih =>
+      intro d hd
+      obtain ⟨i, hd, hrest⟩ := (mem_support_drawUntil_cons_iff accept r x xs).mp hd
+      have hcount := ih i _ hrest
+      have hi : (i : ℕ) < (x :: xs).length := i.isLt
+      rw [hd]
+      cases hacc : accept (x :: xs)[(i : ℕ)] with
+      | false => grind [List.countP_eraseIdx_of_neg hi hacc]
+      | true => grind [List.countP_eraseIdx_of_pos hi hacc]
 
 /-! ## Expected number of draws -/
 
@@ -300,21 +212,12 @@ private theorem sum_map_ite (l : List S) (p : S → Bool) (a b : ℝ≥0∞) :
       = (l.countP p : ℝ≥0∞) * a + (l.countP (fun x => !p x) : ℝ≥0∞) * b := by
   induction l with
   | nil => simp
-  | cons x xs ih =>
-      rw [List.map_cons, List.sum_cons, ih, List.countP_cons, List.countP_cons]
-      cases hx : p x <;>
-        · simp only [Bool.not_false, Bool.not_true, ite_true, ite_false, Bool.false_eq_true]
-          push_cast
-          ring
+  | cons x xs ih => cases hx : p x <;> simp [ih, hx] <;> ring
 
 private theorem sum_fin_ite (l : List S) (p : S → Bool) (a b : ℝ≥0∞) :
     ∑ i : Fin l.length, (if p l[(i : ℕ)] then a else b)
       = (l.countP p : ℝ≥0∞) * a + (l.countP (fun x => !p x) : ℝ≥0∞) * b := by
-  rw [← List.sum_ofFn (f := fun i : Fin l.length => if p l[(i : ℕ)] then a else b),
-    show (List.ofFn fun i : Fin l.length => if p l[(i : ℕ)] then a else b)
-      = l.map (fun y => if p y then a else b) from
-      List.ofFn_getElem_eq_map l (fun y => if p y then a else b),
-    sum_map_ite]
+  rw [← sum_map_ite, ← List.sum_ofFn, List.ofFn_getElem_eq_map l fun y => if p y then a else b]
 
 /-- The loop's expected number of draws is the negative hypergeometric expectation at the pool's
 size and accepting count. -/
@@ -322,74 +225,40 @@ theorem lintegral_evalDist_length_drawUntil (accept : S → Bool) (n : ℕ) :
     ∀ (r : ℕ) (l : List S), l.length = n →
       (∫⁻ n, (n : ENNReal) ∂𝒟[List.length <$> drawUntil accept r l])
         = NegHypergeom.expectedDraws n (l.countP accept) r := by
-  induction n with
-  | zero =>
-      intro r l hl
-      obtain rfl : l = [] := List.length_eq_zero_iff.mp hl
-      simp
-  | succ n ih =>
-      intro r l hl
-      cases r with
-      | zero => simp
-      | succ r =>
-        obtain ⟨x, xs, rfl⟩ : ∃ x xs, l = x :: xs := by
-          cases l with
-          | nil => simp at hl
-          | cons x xs => exact ⟨x, xs, rfl⟩
-        have hxs : xs.length = n := by simpa using hl
-        subst hxs
-        set G : ℕ := (x :: xs).countP accept with hG
-        set B : ℕ := (x :: xs).countP (fun y => !accept y) with hB
-        have hGB : xs.length + 1 = G + B := by
-          simpa only [List.length_cons, decide_not, Bool.decide_eq_true] using
-            List.length_eq_countP_add_countP accept (l := x :: xs)
-        -- Drawing at index `i` leaves a pool one shorter, with one fewer accepting value exactly
-        -- when the drawn value accepted.
-        have hstep : ∀ i : Fin (xs.length + 1),
-            (∫⁻ n, (n : ENNReal) ∂𝒟[List.length <$>
-              ((((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) :: ·) <$>
-                drawUntil accept
-                  (if accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) then r else r + 1)
-                  ((x :: xs).eraseIdx i))])
-              = (if accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) then
-                  NegHypergeom.expectedDraws xs.length (G - 1) r
-                else NegHypergeom.expectedDraws xs.length G (r + 1)) + 1 := by
-          intro i
-          have hi : (i : ℕ) < (x :: xs).length := by simpa using i.isLt
-          have hlen : ((x :: xs).eraseIdx i).length = xs.length := by
-            rw [List.length_eraseIdx_of_lt hi]; simp
-          rw [lintegral_evalDist_length_cons_map, ih _ _ hlen]
-          congr 1
-          cases hacc : accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) with
-          | false =>
-              simp only [Bool.false_eq_true, ite_false]
-              rw [List.countP_eraseIdx_of_neg hi hacc]
-          | true =>
-              simp only [ite_true]
-              have hcount : ((x :: xs).eraseIdx i).countP accept = G - 1 := by
-                have h := List.countP_eraseIdx_of_pos hi hacc
-                omega
-              rw [hcount]
-        -- Average the step over a uniform index.
-        rw [drawUntil_cons, map_bind,
-          lintegral_evalDist_bind_of_discrete _ _ Measurable.of_discrete]
-        simp only [hstep]
-        rw [lintegral_add_right _ measurable_const]
-        simp only [lintegral_const, measure_univ, one_mul]
-        rw [lintegral_evalDist_uniformFin]
-        -- The indexed sum is a sum over the pool.
-        rw [show (∑ i : Fin (xs.length + 1),
-              (if accept ((x :: xs)[(i : ℕ)]'(by simpa using i.isLt)) then
-                  NegHypergeom.expectedDraws xs.length (G - 1) r
-                else NegHypergeom.expectedDraws xs.length G (r + 1)))
-            = ∑ i : Fin (x :: xs).length,
-                (if accept ((x :: xs)[(i : ℕ)]) then
-                    NegHypergeom.expectedDraws xs.length (G - 1) r
-                  else NegHypergeom.expectedDraws xs.length G (r + 1)) from rfl,
-          sum_fin_ite, NegHypergeom.expectedDraws_succ,
-          show xs.length + 1 - G = B from by omega, ← hG, ← hB]
-        simp only [div_eq_mul_inv]
-        ring
+  rintro r l rfl
+  induction r, l using drawUntil.induct accept with
+  | case1 | case2 => simp
+  | case3 r x xs ih =>
+      -- Drawing at index `i` leaves a pool one shorter, with one fewer accepting value exactly
+      -- when the drawn value accepted.
+      have hstep (i : Fin (xs.length + 1)) :
+          NegHypergeom.expectedDraws ((x :: xs).eraseIdx i).length
+              (((x :: xs).eraseIdx i).countP accept)
+              (if accept ((x :: xs)[(i : ℕ)]'i.isLt) then r else r + 1) =
+            if accept ((x :: xs)[(i : ℕ)]'i.isLt) then
+              NegHypergeom.expectedDraws xs.length ((x :: xs).countP accept - 1) r
+            else NegHypergeom.expectedDraws xs.length ((x :: xs).countP accept) (r + 1) := by
+        have hi : (i : ℕ) < (x :: xs).length := i.isLt
+        rw [List.length_eraseIdx_of_lt hi]
+        cases hacc : accept (x :: xs)[(i : ℕ)] with
+        | false => simp [List.countP_eraseIdx_of_neg hi hacc]
+        | true => simp [← List.countP_eraseIdx_of_pos hi hacc]
+      have hB : xs.length + 1 - (x :: xs).countP accept = (x :: xs).countP (!accept ·) := by
+        have := List.length_eq_countP_add_countP accept (l := x :: xs)
+        simp only [List.length_cons, decide_not, Bool.decide_eq_true] at this
+        omega
+      simp only [dite_eq_ite] at ih
+      rw [drawUntil_cons, map_bind, lintegral_evalDist_bind_of_discrete _ _ .of_discrete]
+      simp only [lintegral_evalDist_length_cons_map, ih, hstep]
+      rw [lintegral_add_right _ measurable_const, lintegral_evalDist_uniformFin,
+        List.length_cons, NegHypergeom.expectedDraws_succ, hB]
+      have h := sum_fin_ite (x :: xs) accept
+        (NegHypergeom.expectedDraws xs.length ((x :: xs).countP accept - 1) r)
+        (NegHypergeom.expectedDraws xs.length ((x :: xs).countP accept) (r + 1))
+      simp only [List.length_cons] at h
+      rw [h]
+      simp only [lintegral_const, measure_univ, one_mul, div_eq_mul_inv]
+      ring
 
 /-- The closed-form bound on the loop's expected number of draws. Exhaustion is covered: when the
 pool holds fewer than `r` accepting values the loop draws all of it, and the bound still holds. -/

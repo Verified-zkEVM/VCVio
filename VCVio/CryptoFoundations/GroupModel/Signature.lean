@@ -128,26 +128,20 @@ def Model.Hom.snd (M : Model F σ V) (N : Model F σ W) : (M.prod N).Hom N where
 
 /-- Composing with the identity on the left does nothing. -/
 @[simp] theorem Model.Hom.id_comp {M : Model F σ V} {N : Model F σ W} (φ : M.Hom N) :
-    (Model.Hom.id N).comp φ = φ := by
-  ext1
-  funext s
-  exact LinearMap.id_comp _
+    (Model.Hom.id N).comp φ = φ :=
+  Model.Hom.ext (funext fun _ => LinearMap.id_comp _)
 
 /-- Composing with the identity on the right does nothing. -/
 @[simp] theorem Model.Hom.comp_id {M : Model F σ V} {N : Model F σ W} (φ : M.Hom N) :
-    φ.comp (Model.Hom.id M) = φ := by
-  ext1
-  funext s
-  exact LinearMap.comp_id _
+    φ.comp (Model.Hom.id M) = φ :=
+  Model.Hom.ext (funext fun _ => LinearMap.comp_id _)
 
 /-- Composition of model morphisms is associative. -/
 theorem Model.Hom.comp_assoc {K : S → Type} [∀ s, AddCommMonoid (K s)] [∀ s, Module F (K s)]
     {L : Model F σ V} {M : Model F σ W} {N : Model F σ X} {P : Model F σ K}
     (χ : N.Hom P) (ψ : M.Hom N) (φ : L.Hom M) :
-    (χ.comp ψ).comp φ = χ.comp (ψ.comp φ) := by
-  ext1
-  funext s
-  exact LinearMap.comp_assoc _ _ _
+    (χ.comp ψ).comp φ = χ.comp (ψ.comp φ) :=
+  Model.Hom.ext (funext fun _ => LinearMap.comp_assoc _ _ _)
 
 /-- The identity morphism acts as the identity at each sort. -/
 @[simp] theorem Model.Hom.id_apply (M : Model F σ V) (s : S) (x : V s) :
@@ -208,6 +202,5 @@ map is invertible or not is a property of the model, not of the signature. -/
 property of the model's bilinear map, which the signature does not impose. -/
 @[expose] def symmPairingSig : Sig Bool :=
   ⟨Empty, Empty.elim, Empty.elim, Unit, fun _ => false, fun _ => false, fun _ => true⟩
-
 
 end GroupModel

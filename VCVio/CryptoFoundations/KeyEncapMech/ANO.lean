@@ -215,9 +215,9 @@ theorem toANO_CCA_postChallenge (adversary : kem.ANO_CPA_Adversary) [DecidableEq
     QueryImpl.add_eq_hAdd, QueryImpl.simulateQ_add_simulateQ_toQueryImpl_left]
   simp
 
-/-- The one-phase ANO-CPA game is exactly the ANO-CCA game instantiated with
-the trivial CPA-to-CCA embedding `toANO_CCA` that never uses the decryption
-oracle, mirroring `IND_CPA_Game_eq_IND_CCA_Game_toIND_CCA`. -/
+/-- The ANO-CPA game is exactly the ANO-CCA game instantiated with the trivial
+CPA-to-CCA embedding `toANO_CCA` that never uses the decapsulation oracle,
+mirroring `IND_CPA_Game_eq_IND_CCA_Game_toIND_CCA`. -/
 theorem ANO_CPA_Game_eq_ANO_CCA_Game_toANO_CCA [DecidableEq C]
     (runtime : ProbCompRuntime (OracleComp spec)) (adversary : kem.ANO_CPA_Adversary) :
     kem.ANO_CPA_Game runtime adversary = kem.ANO_CCA_Game runtime adversary.toANO_CCA := by

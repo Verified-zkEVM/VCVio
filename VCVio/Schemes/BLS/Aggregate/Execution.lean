@@ -37,28 +37,29 @@ variable {F G₁ G₂ Gₜ M : Type}
     (pairingSum e out.1)
   return (out, rhs)
 
+/-- Forward each verification hash to the direct hash oracle of the adversary's interface. -/
+private def forwardHash (M G : Type) :
+    QueryImpl (M →ₒ G) (OracleComp ((unifSpec + (M →ₒ G)) + (M →ₒ G))) :=
+  ⟨fun msg => liftM (((unifSpec + (M →ₒ G)) + (M →ₒ G)).query (.inl (.inr msg)))⟩
+
+@[simp] private theorem forwardHash_apply (M G : Type) (msg : M) :
+    forwardHash M G msg =
+      liftM (((unifSpec + (M →ₒ G)) + (M →ₒ G)).query (.inl (.inr msg))) := rfl
+
 private theorem pairingSum_discard [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddCommGroup Gₜ] [Module F Gₜ]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (ps : List (G₂ × M)) :
-    (do let _ ← simulateQ
-          ⟨fun msg => (liftM
-      (((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)).query (.inl (.inr msg))) :
-        OracleComp ((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)) G₁)⟩
-          (pairingSum e ps)
+    (do let _ ← simulateQ (forwardHash M G₁) (pairingSum e ps)
         pure ()) =
-    (do let _ ← ps.mapM fun p =>
-          (liftM (((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)).query (.inl (.inr p.2))) :
-            OracleComp ((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)) G₁)
+    (do let _ ← ps.mapM fun p => forwardHash M G₁ p.2
         pure ()) := by
   induction ps with
   | nil => simp [pairingSum]
   | cons p ps ih =>
     simp only [pairingSum, simulateQ_bind, simulateQ_spec_query, simulateQ_pure,
       List.mapM_cons, bind_assoc, pure_bind]
-    congr 1
-    funext h
-    exact ih
+    exact bind_congr fun _ => ih
 
 /-- Discarding the pairing sum leaves exactly the reduction's final hash queries. -/
 theorem withFinalPairings_map_fst [Field F]
@@ -68,48 +69,21 @@ theorem withFinalPairings_map_fst [Field F]
     (oa : OracleComp ((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)) (List (G₂ × M) × G₁)) :
     Prod.fst <$> withFinalPairings e oa = withFinalHashes oa := by
   simp only [withFinalPairings, withFinalHashes, map_bind, map_pure]
-  congr 1
-  funext out
-  have h := congrArg (fun mx => mx >>= fun _ => pure out) (pairingSum_discard e out.1)
-  simpa only [bind_assoc, pure_bind] using h
+  refine bind_congr fun out => ?_
+  simpa only [bind_assoc, pure_bind, forwardHash] using
+    congrArg (· >>= fun _ => pure out) (pairingSum_discard e out.1)
 
-private theorem pairingSum_hash_bound [Field F]
+private theorem pairingSum_bounds [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddCommGroup Gₜ] [Module F Gₜ]
     (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (ps : List (G₂ × M)) :
-    (simulateQ
-      ⟨fun msg => (liftM
-      (((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)).query (.inl (.inr msg))) :
-        OracleComp ((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)) G₁)⟩
-      (pairingSum e ps)).IsQueryBoundP (· matches .inl (.inr _)) ps.length := by
+    (simulateQ (forwardHash M G₁) (pairingSum e ps)).IsQueryBoundP
+        (· matches .inl (.inr _)) ps.length ∧
+      (simulateQ (forwardHash M G₁) (pairingSum e ps)).IsQueryBoundP (· matches .inr _) 0 := by
   induction ps with
   | nil => simp [pairingSum]
   | cons p ps ih =>
-    simp only [pairingSum, simulateQ_bind, simulateQ_spec_query, simulateQ_pure,
-      isQueryBoundP_query_bind_iff, List.length_cons]
-    constructor
-    · simp
-    · intro h
-      simpa [bind_pure_comp, isQueryBoundP_map_iff] using ih
-
-private theorem pairingSum_sign_bound [Field F]
-    [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-    [AddCommGroup Gₜ] [Module F Gₜ]
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (ps : List (G₂ × M)) :
-    (simulateQ
-      ⟨fun msg => (liftM
-      (((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)).query (.inl (.inr msg))) :
-        OracleComp ((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)) G₁)⟩
-      (pairingSum e ps)).IsQueryBoundP (· matches .inr _) 0 := by
-  induction ps with
-  | nil => simp [pairingSum]
-  | cons p ps ih =>
-    simp only [pairingSum, simulateQ_bind, simulateQ_spec_query, simulateQ_pure,
-      isQueryBoundP_query_bind_iff]
-    constructor
-    · simp
-    · intro h
-      simpa [bind_pure_comp, isQueryBoundP_map_iff] using ih
+    simpa [pairingSum, isQueryBoundP_query_bind_iff, bind_pure_comp, isQueryBoundP_map_iff] using ih
 
 /-- Final verification adds at most the forgery-length budget to the direct hash budget. -/
 private theorem withFinalPairings_hash_bound [Field F]
@@ -120,10 +94,9 @@ private theorem withFinalPairings_hash_bound [Field F]
     (qH N : ℕ) (hH : oa.IsQueryBoundP (· matches .inl (.inr _)) qH)
     (hN : ∀ out ∈ support oa, out.1.length ≤ N) :
     (withFinalPairings e oa).IsQueryBoundP (· matches .inl (.inr _)) (qH + N) := by
-  apply isQueryBoundP_bind hH
-  intro out hout
+  refine isQueryBoundP_bind hH fun out hout => ?_
   rw [bind_pure_comp, isQueryBoundP_map_iff]
-  convert (pairingSum_hash_bound e out.1).mono (hN out hout) using 1
+  exact (pairingSum_bounds e out.1).1.mono (hN out hout)
 
 /-- Final aggregate verification makes no signing queries. -/
 private theorem withFinalPairings_sign_bound [Field F]
@@ -133,12 +106,9 @@ private theorem withFinalPairings_sign_bound [Field F]
     (oa : OracleComp ((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)) (List (G₂ × M) × G₁))
     (qS : ℕ) (hS : oa.IsQueryBoundP (· matches .inr _) qS) :
     (withFinalPairings e oa).IsQueryBoundP (· matches .inr _) qS := by
-  have hb : (withFinalPairings e oa).IsQueryBoundP (· matches .inr _) (qS + 0) := by
-    apply isQueryBoundP_bind hS
-    intro out _
-    rw [bind_pure_comp, isQueryBoundP_map_iff]
-    convert pairingSum_sign_bound e out.1 using 1
-  exact hb.mono (Nat.add_zero qS).le
+  refine isQueryBoundP_bind (m := 0) hS fun out _ => ?_
+  rw [bind_pure_comp, isQueryBoundP_map_iff]
+  exact (pairingSum_bounds e out.1).2
 
 /-- Interpret a cached entry as a hash answer, with zero for messages not yet cached. -/
 @[expose] def cachedHash {V : Type} [Zero G₁]
@@ -150,17 +120,8 @@ private theorem indexedEntry_preserves_cache {V : Type} [DecidableEq M]
     (z : (V × ℕ) × OracleState V M)
     (hz : z ∈ support ((indexedEntry draw j msg).run s)) :
     ∀ n v i, s.cache n = some (v, i) → z.2.cache n = some (v, i) := by
-  cases hc : s.cache msg with
-  | some vi =>
-    simp only [indexedEntry, StateT.run, hc, support_pure, Set.mem_singleton_iff] at hz
-    subst z
-    exact fun _ _ _ h => h
-  | none =>
-    simp only [indexedEntry, StateT.run, hc, support_map, Set.mem_image] at hz
-    obtain ⟨w, _, rfl⟩ := hz
-    intro n v i hn
-    have hne : n ≠ msg := by rintro rfl; simp [hc] at hn
-    simpa [OracleState.insert, hne] using hn
+  cases hc : s.cache msg <;>
+    grind (splitImp := true) [indexedEntry, StateT.run, OracleState.insert]
 
 private theorem pairingSum_support {V : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -186,22 +147,15 @@ private theorem pairingSum_support {V : Type} [Field F]
     simp only [pairingSum, simulateQ_bind, simulateQ_spec_query, StateT.run_bind] at hz
     obtain ⟨⟨h, st⟩, hh, hz⟩ := mem_support_bind_peel _ _ hz
     rw [indexedOracle_run_hash] at hh
-    obtain ⟨u, hu, heu⟩ := mem_support_map_peel _ _ hh
-    cases heu
+    obtain ⟨u, hu, ⟨⟩⟩ := mem_support_map_peel _ _ hh
     obtain ⟨hi, hc⟩ := indexedEntry_support_inv draw j p.2 s hs u hu
     simp only [simulateQ_pure, StateT.run_pure, bind_pure_comp] at hz
-    obtain ⟨w, hw, hew⟩ := mem_support_map_peel _ _ hz
-    subst z
+    obtain ⟨w, hw, rfl⟩ := mem_support_map_peel _ _ hz
     obtain ⟨hi', hp, hall, he⟩ := ih u.2 hi w hw
     have hc' := hp p.2 u.1.1 u.1.2 hc
-    refine ⟨hi', ?_, ?_, ?_⟩
-    · intro n v i hn
-      exact hp n v i (indexedEntry_preserves_cache draw j p.2 s u hu n v i hn)
-    · intro q hq
-      rcases List.mem_cons.mp hq with rfl | hq
-      · exact ⟨u.1.1, u.1.2, hc'⟩
-      · exact hall q hq
-    · simpa [cachedHash, hc'] using congrArg (e (hash u.1.1) p.1 + ·) he
+    refine ⟨hi', fun n v i hn => hp n v i (indexedEntry_preserves_cache draw j p.2 s u hu n v i hn),
+      List.forall_mem_cons.mpr ⟨⟨u.1.1, u.1.2, hc'⟩, hall⟩, ?_⟩
+    simpa [cachedHash, hc'] using congrArg (e (hash u.1.1) p.1 + ·) he
 
 /-- Every final message is cached, and the retained pairing sum uses precisely those final
 cached answers. The shared BLS insertion and abort invariants hold in the resulting state. -/
@@ -222,18 +176,10 @@ theorem withFinalPairings_support {V : Type} [Field F]
   have hi := simulateQ_run_preservesInv _ _ (indexedOracle_preserves_indexInv draw hash sign j)
     oa s hs (out, st) ho
   simp only [simulateQ_pure, StateT.run_pure, bind_pure_comp] at hz
-  obtain ⟨w, hw, he⟩ := mem_support_map_peel _ _ hz
-  subst z
-  have heq : simulateQ (indexedOracle draw hash sign j)
-      (simulateQ ⟨fun msg => (liftM
-        (((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)).query (.inl (.inr msg))) :
-          OracleComp ((unifSpec + (M →ₒ G₁)) + (M →ₒ G₁)) G₁)⟩ (pairingSum e out.1)) =
-      simulateQ ⟨fun msg => indexedOracle draw hash sign j (.inl (.inr msg))⟩
-        (pairingSum e out.1) := by
-    apply QueryImpl.simulateQ_simulateQ_eq_of_apply
-    intro msg
-    simp
-  rw [heq] at hw
+  obtain ⟨w, hw, rfl⟩ := mem_support_map_peel _ _ hz
+  rw [QueryImpl.simulateQ_simulateQ_eq_of_apply
+    (impl := ⟨fun msg => indexedOracle draw hash sign j (.inl (.inr msg))⟩)
+    (fun msg => simulateQ_spec_query _ _)] at hw
   obtain ⟨hi', _, hall, hr⟩ := pairingSum_support e draw hash sign j out.1 st hi w hw
   exact ⟨hi', hall, hr⟩
 

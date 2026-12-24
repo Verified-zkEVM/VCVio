@@ -43,18 +43,14 @@ theorem queryCostExactly.{i, z} :
       AddWriterT.QueryCostExactly (simulateQ impl.withUnitCost computation) count := by
   intro ι spec m _ _ _ _ α impl computation count hexact
   induction hexact with
-  | pure value =>
-      simpa only [simulateQ_pure] using AddWriterT.LawfulAttach.queryCostExactly_pure (m := m) value
-  | query input next nextCount hnext ih =>
-      change AddWriterT.QueryCostExactly
-        (simulateQ impl.withUnitCost (liftM (spec.query input) >>= next))
-        (nextCount + 1)
-      rw [simulateQ_bind, simulateQ_spec_query]
+  | pure value => exact AddWriterT.LawfulAttach.queryCostExactly_pure value
+  | query input next nextCount _ ih =>
       have hquery : AddWriterT.QueryCostExactly (impl.withUnitCost input) 1 := by
         rw [QueryImpl.withUnitCost_apply]
-        simpa only [Nat.add_zero] using AddWriterT.LawfulAttach.queryCostExactly_bind
-          (AddWriterT.LawfulAttach.queryCostExactly_addTell (m := m) 1)
-          (fun _ => AddWriterT.LawfulAttach.queryCostExactly_monadLift (impl input))
-      simpa only [Nat.add_comm] using AddWriterT.LawfulAttach.queryCostExactly_bind hquery ih
+        exact AddWriterT.LawfulAttach.queryCostExactly_bind
+          (AddWriterT.LawfulAttach.queryCostExactly_addTell 1)
+          fun _ => AddWriterT.LawfulAttach.queryCostExactly_monadLift (impl input)
+      rw [Nat.add_comm]
+      exact AddWriterT.LawfulAttach.queryCostExactly_bind hquery ih
 
 end OracleComp.QueryBound.ExactQueryCount

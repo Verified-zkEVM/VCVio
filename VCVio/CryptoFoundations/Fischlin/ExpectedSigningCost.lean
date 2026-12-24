@@ -35,12 +35,8 @@ private theorem fresh_tail (pk : Stmt) (msg : M) (comList : List Commit)
     (cache.cacheQuery ⟨pk, msg, comList, i, c, r⟩ h)
       ⟨pk, msg, comList, i, c', r'⟩ = none := by
   intro c' hc' r'
-  have hne : (⟨pk, msg, comList, i, c', r'⟩ : FischlinROInput Stmt Commit Chal Resp ρ M)
-      ≠ ⟨pk, msg, comList, i, c, r⟩ := by
-    intro heq
-    have hcc : c' = c := congrArg FischlinROInput.chal heq
-    exact (List.nodup_cons.mp hcs).1 (hcc ▸ hc')
-  rw [QueryCache.cacheQuery_of_ne _ _ hne]
+  rw [QueryCache.cacheQuery_of_ne _ _
+    (by rintro ⟨⟩; exact (List.nodup_cons.mp hcs).1 hc')]
   exact hfresh c' (List.mem_cons_of_mem c hc') r'
 
 private theorem searchCostRun_preserves_offrep
@@ -57,20 +53,16 @@ private theorem searchCostRun_preserves_offrep
   induction cs generalizing best cache z with
   | nil =>
     rw [searchCostRun_nil, mem_support_pure_iff] at hz
-    subst z
-    rfl
+    rw [hz]
   | cons c cs ih =>
     rw [searchCostRun_cons σ ρ b M pk sk sc msg comList i c cs best cache
-      (fun r => hfresh c (by simp) r), mem_support_bind_iff] at hz
-    obtain ⟨r, _, hz⟩ := hz
-    rw [mem_support_bind_iff] at hz
-    obtain ⟨h, _, hz⟩ := hz
-    have hne : input ≠ ⟨pk, msg, comList, i, c, r⟩ :=
-      fun heq => hi (congrArg FischlinROInput.rep heq)
+      (fun r => hfresh c (by simp) r)] at hz
+    simp only [mem_support_bind_iff] at hz
+    obtain ⟨r, _, h, _, hz⟩ := hz
+    have hne : input ≠ ⟨pk, msg, comList, i, c, r⟩ := by rintro rfl; exact hi rfl
     by_cases hh : h.val = 0
     · simp only [hh, ite_true, mem_support_pure_iff] at hz
-      subst z
-      exact QueryCache.cacheQuery_of_ne cache h hne
+      rw [hz, QueryCache.cacheQuery_of_ne cache h hne]
     · simp only [hh, ite_false, mem_support_bind_iff, mem_support_pure_iff] at hz
       obtain ⟨z', hz', rfl⟩ := hz
       exact (ih (List.nodup_cons.mp hcs).2 _ _
@@ -118,9 +110,7 @@ private theorem integral_count_add (c : ℕ) (run : ProbComp ℕ) :
     ∫⁻ (n : ℕ), (n : ℝ≥0∞) ∂𝒟[(fun n : ℕ => c + n) <$> run] =
       c + ∫⁻ (n : ℕ), (n : ℝ≥0∞) ∂𝒟[run] := by
   rw [lintegral_evalDist_map run Measurable.of_discrete Measurable.of_discrete]
-  simp only [Nat.cast_add]
-  rw [lintegral_add_left measurable_const]
-  simp only [lintegral_const, OracleComp.evalDist_apply_univ_eq_one, mul_one]
+  simp [lintegral_add_left]
 
 /-- Expected query count for sequential searches at distinct repetition tags. The cache may
 contain other records, but every candidate at a selected repetition must initially be fresh. -/
@@ -146,38 +136,20 @@ theorem searches_expectedQueries {T : Type} (n : ℕ) (e : Fin n → Fin ρ)
           ∂𝒟[searchesQueryCount σ ρ b M n (fun j => e j.succ) pk sk
             (fun j => sc j.succ) msg comList cs (fun j => format j.succ) z.2] =
           n * ∑ j ∈ Finset.range cs.length, (1 - (2 ^ b : ℝ≥0∞)⁻¹) ^ j := by
-      apply ih
-      · exact he.comp (Fin.succ_injective _)
-      · intro j c hc r
-        rw [searchCostRun_preserves_offrep σ ρ b M pk sk (sc 0) msg comList (e 0) cs
-          hcs none cache (fun c hc r => hfresh 0 c hc r) hz
-          ⟨pk, msg, comList, e j.succ, c, r⟩
-          (fun h => Fin.succ_ne_zero j (he h))]
-        exact hfresh j.succ c hc r
-    rw [searchesQueryCount_succ]
-    simp only [bind_pure_comp]
-    rw [lintegral_evalDist_bind _ _ Measurable.of_discrete Measurable.of_discrete]
-    have hae := evalDist.ae_of_forall_mem_support
-      (searchCostRun σ ρ b M pk sk (sc 0) msg comList (e 0) cs none cache) _
-      MeasurableSet.of_discrete htail
-    calc
-      _ = ∫⁻ z, (z.1.2.toAdd : ℝ≥0∞) +
-          n * ∑ j ∈ Finset.range cs.length, (1 - (2 ^ b : ℝ≥0∞)⁻¹) ^ j
-          ∂𝒟[searchCostRun σ ρ b M pk sk (sc 0) msg comList (e 0) cs none cache] := by
-        apply lintegral_congr_ae
-        filter_upwards [hae] with z hz
-        rw [integral_count_add, hz]
-      _ = searchExpectedQueries σ ρ b M pk sk (sc 0) msg comList (e 0) cs none cache +
-          n * ∑ j ∈ Finset.range cs.length, (1 - (2 ^ b : ℝ≥0∞)⁻¹) ^ j := by
-        rw [lintegral_add_left Measurable.of_discrete]
-        simp only [lintegral_const, OracleComp.evalDist_apply_univ_eq_one, mul_one]
-        congr 1
-        rw [searchExpectedQueries, searchQueryCount,
-          lintegral_evalDist_map _ Measurable.of_discrete Measurable.of_discrete]
-      _ = _ := by
-        rw [searchExpectedQueries_eq_sum σ ρ b M pk sk (sc 0) msg comList (e 0) cs hcs
-          none cache (fun c hc r => hfresh 0 c hc r)]
-        simp [Nat.cast_add, add_mul, add_comm]
+      refine ih _ (he.comp (Fin.succ_injective _)) _ _ _ fun j c hc r => ?_
+      rw [searchCostRun_preserves_offrep σ ρ b M pk sk (sc 0) msg comList (e 0) cs hcs none cache
+        (hfresh 0) hz _ fun h => Fin.succ_ne_zero j (he h)]
+      exact hfresh j.succ c hc r
+    have hhead := searchExpectedQueries_eq_sum σ ρ b M pk sk (sc 0) msg comList (e 0) cs hcs
+      none cache (hfresh 0)
+    rw [searchExpectedQueries, searchQueryCount,
+      lintegral_evalDist_map _ Measurable.of_discrete Measurable.of_discrete] at hhead
+    simp only [searchesQueryCount_succ, bind_pure_comp]
+    rw [lintegral_evalDist_bind _ _ Measurable.of_discrete Measurable.of_discrete,
+      lintegral_congr_ae ((evalDist.ae_of_forall_mem_support _ _ MeasurableSet.of_discrete
+        htail).mono fun z hz => (integral_count_add _ _).trans (congrArg _ hz)),
+      lintegral_add_left Measurable.of_discrete, hhead]
+    simp [add_mul, add_comm]
 
 section signing
 
@@ -220,19 +192,11 @@ private theorem signingQueryCount_eq (pk : Stmt) (sk : Wit) (msg : M) :
     toAdd_mul, StateT.run'_eq, StateT.run_bind, run_mOfFn_lift,
     StateT.run_pure, bind_assoc, pure_bind, toAdd_one, zero_add,
     searchesQueryCount, searchesCostRun, HasQuery.Program.withUnitCost, id_eq]
-  apply bind_congr
-  intro commits
-  apply congrArg (fun run : AddWriterT ℕ
+  refine bind_congr fun commits => congrArg (fun run : AddWriterT ℕ
     (StateT (fischlinROSpec Stmt Commit Chal Resp ρ b M).QueryCache ProbComp)
-      (Fin ρ → Commit × Chal × Resp) =>
-    run.run.run ∅ >>= pure ∘ fun z => z.1.2.toAdd)
-  apply congrArg (Fin.mOfFn ρ)
-  funext i
-  apply bind_congr
-  intro result
-  cases result with
-  | none => rfl
-  | some pair => cases pair; rfl
+      (Fin ρ → Commit × Chal × Resp) => run.run.run ∅ >>= pure ∘ fun z => z.1.2.toAdd)
+    (congrArg (Fin.mOfFn ρ) (funext fun i => bind_congr fun result => ?_))
+  rcases result with _ | ⟨_, _⟩ <;> rfl
 
 /-- The actual honest signer's expected hash calls equal the sum of its truncated geometric
 search costs. Repetition indices and distinct enumerated challenges discharge freshness. -/
@@ -242,30 +206,16 @@ theorem sign_expectedQueries_eq_sum (pk : Stmt) (sk : Wit) (msg : M) :
   let : MeasurableSpace (Fin ρ → Commit × PrvState) := ⊤
   rw [signingQueryCount_eq,
     lintegral_evalDist_bind _ _ Measurable.of_discrete Measurable.of_discrete]
-  have hsearch (commits : Fin ρ → Commit × PrvState) :
-      ∫⁻ (q : ℕ), (q : ℝ≥0∞)
-        ∂𝒟[searchesQueryCount σ ρ b M ρ id pk sk (fun i => (commits i).2) msg
-          (List.ofFn fun i => (commits i).1) (FinEnum.toList Chal)
-          (fun i result => match result with
-            | some (c, r) => ((commits i).1, c, r)
-            | none => ((commits i).1, default, default)) ∅] =
-        ρ * ∑ j ∈ Finset.range (FinEnum.card Chal), (1 - (2 ^ b : ℝ≥0∞)⁻¹) ^ j := by
-    simpa [FinEnum.toList] using searches_expectedQueries σ ρ b M ρ id Function.injective_id pk sk
-      (fun i => (commits i).2) msg (List.ofFn fun i => (commits i).1)
-      (FinEnum.toList Chal) FinEnum.nodup_toList
-      (fun i result => match result with
-        | some (c, r) => ((commits i).1, c, r)
-        | none => ((commits i).1, default, default)) ∅ (by simp)
-  simp_rw [hsearch]
-  simp only [lintegral_const, OracleComp.evalDist_apply_univ_eq_one, mul_one]
+  simp_rw [searches_expectedQueries σ ρ b M ρ id Function.injective_id pk sk _ msg _
+    (FinEnum.toList Chal) FinEnum.nodup_toList _ ∅ (by simp)]
+  simp [FinEnum.toList]
 
 /-- Closed geometric form of the actual signer's expected number of hash calls. -/
 theorem sign_expectedQueries_eq_geometric (pk : Stmt) (sk : Wit) (msg : M) :
     ∫⁻ (q : ℕ), (q : ℝ≥0∞) ∂𝒟[signingQueryCount σ ρ b M hr S pk sk msg] =
       ρ * (2 ^ b : ℝ≥0∞) *
         (1 - (1 - (2 ^ b : ℝ≥0∞)⁻¹) ^ FinEnum.card Chal) := by
-  rw [sign_expectedQueries_eq_sum, geometricSearchSum_eq]
-  exact (mul_assoc _ _ _).symm
+  rw [sign_expectedQueries_eq_sum, geometricSearchSum_eq, mul_assoc]
 
 end signing
 

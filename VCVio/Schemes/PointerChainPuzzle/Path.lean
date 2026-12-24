@@ -136,19 +136,14 @@ predecessors: `ρ(v) = 1 + max ρ(w)` over the predecessors `w` of `v`. -/
 theorem rho_eq_sup_preds [NeZero n] {v : PathValue n m} (hv : v ≠ firstStart) :
     rho v = (preds v).sup rho + 1 := by
   rcases v with ⟨⟨_ | i, hi⟩, ⟨_ | k, hk⟩⟩ | i | ⟨_ | i, hi⟩ | _ | _
-  · exact absurd rfl hv
-  · simp [preds, rho]
-  · simp [preds, rho]
-    ring
-  · simp [preds, rho]
-    omega
-  · simp [preds, rho, chainOf]
-  · simp [preds, rho]
-  · simp [preds, rho]
-  · obtain ⟨n', rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, (Nat.sub_add_cancel NeZero.one_le).symm⟩
+  case key =>
+    obtain ⟨n', rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, (Nat.sub_add_cancel NeZero.one_le).symm⟩
     simp [preds, rho, keyRound, lastChain]
     ring
-  · simp [preds, rho]
+  · exact absurd rfl hv
+  all_goals simp [preds, rho, chainOf]
+  · ring
+  · omega
 
 end PathValue
 
@@ -236,7 +231,7 @@ theorem honestValue_eq_answer [NeZero n] [AddCommGroup L] (salt : Salt) (xs : Fi
       cast (range_pathInput m mkCtx initAcc _ _ v)
         (O.toImpl (pathInput m mkCtx initAcc (honestPuzzle m mkCtx initAcc O salt xs)
           (honestValue m mkCtx initAcc O salt xs) v)).run :=
-  (cast_eq_iff_heq.mpr (honestValue_heq_answer m mkCtx initAcc O salt xs v).symm).symm
+  eq_cast_iff_heq.mpr (honestValue_heq_answer m mkCtx initAcc O salt xs v)
 
 end PathInputs
 

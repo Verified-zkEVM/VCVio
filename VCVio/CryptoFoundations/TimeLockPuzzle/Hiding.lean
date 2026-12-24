@@ -243,22 +243,14 @@ theorem hidingExperiment_eq_of_makesAtMostQueries_zero (tlp : TimeLockPuzzle spe
     (dem : DEMScheme (OracleComp (unifSpec + spec)) (Puzzle × Key) M C) (leak : M → Λ)
     {adv : HidingAdversary spec Puzzle M C} (h : adv.MakesAtMostQueries 0) (b b' : Bool) :
     tlp.hidingExperiment dem leak adv b = tlp.hidingExperiment dem leak adv b' := by
-  simp only [hidingExperiment]
-  refine bind_congr fun σ => bind_congr fun pk => ?_
-  rcases pk with ⟨puzzle, key⟩
-  dsimp only
-  rw [QueryImpl.simulateQ_simulateQ_unbatch, QueryImpl.simulateQ_simulateQ_unbatch]
-  have h := h σ puzzle
-  generalize adv.online σ puzzle = oa at h
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t mx ih =>
-    rw [isQueryBoundP_query_bind_iff, Nat.zero_sub, ite_self] at h
-    simp only [simulateQ_query_bind]
-    rcases t with (n | mm) | ts
-    · exact congrArg (_ >>= ·) (funext fun u => ih u (h.2 u))
-    · simp at h
-    · exact congrArg (_ >>= ·) (funext fun u => ih u (h.2 u))
+  simp only [hidingExperiment, QueryImpl.simulateQ_simulateQ_unbatch]
+  refine bind_congr fun σ => bind_congr fun ⟨puzzle, key⟩ => ?_
+  have h := (isQueryBoundP_congr_pred fun _ => not_not.symm).1 (h σ puzzle)
+  refine ((isQueryBoundP_zero_iff _ _).1 h).simulateQ_eq_of_query_eq fun t ht => ?_
+  rcases t with (n | mm) | ts
+  · rfl
+  · simp at ht
+  · rfl
 
 /-- An adversary that makes no challenge query has hiding advantage `0`, for every puzzle, DEM
 and leakage function. -/
@@ -367,9 +359,7 @@ theorem makesAtMostQueries_capChallenges (adv : HidingAdversary spec Puzzle M C)
   suffices h : ∀ {α : Type} (oa : OracleComp ((unifSpec + LeftOrRight.spec M C) + spec.batch) α)
       (j : ℕ), IsQueryBoundP ((simulateQ (capChallengesImpl leak qEnc) oa).run j)
         (· matches .inl (.inr _)) (qEnc - j) by
-    have h' := h (adv.online σ puzzle) 0
-    rw [Nat.sub_zero, ← isQueryBoundP_map_iff _ Prod.fst, ← StateT.run'_eq] at h'
-    exact (isQueryBoundP_congr_pred fun _ => Iff.rfl).mp h'
+    exact (isQueryBoundP_map_iff _ _ _).2 (h (adv.online σ puzzle) 0)
   intro α oa
   induction oa using OracleComp.inductionOn with
   | pure x => intro j; simp
@@ -392,9 +382,9 @@ theorem isQueryBound_capChallenges {adv : HidingAdversary spec Puzzle M C} {Q : 
   refine ⟨h.1, fun σ puzzle => ?_⟩
   have key := IsQueryBound.simulateQ_run_of_step (h.2 σ puzzle) (combine := (· + ·))
     (mapBudget := id) (stepBudget := fun t _ => onlineStep t)
-    (impl := capChallengesImpl leak qEnc) (fun h₁ h₂ => isOnlineQueryBound_bind h₁ h₂)
+    (impl := capChallengesImpl leak qEnc) isOnlineQueryBound_bind
     (fun t b s _ => ?_) (fun t b ht => ?_) 0
-  · simpa [capChallenges, StateT.run'_eq, IsOnlineQueryBound, isQueryBound_map_iff] using key
+  · exact (isQueryBound_map_iff _ _ _ _ _).2 key
   · rcases t with (n | ⟨m₀, m₁⟩) | ts
     · simp [capChallengesImpl_apply, isQueryBound_map_iff]
     · rw [capChallengesImpl, LeftOrRight.run_cap_apply]
@@ -402,8 +392,7 @@ theorem isQueryBound_capChallenges {adv : HidingAdversary spec Puzzle M C} {Q : 
     · simp [capChallengesImpl_apply, isQueryBound_map_iff]
   · rcases t with n | ts
     · simp
-    · simp only [onlineCanQuery_inr] at ht
-      refine Prod.ext ?_ ?_ <;> simp <;> omega
+    · exact Prod.ext (Nat.add_sub_of_le ht.1) (Nat.add_sub_of_le ht.2)
 
 end HidingAdversary
 
@@ -417,28 +406,18 @@ theorem hidingExperiment_capChallenges (tlp : TimeLockPuzzle spec Puzzle Key)
     (qEnc : ℕ) (adv : HidingAdversary spec Puzzle M C) (b : Bool) :
     tlp.hidingExperiment dem leak (adv.capChallenges leak qEnc) b =
       tlp.cappedHidingExperiment dem leak qEnc adv b := by
-  simp only [hidingExperiment, cappedHidingExperiment, capChallenges]
-  refine bind_congr fun σ => bind_congr fun pk => ?_
-  rcases pk with ⟨puzzle, key⟩
-  dsimp only
-  rw [QueryImpl.simulateQ_simulateQ_unbatch, QueryImpl.simulateQ_simulateQ_unbatch,
-    StateT.run'_eq, StateT.run'_eq, simulateQ_map, simulateQ_StateT_compose _ _ _ ?_]
-  intro q s
-  rcases q with (n | ⟨m₀, m₁⟩) | ts
-  · simp only [add_apply_inl, QueryImpl.passthrough_add, QueryImpl.batch'_add,
-    capChallengesImpl_apply,
-      StateT.run_monadLift, bind_pure_comp, simulateQ_map, simulateQ_query,
-      OracleQuery.input_query, OracleQuery.cont_query, QueryImpl.add_apply_inl,
-      QueryImpl.liftTarget_apply, QueryImpl.id'_apply, id_map]
-    rw [map_eq_bind_pure_comp]
+  simp only [hidingExperiment, cappedHidingExperiment, capChallenges,
+    QueryImpl.simulateQ_simulateQ_unbatch, StateT.run'_eq, simulateQ_map]
+  refine bind_congr fun σ => bind_congr fun ⟨puzzle, key⟩ => ?_
+  rw [simulateQ_StateT_compose _ _ _ ?_]
+  rintro ((n | ⟨m₀, m₁⟩) | ts) s
+  · simp [capChallengesImpl_apply]
     rfl
   · rw [capChallengesImpl, LeftOrRight.run_cap_apply]
     simp [LeftOrRight.cappedOracle, LeftOrRight.run_cap_apply]
-  · simp only [add_apply_inr, QueryImpl.passthrough_add, QueryImpl.batch'_add,
-    capChallengesImpl_apply,
-      StateT.run_monadLift, bind_pure_comp, simulateQ_map, simulateQ_query,
-      OracleQuery.input_query, OracleQuery.cont_query, QueryImpl.add_apply_inr, id_map]
-    exact (QueryImpl.run_batch_liftTarget _ ts s).symm
+  · refine .trans ?_ (QueryImpl.run_batch_liftTarget _ ts s).symm
+    simp [capChallengesImpl_apply]
+    rfl
 
 /-- **Branchwise bridge in the random oracle model.** At each hidden bit, the hiding experiment of
 the adapted adversary and the capped hiding experiment of `adv` have the same law against one
@@ -473,11 +452,8 @@ variable {ι : Type} {spec : OracleSpec.{0, 0} ι} {Msg C : Type}
 /-- Local coins lifted into the hiding adversary's interface make no challenge query. -/
 lemma isQueryBoundP_liftComp_challenge {α : Type} (oa : ProbComp α) :
     IsQueryBoundP (liftComp oa ((unifSpec + LeftOrRight.spec Msg C) + spec.batch))
-      (· matches .inl (.inr _)) 0 := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => exact isQueryBoundP_pure _ _ _
-  | query_bind t k ih =>
-      rw [liftComp_bind, liftComp_query]
-      exact (isQueryBoundP_query_bind_iff _ _ _ _).2 ⟨by simp, fun u => by simpa using ih u⟩
+      (· matches .inl (.inr _)) 0 :=
+  isQueryBoundP_simulateQ_zero oa fun t => by
+    simp [OracleComp.liftM_eq_liftM_liftM (spec := unifSpec)]
 
 end OracleComp.RandomOracleEncoding

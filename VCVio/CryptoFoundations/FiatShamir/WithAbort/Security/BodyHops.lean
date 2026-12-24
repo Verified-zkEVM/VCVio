@@ -69,22 +69,17 @@ lemma measureTVDist_run_transSignBody_simSignBody_le
         (StateT.run (simSignBody M maxAttempts sim pk sk msg) s) ≤
       ζ_zk * ∑ j ∈ Finset.range maxAttempts, q ^ j := by
   let : MeasurableSpace (Option (Commit × Chal × Resp)) := ⊤
-  have hzk : measureTVDist (ids.honestExecution pk sk) (sim pk) ≤ ζ_zk := by
-    rw [measureTVDist_eq_toReal_measureETVDist, ← ENNReal.toReal_ofReal hζ]
-    exact ENNReal.toReal_mono ENNReal.ofReal_ne_top hzk
-  have hcore : measureTVDist (firstSome (ids.honestExecution pk sk) maxAttempts)
-      (firstSome (sim pk) maxAttempts) ≤
-        ζ_zk * ∑ j ∈ Finset.range maxAttempts, q ^ j := by
-    rw [measureTVDist_comm]
-    exact measureTVDist_firstSome_le_geometric (sim pk) (ids.honestExecution pk sk)
-      (by rw [measureTVDist_comm]; exact hzk) hq maxAttempts
-  have hrw : ∀ (loop : ProbComp (Option (Commit × Chal × Resp))),
+  have hzk : measureTVDist (sim pk) (ids.honestExecution pk sk) ≤ ζ_zk := by
+    rw [measureTVDist_comm, measureTVDist_eq_toReal_measureETVDist]
+    exact ENNReal.toReal_le_of_le_ofReal hζ hzk
+  have hrw (loop : ProbComp (Option (Commit × Chal × Resp))) :
       StateT.run (liftM loop >>= signProgramCont M msg) s =
         loop >>= fun r => StateT.run (signProgramCont M msg r) s := by
-    intro loop
     simp [StateT.run_bind]
   rw [transSignBody, simSignBody, hrw, hrw]
-  exact le_trans (measureTVDist_bind_right_le _ _ _) hcore
+  refine (measureTVDist_bind_right_le _ _ _).trans ?_
+  rw [measureTVDist_comm]
+  exact measureTVDist_firstSome_le_geometric _ _ hzk hq maxAttempts
 
 /-- The hybrid unforgeability experiment at a fixed key pair: run the adversary with the
 base handlers and the given signing body, then verify the forgery under the final cache
@@ -128,10 +123,8 @@ lemma hybridExpAtKey_eq_run_bind
       (simulateQ
           (hybridBaseImpl (Commit := Commit) (Chal := Chal) M + hybridSignImpl M signBody)
           (adv.main pk)).run (∅, []) >>=
-        hybridVerifyCont ids hr M maxAttempts pk := by
-  refine bind_congr fun z => ?_
-  rcases z with ⟨⟨msg, σ⟩, cache, signed⟩
-  rfl
+        hybridVerifyCont ids hr M maxAttempts pk :=
+  bind_congr fun ⟨⟨_, _⟩, _, _⟩ => rfl
 
 /-- The verification continuation only reads the cache at the forged message's points,
 so it is insensitive to cache changes away from them. -/
@@ -143,34 +136,16 @@ lemma hybridVerifyCont_cache_congr (pk : Stmt) (ms : M × Option (Commit × Resp
   rcases ms with ⟨msg, _ | ⟨w, zr⟩⟩
   · rfl
   · refine congrArg (· >>= fun ok => pure (decide (msg ∉ l) && ok)) ?_
-    have hside : ∀ c : (M × Commit →ₒ Chal).QueryCache,
+    have hside (c : (M × Commit →ₒ Chal).QueryCache) :
         (simulateQ (unifFwdImpl (M × Commit →ₒ Chal) +
             (randomOracle : QueryImpl (M × Commit →ₒ Chal)
               (StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp)))
           ((FiatShamirWithAbort.inROM ids hr M maxAttempts).verify pk msg (some (w, zr)))).run' c =
           (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
             ids.verify pk w cu.1 zr) <$> roStep M c (msg, w) := by
-      intro c
-      simp only [FiatShamirWithAbort, simulateQ_bind, roSim.simulateQ_HasQuery_query,
-        simulateQ_pure]
-      change Prod.fst <$> (((randomOracle : QueryImpl (M × Commit →ₒ Chal)
-          (StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp)) (msg, w) >>=
-            fun cc => pure (ids.verify pk w cc zr)).run c) = _
-      rw [StateT.run_bind]
-      rw [show ((randomOracle : QueryImpl (M × Commit →ₒ Chal)
-          (StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp)) (msg, w)).run c =
-        roStep M c (msg, w) from randomOracle_run_eq_roStep M c (msg, w)]
-      simp
-    rw [hside c₁, hside c₂]
-    cases hc : c₁ (msg, w) with
-    | some v =>
-        rw [roStep_of_some M hc,
-          roStep_of_some M (show c₂ (msg, w) = some v from (h w).symm.trans hc)]
-        simp
-    | none =>
-        rw [roStep_of_none M hc,
-          roStep_of_none M (show c₂ (msg, w) = none from (h w).symm.trans hc)]
-        simp
+      simp [FiatShamirWithAbort, StateT.run'_eq, ← randomOracle_run_eq_roStep]
+    rw [hside c₁, hside c₂, roStep, roStep, ← h w]
+    cases c₁ (msg, w) <;> simp
 
 /-- When the forged message has already been signed, the freshness conjunct forces the
 game output to `false`, so the success probability vanishes regardless of the cache. -/
@@ -178,9 +153,7 @@ lemma prEvent_true_hybridVerifyCont_of_mem (pk : Stmt)
     (ms : M × Option (Commit × Resp))
     (c : (M × Commit →ₒ Chal).QueryCache) (l : List M) (hmem : ms.1 ∈ l) :
     Pr{let x ← hybridVerifyCont ids hr M maxAttempts pk (ms, (c, l))}[x = true] = 0 := by
-  rw [hybridVerifyCont, OracleComp.prEvent_bind_eq_tsum]
-  refine tsum_eq_zero_iff.mpr fun ok => ?_
-  rw [prEvent_pure, ite_eq_right (by simp [hmem]), mul_zero]
+  simp [hybridVerifyCont, hmem]
 
 end scaffold
 

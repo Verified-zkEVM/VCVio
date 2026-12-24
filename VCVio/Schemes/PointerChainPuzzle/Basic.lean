@@ -369,11 +369,7 @@ lemma accFold_add_of_le {a : S} {ys : Fin n → S} {k : ℕ} (h : n ≤ k) (j : 
     accFold O a ys (k + j) = accFold O a ys k := by
   induction j with
   | zero => rfl
-  | succ j ih =>
-      have hj : ¬ k + j < n := by omega
-      rw [← ih]
-      change accFold O a ys (k + j + 1) = _
-      simp only [accFold, hj, ↓reduceDIte]
+  | succ j ih => simp [accFold, ih, show ¬k + j < n by omega]
 
 /-- The oracles `O` answering every point, rounds point by point. -/
 local notation "T" => QueryImpl.batch' (unifFwdAnswerImpl (Oracles.toImpl O))
@@ -453,9 +449,8 @@ lemma simulateQ_maskedChains [NeZero n] [AddCommGroup L] (salt : Salt) (xs : Fin
         simulateQ_queryRound₂]
       rw [ih (k + 1) (by omega) ?_]
       · simp only [Nat.add_right_comm k 1 r, Nat.add_assoc]
-      · refine Prod.ext ?_ ?_
-        · exact (accAfter_succ_of_lt (lt_of_le_sub_one (by omega))).symm
-        · exact add_sub_cancel_left _ _
+      · exact Prod.ext (accAfter_succ_of_lt (lt_of_le_sub_one (by omega))).symm
+          (add_sub_cancel_left _ _)
 
 lemma simulateQ_derive [NeZero n] [AddCommGroup L] (salt : Salt) (xs : Fin n → L) :
     simulateQ T (derive m mkCtx initAcc (honestPuzzle m mkCtx initAcc O salt xs)) =
@@ -464,10 +459,9 @@ lemma simulateQ_derive [NeZero n] [AddCommGroup L] (salt : Salt) (xs : Fin n →
   simp only [simulateQ_bind]
   rw [simulateQ_maskedChains salt xs (n - 1) 0 (by omega) (by rfl), pure_bind]
   simp only [simulateQ_runChain, simulateQ_queryPoint, pure_bind]
-  have hn : n - 1 + 1 = n := Nat.sub_add_cancel NeZero.one_le
   have h := accAfter_succ_of_lt (m := m) (mkCtx := mkCtx) (initAcc := initAcc) (O := O)
     (salt := salt) (xs := xs) (Nat.sub_one_lt (NeZero.ne n))
-  rw [hn] at h
+  rw [Nat.sub_add_cancel NeZero.one_le] at h
   simp only [Oracles.toImpl_apply, Id.run, Nat.zero_add, honestKey, h]
   rfl
 
@@ -534,13 +528,13 @@ lemma isOnlineQueryBound_genWith [NeZero n] [AddCommGroup L] (m : ℕ) (mkCtx : 
 theorem isOnlineQueryBound_gen [NeZero n] [AddCommGroup L] (m : ℕ) (mkCtx : Salt → Ctx)
     (initAcc : Ctx → S) [SampleableType Salt] [SampleableType L] :
     IsOnlineQueryBound (gen (L := L) m mkCtx initAcc (n := n))
-      (genRounds n m, solvePoints n m) := by
-  rw [gen]
-  refine isOnlineQueryBound_bind_le (0, 0) (genRounds n m, solvePoints n m)
-    (isOnlineQueryBound_liftComp ($ᵗ Salt) (0, 0)) (fun salt => ?_) ⟨by omega, by omega⟩
-  exact isOnlineQueryBound_bind_le (0, 0) (genRounds n m, solvePoints n m)
-    (isOnlineQueryBound_liftComp ($ᵗ (Fin n → L)) (0, 0))
-    (fun xs => isOnlineQueryBound_genWith m mkCtx initAcc salt xs) ⟨by omega, by omega⟩
+      (genRounds n m, solvePoints n m) :=
+  isOnlineQueryBound_bind_le (0, 0) (genRounds n m, solvePoints n m)
+    (isOnlineQueryBound_liftComp ($ᵗ Salt) (0, 0)) (fun salt =>
+      isOnlineQueryBound_bind_le (0, 0) (genRounds n m, solvePoints n m)
+        (isOnlineQueryBound_liftComp ($ᵗ (Fin n → L)) (0, 0))
+        (isOnlineQueryBound_genWith m mkCtx initAcc salt) ⟨by omega, by omega⟩)
+    ⟨by omega, by omega⟩
 
 lemma isOnlineQueryBound_stepsFrom (salt : Salt) (i : Fin n) (k : ℕ) (s : S) :
     IsOnlineQueryBound (stepsFrom (L := L) (Ctx := Ctx) salt i k s) (k, k) := by
@@ -552,9 +546,8 @@ lemma isOnlineQueryBound_stepsFrom (salt : Salt) (i : Fin n) (k : ℕ) (s : S) :
         ⟨by omega, by omega⟩
 
 lemma isOnlineQueryBound_runChain (m : ℕ) (ctx : Ctx) (salt : Salt) (i : Fin n) (x : L) :
-    IsOnlineQueryBound (runChain (S := S) m ctx salt i x) (m + 1, m + 1) := by
-  rw [runChain]
-  exact isOnlineQueryBound_bind_le (1, 1) (m, m) (isOnlineQueryBound_queryPoint _)
+    IsOnlineQueryBound (runChain (S := S) m ctx salt i x) (m + 1, m + 1) :=
+  isOnlineQueryBound_bind_le (1, 1) (m, m) (isOnlineQueryBound_queryPoint _)
     (isOnlineQueryBound_stepsFrom salt i m) ⟨by omega, by omega⟩
 
 lemma isOnlineQueryBound_maskedChains [AddCommGroup L] (m : ℕ) (mkCtx : Salt → Ctx)
@@ -581,9 +574,9 @@ theorem isOnlineQueryBound_derive [NeZero n] [AddCommGroup L] (m : ℕ) (mkCtx :
       (keyRound n m, n * (m + 3)) := by
   obtain ⟨n', hn'⟩ : ∃ k, n = k + 1 := ⟨n - 1, (Nat.sub_add_cancel NeZero.one_le).symm⟩
   have h₁ : (n - 1) * (m + 2) + (m + 3) = keyRound n m := by
-    simp only [keyRound, hn', Nat.add_sub_cancel]; ring
+    rw [keyRound, hn', Nat.add_sub_cancel]; ring
   have h₂ : (n - 1) * (m + 3) + (m + 3) = n * (m + 3) := by
-    simp only [hn', Nat.add_sub_cancel]; ring
+    rw [hn', Nat.add_sub_cancel]; ring
   rw [derive]
   refine isOnlineQueryBound_bind_le ((n - 1) * (m + 2), (n - 1) * (m + 3)) (m + 3, m + 3)
     (isOnlineQueryBound_maskedChains _ _ _ _ _ _) (fun st => ?_) ⟨h₁.le, h₂.le⟩
@@ -593,9 +586,8 @@ theorem isOnlineQueryBound_derive [NeZero n] [AddCommGroup L] (m : ℕ) (mkCtx :
     (fun a => isOnlineQueryBound_queryPoint _) ⟨le_rfl, le_rfl⟩
 
 lemma isOnlineQueryBound_check [DecidableEq S] (mkCtx : Salt → Ctx) (puzzle : Puzzle n S L Salt)
-    (key : S) : IsOnlineQueryBound (check (Ctx := Ctx) mkCtx puzzle key) (1, 1) := by
-  rw [check]
-  exact isOnlineQueryBound_bind_le (1, 1) (0, 0) (isOnlineQueryBound_queryPoint _)
+    (key : S) : IsOnlineQueryBound (check (Ctx := Ctx) mkCtx puzzle key) (1, 1) :=
+  isOnlineQueryBound_bind_le (1, 1) (0, 0) (isOnlineQueryBound_queryPoint _)
     (fun _ => isOnlineQueryBound_pure _ _) ⟨le_rfl, le_rfl⟩
 
 /-- The solver finishes after `keyRound n m + 1` rounds, having queried

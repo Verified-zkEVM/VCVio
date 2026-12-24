@@ -111,29 +111,19 @@ omit [DecidableEq S] in
 collapsing to `0 ≤ _`. -/
 @[simp] theorem acceptRatio_pure_const_true [Nonempty S] :
     acceptRatio (pure (fun _ => true) : m ((ι → S) → Bool)) = 1 := by
-  have hone : ∀ c : ι → S,
-      Pr{let ρ ← (pure (fun _ => true) : m ((ι → S) → Bool))}[ρ c] = 1 := fun c => by
-    rw [prEvent_eq_evalDist_map]
-    simp
-  rw [acceptRatio, Finset.sum_congr rfl fun c _ => hone c, Finset.sum_const, Finset.card_univ,
-    nsmul_eq_mul, mul_one, ENNReal.div_self (by simp) (by finiteness)]
+  simp [acceptRatio, ENNReal.div_self]
 
 omit [DecidableEq S] in
 /-- The expected number of accepting challenges is the sum of the per-challenge marginals. -/
 theorem lintegral_card_acceptSet (D : m ((ι → S) → Bool)) :
     ∫⁻ ρ, ((acceptSet ρ).card : ℝ≥0∞) ∂𝒟[D] = ∑ c : ι → S, Pr{let ρ ← D}[ρ c] := by
   classical
-  have hcard : ∀ ρ : (ι → S) → Bool,
-      ((acceptSet ρ).card : ℝ≥0∞) = ∑ c : ι → S, if ρ c then (1 : ℝ≥0∞) else 0 :=
-    fun ρ => Finset.natCast_card_filter _ _
-  simp_rw [hcard]
+  simp_rw [acceptSet, Finset.natCast_card_filter]
   rw [lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
   refine Finset.sum_congr rfl fun c _ => ?_
-  rw [show (fun ρ : (ι → S) → Bool => if ρ c then (1 : ℝ≥0∞) else 0)
-      = Set.indicator {ρ : (ι → S) → Bool | ρ c} (fun _ => 1) from funext fun ρ => by
-        by_cases hρ : ρ c <;> simp [Set.indicator, hρ],
-    lintegral_indicator_const MeasurableSet.of_discrete, one_mul,
-    prEvent_eq_evalDist_of_discrete D fun ρ => ρ c]
+  rw [prEvent_eq_evalDist_of_discrete D fun ρ => ρ c,
+    ← lintegral_indicator_one MeasurableSet.of_discrete]
+  simp [Set.indicator_apply]
 
 omit [DecidableEq S] in
 /-- **The averaging step for coordinate-wise forking.**
@@ -146,22 +136,18 @@ theorem le_lintegral_card_goodSet [Nonempty S] (D : m ((ι → S) → Bool)) (k 
     acceptRatio D
       ≤ forkSuccOf k D + (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S := by
   classical
-  rw [acceptRatio, forkSuccOf]
-  set T : ℝ≥0∞ := (Fintype.card (ι → S) : ℝ≥0∞) with hT
-  set δ : ℝ≥0∞ := (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S with hδ
-  have hTne : T ≠ 0 := by rw [hT]; simp [Fintype.card_ne_zero]
-  -- Pointwise: the ToMathlib counting bound, moved to additive form.
-  have hpt : ∀ ρ : (ι → S) → Bool,
-      ((acceptSet ρ).card : ℝ≥0∞) / T ≤ ((goodSet k ρ).card : ℝ≥0∞) / T + δ := fun ρ =>
-    tsub_le_iff_right.mp (sub_div_le_div_card_filter (accept := fun c => ρ c = true) k)
-  calc (∑ c : ι → S, Pr{let ρ ← D}[ρ c]) / T
-      = (∫⁻ ρ, ((acceptSet ρ).card : ℝ≥0∞) ∂𝒟[D]) / T := by rw [lintegral_card_acceptSet]
-    _ = ∫⁻ ρ, ((acceptSet ρ).card : ℝ≥0∞) / T ∂𝒟[D] := by
-        simp_rw [div_eq_mul_inv]
-        rw [lintegral_mul_const' _ _ (ENNReal.inv_ne_top.mpr hTne)]
-    _ ≤ ∫⁻ ρ, (((goodSet k ρ).card : ℝ≥0∞) / T + δ) ∂𝒟[D] := lintegral_mono hpt
-    _ = (∫⁻ ρ, ((goodSet k ρ).card : ℝ≥0∞) / T ∂𝒟[D]) + δ := by
-        rw [lintegral_add_right _ measurable_const, lintegral_const, measure_univ, mul_one]
+  calc acceptRatio D
+      = ∫⁻ ρ, ((acceptSet ρ).card : ℝ≥0∞) / Fintype.card (ι → S) ∂𝒟[D] := by
+        simp only [acceptRatio, ← lintegral_card_acceptSet, div_eq_mul_inv]
+        rw [lintegral_mul_const _ Measurable.of_discrete]
+    _ ≤ ∫⁻ ρ, (((goodSet k ρ).card : ℝ≥0∞) / Fintype.card (ι → S)
+          + (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S) ∂𝒟[D] :=
+        -- Pointwise this is the counting bound of `CoordinateWise`, in additive form.
+        lintegral_mono fun ρ => tsub_le_iff_right.mp
+          (sub_div_le_div_card_filter (accept := fun c => ρ c = true) k)
+    _ = _ := by
+        rw [lintegral_add_right _ measurable_const, lintegral_const, measure_univ, mul_one,
+          forkSuccOf]
 
 omit [DecidableEq S] in
 /-- The averaged table-counting bound, in the subtracted form used by Lemma 7.1 of
@@ -204,47 +190,22 @@ replacements number one fewer than the column count. -/
 theorem card_hitSet_succ {ι : Type} [DecidableEq ι] {S : ι → Type} [∀ i, DecidableEq (S i)]
     [∀ i, Fintype (S i)] {ρ : ((i : ι) → S i) → Bool} {c₀ : (i : ι) → S i} (hacc : ρ c₀)
     (j : ι) : (hitSet ρ c₀ j).card + 1 = columnCount (fun c => ρ c = true) j c₀ := by
-  classical
-  have hmem : c₀ j ∈ Finset.univ.filter fun x : S j => ρ (Function.update c₀ j x) :=
-    mem_filter_coord_self (accept := fun c => ρ c = true) hacc j
-  have hpos : 0 < (Finset.univ.filter fun x : S j => ρ (Function.update c₀ j x)).card :=
-    Finset.card_pos.mpr ⟨_, hmem⟩
-  rw [hitSet, Finset.filter_erase, Finset.card_erase_of_mem hmem]
-  simp only [columnCount]
-  omega
+  rw [hitSet, Finset.filter_erase, Finset.card_erase_add_one
+    (mem_filter_coord_self (accept := fun c => ρ c = true) hacc j), columnCount]
 
 theorem coordForkCore_isSome_iff :
     (coordForkCore k ρ c₀).isSome ↔ c₀ ∈ goodSet k ρ := by
-  classical
   -- Having `k - 1` replacements left over is the same as a column of at least `k` accepting
   -- values, because the accepting `c₀` itself occupies one slot.
-  have hiff : (ρ c₀ ∧ ∀ j, k - 1 ≤ (hitSet ρ c₀ j).card) ↔
-      (ρ c₀ ∧ ∀ j, k ≤ columnCount (fun c => ρ c = true) j c₀) := by
-    constructor <;>
-      · rintro ⟨hacc, hall⟩
-        refine ⟨hacc, fun j => ?_⟩
-        have h1 := card_hitSet_succ hacc j
-        have h2 := hall j
-        omega
-  rw [coordForkCore]
-  simp only [goodSet, Finset.mem_filter, Finset.mem_univ, true_and, ← hiff]
-  split <;> simp_all
+  by_cases hacc : ρ c₀
+  · simp [coordForkCore, goodSet, hacc, ← card_hitSet_succ hacc]
+  · simp [coordForkCore, goodSet, hacc]
 
 /-- For an accepting centre, membership of `goodSet` is exactly having `k - 1` replacements
 available in every coordinate. This is the form the resampling loop's success condition takes. -/
 theorem mem_goodSet_iff_of_accept (hacc : ρ c₀) :
     c₀ ∈ goodSet k ρ ↔ ∀ j, k - 1 ≤ (hitSet ρ c₀ j).card := by
-  classical
-  simp only [goodSet, Finset.mem_filter, Finset.mem_univ, true_and]
-  constructor
-  · rintro ⟨-, hall⟩ j
-    have h1 := card_hitSet_succ hacc j
-    have h2 := hall j
-    omega
-  · refine fun hall => ⟨hacc, fun j => ?_⟩
-    have h1 := card_hitSet_succ hacc j
-    have h2 := hall j
-    omega
+  simp [goodSet, hacc, ← card_hitSet_succ hacc]
 
 /-- The set of challenges on which the core succeeds is exactly `goodSet`. -/
 theorem filter_isSome_coordForkCore (k : ℕ) (ρ : (ι → S) → Bool) :
@@ -255,33 +216,26 @@ theorem filter_isSome_coordForkCore (k : ℕ) (ρ : (ι → S) → Bool) :
 /-! ### The core's output -/
 
 omit [Fintype ι] in
+private theorem mem_hitSet_of_mem_replacementSet {j : ι} {x : S}
+    (hx : x ∈ replacementSet k ρ c₀ j) : x ∈ hitSet ρ c₀ j :=
+  Finset.mem_toList.mp (List.mem_of_mem_take (List.mem_toFinset.mp hx))
+
+omit [Fintype ι] in
 theorem notMem_replacementSet (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) (j : ι) :
-    c₀ j ∉ replacementSet k ρ c₀ j := by
-  classical
-  simp only [replacementSet, List.mem_toFinset]
-  intro hmem
-  have := List.mem_of_mem_take hmem
-  rw [Finset.mem_toList, hitSet, Finset.mem_filter] at this
-  exact (Finset.mem_erase.mp this.1).1 rfl
+    c₀ j ∉ replacementSet k ρ c₀ j := fun h => by
+  simpa [hitSet] using mem_hitSet_of_mem_replacementSet h
 
 omit [Fintype ι] in
 theorem card_replacementSet {j : ι} (hcard : k - 1 ≤ (hitSet ρ c₀ j).card) :
     (replacementSet k ρ c₀ j).card = k - 1 := by
-  classical
-  have hnodup : ((hitSet ρ c₀ j).toList.take (k - 1)).Nodup :=
-    (Finset.nodup_toList _).sublist (List.take_sublist _ _)
-  rw [replacementSet, List.toFinset_card_of_nodup hnodup, List.length_take,
-    Finset.length_toList]
-  omega
+  rw [replacementSet, List.toFinset_card_of_nodup
+    ((Finset.nodup_toList _).sublist (List.take_sublist _ _)), List.length_take,
+    Finset.length_toList, min_eq_left hcard]
 
 omit [Fintype ι] in
 theorem accept_of_mem_replacementSet {j : ι} {x : S} (hx : x ∈ replacementSet k ρ c₀ j) :
-    ρ (Function.update c₀ j x) := by
-  classical
-  simp only [replacementSet, List.mem_toFinset] at hx
-  have := List.mem_of_mem_take hx
-  rw [Finset.mem_toList, hitSet, Finset.mem_filter] at this
-  exact this.2
+    ρ (Function.update c₀ j x) :=
+  (Finset.mem_filter.mp (mem_hitSet_of_mem_replacementSet hx)).2
 
 omit [Fintype S] in
 /-- **The output guarantee, for any admissible family of replacements.** A centre that accepts,
@@ -303,15 +257,9 @@ theorem coordFamily_success {R : ι → Finset S} (hacc : ρ c₀)
 `k`-special sound set of accepting challenges, of size `ℓ * (k - 1) + 1`. -/
 theorem coordForkCore_success {X : Finset (ι → S)} (h : coordForkCore k ρ c₀ = some X) :
     IsCoordSpecialSound k X ∧ ∀ c ∈ X, ρ c := by
-  classical
-  rw [coordForkCore] at h
-  split at h
-  · rename_i hcond
-    obtain ⟨hacc, hall⟩ := hcond
-    obtain rfl : X = coordFamily c₀ (replacementSet k ρ c₀) := (Option.some.inj h).symm
-    exact coordFamily_success hacc (notMem_replacementSet k ρ c₀)
-      (fun j => card_replacementSet (hall j)) fun _ _ hu => accept_of_mem_replacementSet hu
-  · exact absurd h (by simp)
+  obtain ⟨⟨hacc, hall⟩, ⟨⟩⟩ := Option.ite_none_right_eq_some.mp h
+  exact coordFamily_success hacc (notMem_replacementSet k ρ c₀)
+    (fun j => card_replacementSet (hall j)) fun _ _ => accept_of_mem_replacementSet
 
 /-- The single-round output read as a one-round tree in the challenge-only projection of
 Definition 2.30. This says nothing about prover-message prefix consistency. -/
@@ -349,11 +297,9 @@ theorem coordFork_success {k : ℕ} {D : ProbComp ((ι → S) → Bool)}
     (h : some (ρ, X) ∈ support (coordFork k D)) :
     ρ ∈ support D ∧ (∃ c₀, coordForkCore k ρ c₀ = some X) ∧
       IsCoordSpecialSound k X ∧ ∀ c ∈ X, ρ c := by
-  simp only [coordFork, support_bind, Set.mem_iUnion, support_pure] at h
+  simp only [coordFork, support_bind, Set.mem_iUnion, support_pure, Set.mem_singleton_iff] at h
   obtain ⟨ρ', hρ', c₀, -, hX⟩ := h
-  rw [Set.mem_singleton_iff] at hX
-  obtain ⟨Y, hY, hpair⟩ := Option.map_eq_some_iff.mp hX.symm
-  obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. ▸ hpair
+  obtain ⟨Y, hY, ⟨⟩⟩ := Option.map_eq_some_iff.mp hX.symm
   exact ⟨hρ', ⟨c₀, hY⟩, coordForkCore_success hY⟩
 
 theorem goodOutput_of_mem_support {k : ℕ} {D : ProbComp ((ι → S) → Bool)}
@@ -367,26 +313,17 @@ theorem goodOutput_of_mem_support {k : ℕ} {D : ProbComp ((ι → S) → Bool)}
 averaged over the table distribution. -/
 theorem prEvent_isSome_coordFork (k : ℕ) (D : ProbComp ((ι → S) → Bool)) :
     Pr{let r ← coordFork k D}[r.isSome] = forkSuccOf k D := by
-  classical
   rw [coordFork, forkSuccOf, prEvent_bind_eq_lintegral_of_discrete]
   refine lintegral_congr fun ρ => ?_
-  rw [show (($ᵗ (ι → S)) >>= fun c₀ =>
-        (pure ((coordForkCore k ρ c₀).map fun X => (ρ, X)) : ProbComp _))
-      = (fun c₀ => (coordForkCore k ρ c₀).map fun X => (ρ, X)) <$> ($ᵗ (ι → S)) from by
-        rw [map_eq_bind_pure_comp]; rfl,
-    prEvent_map, SampleableType.prEvent_uniformSample]
-  congr 1
-  rw [← filter_isSome_coordForkCore (k := k) (ρ := ρ)]
-  exact congrArg (Nat.cast ∘ Finset.card) (Finset.filter_congr fun c₀ _ => by simp)
+  simp only [bind_pure_comp, prEvent_map, Option.isSome_map, SampleableType.prEvent_uniformSample,
+    filter_isSome_coordForkCore]
 
 /-- Succeeding and satisfying `GoodOutput` are the same event: every successful run is good. -/
 theorem prEvent_goodOutput_coordFork (k : ℕ) (D : ProbComp ((ι → S) → Bool)) :
     Pr{let r ← coordFork k D}[GoodOutput k r] = Pr{let r ← coordFork k D}[r.isSome] := by
-  refine le_antisymm (prEvent_mono_of_support _ _ _ fun r _ hr => ?_)
-    (prEvent_mono_of_support _ _ _ fun r hr hs => ?_)
-  · obtain ⟨ρ, X, rfl, -, -⟩ := hr
-    rfl
-  · exact goodOutput_of_mem_support hr hs
+  refine prEvent_congr_of_support _ _ _ fun r hr => ⟨?_, goodOutput_of_mem_support hr⟩
+  rintro ⟨ρ, X, rfl, -, -⟩
+  rfl
 
 /-- The pre-sampled acceptance-table success and output inequality underlying **Lemma 7.1** of
 Fenzi–Moghaddas–Nguyen: with probability at least `ε - ℓ * (k - 1) / N`, the computation returns an
@@ -408,9 +345,7 @@ theorem sub_div_le_prEvent_goodOutput_coordFork [Nonempty S] (k : ℕ)
 omit [DecidableEq ι] [Fintype S] [SampleableType (ι → S)] in
 theorem goodOutput_some_iff (k : ℕ) (ρ' : (ι → S) → Bool) (X : Finset (ι → S)) :
     GoodOutput k (some (ρ', X)) ↔ IsCoordSpecialSound k X ∧ ∀ c ∈ X, ρ' c := by
-  refine ⟨fun ⟨ρ'', X', hEq, hss, hacc⟩ => ?_, fun ⟨hss, hacc⟩ => ⟨ρ', X, rfl, hss, hacc⟩⟩
-  obtain ⟨rfl, rfl⟩ : ρ'' = ρ' ∧ X' = X := by simpa [eq_comm] using hEq
-  exact ⟨hss, hacc⟩
+  simp [GoodOutput, and_assoc]
 
 /-! ## Transcripts
 
@@ -438,9 +373,7 @@ variable {Y : Type} [DecidableEq Y]
 omit [DecidableEq ι] [Fintype S] [SampleableType (ι → S)] in
 theorem mem_transcripts {τ : (ι → S) → Y} {X : Finset (ι → S)} {c : ι → S} {y : Y} :
     (c, y) ∈ transcripts τ X ↔ c ∈ X ∧ y = τ c := by
-  simp only [transcripts, Finset.mem_image, Prod.mk.injEq]
-  exact ⟨fun ⟨c', hc', h1, h2⟩ => ⟨h1 ▸ hc', by rw [← h2, h1]⟩,
-    fun ⟨hc, hy⟩ => ⟨c, hc, rfl, hy.symm⟩⟩
+  grind [transcripts]
 
 omit [DecidableEq ι] [Fintype S] [SampleableType (ι → S)] in
 @[simp] theorem image_fst_transcripts (τ : (ι → S) → Y) (X : Finset (ι → S)) :
@@ -467,25 +400,15 @@ omit [DecidableEq ι] [Fintype S] [SampleableType (ι → S)] in
 theorem goodTranscripts_some_iff (V : (ι → S) → Y → Bool) (k : ℕ) (τ : (ι → S) → Y)
     (X : Finset (ι → S)) :
     GoodTranscripts V k (some (τ, X)) ↔ IsCoordSpecialSound k X ∧ ∀ c ∈ X, V c (τ c) := by
-  refine ⟨fun ⟨τ', X', hEq, hss, hacc⟩ => ?_, fun ⟨hss, hacc⟩ =>
-    ⟨τ, X, rfl, hss, fun p hp => by
-      obtain ⟨c, y⟩ := p
-      obtain ⟨h1, rfl⟩ := mem_transcripts.mp hp
-      exact hacc c h1⟩⟩
-  obtain ⟨h1, h2⟩ := Prod.ext_iff.mp (Option.some.inj hEq)
-  subst h1; subst h2
-  exact ⟨hss, fun c hc => hacc (c, τ c) (mem_transcripts.mpr ⟨hc, rfl⟩)⟩
+  simp [GoodTranscripts, transcripts, and_assoc]
 
 omit [DecidableEq ι] [Fintype S] [SampleableType (ι → S)] in
 theorem goodTranscripts_iff_goodOutput (V : (ι → S) → Y → Bool) (k : ℕ)
     (r : Option (((ι → S) → Y) × Finset (ι → S))) :
     GoodTranscripts V k r ↔ GoodOutput k (r.map (toAcceptPair V)) := by
-  cases r with
-  | none => simp [GoodTranscripts, GoodOutput]
-  | some p =>
-      obtain ⟨τ, X⟩ := p
-      rw [goodTranscripts_some_iff]
-      exact (goodOutput_some_iff k _ X).symm
+  rcases r with _ | ⟨τ, X⟩
+  · simp [GoodTranscripts, GoodOutput]
+  · exact (goodTranscripts_some_iff V k τ X).trans (goodOutput_some_iff k _ X).symm
 
 /-- The table computation with responses: sample a response table and a challenge, run the core
 against the induced acceptance table, and return the table with the challenge set it found. -/
@@ -511,8 +434,8 @@ theorem prEvent_goodTranscripts_coordForkT (V : (ι → S) → Y → Bool) (k : 
     (D : ProbComp ((ι → S) → Y)) :
     Pr{let r ← coordForkT V k D}[GoodTranscripts V k r] =
       Pr{let r ← coordFork k (acceptTable V D)}[GoodOutput k r] := by
-  rw [coordFork_acceptTable, prEvent_map,
-    funext fun r => propext (goodTranscripts_iff_goodOutput V k r)]
+  rw [coordFork_acceptTable, prEvent_map]
+  exact prEvent_congr _ _ _ (goodTranscripts_iff_goodOutput V k)
 
 /-- The response-table form of the inequality underlying **Lemma 7.1**. With probability at least
 `ε - ℓ(k-1)/N`, it returns `ℓ(k-1)+1` accepting transcripts whose challenges form an

@@ -40,21 +40,20 @@ private theorem simulateQ_cached_free {m : Type u → Type v} [Monad m] [LawfulM
 
 /-- A settled sibling remains a pure replay after any cached free prefix. -/
 private theorem free_settled_suffix {α β γ : Type u} (pre : OracleComp spec α)
-    (settled : OracleComp spec β) (k : α → β → spec.QueryCache → OracleComp spec γ)
-    (cache : spec.QueryCache) {b : β}
+    (settled : OracleComp spec β) (k : α → β → OracleComp spec γ) (cache : spec.QueryCache) {b : β}
     (hb : simulateQ cache.toPartialImpl settled = some b) :
-    ((simulateQ (QueryImpl.id' spec).withCaching pre).run cache >>= fun p =>
-      (simulateQ (QueryImpl.id' spec).withCaching settled).run p.2 >>= fun q =>
-        k p.1 q.1 q.2) =
-      ((simulateQ (QueryImpl.id' spec).withCaching pre).run cache >>= fun p => k p.1 b p.2) := by
+    (simulateQ (QueryImpl.id' spec).withCaching
+      (pre >>= fun a => settled >>= fun b => k a b)).run cache =
+      (simulateQ (QueryImpl.id' spec).withCaching (pre >>= fun a => k a b)).run cache := by
+  simp only [simulateQ_bind, StateT.run_bind]
   apply OracleComp.bind_congr_of_forall_mem_support
   intro p hp
   -- The prefix cannot overwrite a settled response, even when queries alias.
   have hle := QueryImpl.le_snd_of_mem_support_run_simulateQ_withCaching
     (QueryImpl.id' spec) pre hp
   rw [QueryImpl.run_simulateQ_withCaching_eq_pure_of_toPartialImpl
-    (QueryImpl.id' spec) settled (QueryCache.simulateQ_toPartialImpl_mono hle settled hb)]
-  simp
+    (QueryImpl.id' spec) settled (QueryCache.simulateQ_toPartialImpl_mono hle settled hb),
+    pure_bind]
 
 /-- In the free miss world, settled siblings remove only cache hits from the full traversal. -/
 private theorem free_root_eq_leaf_climb (leaf : Nat → OracleComp spec Y)
@@ -68,8 +67,7 @@ private theorem free_root_eq_leaf_climb (leaf : Nat → OracleComp spec Y)
         climbM nodeHash idx y path.toList)).run cache := by
   induction h generalizing idx cache with
   | zero =>
-    have hp : path = #v[] := Vector.eq_empty
-    subst path
+    obtain rfl : path = #v[] := Vector.eq_empty
     simp [merkleRootM]
   | succ h ih =>
     obtain ⟨pre, sib, hpre, hsib, rfl⟩ :=
@@ -78,44 +76,20 @@ private theorem free_root_eq_leaf_climb (leaf : Nat → OracleComp spec Y)
     have hdiv : idx / 2 ^ (h + 1) = idx / 2 ^ h / 2 := by
       rw [Nat.pow_succ, Nat.div_div_eq_div_mul]
     by_cases heven : idx / 2 ^ h % 2 = 0
-    · have hl : 2 * (idx / 2 ^ (h + 1)) = idx / 2 ^ h := by omega
-      have hr : 2 * (idx / 2 ^ (h + 1)) + 1 = sibling (idx / 2 ^ h) := by
-        simp only [sibling, heven, ↓reduceIte]
-        omega
-      calc
-        _ = ((simulateQ (QueryImpl.id' spec).withCaching
-            (merkleRootM leaf nodeHash h (idx / 2 ^ h))).run cache >>= fun p =>
-            (simulateQ (QueryImpl.id' spec).withCaching
-              (merkleRootM leaf nodeHash h (sibling (idx / 2 ^ h)))).run p.2 >>= fun q =>
-              (simulateQ (QueryImpl.id' spec).withCaching
-                (nodeHash (h + 1) (idx / 2 ^ (h + 1)) p.1 q.1)).run q.2) := by
-          rw [merkleRootM, hr, hl]
-          simp only [simulateQ_bind, StateT.run_bind]
-        -- The right sibling is settled before the selected left subtree starts.
-        _ = ((simulateQ (QueryImpl.id' spec).withCaching
-            (merkleRootM leaf nodeHash h (idx / 2 ^ h))).run cache >>= fun p =>
-              (simulateQ (QueryImpl.id' spec).withCaching
-                (nodeHash (h + 1) (idx / 2 ^ (h + 1)) p.1 sib)).run p.2) :=
-          free_settled_suffix (merkleRootM leaf nodeHash h (idx / 2 ^ h))
-            (merkleRootM leaf nodeHash h (sibling (idx / 2 ^ h)))
-            (fun y s c => (simulateQ (QueryImpl.id' spec).withCaching
-              (nodeHash (h + 1) (idx / 2 ^ (h + 1)) y s)).run c) cache hsib
-        _ = _ := by
-          rw [ih idx cache pre hpre]
-          simp only [Vector.toList_push, climbM_concat, Vector.length_toList, heven,
-            ↓reduceIte, simulateQ_bind, StateT.run_bind, bind_assoc]
-    · have hl : 2 * (idx / 2 ^ (h + 1)) = sibling (idx / 2 ^ h) := by
-        simp only [sibling, heven, ↓reduceIte]
-        omega
-      have hr : 2 * (idx / 2 ^ (h + 1)) + 1 = idx / 2 ^ h := by omega
-      -- The settled left sibling frames the starting cache before the selected right subtree.
-      rw [merkleRootM, hr, hl]
-      simp only [simulateQ_bind, StateT.run_bind]
-      rw [QueryImpl.run_simulateQ_withCaching_eq_pure_of_toPartialImpl
-        (QueryImpl.id' spec) _ hsib, pure_bind]
-      rw [ih idx cache pre hpre]
+    · -- The right sibling is settled before the selected left subtree starts.
+      rw [merkleRootM, show 2 * (idx / 2 ^ (h + 1)) = idx / 2 ^ h by omega,
+        show idx / 2 ^ h + 1 = sibling (idx / 2 ^ h) by simp [sibling, heven],
+        free_settled_suffix _ _ _ cache hsib]
       simp only [Vector.toList_push, climbM_concat, Vector.length_toList, heven,
-        ↓reduceIte, simulateQ_bind, StateT.run_bind, bind_assoc]
+        ↓reduceIte, simulateQ_bind, StateT.run_bind, ih idx cache pre hpre, bind_assoc]
+    · -- The settled left sibling frames the starting cache before the selected right subtree.
+      rw [merkleRootM, show 2 * (idx / 2 ^ (h + 1)) + 1 = idx / 2 ^ h by omega,
+        show 2 * (idx / 2 ^ (h + 1)) = sibling (idx / 2 ^ h) by grind [sibling],
+        simulateQ_bind, StateT.run_bind,
+        QueryImpl.run_simulateQ_withCaching_eq_pure_of_toPartialImpl
+          (QueryImpl.id' spec) _ hsib, pure_bind]
+      simp only [Vector.toList_push, climbM_concat, Vector.length_toList, heven,
+        ↓reduceIte, simulateQ_bind, StateT.run_bind, ih idx cache pre hpre, bind_assoc]
 
 /-- A settled path program permits root reconstruction in any lawful miss handler.
 The selected leaf and climb retain the full root result and entire final cache.

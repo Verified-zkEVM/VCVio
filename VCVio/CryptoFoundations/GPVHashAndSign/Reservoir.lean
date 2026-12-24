@@ -327,49 +327,18 @@ lemma reservoir_embed_commute_winner [DecidableEq Domain] [Inhabited Range]
                 ((∅ : (Salt × M →ₒ Range).QueryCache), (0 : ℕ))
               pure (decide (r.1.2.2 = x) &&
                 decide (r.2.1 (r.1.2.1, r.1.1) = some y)) : ProbComp Bool)}[z = true] := by
-  set Q := qSign + qHash with hQdef
-  set S : ENNReal := ∑' y : Range, Pr{let x ← ($ᵗ Range : ProbComp Range)}[x = y] *
-      Pr{let z ← (do
-        let x ← psf.trapdoorSample pk sk y
-        let r ← (simulateQ (embedTrapImpl psf M Salt pk sk j y) (adv.main pk)).run
-          ((∅ : (Salt × M →ₒ Range).QueryCache), (0 : ℕ))
-        pure (decide (r.1.2.2 = x) &&
-          decide (r.2.1 (r.1.2.1, r.1.1) = some y)) : ProbComp Bool)}[z = true] with hSdef
-  set LHS : ENNReal := Pr{let w ← ((simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk)
-        (adv.main pk)).run
-        (((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false), fun _ => none),
-          (fun _ => none), 0))}[((decide (w.1.1 ∉ w.2.1.1.1.2) &&
-            (decide (psf.eval pk w.1.2.2 =
-                (w.2.1.1.1.1 (w.1.2.1, w.1.1)).getD (psf.eval pk w.1.2.2)) &&
-              psf.isShort w.1.2.2)) = true ∧
-          w.2.1.2 (w.1.2.1, w.1.1) = some w.1.2.2) ∧
-          w.2.2.1 (w.1.2.1, w.1.1) = some j] with hLHSdef
-  -- Floor-free per-slot bound (the genuine front-loading commute).
-  have hfloorFree : LHS ≤ S :=
-    reservoir_embed_commute_winner_floorFree psf hr M Salt domainSample pk sk qSign qHash adv
-      hreg hForge hQ j
-  change LHS ≤ (Q : ENNReal) * Pr{let x ← reservoirWinnerIndex Q}[x = some j] * S
-  by_cases hj : j < Q
-  · -- Slot `j` is within budget: the winner mass is exactly `Q⁻¹`, so `Q · Q⁻¹ = 1` absorbs the
-    -- budget factor and the floor-free bound passes through.
-    have hres : Pr{let x ← reservoirWinnerIndex Q}[x = some j] = (Q : ℝ≥0∞)⁻¹ :=
-      prEvent_reservoirWinnerIndex_eq Q j hj
-    rw [hres]
-    have hQne : (Q : ℝ≥0∞) ≠ 0 := by
+  by_cases hj : j < qSign + qHash
+  · -- Within budget the winner mass is `(qSign + qHash)⁻¹`, which cancels the budget factor.
+    have hne : ((qSign + qHash : ℕ) : ℝ≥0∞) ≠ 0 := by
       simp only [ne_eq, Nat.cast_eq_zero]; omega
-    have hQtop : (Q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top Q
-    rw [ENNReal.mul_inv_cancel hQne hQtop, one_mul]
-    exact hfloorFree
-  · -- Slot `j` is beyond budget: no programmed entry has recorded index `j`, so `LHS = 0`.
-    have hLHS0 : LHS = 0 := by
-      rw [hLHSdef]
-      refine prEvent_eq_zero_of_forall_mem_support _ _ ?_
-      intro w hmem hP
-      have hidxlt := progGameRunImplCombinedTrapCount_idx_lt_budget psf M Salt pk sk qSign qHash
-        (adv.main pk) hQ hmem hP.2
-      omega
-    rw [hLHS0]
-    exact zero_le
+    rw [prEvent_reservoirWinnerIndex_eq _ j hj,
+      ENNReal.mul_inv_cancel hne (ENNReal.natCast_ne_top _), one_mul]
+    exact reservoir_embed_commute_winner_floorFree psf hr M Salt domainSample pk sk qSign qHash adv
+      hreg hForge hQ j
+  · -- Beyond budget no programmed entry has recorded index `j`, so the left side is `0`.
+    refine (prEvent_eq_zero_of_forall_mem_support _ _ fun w hmem hP => hj ?_).trans_le zero_le
+    exact progGameRunImplCombinedTrapCount_idx_lt_budget psf M Salt pk sk qSign qHash (adv.main pk)
+      hQ hmem hP.2
 
 open Classical in
 omit [Fintype Salt] in
@@ -588,27 +557,17 @@ lemma reservoir_embed_commute [DecidableEq Domain] [Inhabited Range]
                   (wOpt.getD (qSign + qHash)) y) (adv.main pk)).run
                 ((∅ : (Salt × M →ₒ Range).QueryCache), (0 : ℕ))
               pure (decide (r.1.2.2 = x)) : ProbComp Bool)}[z = true] := by
-  -- Derive from the index-restricted form: bound the trap mass by the winner-slot-restricted
-  -- RHS (`reservoir_embed_commute_residual`), then drop the winner-slot restriction
-  -- `&& decide (… = some y)` from every per-target win (full win ≥ the restricted win).
-  refine le_trans (reservoir_embed_commute_residual psf hr M Salt domainSample pk sk qSign qHash
-    adv hreg hForge hQ) ?_
+  refine (reservoir_embed_commute_residual psf hr M Salt domainSample pk sk qSign qHash adv hreg
+    hForge hQ).trans ?_
   gcongr ((qSign + qHash : ℕ) : ENNReal) *
     ∑' wOpt : Option ℕ, Pr{let x ← reservoirWinnerIndex (qSign + qHash)}[x = wOpt] *
       ∑' y : Range, Pr{let x ← ($ᵗ Range : ProbComp Range)}[x = y] * ?_ with wOpt y
-  -- Per-target: dropping the conjunct `decide (r.2.1 (r.1.2.1, r.1.1) = some y)` only increases
-  -- the winning mass (the event is monotone over the conjoined Bool body).
-  rw [OracleComp.prEvent_bind_eq_tsum, OracleComp.prEvent_bind_eq_tsum]
-  refine tsum_le_tsum fun x => ?_
-  gcongr
-  rw [OracleComp.prEvent_bind_eq_tsum, OracleComp.prEvent_bind_eq_tsum]
-  refine tsum_le_tsum fun r => ?_
-  gcongr
-  rw [prEvent_pure, prEvent_pure]
-  by_cases hxr : r.1.2.2 = x
-  · simp only [hxr, decide_true, Bool.true_and]
-    split <;> simp
-  · simp [hxr]
+  -- Dropping the winner-slot conjunct `decide (r.2.1 (r.1.2.1, r.1.1) = some y)` from the win
+  -- predicate only increases its probability.
+  refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun x _ =>
+    prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun r _ => ?_
+  simp only [prEvent_pure]
+  split_ifs <;> simp_all
 
 open Classical in
 omit [Fintype Salt] in

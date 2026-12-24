@@ -102,14 +102,11 @@ theorem encard_inter_le_add_of_mem_support (himpl : impl.CachesOnlyQueryPoint ca
     (D ∩ cached w.2).encard ≤ (D ∩ cached s).encard + if p t then 1 else 0 := by
   have hsub : D ∩ cached w.2 ⊆ D ∩ cached s ∪ D ∩ {k | pt t = some k} := fun k ⟨hD, hk⟩ ↦
     (himpl t s w hw hk).imp (⟨hD, ·⟩) (⟨hD, ·⟩)
-  refine (Set.encard_le_encard hsub).trans ((Set.encard_union_le _ _).trans ?_)
-  by_cases hpt : p t
-  · have hone : (D ∩ {k | pt t = some k}).encard ≤ 1 :=
-      Set.encard_le_one_iff.2 fun a b ha hb ↦ Option.some_injective _ (ha.2.symm.trans hb.2)
-    simpa only [hpt, ↓reduceIte] using add_le_add le_rfl hone
-  · have hemp : D ∩ {k | pt t = some k} = ∅ :=
-      Set.eq_empty_of_forall_notMem fun k hk ↦ hpt (hp t k hk.2 hk.1)
-    simp only [hpt, ↓reduceIte, hemp, Set.encard_empty, add_zero, le_refl]
+  refine (Set.encard_mono hsub).trans ((Set.encard_union_le _ _).trans (add_le_add le_rfl ?_))
+  split_ifs with hpt
+  · exact Set.encard_le_one_iff.2 fun a b ha hb ↦ Option.some_injective _ (ha.2.symm.trans hb.2)
+  · refine (Set.encard_eq_zero.2 ?_).le
+    exact Set.eq_empty_of_forall_notMem fun k hk ↦ hpt (hp t k hk.2 hk.1)
 
 /-- **Cached points are charged queries.** Run a `p`-bounded-by-`q` computation under a handler
 caching only its query's point, where `p` holds at every query whose point lies in a set `D`. On

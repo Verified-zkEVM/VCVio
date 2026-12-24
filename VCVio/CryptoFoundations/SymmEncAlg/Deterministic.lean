@@ -230,30 +230,20 @@ def oneTimeINDCPAReduction (scheme : DetSymmEncAlg M K C)
 
 /-- A computation lifted from `ProbComp` makes no encryption queries. -/
 lemma isQueryBoundP_liftComp_isEncQuery {α : Type} (oa : ProbComp α) :
-    IsQueryBoundP (liftComp oa (INDDollarOracleSpec M C)) IsEncQuery 0 := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t mx ih =>
-      rw [liftComp_bind, liftComp_query]
-      change IsQueryBoundP (liftM ((INDDollarOracleSpec M C).query (Sum.inl t)) >>=
-        fun u ↦ liftComp (mx u) (INDDollarOracleSpec M C)) IsEncQuery 0
-      rw [isQueryBoundP_query_bind_iff]
-      exact ⟨by simp [IsEncQuery], fun u ↦ by simpa [IsEncQuery] using ih u⟩
+    IsQueryBoundP (liftComp oa (INDDollarOracleSpec M C)) IsEncQuery 0 :=
+  isQueryBoundP_liftM_isRight oa
 
 /-- The reduction makes at most one encryption query. -/
 theorem isQueryBoundP_oneTimeINDCPAReduction (scheme : DetSymmEncAlg M K C)
     (adv : scheme.toSymmEncAlg.IND_CPA_OneTime_Adversary) :
     IsQueryBoundP (scheme.oneTimeINDCPAReduction adv) IsEncQuery 1 := by
   unfold oneTimeINDCPAReduction
-  refine (isQueryBoundP_bind (n := 0) (m := 1) (isQueryBoundP_liftComp_isEncQuery _)
-    fun b _ ↦ ?_).mono (by omega)
-  refine (isQueryBoundP_bind (n := 0) (m := 1) (isQueryBoundP_liftComp_isEncQuery _)
-    fun msgs _ ↦ ?_).mono (by omega)
-  refine (isQueryBoundP_bind (n := 1) (m := 0) ?_ fun c _ ↦ ?_).mono (by omega)
-  · simp [encQuery, IsEncQuery]
-  · refine (isQueryBoundP_bind (n := 0) (m := 0) (isQueryBoundP_liftComp_isEncQuery _)
-      fun _ _ ↦ ?_).mono (by omega)
-    simp
+  refine isQueryBoundP_bind_le (isQueryBoundP_liftComp_isEncQuery _) (fun b _ ↦ ?_)
+    (zero_add 1).le
+  refine isQueryBoundP_bind_le (isQueryBoundP_liftComp_isEncQuery _) (fun msgs _ ↦ ?_)
+    (zero_add 1).le
+  refine isQueryBoundP_bind (m := 0) (by simp [encQuery, IsEncQuery]) fun c _ ↦ ?_
+  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftComp_isEncQuery _) (by simp)
 
 /-- Against the real oracle, the reduction runs the one-time IND-CPA game. -/
 lemma indDollarRealExperiment_oneTimeINDCPAReduction (scheme : DetSymmEncAlg M K C)

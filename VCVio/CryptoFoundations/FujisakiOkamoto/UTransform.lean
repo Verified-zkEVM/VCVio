@@ -219,17 +219,10 @@ theorem encaps_usesExactFamilyWeightedCost {ω : Type} [AddMonoid ω]
     QueryCost[
       (UTransform pke kdInput policy).encaps pk in runtime by costFn
     ] = wCoins + wKey := by
-  rw [HasQuery.UsesCostExactly]
-  change Cost[
-    ((monadLift ((monadLift ($ᵗ M : ProbComp M) : m M)) : AddWriterT ω m M) >>= fun msg => do
-      let r ← (runtime.withAddCost costFn) (Sum.inl msg)
-      let c := pke.encrypt pk msg r
-      let k ← (runtime.withAddCost costFn) (Sum.inr (kdInput msg c))
-      pure (c, k))
-  ] = wCoins + wKey
-  simp_rw [QueryImpl.withAddCost_apply_inl, QueryImpl.withAddCost_apply_inr]
-  rw [AddWriterT.hasCost_iff]
-  simp [AddWriterT.outputs, AddWriterT.costs, hCoins, hKeys]
+  have hsample : (liftM ($ᵗ M) : AddWriterT ω m M).run = (·, 1) <$> (liftM ($ᵗ M) : m M) := rfl
+  rw [HasQuery.UsesCostExactly, AddWriterT.hasCost_iff]
+  simp [HasQuery.Program.withAddCost, UTransform, FujisakiOkamoto.scheme, variant, hsample,
+    AddWriterT.outputs, AddWriterT.costs, hCoins, hKeys]
 
 /-- Under per-family upper bounds on the two U-transform oracle families, encapsulation incurs
 weighted query cost at most the sum of those bounds. -/
@@ -246,27 +239,14 @@ theorem encaps_usesWeightedQueryCostAtMost {ω : Type}
     (hKeys : ∀ kd, costFn (Sum.inr kd) ≤ wKey) :
     QueryCost[ (UTransform pke kdInput policy).encaps pk in runtime by costFn ] ≤
       wCoins + wKey := by
-  rw [HasQuery.UsesCostAtMost]
-  let f : M → AddWriterT ω m (C × K) := fun msg =>
-    ((runtime.withAddCost costFn) (Sum.inl msg)) >>= fun r =>
-      ((runtime.withAddCost costFn) (Sum.inr (kdInput msg (pke.encrypt pk msg r)))) >>=
-        fun k => pure (pke.encrypt pk msg r, k)
-  change AddWriterT.PathwiseCostAtMost
-    (((monadLift ((monadLift ($ᵗ M : ProbComp M) : m M)) : AddWriterT ω m M) >>= f))
-    (wCoins + wKey)
-  rw [← zero_add (wCoins + wKey)]
-  refine AddWriterT.pathwiseCostAtMost_bind
-    (AddWriterT.pathwiseCostAtMost_monadLift (m := m) ((monadLift ($ᵗ M : ProbComp M)) : m M))
-    fun msg => ?_
-  refine AddWriterT.pathwiseCostAtMost_bind (w₁ := wCoins) (w₂ := wKey)
-    (HasQuery.usesCostAtMost_query_of_le (runtime := runtime) (costFn := costFn)
-      (t := Sum.inl msg) (b := wCoins) (hCoins msg)) fun r => ?_
+  rw [HasQuery.UsesCostAtMost, ← zero_add (wCoins + wKey)]
+  refine AddWriterT.pathwiseCostAtMost_bind (AddWriterT.pathwiseCostAtMost_probCompLift ($ᵗ M))
+    fun msg => AddWriterT.pathwiseCostAtMost_bind
+      (HasQuery.usesCostAtMost_query_of_le runtime costFn _ (hCoins msg)) fun r => ?_
   rw [← add_zero wKey]
-  refine AddWriterT.pathwiseCostAtMost_bind
-    (HasQuery.usesCostAtMost_query_of_le (runtime := runtime) (costFn := costFn)
-      (t := Sum.inr (kdInput msg (pke.encrypt pk msg r))) (b := wKey)
-      (hKeys (kdInput msg (pke.encrypt pk msg r)))) fun k => ?_
-  exact AddWriterT.pathwiseCostAtMost_pure (m := m) (pke.encrypt pk msg r, k)
+  exact AddWriterT.pathwiseCostAtMost_bind
+    (HasQuery.usesCostAtMost_query_of_le runtime costFn _ (hKeys _)) fun k =>
+      AddWriterT.pathwiseCostAtMost_pure _
 
 /-- Unit-cost specialization: U-transform encapsulation always makes exactly two oracle queries,
 one to derive coins and one to derive the shared key. -/
@@ -278,10 +258,8 @@ theorem encaps_usesExactlyTwoQueries
     (pk : PK) :
     Queries[ (UTransform pke kdInput policy).encaps pk in runtime ] = 2 := by
   simpa [HasQuery.UsesExactlyQueries] using
-    (encaps_usesExactFamilyWeightedCost
-      (ω := ℕ) (runtime := runtime) (pke := pke) (kdInput := kdInput) (policy := policy)
-      (pk := pk) (costFn := fun _ ↦ 1) (wCoins := 1) (wKey := 1)
-      (hCoins := fun _ ↦ rfl) (hKeys := fun _ ↦ rfl))
+    encaps_usesExactFamilyWeightedCost runtime pke kdInput policy pk (fun _ ↦ 1) 1 1
+      (fun _ ↦ rfl) (fun _ ↦ rfl)
 
 /-- Expected weighted query cost of U-transform encapsulation under constant per-family weights. -/
 theorem encaps_expectedQueryCost_eq_of_constantOracleWeights {ω : Type} [MeasurableSpace ω]
@@ -301,9 +279,8 @@ theorem encaps_expectedQueryCost_eq_of_constantOracleWeights {ω : Type} [Measur
       (UTransform pke kdInput policy).encaps pk in runtime by costFn using val
     ] = val (wCoins + wKey) :=
   HasQuery.expectedQueryCost_eq_of_usesCostExactly
-    (encaps_usesExactFamilyWeightedCost
-      (runtime := runtime) (pke := pke) (kdInput := kdInput) (policy := policy) (pk := pk)
-      (costFn := costFn) (wCoins := wCoins) (wKey := wKey) hCoins hKeys)
+    (encaps_usesExactFamilyWeightedCost runtime pke kdInput policy pk costFn wCoins wKey
+      hCoins hKeys)
     hval
 
 /-- Expected weighted query cost of U-transform encapsulation is bounded by the sum of the
@@ -324,9 +301,8 @@ theorem encaps_expectedQueryCost_le {ω : Type} [MeasurableSpace ω]
       (UTransform pke kdInput policy).encaps pk in runtime by costFn using val
     ] ≤ val (wCoins + wKey) :=
   HasQuery.expectedQueryCost_le_of_usesCostAtMost
-    (encaps_usesWeightedQueryCostAtMost
-      (runtime := runtime) (pke := pke) (kdInput := kdInput) (policy := policy) (pk := pk)
-      (costFn := costFn) (wCoins := wCoins) (wKey := wKey) hCoins hKeys)
+    (encaps_usesWeightedQueryCostAtMost runtime pke kdInput policy pk costFn wCoins wKey
+      hCoins hKeys)
     hval hvalMeas
 
 /-- Expected query count of U-transform encapsulation is exactly `2`. -/
@@ -343,8 +319,7 @@ theorem encaps_expectedQueries_eq_two [EvalDistSemantics m] [LawfulEvalDistSeman
         (UTransform pke kdInput policy).encaps pk) runtime]] :
     ExpectedQueries[ (UTransform pke kdInput policy).encaps pk in runtime ] = 2 :=
   HasQuery.expectedQueries_eq_of_usesExactlyQueries
-    (encaps_usesExactlyTwoQueries
-      (runtime := runtime) (pke := pke) (kdInput := kdInput) (policy := policy) (pk := pk))
+    (encaps_usesExactlyTwoQueries runtime pke kdInput policy pk)
 
 /-- If deterministic decryption fails immediately, U-transform decapsulation incurs zero weighted
 query cost. -/
@@ -383,26 +358,18 @@ theorem decaps_usesWeightedQueryCostAtMost {ω : Type}
   rw [HasQuery.UsesCostAtMost]
   cases hdec : pke.decrypt sk c with
   | none =>
-    exact HasQuery.usesCostAtMost_of_usesCostExactly
-      (decaps_usesZeroQueryCost_of_decrypt_eq_none
-        (runtime := runtime) (pke := pke) (kdInput := kdInput) (policy := policy)
-        (pk := pk) (sk := sk) (fb := fb) (c := c) (costFn := costFn) hdec)
-      zero_le
+    exact HasQuery.usesCostAtMost_of_usesCostExactly (decaps_usesZeroQueryCost_of_decrypt_eq_none
+      runtime pke kdInput policy pk sk fb c costFn hdec) zero_le
   | some msg =>
     let := (runtime.withAddCost costFn).toHasQuery
     simp only [HasQuery.Program.withAddCost, UTransform, FujisakiOkamoto.scheme, hdec]
-    refine AddWriterT.pathwiseCostAtMost_bind (w₁ := wCoins) (w₂ := wKey) ?_ ?_
-    · exact HasQuery.usesCostAtMost_query_of_le
-        (runtime := runtime) (costFn := costFn) (t := Sum.inl msg) (b := wCoins) (hCoins msg)
-    · intro r
-      split
-      · rw [bind_pure_comp]
-        exact AddWriterT.pathwiseCostAtMost_map some
-          (HasQuery.usesCostAtMost_query_of_le
-            (runtime := runtime) (costFn := costFn)
-            (t := Sum.inr (kdInput msg c)) (b := wKey) (hKeys (kdInput msg c)))
-      · exact AddWriterT.pathwiseCostAtMost_mono
-          (AddWriterT.pathwiseCostAtMost_pure (m := m) (policy.onReject fb c : Option K)) zero_le
+    refine AddWriterT.pathwiseCostAtMost_bind
+      (HasQuery.usesCostAtMost_query_of_le runtime costFn _ (hCoins msg)) fun r => ?_
+    split
+    · rw [bind_pure_comp]
+      exact AddWriterT.pathwiseCostAtMost_map some
+        (HasQuery.usesCostAtMost_query_of_le runtime costFn _ (hKeys _))
+    · exact AddWriterT.pathwiseCostAtMost_mono (AddWriterT.pathwiseCostAtMost_pure _) zero_le
 
 /-- If deterministic decryption fails immediately, decapsulation has expected weighted query cost
 equal to the valuation of zero. -/
@@ -442,10 +409,8 @@ theorem decaps_expectedQueryCost_le {ω : Type} [MeasurableSpace ω]
       (UTransform pke kdInput policy).decaps ((pk, sk), fb) c in runtime by costFn using val
     ] ≤ val (wCoins + wKey) :=
   HasQuery.expectedQueryCost_le_of_usesCostAtMost
-    (decaps_usesWeightedQueryCostAtMost
-      (runtime := runtime) (pke := pke) (kdInput := kdInput) (policy := policy)
-      (pk := pk) (sk := sk) (fb := fb) (c := c) (costFn := costFn)
-      (wCoins := wCoins) (wKey := wKey) hCoins hKeys)
+    (decaps_usesWeightedQueryCostAtMost runtime pke kdInput policy pk sk fb c costFn wCoins wKey
+      hCoins hKeys)
     hval hvalMeas
 
 /-- Unit-cost specialization: U-transform decapsulation makes at most two oracle queries. -/
@@ -457,10 +422,8 @@ theorem decaps_usesAtMostTwoQueries [MonadAttach m] [ExactMonadAttach m]
     (pk : PK) (sk : SK) (fb : policy.FallbackState) (c : C) :
     Queries[ (UTransform pke kdInput policy).decaps ((pk, sk), fb) c in runtime ] ≤ 2 := by
   rw [HasQuery.UsesAtMostQueries, HasQuery.Program.withUnitCost_eq_withAddCost]
-  exact decaps_usesWeightedQueryCostAtMost
-      (ω := ℕ) (runtime := runtime) (pke := pke) (kdInput := kdInput) (policy := policy)
-      (pk := pk) (sk := sk) (fb := fb) (c := c) (costFn := fun _ ↦ 1) (wCoins := 1) (wKey := 1)
-      (hCoins := fun _ ↦ le_rfl) (hKeys := fun _ ↦ le_rfl)
+  exact decaps_usesWeightedQueryCostAtMost runtime pke kdInput policy pk sk fb c (fun _ ↦ 1) 1 1
+    (fun _ ↦ le_rfl) (fun _ ↦ le_rfl)
 
 /-- Expected query count of U-transform decapsulation is at most `2`. -/
 theorem decaps_expectedQueries_le_two [EvalDistSemantics m] [LawfulEvalDistSemantics m]
@@ -473,9 +436,7 @@ theorem decaps_expectedQueries_le_two [EvalDistSemantics m] [LawfulEvalDistSeman
     (pk : PK) (sk : SK) (fb : policy.FallbackState) (c : C) :
     ExpectedQueries[ (UTransform pke kdInput policy).decaps ((pk, sk), fb) c in runtime ] ≤ 2 :=
   HasQuery.expectedQueries_le_of_usesAtMostQueries
-    (decaps_usesAtMostTwoQueries
-      (runtime := runtime) (pke := pke) (kdInput := kdInput) (policy := policy)
-      (pk := pk) (sk := sk) (fb := fb) (c := c))
+    (decaps_usesAtMostTwoQueries runtime pke kdInput policy pk sk fb c)
 
 end costAccounting
 

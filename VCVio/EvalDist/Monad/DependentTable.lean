@@ -5,18 +5,20 @@ Authors: Devon Tuma, Quang Dao
 -/
 
 module
-public import VCVio.EvalDist.Monad.UniformTable
+public import VCVio.EvalDist.Monad.Measure
+public import ToMathlib.MeasureTheory.Measure.UniformTable
 
 /-!
 # Uniform tables with different answer spaces
 
-This file extends the cell-resampling law of `VCVio/EvalDist/Monad/UniformTable.lean` to tables
-whose cells have different types: a table is a dependent function `∀ d, R d`, with `D` finite
-and every `R d` finite and nonempty. If `table` is uniform on these tables and `value` is
-uniform on `R t`, then overwriting cell `t` with an independent draw from `value` does not
-change the measure of any computation on the whole table, which may read every cell. The
-measures come from `EvalDistSemantics m` with `LawfulEvalDistSemantics m`, and the continuation
-may lose mass.
+This file proves the cell-resampling law for tables whose cells may have different types: a table
+is a dependent function `∀ d, R d`, with `D` finite and every `R d` finite and nonempty.
+If `table` is uniform on these tables and `value` is uniform on `R t`, then overwriting cell `t`
+with an independent draw from `value` does not change the measure of any computation on the whole
+table, which may read every cell. The measures come from `EvalDistSemantics m` with
+`LawfulEvalDistSemantics m`, and the continuation may lose mass.
+`VCVio/EvalDist/Monad/UniformTable.lean` states the law for tables `D → R`, whose cells all have
+the same type.
 
 ## Main statements
 

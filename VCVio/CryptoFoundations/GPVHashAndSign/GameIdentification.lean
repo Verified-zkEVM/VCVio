@@ -71,10 +71,8 @@ query `Sum.inl q`, the composed real handler re-emits the query through `realGam
 -/
 lemma gpvRealImpl_inl_eq_gpvOuter (pk : PK) (sk : SK)
     (q : (unifSpec + (Salt × M →ₒ Range)).Domain) :
-    gpvRealImpl psf hr M Salt pk sk (Sum.inl q) = gpvOuter M Salt q := by
-  simp only [gpvRealImpl_eq_compose, QueryImpl.compose_apply, realGameRunImplNoLog, HAdd.hAdd,
-    QueryImpl.add, HasQuery.toQueryImpl_apply, HasQuery.query]
-  exact simulateQ_spec_query (gpvOuter M Salt) q
+    gpvRealImpl psf hr M Salt pk sk (Sum.inl q) = gpvOuter M Salt q :=
+  simulateQ_spec_query (gpvOuter M Salt) q
 
 open Classical in
 omit [Fintype Salt] in
@@ -102,25 +100,12 @@ lemma gpvOuter_writerTMapBase_implW (pk : PK) (sk : SK) :
               (StateT ((Salt × M →ₒ Range).QueryCache) ProbComp)) := by
   ext t : 1
   rcases t with bq | sq
-  · -- public/random-oracle base query: `writerTMapBase` runs the lifted query through `gpvOuter`.
+  · rfl
+  · -- `gpvRealImpl … (Sum.inr sq)` is the simulation of the signing body by `gpvOuter`, which
+    -- commutes with the bind that appends the log entry.
     ext s
-    simp only [QueryImpl.writerTMapBase, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
-      WriterT.mk, HasQuery.toQueryImpl_apply]
-    rfl
-  · -- signing query: `signingOracle = withLogging sign`; `(withLogging sign sq).run = sign sq >>=
-    -- fun u => (u, [⟨sq, u⟩])` re-emits the log, so the fused LHS commutes the monad-morphism
-    -- `simulateQ gpvOuter` through that base bind, and the RHS `withLogging` of `gpvRealImpl`
-    -- (`= simulateQ gpvOuter ∘ sign` by the `∘ₛ` definition) is the same bind.
-    ext s
-    -- `gpvRealImpl … (Sum.inr msg) = simulateQ gpvOuter ((GPVHashAndSign …).sign pk sk msg)` holds
-    -- definitionally (the `∘ₛ` definition), so expanding both `withLogging` bodies and commuting
-    -- the monad-morphism `simulateQ gpvOuter` through the `sign >>= fun u => (u, [⟨sq, u⟩])` bind
-    -- aligns the two runs.
-    simp [QueryImpl.writerTMapBase, SignatureAlg.signingOracle, QueryImpl.withLogging_apply,
-      GPVHashAndSign, gpvRealImpl, gpvOuter, QueryImpl.compose, realGameRunImplNoLog,
-      QueryImpl.add_apply_inr, StateT.run_bind, StateT.run_pure,
-      WriterT.run_bind, WriterT.run_liftM,
-      WriterT.run_tell, WriterT.run_pure, map_eq_bind_pure_comp]
+    simp [QueryImpl.writerTMapBase, SignatureAlg.signingOracle, GPVHashAndSign, gpvRealImpl,
+      gpvOuter, QueryImpl.compose, realGameRunImplNoLog]
 
 omit [Fintype Salt] in
 /-- **Per-query state-projection of the flattened append-log handler onto `gpvRealImplFresh`.**
@@ -146,35 +131,17 @@ lemma flattenAppendLog_proj_gpvRealImplFresh (pk : PK) (sk : SK)
   obtain ⟨l, c⟩ := s
   cases t with
   | inl q =>
-      -- public/random-oracle base query: the list is untouched, the cache evolves through
-      -- `gpvRealImpl`; both sides drop to the same base step `gpvOuter q = gpvRealImpl … (inl q)`.
+      -- The list is untouched, and both sides run the same base step `gpvOuter q` on the cache.
       rw [gpvRealImplFresh_run_inl, gpvRealImpl_inl_eq_gpvOuter]
-      simp only [QueryImpl.flattenStateT_apply, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
-        StateT.run_mk, Prod.map, id_eq, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-        Function.comp_def]
-      -- `(liftM (gpvOuter q)).run l = gpvOuter q >>= fun a => (a, l)` is definitional; rephrase the
-      -- nested lifted run so the cache run distributes and the list rides through unchanged.
-      change ((gpvOuter M Salt q >>= fun a => pure (a, l)).run c >>= fun x =>
-          pure (x.1.1, x.2, x.1.2.toFinset)) = _
-      rw [StateT.run_bind]
-      simp only [StateT.run_pure, bind_assoc, pure_bind]
-      rfl
+      simp [QueryImpl.flattenStateT_apply, StateT.run_monadLift, Prod.map]
   | inr msg =>
-      -- signing query: `appendInputLog` appends `msg` to the list, `gpvRealImplFresh` inserts it
-      -- into the signed-set, reconciled by `(l ++ [msg]).toFinset = insert msg l.toFinset`.
-      rw [gpvRealImplFresh_run_inr]
-      -- Normalize the logging/caching handler stack, splice in the explicit sign body via
-      -- `gpvRealImpl_run_sign` under the outer projection, and renormalize; the appended log
-      -- entry `(l ++ [msg]).toFinset = insert msg l.toFinset` reconciles the signed-set.
-      simp only [OracleSpec.add_apply_inr, QueryImpl.add_apply_inr, QueryImpl.flattenStateT_apply,
-        QueryImpl.appendInputLog_apply, StateT.run_bind, StateT.run_modify,
-        StateT.run_monadLift, monadLift_self, bind_pure_comp, pure_bind, StateT.run_map,
-        Functor.map_map, StateT.run_mk, Prod.map_apply, id_eq, List.toFinset_append,
-        List.toFinset_cons, List.toFinset_nil, insert_empty_eq, Finset.union_singleton,
-        QueryImpl.withCaching_apply, StateT.run_get]
-      refine Eq.trans (congrArg _ (gpvRealImpl_run_sign psf hr M Salt pk sk msg c)) ?_
-      simp only [OracleSpec.add_apply_inr, QueryImpl.withCaching_apply,
-        StateT.run_bind, StateT.run_get, pure_bind, bind_pure_comp, map_bind, Functor.map_map]
+      -- `appendInputLog` appends `msg` to the list, and `gpvRealImplFresh` inserts it into the
+      -- signed-set.
+      trans (fun a => (a.1, a.2, insert msg l.toFinset)) <$>
+        (gpvRealImpl psf hr M Salt pk sk (Sum.inr msg)).run c
+      · simp [QueryImpl.flattenStateT_apply, StateT.run_monadLift, Prod.map]
+      · rw [gpvRealImplFresh_run_inr, gpvRealImpl_run_sign]
+        simp only [map_bind, map_pure]
 
 omit [Fintype Salt] in
 /-- **Cross-monad WriterT-log → signed-set run reconstruction.** Running `oa` under the
@@ -293,10 +260,8 @@ omit [SampleableType Range] [DecidableEq M] [DecidableEq Salt] [SampleableType S
 `IsQueryBoundP (· matches .inr _) 0` required by the verify-Bool coupling. -/
 lemma gpvVerifyRead_no_sign (pk : PK) (out : M × (Salt × Domain)) :
     (gpvVerifyRead psf M Salt pk out).IsQueryBoundP (· matches .inr _) 0 := by
-  obtain ⟨msg, r, s⟩ := out
   simp only [gpvVerifyRead, bind_pure_comp, OracleComp.isQueryBoundP_map_iff]
-  refine (OracleComp.isQueryBoundP_query_iff _ (Sum.inl (Sum.inr (r, msg))) 0).mpr (fun h => ?_)
-  simp at h
+  exact (OracleComp.isQueryBoundP_query_iff _ _ 0).2 (by simp)
 
 open Classical in
 /-- **Real verify-Bool game on the freshness-tracking vehicle.** The adversary's main computation
@@ -339,9 +304,8 @@ omit [SampleableType Range] [DecidableEq M] [DecidableEq Salt] [SampleableType S
 `IsQueryBoundP (· matches .inr _) 0` required by the fresh verify-Bool coupling. -/
 lemma gpvVerifyKont_no_sign (pk : PK) (out : M × (Salt × Domain)) :
     ((fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out).IsQueryBoundP
-      (· matches .inr _) 0 := by
-  rw [OracleComp.isQueryBoundP_map_iff]
-  exact gpvVerifyRead_no_sign psf M Salt pk out
+      (· matches .inr _) 0 :=
+  (OracleComp.isQueryBoundP_map_iff _ _ 0).2 (gpvVerifyRead_no_sign psf M Salt pk out)
 
 /-- **Freshness-mask reconstruction bridge.** The EUF-CMA freshness check
 `!log.wasQueried msg`, reading the WriterT signing log, equals the freshness predicate
@@ -352,8 +316,7 @@ signed-set carried by `gpvRealImplFlagFresh`. -/
 lemma not_wasQueried_eq_decide_not_mem_toFinset {κ : Type} {spec : OracleSpec κ}
     [DecidableEq κ] (log : QueryLog spec) (t : spec.Domain) :
     (!log.wasQueried t) = decide (t ∉ (log.map (fun e => e.1)).toFinset) := by
-  rw [QueryLog.wasQueried_eq_decide_mem_map_fst]
-  simp only [List.mem_toFinset, decide_not]
+  simp [QueryLog.wasQueried_eq_decide_mem_map_fst]
 
 /-- **Coupling hop (b) on the freshness-tracking verify-Bool games.** The real freshness verify-Bool
 game's success probability is bounded by the programmed one plus `collisionBound`.
@@ -362,10 +325,10 @@ This is the bool-valued, data-processed shadow of the fresh verify-Bool coupling
 `gpv_measureTVDist_orig_verify_fresh_le_collisionBound`: both `realGameVerifyFresh` and
 `progGameVerifyFresh` are the *same* `decide (·.1.1.1 ∉ ·.2.1.2) && ·.1.2`-map of the two
 vehicle runs of `adv.main pk >>= verify` on the real / programmed fresh flag handlers, so the
-total-variation contraction `measureTVDist_map_le` reduces their bool TV to the run-level TV, which
+total-variation contraction `measureETVDist_map_le` reduces their bool TV to the run-level TV, which
 the fresh coupling (with the signing-free verification continuation, `gpvVerifyKont_no_sign`)
-bounds by `(collisionBound …).toReal`.  Transporting through the bool-valued bridge
-`abs_prEvent_toReal_sub_le_measureTVDist` gives the `ℝ≥0∞` inequality. -/
+bounds by `collisionBound`.  The event bound `prEvent_le_prEvent_add_measureETVDist` turns this
+distance into the inequality between the two success probabilities. -/
 theorem gpv_realGameVerifyFresh_le_progGameVerifyFresh_add_collisionBound
     [Nonempty Salt]
     (pk : PK) (sk : SK)
@@ -381,47 +344,17 @@ theorem gpv_realGameVerifyFresh_le_progGameVerifyFresh_add_collisionBound
     Pr{let x ← realGameVerifyFresh psf hr M Salt adv pk sk}[x = true]
       ≤ Pr{let x ← progGameVerifyFresh psf hr M Salt adv domainSample pk}[x = true]
         + collisionBound Salt qSign qHash := by
-  classical
-  have hcb_lt_top : collisionBound Salt qSign qHash < ⊤ := by
-    refine ENNReal.div_lt_top ?_ ?_
-    · simp
-    · simp only [ne_eq, mul_eq_zero, OfNat.ofNat_ne_zero, Nat.cast_eq_zero, false_or]
-      exact Fintype.card_ne_zero
-  -- The two games are the same `decide (·) && ·`-map of the two vehicle runs;
-  -- `measureTVDist_map_le` reduces their bool TV to the run-level TV bounded by the fresh coupling.
-  let f : ((M × (Salt × Domain)) × Bool) ×
-        (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) → Bool :=
-    fun z => decide (z.1.1.1 ∉ z.2.1.2) && z.1.2
-  let kont : M × (Salt × Domain) →
-      OracleComp ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain)))
-        ((M × (Salt × Domain)) × Bool) :=
-    fun out => (fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out
-  let runReal := (simulateQ (gpvRealImplFlagFresh psf hr M Salt pk sk) (adv.main pk >>= kont)).run
-        (((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false)
-  let runProg := (simulateQ (progGameRunImplNoRecFlagFresh psf M Salt domainSample pk)
-        (adv.main pk >>= kont)).run
-        (((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false)
-  have hgoal : Pr{let x ← realGameVerifyFresh psf hr M Salt adv pk sk}[x = true]
-      = Pr{let x ← f <$> runReal}[x = true] := rfl
-  have hgoalProg : Pr{let x ← progGameVerifyFresh psf hr M Salt adv domainSample pk}[x = true]
-      = Pr{let x ← f <$> runProg}[x = true] := rfl
-  rw [hgoal, hgoalProg]
-  rw [← ENNReal.ofReal_toReal (prEvent_ne_top _),
-      ← ENNReal.ofReal_toReal (a := Pr{let x ← f <$> runProg}[x = true]) (prEvent_ne_top _),
-      ← ENNReal.ofReal_toReal hcb_lt_top.ne,
-      ← ENNReal.ofReal_add ENNReal.toReal_nonneg ENNReal.toReal_nonneg]
-  refine ENNReal.ofReal_le_ofReal ?_
   let : MeasurableSpace (((M × (Salt × Domain)) × Bool) ×
     (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool)) := ⊤
-  have hbridge := abs_prEvent_toReal_sub_le_measureTVDist (f <$> runReal) (f <$> runProg)
-    (· = true) Measurable.of_discrete
-  have hsub := (abs_le.mp hbridge).2
-  have hmap : measureTVDist (f <$> runReal) (f <$> runProg) ≤ measureTVDist runReal runProg :=
-    measureTVDist_map_le runReal runProg f Measurable.of_discrete
-  have hcouple : measureTVDist runReal runProg ≤ (collisionBound Salt qSign qHash).toReal :=
-    gpv_measureTVDist_orig_verify_fresh_le_collisionBound psf hr M Salt pk sk adv domainSample kont
-      qSign qHash hQ (gpvVerifyKont_no_sign psf M Salt pk) hreg
-  linarith [le_trans hsub (le_trans hmap hcouple)]
+  have hcb : collisionBound Salt qSign qHash ≠ ⊤ := ENNReal.div_ne_top (by simp) (by simp)
+  have hrun := gpv_measureTVDist_orig_verify_fresh_le_collisionBound psf hr M Salt pk sk adv
+    domainSample (fun out => (fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out)
+    qSign qHash hQ (gpvVerifyKont_no_sign psf M Salt pk) hreg
+  rw [measureTVDist_eq_toReal_measureETVDist,
+    ENNReal.toReal_le_toReal (measureETVDist_ne_top _ _) hcb] at hrun
+  -- Both games are the same map of the two vehicle runs, whose distance `hrun` bounds.
+  exact (prEvent_le_prEvent_add_measureETVDist _ _ _ .of_discrete).trans <|
+    add_le_add_right ((measureETVDist_map_le _ _ _ .of_discrete).trans hrun) _
 
 omit [DecidableEq Range] [SampleableType Range] [DecidableEq M] [DecidableEq Salt]
   [SampleableType Salt] [Fintype Salt] in
@@ -433,23 +366,7 @@ This is the bundled-base analogue of `unifFwdImpl.simulateQ_run` for a general s
 theorem simulateQ_ofLift_liftTarget_run {σ : Type} {α : Type} (oa : ProbComp α) (s : σ) :
     (simulateQ ((QueryImpl.ofLift unifSpec ProbComp).liftTarget (StateT σ ProbComp))
       (oa : OracleComp unifSpec α)).run s = (fun x => (x, s)) <$> oa := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x => simp
-  | query_bind t oa ih =>
-    simp only [simulateQ_bind, simulateQ_query, StateT.run_bind, QueryImpl.liftTarget_apply,
-      QueryImpl.ofLift_apply, OracleQuery.input_query, OracleQuery.cont_query, id_map]
-    have hlift : (liftM (liftM (OracleSpec.query t) : ProbComp (unifSpec.Range t)) :
-        StateT σ ProbComp (unifSpec.Range t)).run s
-        = (fun x => (x, s)) <$> (liftM (OracleSpec.query t) : ProbComp (unifSpec.Range t)) := by
-      rw [StateT.run_monadLift]; rfl
-    rw [hlift, map_eq_bind_pure_comp, bind_assoc]
-    simp only [pure_bind, Function.comp_def]
-    rw [show (liftM (OracleSpec.query t) : ProbComp (unifSpec.Range t)) >>= oa
-        = liftM (OracleSpec.query t) >>= oa from rfl]
-    rw [map_eq_bind_pure_comp, bind_assoc]
-    refine bind_congr fun u => ?_
-    rw [ih u]
-    simp [map_eq_bind_pure_comp]
+  simp
 
 /-- **Keygen-averaging peel for the bundled `withStateOracle` semantics (reconstruction piece of the
 game identification).** A surface computation that begins by lifting a public-randomness
@@ -458,7 +375,7 @@ continues with `rest` runs, under the bundled `withStateOracle hashImpl ∅` sem
 empty cache, as `oa` followed by the run of the continuation.
 
 The public-randomness prefix touches neither the random-oracle cache nor the hidden state: it is
-simulated by the lifted identity implementation (`QueryImpl.simulateQ_add_liftComp_left` drops the
+simulated by the lifted identity implementation (`QueryImpl.simulateQ_add_liftM_left` drops the
 `hashImpl` summand on the lifted sub-computation, `simulateQ_ofLift_liftTarget_run` runs it as
 `(·, ∅) <$> oa`), so its draws commute straight out of the bundle. This is the GPV-runtime keygen
 peel of the game identification. -/
@@ -468,16 +385,8 @@ theorem withStateOracle_run'_liftM_bind {ι : Type} {hashSpec : OracleSpec ι}
     (rest : α → OracleComp (unifSpec + hashSpec) β) :
     ((SemanticsVia.withStateOracle hashImpl ∅).interpret (liftM oa >>= rest)).run' ∅
       = oa >>= fun x => ((SemanticsVia.withStateOracle hashImpl ∅).interpret (rest x)).run' ∅ := by
-  classical
-  simp only [SemanticsVia.withStateOracle]
-  rw [simulateQ_bind, StateT.run'_eq, StateT.run_bind]
-  rw [show simulateQ ((QueryImpl.ofLift unifSpec ProbComp).liftTarget
-        (StateT hashSpec.QueryCache ProbComp) + hashImpl) (liftM oa)
-      = simulateQ ((QueryImpl.ofLift unifSpec ProbComp).liftTarget
-        (StateT hashSpec.QueryCache ProbComp)) oa
-      from QueryImpl.simulateQ_add_liftComp_left _ hashImpl oa]
-  rw [simulateQ_ofLift_liftTarget_run oa ∅, map_bind, bind_map_left]
-  rfl
+  simp only [SemanticsVia.withStateOracle, simulateQ_bind, StateT.run'_eq, StateT.run_bind]
+  rw [QueryImpl.simulateQ_add_liftM_left, simulateQ_ofLift_liftTarget_run, bind_map_left, map_bind]
 
 /-- **Step 1 (sign-then-hash ≡ real) TV bound, over the pinned GPV game runs.**
 
@@ -517,15 +426,9 @@ theorem gpv_measureTVDist_real_programmed_le_collisionBound
             : ProbComp (Range × Domain))) :
     measureTVDist (realGameRun psf hr M Salt adv pk sk)
         (progGameRun psf hr M Salt adv domainSample pk)
-      ≤ (collisionBound Salt qSign qHash).toReal := by
-  classical
-  -- Original-run route: the identical-until-bad reduction bounds the Step-1 TV by the
-  -- run-level collision-flag probability of the inline-salt flag handler
-  -- (`gpv_measureTVDist_orig_run_le_prEvent_flag`), which the original-run cardinality telescope
-  -- `gpv_orig_flag_le_collisionBound` bounds by `(collisionBound …).toReal`.
-  refine le_trans
-    (gpv_measureTVDist_orig_run_le_prEvent_flag psf hr M Salt pk sk adv domainSample hreg) ?_
-  exact gpv_orig_flag_le_collisionBound psf hr M Salt pk sk adv qSign qHash hQ
+      ≤ (collisionBound Salt qSign qHash).toReal :=
+  (gpv_measureTVDist_orig_run_le_prEvent_flag psf hr M Salt pk sk adv domainSample hreg).trans
+    (gpv_orig_flag_le_collisionBound psf hr M Salt pk sk adv qSign qHash hQ)
 
 /-! ## State-threading bridge: runtime ↦ bare random oracle
 
@@ -554,7 +457,6 @@ theorem runtimeRun_liftComp {α : Type} (ob : OracleComp (Salt × M →ₒ Range
           (simulateQ (randomOracle :
             QueryImpl (Salt × M →ₒ Range) (StateT ((Salt × M →ₒ Range).QueryCache) ProbComp)) ob)
           ∅ := by
-  classical
   rw [runtimeRun_eq_run'_simulateQ, QueryImpl.simulateQ_add_liftComp_right]
 
 /-! ## Sign-then-hash ≡ real, up to the programming bad event
@@ -592,8 +494,7 @@ theorem measureTVDist_runtime_real_programmed_le_bad {α : Type} [MeasurableSpac
                 (∅, false)}[z.2.2 = true]).toReal := by
   rw [runtimeRun_liftComp, measureTVDist_eq_toReal_measureETVDist]
   exact ENNReal.toReal_mono (prEvent_ne_top _)
-    (measureETVDist_simulateQ_randomOracle_withProgramming_le_prEvent_bad
-      (spec := (Salt × M →ₒ Range)) policy ob ∅)
+    (measureETVDist_simulateQ_randomOracle_withProgramming_le_prEvent_bad policy ob ∅)
 
 /-! ## Sign-then-hash hop bound (re-stated, salt-inclusive cache-hit bad event)
 
@@ -660,13 +561,8 @@ theorem measureTVDist_runtime_real_programmed_le_collisionBound_saltInclusive
         (StateT.run'
           (simulateQ (QueryImpl.withProgramming uniformSampleImpl policy) ob) (∅, false))
       ≤ (collisionBound Salt qSign qHash).toReal :=
-  hcouple.trans (ENNReal.toReal_mono
-    (by
-      refine (ENNReal.div_lt_top ?_ ?_).ne
-      · simp
-      · simp only [ne_eq, mul_eq_zero, OfNat.ofNat_ne_zero, Nat.cast_eq_zero, false_or]
-        exact Fintype.card_ne_zero)
-    (prEvent_saltSeq_le_collisionBound Salt qSign qHash c hcache))
+  hcouple.trans <| ENNReal.toReal_mono (ENNReal.div_ne_top (by simp) (by simp))
+    (prEvent_saltSeq_le_collisionBound Salt qSign qHash c hcache)
 
 /-! ## Step 1 and the wiring to the headline bounds
 

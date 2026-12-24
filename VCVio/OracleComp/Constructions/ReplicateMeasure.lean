@@ -49,11 +49,10 @@ theorem evalDist_replicate_apply_univ {ι : Type} {spec : OracleSpec ι} {α : T
   induction n with
   | zero => simp [replicate, evalDist_pure]
   | succ n ih =>
-      rw [evalDist_replicate_succ oa n hcons]
-      rw [Measure.bind_apply MeasurableSet.univ Measurable.of_discrete.aemeasurable]
+      rw [evalDist_replicate_succ oa n hcons,
+        Measure.bind_apply MeasurableSet.univ Measurable.of_discrete.aemeasurable]
       simp only [Measure.map_apply (hcons _) MeasurableSet.univ,
-        Set.preimage_univ, ih, lintegral_const]
-      rw [pow_succ]
+        Set.preimage_univ, ih, lintegral_const, pow_succ]
 
 /-- Discrete list outputs make the success-mass power law available to `simp`. -/
 @[simp high, grind =]

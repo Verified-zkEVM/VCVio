@@ -51,45 +51,17 @@ theorem expectedCalls_thresholdFinderWithPools (n : ℕ) (C : Fin n → Type)
         counted_apply, StateT.run_modify, expectedCalls, AddWriterT.expectedCostNat,
         AddWriterT.expectedCost, AddWriterT.costs_def]
   | succ n ih =>
-      rw [runFinder_thresholdFinderWithPools_succ]
-      rw [expectedCalls_map_output
-        (fun children : Option (List _) => children.bind assembleChildren)]
-      let child := fun c : C 0 =>
-        (fun z => (z.1.map (fun t => (c, t)), z.2)) <$>
-          runFinder (thresholdFinderWithPools n (fun i => C i.succ)
-            (fun i => k i.succ) (fun i => pools i.succ)) (fun q => f (Fin.cons c q))
-      let T : ℝ≥0∞ := ∏ i : Fin n, (k i.succ : ℝ≥0∞)
-      have hchild : ∀ c, expectedCalls (child c) ≤ T := by
-        intro c
-        dsimp only [child]
-        rw [expectedCalls_map_output (Option.map (fun t => (c, t)))]
-        exact ih _ _ _ _
-      apply (expectedCalls_thresholdChildren child (k 0) (pools 0)).trans
-      have hsum : ((pools 0).map fun c => expectedCalls (child c)).sum ≤
-          ((pools 0).length : ℝ≥0∞) * T := by
-        have h := List.sum_le_length_nsmul ((pools 0).map fun c => expectedCalls (child c)) T
-          (by
-            intro x hx
-            obtain ⟨c, _, rfl⟩ := List.mem_map.mp hx
-            exact hchild c)
-        simpa only [List.length_map, nsmul_eq_mul] using h
-      rw [Fin.prod_univ_succ]
-      change (k 0 : ℝ≥0∞) * ((pools 0).map fun c => expectedCalls (child c)).sum /
-        (pools 0).length ≤ (k 0 : ℝ≥0∞) * T
-      by_cases hp : (pools 0).length = 0
-      · have hnil := List.length_eq_zero_iff.mp hp
-        simp [hnil]
-      · have hp0 : ((pools 0).length : ℝ≥0∞) ≠ 0 := by exact_mod_cast hp
-        have hpt : ((pools 0).length : ℝ≥0∞) ≠ ⊤ := by finiteness
-        calc
-          _ ≤ (k 0 : ℝ≥0∞) * (((pools 0).length : ℝ≥0∞) * T) / (pools 0).length := by
-            gcongr
-          _ = (k 0 : ℝ≥0∞) * T := by
-            rw [div_eq_mul_inv]
-            calc
-              _ = (k 0 : ℝ≥0∞) * T *
-                  (((pools 0).length : ℝ≥0∞) * ((pools 0).length : ℝ≥0∞)⁻¹) := by ring
-              _ = _ := by rw [ENNReal.mul_inv_cancel hp0 hpt, mul_one]
+      rw [runFinder_thresholdFinderWithPools_succ,
+        expectedCalls_map_output fun children : Option (List _) => children.bind assembleChildren,
+        Fin.prod_univ_succ]
+      refine (expectedCalls_thresholdChildren _ (k 0) (pools 0)).trans ?_
+      refine ENNReal.div_le_of_le_mul ?_
+      rw [mul_assoc]
+      gcongr
+      refine (List.sum_le_length_nsmul _ (∏ i : Fin n, (k i.succ : ℝ≥0∞))
+        (List.forall_mem_map.mpr fun c _ => ?_)).trans_eq (by simp [mul_comm])
+      rw [expectedCalls_map_output (Option.map (fun t => (c, t)))]
+      exact ih _ _ _ _
 
 /-- The computable threshold finder has unconditional expected complete-run count at most
 the product of the requested per-round thresholds. -/
@@ -98,7 +70,6 @@ theorem expectedCalls_thresholdFinder {n : ℕ} (C : Fin n → Type)
     (f : ((i : Fin n) → C i) → Bool) :
     expectedCalls (runFinder (thresholdFinder C k) f) ≤ ∏ i, (k i : ℝ≥0∞) :=
   expectedCalls_thresholdFinderWithPools n C k (fun i => challengePool (C i)) f
-
 
 /-! ## Success probability induction -/
 
@@ -171,7 +142,6 @@ theorem thresholdFinder_success_scaled {n : ℕ} (C : Fin n → Type)
         by
           apply add_le_add le_rfl
           exact mul_le_mul' le_rfl hstep
-
 
 /-! ## Tree-finder contract -/
 

@@ -185,14 +185,8 @@ theorem readRecord_expected_pairs_le_of_guess {γ : Type}
               ((((re, l), []), false), []))}[x = z] *
             ((z.2.1.1.2.length + (z.2.1.1.1.2.length - l.length) : ℕ) :
               ℝ≥0∞) := by
-  -- Instantiate the general carrier at the empty-drawn-list start state: the pre-existing term
-  -- vanishes (`[].count _ = 0`), the constant read-length factor `s.2.length + qH` becomes `qH`
-  -- (empty start read list), and `#new-attempts` becomes the target `#attempts`.
-  have hgen := readRecord_expected_pairs_general_of_guess ids M maxAttempts qH ε hε
+  simpa using readRecord_expected_pairs_general_of_guess ids M maxAttempts qH ε hε
     pk sk hGuess oa hQ ((((re, l), []), false), [])
-  simp only [List.count_nil, List.map_const', List.sum_replicate, smul_zero, Nat.sub_zero,
-    List.length_nil, Nat.cast_zero, mul_zero, tsum_zero, zero_add] at hgen
-  exact hgen
 
 /-- With empty start read and drawn lists, the expected pair count of the `deferredDrawReadImpl`
 run is at most `ε · qH` times the expected number of rejected draws and signing queries.
@@ -216,11 +210,8 @@ theorem readRecord_expected_pairs_le {γ : Type}
               ((((re, l), []), false), []))}[x = z] *
             ((z.2.1.1.2.length + (z.2.1.1.1.2.length - l.length) : ℕ) :
               ℝ≥0∞) := by
-  have hgen := readRecord_expected_pairs_general ids M maxAttempts qH ε p_abort hp₀ hp hε
+  simpa using readRecord_expected_pairs_general ids M maxAttempts qH ε p_abort hp₀ hp hε
     pk sk hGuess hAbort oa hQ ((((re, l), []), false), [])
-  simp only [List.count_nil, List.map_const', List.sum_replicate, smul_zero, Nat.sub_zero,
-    List.length_nil, Nat.cast_zero, mul_zero, tsum_zero, zero_add] at hgen
-  exact hgen
 
 /-- The expected number of recorded reads that hit the draw list is at most
 `qSrem * (qH + 1) * ε` times the finite geometric sum through exponent `maxAttempts`. -/
@@ -318,6 +309,15 @@ theorem readRecord_expected_coincidences_le_bounded {γ : Type}
   congr 1
   ring
 
+/-- A finite geometric sum in a loss term relaxes to `1 / (1 - p)`. The factor `c` may have any
+sign: if it is negative, both sides are zero. -/
+private lemma ofReal_mul_geomSum_le (c : ℝ) {p : ℝ} (hp₀ : 0 ≤ p) (hp : p < 1) (n : ℕ) :
+    ENNReal.ofReal (c * ∑ a ∈ Finset.range n, p ^ a) ≤ ENNReal.ofReal (c / (1 - p)) := by
+  rw [div_eq_mul_one_div, ENNReal.ofReal_mul' (Finset.sum_nonneg fun a _ => pow_nonneg hp₀ a),
+    ENNReal.ofReal_mul' (one_div_nonneg.2 (sub_nonneg.2 hp.le))]
+  gcongr
+  simpa [Nat.Ico_zero_eq_range] using geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp
+
 /-- The expected number of recorded reads that hit a rejected commitment is at most
 `qSrem · (qH + 1) · ε / (1 - p_abort)`. `countP_mem_le_sum_count` bounds the number of hits
 by the pair count, which counts all matching rejected commitments for each read. The pair charge
@@ -337,24 +337,9 @@ theorem readRecord_expected_coincidences_le {γ : Type}
         Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
             ((((re, l), []), false), []))}[x = z] *
           (z.2.2.countP (fun rc => decide (rc ∈ z.2.1.1.2)) : ℝ≥0∞))
-      ≤ ENNReal.ofReal ((qSrem : ℝ) * ((qH : ℝ) + 1) * ε / (1 - p_abort)) := by
-  have h := readRecord_expected_coincidences_le_bounded ids M maxAttempts qH ε p_abort hp₀
-    pk sk hGuess hAbort oa qSrem hQ re l
-  by_cases hε : 0 ≤ ε
-  · exact h.trans (ENNReal.ofReal_le_ofReal
-      (by
-        rw [div_eq_mul_one_div]
-        exact mul_le_mul_of_nonneg_left
-          (by simpa [Nat.Ico_zero_eq_range] using
-              geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp) (by positivity)))
-  · have hsum : 0 ≤ ∑ a ∈ Finset.range (maxAttempts + 1), p_abort ^ a :=
-      Finset.sum_nonneg fun a _ => pow_nonneg hp₀ a
-    have hzero : (qSrem : ℝ) * (qH + 1) * ε *
-        (∑ a ∈ Finset.range (maxAttempts + 1), p_abort ^ a) ≤ 0 :=
-      mul_nonpos_of_nonpos_of_nonneg
-        (mul_nonpos_of_nonneg_of_nonpos (by positivity) (le_of_not_ge hε)) hsum
-    rw [ENNReal.ofReal_eq_zero.mpr hzero] at h
-    exact h.trans bot_le
+      ≤ ENNReal.ofReal ((qSrem : ℝ) * ((qH : ℝ) + 1) * ε / (1 - p_abort)) :=
+  (readRecord_expected_coincidences_le_bounded ids M maxAttempts qH ε p_abort hp₀
+    pk sk hGuess hAbort oa qSrem hQ re l).trans (ofReal_mul_geomSum_le _ hp₀ hp _)
 
 /-- The ghost-blind adversarial-read bad mass is bounded by the finite read and reject
 coincidence charge. -/
@@ -371,22 +356,18 @@ theorem prEvent_ghostBlindImpl_bad_le_bounded
             ((M × Commit →ₒ Chal).QueryCache × (M × Commit →ₒ Chal).QueryCache) ×
               List M), false))}[z.2.2 = true]
       ≤ ENNReal.ofReal (qS * ((qH : ℝ) + 1) * ε *
-        (∑ a ∈ Finset.range (maxAttempts + 1), p_abort ^ a)) := by
+        (∑ a ∈ Finset.range (maxAttempts + 1), p_abort ^ a)) :=
   -- Reduce the ghost-blind bad mass to the deferred-draw run, then to the
   -- read-recording final-state predicate, then to the expected coincidence count (the Markov
   -- step), and charge that count by the numeric value-free bound.
-  refine le_trans (ghostBlind_bad_le_deferredDraw ids M maxAttempts pk sk (adv.main pk)
-    ((((∅, ∅), []), false) : GhostState M Commit Chal)
-    ((((∅, []), []), false) : DeferredState M Commit Chal)
-    ⟨rfl, rfl, fun mc h => absurd rfl h, by simp⟩) ?_
-  refine le_trans (deferredDraw_bad_le_readRecord ids M maxAttempts pk sk (adv.main pk)
-    ((((∅, []), []), false) : DeferredState M Commit Chal)
-    (((((∅, []), []), false), []) : DeferredReadState M Commit Chal)
-    ⟨rfl, fun h => absurd h (by simp)⟩) ?_
-  refine le_trans (readRecord_pred_le_expected_coincidences ids M maxAttempts pk sk (adv.main pk)
-    (((((∅, []), []), false), []) : DeferredReadState M Commit Chal)) ?_
-  exact readRecord_expected_coincidences_le_bounded ids M maxAttempts qH ε p_abort hp₀ pk sk
-    hGuess hAbort (adv.main pk) qS (hQ pk) ∅ []
+  calc
+    _ ≤ _ := ghostBlind_bad_le_deferredDraw ids M maxAttempts pk sk (adv.main pk) _
+      (((∅, []), []), false) ⟨rfl, rfl, fun mc h => absurd rfl h, by simp⟩
+    _ ≤ _ := deferredDraw_bad_le_readRecord ids M maxAttempts pk sk (adv.main pk) _
+      ((((∅, []), []), false), []) ⟨rfl, by simp⟩
+    _ ≤ _ := readRecord_pred_le_expected_coincidences ids M maxAttempts pk sk (adv.main pk) _
+    _ ≤ _ := readRecord_expected_coincidences_le_bounded ids M maxAttempts qH ε p_abort hp₀ pk sk
+      hGuess hAbort (adv.main pk) qS (hQ pk) ∅ []
 
 /-- **Ghost-blind ghost-read bound.** The ghost-blind run's adversarial-read bad mass is at
 most `qS·(qH+1)·ε/(1-p)`: the ghost-blind bad mass is reduced to the deferred-draw run
@@ -408,13 +389,9 @@ theorem prEvent_ghostBlindImpl_bad_le
           ((((∅, ∅), []) :
             ((M × Commit →ₒ Chal).QueryCache × (M × Commit →ₒ Chal).QueryCache) ×
               List M), false))}[z.2.2 = true]
-      ≤ ENNReal.ofReal (qS * ((qH : ℝ) + 1) * ε / (1 - p_abort)) := by
-  refine (prEvent_ghostBlindImpl_bad_le_bounded ids hr M maxAttempts adv qS qH ε p_abort
-    hp₀ hQ pk sk hGuess hAbort).trans (ENNReal.ofReal_le_ofReal ?_)
-  rw [div_eq_mul_one_div]
-  exact mul_le_mul_of_nonneg_left
-    (by simpa [Nat.Ico_zero_eq_range] using
-        geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp) (by positivity)
+      ≤ ENNReal.ofReal (qS * ((qH : ℝ) + 1) * ε / (1 - p_abort)) :=
+  (prEvent_ghostBlindImpl_bad_le_bounded ids hr M maxAttempts adv qS qH ε p_abort
+    hp₀ hQ pk sk hGuess hAbort).trans (ofReal_mul_geomSum_le _ hp₀ hp _)
 
 /-- The probability of ever reading a ghost point is at most `qS * (qH + 1) * ε` times the
 finite geometric sum through exponent `maxAttempts`. This includes abort bound one. -/
@@ -431,18 +408,18 @@ lemma prEvent_ghostRead_bad_le_bounded
             ((M × Commit →ₒ Chal).QueryCache × (M × Commit →ₒ Chal).QueryCache) ×
               List M), false))}[z.2.2 = true]
       ≤ ENNReal.ofReal (qS * (qH + 1) * ε *
-        (∑ a ∈ Finset.range (maxAttempts + 1), p_abort ^ a)) := by
-  refine (prEvent_ghostHybridImpl_bad_le_ghostBlind ids hr M maxAttempts adv pk sk).trans ?_
-  exact prEvent_ghostBlindImpl_bad_le_bounded ids hr M maxAttempts adv qS qH ε p_abort
-    hp₀ hQ pk sk hGuess hAbort
+        (∑ a ∈ Finset.range (maxAttempts + 1), p_abort ^ a)) :=
+  (prEvent_ghostHybridImpl_bad_le_ghostBlind ids hr M maxAttempts adv pk sk).trans
+    (prEvent_ghostBlindImpl_bad_le_bounded ids hr M maxAttempts adv qS qH ε p_abort
+      hp₀ hQ pk sk hGuess hAbort)
 
 /-- In the Prog → Trans hop, the probability that the adversary queries the random oracle at
 a point programmed by a rejected signing attempt is at most `qS · (qH + 1) · ε / (1 - p_abort)`.
 
-`prEvent_ghostRead_bad_le_bounded` transfers the collision event to the ghost-blind run, where
-the proof uses the expected number of recorded reads that hit a rejected commitment. The pair
-charge uses the deterministic read budget `qH`. The assumption `p_abort < 1` bounds the finite
-geometric sum in the expected count by `1 / (1 - p_abort)`. -/
+`prEvent_ghostHybridImpl_bad_le_ghostBlind` transfers the collision event to the ghost-blind run,
+where `prEvent_ghostBlindImpl_bad_le` bounds it by the expected number of recorded reads that hit
+a rejected commitment. The pair charge uses the deterministic read budget `qH`. The assumption
+`p_abort < 1` bounds the finite geometric sum in the expected count by `1 / (1 - p_abort)`. -/
 lemma prEvent_ghostRead_bad_le
     (qS qH : ℕ) (ε p_abort : ℝ) (hp₀ : 0 ≤ p_abort) (hp : p_abort < 1) (hε : 0 ≤ ε)
     (hQ : ∀ pk, FiatShamir.signHashQueryBound M
@@ -455,13 +432,10 @@ lemma prEvent_ghostRead_bad_le
           ((((∅, ∅), []) :
             ((M × Commit →ₒ Chal).QueryCache × (M × Commit →ₒ Chal).QueryCache) ×
               List M), false))}[z.2.2 = true]
-      ≤ ENNReal.ofReal (qS * (qH + 1) * ε / (1 - p_abort)) := by
-  refine (prEvent_ghostRead_bad_le_bounded ids hr M maxAttempts adv qS qH ε p_abort
-    hp₀ hQ pk sk hGuess hAbort).trans (ENNReal.ofReal_le_ofReal ?_)
-  rw [div_eq_mul_one_div]
-  exact mul_le_mul_of_nonneg_left
-    (by simpa [Nat.Ico_zero_eq_range] using
-        geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp) (by positivity)
+      ≤ ENNReal.ofReal (qS * (qH + 1) * ε / (1 - p_abort)) :=
+  (prEvent_ghostHybridImpl_bad_le_ghostBlind ids hr M maxAttempts adv pk sk).trans
+    (prEvent_ghostBlindImpl_bad_le ids hr M maxAttempts adv qS qH ε p_abort hp₀ hp hε hQ pk sk
+      hGuess hAbort)
 
 end scaffold
 

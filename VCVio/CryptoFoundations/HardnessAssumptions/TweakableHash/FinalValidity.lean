@@ -134,16 +134,13 @@ variable [DecidableEq Tweak]
 /-- The executable check recognizes exactly the final predicate. -/
 theorem validBool_eq_true_iff (numTargets : ℕ) (tweakOf : Q → Tweak) (st : State Q Tweak) :
     validBool numTargets tweakOf st = true ↔ Valid numTargets tweakOf st := by
-  simp [validBool, Valid, List.disjoint_iff_ne]
-  tauto
+  simp [validBool, Valid, List.disjoint_iff_ne, and_assoc]
 
 /-- The invariant has the literal `decide (Valid …)` form. -/
 theorem Invariant.eq_decide (numTargets : ℕ) (tweakOf : Q → Tweak) (st : State Q Tweak)
     (hinv : Invariant numTargets tweakOf st) :
     st.valid = decide (Valid numTargets tweakOf st) := by
-  rw [hinv]
-  apply Bool.eq_iff_iff.mpr
-  simp [validBool_eq_true_iff]
+  rw [hinv, Bool.eq_iff_iff, decide_eq_true_iff, validBool_eq_true_iff]
 
 /-- The initial monitor satisfies the exact final predicate. -/
 theorem invariant_initial (numTargets : ℕ) (tweakOf : Q → Tweak) :
@@ -155,66 +152,14 @@ predicate. -/
 theorem Invariant.recordTarget (numTargets : ℕ) (tweakOf : Q → Tweak) (st : State Q Tweak)
     (q : Q) (hinv : Invariant numTargets tweakOf st) :
     Invariant numTargets tweakOf (st.recordTarget numTargets tweakOf q) := by
-  rcases st with ⟨challenges, collectionTweaks, valid⟩
-  simp only [Invariant, State.recordTarget] at hinv ⊢
-  rw [hinv]
-  apply Bool.eq_iff_iff.mpr
-  have hcore :
-      ((((challenges.length ≤ numTargets ∧ (challenges.map tweakOf).Nodup) ∧
-          ∀ a ∈ challenges, ∀ b ∈ collectionTweaks, tweakOf a ≠ b) ∧
-          challenges.length < numTargets) ∧
-        (∀ x ∈ challenges, tweakOf x ≠ tweakOf q) ∧
-          tweakOf q ∉ collectionTweaks) ↔
-        ((challenges.length < numTargets ∧ (challenges.map tweakOf).Nodup ∧
-            ∀ x ∈ challenges, tweakOf x ≠ tweakOf q) ∧
-          ∀ a : Tweak, (∃ x ∈ challenges, tweakOf x = a) ∨ a = tweakOf q →
-            ∀ b ∈ collectionTweaks, a ≠ b) := by
-    constructor
-    · rintro ⟨⟨⟨⟨hlen, hnodup⟩, hdisjoint⟩, hlt⟩, hfresh, hnotColl⟩
-      refine ⟨⟨hlt, hnodup, hfresh⟩, ?_⟩
-      intro a ha b hb
-      rcases ha with ⟨x, hx, rfl⟩ | rfl
-      · exact hdisjoint x hx b hb
-      · intro heq
-        exact hnotColl (heq ▸ hb)
-    · rintro ⟨⟨hlt, hnodup, hfresh⟩, hdisjoint⟩
-      refine ⟨⟨⟨⟨Nat.le_of_lt hlt, hnodup⟩, ?_⟩, hlt⟩, hfresh, ?_⟩
-      · intro x hx b hb
-        exact hdisjoint (tweakOf x) (Or.inl ⟨x, hx, rfl⟩) b hb
-      · intro hmem
-        exact hdisjoint (tweakOf q) (Or.inr rfl) (tweakOf q) hmem rfl
-  simpa [validBool, TweakFresh, TweakReserved, List.nodup_append] using hcore
+  grind [Invariant, State.recordTarget, validBool, TweakFresh, TweakReserved]
 
 /-- Recording a collection query preserves exact correspondence between the poison bit and the
 final predicate. -/
 theorem Invariant.recordCollection (numTargets : ℕ) (tweakOf : Q → Tweak) (st : State Q Tweak)
     (t : Tweak) (hinv : Invariant numTargets tweakOf st) :
     Invariant numTargets tweakOf (st.recordCollection tweakOf t) := by
-  rcases st with ⟨challenges, collectionTweaks, valid⟩
-  simp only [Invariant, State.recordCollection] at hinv ⊢
-  rw [hinv]
-  apply Bool.eq_iff_iff.mpr
-  have hcore :
-      (((challenges.length ≤ numTargets ∧ (challenges.map tweakOf).Nodup) ∧
-          ∀ a ∈ challenges, ∀ b ∈ collectionTweaks, tweakOf a ≠ b) ∧
-        ∀ x ∈ challenges, tweakOf x ≠ t) ↔
-        ((challenges.length ≤ numTargets ∧ (challenges.map tweakOf).Nodup) ∧
-          ∀ a ∈ challenges, ∀ b : Tweak, (b ∈ collectionTweaks ∨ b = t) →
-            tweakOf a ≠ b) := by
-    constructor
-    · rintro ⟨⟨⟨hlen, hnodup⟩, hdisjoint⟩, hunreserved⟩
-      refine ⟨⟨hlen, hnodup⟩, ?_⟩
-      intro x hx b hb
-      rcases hb with hb | rfl
-      · exact hdisjoint x hx b hb
-      · exact hunreserved x hx
-    · rintro ⟨⟨hlen, hnodup⟩, hdisjoint⟩
-      refine ⟨⟨⟨hlen, hnodup⟩, ?_⟩, ?_⟩
-      · intro x hx b hb
-        exact hdisjoint x hx b (Or.inl hb)
-      · intro x hx
-        exact hdisjoint x hx t (Or.inr rfl)
-  simpa [validBool, TweakReserved] using hcore
+  grind [Invariant, State.recordCollection, validBool, TweakReserved, List.mem_map_of_mem]
 
 end Correspondence
 

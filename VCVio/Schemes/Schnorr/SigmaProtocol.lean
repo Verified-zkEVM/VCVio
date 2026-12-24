@@ -106,9 +106,7 @@ theorem sigma_complete (g : G) :
   rw [← prEvent_eq_evalDist_singleton]
   have h_eq : sk • g = pk := of_decide_eq_true h
   simp only [sigma, monad_norm]
-  have hverify : ∀ (r c : F), (r + c * sk) • g = r • g + c • pk := by
-    intro r c; rw [add_smul, mul_smul, h_eq]
-  simp [hverify]
+  simp [add_smul, mul_smul, h_eq]
 
 /-- Special soundness: from two accepting transcripts `(R, c₁, z₁)` and `(R, c₂, z₂)` with
 `c₁ ≠ c₂`, the extracted witness `(z₁ - z₂) * (c₁ - c₂)⁻¹` satisfies the relation. -/
@@ -121,13 +119,7 @@ theorem sigma_speciallySound (g : G) :
   simp only [decide_eq_true_eq] at h_v1 h_v2 ⊢
   have h_sub : (z₁ - z₂) • g = (c₁ - c₂) • pk := by
     rw [sub_smul, sub_smul, h_v1, h_v2, add_sub_add_left_eq_sub]
-  have h_ne' : c₁ - c₂ ≠ 0 := sub_ne_zero.mpr h_ne
-  calc ((z₁ - z₂) * (c₁ - c₂)⁻¹) • g
-      = (c₁ - c₂)⁻¹ • ((z₁ - z₂) • g) := by rw [mul_comm, mul_smul]
-    _ = (c₁ - c₂)⁻¹ • ((c₁ - c₂) • pk) := by rw [h_sub]
-    _ = ((c₁ - c₂)⁻¹ * (c₁ - c₂)) • pk := by rw [← mul_smul]
-    _ = (1 : F) • pk := by rw [inv_mul_cancel₀ h_ne']
-    _ = pk := one_smul F pk
+  rw [mul_comm, mul_smul, h_sub, inv_smul_smul₀ (sub_ne_zero.mpr h_ne)]
 
 /-- Full transcript simulator: pick `c, z ← F`, compute commitment from verification equation. -/
 def simTranscript (g : G) (pk : G) : ProbComp (G × F × F) := do
@@ -155,22 +147,12 @@ theorem sigma_hvzk (g : G) :
     (sigma F G g).PerfectHVZK (simTranscript F G g) := by
   intro pk sk h_sk
   have h_eq : sk • g = pk := of_decide_eq_true h_sk
-  let : MeasurableSpace (G × F × F) := ⊤
-  refine EvalDistEq.of_evalDist_eq ?_
-  calc 𝒟[(sigma F G g).realTranscript pk sk]
-      = 𝒟[do
-          let c ← $ᵗ F
-          let r ← $ᵗ F
-          pure (((r + c * sk) • g - c • pk, c, r + c * sk) : G × F × F)] := by
-        rw [realTranscript_eq_indep, OracleComp.evalDist_bind_bind_swap]
-        simp [← h_eq, add_smul, mul_smul]
-    _ = 𝒟[simTranscript F G g pk] := by
-        unfold simTranscript
-        refine evalDist_eq_of_relTriple_eqRel (spec₁ := unifSpec) (spec₂ := unifSpec) ?_
-        rvcstep
-        intro c _ hc; subst hc
-        rvcstep using (· + c * sk)
-        exact ⟨fun _ _ h => add_right_cancel h, fun z => ⟨z - c * sk, sub_add_cancel z _⟩⟩
+  rw [realTranscript_eq_indep]
+  refine (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans (EvalDistEq.bind_right _ fun c => ?_)
+  have h := (SampleableType.map_uniformSample_evalDistEq_of_bijective
+    (Equiv.addRight (c * sk)).bijective).bind_left
+      (fun z => (pure (z • g - c • pk, c, z) : ProbComp (G × F × F)))
+  simpa [← h_eq, add_smul, mul_smul] using h
 
 /-! ## Companion facts for the Fiat-Shamir reduction
 
@@ -200,13 +182,11 @@ theorem sigma_simCommitPredictability [Fintype F] (g : G)
   classical
   let : Fintype G := Fintype.ofBijective _ hg
   intro pk c₀
-  have hcard_FG : Fintype.card G = Fintype.card F := (Fintype.card_of_bijective hg).symm
   have h_inner : ∀ c : F,
-      Pr{let z ← $ᵗ F}[z • g - c • pk = c₀] = (Fintype.card F : ℝ≥0∞)⁻¹ := fun c =>
-    (SampleableType.prEvent_uniformSample_comp_of_bijective
-      (f := fun z : F => z • g - c • pk) ((Equiv.subRight (c • pk)).bijective.comp hg)
-      (· = c₀)).trans
-      ((SampleableType.prEvent_uniformSample_eq_singleton c₀).trans (by rw [hcard_FG]))
+      Pr{let z ← $ᵗ F}[z • g - c • pk = c₀] = (Fintype.card F : ℝ≥0∞)⁻¹ := fun c => by
+    rw [Fintype.card_of_bijective hg, ← SampleableType.prEvent_uniformSample_eq_singleton c₀]
+    exact SampleableType.prEvent_uniformSample_comp_of_bijective
+      ((Equiv.subRight (c • pk)).bijective.comp hg) (· = c₀)
   refine prEvent_bind_le_of_forall_le ($ᵗ F) _ (fun t : G × F × F => t.1 = c₀) fun c => ?_
   simpa only [prEvent_norm] using (h_inner c).le
 

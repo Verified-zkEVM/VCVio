@@ -40,37 +40,30 @@ variable {F G : Type}
   fun g X Y T => Prod.fst <$> runGen (Model.group G) (fun _ => id) A
     (fun _ => [g, X, Y, T])
 
+/-- Four monomials whose exponents have the weights `0`, `1`, `2`, `3`, for the variable weights
+`1`, `2`, `3`, are linearly independent. -/
+private theorem linearIndependent_monomial_of_weight [Field F] (e : Fin 4 → Fin 3 →₀ ℕ)
+    (he : ∀ i, e i 0 + 2 * e i 1 + 3 * e i 2 = i) :
+    LinearIndependent F fun i => monomial (e i) (1 : F) := by
+  simpa [Function.comp_def] using (basisMonomials (Fin 3) F).linearIndependent.comp e
+    fun i j h => Fin.ext (by rw [← he i, ← he j, h])
+
 private theorem ddh_left_independent [Field F] :
     LinearIndependent F
       ([1, X 0, X 1, X 0 * X 1] : List (MvPolynomial (Fin 3) F)).get := by
-  let e : Fin 4 → (Fin 3 →₀ ℕ) :=
-    ![0, Finsupp.single 0 1, Finsupp.single 1 1, Finsupp.single 0 1 + Finsupp.single 1 1]
-  have he : Function.Injective e := by
-    intro i j h
-    have h₀ := congrArg (fun f : Fin 3 →₀ ℕ => f 0) h
-    have h₁ := congrArg (fun f : Fin 3 →₀ ℕ => f 1) h
-    have h₂ := congrArg (fun f : Fin 3 →₀ ℕ => f 2) h
-    clear h
-    fin_cases i <;> fin_cases j <;> simp_all [e]
-  convert (basisMonomials (Fin 3) F).linearIndependent.comp e he using 1
+  convert linearIndependent_monomial_of_weight (F := F)
+    ![0, .single 0 1, .single 1 1, .single 0 1 + .single 1 1]
+    (by intro i; fin_cases i <;> simp) using 1
   funext i
-  fin_cases i <;> simp [e, coe_basisMonomials, X, monomial_mul_monomial]
+  fin_cases i <;> simp [X, monomial_mul_monomial]
 
 private theorem ddh_right_independent [Field F] :
     LinearIndependent F
       ([1, X 0, X 1, X 2] : List (MvPolynomial (Fin 3) F)).get := by
-  let e : Fin 4 → (Fin 3 →₀ ℕ) :=
-    ![0, Finsupp.single 0 1, Finsupp.single 1 1, Finsupp.single 2 1]
-  have he : Function.Injective e := by
-    intro i j h
-    have h₀ := congrArg (fun f : Fin 3 →₀ ℕ => f 0) h
-    have h₁ := congrArg (fun f : Fin 3 →₀ ℕ => f 1) h
-    have h₂ := congrArg (fun f : Fin 3 →₀ ℕ => f 2) h
-    clear h
-    fin_cases i <;> fin_cases j <;> simp_all [e]
-  convert (basisMonomials (Fin 3) F).linearIndependent.comp e he using 1
+  convert linearIndependent_monomial_of_weight (F := F)
+    ![0, .single 0 1, .single 1 1, .single 2 1] (by intro i; fin_cases i <;> simp) using 1
   funext i
-  fin_cases i <;> simp [e, coe_basisMonomials, X]
+  fin_cases i <;> simp [X]
 
 /-- The real DDH table `[1, X₀, X₁, X₀ * X₁]` and the random DDH table
 `[1, X₀, X₁, X₂]` have the same linear relation kernel over any field. -/
@@ -88,39 +81,20 @@ theorem ddhTables_degreeLE [Field F] :
       (fun _ : Unit => [1, X 0, X 1, X 0 * X 1]) ∧
     DegreeLE (F := F) (ι := Fin 3) (fun _ => 1)
       (fun _ : Unit => [1, X 0, X 1, X 2]) := by
-  constructor
-  · intro s p hp
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+  constructor <;> intro s p hp <;>
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp <;>
     rcases hp with rfl | rfl | rfl | rfl
-    · simp
-    · simp
-    · simp
-    · exact (totalDegree_mul _ _).trans (by simp)
-  · intro s p hp
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl | rfl | rfl <;> simp
+  case left.inr.inr.inr => exact (totalDegree_mul _ _).trans (by simp)
+  all_goals simp
 
 private theorem uniform_fin_three [SampleableType F] :
     (do let a ← $ᵗ F; let b ← $ᵗ F; let c ← $ᵗ F
         pure (![a, b, c] : Fin 3 → F)) =ᵈ ($ᵗ (Fin 3 → F) : ProbComp _) := by
-  have hb : Function.Bijective (Function.uncurry
-      (fun (a : F) (bc : F × F) => (![a, bc.1, bc.2] : Fin 3 → F))) := by
-    constructor
-    · intro a b h
-      have h₀ := congrFun h 0
-      have h₁ := congrFun h 1
-      have h₂ := congrFun h 2
-      apply Prod.ext
-      · simpa [Function.uncurry] using h₀
-      · exact Prod.ext (by simpa [Function.uncurry] using h₁) (by simpa [Function.uncurry] using h₂)
-    · intro f
-      refine ⟨(f 0, f 1, f 2), ?_⟩
-      funext i
-      fin_cases i <;> rfl
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa only [SampleableType.uniformSample_prod_eq_bind, prEvent_norm] using
-    SampleableType.prEvent_uniformSample_pair_of_bijective hb p
+  have hb : Function.Bijective fun p : F × F × F => (![p.1, p.2.1, p.2.2] : Fin 3 → F) :=
+    ⟨fun a b h => by simpa [Prod.ext_iff] using h,
+      fun f => ⟨(f 0, f 1, f 2), by ext i; fin_cases i <;> rfl⟩⟩
+  simpa [SampleableType.uniformSample_prod_eq_bind] using
+    SampleableType.map_uniformSample_evalDistEq_of_bijective hb
 
 private theorem runGen_ddh [Field F] [DecidableEq F] [AddCommGroup G] [Module F G]
     [DecidableEq G] (g : G) (hg : g ≠ 0) (x : Fin 3 → F)
@@ -132,11 +106,8 @@ private theorem runGen_ddh [Field F] [DecidableEq F] [AddCommGroup G] [Module F 
       (fun _ => [g, x 0 • g, x 1 • g, MvPolynomial.eval x p • g]) := by
     funext u
     simp [mapTbl, evalAt_apply]
-  unfold DDHAdversary.ofGeneric
-  rw [← ht]
-  have h := runGen_group_mapTbl_evalAt g hg x A (fun _ => [1, X 0, X 1, p])
-  rw [h]
-  simp only [Functor.map_map, Prod.map, id_eq, groupSig, discreteSig]
+  rw [DDHAdversary.ofGeneric, ← ht]
+  exact (congrArg _ (runGen_group_mapTbl_evalAt g hg x A _)).trans (Functor.map_map ..)
 
 private theorem real_experiment_evalDistEq [Field F] [DecidableEq F] [SampleableType F]
     [AddCommGroup G] [Module F G] [DecidableEq G]
@@ -145,18 +116,10 @@ private theorem real_experiment_evalDistEq [Field F] [DecidableEq F] [Sampleable
       (do let x ← $ᵗ (Fin 3 → F)
           Prod.fst <$> runGen (symbolic F groupSig (Fin 3))
             (fun _ p => MvPolynomial.eval x p) A (fun _ => [1, X 0, X 1, X 0 * X 1])) := by
-  have hs := (uniform_fin_three (F := F)).bind_left (fun x =>
-    DDHAdversary.ofGeneric A g (x 0 • g) (x 1 • g) ((x 0 * x 1) • g))
-  have hc := EvalDistEq.bind_right ($ᵗ F : ProbComp F) (fun a =>
-    EvalDistEq.bind_right ($ᵗ F : ProbComp F) (fun b =>
-      OracleComp.EvalDistEq.bind_const ($ᵗ F)
-        (DDHAdversary.ofGeneric A g (a • g) (b • g) ((a * b) • g))))
-  have he := hc.symm.trans (by
-    simpa only [bind_assoc, pure_bind, Matrix.cons_val_zero, Matrix.cons_val_one] using hs)
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa [DiffieHellman.ddhRealExperiment, ← runGen_ddh g hg, prEvent_norm] using
-    he.prEvent_eq p
+  refine .trans (EvalDistEq.bind_right _ fun a => EvalDistEq.bind_right _ fun b =>
+    (OracleComp.EvalDistEq.bind_const ($ᵗ F) _).symm) ?_
+  simpa [← runGen_ddh g hg] using (uniform_fin_three (F := F)).bind_left fun x =>
+    DDHAdversary.ofGeneric A g (x 0 • g) (x 1 • g) ((x 0 * x 1) • g)
 
 private theorem random_experiment_evalDistEq [Field F] [DecidableEq F] [SampleableType F]
     [AddCommGroup G] [Module F G] [DecidableEq G]
@@ -165,12 +128,9 @@ private theorem random_experiment_evalDistEq [Field F] [DecidableEq F] [Sampleab
       (do let x ← $ᵗ (Fin 3 → F)
           Prod.fst <$> runGen (symbolic F groupSig (Fin 3))
             (fun _ p => MvPolynomial.eval x p) A (fun _ => [1, X 0, X 1, X 2])) := by
-  have hs := (uniform_fin_three (F := F)).bind_left (fun x =>
-    DDHAdversary.ofGeneric A g (x 0 • g) (x 1 • g) (x 2 • g))
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa [DiffieHellman.ddhRandomExperiment, ← runGen_ddh g hg, prEvent_norm] using
-    hs.prEvent_eq p
+  simpa [DiffieHellman.ddhRandomExperiment, ← runGen_ddh g hg] using
+    (uniform_fin_three (F := F)).bind_left fun x =>
+      DDHAdversary.ofGeneric A g (x 0 • g) (x 1 • g) (x 2 • g)
 
 /-- A generic DDH adversary using at most `q` group operations has advantage at most
 `3 * (q + 5).choose 2 / |F|` in the ordinary real and random experiments.
@@ -183,39 +143,17 @@ theorem ddhAdvantage_ofGeneric_le [Field F] [Fintype F] [SampleableType F]
       (3 * (q + 5).choose 2 : ℕ) / (Fintype.card F : ℝ≥0∞) := by
   classical
   let : MeasurableSpace ((Fin 3 → F) × Bool) := ⊤
-  let left : ProbComp ((Fin 3 → F) × Bool) := do
-    let x ← $ᵗ (Fin 3 → F)
-    let z ← runGen (symbolic F groupSig (Fin 3))
-      (fun _ p => MvPolynomial.eval x p) A (fun _ => [1, X 0, X 1, X 0 * X 1])
-    pure (x, z.1)
-  let right : ProbComp ((Fin 3 → F) × Bool) := do
-    let x ← $ᵗ (Fin 3 → F)
-    let z ← runGen (symbolic F groupSig (Fin 3))
-      (fun _ p => MvPolynomial.eval x p) A (fun _ => [1, X 0, X 1, X 2])
-    pure (x, z.1)
-  have hl : DiffieHellman.ddhRealExperiment g (DDHAdversary.ofGeneric A) =ᵈ
-      Prod.snd <$> left := by
-    simpa only [left, map_bind, map_pure, bind_pure_comp, Functor.map_map, Function.comp_def] using
-      real_experiment_evalDistEq g hg A
-  have hr : DiffieHellman.ddhRandomExperiment g (DDHAdversary.ofGeneric A) =ᵈ
-      Prod.snd <$> right := by
-    simpa only [right, map_bind, map_pure, bind_pure_comp, Functor.map_map, Function.comp_def] using
-      random_experiment_evalDistEq g hg A
-  rw [DiffieHellman.ddhAdvantage, hl.evalDist_eq, hr.evalDist_eq]
-  have hb := measureETVDist_runGen_sameKernel_uniform_le A hq
-    (fun _ => [1, X 0, X 1, X 0 * X 1]) (fun _ => [1, X 0, X 1, X 2])
-    ddhTables_degreeLE.1 ddhTables_degreeLE.2 ddhTables_sameKernel
-  calc
-    _ ≤ measureETVDist (Prod.snd <$> left) (Prod.snd <$> right) :=
-      measure_absDiff_apply_le_measureETVDist _ _ (MeasurableSet.singleton true)
-    _ ≤ measureETVDist left right := measureETVDist_map_le _ _ _ Measurable.of_discrete
-    _ ≤ ((q + 5).choose 2 : ℝ≥0∞) * (2 / Fintype.card F) +
-        ((q + 5).choose 2 : ℝ≥0∞) * (1 / Fintype.card F) := by
-      simpa [left, right, groupSig, discreteSig, Nat.add_comm 4 q, Nat.add_assoc] using hb
-    _ = _ := by
-      simp only [Nat.cast_mul, Nat.cast_ofNat, div_eq_mul_inv]
-      rw [← mul_add, ← add_mul]
-      norm_num
-      ac_rfl
+  have hm := (measureETVDist_map_le _ _ Prod.snd Measurable.of_discrete).trans
+    (measureETVDist_runGen_sameKernel_uniform_le A hq _ _
+      ddhTables_degreeLE.1 ddhTables_degreeLE.2 ddhTables_sameKernel)
+  simp only [map_bind, bind_pure_comp, Functor.map_map] at hm
+  rw [DiffieHellman.ddhAdvantage, (real_experiment_evalDistEq g hg A).evalDist_eq,
+    (random_experiment_evalDistEq g hg A).evalDist_eq]
+  refine ((measure_absDiff_apply_le_measureETVDist _ _
+    (MeasurableSet.singleton true)).trans hm).trans_eq ?_
+  simp only [Finset.univ_unique, Finset.sum_singleton, List.length_cons, List.length_nil]
+  rw [show 0 + 1 + 1 + 1 + 1 + q + 1 = q + 5 by omega]
+  push_cast [div_eq_mul_inv]
+  ring
 
 end GroupModel

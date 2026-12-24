@@ -30,8 +30,7 @@ theorem boundedChallenge_injective (p c : ℕ) (hc : c ≤ p) :
     Function.Injective (boundedChallenge p c) := by
   intro x y h
   apply Fin.ext
-  have hv := congrArg ZMod.val h
   simpa only [boundedChallenge, ZMod.val_natCast_of_lt (x.isLt.trans_le hc),
-    ZMod.val_natCast_of_lt (y.isLt.trans_le hc)] using hv
+    ZMod.val_natCast_of_lt (y.isLt.trans_le hc)] using congrArg ZMod.val h
 
 end Schnorr

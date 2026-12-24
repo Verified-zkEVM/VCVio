@@ -17,8 +17,8 @@ public meta import VCVio.ProgramLogic.Tactics.Common.Suggestions
 # Common Program-Logic Tactic Infrastructure
 
 Aggregator import for the shared metaprogramming layer underlying the unary and relational
-program-logic tactics: the core helpers, naming utilities, spec IR, rule registries, backward
-reasoning, raw-`wp` step dispatch, and `Try this` suggestions.
+program-logic tactics: the core helpers, naming utilities, spec IR, the `@[vcspec]` registry,
+backward rules, and `Try this` suggestions.
 -/
 
 public meta section
