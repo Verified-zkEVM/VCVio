@@ -218,18 +218,24 @@ private def fischlinUnifSearch {Stmt Wit Commit PrvState Chal Resp : Type}
           if h.val < h'.val then some (ω, resp, h) else some (ω', resp', h')
       fischlinUnifSearch σ pk sk sc rest newBest
 
-/-- **Per-repetition tail bound.** The probability that `fischlinUnifSearch`'s kept hash exceeds
-`k` is at most the corresponding `minUnifAux` tail probability. The `σ.respond` draws are
-discarded by the hash projection, and they can only lose probability mass through failure, so the
-hash-only model `minUnifAux` dominates. Proved by induction on the challenge list. -/
-private lemma fischlinUnifSearch_prEvent_minGt_le
+private lemma bind_mass_of_constant {A B : Type} (p : ProbComp A) (f : A → ProbComp B)
+    (E : B → Prop) {r : ℝ≥0∞}
+    (h : ∀ x ∈ support p, Pr{let y ← f x}[E y] = r) :
+    Pr{let y ← p >>= f}[E y] = r :=
+  le_antisymm (prEvent_bind_le_of_forall_le_of_support p f E fun x hx => (h x hx).le)
+    (le_prEvent_bind_of_forall_le_of_support p (prEvent_true_eq_one p) f E fun x hx =>
+      (h x hx).ge)
+
+/-- Projecting a fresh search to its kept hash preserves every minimum tail exactly.
+The response draws in the model are lossless. -/
+private lemma fischlinUnifSearch_prEvent_minGt
     {Stmt Wit Commit PrvState Chal Resp : Type} {rel : Stmt → Wit → Bool} {b : ℕ}
     (σ : SigmaProtocol ProbComp Stmt Wit Commit PrvState Chal Resp rel)
     (pk : Stmt) (sk : Wit) (sc : PrvState) (k : ℕ)
     (cs : List Chal) (best : Option (Chal × Resp × Fin (2 ^ b))) :
     Pr{let o ← fischlinUnifSearch σ pk sk sc cs best}[minGt k
         (o.map (fun t : Chal × Resp × Fin (2 ^ b) => t.2.2))]
-      ≤ Pr{let o ← (minUnifAux b cs.length
+      = Pr{let o ← (minUnifAux b cs.length
           (best.map (fun t : Chal × Resp × Fin (2 ^ b) => t.2.2)))}[minGt k o] := by
   classical
   induction cs generalizing best with
@@ -242,15 +248,15 @@ private lemma fischlinUnifSearch_prEvent_minGt_le
       rw [fischlinUnifSearch]
       unfold minUnifAux
       simp only [List.length_cons]
-      refine prEvent_bind_le_of_forall_le _ _ _ (fun resp => ?_)
+      refine bind_mass_of_constant _ _ _ (fun resp _ => ?_)
       rw [prEvent_bind_eq_sum_fintype, prEvent_bind_eq_sum_fintype]
-      refine Finset.sum_le_sum (fun h _ => mul_le_mul' le_rfl ?_)
+      refine Finset.sum_congr rfl (fun h _ => congrArg (_ * ·) ?_)
       by_cases hh : h.val = 0
       · simp only [hh, ite_true]
         rw [prEvent_pure, prEvent_pure]
         simp [minGt]
       · simp only [hh, ite_false]
-        refine le_trans (ih _) (le_of_eq ?_)
+        rw [ih]
         congr 3
         cases best with
         | none => simp [Option.map]
@@ -1210,6 +1216,35 @@ private lemma fischlinUnifSearch_match_verify
       (fun ω' resp' h' heq => by simp at heq) ho
   exact verify_of_perfectlyComplete σ hc pk sk hrel pc sc hpc ω resp hresp
 
+private theorem challenges_nonempty [FinEnum Chal] [Inhabited Chal] :
+    FinEnum.toList Chal ≠ [] := by
+  have h := FinEnum.mem_toList (default : Chal)
+  exact List.ne_nil_of_mem h
+
+/-- On every honest outcome, all the individual transcripts pass. Only the total
+score test can reject. -/
+private theorem search_all_verified [FinEnum Chal] [Inhabited Chal] [Inhabited Resp]
+    (hc : σ.PerfectlyComplete) (pk : Stmt) (sk : Wit) (hrel : rel pk sk = true)
+    (commits : Fin ρ → Commit × PrvState)
+    (hcommits : commits ∈ support (Fin.mOfFn ρ fun _ => σ.commit pk sk))
+    (bs : Fin ρ → Option (Chal × Resp × Fin (2 ^ b)))
+    (hbs : bs ∈ support (Fin.mOfFn ρ fun i =>
+      fischlinUnifSearch σ pk sk (commits i).2 (FinEnum.toList Chal) none)) :
+    ((List.finRange ρ).all fun i =>
+      match bs i with
+      | some (ω, resp, _) => σ.verify pk (commits i).1 ω resp
+      | none => σ.verify pk (commits i).1 default default) = true := by
+  rw [List.all_eq_true]
+  intro i _
+  obtain ⟨hsome, hver⟩ := fischlinUnifSearch_match_verify σ hc pk sk hrel (commits i).1
+    (commits i).2 (mem_support_mOfFn ρ _ commits hcommits i)
+    (FinEnum.toList Chal) challenges_nonempty (bs i) (mem_support_mOfFn ρ _ bs hbs i)
+  cases hbi : bs i with
+  | none => rw [hbi] at hsome; simp at hsome
+  | some t =>
+      obtain ⟨ω, resp, h⟩ := t
+      simpa using hver ω resp h hbi
+
 /-- **B2 (probability bound).** The model game rejects with probability at most
 `completenessError ρ b S (FinEnum.card Chal)`.
 
@@ -1228,13 +1263,6 @@ private lemma model_reject_le [FinEnum Chal] [Inhabited Chal] [Inhabited Resp]
   have hrel : rel pk sk = true := hr.gen_sound pk sk hpksk
   simp only
   refine prEvent_bind_le_of_forall_le_of_support _ _ _ (fun commits hcommits => ?_)
-  -- Each commitment lies in the support of `σ.commit pk sk`.
-  have hci : ∀ i, (commits i) ∈ support (σ.commit pk sk) :=
-    fun i => mem_support_mOfFn ρ _ commits hcommits i
-  -- The challenge list is non-empty, so the search always returns a verified triple.
-  have hcs : (FinEnum.toList Chal) ≠ [] := by
-    have : (default : Chal) ∈ FinEnum.toList Chal := FinEnum.mem_toList _
-    intro h; rw [h] at this; exact absurd this (by simp)
   -- Per-coordinate minimum-hash contribution.
   set minH : (Fin ρ → Option (Chal × Resp × Fin (2 ^ b))) → Fin ρ → ℕ :=
     fun bs i => match bs i with | some (_, _, h) => h.val | none => 0 with hminH
@@ -1245,22 +1273,7 @@ private lemma model_reject_le [FinEnum Chal] [Inhabited Chal] [Inhabited Resp]
   refine le_trans (prEvent_mono_of_support _ _ (fun bs => S < ∑ i, minH bs i)
     (fun bs hbs hfalse => ?_)) ?_
   · -- On the support, `allVerified = true`, so a `false` verdict means `S < hashSum`.
-    have hbsi : ∀ i, (bs i) ∈
-        support (fischlinUnifSearch σ pk sk (commits i).2 (FinEnum.toList Chal) none) :=
-      fun i => mem_support_mOfFn ρ _ bs hbs i
-    have hall : ((List.finRange ρ).all fun i =>
-        match bs i with
-        | some (ω, resp, _) => σ.verify pk (commits i).1 ω resp
-        | none => σ.verify pk (commits i).1 default default) = true := by
-      rw [List.all_eq_true]
-      intro i _
-      obtain ⟨hsome, hver⟩ := fischlinUnifSearch_match_verify σ hc pk sk hrel (commits i).1
-        (commits i).2 (hci i) (FinEnum.toList Chal) hcs (bs i) (hbsi i)
-      cases hbi : bs i with
-      | none => rw [hbi] at hsome; simp at hsome
-      | some t =>
-          obtain ⟨ω, resp, h⟩ := t
-          simpa using hver ω resp h hbi
+    have hall := search_all_verified σ ρ b hc pk sk hrel commits hcommits bs hbs
     -- The verdict is `false`, and `allVerified = true`, hence the hash sum exceeds `S`.
     simp only [hall, Bool.true_and, decide_eq_false_iff_not, not_le] at hfalse
     rw [foldl_add_finRange_eq_sum (minH bs)] at hfalse
@@ -1289,8 +1302,8 @@ private lemma model_reject_le [FinEnum Chal] [Inhabited Chal] [Inhabited Resp]
         rcases o with _ | ⟨ω, resp, h⟩
         · simp [minGt]
         · simpa [minGt, minH, Option.map] using ho
-      · refine le_trans (fischlinUnifSearch_prEvent_minGt_le σ pk sk (commits i).2 (S / ρ)
-          (FinEnum.toList Chal) none) ?_
+      · refine le_trans (fischlinUnifSearch_prEvent_minGt σ pk sk (commits i).2 (S / ρ)
+          (FinEnum.toList Chal) none).le ?_
         rw [Option.map_none, minUnifAux_prEvent_gt_none, hlen]
     refine le_trans (Finset.sum_le_sum (fun i _ => hterm i)) ?_
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, completenessError]

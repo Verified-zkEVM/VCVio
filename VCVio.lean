@@ -92,6 +92,7 @@ public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness
 public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Extraction
 public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Induction
 public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Potential
+public import VCVio.CryptoFoundations.Fischlin.Score
 public import VCVio.CryptoFoundations.FujisakiOkamoto
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Composed
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Defs
@@ -529,6 +530,7 @@ public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.ProbComp.IndepProductEvents
 public import VCVio.OracleComp.ProbComp.IndepProductEvents.AdaptedUnion
 public import VCVio.OracleComp.ProbComp.SamplingLaws
+public import VCVio.OracleComp.ProbComp.ScorePolynomial
 public import VCVio.OracleComp.ProbCompLift
 public import VCVio.OracleComp.QueryTracking
 public import VCVio.OracleComp.QueryTracking.AdaptivePrefix

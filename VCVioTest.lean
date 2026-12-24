@@ -74,6 +74,7 @@ public import VCVioTest.FiniteQuerySimulation
 public import VCVioTest.FirstSuccess
 public import VCVioTest.FischlinExpectedCost
 public import VCVioTest.FischlinExtraction
+public import VCVioTest.FischlinScore
 public import VCVioTest.ForkBounds
 public import VCVioTest.Forking.BlockChildren
 public import VCVioTest.Forking.BlockCoordinateWise
