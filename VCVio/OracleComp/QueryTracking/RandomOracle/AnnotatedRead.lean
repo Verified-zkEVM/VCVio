@@ -44,9 +44,12 @@ Reads of cached entries leave both unchanged.
 * `OracleComp.AnnotatedRead.prEvent_flag_le_expected_paid`: from any cache, with the flag clear
   and nothing paid, the flag is set at the end of the run with probability at most the expected
   final payment.
+* `OracleComp.AnnotatedRead.prEvent_flag_le_of_paid_le`: if no run pays more than `B`, that
+  probability is at most `B`.
 * `OracleComp.AnnotatedRead.annImpl_inl_run`, `OracleComp.AnnotatedRead.annImpl_inr_run_of_cold`,
   `OracleComp.AnnotatedRead.annImpl_inr_run_of_warm`: one step of `annImpl R other side`, for a
   query to `other`, a cold read and a warm read.
+* `OracleComp.AnnotatedRead.mem_support_annImpl_inr_run`: the possible outcomes of a read.
 * `OracleComp.AnnotatedRead.map_run_simulateQ_annImpl`: discarding the flag and the payment gives
   the run of `lazyImpl R other side` on the program with its annotations dropped.
 -/
@@ -141,6 +144,25 @@ theorem annImpl_inr_run_of_warm (side : QueryImpl other ProbComp) (x : (d : D) �
     (annImpl R other side (.inr x)).run (cache, q) = pure (v, cache, q) := by
   simp [annImpl, lazyImpl, forget, charge, warm]
 
+/-- The outcomes of a read `⟨d, Y⟩`. Either the read is warm, and it returns the cached answer and
+leaves the state unchanged. Or it is cold, and it caches its answer at `d`, sets the flag if the
+answer lies in `Y` and pays `|Y| / |R d|`. -/
+theorem mem_support_annImpl_inr_run (side : QueryImpl other ProbComp)
+    (x : (d : D) × Finset (R d)) {s : (ofFn R).QueryCache × Bool × ℝ≥0∞}
+    {z : R x.1 × (ofFn R).QueryCache × Bool × ℝ≥0∞}
+    (hz : z ∈ support ((annImpl R other side (.inr x)).run s)) :
+    (s.1 x.1 = some z.1 ∧ z.2 = s) ∨
+      (s.1 x.1 = none ∧ z.2 = (s.1.cacheQuery x.1 z.1, s.2.1 || decide (z.1 ∈ x.2),
+        s.2.2 + (x.2.card : ℝ≥0∞) / Nat.card (R x.1))) := by
+  obtain ⟨cache, q⟩ := s
+  rcases h : cache x.1 with _ | v
+  · rw [annImpl_inr_run_of_cold side x h, support_map] at hz
+    obtain ⟨u, -, rfl⟩ := hz
+    exact .inr ⟨rfl, rfl⟩
+  · rw [annImpl_inr_run_of_warm side x h, support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    exact .inl ⟨rfl, rfl⟩
+
 /-- Discarding the flag and the payment from a run of `annImpl R other side` gives the run of
 `lazyImpl R other side` on the program with its annotations dropped. -/
 theorem map_run_simulateQ_annImpl (side : QueryImpl other ProbComp)
@@ -185,5 +207,22 @@ theorem prEvent_flag_le_expected_paid (side : QueryImpl other ProbComp)
     let : Fintype (R x.1) := Fintype.ofFinite (R x.1)
     simp [prEvent_norm, Nat.card_eq_fintype_card]
   · rw [after _ s z hz, charge, ite_eq_left cold, add_comm]
+
+/-- **Guesses before the first read, with a bounded payment.** Run `oa` with `annImpl R other side`
+from any cache, with the flag clear and nothing paid. If no possible run pays more than `B`, the
+flag is set at the end with probability at most `B`. -/
+theorem prEvent_flag_le_of_paid_le (side : QueryImpl other ProbComp)
+    (oa : OracleComp (other + annSpec R) α) (cache : (ofFn R).QueryCache) {B : ℝ≥0∞}
+    (paid : ∀ z ∈ support ((simulateQ (annImpl R other side) oa).run (cache, false, 0)),
+      z.2.2.2 ≤ B) :
+    Pr{let z ← (simulateQ (annImpl R other side) oa).run (cache, false, 0)}[z.2.2.1 = true] ≤
+      B := by
+  rw [← tsum_prEvent_mul_of_const_on_support
+    ((simulateQ (annImpl R other side) oa).run (cache, false, 0))
+    (f := fun _ => B) fun _ _ => rfl]
+  refine (prEvent_flag_le_expected_paid side oa cache).trans (tsum_le_tsum fun z => ?_)
+  by_cases hz : z ∈ support ((simulateQ (annImpl R other side) oa).run (cache, false, 0))
+  · exact mul_le_mul_of_nonneg_left (paid z hz) zero_le
+  · simp [prEvent_eq_zero_of_not_mem_support _ hz]
 
 end OracleComp.AnnotatedRead

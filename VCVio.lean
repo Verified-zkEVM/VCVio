@@ -96,6 +96,7 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Composed
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Defs
 public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransform
+public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransformBound
 public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransformHop
 public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransformReduction
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform
@@ -159,7 +160,6 @@ public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeighte
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Interaction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyCover
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyExecution
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyTable
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Masking
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Probability
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceExecution
@@ -684,6 +684,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal.Frame
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal.Programming
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Undisclosed
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Wiring
+public import VCVio.OracleComp.QueryTracking.RandomOracle.WiseIndependence
 public import VCVio.OracleComp.QueryTracking.ResourceProfile
 public import VCVio.OracleComp.QueryTracking.RunLog
 public import VCVio.OracleComp.QueryTracking.SeededOracle

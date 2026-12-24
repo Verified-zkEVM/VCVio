@@ -6,6 +6,7 @@ public import VCVioTest.AdaptiveTrialCount
 public import VCVioTest.Algorithms.Hash
 public import VCVioTest.AnswerTapeAdaptedUnion
 public import VCVioTest.Asymptotics.Negligible
+public import VCVioTest.BoundedObservation
 public import VCVioTest.CacheReplay
 public import VCVioTest.CachedPointsBound
 public import VCVioTest.CompensatedState
@@ -20,6 +21,7 @@ public import VCVioTest.CryptoFoundations.FiatShamirStateSteps
 public import VCVioTest.CryptoFoundations.FiatShamirWithAbortCanary
 public import VCVioTest.CryptoFoundations.FiatShamirWithAbortInstance
 public import VCVioTest.CryptoFoundations.FujisakiOkamotoOneWay
+public import VCVioTest.CryptoFoundations.FujisakiOkamotoTTransform
 public import VCVioTest.CryptoFoundations.KEMAno
 public import VCVioTest.CryptoFoundations.KeyedHashCovering
 public import VCVioTest.CryptoFoundations.LeftOrRight

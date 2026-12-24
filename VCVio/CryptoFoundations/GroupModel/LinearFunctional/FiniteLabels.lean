@@ -5,8 +5,9 @@ Authors: Kobi Gurkan, Quang Dao
 -/
 
 module
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyTable
+public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
+import VCVio.OracleComp.QueryTracking.RandomOracle.TableProjection
 public import VCVio.OracleComp.Traversal
 
 /-! # Finite proof covers for arbitrary labels
@@ -86,7 +87,7 @@ private theorem restrict_table {M R α : Type} (S : Finset M)
   have he := congrArg (fun p => (fun z => z.1.1) <$> p)
     (fixedTableLoggedRun_restrictCache S table oa (queriesCovered_elim h) ∅)
   have project {D : Type} [DecidableEq D] (program : OracleComp (unifSpec + (D →ₒ R)) α)
-      (g : D → R) := fixedTableLoggedRun_completeTable_project program ∅ g
+      (g : D → R) := fst_fst_map_fixedTableLoggedRun program g ∅
   simp only [completeTable_empty] at project
   simpa only [Functor.map_map, extendLoggedResult, restrictCache_empty, project] using he
 
