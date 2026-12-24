@@ -145,16 +145,15 @@ theorem sum_length_append [DecidableEq S] [Fintype S] (tbl : Tbl V) (s : S) (v :
     by_cases h : t = s
     · subst t; simp [append]
     · simp [append, Function.update_of_ne h]
-  rw [he, Finset.sum_update_of_mem (Finset.mem_univ s)]
-  rw [Finset.sdiff_singleton_eq_erase, ← Finset.add_sum_erase _ _ (Finset.mem_univ s)]
+  rw [he, Finset.sum_update_of_mem (Finset.mem_univ s), Finset.sdiff_singleton_eq_erase,
+    ← Finset.add_sum_erase _ _ (Finset.mem_univ s)]
   omega
 
 /-- Lifting private-coin queries into table state preserves the table. -/
 theorem preservesTbl_coins : PreservesTbl
     ((QueryImpl.ofLift unifSpec ProbComp).liftTarget (StateT (Tbl V) ProbComp)) := by
   intro t tbl z hz
-  have hz' : ∃ y, (y, tbl) = z := by simpa using hz
-  obtain ⟨y, rfl⟩ := hz'
+  obtain ⟨y, rfl⟩ : ∃ y, (y, tbl) = z := by simpa using hz
   rfl
 
 section Semantics
@@ -190,12 +189,10 @@ private theorem impl_length_target [DecidableEq S] [CommSemiring F]
   all_goals simp only [Query.target, Option.some.injEq]
   all_goals try simp
   all_goals
-    split
-    · rename_i h
-      subst s
+    split_ifs with h
+    · subst s
       simp [append]
-    · rename_i h
-      simp [append, Function.update_of_ne (Ne.symm h)]
+    · simp [append, Function.update_of_ne (Ne.symm h)]
 
 /-- Each group handler reply preserves the old table as a prefix in every sort. -/
 theorem impl_prefix [DecidableEq S] [CommSemiring F]
@@ -235,18 +232,13 @@ theorem run_size_le [DecidableEq S] [CommSemiring F]
     (h : IsQueryBoundP oa (fun i => isGroupOp i = true) q)
     (tbl : Tbl V) (z : α × Tbl V) (hz : z ∈ support (run M obs game oa tbl)) :
     f z.2 ≤ f tbl + q := by
-  apply h.cost_le_of_mem_support_run_simulateQ f ?_ ?_ tbl z hz
-  · intro t ht tbl z hz
-    cases t with
-    | inl t => simpa only [show t.isOp = true from ht, ↓reduceIte] using
-        impl_size_le M obs f hf t tbl z hz
-    | inr t => simp [isGroupOp] at ht
-  · intro t ht tbl z hz
-    cases t with
-    | inl t =>
-      simpa only [show ¬ t.isOp = true from ht, Bool.false_eq_true, ↓reduceIte, add_zero] using
-        impl_size_le M obs f hf t tbl z hz
-    | inr t => simp [hg t tbl z hz]
+  refine h.cost_le_of_mem_support_run_simulateQ f ?_ ?_ tbl z hz <;>
+    rintro (t | t) ht tbl z hz
+  · simpa only [show t.isOp = true from ht, ↓reduceIte] using impl_size_le M obs f hf t tbl z hz
+  · simp [isGroupOp] at ht
+  · simpa only [show ¬ t.isOp = true from ht, Bool.false_eq_true, ↓reduceIte, add_zero] using
+      impl_size_le M obs f hf t tbl z hz
+  · simp [hg t tbl z hz]
 
 /-- Each sort has at most the operation budget many new entries. -/
 theorem run_length_le [DecidableEq S] [CommSemiring F]
@@ -311,19 +303,14 @@ theorem runGen_length_le_of_target [DecidableEq S] [CommSemiring F]
     (tbl : Tbl V) (z : α × Tbl V) (hz : z ∈ support (runGen M obs oa tbl)) :
     (z.2 s).length ≤ (tbl s).length + n := by
   classical
-  apply h.cost_le_of_mem_support_run_simulateQ (fun tbl => (tbl s).length) ?_ ?_ tbl z hz
-  · intro t ht tbl z hz
-    cases t with
-    | inl t =>
-      rw [impl_length_target M obs t tbl z hz s]
-      simp_all
-    | inr t => exact False.elim ht
-  · intro t ht tbl z hz
-    cases t with
-    | inl t =>
-      rw [impl_length_target M obs t tbl z hz s]
-      simp_all
-    | inr t => rw [preservesTbl_coins t tbl z hz]
+  refine h.cost_le_of_mem_support_run_simulateQ (fun tbl => (tbl s).length) ?_ ?_ tbl z hz <;>
+    rintro (t | t) ht tbl z hz
+  · rw [impl_length_target M obs t tbl z hz s]
+    simp_all
+  · exact False.elim ht
+  · rw [impl_length_target M obs t tbl z hz s]
+    simp_all
+  · rw [preservesTbl_coins t tbl z hz]
 
 /-- Private-coin runs have total size at most the initial size plus the operation budget. -/
 theorem runGen_sum_length_le [DecidableEq S] [CommSemiring F]

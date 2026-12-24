@@ -125,10 +125,8 @@ theorem link_inner_congr (outer : QueryImpl.Stateful M E σ_P) (sP : σ_P)
     {inner₀ : QueryImpl.Stateful unifSpec M σ₀} {s₀ : σ₀}
     {inner₁ : QueryImpl.Stateful unifSpec M σ₁} {s₁ : σ₁} {ε : ℝ≥0∞}
     (h : (inner₀, s₀) ≈ᵈ[ε] (inner₁, s₁)) :
-    (outer.link inner₀, (sP, s₀)) ≈ᵈ[ε] (outer.link inner₁, (sP, s₁)) := by
-  intro A
-  rw [advantage_link_left_eq_advantage_shiftLeft]
-  exact h (outer.shiftLeft sP A)
+    (outer.link inner₀, (sP, s₀)) ≈ᵈ[ε] (outer.link inner₁, (sP, s₁)) := fun A =>
+  (advantage_link_left_eq_advantage_shiftLeft ..).trans_le (h (outer.shiftLeft sP A))
 
 end LinkCongr
 

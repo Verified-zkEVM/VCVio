@@ -62,20 +62,15 @@ theorem sameKernel_of_linearIndependent [CommRing F]
   rw [evRepr_eq_zero_iff _ (h₀ s), evRepr_eq_zero_iff _ (h₁ s), hlen s]
 
 private theorem symbolic_discrete_eq [CommSemiring F] :
-    symbolic F (discreteSig S) ι = Model.discrete (fun _ : S => MvPolynomial ι F) := by
-  have hl : (symbolic F (discreteSig S) ι).lin =
-      (Model.discrete (fun _ : S => MvPolynomial ι F)).lin := by
-    funext o
-    exact o.elim
-  have hb : (symbolic F (discreteSig S) ι).bil =
-      (Model.discrete (fun _ : S => MvPolynomial ι F)).bil := by
-    funext o
-    exact o.elim
-  exact congrArg₂ Model.mk hl hb
+    symbolic F (discreteSig S) ι = Model.discrete (fun _ : S => MvPolynomial ι F) :=
+  congrArg₂ Model.mk (funext fun o => o.elim) (funext fun o => o.elim)
 
-private theorem mapTbl_units [CommSemiring F] (T : Tbl (fun _ : S => MvPolynomial ι F)) :
-    mapTbl (fun s => evRepr (F := F) (T s))
-      (fun s => List.ofFn (fun i : Fin (T s).length => Pi.single (i : Handle) 1)) = T := by
+/-- Evaluation of the unit representations gives back the table. -/
+private theorem mapTbl_units [CommSemiring F] (T : Tbl (fun _ : S => MvPolynomial ι F))
+    {n : S → ℕ} (hn : ∀ s, (T s).length = n s) :
+    mapTbl (fun s => (evHom.discrete (F := F) T).toFun s)
+      (fun s => List.ofFn (fun i : Fin (n s) => Pi.single (i : Handle) 1)) = T := by
+  obtain rfl : (fun s => (T s).length) = n := funext hn
   funext s
   simp [mapTbl, List.map_ofFn, Function.comp_def, evRepr_single]
 
@@ -88,24 +83,11 @@ theorem SameKernel.runGen_fst_eq [CommRing F] [DecidableEq F] [DecidableEq ι] [
     {α : Type} (oa : OracleComp (genSpec F (discreteSig S)) α) :
     Prod.fst <$> runGen (symbolic F (discreteSig S) ι) (fun _ => id) oa T₀ =
       Prod.fst <$> runGen (symbolic F (discreteSig S) ι) (fun _ => id) oa T₁ := by
-  let units : Tbl (fun _ : S => Coeffs F) :=
-    fun s => List.ofFn (fun i : Fin (T₀ s).length => Pi.single (i : Handle) 1)
-  have hu : units =
-      (fun s => List.ofFn (fun i : Fin (T₁ s).length => Pi.single (i : Handle) 1)) := by
-    funext s
-    simp only [units, (h s).1, Fin.val_cast]
-  have hev (T : Tbl (fun _ : S => MvPolynomial ι F)) :
-      (fun s => ⇑((evHom.discrete T).toFun s)) = (fun s => ⇑(evRepr (F := F) (T s))) := by
-    funext s r
-    exact evHom.discrete_apply T s r
-  have h₀ : mapTbl (fun s => (evHom.discrete T₀).toFun s) units = T₀ := by
-    simpa only [hev, units] using mapTbl_units T₀
-  have h₁ : mapTbl (fun s => (evHom.discrete T₁).toFun s) units = T₁ := by
-    rw [hu]
-    simpa only [hev] using mapTbl_units T₁
   have he := runGen_fst_eq_of_kernel_eq (evHom.discrete T₀) (evHom.discrete T₁)
-    (fun s r r' => by simpa only [evHom.discrete_apply] using h.eq_iff s r r') oa units
-  simpa only [h₀, h₁, symbolic_discrete_eq] using he
+    (fun s r r' => by simpa only [evHom.discrete_apply] using h.eq_iff s r r') oa
+    fun s => List.ofFn fun i : Fin (T₀ s).length => Pi.single (i : Handle) 1
+  rwa [mapTbl_units T₀ fun _ => rfl, mapTbl_units T₁ fun s => (h s).1.symm,
+    ← symbolic_discrete_eq] at he
 
 /-- The master bound also controls the joint hidden point and returned value, after discarding
 both final tables. -/
@@ -126,10 +108,10 @@ theorem measureETVDist_runGen_symbolic_fst_le [Field F] [DecidableEq F] [Decidab
           pure (x, z.1)) ≤
       (((∑ s, (tbl s).length) + q + 1).choose 2 : ℝ≥0∞) * ε := by
   let : MeasurableSpace ((ι → F) × (α × Tbl (fun _ : S => MvPolynomial ι F))) := ⊤
-  have h := measureETVDist_runGen_symbolic_le xs hε oa hq tbl hd
-  have hm := (measureETVDist_map_le (m := ProbComp) _ _ (fun z : (ι → F) ×
-    (α × Tbl (fun _ : S => MvPolynomial ι F)) => (z.1, z.2.1)) Measurable.of_discrete).trans h
-  simpa only [map_bind, map_pure] using hm
+  simpa only [map_bind, map_pure] using
+    (measureETVDist_map_le (m := ProbComp) _ _ (fun z : (ι → F) ×
+      (α × Tbl (fun _ : S => MvPolynomial ι F)) => (z.1, z.2.1)) Measurable.of_discrete).trans
+      (measureETVDist_runGen_symbolic_le xs hε oa hq tbl hd)
 
 /-! ## Decisional bounds -/
 
@@ -163,19 +145,16 @@ theorem measureETVDist_runGen_sameKernel_le [Field F] [DecidableEq F]
     let z ← runGen (symbolic F (discreteSig S) ι) (fun _ => id) oa T
     pure (x, z.1)
   -- `SameKernel.runGen_fst_eq` identifies the exact runs, jointly with the hidden point.
-  have he : exactRun T₀ = exactRun T₁ := by
-    simp only [exactRun, bind_pure_comp]
-    congr 1
-    funext x
-    simpa only [Functor.map_map, Function.comp_def] using
-      congrArg (fun c : ProbComp α => (fun a => (x, a)) <$> c) (h.runGen_fst_eq oa)
+  have he : exactRun T₀ = exactRun T₁ := bind_congr fun x => by
+    simpa only [Functor.map_map, bind_pure_comp] using
+      congrArg (Prod.mk x <$> ·) (h.runGen_fst_eq oa)
   -- Bound each side by `measureETVDist_runGen_symbolic_fst_le` and join them through the
   -- common exact run.
-  have h₀ := measureETVDist_runGen_symbolic_fst_le xs hε₀ oa hq T₀ hd₀
-  have h₁ := measureETVDist_runGen_symbolic_fst_le xs hε₁ oa hq T₁ hd₁
-  change measureETVDist _ (exactRun T₁) ≤ _ at h₁
+  have h₁ : measureETVDist _ (exactRun T₁) ≤ _ :=
+    measureETVDist_runGen_symbolic_fst_le xs hε₁ oa hq T₁ hd₁
   rw [← he, measureETVDist_comm] at h₁
-  exact (measureETVDist_triangle _ (exactRun T₀) _).trans (add_le_add h₀ h₁)
+  exact (measureETVDist_triangle _ (exactRun T₀) _).trans
+    (add_le_add (measureETVDist_runGen_symbolic_fst_le xs hε₀ oa hq T₀ hd₀) h₁)
 
 /-- Every measurable event on the hidden point and returned value satisfies the decisional
 bound in both directions. -/
@@ -203,24 +182,13 @@ theorem prEvent_runGen_sameKernel_le_add [Field F] [DecidableEq F]
         (fun _ p => MvPolynomial.eval x p) oa T₀)}[(x, z.1) ∈ E] +
       ((((∑ s, (T₀ s).length) + q + 1).choose 2 : ℝ≥0∞) * ε₀ +
       (((∑ s, (T₁ s).length) + q + 1).choose 2 : ℝ≥0∞) * ε₁)) := by
-  classical
-  let left : ProbComp ((ι → F) × α) := do
-    let x ← xs
-    let z ← runGen (symbolic F (discreteSig S) ι) (fun _ p => MvPolynomial.eval x p) oa T₀
-    pure (x, z.1)
-  let right : ProbComp ((ι → F) × α) := do
-    let x ← xs
-    let z ← runGen (symbolic F (discreteSig S) ι) (fun _ p => MvPolynomial.eval x p) oa T₁
-    pure (x, z.1)
-  have hb : measureETVDist left right ≤ _ :=
-    measureETVDist_runGen_sameKernel_le xs hε₀ hε₁ oa hq T₀ T₁ hd₀ hd₁ h
-  have hl := (prEvent_le_prEvent_add_measureETVDist left right (· ∈ E) hE.mem).trans
+  have hb := measureETVDist_runGen_sameKernel_le xs hε₀ hε₁ oa hq T₀ T₁ hd₀ hd₁ h
+  have hl := (prEvent_le_prEvent_add_measureETVDist _ _ (· ∈ E) hE.mem).trans
     (add_le_add le_rfl hb)
   rw [measureETVDist_comm] at hb
-  have hr := (prEvent_le_prEvent_add_measureETVDist right left (· ∈ E) hE.mem).trans
+  have hr := (prEvent_le_prEvent_add_measureETVDist _ _ (· ∈ E) hE.mem).trans
     (add_le_add le_rfl hb)
-  simpa only [left, right, map_bind, map_pure, bind_pure_comp, Functor.map_map,
-    Function.comp_def] using And.intro hl hr
+  simpa only [map_bind, bind_pure_comp, Functor.map_map] using And.intro hl hr
 
 /-- Uniform hidden points over a finite field give the two Schwartz–Zippel terms
 `choose (initial size + q + 1) 2 * (degree / card F)` in the decisional bound. -/
@@ -243,15 +211,8 @@ theorem measureETVDist_runGen_sameKernel_uniform_le [Field F] [DecidableEq F]
       (((∑ s, (T₁ s).length) + q + 1).choose 2 : ℝ≥0∞) *
         ((d₁ : ℝ≥0∞) / Fintype.card F) := by
   classical
-  have : Finite ι := Finite.of_injective (fun i : ι => Pi.single i (1 : F)) (by
-    intro i j h
-    by_contra hij
-    have he := congrFun h i
-    simp [hij] at he)
-  apply measureETVDist_runGen_sameKernel_le ($ᵗ (ι → F)) _ _ oa hq T₀ T₁ hd₀ hd₁ h
-  · intro f hf hdeg
-    exact prEvent_eval_eq_zero_univ_le_div f hf hdeg
-  · intro f hf hdeg
-    exact prEvent_eval_eq_zero_univ_le_div f hf hdeg
+  have : Finite ι := .of_injective _ (Pi.single_left_injective (one_ne_zero (α := F)))
+  exact measureETVDist_runGen_sameKernel_le ($ᵗ (ι → F)) prEvent_eval_eq_zero_univ_le_div
+    prEvent_eval_eq_zero_univ_le_div oa hq T₀ T₁ hd₀ hd₁ h
 
 end GroupModel

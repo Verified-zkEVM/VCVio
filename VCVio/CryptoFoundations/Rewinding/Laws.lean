@@ -31,8 +31,8 @@ theorem grows_run {α : Type} (oa : OracleComp spec α) (w : P.World) (c : P.Cur
   induction oa using OracleComp.inductionOn generalizing w c with
   | pure a =>
     simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    simpa only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] using
-      hz ▸ (show w ≤ w from le_rfl)
+    subst hz
+    exact le_rfl
   | query_bind q k ih =>
     simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
       mem_support_bind_iff] at hz

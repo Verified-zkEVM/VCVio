@@ -118,33 +118,9 @@ private lemma children_eq_of_logRepresentsCache [DecidableEq Address] [Decidable
     (hno : ¬CacheHasCollision cache) (address : Address) (root : Y) :
     MerkleTreeExtractor.children view log₁ address root =
       MerkleTreeExtractor.children view log₂ address root := by
-  have hmem : ∀ entry, entry ∈ log₁ ↔ entry ∈ log₂ := by
-    intro ⟨q, y⟩
-    constructor
-    · intro h
-      obtain ⟨⟨q', y'⟩, h', rfl, rfl⟩ := h₂.2 q y (h₁.1 _ h)
-      exact h'
-    · intro h
-      obtain ⟨⟨q', y'⟩, h', rfl, rfl⟩ := h₁.2 q y (h₂.1 _ h)
-      exact h'
-  cases hfind : log₁.find? (fun entry => view.address entry.1 == address && entry.2 == root) with
-  | none =>
-      have hfind₂ : log₂.find?
-          (fun entry => view.address entry.1 == address && entry.2 == root) = none := by
-        apply List.find?_eq_none.mpr
-        intro entry hentry
-        exact List.find?_eq_none.mp hfind entry ((hmem entry).mpr hentry)
-      simp [MerkleTreeExtractor.children, hfind, hfind₂]
-  | some entry =>
-      have hpred := List.find?_some hfind
-      simp only [Bool.and_eq_true, beq_iff_eq] at hpred
-      have hentry := (hmem entry).mp (List.mem_of_find?_eq_some hfind)
-      have hchildren := MerkleTreeExtractor.children_eq_some_of_mem_of_responseInjectiveOn
-        view log₂ address root entry.1 hpred.1
-        (by simpa only [← hpred.2] using hentry)
-        (responseInjectiveOn_of_cache_noCollision log₂ cache h₂.1 hno)
-      simp only [MerkleTreeExtractor.children, hfind]
-      exact hchildren.symm
+  have hmem : ∀ entry, entry ∈ log₁ ↔ entry ∈ log₂ := by grind [LogRepresentsCache]
+  have hinj := responseInjectiveOn_of_cache_noCollision log₂ cache h₂.1 hno
+  grind [MerkleTreeExtractor.children, MerkleTreeExtractor.ResponseInjectiveOn]
 
 /-- Logs representing the same collision-free cache extract the same partial labelled tree,
 regardless of their order or repeated entries. -/
@@ -156,17 +132,9 @@ theorem tree_eq_of_logRepresentsCache [DecidableEq Address] [DecidableEq Y]
     (addressKey : SkeletonInternalIndex s → Address) (root : Y) :
     MerkleTreeExtractor.tree view s addressKey log₁ root =
       MerkleTreeExtractor.tree view s addressKey log₂ root := by
-  induction s generalizing root with
-  | leaf => rfl
-  | internal left right ihLeft ihRight =>
-      simp only [MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt, MerkleTreeExtractor.treeWith]
-      rw [children_eq_of_logRepresentsCache view h₁ h₂ hno]
-      cases MerkleTreeExtractor.children view log₂ (addressKey .ofInternal) root with
-      | none => rfl
-      | some pair =>
-          obtain ⟨leftRoot, rightRoot⟩ := pair
-          exact congrArg₂ (FullData.internal (some root))
-            (ihLeft _ leftRoot) (ihRight _ rightRoot)
+  have : MerkleTreeExtractor.children view log₁ = MerkleTreeExtractor.children view log₂ :=
+    funext₂ (children_eq_of_logRepresentsCache view h₁ h₂ hno)
+  simp only [MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt, this]
 
 section extraction
 
@@ -221,12 +189,10 @@ theorem openingDisagrees_iff_of_logRepresentsCache {log' : (Query →ₒ Y).Quer
 theorem mem_nonExtractingCaches_iff_of_logRepresentsCache
     (hlog : LogRepresentsCache log cache) :
     cache ∈ nonExtractingCaches model addressKey leaf root idx proof ↔
-      ¬CacheHasCollision cache ∧ OpeningDisagrees model addressKey log leaf root idx proof := by
-  constructor
-  · rintro ⟨hno, log', hlog', hdisagree⟩
-    exact ⟨hno, (openingDisagrees_iff_of_logRepresentsCache hlog' hlog hno).mp hdisagree⟩
-  · rintro ⟨hno, hdisagree⟩
-    exact ⟨hno, log, hlog, hdisagree⟩
+      ¬CacheHasCollision cache ∧ OpeningDisagrees model addressKey log leaf root idx proof :=
+  ⟨fun ⟨hno, _, hlog', hdisagree⟩ =>
+      ⟨hno, (openingDisagrees_iff_of_logRepresentsCache hlog' hlog hno).mp hdisagree⟩,
+    fun ⟨hno, hdisagree⟩ => ⟨hno, log, hlog, hdisagree⟩⟩
 
 /-- In one collision-free database, every authentication chain agrees with the tree that
 extraction reconstructs from that database. -/
@@ -261,12 +227,10 @@ theorem answer_mem_extractedTargets_of_chainInCache_cacheQuery
     fresh_extractedTarget_of_extractor_disagreement model addressKey idx log cache
       (cache.cacheQuery x u) root leaf proof hlog.1 hlog.2 hno (cache.le_cacheQuery hx) hchain
       hdisagree
-  by_cases hinput : input = x
-  · subst hinput
-    rw [QueryCache.cacheQuery_self] at hsome
+  obtain rfl | hinput := eq_or_ne input x
+  · rw [QueryCache.cacheQuery_self] at hsome
     exact Option.some.inj hsome ▸ htarget
-  · rw [QueryCache.cacheQuery_of_ne _ _ hinput, hnone] at hsome
-    exact (Option.some_ne_none _ hsome.symm).elim
+  · simp [QueryCache.cacheQuery_of_ne _ _ hinput, hnone] at hsome
 
 variable [Fintype Y] [UniformAnswerMeasure (Query →ₒ Y)]
 

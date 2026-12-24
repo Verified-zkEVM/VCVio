@@ -262,9 +262,7 @@ theorem simulationHidingIdealExperiment_toSimulation [DecidableEq Msg]
       simulationHidingIdealExperiment simulator (adversary.toSimulation b') := by
   simp only [simulationHidingIdealExperiment, TwoMessageHidingAdversary.toSimulation, bind_assoc,
     pure_bind]
-  congr 1
-  funext c
-  obtain ⟨m₀, m₁, Q, st⟩ := c
+  refine bind_congr fun ⟨m₀, m₁, Q, st⟩ ↦ ?_
   by_cases h : PartialVec.restrict m₀ Q = PartialVec.restrict m₁ Q <;> cases b <;> cases b' <;>
     simp [h]
 
@@ -348,8 +346,7 @@ theorem TwoMessageHidingAdversary.makesAtMostQueries_toSimulation [DecidableEq M
     (adversary.toSimulation b).MakesAtMostQueries t := by
   intro cm pf
   simp only [toSimulation, bind_assoc, pure_bind]
-  refine (h cm pf).bind_mono_right fun c _ n hc ↦ ?_
-  obtain ⟨m₀, m₁, Q, st⟩ := c
+  refine (h cm pf).bind_mono_right fun ⟨m₀, m₁, Q, st⟩ _ n hc ↦ ?_
   by_cases hagree : PartialVec.restrict m₀ Q = PartialVec.restrict m₁ Q <;>
     simp_all
 

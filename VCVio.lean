@@ -303,6 +303,7 @@ public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseExecution
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Potential
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.ResourceBounds
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.RomRuntime
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Sequential
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.SequentialBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Stateful
@@ -321,6 +322,7 @@ public import VCVio.CryptoFoundations.PRF
 public import VCVio.CryptoFoundations.PRF.Asymptotic
 public import VCVio.CryptoFoundations.PRF.DomainTransport
 public import VCVio.CryptoFoundations.PRF.HiddenBit
+public import VCVio.CryptoFoundations.PRF.MultiKey
 public import VCVio.CryptoFoundations.PRF.Perfect
 public import VCVio.CryptoFoundations.PRF.QuerySimulation
 public import VCVio.CryptoFoundations.PRF.ResponseQueries
@@ -378,6 +380,7 @@ public import VCVio.CryptoFoundations.SignatureAlg.SigningHazard
 public import VCVio.CryptoFoundations.SignatureAlg.SigningOracle
 public import VCVio.CryptoFoundations.SignatureAlg.SigningView
 public import VCVio.CryptoFoundations.SignatureAlg.SigningView.Encoding
+public import VCVio.CryptoFoundations.SignatureAlg.Stateful
 public import VCVio.CryptoFoundations.SignatureAlg.Tagged
 public import VCVio.CryptoFoundations.SignatureAlg.Transcript
 public import VCVio.CryptoFoundations.SignatureAlg.TranscriptCongr
@@ -598,6 +601,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.AcceptedScan.StoppedPa
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AnnotatedRead
 public import VCVio.OracleComp.QueryTracking.RandomOracle.AnswerRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
+public import VCVio.OracleComp.QueryTracking.RandomOracle.CacheOverlay
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Cost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Hint
@@ -642,6 +646,9 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies.Cost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies.Registration
+public import VCVio.OracleComp.QueryTracking.RandomOracle.Observation
+public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBatch
+public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBind
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Derivations
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.GraphCost
@@ -667,6 +674,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
 public import VCVio.OracleComp.QueryTracking.RandomOracle.StatefulTable
+public import VCVio.OracleComp.QueryTracking.RandomOracle.TableProjection
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TableSlice
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Tape
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TouchRead
@@ -713,6 +721,7 @@ public import VCVio.OracleComp.SimSemantics.ReaderT.Basic
 public import VCVio.OracleComp.SimSemantics.SimulateQ
 public import VCVio.OracleComp.SimSemantics.SimulateQ.FinMOfFn
 public import VCVio.OracleComp.SimSemantics.SimulateQ.Option
+public import VCVio.OracleComp.SimSemantics.SimulateQ.Support
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.BundledSemantics
 public import VCVio.OracleComp.SimSemantics.StateT.Compensated

@@ -153,17 +153,6 @@ def challengeImpl (enc : SymmEncAlg ProbComp M Ke C) (mac : MacAlg ProbComp C Km
       | none => s
     return c?
 
-/-- The challenge oracle changes only the challenge log. -/
-private lemma snd_of_mem_support_challengeImpl (enc : SymmEncAlg ProbComp M Ke C)
-    (mac : MacAlg ProbComp C Km T) (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool)
-    (mm : M × M) (s : GameState C T) {z : Option (C × T) × GameState C T}
-    (hz : z ∈ support ((challengeImpl enc mac ke km leak b mm).run s)) : z.2.2 = s.2 := by
-  simp only [challengeImpl_apply, StateT.run_bind, StateT.run_monadLift, StateT.run_modify,
-    StateT.run_pure, bind_assoc, pure_bind, monadLift_self, mem_support_bind_iff,
-    mem_support_pure_iff] at hz
-  obtain ⟨c?, _, rfl⟩ := hz
-  cases c? <;> rfl
-
 variable [DecidableEq C] [DecidableEq T]
 
 /-- The decryption oracle of the CCA game with the decryption queries logged: a decryption query
@@ -198,6 +187,29 @@ def ccaDecryptImpl (enc : SymmEncAlg ProbComp M Ke C) (mac : MacAlg ProbComp C K
     QueryImpl (ccaSpec M C T) (StateT (GameState C T) ProbComp) :=
   unifSpec.passthrough + challengeImpl enc mac ke km leak b +
     rejectDecryptImpl (M := M) (C := C) (T := T)
+
+/-- An ambient or challenge query of the rejecting game leaves the decryption log unchanged. -/
+private lemma snd_of_mem_support_rejectImpl_inl (enc : SymmEncAlg ProbComp M Ke C)
+    (mac : MacAlg ProbComp C Km T) (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool)
+    (t : (unifSpec + LeftOrRight.spec M (C × T)).Domain) (s : GameState C T)
+    {z : (ccaSpec M C T).Range (.inl t) × GameState C T}
+    (hz : z ∈ support ((rejectImpl enc mac ke km leak b (.inl t)).run s)) : z.2.2 = s.2 := by
+  rcases t with n | mm
+  · obtain ⟨_, _, rfl⟩ : z ∈ (·, s) '' support (liftM (unifSpec.query n) : ProbComp _) := by
+      simpa [rejectImpl] using hz
+    rfl
+  · change z ∈ support ((challengeImpl enc mac ke km leak b mm).run s) at hz
+    simp only [challengeImpl_apply, StateT.run_bind, StateT.run_monadLift, StateT.run_modify,
+      StateT.run_pure, bind_assoc, pure_bind, monadLift_self, mem_support_bind_iff,
+      mem_support_pure_iff] at hz
+    obtain ⟨_ | c, _, rfl⟩ := hz <;> rfl
+
+/-- A decryption query of the rejecting game appends its logged entry. -/
+private lemma rejectImpl_run_inr (enc : SymmEncAlg ProbComp M Ke C) (mac : MacAlg ProbComp C Km T)
+    (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool) (ct : C × T) (s : GameState C T) :
+    (rejectImpl enc mac ke km leak b (.inr ct)).run s =
+      pure (none, (s.1, s.2 ++ [(ct, decide (ct ∉ s.1))])) := by
+  simp [rejectImpl, rejectDecryptImpl_apply]
 
 /-! ## The CCA game is the logged game -/
 
@@ -239,49 +251,30 @@ theorem agreeUntilBad_ccaLogImpl_rejectImpl (enc : SymmEncAlg ProbComp M Ke C)
   refine QueryImpl.AgreeUntilBad.of_run_eq_or_bad fun t s _ => ?_
   rcases t with t | ct
   · exact Or.inl rfl
-  · by_cases hmem : ct ∈ s.1
-    · exact Or.inl (by simp [ccaLogImpl, rejectImpl, ccaDecryptImpl_apply, rejectDecryptImpl_apply,
-      hmem])
-    · by_cases hv : vf km ct.1 ct.2 = true
-      · refine Or.inr ⟨fun z hz => ?_, fun z hz => ?_⟩
-        · simp only [ccaLogImpl, QueryImpl.add_apply_inr, ccaDecryptImpl_apply, hmem, ite_false,
-            StateT.run_bind, StateT.run_get, StateT.run_set, pure_bind, StateT.run_monadLift,
-            mem_support_bind_iff, mem_support_pure_iff] at hz
-          obtain ⟨_, _, rfl⟩ := hz
-          exact ⟨(ct, true), List.mem_append_right _ (by simp), rfl, hv⟩
-        · simp only [rejectImpl, QueryImpl.add_apply_inr, rejectDecryptImpl_apply, StateT.run_bind,
-            StateT.run_get, StateT.run_set, pure_bind, StateT.run_pure, mem_support_pure_iff] at hz
-          subst hz
-          exact ⟨(ct, true), List.mem_append_right _ (by simp [hmem]), rfl, hv⟩
-      · exact Or.inl (by
-          simp [ccaLogImpl, rejectImpl, ccaDecryptImpl_apply, rejectDecryptImpl_apply, hmem,
-            scheme, hvf, hv])
-
-/-- An ambient query of the rejecting game leaves the state unchanged. -/
-private lemma rejectImpl_run_inl_inl (enc : SymmEncAlg ProbComp M Ke C)
-    (mac : MacAlg ProbComp C Km T)
-    (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool) (n : ℕ) (s : GameState C T) :
-    ((rejectImpl enc mac ke km leak b) (Sum.inl (Sum.inl n))).run s =
-      (fun u => (u, s)) <$> (liftM (unifSpec.query n) : ProbComp _) := by
-  simp [rejectImpl]
+  · rw [rejectImpl_run_inr]
+    by_cases h : ct ∉ s.1 ∧ vf km ct.1 ct.2 = true
+    · have hbad : ForgeryLogged (vf km) (s.1, s.2 ++ [(ct, decide (ct ∉ s.1))]) :=
+        ⟨(ct, true), by simp [h.1], rfl, h.2⟩
+      refine Or.inr ⟨fun z hz => ?_, by simpa using hbad⟩
+      simp only [ccaLogImpl, QueryImpl.add_apply_inr, ccaDecryptImpl_apply, h.1, ite_false,
+        StateT.run_bind, StateT.run_get, StateT.run_set, pure_bind, StateT.run_monadLift,
+        mem_support_bind_iff, mem_support_pure_iff] at hz
+      obtain ⟨_, _, rfl⟩ := hz
+      simpa [h.1] using hbad
+    · refine Or.inl ?_
+      by_cases hmem : ct ∈ s.1
+      · simp [ccaLogImpl, ccaDecryptImpl_apply, hmem]
+      · have hv : vf km ct.1 ct.2 = false := by simpa [hmem] using h
+        simp [ccaLogImpl, ccaDecryptImpl_apply, scheme, hvf, hmem, hv]
 
 /-- The rejecting game never removes a logged forgery. -/
 theorem preservesInv_rejectImpl (enc : SymmEncAlg ProbComp M Ke C)
     (mac : MacAlg ProbComp C Km T) (vf : C → T → Bool) (ke : Ke) (km : Km) (leak : M → Λ)
     (b : Bool) : QueryImpl.PreservesInv (rejectImpl enc mac ke km leak b) (ForgeryLogged vf) := by
-  intro t s hs z hz
-  rcases t with (n | mm) | ct
-  · rw [rejectImpl_run_inl_inl] at hz
-    simp only [support_map, Set.mem_image] at hz
-    obtain ⟨_, _, rfl⟩ := hz
-    exact hs
-  · have h := snd_of_mem_support_challengeImpl enc mac ke km leak b mm s hz
-    obtain ⟨e, he, he'⟩ := hs
-    exact ⟨e, h ▸ he, he'⟩
-  · simp only [rejectImpl, QueryImpl.add_apply_inr, rejectDecryptImpl_apply, StateT.run_bind,
-      StateT.run_get, StateT.run_set, pure_bind, StateT.run_pure, mem_support_pure_iff] at hz
-    subst hz
-    exact forgeryLogged_append hs _ _
+  rintro (t | ct) s hs z hz
+  · rwa [ForgeryLogged, snd_of_mem_support_rejectImpl_inl enc mac ke km leak b t s hz]
+  · rw [rejectImpl_run_inr, mem_support_pure_iff] at hz
+    exact hz ▸ forgeryLogged_append hs _ _
 
 /-- The rejecting game at bit `b`, from a key of `scheme`. -/
 @[expose] def rejectExperiment (enc : SymmEncAlg ProbComp M Ke C) (mac : MacAlg ProbComp C Km T)
@@ -306,28 +299,16 @@ theorem boolDist_IND_CCA_Experiment_rejectExperiment_le (enc : SymmEncAlg ProbCo
     𝒟[(scheme enc mac).IND_CCA_Experiment leak adversary b].boolDist
         𝒟[rejectExperiment enc mac leak adversary b] ≤
       𝒟[forgeryExperiment enc mac vf leak adversary b] {true} := by
-  have e : ∀ mx : ProbComp (Bool × GameState C T),
-      𝒟[Prod.fst <$> mx] {true} = Pr{let z ← mx}[z.1 = true] := by
-    intro mx
-    rw [← prEvent_eq_evalDist_singleton, prEvent_map]
-  have ebad : ∀ (mx : ProbComp (Bool × GameState C T)) (P : GameState C T → Prop)
-      [DecidablePred P], 𝒟[mx >>= fun z => pure (decide (P z.2))] {true} =
-        Pr{let z ← mx}[P z.2] := by
-    intro mx P _
-    rw [← prEvent_eq_evalDist_singleton, bind_pure_comp, prEvent_map]
-    simp
-  rw [IND_CCA_Experiment_eq, MeasureTheory.Measure.boolDist, ENNReal.absDiff_le_iff]
-  constructor
-  · refine OracleComp.evalDist_bind_apply_le_add_of_support _ _ _ _
-      (measurableSet_singleton true) fun k _ => ?_
-    rw [StateT.run'_eq, StateT.run'_eq, e, e, ebad]
-    exact (agreeUntilBad_ccaLogImpl_rejectImpl enc mac vf hvf k.1 k.2 leak b
+  rw [IND_CCA_Experiment_eq, MeasureTheory.Measure.boolDist_le_iff]
+  constructor <;>
+    refine OracleComp.evalDist_bind_apply_le_add_of_support _ _ _ _ (measurableSet_singleton true)
+      fun k _ => ?_ <;>
+    simp only [StateT.run'_eq, ← prEvent_eq_evalDist_singleton, bind_pure_comp, prEvent_map,
+      decide_eq_true_eq]
+  · exact (agreeUntilBad_ccaLogImpl_rejectImpl enc mac vf hvf k.1 k.2 leak b
       ).prEvent_simulateQ_run_le_add_bad_right
       (preservesInv_rejectImpl enc mac (vf k.2) k.1 k.2 leak b) adversary _ _
-  · refine OracleComp.evalDist_bind_apply_le_add_of_support _ _ _ _
-      (measurableSet_singleton true) fun k _ => ?_
-    rw [StateT.run'_eq, StateT.run'_eq, e, e, ebad]
-    exact (agreeUntilBad_ccaLogImpl_rejectImpl enc mac vf hvf k.1 k.2 leak b
+  · exact (agreeUntilBad_ccaLogImpl_rejectImpl enc mac vf hvf k.1 k.2 leak b
       ).symm.prEvent_simulateQ_run_le_add_bad_left
       (preservesInv_rejectImpl enc mac (vf k.2) k.1 k.2 leak b) adversary _ _
 
@@ -373,26 +354,17 @@ theorem run'_simulateQ_rejectImpl (enc : SymmEncAlg ProbComp M Ke C)
       simulateQ (QueryImpl.id' unifSpec + LeftOrRight.oracle (enc.encrypt ke) leak b)
         (simulateQ (cpaReductionImpl mac km) oa) := by
   rw [← QueryImpl.simulateQ_compose]
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x => simp
-  | query_bind t k ih =>
-    have hstep : ∀ s : GameState C T, Prod.fst <$> ((rejectImpl enc mac ke km leak b) t).run s =
-        ((QueryImpl.id' unifSpec + LeftOrRight.oracle (enc.encrypt ke) leak b) ∘ₛ
-          cpaReductionImpl mac km) t := by
-      intro s
-      rcases t with (n | ⟨m₀, m₁⟩) | ct
-      · rw [rejectImpl_run_inl_inl]
-        simp [cpaReductionImpl, QueryImpl.simulateQ_add_liftM_left]
-      · by_cases h : leak m₀ = leak m₁
-        · simp [rejectImpl, challengeImpl_apply, cpaReductionImpl, cpaChallengeImpl_apply, h,
-          scheme,
-            QueryImpl.simulateQ_add_liftM_left]
-        · simp [rejectImpl, challengeImpl_apply, cpaReductionImpl, cpaChallengeImpl_apply, h]
-      · simp [rejectImpl, rejectDecryptImpl_apply, cpaReductionImpl, cpaDecryptImpl_apply]
-    simp only [StateT.run'_eq] at ih
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
-      id_map, StateT.run'_eq, StateT.run_bind, map_bind, ih]
-    rw [← hstep s, bind_map_left]
+  refine (OracleComp.run'_simulateQ_eq_of_query_map_eq _
+    (((QueryImpl.id' unifSpec + LeftOrRight.oracle (enc.encrypt ke) leak b) ∘ₛ
+      cpaReductionImpl mac km).liftTarget (StateT PUnit ProbComp))
+    (fun _ => PUnit.unit) (fun t s => ?_) oa s).trans (by simp [StateT.run'_eq])
+  rcases t with (n | ⟨m₀, m₁⟩) | ct
+  · simp [rejectImpl, cpaReductionImpl, QueryImpl.simulateQ_add_liftM_left]
+  · by_cases h : leak m₀ = leak m₁
+    · simp [rejectImpl, challengeImpl_apply, cpaReductionImpl, cpaChallengeImpl_apply, h, scheme,
+        QueryImpl.simulateQ_add_liftM_left]
+    · simp [rejectImpl, challengeImpl_apply, cpaReductionImpl, cpaChallengeImpl_apply, h]
+  · simp [rejectImpl, rejectDecryptImpl_apply, cpaReductionImpl, cpaDecryptImpl_apply]
 
 /-- The rejecting game at bit `b` is the CPA game of `cpaReduction` at `b`. -/
 theorem rejectExperiment_eq_IND_CPA_Experiment (enc : SymmEncAlg ProbComp M Ke C)
@@ -425,33 +397,33 @@ are answered with `none`. -/
   unifSpec.passthrough + stopChallengeImpl enc mac ke km leak b j +
     rejectDecryptImpl (M := M) (C := C) (T := T)
 
-/-- A decryption query of the rejecting game appends its logged entry. -/
-private lemma rejectImpl_run_inr (enc : SymmEncAlg ProbComp M Ke C) (mac : MacAlg ProbComp C Km T)
-    (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool) (ct : C × T) (s : GameState C T) :
-    ((rejectImpl enc mac ke km leak b) (Sum.inr ct)).run s =
-      pure (none, (s.1, s.2 ++ [(ct, decide (ct ∉ s.1))])) := by
-  simp [rejectImpl, rejectDecryptImpl_apply]
-
 /-- A decryption query of the stopped game appends its logged entry. -/
 private lemma stopImpl_run_inr (enc : SymmEncAlg ProbComp M Ke C) (mac : MacAlg ProbComp C Km T)
     (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool) (j : ℕ) (ct : C × T) (s : GameState C T) :
-    ((stopImpl enc mac ke km leak b j) (Sum.inr ct)).run s =
-      pure (none, (s.1, s.2 ++ [(ct, decide (ct ∉ s.1))])) := by
-  simp [stopImpl, rejectDecryptImpl_apply]
-
-/-- An ambient query of the stopped game leaves the state unchanged. -/
-private lemma stopImpl_run_inl_inl (enc : SymmEncAlg ProbComp M Ke C) (mac : MacAlg ProbComp C Km T)
-    (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool) (j : ℕ) (n : ℕ) (s : GameState C T) :
-    ((stopImpl enc mac ke km leak b j) (Sum.inl (Sum.inl n))).run s =
-      (fun u => (u, s)) <$> (liftM (unifSpec.query n) : ProbComp _) := by
-  simp [stopImpl]
+    (stopImpl enc mac ke km leak b j (.inr ct)).run s =
+      pure (none, (s.1, s.2 ++ [(ct, decide (ct ∉ s.1))])) :=
+  rejectImpl_run_inr enc mac ke km leak b ct s
 
 /-- A challenge query of the stopped game. -/
 private lemma stopImpl_run_inl_inr (enc : SymmEncAlg ProbComp M Ke C) (mac : MacAlg ProbComp C Km T)
     (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool) (j : ℕ) (mm : M × M) (s : GameState C T) :
-    ((stopImpl enc mac ke km leak b j) (Sum.inl (Sum.inr mm))).run s =
-      if j < s.2.length then pure (none, s) else (challengeImpl enc mac ke km leak b mm).run s := by
-  by_cases h : j < s.2.length <;> simp [stopImpl, stopChallengeImpl_apply, h]
+    (stopImpl enc mac ke km leak b j (.inl (.inr mm))).run s =
+      if j < s.2.length then pure (none, s) else
+        (rejectImpl enc mac ke km leak b (.inl (.inr mm))).run s := by
+  by_cases h : j < s.2.length <;> simp [stopImpl, rejectImpl, stopChallengeImpl_apply, h]
+
+/-- An ambient or challenge query of the stopped game leaves the decryption log unchanged. -/
+private lemma snd_of_mem_support_stopImpl_inl (enc : SymmEncAlg ProbComp M Ke C)
+    (mac : MacAlg ProbComp C Km T) (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool) (j : ℕ)
+    (t : (unifSpec + LeftOrRight.spec M (C × T)).Domain) (s : GameState C T)
+    {z : (ccaSpec M C T).Range (.inl t) × GameState C T}
+    (hz : z ∈ support ((stopImpl enc mac ke km leak b j (.inl t)).run s)) : z.2.2 = s.2 := by
+  rcases t with n | mm
+  · exact snd_of_mem_support_rejectImpl_inl enc mac ke km leak b (.inl n) s hz
+  · rw [stopImpl_run_inl_inr] at hz
+    split_ifs at hz
+    · rw [(mem_support_pure_iff _ _).1 hz]
+    · exact snd_of_mem_support_rejectImpl_inl enc mac ke km leak b (.inr mm) s hz
 
 /-- The `j`-th logged decryption query has the same distribution in the rejecting game and in
 the game stopped at it. -/
@@ -461,40 +433,23 @@ theorem prEvent_rejectImpl_freshValidAt_eq (enc : SymmEncAlg ProbComp M Ke C)
     Pr{let z ← (simulateQ (rejectImpl enc mac ke km leak b) oa).run s}[FreshValidAt vf j z.2] =
       Pr{let z ← (simulateQ (stopImpl enc mac ke km leak b j) oa).run s}[
         FreshValidAt vf j z.2] := by
-  have hfrozen : ∀ (s : GameState C T) (ct : C × T), j < s.2.length →
-      (s.2 ++ [(ct, decide (ct ∉ s.1))])[j]? = s.2[j]? := fun s ct h =>
-    List.getElem?_append_left h
   have h := map_run_simulateQ_evalDistEq_of_eq_until_stopped (rejectImpl enc mac ke km leak b)
     (stopImpl enc mac ke km leak b j) (fun s : GameState C T => j < s.2.length)
     (fun s => s.2[j]?) (fun t s hs => ?_) (fun t s hs z hz => ?_) (fun t s hs z hz => ?_) oa s
   · have e := h.prEvent_eq (fun o => ∃ x, o = some (x, true) ∧ vf x.1 x.2 = true)
     simpa only [prEvent_map, FreshValidAt] using e
   · rcases t with (n | mm) | ct
-    · rw [rejectImpl_run_inl_inl, stopImpl_run_inl_inl]
+    · rfl
     · rw [stopImpl_run_inl_inr, ite_eq_right hs]
-      rfl
-    · rw [rejectImpl_run_inr, stopImpl_run_inr]
-  · rcases t with (n | mm) | ct
-    · rw [rejectImpl_run_inl_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, _, rfl⟩ := hz
-      exact ⟨hs, rfl⟩
-    · have h2 := snd_of_mem_support_challengeImpl enc mac ke km leak b mm s hz
-      exact ⟨h2 ▸ hs, by simp only [h2]⟩
+    · rfl
+  · rcases t with t | ct
+    · grind [snd_of_mem_support_rejectImpl_inl enc mac ke km leak b t s hz]
     · rw [rejectImpl_run_inr, mem_support_pure_iff] at hz
-      subst hz
-      exact ⟨by simp only [List.length_append]; omega, hfrozen s ct hs⟩
-  · rcases t with (n | mm) | ct
-    · rw [stopImpl_run_inl_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, _, rfl⟩ := hz
-      exact ⟨hs, rfl⟩
-    · rw [stopImpl_run_inl_inr, ite_eq_left hs, mem_support_pure_iff] at hz
-      subst hz
-      exact ⟨hs, rfl⟩
+      grind
+  · rcases t with t | ct
+    · grind [snd_of_mem_support_stopImpl_inl enc mac ke km leak b j t s hz]
     · rw [stopImpl_run_inr, mem_support_pure_iff] at hz
-      subst hz
-      exact ⟨by simp only [List.length_append]; omega, hfrozen s ct hs⟩
+      grind
 
 /-- **Guessing the query.** With at most `q` decryption queries, a logged forgery is one of the
 first `q` logged decryption queries. -/
@@ -512,23 +467,13 @@ theorem exists_freshValidAt_of_forgeryLogged (enc : SymmEncAlg ProbComp M Ke C)
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem he
     refine ⟨j, Finset.mem_range.2 (lt_of_lt_of_le hj (by simpa using hlen)), z.2.2[j].1, ?_, hv⟩
     rw [List.getElem?_eq_getElem hj, ← hfresh]
-  · rcases t with (n | mm) | ct
-    · rw [rejectImpl_run_inl_inl] at hw
-      simp only [support_map, Set.mem_image] at hw
-      obtain ⟨_, _, rfl⟩ := hw
-      exact Nat.le_succ _
-    · rw [snd_of_mem_support_challengeImpl enc mac ke km leak b mm s hw]
+  · rcases t with t | ct
+    · rw [snd_of_mem_support_rejectImpl_inl enc mac ke km leak b t s hw]
       exact Nat.le_succ _
     · rw [rejectImpl_run_inr, mem_support_pure_iff] at hw
-      subst hw
-      simp
+      simp [hw]
   · rcases t with t | ct
-    · rcases t with n | mm
-      · rw [rejectImpl_run_inl_inl] at hw
-        simp only [support_map, Set.mem_image] at hw
-        obtain ⟨_, _, rfl⟩ := hw
-        exact le_rfl
-      · rw [snd_of_mem_support_challengeImpl enc mac ke km leak b mm s hw]
+    · rw [snd_of_mem_support_rejectImpl_inl enc mac ke km leak b t s hw]
     · exact absurd (hinr ct) ht
 
 /-- The stopped game keeps `StopInv`: before the `j`-th decryption query the entry at `j` is
@@ -537,33 +482,18 @@ the challenge log no longer changes. -/
 theorem preservesInv_stopImpl (enc : SymmEncAlg ProbComp M Ke C) (mac : MacAlg ProbComp C Km T)
     (ke : Ke) (km : Km) (leak : M → Λ) (b : Bool) (j : ℕ) :
     QueryImpl.PreservesInv (stopImpl enc mac ke km leak b j) (StopInv j) := by
-  intro t s hs z hz
-  rcases t with (n | mm) | ct
-  · rw [stopImpl_run_inl_inl] at hz
-    simp only [support_map, Set.mem_image] at hz
-    obtain ⟨_, _, rfl⟩ := hz
-    exact hs
-  · rw [stopImpl_run_inl_inr] at hz
-    by_cases hst : j < s.2.length
-    · rw [ite_eq_left hst, mem_support_pure_iff] at hz
-      exact hz ▸ hs
-    · rw [ite_eq_right hst] at hz
-      intro x hx
-      rw [snd_of_mem_support_challengeImpl enc mac ke km leak b mm s hz,
-        List.getElem?_eq_none (by omega)] at hx
-      exact absurd hx (by simp)
-  · rw [stopImpl_run_inr, mem_support_pure_iff] at hz
-    subst hz
-    intro x hx
-    rcases lt_trichotomy j s.2.length with hj | hj | hj
-    · rw [List.getElem?_append_left hj] at hx
+  rintro ((n | mm) | ct) s hs z hz x hx
+  · obtain ⟨_, _, rfl⟩ : z ∈ (·, s) '' support (liftM (unifSpec.query n) : ProbComp _) := by
+      simpa [stopImpl] using hz
+    exact hs x hx
+  · have hz' := snd_of_mem_support_stopImpl_inl enc mac ke km leak b j _ s hz
+    rw [stopImpl_run_inl_inr] at hz
+    split_ifs at hz with hst
+    · rw [(mem_support_pure_iff _ _).1 hz] at hx ⊢
       exact hs x hx
-    · subst hj
-      simp only [List.getElem?_append_right le_rfl, Nat.sub_self, List.getElem?_cons_zero,
-        Option.some.injEq, Prod.mk.injEq, decide_eq_true_eq] at hx
-      exact hx.1 ▸ hx.2
-    · rw [List.getElem?_eq_none (by simp; omega)] at hx
-      exact absurd hx (by simp)
+    · grind
+  · rw [stopImpl_run_inr, mem_support_pure_iff] at hz
+    grind [hs x]
 
 /-! ## The forger -/
 
@@ -631,39 +561,28 @@ theorem map_run_simulateQ_stopImpl (enc : SymmEncAlg ProbComp M Ke C)
       (simulateQ (forgerTaggedImpl enc mac ke km leak b j) oa).run (forgerView s) := by
   refine OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ _ (fun t s => ?_) oa s
   rcases t with (n | mm) | ct
-  · rw [stopImpl_run_inl_inl]
-    have hq : (liftM (liftM (unifSpec.query n) : OracleComp (unifSpec + (C →ₒ T)) _) :
-        StateT (List (C × T)) (OracleComp (unifSpec + (C →ₒ T))) _).run (forgerView s).1 =
-          (fun u => (u, (forgerView s).1)) <$>
-            (liftM (unifSpec.query n) : OracleComp (unifSpec + (C →ₒ T)) _) := by
-      simp [map_eq_bind_pure_comp]
-    simp only [forgerTaggedImpl, QueryImpl.flattenStateTWriterT_apply, forgerImpl,
-      QueryImpl.mapStateTBase_apply, StateT.run_mk, QueryImpl.passthrough_add,
-      QueryImpl.add_apply_inl,
-      QueryImpl.liftTarget_apply, QueryImpl.id'_apply]
-    erw [hq, simulateQ_map, QueryImpl.simulateQ_add_liftM_query_left]
-    simp [Functor.map_map]
+  · have hq : (simulateQ (unifSpec.passthrough + mac.taggingOracle km)
+        ((forgerImpl enc ke leak b j (.inl (.inl n))).run (forgerView s).1)).run =
+          (fun u => ((u, (forgerView s).1), [])) <$> (liftM (unifSpec.query n) : ProbComp _) := rfl
+    simp only [forgerTaggedImpl, QueryImpl.flattenStateTWriterT_apply,
+      QueryImpl.mapStateTBase_apply, StateT.run_mk, hq]
+    simp [stopImpl]
   · obtain ⟨m₀, m₁⟩ := mm
-    rw [stopImpl_run_inl_inr]
     by_cases hst : j < s.2.length
-    · rw [ite_eq_left hst]
-      simp [forgerTaggedImpl, QueryImpl.flattenStateTWriterT_apply, forgerImpl,
-        forgerChallengeImpl_apply,
-        QueryImpl.mapStateTBase_apply, forgerView, hst]
-    · rw [ite_eq_right hst]
-      by_cases h : leak m₀ = leak m₁
-      · simp [challengeImpl_apply, forgerTaggedImpl, QueryImpl.flattenStateTWriterT_apply,
-        forgerImpl,
-          forgerChallengeImpl_apply, QueryImpl.mapStateTBase_apply, forgerView, hst, h, scheme,
-          MacAlg.taggingOracle,
+    · simp [stopImpl, stopChallengeImpl_apply, forgerTaggedImpl, forgerImpl,
+        QueryImpl.flattenStateTWriterT_apply, QueryImpl.mapStateTBase_apply,
+        forgerChallengeImpl_apply, forgerView, hst]
+    · by_cases h : leak m₀ = leak m₁
+      · simp [stopImpl, stopChallengeImpl_apply, challengeImpl_apply, scheme, forgerTaggedImpl,
+          forgerImpl, QueryImpl.flattenStateTWriterT_apply, QueryImpl.mapStateTBase_apply,
+          forgerChallengeImpl_apply, forgerView, hst, h, MacAlg.taggingOracle,
           QueryImpl.simulateQ_add_liftM_left, writerT_run_simulateQ_liftTarget, simulateQ_id']
-      · simp [challengeImpl_apply, forgerTaggedImpl, QueryImpl.flattenStateTWriterT_apply,
-        forgerImpl,
-          forgerChallengeImpl_apply, QueryImpl.mapStateTBase_apply, forgerView, h]
-  · rw [stopImpl_run_inr]
-    simp [forgerTaggedImpl, QueryImpl.flattenStateTWriterT_apply, forgerImpl,
-      forgerDecryptImpl_apply,
-      QueryImpl.mapStateTBase_apply, forgerView]
+      · simp [stopImpl, stopChallengeImpl_apply, challengeImpl_apply, forgerTaggedImpl,
+          forgerImpl, QueryImpl.flattenStateTWriterT_apply, QueryImpl.mapStateTBase_apply,
+          forgerChallengeImpl_apply, forgerView, hst, h]
+  · simp [stopImpl, rejectDecryptImpl_apply, forgerTaggedImpl, forgerImpl,
+      QueryImpl.flattenStateTWriterT_apply, QueryImpl.mapStateTBase_apply,
+      forgerDecryptImpl_apply, forgerView]
 
 /-- The SUF-CMA experiment of the forger: the forger run against the tagging oracle, with the
 `j`-th logged decryption query as the forgery. -/
@@ -707,11 +626,8 @@ private lemma win_forgerView_of_forgeryAt [Inhabited C] [Inhabited T] {vf : C �
   simp only [MacAlg.taggingLogContains, forgerView, Bool.and_eq_true, Bool.not_eq_eq_eq_not,
     Bool.not_true, decide_eq_false_iff_not, List.mem_map, List.mem_reverse, not_exists, not_and]
   refine ⟨fun a ha heq => hfresh ?_, hv⟩
-  have h1 : a.1 = x.1 := congrArg Sigma.fst heq
-  have h2 : a.2 = x.2 := by
-    have := (Sigma.mk.inj_iff.1 heq).2
-    exact eq_of_heq this
-  exact (Prod.ext h1 h2) ▸ ha
+  obtain ⟨h₁, h₂⟩ := Sigma.mk.inj_iff.1 heq
+  exact Prod.ext h₁ (eq_of_heq h₂) ▸ ha
 
 /-- **The forgery bound.** With at most `q` decryption queries, the probability that the rejecting
 game at bit `b` logs a forgery is at most the sum over `j < q` of the SUF-CMA advantages of the
@@ -810,31 +726,17 @@ theorem IND_CCA_Advantage_le [Inhabited C] [Inhabited T] (enc : SymmEncAlg ProbC
               (forger enc mac leak adversary true j) +
             MacAlg.strongUnforgeableAdvantage ProbCompRuntime.probComp
               (forger enc mac leak adversary false j)) := by
-  rw [SymmEncAlg.IND_CCA_Advantage_eq_boolDist, SymmEncAlg.IND_CPA_Advantage_eq_boolDist,
-    Finset.sum_add_distrib]
-  set G := fun b => 𝒟[(scheme enc mac).IND_CCA_Experiment leak adversary b]
-  set R := fun b => 𝒟[rejectExperiment enc mac leak adversary b]
-  have hR : ∀ b, R b = 𝒟[enc.IND_CPA_Experiment leak (cpaReduction enc mac adversary) b] :=
-    fun b => by simp only [R, rejectExperiment_eq_IND_CPA_Experiment]
-  have hG : ∀ b, (G b).boolDist (R b) ≤ ∑ j ∈ Finset.range q,
-      MacAlg.strongUnforgeableAdvantage ProbCompRuntime.probComp
-        (forger enc mac leak adversary b j) := fun b =>
+  have hG : ∀ b, 𝒟[(scheme enc mac).IND_CCA_Experiment leak adversary b].boolDist
+      𝒟[rejectExperiment enc mac leak adversary b] ≤ ∑ j ∈ Finset.range q,
+        MacAlg.strongUnforgeableAdvantage ProbCompRuntime.probComp
+          (forger enc mac leak adversary b j) := fun b =>
     (boolDist_IND_CCA_Experiment_rejectExperiment_le enc mac vf hvf leak adversary b).trans
       (forgeryExperiment_le_sum enc mac vf hvf leak adversary b hq)
-  have h₁ := MeasureTheory.Measure.boolDist_triangle (G true) (R true) (G false)
-  have h₂ := MeasureTheory.Measure.boolDist_triangle (R true) (R false) (G false)
-  rw [MeasureTheory.Measure.boolDist_comm (R false) (G false)] at h₂
-  rw [← hR true, ← hR false]
-  calc (G true).boolDist (G false)
-      ≤ (G true).boolDist (R true) + ((R true).boolDist (R false) +
-          (G false).boolDist (R false)) := h₁.trans (add_le_add le_rfl h₂)
-    _ ≤ _ := by
-      have := hG true
-      have := hG false
-      calc _ ≤ (∑ j ∈ Finset.range q, MacAlg.strongUnforgeableAdvantage ProbCompRuntime.probComp
-              (forger enc mac leak adversary true j)) + ((R true).boolDist (R false) +
-            ∑ j ∈ Finset.range q, MacAlg.strongUnforgeableAdvantage ProbCompRuntime.probComp
-              (forger enc mac leak adversary false j)) := by gcongr
-        _ = _ := by ring
+  rw [SymmEncAlg.IND_CCA_Advantage_eq_boolDist, SymmEncAlg.IND_CPA_Advantage_eq_boolDist,
+    ← rejectExperiment_eq_IND_CPA_Experiment, ← rejectExperiment_eq_IND_CPA_Experiment,
+    Finset.sum_add_distrib, add_left_comm]
+  refine (MeasureTheory.Measure.boolDist_triangle _ _ _).trans (add_le_add (hG true)
+    ((MeasureTheory.Measure.boolDist_triangle _ _ _).trans (add_le_add le_rfl ?_)))
+  exact (MeasureTheory.Measure.boolDist_comm _ _).trans_le (hG false)
 
 end EncryptThenMac

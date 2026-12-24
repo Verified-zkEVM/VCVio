@@ -64,7 +64,7 @@ lemma mem_support_mOfFn {α : Type u} {m : Type u → Type v}
       subst v
       refine Fin.cases ?_ (fun j ↦ ?_) i
       · simpa using ha
-      · simpa using ih (fun j ↦ g j.succ) rest hrest j
+      · simpa using ih _ rest hrest j
 
 /-- Independent coordinate events factor into their event probabilities. -/
 lemma prEvent_forall_coord_mOfFn {α : Type} {m : Type → Type v}
@@ -87,21 +87,12 @@ private lemma prEvent_coord_eq_mul_of_forall {α ι : Type} {m : Type → Type v
     (i : ι) (p : α → Prop) :
     Pr{let v ← joint}[p (v i)] =
       Pr{let x ← g i}[p x] * ∏ j ∈ Finset.univ.erase i, Pr{let _ ← g j}[True] := by
-  classical
-  let q (j : ι) (x : α) : Prop := if j = i then p x else True
-  have hq (v : ι → α) : p (v i) ↔ ∀ j, q j (v j) := by
-    constructor
-    · intro h j
-      by_cases hj : j = i <;> simp [q, hj, h]
-    · intro h
-      simpa [q] using h i
-  rw [prEvent_congr joint _ _ hq, hjoint q,
+  let q (j : ι) (x : α) : Prop := j = i → p x
+  rw [prEvent_congr joint (fun v ↦ p (v i)) (fun v ↦ ∀ j, q j (v j)) (by simp [q]), hjoint q,
     ← Finset.mul_prod_erase _ _ (Finset.mem_univ i)]
-  simp only [q, ite_true]
   congr 1
-  apply Finset.prod_congr rfl
-  intro j hj
-  simp only [Finset.ne_of_mem_erase hj, ite_false]
+  · simp [q]
+  · exact Finset.prod_congr rfl fun j hj ↦ by simp [q, Finset.ne_of_mem_erase hj]
 
 /-- A coordinate event retains the success masses of all other factors. -/
 lemma prEvent_coord_mOfFn_eq_mul {α : Type} {m : Type → Type v}
@@ -123,8 +114,7 @@ lemma prEvent_coord_mOfFn_le {α : Type} {m : Type → Type v}
 lemma prEvent_coord_mOfFn {α : Type} {m : Type → Type v}
     [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     (n : ℕ) (g : Fin n → m α) (i : Fin n) (p : α → Prop)
-    (hg : ∀ j, j ≠ i → Pr{
-      let _ ← g j}[True] = 1) :
+    (hg : ∀ j, j ≠ i → Pr{let _ ← g j}[True] = 1) :
     Pr{let v ← Fin.mOfFn n g}[p (v i)] = Pr{let x ← g i}[p x] := by
   rw [prEvent_coord_mOfFn_eq_mul]
   simp only [Finset.prod_congr rfl (fun j hj ↦ hg j (Finset.ne_of_mem_erase hj)),
@@ -137,25 +127,15 @@ lemma FinEnum.prEvent_forall_coord_mPi {α ι : Type} {m : Type → Type v}
     [Fintype ι] [FinEnum ι] (g : ι → m α) (p : ι → α → Prop) :
     Pr{let v ← FinEnum.mPi g}[∀ i, p i (v i)] = ∏ i, Pr{let x ← g i}[p i x] := by
   let e := FinEnum.equiv (α := ι)
-  rw [FinEnum.mPi, prEvent_map]
-  calc
-    _ = Pr{let w ← Fin.mOfFn (FinEnum.card ι) (fun k ↦ g (e.symm k))}[
-        ∀ k, p (e.symm k) (w k)] := by
-      apply prEvent_congr
-      intro w
-      simp only [Equiv.arrowCongr, Equiv.coe_fn_mk, Equiv.coe_refl,
-        Equiv.symm_symm]
-      exact ⟨fun hw k ↦ by simpa [e] using hw (e.symm k),
-        fun hw i ↦ by simpa [e] using hw (e i)⟩
-    _ = _ := (prEvent_forall_coord_mOfFn _ _ _).trans
-      (Equiv.prod_comp e.symm fun i ↦ Pr{let x ← g i}[p i x])
+  rw [FinEnum.mPi, prEvent_map, ← Equiv.prod_comp e.symm, ← prEvent_forall_coord_mOfFn]
+  exact prEvent_congr _ _ _ fun w ↦ by simp [e.forall_congr_left, e]
 
 /-- Joint events of a finite independent family factor over its indices. -/
 lemma prEvent_forall_coord_mPi {α ι : Type} {m : Type → Type v}
     [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     [Fintype ι] (g : ι → m α) (p : ι → α → Prop) :
     Pr{let v ← Fintype.mPi g}[∀ i, p i (v i)] = ∏ i, Pr{let x ← g i}[p i x] :=
-  letI := Fintype.finEnum ι; FinEnum.prEvent_forall_coord_mPi g p
+  let := Fintype.finEnum ι; FinEnum.prEvent_forall_coord_mPi g p
 
 /-- Every reachable coordinate of an independent family, sequenced in the order of a `FinEnum`
 instance, is reachable in its factor. -/
@@ -173,7 +153,7 @@ lemma mem_support_mPi {α : Type u} {m : Type u → Type v}
     [Monad m] [LawfulMonad m] [MonadAttach m] [LawfulMonadAttach m]
     {ι : Type} [Fintype ι] (g : ι → m α) (v : ι → α)
     (hv : v ∈ support (Fintype.mPi g)) (i : ι) : v i ∈ support (g i) :=
-  letI := Fintype.finEnum ι; FinEnum.mem_support_mPi g v hv i
+  let := Fintype.finEnum ι; FinEnum.mem_support_mPi g v hv i
 
 /-- Equality to an independent tuple factors without measuring its payloads. -/
 lemma prEvent_eq_mOfFn {α : Type} {m : Type → Type v}
@@ -197,7 +177,7 @@ lemma prEvent_eq_mPi {α ι : Type} {m : Type → Type v}
     [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     [Fintype ι] (g : ι → m α) (v : ι → α) :
     Pr{let w ← Fintype.mPi g}[w = v] = ∏ i, Pr{let x ← g i}[x = v i] :=
-  letI := Fintype.finEnum ι; FinEnum.prEvent_eq_mPi g v
+  let := Fintype.finEnum ι; FinEnum.prEvent_eq_mPi g v
 
 /-- The coordinate event of an independent family, sequenced in the order of a `FinEnum` instance,
 retains every other factor's success mass. -/
@@ -231,15 +211,14 @@ lemma prEvent_coord_mPi_le {α ι : Type} {m : Type → Type v}
     [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     [Fintype ι] (g : ι → m α) (i : ι) (p : α → Prop) :
     Pr{let v ← Fintype.mPi g}[p (v i)] ≤ Pr{let x ← g i}[p x] :=
-  letI := Fintype.finEnum ι; FinEnum.prEvent_coord_mPi_le g i p
+  let := Fintype.finEnum ι; FinEnum.prEvent_coord_mPi_le g i p
 
 /-- Other factors with full success mass give an exact coordinate event marginal, for a family
 sequenced in the order of a `FinEnum` instance. -/
 lemma FinEnum.prEvent_coord_mPi {α ι : Type} {m : Type → Type v}
     [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     [FinEnum ι] (g : ι → m α) (i : ι) (p : α → Prop)
-    (hg : ∀ j, j ≠ i → Pr{
-      let _ ← g j}[True] = 1) :
+    (hg : ∀ j, j ≠ i → Pr{let _ ← g j}[True] = 1) :
     Pr{let v ← FinEnum.mPi g}[p (v i)] = Pr{let x ← g i}[p x] := by
   classical
   rw [FinEnum.prEvent_coord_mPi_eq_mul]
@@ -250,7 +229,6 @@ lemma FinEnum.prEvent_coord_mPi {α ι : Type} {m : Type → Type v}
 lemma prEvent_coord_mPi {α ι : Type} {m : Type → Type v}
     [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     [Fintype ι] (g : ι → m α) (i : ι) (p : α → Prop)
-    (hg : ∀ j, j ≠ i → Pr{
-      let _ ← g j}[True] = 1) :
+    (hg : ∀ j, j ≠ i → Pr{let _ ← g j}[True] = 1) :
     Pr{let v ← Fintype.mPi g}[p (v i)] = Pr{let x ← g i}[p x] :=
-  letI := Fintype.finEnum ι; FinEnum.prEvent_coord_mPi g i p hg
+  let := Fintype.finEnum ι; FinEnum.prEvent_coord_mPi g i p hg

@@ -55,6 +55,18 @@ Public abstract: <https://arxiv.org/abs/1410.3735>
 Used in:
 - `README.md`
 
+### BCK96
+
+Mihir Bellare, Ran Canetti, and Hugo Krawczyk.
+*Pseudorandom Functions Revisited: The Cascade Construction and its Concrete Security*.
+In *Proceedings of the 37th Annual Symposium on Foundations of Computer Science* (FOCS 1996),
+pages 514–523.
+DOI: <https://doi.org/10.1109/SFCS.1996.548510>
+Full version, whose numbering we cite: <https://cseweb.ucsd.edu/~mihir/papers/cascade.pdf>
+
+Used in:
+- `VCVio/CryptoFoundations/PRF/MultiKey.lean`
+
 ### BDHMS24
 
 Manuel Barbosa, François Dupressoir, Andreas Hülsing, Matthias Meijers, and Pierre-Yves Strub.

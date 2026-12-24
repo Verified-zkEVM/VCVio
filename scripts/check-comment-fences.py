@@ -26,26 +26,24 @@ So the shape divides by what a warning *does*, not by whether a linter exists:
   each before a `def` and before `@[simp] theorem` / `instance`. *This form is the one the
   gate alone covers.*
 * the `/-` and `/-!` forms, wrapped or on one line, each draw a warning, as an indented
-  `def` and a second `def` after a mid-line `/- … -/` do. In the six proof libraries and
-  the three test libraries that warning is already a CI failure, because
-  `scripts/check-warning-log.py` reads the build log with a `--path-prefix` per library.
-  This gate is redundant there and deliberately says the same thing.
-* three places elaborate no such warning, and every form of the shape survives in them:
+  `def` and a second `def` after a mid-line `/- … -/` do. In the six proof libraries, the
+  three test libraries and the `Interop/` modules that a sub-project's lakefile lists, that
+  warning is already a CI failure, because `scripts/check-warning-log.py` reads each of their
+  build logs. This gate is redundant there and deliberately says the same thing.
+* two places elaborate no such warning, and every form of the shape survives in them:
 
   - `lakefile.lean`: Lake elaborates it from `import Lake`, with no Mathlib linter
     registered.
-  - `Interop/`: each sub-project's own package (`Interop/<Sub>/lakefile.toml`) sets
-    `weak.linter.mathlibStandardSet`, and its `interop` job builds the modules it lists on every
-    pull request, so the linter runs and warns there, but that job does not gate on warnings, and
-    modules not yet listed are not elaborated.
   - `scripts/`: per-PR CI *does* build it (`lake build VCVioAxiomSweepTestFixtures`, then
     `lake exe axiomsweep --check`), but no source there has Mathlib in its import closure —
     `AxiomSweep.lean` imports `Lean`, the axiom-sweep fixture modules import nothing outside
     their own library — so `weak.linter.mathlibStandardSet` is dropped and the linter is
     never registered. One Mathlib import in one fixture would flip that.
 
-  `scripts/lint.py`'s text-based style pass reaches only `Interop/` of those three, and
-  catches none of this in any file: its four linters have no model of a comment at all.
+  An `Interop/` module that no sub-project's lakefile lists yet is not elaborated at all, so
+  there too only this gate sees the shape. `scripts/lint.py`'s text-based style pass reaches
+  `Interop/` but neither of the two places above, and catches none of this in any file: its
+  four linters have no model of a comment at all.
 
 The rule, in one sentence: *a block comment that begins its line must be the last thing on
 the line where it ends.* The test is positional — where the comment opens, not what the text

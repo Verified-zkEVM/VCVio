@@ -79,33 +79,19 @@ theorem gpv_progGameVerifyFreshAvg_le_collisionAdv_add_preimageAdv [DecidableEq 
         ((qSign + qHash : ℕ) : ENNReal) *
           programmedPreimageAdvantage (psf := psf) (hr := hr)
             (programmedPreimageReduction psf hr M Salt adv domainSample qSign qHash) := by
-  classical
   let : Inhabited Range := Classical.inhabited_of_nonempty inferInstance
-  -- Reduce the keygen-average to a per-key `(pk, sk)` bound via
-  -- `gpv_progGameVerifyFreshAvg_le_of_perKey`, then discharge that per-key bound (the
-  -- distinct-collision transfer + the reservoir exact-match bound) — the Step-2 collision
-  -- extraction.
-  refine gpv_progGameVerifyFreshAvg_le_of_perKey psf hr M Salt qSign qHash adv domainSample ?_
-  intro pksk hmem
-  -- Lift the game success onto the combined run, split into the distinct and exact-match branches,
-  -- transfer the distinct branch to the collision reduction, and hand the exact branch to the
-  -- reservoir bound.
+  refine gpv_progGameVerifyFreshAvg_le_of_perKey psf hr M Salt qSign qHash adv domainSample
+    fun pksk hmem => ?_
+  -- Lift the game success onto the combined run and split it on whether the hidden preimage at the
+  -- forged point is the forged one.
   rw [progGameVerifyFresh_eq_prEvent_combined psf hr M Salt domainSample pksk.1 adv,
     reduction_collision_eq_prEvent_combined psf hr M Salt domainSample pksk.1 adv]
-  refine le_trans (prEvent_mono _ _
-    (fun w => ((decide (w.1.1.1 ∉ w.2.1.1.2) && w.1.2) = true ∧
-              w.2.2 (w.1.1.2.1, w.1.1.1) ≠ some w.1.1.2.2) ∨
-            ((decide (w.1.1.1 ∉ w.2.1.1.2) && w.1.2) = true ∧
-              w.2.2 (w.1.1.2.1, w.1.1.1) = some w.1.1.2.2)) (fun w hw => ?_)) ?_
-  · by_cases heq : w.2.2 (w.1.1.2.1, w.1.1.1) = some w.1.1.2.2
-    · exact Or.inr ⟨hw, heq⟩
-    · exact Or.inl ⟨hw, heq⟩
-  refine le_trans (prEvent_or_le _ _ _) ?_
-  gcongr
-  · exact gpv_perKey_distinct_le_collision psf hr M Salt domainSample pksk.1 pksk.2
-      (hcorrect pksk.1 pksk.2 hmem) (hreg pksk.1 pksk.2 hmem) adv hForge
-  · exact gpv_perKey_exactMatch_le_reservoir psf hr M Salt domainSample pksk.1 pksk.2 qSign qHash
-      adv (hreg pksk.1 pksk.2 hmem) hForge (hQ pksk.1)
+  refine (prEvent_le_prEvent_add_prEvent_of_imp _ fun w hw hne =>
+    ⟨hw, fun h => hne ⟨hw, h⟩⟩).trans <| add_le_add
+    (gpv_perKey_distinct_le_collision psf hr M Salt domainSample pksk.1 pksk.2
+      (hcorrect pksk.1 pksk.2 hmem) (hreg pksk.1 pksk.2 hmem) adv hForge)
+    (gpv_perKey_exactMatch_le_reservoir psf hr M Salt domainSample pksk.1 pksk.2 qSign qHash
+      adv (hreg pksk.1 pksk.2 hmem) hForge (hQ pksk.1))
 
 /-- **Full split GPV game-hop**: every successful fresh forgery falls into one of two cases.
 
@@ -141,12 +127,11 @@ theorem forgery_yields_collision_or_exact_match [DecidableEq Domain]
         ((qSign + qHash : ℕ) : ENNReal) *
           programmedPreimageAdvantage (psf := psf) (hr := hr)
             (programmedPreimageReduction psf hr M Salt adv domainSample qSign qHash) +
-        collisionBound Salt qSign qHash := by
-  refine le_trans (gpv_advantage_le_progGameVerifyFreshAvg_add_collisionBound psf hr M Salt
-    qSign qHash adv domainSample hreg hQ) ?_
-  gcongr
-  exact gpv_progGameVerifyFreshAvg_le_collisionAdv_add_preimageAdv psf hr M Salt
-    hcorrect qSign qHash adv domainSample hreg hForge hQ
+        collisionBound Salt qSign qHash :=
+  (gpv_advantage_le_progGameVerifyFreshAvg_add_collisionBound psf hr M Salt qSign qHash adv
+    domainSample hreg hQ).trans <| add_le_add
+      (gpv_progGameVerifyFreshAvg_le_collisionAdv_add_preimageAdv psf hr M Salt hcorrect qSign
+        qHash adv domainSample hreg hForge hQ) le_rfl
 
 /-- **Collision-style form of the GPV split bound with the exact-match branch bounded by `εpp`.**
 This is `forgery_yields_collision_or_exact_match` with the exact-match (programmed-preimage) term
@@ -183,8 +168,8 @@ theorem forgery_yields_collision [DecidableEq Domain]
           (reduction psf hr M Salt adv domainSample) +
         ((qSign + qHash : ℕ) : ENNReal) * εpp +
         collisionBound Salt qSign qHash := by
-  refine le_trans (forgery_yields_collision_or_exact_match psf hr M Salt hcorrect qSign qHash
-    adv domainSample hreg hForge hQ) ?_
+  refine (forgery_yields_collision_or_exact_match psf hr M Salt hcorrect qSign qHash adv
+    domainSample hreg hForge hQ).trans ?_
   gcongr
 
 /-- **Collision-style GPV PFDH bound in the random-oracle model, under a preimage min-entropy

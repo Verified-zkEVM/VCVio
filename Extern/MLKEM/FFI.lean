@@ -44,44 +44,59 @@ abbrev shake128 := FFI.Hashing.shake128
 
 /-! ## ML-KEM-768 (deterministic) -/
 
-/-- Deterministic ML-KEM-768 key generation from explicit randomness. -/
+/-- Deterministic ML-KEM-768 key generation from the 64 bytes `d ‖ z`, returning `(ek, dk)`;
+`none` when the input has another length or the backend reports failure. -/
 @[extern "lean_mlkem_keypair_derand"]
-opaque mlkemKeypairDerand : @& ByteArray → ByteArray × ByteArray
+opaque mlkemKeypairDerand : @& ByteArray → Option (ByteArray × ByteArray)
 
-/-- Deterministic ML-KEM-768 encapsulation from explicit message/randomness input. -/
+/-- Deterministic ML-KEM-768 encapsulation of the 32-byte message `m` under `ek`, returning
+`(ct, ss)`; `none` when an input has the wrong length or `ek` fails the FIPS 203 encapsulation key
+check. -/
 @[extern "lean_mlkem_enc_derand"]
-opaque mlkemEncDerand : @& ByteArray → @& ByteArray → ByteArray × ByteArray
+opaque mlkemEncDerand : @& ByteArray → @& ByteArray → Option (ByteArray × ByteArray)
 
-/-- ML-KEM-768 decapsulation. -/
+/-- ML-KEM-768 decapsulation of `ct` under `dk`; `none` when an input has the wrong length or
+`dk` fails the FIPS 203 decapsulation key check. A ciphertext of the right length always
+decapsulates, to a pseudorandom secret when it is invalid (implicit rejection). -/
 @[extern "lean_mlkem_dec"]
-opaque mlkemDec : @& ByteArray → @& ByteArray → ByteArray
+opaque mlkemDec : @& ByteArray → @& ByteArray → Option ByteArray
 
 /-! ## ML-KEM-512 (deterministic) -/
 
-/-- Deterministic ML-KEM-512 key generation from explicit randomness. -/
+/-- Deterministic ML-KEM-512 key generation from the 64 bytes `d ‖ z`, returning `(ek, dk)`;
+`none` when the input has another length or the backend reports failure. -/
 @[extern "lean_mlkem512_keypair_derand"]
-opaque mlkem512KeypairDerand : @& ByteArray → ByteArray × ByteArray
+opaque mlkem512KeypairDerand : @& ByteArray → Option (ByteArray × ByteArray)
 
-/-- Deterministic ML-KEM-512 encapsulation from explicit message/randomness input. -/
+/-- Deterministic ML-KEM-512 encapsulation of the 32-byte message `m` under `ek`, returning
+`(ct, ss)`; `none` when an input has the wrong length or `ek` fails the FIPS 203 encapsulation key
+check. -/
 @[extern "lean_mlkem512_enc_derand"]
-opaque mlkem512EncDerand : @& ByteArray → @& ByteArray → ByteArray × ByteArray
+opaque mlkem512EncDerand : @& ByteArray → @& ByteArray → Option (ByteArray × ByteArray)
 
-/-- ML-KEM-512 decapsulation. -/
+/-- ML-KEM-512 decapsulation of `ct` under `dk`; `none` when an input has the wrong length or
+`dk` fails the FIPS 203 decapsulation key check. A ciphertext of the right length always
+decapsulates, to a pseudorandom secret when it is invalid (implicit rejection). -/
 @[extern "lean_mlkem512_dec"]
-opaque mlkem512Dec : @& ByteArray → @& ByteArray → ByteArray
+opaque mlkem512Dec : @& ByteArray → @& ByteArray → Option ByteArray
 
 /-! ## ML-KEM-1024 (deterministic) -/
 
-/-- Deterministic ML-KEM-1024 key generation from explicit randomness. -/
+/-- Deterministic ML-KEM-1024 key generation from the 64 bytes `d ‖ z`, returning `(ek, dk)`;
+`none` when the input has another length or the backend reports failure. -/
 @[extern "lean_mlkem1024_keypair_derand"]
-opaque mlkem1024KeypairDerand : @& ByteArray → ByteArray × ByteArray
+opaque mlkem1024KeypairDerand : @& ByteArray → Option (ByteArray × ByteArray)
 
-/-- Deterministic ML-KEM-1024 encapsulation from explicit message/randomness input. -/
+/-- Deterministic ML-KEM-1024 encapsulation of the 32-byte message `m` under `ek`, returning
+`(ct, ss)`; `none` when an input has the wrong length or `ek` fails the FIPS 203 encapsulation key
+check. -/
 @[extern "lean_mlkem1024_enc_derand"]
-opaque mlkem1024EncDerand : @& ByteArray → @& ByteArray → ByteArray × ByteArray
+opaque mlkem1024EncDerand : @& ByteArray → @& ByteArray → Option (ByteArray × ByteArray)
 
-/-- ML-KEM-1024 decapsulation. -/
+/-- ML-KEM-1024 decapsulation of `ct` under `dk`; `none` when an input has the wrong length or
+`dk` fails the FIPS 203 decapsulation key check. A ciphertext of the right length always
+decapsulates, to a pseudorandom secret when it is invalid (implicit rejection). -/
 @[extern "lean_mlkem1024_dec"]
-opaque mlkem1024Dec : @& ByteArray → @& ByteArray → ByteArray
+opaque mlkem1024Dec : @& ByteArray → @& ByteArray → Option ByteArray
 
 end MLKEM.Concrete.FFI

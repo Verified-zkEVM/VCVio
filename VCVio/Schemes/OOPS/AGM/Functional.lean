@@ -64,8 +64,7 @@ theorem sum_terms_extendTable_eq {F T : Type} [CommSemiring F] [DecidableEq T]
   rw [terms, List.map_ofFn, List.sum_ofFn]
   simp only [← sum_labelWeight_mul, Finset.mul_sum, Function.comp_def, ← mul_assoc]
   rw [Finset.sum_comm]
-  apply Finset.sum_congr rfl
-  intro i _
+  refine Finset.sum_congr rfl fun i _ => ?_
   rw [← Finset.sum_mul]
   congr 1
   by_cases ht : mt.2 = i.val.1
@@ -98,20 +97,10 @@ theorem goodRepresentation_snd {F T : Type} [CommSemiring F] [DecidableEq T]
     (tr : List ((T × Fin (degree + 1)) ⊕ (F × T))) :
     (goodRepresentation degree coeff tr (extendTable S 0 ρ)).2 =
       ∑ i : S, signingFunctional degree coeff tr i.val * ρ i := by
-  let inputs : List (F × F) := (1, 0) :: tr.map (Sum.elim
-    (fun i => (extendTable S 0 ρ i, 0))
-    (fun m => (0, ((terms degree m).map fun p => p.2 * extendTable S 0 ρ p.1).sum)))
-  have h := evaluate_map (LinearMap.snd F F F) coeff inputs
-  change evaluate coeff (inputs.map Prod.snd) = (goodRepresentation degree coeff tr _).2 at h
-  rw [← h]
-  have hi : inputs.map Prod.snd = 0 :: tr.map (Sum.elim (fun _ => 0)
-      (fun m => ((terms degree m).map fun p => p.2 * extendTable S 0 ρ p.1).sum)) := by
-    simp only [inputs, List.map_cons, List.map_map]
-    congr 2
-    funext q
-    cases q <;> rfl
-  rw [hi, evaluate_cons, smul_zero, zero_add]
-  exact signingFunctional_table degree S ρ coeff tr
+  rw [← signingFunctional_table, goodRepresentation, ← LinearMap.snd_apply (R := F),
+    ← evaluate_map]
+  simp only [List.map_cons, List.map_map, Sum.comp_elim, evaluate_cons]
+  simp [Function.comp_def]
 
 /-- The masked reduction's explanation uses only signing replies; generator and hash
 positions carry the zero pair. -/
@@ -130,33 +119,13 @@ theorem maskRepresentation_eq {F T : Type} [CommSemiring F] [DecidableEq T]
     maskRepresentation degree coeff tr (extendTable S 0 a) (extendTable S 0 b) =
       (∑ i : S, signingFunctional degree coeff tr i.val * a i,
         ∑ i : S, signingFunctional degree coeff tr i.val * b i) := by
-  let inputs : List (F × F) := (0, 0) :: tr.map (Sum.elim (fun _ => (0, 0))
-    (fun m => (((terms degree m).map fun p => p.2 * extendTable S 0 a p.1).sum,
-      ((terms degree m).map fun p => p.2 * extendTable S 0 b p.1).sum)))
-  apply Prod.ext
-  · have h := evaluate_map (LinearMap.fst F F F) coeff inputs
-    change evaluate coeff (inputs.map Prod.fst) =
-      (maskRepresentation degree coeff tr _ _).1 at h
-    rw [← h]
-    have hi : inputs.map Prod.fst = 0 :: tr.map (Sum.elim (fun _ => 0)
-        (fun m => ((terms degree m).map fun p => p.2 * extendTable S 0 a p.1).sum)) := by
-      simp only [inputs, List.map_cons, List.map_map]
-      congr 2
-      funext q
-      cases q <;> rfl
-    rw [hi, evaluate_cons, smul_zero, zero_add]
-    exact signingFunctional_table degree S a coeff tr
-  · have h := evaluate_map (LinearMap.snd F F F) coeff inputs
-    change evaluate coeff (inputs.map Prod.snd) =
-      (maskRepresentation degree coeff tr _ _).2 at h
-    rw [← h]
-    have hi : inputs.map Prod.snd = 0 :: tr.map (Sum.elim (fun _ => 0)
-        (fun m => ((terms degree m).map fun p => p.2 * extendTable S 0 b p.1).sum)) := by
-      simp only [inputs, List.map_cons, List.map_map]
-      congr 2
-      funext q
-      cases q <;> rfl
-    rw [hi, evaluate_cons, smul_zero, zero_add]
-    exact signingFunctional_table degree S b coeff tr
+  rw [← signingFunctional_table, ← signingFunctional_table, maskRepresentation]
+  refine Prod.ext ?_ ?_
+  · rw [← LinearMap.fst_apply (R := F), ← evaluate_map]
+    simp only [List.map_cons, List.map_map, Sum.comp_elim, evaluate_cons]
+    simp [Function.comp_def]
+  · rw [← LinearMap.snd_apply (R := F), ← evaluate_map]
+    simp only [List.map_cons, List.map_map, Sum.comp_elim, evaluate_cons]
+    simp [Function.comp_def]
 
 end OOPS.AGM

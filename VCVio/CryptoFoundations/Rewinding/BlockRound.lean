@@ -57,8 +57,7 @@ theorem thresholdChildren_eq_blockChildren [LawfulMonad m] (sample : (n : ℕ) �
         ((c :: cs)[(i : ℕ)]'(by simpa using i.isLt)) (fun _ => (c :: cs).eraseIdx i)
       pure (z.map fun p => p.1 :: p.2 0)) := by
   simp only [thresholdChildren, blockChildren, bind_assoc]
-  refine bind_congr fun i => ?_
-  refine bind_congr fun w => ?_
+  refine bind_congr fun i => bind_congr fun w => ?_
   cases w with
   | none => simp
   | some w =>

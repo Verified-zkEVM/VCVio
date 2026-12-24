@@ -107,7 +107,7 @@ private def intervalEncodingInnerImpl
 
 /-- The actual encoding target-collision adversary uses interval paths and makes no encoding
 query for an inactive first request. Its total program preserves the original retry budget. -/
-noncomputable def encodingTargetCollisionReduction [SampleableType H] [SampleableType R]
+def encodingTargetCollisionReduction [SampleableType H] [SampleableType R]
      (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
@@ -147,7 +147,7 @@ private def intervalEncodingSourceImpl [SampleableType R]
           return (signature, (history, state.2 ++ [⟨ep, msg, answer⟩]))
         else pure (none, (Function.update state.1 ep (some (msg, none)), state.2))⟩
 
-private noncomputable def intervalSourceImpl [SampleableType H] [SampleableType R]
+private def intervalSourceImpl [SampleableType H] [SampleableType R]
     [DecidableEq H] (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
     (sk : GXMSS.Interval.SecretKey PP H h v I) :
@@ -609,7 +609,7 @@ private theorem intervalEncodingGame_run_records {α : Type} [SampleableType R]
   · simpa using intervalEncodingSource_run_length P enc K I sk oa qs hbound
       (emptyHistory, []) out hout
 
-private noncomputable def intervalEncodingSourceProgram
+private def intervalEncodingSourceProgram
     [SampleableType H] [SampleableType R]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
@@ -694,7 +694,7 @@ private theorem intervalEncodingNested_run_eq_source [SampleableType R]
       (hbound (GXMSS.Interval.keys P I pp starts fillers).1) (emptyHistory, [])
       (intervalEncodingHistoryMatches_empty I) (by simp))
 
-private noncomputable def intervalEncodingTargetTail [DecidableEq M] [DecidableEq R]
+private def intervalEncodingTargetTail [DecidableEq M] [DecidableEq R]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v) ×

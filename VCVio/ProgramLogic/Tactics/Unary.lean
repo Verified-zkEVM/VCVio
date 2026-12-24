@@ -285,7 +285,7 @@ macro (name := expNorm) "exp_norm" : tactic =>
     OracleComp.ProgramLogic.wp_pure, OracleComp.ProgramLogic.wp_bind,
     OracleComp.ProgramLogic.wp_map, OracleComp.ProgramLogic.wp_ite,
     OracleComp.ProgramLogic.wp_dite,
-    ite_true, ite_false, ite_true, ite_false, dite_true, dite_false,
+    ite_true, ite_false, dite_true, dite_false,
     one_mul, mul_one, zero_mul, mul_zero, zero_add, add_zero,
     game_rule])
 

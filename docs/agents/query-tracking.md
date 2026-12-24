@@ -123,6 +123,15 @@ writer result. `WriterT ω Option` loses the log on `none`; `OptionT (WriterT ω
 a log together with `none`. `VCVioTest/ModuleAPI/Counting.lean` checks both orders, repeated
 labels, unchanged answers, and the ordinary function monoid.
 
+## Private draws and cached answers
+
+To give every key its own value, drawn on first use, apply `QueryImpl.withCaching` to the
+sampler. `evalDist_simulateQ_withCaching_run'_eq_mPi` identifies this lazy run with one that
+draws a full table of independent values first. The laws can vary by key and need not be uniform.
+A prefilled cache takes precedence over the table. For dependent response types or another sampler
+of the table, `evalDist_simulateQ_withCaching_run'_eq_table` asks that the table's law be unchanged
+when one cell is drawn again. Both compare the output only, after discarding the cache.
+
 ## Runs with fixed answers
 
 `evalWithAnswerFn ans oa` answers every query with a fixed `ans : QueryImpl spec Id`, and
@@ -281,6 +290,48 @@ the run has no entry for the query. Then
 [`RandomOraclePresampling.prEvent_and_query_of_fresh`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Presampling.lean)
 factors a joint event on the preceding output and the answer. The answer can have any
 predicate on its type, and the initial cache may contain entries for other queries.
+
+## What can a bounded reader observe?
+
+`OracleComp.AgreeOnRestrictions q μ ν` compares two distributions of answer tables on every set of
+at most `q` distinct keys. When `ν` is a uniform table, this is `q`-wise independence of `μ`. The
+type of an answer can depend on its key. `agreeOnRestrictions_iff_prEvent` states the same with the
+probability of given answers.
+
+`OracleComp.ReadsAtMost q p` counts the distinct keys that `p` reads in each supported execution
+from an empty cache, for **every** fixed table. Private draws are free. A repeated request appears
+again in the ordered log and costs no extra key.
+
+| You have | Use |
+|---|---|
+| a bound `IsQueryBoundP p (·.isRight = true) q` | `ReadsAtMost.of_isQueryBoundP` |
+| a program built from returns, draws and queries | `ReadsAtMost.pure`, `.uniformQuery`, `.hashQuery`, `.map`, `.bind` |
+| a continuation that reads a key again, or a budget that depends on the prefix | `ReadsAtMost.bind_of_remaining` |
+| no bound, only a small probability of reading more than `q` keys | `AgreeOnRestrictions.overflow` and `.measureETVDist_le_overflow` |
+
+If the tables agree and `p` reads at most `q` keys, `AgreeOnRestrictions.loggedRun` gives equal
+joint laws of the output, the ordered log and the final cache. `AgreeOnRestrictions.simulateQ`
+gives equal output laws for the program run against the table with no log or cache. The final cache
+records the answers seen so far, and neither theorem describes the law of the unseen entries.
+
+The converse holds too: `readRestriction s` reads all of `s`, so `agreeOnRestrictions_iff_loggedRun`
+characterizes agreement by adaptive programs. Programs that return a `Bool` are enough
+(`agreeOnRestrictions_of_bool`).
+
+The proof fixes one transcript. Its probability depends only on the entries of the table that it
+contains (`AgreeOnRestrictions.transcript`), so every event restricted to runs with at most `q` keys
+has the same probability under both tables, for any program (`AgreeOnRestrictions.withinBudget`).
+Reading more than `q` keys then has the same probability under both (`overflow`), and this
+probability bounds the total variation distance of every view of the run.
+
+To compute with a fixed table, use the head-step equations in
+[`RandomOracle/TableProjection.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/TableProjection.lean).
+`fst_map_fixedTableLoggedRun` drops the final cache, and `fst_fst_map_fixedTableLoggedRun` drops the
+log as well.
+
+[`VCVioTest/ObservationBind.lean`](../../VCVioTest/ObservationBind.lean) has a program that rereads
+a key across a bind, and one that exceeds its budget with probability `1/2` and distinguishes two
+tables by `1/4`.
 
 ## Input Routing and Domain Separation
 

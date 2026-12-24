@@ -132,8 +132,8 @@ theorem runWithSigningOracle_reductionMain (sig : SignatureAlg ProbComp D PK SK 
     ⟨(scheme sig H).sign (pk, s) sk⟩ (H.hash s) (fun _ => rfl) (main (pk, s))
   rw [reductionMain, SignatureAlg.runWithSigningOracle_liftM_bind]
   refine bind_congr fun s => ?_
-  rw [SignatureAlg.runWithSigningOracle_bind]
-  rw [show sig.runWithSigningOracle pk sk _ = _ from htr s, bind_map_left]
+  rw [SignatureAlg.runWithSigningOracle_bind,
+    show sig.runWithSigningOracle pk sk _ = _ from htr s, bind_map_left]
   exact bind_congr fun z => by simp [SignatureAlg.runWithSigningOracle_pure]
 
 /-! ## The common run -/
@@ -195,12 +195,9 @@ theorem unforgeableAdvantage_le [DecidableEq M] [DecidableEq D]
     keyedCRAdvantage, crReduction, evalDist_keyedCRExperiment_crReductionMain]
   refine OracleComp.evalDist_bind_and_le_add_of_not_bad _ _ (collides H) _ _
     fun ⟨pk, s, ⟨msg, σ⟩, log⟩ _ hc hw => ?_
-  simp only [Bool.not_eq_eq_eq_not, Bool.not_true] at hw ⊢
-  cases hmem : (QueryLog.relabel (H.hash s) log).wasQueried (H.hash s msg)
-  · rfl
-  · rw [QueryLog.wasQueried_eq_decide_mem_map_fst, decide_eq_true_eq] at hmem
-    rw [QueryLog.wasQueried_eq_decide_mem_map_fst] at hw
-    exact absurd (QueryLog.mem_map_fst_of_mem_map_fst_relabel _ _ _ hc hmem) (by simpa using hw)
+  simp only [Bool.not_eq_true', QueryLog.wasQueried_eq_decide_mem_map_fst,
+    decide_eq_false_iff_not] at hw ⊢
+  exact mt (QueryLog.mem_map_fst_of_mem_map_fst_relabel _ _ _ hc) hw
 
 /-- **Hash-and-sign, strong unforgeability.** The SUF-CMA advantage against the hash-and-sign
 construction is at most the SUF-CMA advantage of `strongSigReduction` against the short-message
@@ -233,10 +230,7 @@ theorem strongUnforgeableAdvantage_le [DecidableEq M] [DecidableEq D]
     keyedCRAdvantage, strongCRReduction, evalDist_keyedCRExperiment_crReductionMain]
   refine OracleComp.evalDist_bind_and_le_add_of_not_bad _ _ (collides H) _ _
     fun ⟨pk, s, ⟨msg, σ⟩, log⟩ _ hc hw => ?_
-  simp only [Bool.not_eq_eq_eq_not, Bool.not_true] at hw ⊢
-  cases hmem : SignatureAlg.signingLogContains (QueryLog.relabel (H.hash s) log) (H.hash s msg) σ
-  · rfl
-  · simp only [SignatureAlg.signingLogContains, decide_eq_true_eq] at hmem hw
-    exact absurd (QueryLog.mem_of_mem_relabel _ _ _ _ hc hmem) (by simpa using hw)
+  simp only [Bool.not_eq_true', SignatureAlg.signingLogContains, decide_eq_false_iff_not] at hw ⊢
+  exact mt (QueryLog.mem_of_mem_relabel _ _ _ _ hc) hw
 
 end HashAndSign

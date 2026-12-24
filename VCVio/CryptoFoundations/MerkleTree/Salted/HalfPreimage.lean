@@ -66,8 +66,8 @@ theorem resolvePair_mem_halfPreimages {D : Database X Y} {u : Y} {c : Y × Y}
 theorem extractedLabel_mem (D : Database X Y) (rt : Y) (d : ℕ)
     (i : SkeletonNodeIndex (Skeleton.perfect d)) {u : Y}
     (h : (treeWith (fun _ : Unit => resolvePair (enc.node ()) D) (Skeleton.perfect d)
-      (fun _ => ()) rt).get i = some u) : u ∈ insert rt (halfPreimages enc D) := by
-  exact treeWith_get_mem _ _
+      (fun _ => ()) rt).get i = some u) : u ∈ insert rt (halfPreimages enc D) :=
+  treeWith_get_mem _ _
     (fun _ _ _ _ hc => (resolvePair_mem_halfPreimages enc hc).imp
       (Set.mem_insert_of_mem rt) (Set.mem_insert_of_mem rt)) _ _ _ (Set.mem_insert _ _) i h
 
@@ -81,20 +81,17 @@ theorem extract_eq_of_not_mem {d : ℕ} {rt : Y} (hx : D x = none)
   have ht : treeWith (fun _ : Unit => resolvePair (enc.node ()) (Function.update D x (some y)))
       (Skeleton.perfect d) (fun _ => ()) rt =
       treeWith (fun _ : Unit => resolvePair (enc.node ()) D) (Skeleton.perfect d)
-        (fun _ => ()) rt := by
-    apply treeWith_eq_of_eqOn _ _ (insert rt (halfPreimages enc D))
-    · intro address u hu c hc
-      exact (resolvePair_mem_halfPreimages enc hc).imp
-        (Set.mem_insert_of_mem rt) (Set.mem_insert_of_mem rt)
-    · intro address u hu
-      exact resolvePair_update (enc.node ()) hx (fun h => hy (h ▸ hu))
-    · exact Set.mem_insert _ _
+        (fun _ => ()) rt :=
+    treeWith_eq_of_eqOn _ _ (insert rt (halfPreimages enc D))
+      (fun _ _ _ _ hc => (resolvePair_mem_halfPreimages enc hc).imp
+        (Set.mem_insert_of_mem rt) (Set.mem_insert_of_mem rt))
+      (fun _ _ hu => resolvePair_update (enc.node ()) hx (ne_of_mem_of_not_mem hu hy))
+      _ _ _ (Set.mem_insert _ _)
   have hl : ∀ i, extLeaf enc d rt (Function.update D x (some y)) i = extLeaf enc d rt D i := by
     intro i
-    rw [extLeaf, ht, extLeaf]
-    unfold recoverLeaf
-    exact Option.bind_congr fun u hu =>
-      resolvePair_update (enc.leaf ()) hx (fun h => hy (h ▸ extractedLabel_mem enc D rt d _ hu))
+    rw [extLeaf, ht]
+    exact Option.bind_congr fun u hu => resolvePair_update (enc.leaf ()) hx
+      (ne_of_mem_of_not_mem (extractedLabel_mem enc D rt d _ hu) hy)
   simp only [extract, ht, hl]
 
 /-- If fresh insertion changes extraction, its answer lies in the root/half-preimage set. -/
@@ -102,6 +99,7 @@ theorem mem_of_extract_ne {d : ℕ} {rt : Y} (hx : D x = none)
     (hne : extract enc d rt (Function.update D x (some y)) ≠ extract enc d rt D) :
     y ∈ insert rt (halfPreimages enc D) :=
   by_contra fun hy => hne (extract_eq_of_not_mem enc hx hy)
+
 /-- **Lemma 8.6 for `MTMultiExtract`**: adding `x ↦ y` at an empty position of the database `j'`
 does not change the extraction of a tuple, provided `y` avoids `{rt_i} ∪ HP(D_{j'})` for every
 position `i` of the tuple with oracle `j'`. -/
@@ -114,9 +112,8 @@ theorem multiExtract_update_eq {k : ℕ} (d : Fin k → ℕ) (tic : TpIC k Y)
   split_ifs with h
   · funext i
     by_cases hi : (tic.2 i).1 = j'
-    · have hyi := hy i hi
-      rw [hi, Function.update_self]
-      exact extract_eq_of_not_mem enc hx hyi
+    · rw [hi, Function.update_self]
+      exact extract_eq_of_not_mem enc hx (hy i hi)
     · rw [Function.update_of_ne hi]
   · rfl
 

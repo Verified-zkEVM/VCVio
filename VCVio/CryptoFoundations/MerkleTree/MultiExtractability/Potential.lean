@@ -25,8 +25,11 @@ single-tree `min (2L - 1) (2k + 1)` cap by the number of checkpoints.
 The error numerator is a finite maximum over fresh adversarial inputs across every commitment
 phase and terminal opening production. It deliberately overcharges queries made before a target
 exists. `MultiExtractability.OnlineBound` proves the checkpoint-aware stopping recurrence for this
-envelope; this module still does not identify it with a tighter textbook potential. Coarse closed
-forms are derived below as corollaries.
+envelope; this module still does not identify it with a tighter textbook potential. The maximum
+is attained at the full budget, which gives the closed form
+`choose queryBound 2 + min nodeBudget (2 * queryBound + checkpointCount) *
+(queryBound + verifierOverhead)` (`multiCheckpointROMErrorNumerator_eq_choose_add_min_mul`).
+Coarser relaxations are derived below as corollaries.
 -/
 
 @[expose] public section
@@ -76,6 +79,27 @@ theorem multiCheckpointROMErrorNumerator_eq_sup
           min nodeBudget (2 * prefixMisses + checkpointCount) *
             (queryBound + verifierOverhead) := by
   simp [multiCheckpointROMErrorNumerator, multiCheckpointErrorNumerator,
+    multiCheckpointErrorNumeratorAtMissCount, sharedExtractedLabelCountBound]
+
+/-- The finite maximum is attained when every remaining query is a fresh input. -/
+theorem multiCheckpointErrorNumerator_eq_atMissCount
+    (nodeBudget checkpointCount verifierOverhead remaining cached : ℕ) :
+    multiCheckpointErrorNumerator nodeBudget checkpointCount verifierOverhead remaining cached =
+      multiCheckpointErrorNumeratorAtMissCount nodeBudget checkpointCount verifierOverhead
+        remaining cached remaining := by
+  refine le_antisymm (Finset.sup_le fun prefixMisses hprefix => ?_) (Finset.le_sup (by simp))
+  have hmisses : prefixMisses ≤ remaining := Nat.lt_succ_iff.mp (Finset.mem_range.mp hprefix)
+  unfold multiCheckpointErrorNumeratorAtMissCount sharedExtractedLabelCountBound
+  gcongr
+
+/-- Closed form of the numerator from an empty cache. -/
+theorem multiCheckpointROMErrorNumerator_eq_choose_add_min_mul
+    (nodeBudget checkpointCount verifierOverhead queryBound : ℕ) :
+    multiCheckpointROMErrorNumerator
+        nodeBudget checkpointCount verifierOverhead queryBound =
+      queryBound.choose 2 +
+        min nodeBudget (2 * queryBound + checkpointCount) * (queryBound + verifierOverhead) := by
+  simp [multiCheckpointROMErrorNumerator, multiCheckpointErrorNumerator_eq_atMissCount,
     multiCheckpointErrorNumeratorAtMissCount, sharedExtractedLabelCountBound]
 
 /-- Shared extraction never exposes more candidates than the total node budget. -/
@@ -158,14 +182,9 @@ theorem multiCheckpointErrorNumerator_mono_remaining
       multiCheckpointErrorNumerator nodeBudget checkpointCount verifierOverhead
         remaining cached := by
   intro left right hremaining
-  unfold multiCheckpointErrorNumerator
-  apply Finset.sup_le
-  intro prefixMisses hprefix
-  apply (multiCheckpointErrorNumeratorAtMissCount_mono_remaining nodeBudget checkpointCount
-    verifierOverhead cached prefixMisses hremaining).trans
-  apply Finset.le_sup
-  simp only [Finset.mem_range] at hprefix ⊢
-  omega
+  simp only [multiCheckpointErrorNumerator_eq_atMissCount,
+    multiCheckpointErrorNumeratorAtMissCount, sharedExtractedLabelCountBound]
+  gcongr
 
 /-- Fresh-miss recurrence behind the safe online envelope. The local step pays collision against
 the existing cache and a hit in the target set predictable before sampling; the continuation then
@@ -220,15 +239,8 @@ theorem multiCheckpointErrorNumerator_hit_le
     multiCheckpointErrorNumerator nodeBudget checkpointCount verifierOverhead
         (remaining - 1) cached ≤
       multiCheckpointErrorNumerator nodeBudget checkpointCount verifierOverhead
-        remaining cached := by
-  unfold multiCheckpointErrorNumerator
-  apply Finset.sup_le
-  intro misses hmisses
-  apply (multiCheckpointErrorNumeratorAtMissCount_hit_le nodeBudget checkpointCount verifierOverhead
-    remaining cached misses).trans
-  apply Finset.le_sup
-  simp only [Finset.mem_range] at hmisses ⊢
-  omega
+        remaining cached :=
+  multiCheckpointErrorNumerator_mono_remaining _ _ _ _ (Nat.sub_le _ _)
 
 /-- One fresh miss pays collision plus predictable live-target hit, then recurs with one more
 populated key and one fewer query. -/
@@ -240,15 +252,9 @@ theorem multiCheckpointErrorNumerator_miss_le
           (remaining - 1) (cached + 1) ≤
       multiCheckpointErrorNumerator nodeBudget checkpointCount verifierOverhead
         remaining cached := by
-  unfold multiCheckpointErrorNumerator
-  rw [Finset.add_sup (by simp)]
-  apply Finset.sup_le
-  intro continuationMisses hmisses
-  apply (multiCheckpointErrorNumeratorAtMissCount_miss_step nodeBudget checkpointCount
-    verifierOverhead remaining cached continuationMisses hremaining).trans
-  apply Finset.le_sup
-  simp only [Finset.mem_range] at hmisses ⊢
-  omega
+  obtain ⟨r, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hremaining.ne'
+  simp only [multiCheckpointErrorNumerator_eq_atMissCount]
+  exact multiCheckpointErrorNumeratorAtMissCount_miss_step _ _ _ (r + 1) cached r hremaining
 
 /-- Coarse closed form obtained from the safe finite maximum by separately maximizing the
 birthday and target-hit terms. -/
@@ -257,16 +263,9 @@ theorem multiCheckpointROMErrorNumerator_le_coarse
     multiCheckpointROMErrorNumerator
         nodeBudget checkpointCount verifierOverhead queryBound ≤
       queryBound.choose 2 + nodeBudget * (queryBound + verifierOverhead) := by
-  rw [multiCheckpointROMErrorNumerator_eq_sup]
-  apply Finset.sup_le
-  intro prefixMisses hprefix
-  simp only [Finset.mem_range] at hprefix
-  have hmisses : prefixMisses ≤ queryBound := by omega
-  have hchoose : prefixMisses.choose 2 ≤ queryBound.choose 2 :=
-    Nat.choose_le_choose 2 hmisses
-  have htarget : min nodeBudget (2 * prefixMisses + checkpointCount) ≤ nodeBudget :=
-    Nat.min_le_left _ _
-  exact Nat.add_le_add hchoose (Nat.mul_le_mul_right _ htarget)
+  rw [multiCheckpointROMErrorNumerator_eq_choose_add_min_mul]
+  gcongr
+  exact min_le_left _ _
 
 /-- A still simpler quadratic relaxation, useful when a consumer does not want binomial
 coefficients in its public statement. -/

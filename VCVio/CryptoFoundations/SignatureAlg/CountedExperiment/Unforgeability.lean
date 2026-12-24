@@ -50,17 +50,11 @@ theorem ofTotal_countedUnforgeableProgram :
           countedExperiment policy (ofTotal alg) adv.main =
         SignatureAlg.unforgeableExperiment adv := by
   intro ι spec Request PK SK Sig C _ policy alg adv
-  calc
-    _ = (fun outcome : Outcome Request Sig Sig =>
-        !outcome.rawLog.wasQueried outcome.forgery.1 && outcome.verified) <$>
-          (erase <$> countedExperiment policy (ofTotal alg) adv.main) := by
-      rw [Functor.map_map]
-      rfl
-    _ = _ := by
-      rw [countedExperiment_erases]
-      simp only [experiment, map_bind, map_pure,
-        ofTotal_runWithSigningOracle, SignatureAlg.unforgeableExperiment]
-      rfl
+  have h := congrArg ((fun outcome : Outcome Request Sig Sig =>
+    !outcome.rawLog.wasQueried outcome.forgery.1 && outcome.verified) <$> ·)
+    (countedExperiment_erases policy (ofTotal alg) adv.main)
+  simp only [Functor.map_map, experiment, map_bind, map_pure, ofTotal_runWithSigningOracle] at h
+  exact h
 
 open scoped Classical in
 /-- Under any `runtime` and for every cost policy, the probability that the counted experiment of
@@ -78,9 +72,7 @@ theorem ofTotal_countedUnforgeableAdvantage :
             countedExperiment policy (ofTotal alg) adv.main) {true} =
         SignatureAlg.unforgeableAdvantage runtime adv := by
   intro ι spec Request PK SK Sig C _ policy runtime alg adv
-  change runtime.evalDist _ {true} =
-    runtime.evalDist (SignatureAlg.unforgeableExperiment adv) {true}
-  rw [ofTotal_countedUnforgeableProgram]
+  rw [ofTotal_countedUnforgeableProgram, SignatureAlg.unforgeableAdvantage]
 
 open scoped Classical in
 /-- Under any `runtime` and for every cost policy, the probability that the counted experiment of
@@ -98,8 +90,6 @@ theorem ofTotal_countedStrongUnforgeableAdvantage :
             countedExperiment policy (ofTotal alg) adv.main) {true} =
         SignatureAlg.strongUnforgeableAdvantage runtime adv := by
   intro ι spec Request PK SK Sig C _ policy runtime alg adv
-  change runtime.evalDist _ {true} =
-    runtime.evalDist (SignatureAlg.strongUnforgeableExperiment adv) {true}
-  rw [ofTotal_countedWinningProgram]
+  rw [ofTotal_countedWinningProgram, SignatureAlg.strongUnforgeableAdvantage]
 
 end SignatureAlg.SigningView

@@ -49,8 +49,8 @@ The eager ghost-blind bad marginal reduces, through the deferred-draw handler `d
 to the deferred run's bad marginal:
 
 * `ghostBlind_bad_le_deferredDraw` is a *pointwise coupling* of the eager ghost-blind
-  run with the deferred-draw run, established on the pointwise mono skeleton
-  `relTriple_simulateQ_run_mono` carrying the state invariant `deferredCoupleInv` (real cache and
+  run with the deferred-draw run, lifted from single queries by `relTriple_simulateQ_run`,
+  carrying the state invariant `deferredCoupleInv` (real cache and
   signed list equal; ghost domain covered by the drawn-commitment list; bad-flag ordered). The
   read step is an output-equal coupling (both answer from the real layer via `roStep`, and the
   membership flag fires more readily on the deferred side because it ignores the message component);
@@ -65,13 +65,8 @@ The deferred run's bad marginal is then carried — through the read-recording r
 
 This reduction uses the pointwise coupling because the bad flags *are* pointwise linkable (eager
 ghost-membership ⟹ deferred commitment-membership, since the drawn list grows in lockstep with the
-ghost cache), so the pointwise `relTriple_simulateQ_run_mono` route applies. The value-free charge
-that this reduction feeds into is `readRecord_expected_coincidences_le`.
+ghost cache). The read points coincide because both sides answer from the (shared) real layer. -/
 
-The state invariant linking the eager `GhostState` and the deferred `DeferredState`: real cache and
-signed-message list agree, every key in the ghost cache has its commitment recorded in the drawn
-list, and the bad flag is ordered (eager-bad ⟹ deferred-bad). The read points coincide because both
-sides answer from the (shared) real layer. -/
 /-- The coupling invariant between the eager ghost-blind state and the deferred-draw state: real
 cache and signed list agree, every ghost-cache key's commitment is in the drawn list, and the bad
 flag is ordered. -/
@@ -167,10 +162,10 @@ theorem deferredCouple_step (pk : Stmt) (sk : Wit)
     rintro p₁ p₂ ⟨hout, hcache, hghcov⟩
     exact ⟨hout, hcache, by rw [hl], hghcov, hbad⟩
 
-/-- **The ghost-blind → deferred run coupling.** By induction on the adversary computation `oa`,
-the eager ghost-blind run and the deferred-draw run are coupled with the invariant
-`deferredCoupleInv` preserved at every leaf, using `deferredCouple_step` at each query and the
-inductive hypothesis for the continuation. -/
+/-- **The ghost-blind → deferred run coupling.** From `deferredCoupleInv`-related states, the
+eager ghost-blind run and the deferred-draw run of any adversary computation `oa` are coupled so
+that their final states are again `deferredCoupleInv`-related. This lifts the per-query coupling
+`deferredCouple_step` through `relTriple_simulateQ_run`. -/
 theorem deferredCouple_run {γ : Type} (pk : Stmt) (sk : Wit)
     (oa : OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))) γ) :
     ∀ (s₁ : GhostState M Commit Chal) (s₂ : DeferredState M Commit Chal),
@@ -178,21 +173,10 @@ theorem deferredCouple_run {γ : Type} (pk : Stmt) (sk : Wit)
       OracleComp.ProgramLogic.Relational.RelTriple
         ((simulateQ (ghostBlindImpl ids M maxAttempts pk sk) oa).run s₁)
         ((simulateQ (deferredDrawImpl ids M maxAttempts pk sk) oa).run s₂)
-        (fun q₁ q₂ => deferredCoupleInv M q₁.2 q₂.2) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      intro s₁ s₂ hinv
-      simp only [simulateQ_pure, StateT.run_pure]
-      exact OracleComp.ProgramLogic.Relational.relTriple_pure_pure hinv
-  | query_bind t ob ih =>
-      intro s₁ s₂ hinv
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
-        id_map, StateT.run_bind]
-      refine OracleComp.ProgramLogic.Relational.relTriple_bind
-        (deferredCouple_step ids M maxAttempts pk sk t s₁ s₂ hinv) ?_
-      rintro p₁ p₂ ⟨hout, hinv'⟩
-      rw [show p₁.1 = p₂.1 from hout]
-      exact ih p₂.1 p₁.2 p₂.2 hinv'
+        (fun q₁ q₂ => deferredCoupleInv M q₁.2 q₂.2) :=
+  fun s₁ s₂ hinv => OracleComp.ProgramLogic.Relational.relTriple_post_mono
+    (OracleComp.ProgramLogic.Relational.relTriple_simulateQ_run _ _ (deferredCoupleInv M) oa
+      (deferredCouple_step ids M maxAttempts pk sk) s₁ s₂ hinv) fun _ _ h => h.2
 
 /-- **Ghost-blind → deferred coupling.** The ghost-blind run's bad marginal is at most
 the deferred-draw run's bad marginal, from any pair of `deferredCoupleInv`-related start states.

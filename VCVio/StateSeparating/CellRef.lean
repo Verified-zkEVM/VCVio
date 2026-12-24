@@ -152,10 +152,8 @@ theorem supportWritesOnly_mono {m : Type (max u v) → Type*} [Monad m] [MonadAt
 theorem supportPreserves_pure {m : Type (max u v) → Type*} [Monad m] [LawfulMonad m]
     [MonadAttach m] [ExactMonadAttach m]
     {α : Type (max u v)} (x : α) (r : CellRef Ident) :
-    SupportPreserves (pure x : StateT (Heap Ident) m α) r := by
-  intro h z hz
-  obtain rfl := (mem_support_pure_iff z (x, h)).1 hz
-  simp
+    SupportPreserves (pure x : StateT (Heap Ident) m α) r :=
+  fun h z hz => congrArg (r.get ·.2) ((mem_support_pure_iff z (x, h)).1 hz)
 
 theorem supportWritesOnly_pure_empty {m : Type (max u v) → Type*} [Monad m]
     [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
@@ -166,10 +164,8 @@ theorem supportWritesOnly_pure_empty {m : Type (max u v) → Type*} [Monad m]
 theorem supportPreserves_readM {m : Type (max u v) → Type*} [Monad m]
     [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
     (r s : CellRef Ident) :
-    SupportPreserves (r.readM : StateT (Heap Ident) m r.Value) s := by
-  intro h z hz
-  obtain rfl := (mem_support_pure_iff z (r.get h, h)).1 hz
-  simp
+    SupportPreserves (r.readM : StateT (Heap Ident) m r.Value) s :=
+  fun h z hz => congrArg (s.get ·.2) ((mem_support_pure_iff z (r.get h, h)).1 hz)
 
 theorem readM_supportWritesOnly_empty {m : Type (max u v) → Type*} [Monad m]
     [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
@@ -184,9 +180,9 @@ theorem supportPreserves_bind {m : Type (max u v) → Type*} [Monad m] [LawfulMo
     (hc : SupportPreserves c r) (hk : ∀ a, SupportPreserves (k a) r) :
     SupportPreserves (c >>= k) r := by
   intro h z hz
-  rw [StateT.run_bind] at hz
-  rcases (mem_support_bind_iff _ _ _).1 hz with ⟨us, hus, hzcont⟩
-  exact (hk us.1 us.2 z hzcont).trans (hc h us hus)
+  rw [StateT.run_bind, mem_support_bind_iff] at hz
+  obtain ⟨us, hus, hz⟩ := hz
+  exact (hk us.1 us.2 z hz).trans (hc h us hus)
 
 theorem writeM_supportWritesOnly_single [DecidableEq Ident]
     {m : Type (max u v) → Type*} [Monad m] [LawfulMonad m]
@@ -196,7 +192,7 @@ theorem writeM_supportWritesOnly_single [DecidableEq Ident]
       (r.writeM x : StateT (Heap Ident) m PUnit) ({r.id} : Set Ident) := by
   intro s hs h z hz
   obtain rfl := (mem_support_pure_iff z (PUnit.unit, r.set h x)).1 hz
-  simpa using get_set_of_ne r s h x hs
+  exact get_set_of_ne r s h x hs
 
 theorem supportWritesOnly_bind {m : Type (max u v) → Type*} [Monad m]
     [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
@@ -300,7 +296,7 @@ theorem mono_event (hc : SupportPreservesExcept c r event)
 theorem supportPreserves_of_false_event
     (hc : SupportPreservesExcept c r (fun _ _ => False)) :
     SupportPreserves c r :=
-  fun h z hz => hc h z hz (by simp)
+  fun h z hz => hc h z hz not_false
 
 end support
 
@@ -339,10 +335,9 @@ theorem bind [LawfulMonad m] (hc : SupportCellRel c r rel)
     (htrans : ∀ x y z, rel x y → rel y z → rel x z) :
     SupportCellRel (c >>= k) r rel := by
   intro h z hz
-  rw [StateT.run_bind] at hz
-  rcases (mem_support_bind_iff _ _ _).1 hz with ⟨us, hus, hzcont⟩
-  exact htrans (r.get h) (r.get us.2) (r.get z.2)
-    (hc h us hus) (hk us.1 us.2 z hzcont)
+  rw [StateT.run_bind, mem_support_bind_iff] at hz
+  obtain ⟨us, hus, hz⟩ := hz
+  exact htrans _ _ _ (hc h us hus) (hk us.1 us.2 z hz)
 
 end support
 
@@ -380,11 +375,11 @@ theorem bind [LawfulMonad m] {δ₁ δ₂ : Nat} (hc : SupportMeasureBound c r m
     (hk : ∀ a, SupportMeasureBound (k a) r measure δ₂) :
     SupportMeasureBound (c >>= k) r measure (δ₁ + δ₂) := by
   intro h z hz
-  rw [StateT.run_bind] at hz
-  rcases (mem_support_bind_iff _ _ _).1 hz with ⟨us, hus, hzcont⟩
-  exact (hk us.1 us.2 z hzcont).trans (by
-    simpa [Nat.add_assoc] using
-      Nat.add_le_add_right (hc h us hus) δ₂)
+  rw [StateT.run_bind, mem_support_bind_iff] at hz
+  obtain ⟨us, hus, hz⟩ := hz
+  have := hc h us hus
+  have := hk us.1 us.2 z hz
+  omega
 
 end support
 
@@ -412,7 +407,6 @@ theorem supportPreserves_of_preserves {α : Type (max u v)} {c : StateT (Heap Id
     SupportPreserves c r := by
   intro h z hz
   obtain rfl : z = (c.run h).run := by simpa [MonadAttach.Id.support_eq_singleton] using hz
-  change r.get (c.run h).2 = r.get h
   exact hc h
 
 theorem preserves_of_supportPreserves {α : Type (max u v)} {c : StateT (Heap Ident) Id α}
@@ -454,10 +448,8 @@ theorem preserves_pure {α : Type (max u v)} (x : α) (r : CellRef Ident) :
   preserves_of_supportPreserves (supportPreserves_pure x r)
 
 theorem preserves_read (r s : CellRef Ident) :
-    Preserves (r.read) s := by
-  refine preserves_of_supportPreserves fun h z hz => ?_
-  obtain rfl : z = (r.get h, h) := by simpa [Id.run] using hz
-  simp
+    Preserves (r.read) s :=
+  preserves_of_supportPreserves (supportPreserves_readM r s)
 
 theorem read_writesOnly_empty (r : CellRef Ident) :
     WritesOnly (r.read) (∅ : Set Ident) :=
@@ -472,11 +464,8 @@ theorem preserves_bind {α β : Type (max u v)} {c : StateT (Heap Ident) Id α}
       (fun a => supportPreserves_of_preserves (hk a)))
 
 theorem write_writesOnly_single [DecidableEq Ident] (r : CellRef Ident) (x : r.Value) :
-    WritesOnly (r.write x) ({r.id} : Set Ident) := by
-  refine writesOnly_of_supportWritesOnly ?_
-  intro s hs h z hz
-  obtain rfl : z = (PUnit.unit, r.set h x) := by simpa [Id.run] using hz
-  simpa using get_set_of_ne r s h x hs
+    WritesOnly (r.write x) ({r.id} : Set Ident) :=
+  writesOnly_of_supportWritesOnly (writeM_supportWritesOnly_single r x)
 
 theorem writesOnly_bind {α β : Type (max u v)} {c : StateT (Heap Ident) Id α}
     {k : α → StateT (Heap Ident) Id β} {writes₁ writes₂ : Set Ident}
@@ -622,7 +611,7 @@ theorem preservesCell_of_writesOnlyCells
     {writes : spec.Domain → Set Ident₀} {r : CellRef Ident₀}
     (himpl : WritesOnlyCells impl writes) (hr : ∀ t, r.id ∉ writes t) :
     PreservesCell impl r :=
-  fun t h z hz => himpl t r (hr t) h z hz
+  fun t => himpl t r (hr t)
 
 /-- A compositional cell-write footprint for a whole query implementation: every
 domain element gets a set of cells it may write, plus a support-level proof
@@ -660,23 +649,12 @@ theorem simulateQ_run_cellPreserved
     (r : CellRef Ident₀) (himpl : QueryImpl.PreservesCell impl r)
     (A : OracleComp spec α) (h : Heap Ident₀) :
     ∀ z ∈ support ((simulateQ impl A).run h), r.get z.2 = r.get h := by
-  revert h
+  suffices CellRef.SupportPreserves (simulateQ impl A) r from this h
   induction A using OracleComp.inductionOn with
-  | pure a =>
-      intro h z hz
-      obtain rfl := (mem_support_pure_iff z (a, h)).1 hz
-      simp
+  | pure a => exact CellRef.supportPreserves_pure a r
   | query_bind t oa ih =>
-      intro h z hz
-      have hz' :
-          z ∈ support
-            (((simulateQ impl
-                  (OracleSpec.query t : OracleComp spec (spec.Range t))).run h) >>=
-              fun us => (simulateQ impl (oa us.1)).run us.2) := by
-        simpa [simulateQ_bind, OracleComp.liftM_def] using hz
-      rcases (mem_support_bind_iff _ _ _).1 hz' with ⟨us, hus, hzcont⟩
-      refine (ih us.1 us.2 z hzcont).trans (himpl t h us ?_)
-      simpa [simulateQ_spec_query] using hus
+    rw [simulateQ_bind, simulateQ_spec_query]
+    exact CellRef.supportPreserves_bind (himpl t) ih
 
 end OracleComp
 
@@ -839,26 +817,11 @@ def demoWrites : DemoQuery → Set DemoCell
 /-- The handler writes only the cells declared by `demoWrites`. -/
 theorem demoImpl_writesOnly :
     QueryImpl.WritesOnlyCells demoImpl demoWrites := by
-  intro t
-  cases t with
-  | touchLog =>
-      change CellRef.SupportWritesOnly
-        (logRef.writeM 1 : StateT (Heap DemoCell) ProbComp PUnit) {DemoCell.log}
-      simpa [demoSpec, demoImpl_apply, demoWrites, logRef] using
-        CellRef.writeM_supportWritesOnly_single logRef 1
-  | touchCache =>
-      change CellRef.SupportWritesOnly
-        (cacheRef.writeM 1 : StateT (Heap DemoCell) ProbComp PUnit) {DemoCell.cache}
-      simpa [demoSpec, demoImpl_apply, demoWrites, cacheRef] using
-        CellRef.writeM_supportWritesOnly_single cacheRef 1
-  | readFlag =>
-      change CellRef.SupportWritesOnly
-        ((do let _ ← (flagRef.readM : StateT (Heap DemoCell) ProbComp Bool)
-             pure PUnit.unit) : StateT (Heap DemoCell) ProbComp PUnit) ∅
-      simpa [demoSpec, demoImpl_apply, demoWrites] using
-        CellRef.supportWritesOnly_bind
-          (CellRef.readM_supportWritesOnly_empty (m := ProbComp) flagRef)
-          (fun _ => CellRef.supportWritesOnly_pure_empty (m := ProbComp) PUnit.unit)
+  rintro (_ | _ | _)
+  · exact CellRef.writeM_supportWritesOnly_single logRef 1
+  · exact CellRef.writeM_supportWritesOnly_single cacheRef 1
+  · exact fun r _ => CellRef.supportPreserves_bind (CellRef.supportPreserves_readM flagRef r)
+      fun _ => CellRef.supportPreserves_pure PUnit.unit r
 
 /-- Pack the handler-level footprint once, so later proofs need not unfold
 every query branch. -/
@@ -917,20 +880,10 @@ def cacheAndLogStep : StateT (Heap DemoCell) Id PUnit := do
 /-- The step writes only `.cache` and `.log`. -/
 theorem cacheAndLogStep_writesOnly :
     CellRef.WritesOnly cacheAndLogStep ({DemoCell.cache, DemoCell.log} : Set DemoCell) := by
-  classical
-  intro r hr h
-  rcases r with ⟨id⟩
-  cases id with
-  | log => exact (hr (by simp)).elim
-  | cache => exact (hr (by simp)).elim
-  | flag =>
-      change
-        (((h.update DemoCell.cache (h.get DemoCell.cache + 1)).update
-            DemoCell.log
-            (((h.update DemoCell.cache (h.get DemoCell.cache + 1)).get
-              DemoCell.log) + 1)).get DemoCell.flag =
-          h.get DemoCell.flag)
-      simp
+  rintro ⟨_ | _ | _⟩ hr h
+  · exact absurd (by simp) hr
+  · exact absurd (by simp) hr
+  · rfl
 
 /-- A compositional footprint for `cacheAndLogStep`. Reads contribute no writes,
 writes contribute singleton footprints, and binds union the footprints. -/
@@ -941,29 +894,18 @@ def cacheAndLogFootprint :
           logRef.read >>= fun log =>
             logRef.write (log + 1)) where
   writes := {DemoCell.cache, DemoCell.log}
-  sound := by
-    intro r hr
-    apply CellRef.preserves_bind
-    · exact CellRef.preserves_read cacheRef r
-    · intro cache
-      apply CellRef.preserves_bind
-      · exact (CellRef.write_writesOnly_single cacheRef (cache + 1)) r (by
-          intro hmem
-          exact hr (Or.inl hmem))
-      · intro _
-        apply CellRef.preserves_bind
-        · exact CellRef.preserves_read logRef r
-        · intro log
-          exact (CellRef.write_writesOnly_single logRef (log + 1)) r (by
-            intro hmem
-            exact hr (Or.inr hmem))
+  sound r hr :=
+    CellRef.preserves_bind (CellRef.preserves_read cacheRef r) fun cache =>
+      CellRef.preserves_bind
+        (CellRef.write_writesOnly_single cacheRef (cache + 1) r fun h => hr (.inl h)) fun _ =>
+          CellRef.preserves_bind (CellRef.preserves_read logRef r) fun log =>
+            CellRef.write_writesOnly_single logRef (log + 1) r fun h => hr (.inr h)
 
 /-- The compositional footprint gives flag preservation without unfolding each
 state update in the final proof. -/
 theorem cacheAndLogStep_preserves_flag_via_footprint :
-    CellRef.Preserves cacheAndLogStep flagRef := by
-  unfold cacheAndLogStep
-  exact cacheAndLogFootprint.preserves flagRef (by simp [cacheAndLogFootprint])
+    CellRef.Preserves cacheAndLogStep flagRef :=
+  cacheAndLogFootprint.preserves flagRef (by simp [cacheAndLogFootprint])
 
 /-- A smaller example that uses the generic frame combinators directly: two
 writes outside the flag cell preserve the flag. -/
@@ -972,12 +914,9 @@ def writeCacheThenLog : StateT (Heap DemoCell) Id PUnit := do
   logRef.write 1
 
 theorem writeCacheThenLog_preserves_flag :
-    CellRef.Preserves writeCacheThenLog flagRef := by
-  unfold writeCacheThenLog
-  apply CellRef.preserves_bind
-  · exact (CellRef.write_writesOnly_single cacheRef 1) flagRef (by simp)
-  · intro _
-    exact (CellRef.write_writesOnly_single logRef 1) flagRef (by simp)
+    CellRef.Preserves writeCacheThenLog flagRef :=
+  CellRef.preserves_bind (CellRef.write_writesOnly_single cacheRef 1 flagRef (by simp))
+    fun _ => CellRef.write_writesOnly_single logRef 1 flagRef (by simp)
 
 /-- A compositional footprint for the two-write program. The write set is
 computed by `WriteFootprint.bind`: first `{cache}`, then `{log}`. -/
@@ -989,9 +928,8 @@ def writeCacheThenLogFootprint :
 /-- Once the footprint says the write set is `{cache, log}`, flag preservation
 is a one-line frame application plus a membership proof. -/
 theorem writeCacheThenLog_preserves_flag_via_footprint :
-    CellRef.Preserves writeCacheThenLog flagRef := by
-  unfold writeCacheThenLog
-  exact writeCacheThenLogFootprint.preserves flagRef (by rintro (h | ⟨_, h⟩) <;> cases h)
+    CellRef.Preserves writeCacheThenLog flagRef :=
+  writeCacheThenLogFootprint.preserves flagRef (by rintro (h | ⟨_, h⟩) <;> cases h)
 
 /-- Reads have a separate result-dependence footprint: reading `cacheRef`
 depends only on the cache cell. -/
@@ -1010,9 +948,8 @@ example (h : Heap DemoCell) :
   cacheAndLogStep_preserves_flag h
 
 example :
-    flagRef.get (cacheAndLogStep.run (Heap.empty : Heap DemoCell)).2 = false := by
-  rw [cacheAndLogStep_preserves_flag]
-  rfl
+    flagRef.get (cacheAndLogStep.run (Heap.empty : Heap DemoCell)).2 = false :=
+  cacheAndLogStep_preserves_flag _
 
 end CellRefExample
 

@@ -35,15 +35,12 @@ theorem map_blockChildren {m n : Type → Type} [Monad m] [LawfulMonad m]
     φ (blockChildren sample child k c₀ pools) =
       blockChildren (fun j => φ (sample j)) (fun c => φ (child c)) k c₀ pools := by
   simp only [blockChildren, φ.mmap_bind]
-  congr 1
-  funext w
+  refine bind_congr fun w => ?_
   cases w with
   | none => exact φ.mmap_pure _
   | some w₀ =>
-      simp only [φ.mmap_bind, φ.mmap_pure, FinEnum.mmap_mPi]
-      congr 2
-      funext j
-      exact map_collectChildren φ sample child _ _ _ rfl
+      simp only [φ.mmap_bind, φ.mmap_pure, FinEnum.mmap_mPi,
+        map_collectChildren φ sample child _ _ _ rfl]
 
 /-- A successful block step in an oracle computation: the centre's child succeeded, and every
 coordinate's results are an output of its collector with `k j - 1` entries. -/
@@ -56,18 +53,16 @@ theorem mem_support_blockChildren {ιs : Type} {spec : OracleSpec ιs} {ι : Typ
       ∀ j, ws j ∈ support (collectChildren sample child (k j - 1) (pools j)) ∧
         (ws j).length = k j - 1 := by
   simp only [blockChildren, mem_support_bind_iff] at h
-  obtain ⟨v, hv, h⟩ := h
-  cases v with
-  | none => simp at h
-  | some v₀ =>
-      simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at h
-      obtain ⟨u, hu, h⟩ := h
-      split at h
-      · rename_i hlen
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact ⟨hv, fun j => ⟨FinEnum.mem_support_mPi _ _ hu j, hlen j⟩⟩
-      · simp at h
+  obtain ⟨_ | v₀, hv, h⟩ := h
+  · simp at h
+  simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at h
+  obtain ⟨u, hu, h⟩ := h
+  split at h
+  next hlen =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨hv, fun j => ⟨FinEnum.mem_support_mPi _ _ hu j, hlen j⟩⟩
+  next => simp at h
 
 /-- A successful block step returns exactly `k j - 1` results at every coordinate. -/
 theorem length_of_mem_support_blockChildren_run {ι : Type} [FinEnum ι] {C W : Type}
@@ -78,22 +73,16 @@ theorem length_of_mem_support_blockChildren_run {ι : Type} [FinEnum ι] {C W : 
       count))
     (w : W × (ι → List W)) (hw : z.1 = some w) : ∀ j, (w.2 j).length = k j - 1 := by
   simp only [blockChildren, StateT.run_bind, mem_support_bind_iff] at hz
-  obtain ⟨v, -, hz⟩ := hz
-  cases hv : v.1 with
-  | none =>
-      simp only [hv, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      subst hz
-      simp at hw
-  | some w₀ =>
-      simp only [hv, StateT.run_bind, StateT.run_pure, mem_support_bind_iff, support_pure,
-        Set.mem_singleton_iff] at hz
-      obtain ⟨u, -, rfl⟩ := hz
-      dsimp only at hw
-      split at hw
-      · rename_i h
-        simp only [Option.some.injEq] at hw
-        subst hw
-        exact h
-      · simp at hw
+  obtain ⟨⟨_ | w₀, s⟩, -, hz⟩ := hz
+  · simp_all
+  simp only [StateT.run_bind, StateT.run_pure, mem_support_bind_iff, support_pure,
+    Set.mem_singleton_iff] at hz
+  obtain ⟨u, -, rfl⟩ := hz
+  dsimp only at hw
+  split at hw
+  next h =>
+    obtain rfl := Option.some.inj hw
+    exact h
+  next => simp at hw
 
 end Rewinding
