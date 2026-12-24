@@ -81,16 +81,8 @@ theorem targetsOfCheckpoints_length_le_nodeBudget [DecidableEq Address] [Decidab
     {config : Configuration Cfg Address}
     (checkpoints : List (AnyCheckpoint Cfg Query Address Y config)) :
     (targetsOfCheckpoints view checkpoints).length ≤ nodeBudgetOfCheckpoints checkpoints := by
-  induction checkpoints with
-  | nil => simp [targetsOfCheckpoints, nodeBudgetOfCheckpoints]
-  | cons checkpoint checkpoints ih =>
-      obtain ⟨tag, checkpoint⟩ := checkpoint
-      simp only [targetsOfCheckpoints, List.flatMap_cons, List.length_append,
-        nodeBudgetOfCheckpoints, List.map_cons, List.sum_cons]
-      exact Nat.add_le_add
-        (MerkleTreeExtractor.targets_length_le view (config.skeleton tag)
-          (config.addressKey tag) checkpoint.cumulativeLog checkpoint.root)
-        ih
+  simp only [targetsOfCheckpoints, nodeBudgetOfCheckpoints, List.length_flatMap]
+  exact List.sum_le_sum fun _ _ => MerkleTreeExtractor.targets_length_le ..
 
 /-- The shared target union contains no more labels than the sum of checkpoint tree nodes. -/
 theorem ExtractorState.targetSet_card_le_totalNodeBudget
@@ -143,25 +135,14 @@ structure ExtractorState.CacheKeysInvariant [DecidableEq Query]
 theorem ExtractorState.checkpointRoots_card_le [DecidableEq Y]
     {config : Configuration Cfg Address}
     (state : ExtractorState Cfg Query Address Y config) :
-    state.checkpointRoots.card ≤ state.checkpoints.length := by
-  calc
-    state.checkpointRoots.card ≤
-        (state.checkpoints.map fun checkpoint => checkpoint.2.root).length := by
-      exact List.toFinset_card_le _
-    _ = state.checkpoints.length := by simp
+    state.checkpointRoots.card ≤ state.checkpoints.length :=
+  (List.toFinset_card_le _).trans_eq (by simp)
 
 /-- Complete query keys contribute at most two child labels each. -/
 theorem queryChildren_card_le [DecidableEq Y]
     (view : MerkleTreeExtractor.QueryView Query Address Y) (keys : Finset Query) :
     (queryChildren view keys).card ≤ 2 * keys.card := by
-  calc
-    (queryChildren view keys).card ≤
-        (keys.image fun query => (view.input query).1).card +
-          (keys.image fun query => (view.input query).2).card := by
-      rw [queryChildren]
-      exact Finset.card_union_le _ _
-    _ ≤ keys.card + keys.card := Nat.add_le_add Finset.card_image_le Finset.card_image_le
-    _ = 2 * keys.card := by omega
+  grind [queryChildren, Finset.card_union_le, Finset.card_image_le]
 
 /-- The cache-backed finite support has size at most two children per populated query key plus
 one root per checkpoint. -/
@@ -170,14 +151,27 @@ theorem ExtractorState.targetSupport_card_le [DecidableEq Y]
     {config : Configuration Cfg Address}
     (state : ExtractorState Cfg Query Address Y config) :
     (state.targetSupport view keys).card ≤ 2 * keys.card + state.checkpoints.length := by
-  calc
-    (state.targetSupport view keys).card ≤
-        state.checkpointRoots.card + (queryChildren view keys).card := by
-      rw [ExtractorState.targetSupport]
-      exact Finset.card_union_le _ _
-    _ ≤ state.checkpoints.length + 2 * keys.card :=
-      Nat.add_le_add state.checkpointRoots_card_le (queryChildren_card_le view keys)
-    _ = 2 * keys.card + state.checkpoints.length := by omega
+  grind [ExtractorState.targetSupport, Finset.card_union_le, queryChildren_card_le,
+    ExtractorState.checkpointRoots_card_le]
+
+/-- A label reached from a recorded root through a log whose queries all belong to `keys` lies in
+the finite support. -/
+private theorem ExtractorState.mem_targetSupport_of_mem_targets
+    [DecidableEq Address] [DecidableEq Y]
+    (view : MerkleTreeExtractor.QueryView Query Address Y)
+    {config : Configuration Cfg Address}
+    (state : ExtractorState Cfg Query Address Y config) {keys : Finset Query}
+    {checkpoint : AnyCheckpoint Cfg Query Address Y config}
+    (hcheckpoint : checkpoint ∈ state.checkpoints)
+    {log : MerkleTreeExtractor.QueryLog Query Y} (hlog : ∀ entry ∈ log, entry.1 ∈ keys)
+    {target : Y}
+    (htarget : target ∈ MerkleTreeExtractor.targets view (config.skeleton checkpoint.1)
+      (config.addressKey checkpoint.1) log checkpoint.2.root) :
+    target ∈ state.targetSupport view keys := by
+  have := MerkleTreeExtractor.mem_targets_root_or_log_input view _ _ log _ htarget
+  simp only [ExtractorState.targetSupport, ExtractorState.checkpointRoots, queryChildren,
+    Finset.mem_union, List.mem_toFinset, List.mem_map, Finset.mem_image]
+  grind
 
 /-- Under the shared cache/key/log invariants, every reached target is either its checkpoint root
 or one of the two children of a populated complete-query key. -/
@@ -190,39 +184,10 @@ theorem ExtractorState.targetSet_subset_targetSupport
     (hsupport : state.CacheKeysInvariant cache keys) :
     state.targetSet view ⊆ state.targetSupport view keys := by
   intro target htarget
-  simp only [ExtractorState.targetSet, List.mem_toFinset, ExtractorState.targetList,
-    targetsOfCheckpoints, List.mem_flatMap] at htarget
-  obtain ⟨checkpoint, hcheckpoint, htarget⟩ := htarget
-  obtain ⟨tag, checkpoint⟩ := checkpoint
-  rcases MerkleTreeExtractor.mem_targets_root_or_log_input view
-      (config.skeleton tag) (config.addressKey tag) checkpoint.cumulativeLog
-      checkpoint.root htarget with hroot | ⟨entry, hentry, hleft | hright⟩
-  · subst target
-    apply Finset.mem_union_left
-    simp only [ExtractorState.checkpointRoots, List.mem_toFinset, List.mem_map]
-    exact ⟨⟨tag, checkpoint⟩, hcheckpoint, rfl⟩
-  · have hprefix := hsupport.checkpointLogsPrefixCumulativeLog tag checkpoint hcheckpoint
-    rcases hprefix with ⟨suffix, hsuffix⟩
-    have hentryState : entry ∈ state.cumulativeLog := by
-      rw [← hsuffix]
-      exact List.mem_append_left suffix hentry
-    have hcache := hsupport.log_agrees entry.1 entry.2 hentryState
-    have hkey : entry.1 ∈ keys := (hsupport.mem_keys_iff entry.1).2 ⟨entry.2, hcache⟩
-    rw [hleft]
-    apply Finset.mem_union_right
-    apply Finset.mem_union_left
-    exact Finset.mem_image.mpr ⟨entry.1, hkey, rfl⟩
-  · have hprefix := hsupport.checkpointLogsPrefixCumulativeLog tag checkpoint hcheckpoint
-    rcases hprefix with ⟨suffix, hsuffix⟩
-    have hentryState : entry ∈ state.cumulativeLog := by
-      rw [← hsuffix]
-      exact List.mem_append_left suffix hentry
-    have hcache := hsupport.log_agrees entry.1 entry.2 hentryState
-    have hkey : entry.1 ∈ keys := (hsupport.mem_keys_iff entry.1).2 ⟨entry.2, hcache⟩
-    rw [hright]
-    apply Finset.mem_union_right
-    apply Finset.mem_union_right
-    exact Finset.mem_image.mpr ⟨entry.1, hkey, rfl⟩
+  obtain ⟨checkpoint, hcheckpoint, htarget⟩ := List.mem_flatMap.mp (List.mem_toFinset.mp htarget)
+  exact state.mem_targetSupport_of_mem_targets view hcheckpoint (fun entry hentry =>
+    (hsupport.mem_keys_iff entry.1).2 ⟨entry.2, hsupport.log_agrees _ _
+      ((hsupport.checkpointLogsPrefixCumulativeLog _ _ hcheckpoint).mem hentry)⟩) htarget
 
 /-- Shared query support bounds the semantic target union by two children per populated key plus
 one root per checkpoint. -/
@@ -248,8 +213,8 @@ theorem ExtractorState.targetSet_card_le_min
     (hsupport : state.CacheKeysInvariant cache keys) :
     (state.targetSet view).card ≤
       min state.totalNodeBudget (2 * keys.card + state.checkpoints.length) :=
-  (Nat.le_min).2 ⟨ExtractorState.targetSet_card_le_totalNodeBudget view state,
-    ExtractorState.targetSet_card_le_querySupport view state cache keys hsupport⟩
+  le_min (state.targetSet_card_le_totalNodeBudget view)
+    (state.targetSet_card_le_querySupport view cache keys hsupport)
 
 /-- Semantic form of the shared target-count function used by the safe online potential. -/
 theorem ExtractorState.targetSet_card_le_sharedExtractedLabelCountBound
@@ -260,9 +225,8 @@ theorem ExtractorState.targetSet_card_le_sharedExtractedLabelCountBound
     (cache : Query → Option Y) (keys : Finset Query)
     (hsupport : state.CacheKeysInvariant cache keys) :
     (state.targetSet view).card ≤
-      sharedExtractedLabelCountBound state.totalNodeBudget state.checkpoints.length keys.card := by
-  simpa only [sharedExtractedLabelCountBound] using
-    state.targetSet_card_le_min view cache keys hsupport
+      sharedExtractedLabelCountBound state.totalNodeBudget state.checkpoints.length keys.card :=
+  state.targetSet_card_le_min view cache keys hsupport
 
 /-! ## Live targets under a transient log -/
 
@@ -294,20 +258,10 @@ theorem ExtractorState.liveTargetSet_card_le_totalNodeBudget
     (state : ExtractorState Cfg Query Address Y config)
     (log : MerkleTreeExtractor.QueryLog Query Y) :
     (state.liveTargetSet view log).card ≤ state.totalNodeBudget := by
-  calc
-    (state.liveTargetSet view log).card ≤ (state.liveTargetList view log).length :=
-      List.toFinset_card_le _
-    _ ≤ state.totalNodeBudget := by
-      unfold ExtractorState.liveTargetList ExtractorState.totalNodeBudget
-        nodeBudgetOfCheckpoints
-      induction state.checkpoints with
-      | nil => simp
-      | cons checkpoint checkpoints ih =>
-          obtain ⟨tag, checkpoint⟩ := checkpoint
-          simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons]
-          exact Nat.add_le_add
-            (MerkleTreeExtractor.targets_length_le view (config.skeleton tag)
-              (config.addressKey tag) log checkpoint.root) ih
+  refine (List.toFinset_card_le _).trans ?_
+  simp only [ExtractorState.liveTargetList, ExtractorState.totalNodeBudget,
+    nodeBudgetOfCheckpoints, List.length_flatMap]
+  exact List.sum_le_sum fun _ _ => MerkleTreeExtractor.targets_length_le ..
 
 /-- Cache/key facts for one transient online log. -/
 structure LogCacheKeysInvariant [DecidableEq Query]
@@ -342,9 +296,7 @@ theorem LogCacheKeysInvariant.toCover [DecidableEq Query]
     (hsupport : LogCacheKeysInvariant log cache keys) :
     LogCacheKeysCover log cache keys where
   log_agrees := hsupport.log_agrees
-  cache_keys query hquery := by
-    apply (hsupport.mem_keys_iff query).2
-    exact Option.ne_none_iff_exists'.mp hquery
+  cache_keys query hquery := (hsupport.mem_keys_iff query).2 (Option.ne_none_iff_exists'.mp hquery)
 
 /-- Every live target is a recorded root or a child of a currently populated query key. -/
 theorem ExtractorState.liveTargetSet_subset_targetSupport
@@ -357,29 +309,9 @@ theorem ExtractorState.liveTargetSet_subset_targetSupport
     (hsupport : LogCacheKeysCover log cache keys) :
     state.liveTargetSet view log ⊆ state.targetSupport view keys := by
   intro target htarget
-  simp only [ExtractorState.liveTargetSet, List.mem_toFinset,
-    ExtractorState.liveTargetList, List.mem_flatMap] at htarget
-  obtain ⟨checkpoint, hcheckpoint, htarget⟩ := htarget
-  obtain ⟨tag, checkpoint⟩ := checkpoint
-  rcases MerkleTreeExtractor.mem_targets_root_or_log_input view
-      (config.skeleton tag) (config.addressKey tag) log checkpoint.root htarget with
-    hroot | ⟨entry, hentry, hleft | hright⟩
-  · subst target
-    apply Finset.mem_union_left
-    simp only [ExtractorState.checkpointRoots, List.mem_toFinset, List.mem_map]
-    exact ⟨⟨tag, checkpoint⟩, hcheckpoint, rfl⟩
-  · have hcache := hsupport.log_agrees entry.1 entry.2 hentry
-    have hkey : entry.1 ∈ keys := hsupport.cache_keys entry.1 (by simp [hcache])
-    rw [hleft]
-    apply Finset.mem_union_right
-    apply Finset.mem_union_left
-    exact Finset.mem_image.mpr ⟨entry.1, hkey, rfl⟩
-  · have hcache := hsupport.log_agrees entry.1 entry.2 hentry
-    have hkey : entry.1 ∈ keys := hsupport.cache_keys entry.1 (by simp [hcache])
-    rw [hright]
-    apply Finset.mem_union_right
-    apply Finset.mem_union_right
-    exact Finset.mem_image.mpr ⟨entry.1, hkey, rfl⟩
+  obtain ⟨checkpoint, hcheckpoint, htarget⟩ := List.mem_flatMap.mp (List.mem_toFinset.mp htarget)
+  exact state.mem_targetSupport_of_mem_targets view hcheckpoint (fun entry hentry =>
+    hsupport.cache_keys _ (by simp [hsupport.log_agrees _ _ hentry])) htarget
 
 /-- Online semantic target bound used by the checkpoint-aware stopping recurrence. -/
 theorem ExtractorState.liveTargetSet_card_le_sharedExtractedLabelCountBound
@@ -391,12 +323,10 @@ theorem ExtractorState.liveTargetSet_card_le_sharedExtractedLabelCountBound
     (cache : Query → Option Y) (keys : Finset Query)
     (hsupport : LogCacheKeysInvariant log cache keys) :
     (state.liveTargetSet view log).card ≤
-      sharedExtractedLabelCountBound state.totalNodeBudget state.checkpoints.length keys.card := by
-  apply (Nat.le_min).2
-  refine ⟨state.liveTargetSet_card_le_totalNodeBudget view log, ?_⟩
-  exact (Finset.card_mono
-    (state.liveTargetSet_subset_targetSupport view log cache keys hsupport.toCover)).trans
-      (state.targetSupport_card_le view keys)
+      sharedExtractedLabelCountBound state.totalNodeBudget state.checkpoints.length keys.card :=
+  le_min (state.liveTargetSet_card_le_totalNodeBudget view log)
+    ((Finset.card_mono (state.liveTargetSet_subset_targetSupport view log cache keys
+      hsupport.toCover)).trans (state.targetSupport_card_le view keys))
 
 /-- Online target bound from a finite cache-key cover of cardinality at most `cached`. This is the
 form consumed by adaptive-prefix induction, where the exact cache domain need not itself be
@@ -411,11 +341,9 @@ theorem ExtractorState.liveTargetSet_card_le_sharedExtractedLabelCountBound_of_c
     (hkeys : keys.card ≤ cached)
     (hsupport : LogCacheKeysCover log cache keys) :
     (state.liveTargetSet view log).card ≤
-      sharedExtractedLabelCountBound state.totalNodeBudget state.checkpoints.length cached := by
-  apply (Nat.le_min).2
-  refine ⟨state.liveTargetSet_card_le_totalNodeBudget view log, ?_⟩
-  exact (Finset.card_mono
-    (state.liveTargetSet_subset_targetSupport view log cache keys hsupport)).trans
-      ((state.targetSupport_card_le view keys).trans (by gcongr))
+      sharedExtractedLabelCountBound state.totalNodeBudget state.checkpoints.length cached :=
+  le_min (state.liveTargetSet_card_le_totalNodeBudget view log)
+    ((Finset.card_mono (state.liveTargetSet_subset_targetSupport view log cache keys
+      hsupport)).trans ((state.targetSupport_card_le view keys).trans (by gcongr)))
 
 end MerkleTreeMultiExtractability

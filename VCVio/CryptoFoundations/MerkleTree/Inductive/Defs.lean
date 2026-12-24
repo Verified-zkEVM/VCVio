@@ -73,9 +73,8 @@ def singleHash {m : Type _ → Type _} [hq : HasQuery (spec α) m]
 lemma simulateQ_singleHash (f : QueryImpl (spec α) Id) (left right : α) :
     simulateQ f
         (singleHash (m := OracleComp (spec α)) left right) =
-      f (left, right) := by
-  change simulateQ f (liftM ((spec α).query (left, right))) = _
-  rw [simulateQ_spec_query]
+      f (left, right) :=
+  simulateQ_spec_query f _
 
 /-- Build the full Merkle tree, returning the tree populated with data on all its nodes -/
 @[simp, grind]
@@ -109,13 +108,10 @@ lemma simulateQ_buildMerkleTree {s} (leaf_data_tree : LeafData α s) (f : QueryI
     simulateQ f (buildMerkleTree leaf_data_tree)
     = buildMerkleTreeWithHash leaf_data_tree fun (left right : α) =>
       (f ⟨left, right⟩) := by
-  induction s with
-  | leaf => match leaf_data_tree with | LeafData.leaf a => rfl
-  | internal s_left s_right left_ih right_ih =>
-    match leaf_data_tree with
-    | LeafData.internal left right =>
-      simp only [buildMerkleTree, buildMerkleTreeWithHash, singleHash,
-        simulateQ_bind, simulateQ_pure, left_ih, right_ih]
+  induction leaf_data_tree with
+  | leaf a => rfl
+  | internal left right left_ih right_ih =>
+      simp only [buildMerkleTree, simulateQ_bind, left_ih, right_ih]
       rfl
 
 /--
@@ -183,13 +179,9 @@ lemma simulateQ_getPutativeRoot {s} (idx : BinaryTree.SkeletonLeafIndex s) (leaf
     getPutativeRootWithHash idx leafValue proof fun (left right : α) => (f ⟨left, right⟩) := by
   induction idx generalizing leafValue with
   | ofLeaf => rfl
-  | ofLeft idxLeft ih | ofRight idxRight ih =>
-    change List.Vector α (_ + 1) at proof
-    simp only [getPutativeRoot, getPutativeRootWithHash,
-      SkeletonLeafIndex.depth]
-    rw [simulateQ_bind, ih]
-    change simulateQ f (singleHash _ _) = _
-    rw [simulateQ_singleHash]
+  | ofLeft idx ih | ofRight idx ih =>
+    simp only [getPutativeRoot, simulateQ_bind, ih]
+    rfl
 
 /--
 Verify a Merkle proof `proof` that a given `leaf` at index `i` is in the Merkle tree with given

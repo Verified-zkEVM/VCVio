@@ -35,19 +35,11 @@ universe uX uY uM uS
 instance BinaryTree.FullData.instFinite {α : Type*} [Finite α] (s : Skeleton) :
     Finite (FullData α s) := by
   induction s with
-  | leaf =>
-      exact Finite.of_surjective FullData.leaf
-        (by intro t; cases t; exact ⟨_, rfl⟩)
-  | internal left right ihLeft ihRight =>
-      let := ihLeft
-      let := ihRight
-      exact Finite.of_surjective
-        (fun p : α × FullData α left × FullData α right =>
-          FullData.internal p.1 p.2.1 p.2.2)
-        (by
-          intro t
-          cases t with
-          | internal value left right => exact ⟨(value, left, right), rfl⟩)
+  | leaf => exact .of_surjective FullData.leaf fun | .leaf a => ⟨a, rfl⟩
+  | internal left right _ _ =>
+      exact .of_surjective
+        (fun p : α × FullData α left × FullData α right => .internal p.1 p.2.1 p.2.2)
+        fun | .internal value left right => ⟨(value, left, right), rfl⟩
 
 namespace SaltedMerkle
 
@@ -155,17 +147,12 @@ theorem length_pairs_le (rt : Y) (ans : PartialVec (2 ^ d) Msg) (pf : Pf Y Salt 
     log.length ≤ ans.dom.card * (d + 1) := by
   unfold pairs at h
   split_ifs at h with hpf
-  obtain rfl := Option.some.inj h.symm
+  obtain rfl := Option.some.inj h
   refine (List.dedup_sublist _).length_le.trans ?_
   rw [List.length_flatMap]
-  calc ((List.finRange (2 ^ d)).map fun ι ↦ (entryLog enc rt ι (ans ι) (pf ι)).length).sum
-      ≤ ((List.finRange (2 ^ d)).map fun ι ↦ if (ans ι).isSome then d + 1 else 0).sum :=
-        List.sum_le_sum fun ι _ ↦ length_entryLog_le enc rt ι _ _
-    _ = ∑ ι, if (ans ι).isSome then d + 1 else 0 := by
-        rw [← List.sum_ofFn, List.ofFn_eq_map]
-    _ = ans.dom.card * (d + 1) := by
-        rw [← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
-        rfl
+  refine (List.sum_le_sum fun ι _ ↦ length_entryLog_le enc rt ι _ _).trans_eq ?_
+  rw [← List.ofFn_eq_map, List.sum_ofFn, ← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
+  rfl
 
 end Check
 
@@ -191,12 +178,9 @@ theorem opening_eq_some (hc : Consistent G enc rt ans td) {i : Fin (2 ^ d)} {a :
       ∀ q ∈ leafLog enc rt i a pp, G q.1 q.2 := by
   obtain ⟨salt, label, hs, hl, hg⟩ := hc.leaf i a ha
   obtain ⟨root, p, hr, hp, hg⟩ := hc.closed.readPath _ hl hg
-  rw [hc.root] at hr
-  cases hr
-  refine ⟨⟨salt, ⟨p.toList, by simp⟩⟩, ?_, ?_⟩
-  · simp [opening, PartialVec.mem_dom, ha, hs, hp]
-  · intro q hq
-    exact hg q (List.mem_rotate.mp hq)
+  obtain rfl := Option.some.inj (hc.root.symm.trans hr)
+  exact ⟨⟨salt, ⟨p.toList, by simp⟩⟩, by simp [opening, PartialVec.mem_dom, ha, hs, hp],
+    fun q hq => hg q (List.mem_rotate.mp hq)⟩
 
 /-- Openings of a consistent trapdoor parse, and all their prescribed relations hold. -/
 theorem pairs_opening [DecidableEq X] [DecidableEq Y] (hc : Consistent G enc rt ans td) :
@@ -208,14 +192,14 @@ theorem pairs_opening [DecidableEq X] [DecidableEq Y] (hc : Consistent G enc rt 
     | none => simp [opening, PartialVec.mem_dom, ha]
     | some a => obtain ⟨pp, hp, _⟩ := hc.opening_eq_some ha; simp [hp]
   refine ⟨_, ite_eq_left hpf, fun q hq => ?_⟩
-  rw [List.mem_dedup, List.mem_flatMap] at hq
-  obtain ⟨i, _, hq⟩ := hq
+  obtain ⟨i, _, hq⟩ := List.mem_flatMap.mp (List.mem_dedup.mp hq)
   cases ha : ans i with
   | none => simp [ha, entryLog] at hq
   | some a =>
       obtain ⟨pp, hp, hg⟩ := hc.opening_eq_some ha
       rw [ha, hp] at hq
       exact hg q hq
+
 end Consistent
 
 /-- A generated family of paths contains at most one distinct check per tree vertex. -/
@@ -226,33 +210,18 @@ theorem length_pairs_opening_le [DecidableEq X] [DecidableEq Y] (rt : Y)
   let inputs : SkeletonLeafIndex (Skeleton.perfect d) → Option X := fun i =>
     (ans ((SkeletonLeafIndex.perfectEquiv d).symm i)).bind fun a =>
       (td.1 ((SkeletonLeafIndex.perfectEquiv d).symm i)).map fun salt => enc.leaf () (a, salt)
-  have hsub : ∀ q ∈ log, q ∈ treeLog (enc.node ()) td.2 inputs rt := by
-    unfold pairs at h
-    split_ifs at h
-    cases h
-    intro q hq
-    rw [List.mem_dedup, List.mem_flatMap] at hq
-    obtain ⟨i, _, hq⟩ := hq
-    cases ha : ans i <;> cases hp : opening d Q td i <;>
-      simp only [ha, hp, entryLog, List.not_mem_nil] at hq
-    rename_i a pp
-    obtain ⟨hs, ht⟩ := path_of_opening_eq_some hp
-    exact pathLog_subset_treeLog (enc.node ()) td.2 inputs rt _ _ ht
-      (leaf := enc.leaf () (a, pp.salt))
-      (by simp [inputs, ha, hs]) q (by simpa only [leafLog, List.mem_rotate] using hq)
-  have hn : log.Nodup := by
-    unfold pairs at h
-    split_ifs at h
-    cases h
-    exact List.nodup_dedup _
-  calc log.length = log.toFinset.card := (List.toFinset_card_of_nodup hn).symm
-       _ ≤ (treeLog (enc.node ()) td.2 inputs rt).toFinset.card :=
-         Finset.card_le_card (by
-           intro q hq
-           exact List.mem_toFinset.mpr (hsub q (List.mem_toFinset.mp hq)))
-       _ ≤ (treeLog (enc.node ()) td.2 inputs rt).length := List.toFinset_card_le _
-       _ ≤ 2 * 2 ^ d - 1 := by
-         simpa using length_treeLog_le (enc.node ()) td.2 inputs rt
+  unfold pairs at h
+  split_ifs at h
+  obtain rfl := Option.some.inj h
+  refine ((List.nodup_dedup _).subperm (l₂ := treeLog (enc.node ()) td.2 inputs rt)
+    fun q hq => ?_).length_le.trans (by simpa using length_treeLog_le (enc.node ()) td.2 inputs rt)
+  obtain ⟨i, _, hq⟩ := List.mem_flatMap.mp (List.mem_dedup.mp hq)
+  cases ha : ans i <;> cases hp : opening d Q td i <;>
+    simp only [ha, hp, entryLog, List.not_mem_nil] at hq
+  rename_i a pp
+  obtain ⟨hs, ht⟩ := path_of_opening_eq_some hp
+  exact pathLog_subset_treeLog (enc.node ()) td.2 inputs rt _ _ ht
+    (leaf := enc.leaf () (a, pp.salt)) (by simp [inputs, ha, hs]) q (List.mem_rotate.mp hq)
 
 /-- The honest tree for fixed messages, salts and a fixed hash function. -/
 @[expose]
@@ -272,13 +241,8 @@ theorem consistent_honestTree (enc : QueryEncoding X Unit Unit (Msg × Salt) Y) 
       (PartialVec.restrict msg Q) (honestTree enc d H msg γ).2 := by
   refine ⟨FullData.map_getRootValue _ _, partialTreeConsistent_populateUp _ _ _, ?_⟩
   intro i a ha
-  have hmsg : a = msg i := by
-    by_cases hi : i ∈ Q <;> simp [hi] at ha
-    exact ha.symm
-  subst a
-  refine ⟨γ i, H (enc.leaf () (msg i, γ i)), rfl, ?_, rfl⟩
-  simp [honestTree]
-
+  obtain rfl : msg i = a := by by_cases hi : i ∈ Q <;> simp_all
+  exact ⟨γ i, H (enc.leaf () (msg i, γ i)), rfl, by simp [honestTree], rfl⟩
 
 section Commit
 variable {X : Type uX} {Y Salt : Type uY} {Msg : Type uM}
@@ -301,14 +265,14 @@ theorem simulateQ_commitTree {m : Type uY → Type*} [Monad m] [LawfulMonad m]
     (msg : Fin (2 ^ d) → Msg) (γ : Fin (2 ^ d) → Salt) :
     simulateQ ⟨fun x => (pure (H x) : m Y)⟩ (commitTree enc d msg γ) =
       pure (honestTree enc d H msg γ) := by
-  simp only [commitTree, simulateQ_bind, simulateQ_pure]
-  rw [AddressedMerkleTree.simulateQ_buildMerkleTreeAddressedM_with]
-  simp only [simulateQ_spec_query]
+  simp only [commitTree, simulateQ_bind, simulateQ_pure,
+    AddressedMerkleTree.simulateQ_buildMerkleTreeAddressedM_with, simulateQ_spec_query]
   rw [AddressedMerkleTree.buildMerkleTreeAddressedM_pure, pure_bind,
     AddressedMerkleTree.buildMerkleTreeAddressed_const]
   rfl
 
 end Commit
+
 /-! ## The scheme
 
 `Commit` samples the salts with `unifSpec` and queries `X →ₒ Y`, so this section takes `Y` and
@@ -354,15 +318,12 @@ theorem nonadaptiveCheck_checkOn [DecidableEq X] [DecidableEq Y] [SampleableType
 theorem perfectlyComplete [DecidableEq X] [DecidableEq Y] [SampleableType Salt]
     (enc : QueryEncoding X Unit Unit (Msg × Salt) Y) (d : ℕ) :
     (scheme (Msg := Msg) enc d).PerfectlyComplete := by
-  unfold DetVectorCommitment.PerfectlyComplete
   intro H msg Q z hz
   simp only [scheme, VectorCommitment.fixedOracleImpl, simulateQ_bind] at hz
-  rw [mem_support_bind_iff] at hz
-  obtain ⟨γ, -, hz⟩ := hz
+  obtain ⟨γ, -, hz⟩ := (mem_support_bind_iff _ _ _).mp hz
   rw [QueryImpl.simulateQ_add_liftComp_right (QueryImpl.id' unifSpec)
-    ⟨fun x ↦ (pure (H x) : ProbComp Y)⟩ (commitTree enc d msg γ)] at hz
-  rw [simulateQ_commitTree] at hz
-  rw [support_pure, Set.mem_singleton_iff] at hz
+    ⟨fun x ↦ (pure (H x) : ProbComp Y)⟩ (commitTree enc d msg γ), simulateQ_commitTree,
+    support_pure, Set.mem_singleton_iff] at hz
   subst hz
   obtain ⟨log, hlog, hG⟩ := (consistent_honestTree enc d H msg γ Q).pairs_opening
   rw [PartialVec.dom_restrict] at hlog
