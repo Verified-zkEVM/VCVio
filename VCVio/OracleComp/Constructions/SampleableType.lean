@@ -90,16 +90,10 @@ theorem evalDist_uniformSample_patchList
   induction l with
   | nil => simp [patchTable]
   | cons d ds ih =>
-      let table : ProbComp (D → R) := do let g ← $ᵗ (D → R); patchTable ds g
-      have hstep :
-          𝒟[do let g ← $ᵗ (D → R); patchTable (d :: ds) g] =
-            𝒟[do let g ← table; let u ← $ᵗ R; pure (Function.update g d u)] := by
-        simp [table, patchTable_cons, bind_assoc]
-      rw [hstep, evalDist_bind_of_discrete table, ih]
-      rw [← evalDist_bind_of_discrete]
-      have hswap := evalDist_bind_bind_swap ($ᵗ (D → R)) ($ᵗ R)
-        (fun g u => pure (Function.update g d u)) Measurable.of_discrete
-      rw [hswap]
+      simp only [patchTable_cons]
+      rw [← bind_assoc, evalDist_bind_of_discrete, ih, ← evalDist_bind_of_discrete,
+        evalDist_bind_bind_swap ($ᵗ (D → R)) ($ᵗ R)
+          (fun g u => pure (Function.update g d u)) Measurable.of_discrete]
       simpa using evalDist_bind_bind_update ($ᵗ R) ($ᵗ (D → R))
         SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample d pure
 
