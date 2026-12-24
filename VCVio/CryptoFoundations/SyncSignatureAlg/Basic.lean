@@ -69,8 +69,8 @@ variable {m : Type → Type v} [Monad m] {M PK SK S E : Type}
 /-- Successful verification has subprobability mass at most one. -/
 theorem successMass_le_one (alg : SyncSignatureAlg m M PK SK S E)
     (runtime : ProbCompRuntime m) (ks : PK × SK) (ep : E) (msg : M) :
-    alg.successMass runtime ks ep msg ≤ 1 := by
-  exact (MeasureTheory.measure_mono (Set.subset_univ _)).trans
+    alg.successMass runtime ks ep msg ≤ 1 :=
+  (MeasureTheory.measure_mono (Set.subset_univ _)).trans
     (runtime.evalDist_apply_univ_le_one _)
 
 /-- A signing-and-verification observation concentrated on rejection has no success mass. -/
@@ -121,12 +121,7 @@ theorem completePerKey_zero_iff (alg : SyncSignatureAlg m M PK SK S E)
     (runtime : ProbCompRuntime m) :
     alg.CompletePerKey runtime 0 ↔ ∀ ks, alg.Generated runtime ks → ∀ ep msg,
       alg.successMass runtime ks ep msg = 1 := by
-  constructor
-  · intro h ks hks ep msg
-    exact le_antisymm (alg.successMass_le_one runtime ks ep msg)
-      (by simpa using h ks hks ep msg)
-  · intro h ks hks ep msg
-    simpa using le_of_eq (h ks hks ep msg).symm
+  simp only [CompletePerKey, tsub_zero, (alg.successMass_le_one runtime _ _ _).ge_iff_eq]
 
 /-- The joint key-generation, signing and deterministic-verification experiment.
 Returned `none` is rejected; native execution failure remains missing mass. -/

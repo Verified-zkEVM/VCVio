@@ -139,8 +139,7 @@ theorem ciphertextRowsEqualWith_iff_kernel_rows_eq [MeasurableSpace M] [Measurab
 theorem ciphertextRowsEqualWith_of_constant [MeasurableSpace C]
     (encAlg : SymmEncAlg m M K C) (semantics : ProbabilitySemantics m) (law : Measure C)
     (hlaw : ∀ msg, semantics.denote (encAlg.perfectSecrecyCipherGivenMsgExperiment msg) = law) :
-    encAlg.ciphertextRowsEqualWith semantics := by
-  intro msg₀ msg₁
-  rw [hlaw msg₀, hlaw msg₁]
+    encAlg.ciphertextRowsEqualWith semantics :=
+  fun msg₀ msg₁ ↦ (hlaw msg₀).trans (hlaw msg₁).symm
 
 end SymmEncAlg

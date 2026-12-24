@@ -70,29 +70,17 @@ theorem signingHandler_query_bound
     (query : (unifSpec + signingSpec E M Sig).Domain) (history : History E M Sig) :
     IsQueryBoundP ((signingHandler alg sk query).run history)
       (fun q => q.isRight = true) (if query.isRight then budget else 0) := by
-  cases query with
-  | inl q =>
-      simp [signingHandler, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
-        OracleComp.liftM_eq_liftM_liftM (spec := unifSpec)]
-  | inr request =>
-      rcases request with ⟨ep, msg⟩
-      change IsQueryBoundP (alg.signingOracle sk (ep, msg) history)
-        (fun q => q.isRight = true) budget
-      cases hused : history ep with
-      | some previous =>
-          rcases previous with ⟨first, answer⟩
-          rw [signingOracle_used (h := hused)]
-          trivial
-      | none =>
-          rw [signingOracle_unused (h := hused)]
-          change IsQueryBoundP (alg.sign sk ep msg >>= fun answer =>
-            pure (answer, Function.update history ep (some (msg, answer))))
-            (fun q => q.isRight = true) budget
-          simpa only [Nat.add_zero] using isQueryBoundP_bind (hsign ep msg) (fun answer _ =>
-            (show IsQueryBoundP (pure
-              (answer, Function.update history ep (some (msg, answer))) :
-                OracleComp (PRFScheme.PRFOracleSpec D Response) _)
-              (fun q => q.isRight = true) 0 from trivial))
+  rcases query with q | ⟨ep, msg⟩
+  · simp [signingHandler, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
+      OracleComp.liftM_eq_liftM_liftM (spec := unifSpec)]
+  · change IsQueryBoundP (alg.signingOracle sk (ep, msg) history)
+      (fun q => q.isRight = true) budget
+    rcases hused : history ep with _ | previous
+    · rw [signingOracle_unused (h := hused)]
+      exact isQueryBoundP_bind_le (hsign ep msg) (m := 0)
+        (fun _ _ => isQueryBoundP_pure _ _ _) le_rfl
+    · rw [signingOracle_used (h := hused)]
+      exact isQueryBoundP_pure _ _ _
 
 /-- A program that makes at most `qs` signing queries, run through `signingHandler` with a signer
 that makes at most `budget` function queries per call, makes at most `qs * budget` function
@@ -107,15 +95,13 @@ theorem signingHandler_run_query_bound
     (hprogram : IsQueryBoundP program (fun q => q.isRight = true) qs)
     (history : History E M Sig) :
     IsQueryBoundP ((simulateQ (signingHandler alg sk) program).run history)
-      (fun q => q.isRight = true) (qs * budget) := by
-  apply hprogram.simulateQ_run_of_step_le (cost := budget) (impl := signingHandler alg sk)
-  · intro query hp history
-    change query.isRight = true at hp
-    simpa only [hp, ite_true] using signingHandler_query_bound alg sk budget hsign query history
-  · intro query hp history
-    change ¬ query.isRight = true at hp
-    simpa only [ite_eq_right hp] using
-      signingHandler_query_bound alg sk budget hsign query history
+      (fun q => q.isRight = true) (qs * budget) :=
+  hprogram.simulateQ_run_of_step_le
+    (fun query hp history => by
+      simpa only [hp, ite_true] using signingHandler_query_bound alg sk budget hsign query history)
+    (fun query hp history => by
+      simpa only [ite_eq_right hp] using
+        signingHandler_query_bound alg sk budget hsign query history) history
 
 /-- A run of `simulateQ impl oa` from state `s` makes at most `φ s` queries satisfying `p`, if each
 handler step from a state `s` makes at most `n ≤ φ s` of them and lowers the potential by `n`. -/
@@ -178,7 +164,7 @@ theorem signingHandler_run_query_bound_min_unused
     cases hused : history ep with
     | some previous =>
       rw [signingOracle_used (h := hused)]
-      exact ⟨0, Nat.zero_le _, trivial, by simp⟩
+      exact ⟨0, Nat.zero_le _, isQueryBoundP_pure _ _ _, by simp⟩
     | none =>
       rw [signingOracle_unused (h := hused)]
       have hcard (answer : Option Sig) : (if ep ∈ S then budget else 0) +
@@ -196,7 +182,8 @@ theorem signingHandler_run_query_bound_min_unused
           ring
         · rw [Finset.erase_eq_of_notMem (by simp [hS]), zero_add]
       refine ⟨if ep ∈ S then budget else 0, (Nat.le_add_right _ _).trans_eq (hcard none), ?_, ?_⟩
-      · exact isQueryBoundP_bind_le (hsign ep msg) (m := 0) (fun _ _ => trivial) le_rfl
+      · exact isQueryBoundP_bind_le (hsign ep msg) (m := 0)
+          (fun _ _ => isQueryBoundP_pure _ _ _) le_rfl
       · intro x hx
         simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hx
         obtain ⟨answer, _, rfl⟩ := hx
@@ -235,23 +222,15 @@ theorem simulateQ_prfReal_signingHandler_run {Key SK' A : Type}
         ((simulateQ (signingHandler alg sk) program).run history) =
       directAlg.runWithSigningOracle dsk program history := by
   apply simulateQ_StateT_compose
-  intro query history
-  cases query with
-  | inl q =>
-      simp [signingHandler, PRFScheme.prfRealQueryImpl, QueryImpl.passthrough_add,
-        QueryImpl.add_apply_inl, OracleComp.liftM_eq_liftM_liftM (spec := unifSpec)]
-  | inr request =>
-      rcases request with ⟨ep, msg⟩
-      change simulateQ (prf.prfRealQueryImpl key) (alg.signingOracle sk (ep, msg) history) =
-        directAlg.signingOracle dsk (ep, msg) history
-      cases hused : history ep with
-      | some previous =>
-          rcases previous with ⟨first, answer⟩
-          rw [signingOracle_used (h := hused), signingOracle_used (h := hused)]
-          simp
-      | none =>
-          rw [signingOracle_unused (h := hused), signingOracle_unused (h := hused)]
-          simp only [simulateQ_bind, simulateQ_pure, hsign]
+  rintro (q | ⟨ep, msg⟩) history
+  · simp [signingHandler, PRFScheme.prfRealQueryImpl, QueryImpl.passthrough_add,
+      QueryImpl.add_apply_inl, OracleComp.liftM_eq_liftM_liftM (spec := unifSpec)]
+  · change simulateQ (prf.prfRealQueryImpl key) (alg.signingOracle sk (ep, msg) history) =
+      directAlg.signingOracle dsk (ep, msg) history
+    rcases hused : history ep with _ | previous
+    · rw [signingOracle_unused (h := hused), signingOracle_unused (h := hused)]
+      simp only [simulateQ_bind, simulateQ_pure, hsign]
+    · rw [signingOracle_used (h := hused), signingOracle_used (h := hused), simulateQ_pure]
 
 /-- Answer the adversary's queries with `signingHandler`, and the signer's function queries with
 the ideal PRF handler. The state is the signing history together with the PRF cache. -/
@@ -389,19 +368,14 @@ theorem idealHandler_run_evalDistEq {SK' A : Type} [DecidableEq D] [SampleableTy
     · rw [idealHandler_inl, directHandler_inl]
       simp [Functor.map_map]
     · rw [directHandler_inr]
-      cases hused : hist ep with
-      | some previous =>
-          rw [idealHandler_used oracleAlg osk ep msg hist table previous.1 previous.2 hused,
-            signingOracle_used directAlg dsk hist ep msg previous.1 previous.2 hused]
-          simp
-      | none =>
-          rw [idealHandler_unused oracleAlg osk ep msg hist table hused,
-            signingOracle_unused directAlg dsk hist ep msg hused, Functor.map_map,
-            bind_pure_comp]
-          have hmap := (hsign ep msg hist table htable hused).map
-            (fun answer => (answer, Function.update hist ep (some (msg, answer))))
-          rw [StateT.run'_eq, Functor.map_map] at hmap
-          exact hmap
+      rcases hused : hist ep with _ | previous
+      · rw [idealHandler_unused (hunused := hused), signingOracle_unused (h := hused),
+          Functor.map_map, bind_pure_comp]
+        simpa only [StateT.run'_eq, Functor.map_map] using!
+          (hsign ep msg hist table htable hused).map
+            fun answer => (answer, Function.update hist ep (some (msg, answer)))
+      · rw [idealHandler_used (hused := hused), signingOracle_used (h := hused)]
+        simp
   have hclosed : ∀ (q : (unifSpec + signingSpec E M Sig).Domain)
       (state : History E M Sig × (D →ₒ Response).QueryCache), fresh state.1 state.2 →
       ∀ result ∈ support ((idealHandler oracleAlg osk q).run state),
@@ -410,16 +384,13 @@ theorem idealHandler_run_evalDistEq {SK' A : Type} [DecidableEq D] [SampleableTy
     · rw [idealHandler_inl, support_map] at hresult
       obtain ⟨_, _, rfl⟩ := hresult
       exact htable
-    · cases hused : hist ep with
-      | some previous =>
-          rw [idealHandler_used oracleAlg osk ep msg hist table previous.1 previous.2 hused,
-            support_pure, Set.mem_singleton_iff] at hresult
-          subst result
-          exact htable
-      | none =>
-          rw [idealHandler_unused oracleAlg osk ep msg hist table hused, support_map] at hresult
-          obtain ⟨signed, hsigned, rfl⟩ := hresult
-          exact hpreserve ep msg hist table htable hused signed hsigned
+    · rcases hused : hist ep with _ | previous
+      · rw [idealHandler_unused (hunused := hused), support_map] at hresult
+        obtain ⟨signed, hsigned, rfl⟩ := hresult
+        exact hpreserve ep msg hist table htable hused signed hsigned
+      · rw [idealHandler_used (hused := hused)] at hresult
+        cases eq_of_mem_support_pure _ hresult
+        exact htable
   have h := OracleComp.simulateQ_intertwine_of_invariant (idealHandler oracleAlg osk)
     (unifSpec.passthrough + signingKernelOracle (directAlg.sign dsk)) (fun state => pure state.1)
     (fun state => fresh state.1 state.2) hclosed

@@ -37,9 +37,7 @@ open SyncSignatureAlg IncomparableEncoding OracleComp OracleSpec
     Function.Injective.comp Sum.inr_injective Sum.inl_injective⟩
   vectorInput := ⟨fun vector => Sum.inr (Sum.inr vector),
     Function.Injective.comp Sum.inr_injective Sum.inr_injective⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun c t => Sum.inl_ne_inr (a := c) (b := t)
+  tweak := Function.Embedding.refl _
 
 /-- A true message encodes to the word of the greatest digit; a false message fails. -/
 @[expose] def enc : IncomparableEncoding Unit Bool Unit (Fin 8) 1 2 where

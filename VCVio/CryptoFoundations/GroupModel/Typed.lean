@@ -67,10 +67,7 @@ theorem evaluate_ofFn {F G : Type} [Zero F] [AddCommMonoid G] [SMul F G]
 theorem evaluate_eq_sum {F G : Type} [Zero F] [AddCommMonoid G] [SMul F G]
     (xs : List G) (cs : List F) (h : cs.length = xs.length) :
     evaluate cs xs = ∑ i : Fin xs.length, cs[i.val]'(by simpa only [h] using i.isLt) • xs[i] := by
-  have he : List.ofFn (fun i : Fin xs.length => cs[i.val]'(by simpa only [h] using i.isLt)) = cs :=
-    List.ext_getElem (by simp [h]) (by simp)
-  simpa only [he] using evaluate_ofFn xs
-    (fun i => cs[i.val]'(by simpa only [h] using i.isLt))
+  simp [evaluate, List.mapIdx_eq_ofFn, List.sum_ofFn, h]
 
 end Interaction
 
@@ -118,12 +115,8 @@ private theorem readPoints_vectors (xs : List G)
   | nil => rfl
   | cons p ps ih =>
     simp only [List.map_cons, readPoints, List.cons.injEq]
-    constructor
-    · apply AlgebraicPoint.ext
-      · exact (Interaction.evaluate_ofFn xs p.coeffs).trans p.eval_eq
-      · funext i
-        simp
-    · exact ih _
+    exact ⟨AlgebraicPoint.ext ((Interaction.evaluate_ofFn xs p.coeffs).trans p.eval_eq)
+      (by simp), ih _⟩
 
 end Outputs
 
@@ -159,13 +152,10 @@ abbrev TypedOutput (F R : Type) {S : Type} {G : S → Type}
       exact funext hp
     · exact funext fun s => readPoints_coeffs (inputs s) (gs s) (cs s) (h s)
   right_inv out := by
-    rcases out with ⟨data, ps⟩
-    apply Prod.ext
-    · rfl
-    funext s
+    refine Prod.ext rfl (funext fun s => ?_)
     dsimp [Interaction.Explained.ofVectors]
     simp only [List.map_map, Function.comp_def]
-    exact readPoints_vectors (inputs s) (ps s) _
+    exact readPoints_vectors (inputs s) (out.2 s) _
 
 end SortedOutputs
 
@@ -194,20 +184,14 @@ theorem Adversary.run_basis
   generalize A.main input = program at hz
   generalize input.groups = basis at hz ⊢
   induction program using OracleComp.inductionOn generalizing basis z with
-  | pure out =>
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      simpa only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff]
-        using congrArg Prod.snd hz
+  | pure out => exact congrArg Prod.snd ((mem_support_pure_iff _ _).mp hz)
   | query_bind q next ih =>
       simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, StateT.run_mk,
         bind_assoc, pure_bind] at hz
-      rw [mem_support_bind_iff] at hz
-      obtain ⟨reply, hr, hz⟩ := hz
-      have he : extend basis reply.groups = basis := by
-        rw [hempty q.value reply hr]
-        funext s
-        exact List.append_nil _
-      exact (ih reply z _ hz).trans he
+      obtain ⟨reply, hr, hz⟩ := (mem_support_bind_iff _ _ _).mp hz
+      refine (ih reply z _ hz).trans ?_
+      rw [hempty q.value reply hr]
+      exact funext fun s => List.append_nil _
 
 /-- Execute a certified adversary and attach its validity over the unchanged input basis. -/
 @[expose] def Adversary.toTyped
@@ -249,19 +233,11 @@ theorem ofTyped_toTyped {Input Query : Type} {Reply : Query → Type}
     ofTyped input.groups (A.toTyped impl hempty input) = A.run impl input := by
   unfold ofTyped Interaction.Adversary.toTyped
   rw [Functor.map_map]
-  have he : (fun z : {z // MonadAttach.CanReturn (A.run impl input) z} =>
-      (forget input.groups (explainedEquivTyped input.groups ⟨z.val.1, by
-        have hz := (canReturn_iff_mem_support _ _).mp z.property
-        have hv := A.run_valid impl input z.val hz
-        rwa [A.run_basis impl hempty input z.val hz] at hv⟩), input.groups)) =
-      Subtype.val := by
-    funext z
-    simp only [forget, Equiv.symm_apply_apply]
-    exact Prod.ext rfl (A.run_basis impl hempty input z.val
-      ((canReturn_iff_mem_support _ _).mp z.property)).symm
-  change (fun z => _) <$> MonadAttach.attach (A.run impl input) = _
-  rw [he]
-  exact WeaklyLawfulMonadAttach.map_attach
+  refine (congrArg (· <$> MonadAttach.attach (A.run impl input)) (funext fun z => ?_)).trans
+    WeaklyLawfulMonadAttach.map_attach
+  simp only [forget, Equiv.symm_apply_apply]
+  exact Prod.ext rfl (A.run_basis impl hempty input z.val
+    ((canReturn_iff_mem_support _ _).mp z.property)).symm
 
 end Forget
 

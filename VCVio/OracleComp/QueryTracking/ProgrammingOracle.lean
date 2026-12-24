@@ -427,10 +427,12 @@ private lemma isQueryBoundP_run_withProgramming
   obtain ⟨cache, _⟩ := s
   simp only [QueryImpl.withProgramming_apply, StateT.run_mk]
   cases cache t with
-  | some _ => trivial
+  | some _ => exact OracleComp.isQueryBoundP_pure _ _ _
   | none =>
     cases policy t with
-    | some _ => exact (OracleComp.isQueryBoundP_map_iff (p := q) _ _ _).mpr trivial
+    | some _ =>
+      exact (OracleComp.isQueryBoundP_map_iff (p := q) _ _ _).mpr
+        (OracleComp.isQueryBoundP_pure _ _ _)
     | none =>
       exact (OracleComp.isQueryBoundP_map_iff (p := q) _ _ _).mpr
         ((OracleComp.isQueryBoundP_map_iff (p := q) _ _ _).mpr h)

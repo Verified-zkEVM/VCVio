@@ -74,9 +74,7 @@ private def unitHash : HashInstance Unit ((Fin 1 × Fin 1 × Fin 3) ⊕ (Fin 1 �
   digestInput := Function.Embedding.refl _
   pairInput := ⟨fun _ => (), fun _ _ _ => Subsingleton.elim ..⟩
   vectorInput := ⟨fun _ => (), fun _ _ _ => Subsingleton.elim ..⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun _ _ => Sum.inl_ne_inr
+  tweak := Function.Embedding.refl _
 
 private def zeroWord : IncomparableEncoding Unit Unit Unit (Fin 1) 1 4 where
   code := {fun _ => 0}

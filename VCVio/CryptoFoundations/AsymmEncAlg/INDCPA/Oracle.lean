@@ -266,13 +266,11 @@ theorem IND_CPA_hybridQueryImpl_run'_eq_right (pk : PK) (leftUntil : ℕ) {α : 
     ((encAlg.IND_CPA_queryImpl pk false).liftTarget (StateT PUnit ProbComp))
     (leftUntil ≤ ·) (fun _ => PUnit.unit) _ _ oa n hn]
   · simp [StateT.run'_eq]
-  · rintro (t | mm) s hs z hz
-    · rw [IND_CPA_hybridQueryImpl_run_inl, support_map] at hz
-      obtain ⟨u, -, rfl⟩ := hz
-      exact hs
-    · rw [IND_CPA_hybridQueryImpl_run_inr, support_map] at hz
-      obtain ⟨c, -, rfl⟩ := hz
-      exact Nat.le_succ_of_le hs
+  · rintro (t | mm) s hs z hz <;>
+      simp only [IND_CPA_hybridQueryImpl_run_inl, IND_CPA_hybridQueryImpl_run_inr,
+        support_map] at hz <;>
+      obtain ⟨_, -, rfl⟩ := hz
+    exacts [hs, Nat.le_succ_of_le hs]
   · rintro (t | mm) s hs
     · rw [IND_CPA_hybridQueryImpl_run_inl, Functor.map_map]
       simp
@@ -288,19 +286,15 @@ theorem IND_CPA_hybridQueryImpl_run'_eq_left (pk : PK) (leftUntil : ℕ) {α : T
     (hn : n + budget ≤ leftUntil) :
     (simulateQ (encAlg.IND_CPA_hybridQueryImpl pk leftUntil) oa).run' n =
       simulateQ (encAlg.IND_CPA_queryImpl pk true) oa := by
+  rw [isQueryBoundP_def] at hbound
   rw [IsQueryBound.run'_simulateQ_eq_of_query_map_eq hbound (fun s b => s + b ≤ leftUntil)
     (impl₂ := (encAlg.IND_CPA_queryImpl pk true).liftTarget (StateT PUnit ProbComp))
     (fun _ => PUnit.unit) _ _ n hn]
   · simp [StateT.run'_eq]
-  · rintro (t | mm) b hb s hs z hz
-    · rw [IND_CPA_hybridQueryImpl_run_inl, support_map] at hz
-      obtain ⟨u, -, rfl⟩ := hz
-      simpa using hs
-    · rw [IND_CPA_hybridQueryImpl_run_inr, support_map] at hz
-      obtain ⟨c, -, rfl⟩ := hz
-      simp only [not_true_eq_false, false_or] at hb
-      simp only [ite_true]
-      omega
+  · rintro (t | mm) b hb s hs z hz <;>
+      simp only [IND_CPA_hybridQueryImpl_run_inl, IND_CPA_hybridQueryImpl_run_inr,
+        support_map] at hz <;>
+      obtain ⟨_, -, rfl⟩ := hz <;> simp at hb ⊢ <;> omega
   · rintro (t | mm) b hb s hs
     · rw [IND_CPA_hybridQueryImpl_run_inl, Functor.map_map]
       simp

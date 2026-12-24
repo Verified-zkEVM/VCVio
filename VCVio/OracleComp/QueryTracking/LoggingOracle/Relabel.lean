@@ -81,14 +81,7 @@ lemma relabel_singleton (f : M → D) (msg : M) (τ : T) :
 /-- An entry of a relabelled log comes from an entry of the original log. -/
 lemma mem_relabel_iff (f : M → D) (log : QueryLog (M →ₒ T)) (d : D) (τ : T) :
     (⟨d, τ⟩ : (_ : D) × T) ∈ relabel f log ↔ ∃ msg, f msg = d ∧ (⟨msg, τ⟩ : (_ : M) × T) ∈ log := by
-  simp only [relabel, List.mem_map]
-  constructor
-  · rintro ⟨⟨msg, τ'⟩, hmem, heq⟩
-    simp only [Sigma.mk.injEq, heq_eq_eq] at heq
-    obtain ⟨rfl, rfl⟩ := heq
-    exact ⟨msg, rfl, hmem⟩
-  · rintro ⟨msg, rfl, hmem⟩
-    exact ⟨⟨msg, τ⟩, hmem, rfl⟩
+  simp [relabel, Sigma.exists, and_comm, and_assoc]
 
 /-- The forged message `msg` paired with the first logged message that differs from it and has the
 same image under `f`, or `msg` twice if there is none. -/
@@ -109,16 +102,7 @@ same image under `f`, or `msg` twice if there is none. -/
 theorem hasCollision_of_mem [DecidableEq M] [DecidableEq D] (f : M → D) (msg : M)
     (log : QueryLog (M →ₒ T)) {e : (_ : M) × T} (he : e ∈ log) (hne : e.1 ≠ msg)
     (hf : f e.1 = f msg) : hasCollision f msg log = true := by
-  rw [hasCollision, decide_eq_true_eq]
-  unfold collisionCandidate
-  cases hfind : log.find? (fun e => decide (e.1 ≠ msg ∧ f e.1 = f msg)) with
-  | none =>
-    rw [List.find?_eq_none] at hfind
-    exact absurd (decide_eq_true ⟨hne, hf⟩) (hfind e he)
-  | some e' =>
-    have hp := List.find?_some hfind
-    simp only [decide_eq_true_eq] at hp
-    exact ⟨fun h => hp.1 h.symm, hp.2.symm⟩
+  grind [hasCollision, collisionCandidate]
 
 /-- Without a collision, a pair whose image under `f` occurs in the relabelled log occurs in the
 log itself. -/
@@ -135,11 +119,8 @@ queried in the log itself. -/
 theorem mem_map_fst_of_mem_map_fst_relabel [DecidableEq M] [DecidableEq D] (f : M → D) (msg : M)
     (log : QueryLog (M →ₒ T)) (hcoll : hasCollision f msg log = false)
     (hmem : f msg ∈ (relabel f log).map (·.1)) : msg ∈ log.map (·.1) := by
-  simp only [relabel, List.map_map, List.mem_map, Function.comp_apply] at hmem ⊢
-  obtain ⟨e, he, hf⟩ := hmem
-  by_cases hne : e.1 = msg
-  · exact ⟨e, he, hne⟩
-  · simp [hasCollision_of_mem f msg log he hne hf] at hcoll
+  obtain ⟨⟨_, τ⟩, hmem, rfl⟩ := List.mem_map.1 hmem
+  exact List.mem_map_of_mem (mem_of_mem_relabel f msg τ log hcoll hmem)
 
 end OracleSpec.QueryLog
 
@@ -167,9 +148,7 @@ theorem run_simulateQ_passthrough_add_liftM {κ : Type*} {spec' : OracleSpec.{_,
     (simulateQ (spec.passthrough + impl) (liftM oa : OracleComp (spec + spec') α)).run =
       (fun x => (x, [])) <$> oa := by
   rw [passthrough_add, simulateQ_add_liftM_left]
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t f ih => simp [ih, map_bind]
+  exact (writerT_run_simulateQ_liftTarget _ oa).trans (by simp)
 
 end QueryImpl
 

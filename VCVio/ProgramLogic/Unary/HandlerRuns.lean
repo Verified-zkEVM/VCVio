@@ -44,11 +44,7 @@ theorem wp_run_simulateQ_loggingOracle {ι : Type} {spec : OracleSpec ι} [spec.
     {α : Type} (oa : OracleComp spec α) (post : α → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp (simulateQ spec.loggingOracle oa).run (fun z => post z.1) epost =
       Std.WP.wp oa post epost := by
-  cases epost
-  have h := ExactWPMonad.wp_map Prod.fst (simulateQ spec.loggingOracle oa).run post
-    (Lean.Order.bot : EStack⟨⟩)
-  rw [loggingOracle.fst_map_run_simulateQ] at h
-  exact h.symm
+  rw [← ExactWPMonad.wp_map Prod.fst, loggingOracle.fst_map_run_simulateQ]
 
 /-- A lazily sampled random oracle has the expectations of a table sampled up front: running `oa`
 under `randomOracle` from the cache `c` and discarding the final cache gives every postcondition

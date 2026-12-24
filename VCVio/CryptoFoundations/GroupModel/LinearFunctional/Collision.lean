@@ -31,9 +31,8 @@ theorem prEvent_sum_mul_uniform_le {F ι : Type} [Field F] [Fintype F] [Sampleab
         L j * u + ∑ i ∈ univ.erase j, L i * g i := by
     rw [← Finset.add_sum_erase univ (fun i => L i * Function.update g j u i) (mem_univ j),
       Function.update_self]
-    congr 1
-    exact Finset.sum_congr rfl fun i hi => by
-      rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)]
+    exact congrArg _ (Finset.sum_congr rfl fun i hi => by
+      rw [Function.update_of_ne (Finset.ne_of_mem_erase hi)])
   rw [prEvent_uniformTable_update j, prEvent_bind_map_swap]
   simp_rw [hsum]
   exact prEvent_affine_uniform_le ($ᵗ (ι → F)) (fun _ => L j)

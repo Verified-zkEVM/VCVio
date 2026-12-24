@@ -8,6 +8,8 @@ module
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Composed
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Defs
 public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransform
+public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransformHop
+public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransformReduction
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform
 
 /-!

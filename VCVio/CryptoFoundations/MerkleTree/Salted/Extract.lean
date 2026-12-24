@@ -26,6 +26,7 @@ open OracleComp OracleSpec Quantum BinaryTree MerkleTreeHashing MerkleTreeExtrac
 universe uX uY uM uS
 namespace SaltedMerkle
 variable {X : Type uX} {Y : Type uY} {Msg : Type uM} {Salt : Type uS}
+
 /-! ## The collision-free databases -/
 
 /-- `P_good` for the Merkle scheme (`P_nocol` of §8.3, p. 55): the databases without a collision,
@@ -51,12 +52,9 @@ theorem mem_collisionFree_iff {X Y : Type} {D : Database X Y} :
     D ∈ collisionFree ↔ ¬ CacheHasCollision (Database.equivQueryCache D) := by
   constructor
   · rintro hD ⟨t₁, t₂, u₁, u₂, hne, h₁, h₂, heq⟩
-    rw [Database.equivQueryCache_apply] at h₁ h₂
-    exact hne (hD h₁ (h₂.trans (congrArg some (eq_of_heq heq).symm)))
-  · intro hD x₀ x₁ y h₀ h₁
-    exact cache_lookup_eq_of_noCollision hD
-      (by rw [Database.equivQueryCache_apply]; exact h₀)
-      ⟨y, by rw [Database.equivQueryCache_apply]; exact h₁, HEq.rfl⟩
+    obtain rfl := eq_of_heq heq
+    exact hne (hD h₁ h₂)
+  · exact fun hD x₀ x₁ y h₀ h₁ => cache_lookup_eq_of_noCollision hD h₀ ⟨y, h₁, HEq.rfl⟩
 
 section Parse
 variable [DecidableEq X] [DecidableEq Y] (enc : QueryEncoding X Unit Unit (Msg × Salt) Y)
@@ -73,7 +71,7 @@ theorem leafLog_sub_of_checkOn {d : ℕ} {rt : Y} {ans : PartialVec (2 ^ d) Msg}
   · rw [Option.elim_some, QueryLog.agreesWith_eq_true_iff] at h
     refine ⟨hpf, fun ι a pp ha hpp p hp ↦ h p ?_⟩
     rw [List.mem_dedup, List.mem_flatMap]
-    exact ⟨ι, List.mem_finRange _, by rw [ha, hpp]; exact hp⟩
+    exact ⟨ι, List.mem_finRange _, by rwa [ha, hpp]⟩
   · simp at h
 
 end Parse
@@ -98,6 +96,7 @@ def extract (enc : QueryEncoding X Unit Unit (Msg × Salt) Y) (d : ℕ) (rt : Y)
     (fun i => (extLeaf enc d rt D i).map Prod.snd,
       treeWith (fun _ : Unit => resolvePair (enc.node ()) D) (Skeleton.perfect d)
         (fun _ => ()) rt))
+
 /-- `MTMultiExtract` (p. 55) with a distinctness guard: position `i` of a tuple with distinct
 indices is `MTExtract(rt_i, D_{idx_i})` for the tree of depth `d i`; a tuple with a repeated index
 extracts to all `⊥`. -/
@@ -141,6 +140,7 @@ theorem extract_valid [DecidableEq X] (d : ℕ) (rt : Y) (D : Database X Y) :
   change (pairs enc d rt _ _).elim false (QueryLog.agreesWith (.ofFn D)) = true
   rw [hlog, Option.elim_some, QueryLog.agreesWith_eq_true_iff]
   exact hG
+
 /-- Collision-free accepted checks recover the exact salt, message and labelled path. -/
 theorem extract_path_of_checkOn {d : ℕ} {rt : Y} {D : Database X Y} (hD : D ∈ collisionFree)
     {i : Fin (2 ^ d)} {a : Msg} {pp : PathProof Y Salt d}
@@ -164,24 +164,25 @@ theorem extract_binding {d : ℕ} {rt : Y} {ans : PartialVec (2 ^ d) Msg}
     (h : checkOn enc d D rt ans pf = true) :
     (extract enc d rt D).1.Agrees ans ∧ opening d ans.dom (extract enc d rt D).2 = pf := by
   obtain ⟨hpf, hmem⟩ := leafLog_sub_of_checkOn enc h
-  have hpp : ∀ i a, ans i = some a → ∃ pp, pf i = some pp := fun i a ha =>
-    Option.isSome_iff_exists.mp (by rw [hpf, ha]; rfl)
+  have hrec : ∀ i a, ans i = some a → ∃ pp, pf i = some pp ∧
+      extLeaf enc d rt D i = some (a, pp.salt) ∧
+        readPath (extract enc d rt D).2.2 (SkeletonLeafIndex.perfectEquiv d i) =
+          some (pp.at _) := fun i a ha => by
+    obtain ⟨pp, hp⟩ := Option.isSome_iff_exists.mp ((hpf i).trans (by rw [ha]; rfl))
+    exact ⟨pp, hp, extract_path_of_checkOn enc hD (hmem i a pp ha hp)⟩
   refine ⟨fun i a ha => ?_, funext fun i => ?_⟩
-  · obtain ⟨pp, hp⟩ := hpp i a ha
-    have hk := extract_path_of_checkOn enc hD (hmem i a pp ha hp)
-    simp [extract, hk.1]
+  · obtain ⟨pp, -, hl, -⟩ := hrec i a ha
+    simp [extract, hl]
   · cases ha : ans i with
     | none =>
         have hp : pf i = none := by simpa [ha] using hpf i
         simp [opening, PartialVec.mem_dom, ha, hp]
     | some a =>
-        obtain ⟨pp, hp⟩ := hpp i a ha
-        obtain ⟨hl, ht⟩ := extract_path_of_checkOn enc hD (hmem i a pp ha hp)
-        rw [hp]
-        simp only [opening, PartialVec.mem_dom, ha, Option.isSome_some, ite_true]
-        rw [ht]
+        obtain ⟨pp, hp, hl, ht⟩ := hrec i a ha
+        simp only [opening, PartialVec.mem_dom, ha, Option.isSome_some, ite_true, ht, hp]
         simp only [extract, hl, Option.map_some, Option.bind_some]
         rfl
+
 /-! ## The multi-extractor -/
 
 variable {k : ℕ} (d : Fin k → ℕ)

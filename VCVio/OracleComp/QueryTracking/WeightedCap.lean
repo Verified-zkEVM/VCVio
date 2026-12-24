@@ -89,6 +89,19 @@ theorem capCompOpt_query_bind (weight : ι → Nat) (limit : Nat) (t : ι)
           (next answer)
       else pure none := rfl
 
+/-- The weights of the queries of the capped computation sum to at most `limit` on every path. -/
+private theorem isChargeBound_capCompOpt (weight : ι → Nat) (oa : OracleComp spec α)
+    (limit : Nat) : PFunctor.FreeM.IsChargeBound (capCompOpt weight limit oa) weight limit := by
+  induction oa using OracleComp.inductionOn generalizing limit with
+  | pure value => exact PFunctor.FreeM.isChargeBound_pure _
+  | query_bind t next ih =>
+    rw [capCompOpt_query_bind]
+    split_ifs with fits
+    · refine (PFunctor.FreeM.isChargeBound_lift_bind_iff' (P := spec.toPFunctor) t _).2
+        ⟨by simpa using fits, fun u => ?_⟩
+      simpa [Nat.add_sub_of_le fits] using (ih u (limit - weight t)).add_left (weight t)
+    · exact PFunctor.FreeM.isChargeBound_pure _
+
 variable {S : Type}
 
 /-- A handler whose state reports the weighted cost, query by query. -/
@@ -105,15 +118,13 @@ theorem cost_run_ge (impl : QueryImpl spec (StateT S ProbComp)) (weight : ι →
   induction oa using OracleComp.inductionOn with
   | pure value =>
     intro state z hz
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    rw [hz]
+    obtain rfl : z = (value, state) := by simpa using hz
+    rfl
   | query_bind t next ih =>
     intro state z hz
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hz
+    rw [run_simulateQ_query_bind, mem_support_bind_iff] at hz
     obtain ⟨step, hstep, hrest⟩ := hz
-    have := ih step.1 step.2 z hrest
-    have hstepCost := hcost t state step hstep
-    omega
+    exact (Nat.le.intro (hcost t state step hstep).symm).trans (ih step.1 step.2 z hrest)
 
 /-- On every possible capped run, whether it returns `some` or stops with `none`, the final
 reported cost is at most the initial cost plus `limit`. -/
@@ -121,29 +132,9 @@ theorem cost_capCompOpt_le (impl : QueryImpl spec (StateT S ProbComp)) (weight :
     (cost : S → Nat) (hcost : ReportsCost impl weight cost) :
     ∀ (oa : OracleComp spec α) (limit : Nat) (state : S),
       ∀ z ∈ support ((simulateQ impl (capCompOpt weight limit oa)).run state),
-        cost z.2 ≤ cost state + limit := by
-  intro oa
-  induction oa using OracleComp.inductionOn with
-  | pure value =>
-    intro limit state z hz
-    rw [capCompOpt_pure, simulateQ_pure, StateT.run_pure, support_pure,
-      Set.mem_singleton_iff] at hz
-    rw [hz]
-    dsimp only
-    omega
-  | query_bind t next ih =>
-    intro limit state z hz
-    rw [capCompOpt_query_bind] at hz
-    split_ifs at hz with hweight
-    · rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hz
-      obtain ⟨step, hstep, hrest⟩ := hz
-      have := ih step.1 (limit - weight t) step.2 z hrest
-      have hstepCost := hcost t state step hstep
-      omega
-    · rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      rw [hz]
-      dsimp only
-      omega
+        cost z.2 ≤ cost state + limit := fun oa limit state _ hz =>
+  ((isChargeBound_capCompOpt weight oa limit).add_left (cost state)).le_of_canReturn_run_liftM
+    impl.toHandler cost (fun t s z hz => (hcost t s z hz).le) le_rfl hz
 
 /-- If every possible uncapped run adds at most `limit` to the reported cost, the capped run
 never stops early: the joint distribution of its result and final state is that of the uncapped
@@ -162,27 +153,23 @@ theorem evalDist_capCompOpt (impl : QueryImpl spec (StateT S ProbComp)) (weight 
       map_pure]
   | query_bind t next ih =>
     intro limit state hbound
+    have hrest : ∀ step ∈ support ((impl t).run state),
+        ∀ z ∈ support ((simulateQ impl (next step.1)).run step.2),
+          cost z.2 + weight t ≤ cost step.2 + limit := fun step hstep z hz => by
+      have := hbound z (by
+        rw [run_simulateQ_query_bind, mem_support_bind_iff]
+        exact ⟨step, hstep, hz⟩)
+      have := hcost t state step hstep
+      omega
     rw [capCompOpt_query_bind]
     split_ifs with hweight
-    · simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind]
-      refine OracleComp.EvalDistEq.bind_congr_of_support _ ?_
-      intro step hstep
-      refine ih step.1 (limit - weight t) step.2 fun z hz => ?_
-      have hwhole : z ∈ support ((simulateQ impl (liftM (spec.query t) >>= next)).run state) := by
-        rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff]
-        exact ⟨step, hstep, hz⟩
-      have := hbound z hwhole
-      have hstepCost := hcost t state step hstep
-      omega
-    · exfalso
-      obtain ⟨step, hstep⟩ := OracleComp.support_nonempty ((impl t).run state)
+    · simp only [run_simulateQ_query_bind, map_bind]
+      exact OracleComp.EvalDistEq.bind_congr_of_support _ fun step hstep =>
+        ih step.1 _ step.2 fun z hz => by have := hrest step hstep z hz; omega
+    · obtain ⟨step, hstep⟩ := OracleComp.support_nonempty ((impl t).run state)
       obtain ⟨z, hz⟩ := OracleComp.support_nonempty ((simulateQ impl (next step.1)).run step.2)
-      have hwhole : z ∈ support ((simulateQ impl (liftM (spec.query t) >>= next)).run state) := by
-        rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff]
-        exact ⟨step, hstep, hz⟩
-      have h1 := hbound z hwhole
-      have h2 := cost_run_ge impl weight cost hcost (next step.1) step.2 z hz
-      have h3 := hcost t state step hstep
+      have := hrest step hstep z hz
+      have := cost_run_ge impl weight cost hcost (next step.1) step.2 z hz
       omega
 
 /-- If the capped run can return `some value` with final state `final`, the uncapped run can
@@ -196,21 +183,14 @@ theorem mem_support_of_capCompOpt_some (impl : QueryImpl spec (StateT S ProbComp
   induction oa using OracleComp.inductionOn with
   | pure value =>
     intro limit state v final hz
-    rw [capCompOpt_pure, simulateQ_pure, StateT.run_pure, support_pure,
-      Set.mem_singleton_iff] at hz
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff]
-    cases hz
-    rfl
+    simpa [capCompOpt_pure] using hz
   | query_bind t next ih =>
     intro limit state v final hz
     rw [capCompOpt_query_bind] at hz
     split_ifs at hz with hweight
-    · rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hz
-      obtain ⟨step, hstep, hrest⟩ := hz
-      rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff]
-      exact ⟨step, hstep, ih step.1 (limit - weight t) step.2 v final hrest⟩
-    · rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      cases hz
+    · rw [run_simulateQ_query_bind, mem_support_bind_iff] at hz ⊢
+      exact hz.imp fun step ⟨hstep, hrest⟩ => ⟨hstep, ih step.1 _ step.2 v final hrest⟩
+    · simp at hz
 
 /-- If every query satisfying `p` has positive weight, the capped computation makes at most
 `limit` queries satisfying `p` on every path, since each of them uses at least one unit of the
@@ -218,28 +198,11 @@ budget. No hypothesis on `oa` is needed. -/
 theorem isQueryBoundP_capCompOpt (weight : ι → Nat) (p : ι → Prop) [DecidablePred p]
     (positive : ∀ t, p t → 0 < weight t) :
     ∀ (oa : OracleComp spec α) (limit : Nat),
-      IsQueryBoundP (capCompOpt weight limit oa) p limit := by
-  intro oa
-  induction oa using OracleComp.inductionOn with
-  | pure value =>
-    intro limit
-    rw [capCompOpt_pure]
-    exact isQueryBoundP_pure p _ _
-  | query_bind t next ih =>
-    intro limit
-    rw [capCompOpt_query_bind]
-    split_ifs with affordable
-    · rw [isQueryBoundP_query_bind_iff]
-      refine ⟨?_, fun answer => ?_⟩
-      · by_cases selected : p t
-        · exact Or.inr (by have := positive t selected; omega)
-        · exact Or.inl selected
-      · apply (ih answer (limit - weight t)).mono
-        split_ifs with selected
-        · have := positive t selected
-          omega
-        · exact Nat.sub_le _ _
-    · exact isQueryBoundP_pure p _ _
+      IsQueryBoundP (capCompOpt weight limit oa) p limit := fun oa limit =>
+  (isQueryBoundP_iff_isChargeBound _ _ _).2 <|
+    (isChargeBound_capCompOpt weight oa limit).mono_charge fun t => by
+      split_ifs with h
+      exacts [positive t h, Nat.zero_le _]
 
 /-- If the computation starts with a query of weight `1` that does not satisfy `p`, and every
 query satisfying `p` has positive weight, the capped computation makes at most `limit - 1` queries
@@ -275,15 +238,14 @@ theorem prEvent_run_capCompOpt_some_le {State : Type}
   induction oa using OracleComp.inductionOn with
   | pure value =>
     intro limit initial
-    simp [capCompOpt_pure, simulateQ_pure, StateT.run_pure]
+    simp [capCompOpt_pure]
   | query_bind t next ih =>
     intro limit initial
     rw [capCompOpt_query_bind]
     split_ifs with affordable
-    · simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
-      exact prEvent_bind_mono_of_forall_le _ _ _ _ _
-        (fun step => ih step.1 (limit - weight t) step.2)
-    · simp [simulateQ_pure, StateT.run_pure]
+    · rw [run_simulateQ_query_bind, run_simulateQ_query_bind]
+      exact prEvent_bind_mono_of_forall_le _ _ _ _ _ fun step => ih step.1 _ step.2
+    · simp
 
 /-- Let a handler answer each query `i` by one query `indexMap i` to `target`, with the answer
 mapped by `replyMap i`. If `targetWeight (indexMap i) = sourceWeight i` for every `i`, the handler

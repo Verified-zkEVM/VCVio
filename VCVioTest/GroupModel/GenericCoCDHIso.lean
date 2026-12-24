@@ -49,11 +49,14 @@ theorem cocdh_iso_zmod_101 :
       (one_ne_zero : (1 : ZMod 101) ≠ 0))
     _ 1 0 1 ?_ ?_ ?_).trans
   · norm_num [ZMod.card, Nat.choose]
-  · exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ =>
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ =>
       ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩⟩
-  · exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ =>
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ =>
       ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩⟩
-  · exact ⟨by decide, fun _ => ⟨Or.inr (by decide), fun _ =>
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inr (by decide), fun _ =>
       ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩⟩
 
 end GroupModel

@@ -74,56 +74,33 @@ private def traceVCSpecCacheEvent (event : String) (entry : VCSpecEntry)
 private def bridgeTriple? (prf type : Expr) : MetaM (Expr × Expr) := do
   return (← Lean.Elab.Tactic.VCGen.SpecAttr.tripleToWpProof? prf type).getD (prf, type)
 
-/-- Extract the predicate carrier from a raw order relation. -/
-private def rawOrderCarrier? (type : Expr) : MetaM (Option Expr) := do
-  let type ← whnfR type
-  if type.isAppOfArity ``Lean.Order.PartialOrder.rel 4 ||
-      type.isAppOfArity ``LE.le 4 then
-    return some (type.getArg! 0)
-  return none
-
-/-- If a raw order goal fixes the predicate carrier, push that information into
-a universe-polymorphic `⊑` / `≤` proof before `Meta.apply`. -/
-private def fixPredFromGoal? (prfTy goalTy : Expr) : MetaM Unit := do
-  let some prfPred ← rawOrderCarrier? prfTy | return
-  let some goalPred ← rawOrderCarrier? goalTy | return
-  _ ← isDefEq prfPred goalPred
-
-/-- A goal whose target is already in `≤`/`⊑` weakest-precondition form. -/
-private def isRawBackwardGoal (target : Expr) : MetaM Bool := do
-  let target ← whnfR target
-  return target.isAppOfArity ``LE.le 4 ||
-    target.isAppOfArity ``Lean.Order.PartialOrder.rel 4
-
-private def rawRelParts? (type : Expr) : MetaM (Option (Expr × Expr)) := do
-  let type ← whnfR type
-  if type.isAppOfArity ``Lean.Order.PartialOrder.rel 4 ||
-      type.isAppOfArity ``LE.le 4 then
-    return some (type.getArg! 2, type.getArg! 3)
-  return none
-
-private def stdDoRelWpParts? (rhs : Expr) : Option (Expr × Expr × Expr × Expr × Expr) := do
-  let rhs := rhs.consumeMData
-  unless rhs.getAppFn.isConstOf ``VCVio.ProgramLogic.rwp do none
-  let args := rhs.getAppArgs
-  unless args.size ≥ 5 do none
-  let oa := args[args.size - 5]!
-  let ob := args[args.size - 4]!
-  let post := args[args.size - 3]!
-  let epost₁ := args[args.size - 2]!
-  let epost₂ := args[args.size - 1]!
-  some (oa, ob, post, epost₁, epost₂)
-
-private def mkOrderRel (lhs rhs : Expr) : MetaM Expr := do
-  let pred ← inferType lhs
-  mkAppOptM ``Lean.Order.PartialOrder.rel #[some pred, none, some lhs, some rhs]
-
+/-- The carrier and the two sides of a raw order relation `x ⊑ y` or `x ≤ y`. -/
 private def rawOrderParts? (type : Expr) : MetaM (Option (Expr × Expr × Expr)) := do
   let type ← whnfR type
   if type.isAppOfArity ``Lean.Order.PartialOrder.rel 4 ||
       type.isAppOfArity ``LE.le 4 then
     return some (type.getArg! 0, type.getArg! 2, type.getArg! 3)
   return none
+
+/-- If a raw order goal fixes the predicate carrier, push that information into
+a universe-polymorphic `⊑` / `≤` proof before `Meta.apply`. -/
+private def fixPredFromGoal? (prfTy goalTy : Expr) : MetaM Unit := do
+  let some (prfPred, _, _) ← rawOrderParts? prfTy | return
+  let some (goalPred, _, _) ← rawOrderParts? goalTy | return
+  _ ← isDefEq prfPred goalPred
+
+/-- A goal whose target is already in `≤`/`⊑` weakest-precondition form. -/
+private def isRawBackwardGoal (target : Expr) : MetaM Bool :=
+  return (← rawOrderParts? target).isSome
+
+private def stdDoRelWpParts? (rhs : Expr) : Option (Expr × Expr × Expr × Expr × Expr) := do
+  guard <| rhs.consumeMData.getAppFn.isConstOf ``VCVio.ProgramLogic.rwp
+  let #[oa, ob, post, epost₁, epost₂] ← trailingArgs? rhs 5 | none
+  some (oa, ob, post, epost₁, epost₂)
+
+private def mkOrderRel (lhs rhs : Expr) : MetaM Expr := do
+  let pred ← inferType lhs
+  mkAppOptM ``Lean.Order.PartialOrder.rel #[some pred, none, some lhs, some rhs]
 
 private def mkOrderRelTrans (hxy hyz : Expr) : MetaM Expr := do
   let hxyTy ← instantiateMVars (← inferType hxy)
@@ -187,13 +164,11 @@ private def mkBackwardRuleFromProofExpr (prf : Expr) :
 source: a raw `VCVio.ProgramLogic.rwp` right-hand side goes through
 `mkRelSpecBackwardProof`, and anything else is returned unchanged. -/
 private def normalizeRawRelProof (prf type : Expr) : MetaM Expr := do
-  match ← rawRelParts? type with
-  | some (pre, rhs) =>
-      if (stdDoRelWpParts? rhs).isSome then
-        mkRelSpecBackwardProof pre rhs prf
-      else
-        pure prf
-  | none => pure prf
+  let some (_, pre, rhs) ← rawOrderParts? type | return prf
+  if (stdDoRelWpParts? rhs).isSome then
+    mkRelSpecBackwardProof pre rhs prf
+  else
+    return prf
 
 private def mkVCSpecBackwardRule (entry : VCSpecEntry) (rawGoal : Bool) :
     MetaM VCSpecBackwardRule := do
@@ -244,13 +219,13 @@ term, which is expensive for premised raw relational rules. -/
 def VCSpecEntry.tryApplyRawRelConsequence (entry : VCSpecEntry) (mvarId : MVarId) :
     MetaM (Option (List MVarId)) := do
   let goalTy ← instantiateMVars (← mvarId.getType)
-  let some (preTarget, rhsTarget) ← rawRelParts? goalTy
+  let some (_, preTarget, rhsTarget) ← rawOrderParts? goalTy
     | return none
   let some (oaTarget, obTarget, postTarget, _epostTarget₁, _epostTarget₂) :=
       stdDoRelWpParts? rhsTarget
     | return none
   let (_xs, _bis, specProof, specType) ← entry.proof.instantiate
-  let some (preSpec, rhsSpec) ← rawRelParts? specType
+  let some (_, preSpec, rhsSpec) ← rawOrderParts? specType
     | return none
   let some (oaSpec, obSpec, postSpec, epostSpec₁, epostSpec₂) :=
       stdDoRelWpParts? rhsSpec
@@ -272,17 +247,18 @@ def VCSpecEntry.tryApplyRawRelConsequence (entry : VCSpecEntry) (mvarId : MVarId
   catch _ =>
     return none
 
+/-- Replace the main goal by the subgoals that `apply` returns for it, preserving the tail
+goals. Returns `false` when there is no goal or `apply` returns `none`. -/
+private def runOnFirstGoal (apply : MVarId → MetaM (Option (List MVarId))) : TacticM Bool := do
+  let goal :: rest ← getGoals | return false
+  let some subgoals ← liftMetaM <| apply goal | return false
+  setGoals (subgoals ++ rest)
+  return true
+
 /-- Apply a raw relational consequence proof for a `@[vcspec]` entry to the
 current main goal, preserving tail goals. -/
-def runVCSpecEntryRawRelConsequence (entry : VCSpecEntry) : TacticM Bool := do
-  match ← getGoals with
-  | [] => return false
-  | goal :: rest =>
-      match ← liftMetaM <| entry.tryApplyRawRelConsequence goal with
-      | none => return false
-      | some subgoals =>
-          setGoals (subgoals ++ rest)
-          return true
+def runVCSpecEntryRawRelConsequence (entry : VCSpecEntry) : TacticM Bool :=
+  runOnFirstGoal entry.tryApplyRawRelConsequence
 
 private def VCSpecBackwardRule.applyProof (rule : VCSpecBackwardRule) (mvarId : MVarId)
     (goalTy : Expr) : MetaM (Option (List MVarId)) := do
@@ -321,14 +297,7 @@ def VCSpecEntry.tryApplyCachedBackward (entry : VCSpecEntry) (mvarId : MVarId) :
 
 /-- Apply a cached symbolic backward rule for a `@[vcspec]` entry to the
 current main goal, preserving the tail goals. -/
-def runVCSpecEntryCachedBackward (entry : VCSpecEntry) : TacticM Bool := do
-  match ← getGoals with
-  | [] => return false
-  | goal :: rest =>
-      match ← liftMetaM <| entry.tryApplyCachedBackward goal with
-      | none => return false
-      | some subgoals =>
-          setGoals (subgoals ++ rest)
-          return true
+def runVCSpecEntryCachedBackward (entry : VCSpecEntry) : TacticM Bool :=
+  runOnFirstGoal entry.tryApplyCachedBackward
 
 end OracleComp.ProgramLogic

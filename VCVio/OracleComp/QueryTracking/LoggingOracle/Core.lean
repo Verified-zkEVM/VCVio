@@ -50,6 +50,8 @@ under substitution with `simulateQ` and along the execution paths of `PFunctor.F
 
 * `QueryImpl.fst_map_run_withLogging`: mapping `Prod.fst` over `(simulateQ so.withLogging mx).run`
   gives `simulateQ so mx`.
+* `OracleComp.fst_map_runWithLoggedOracle`: dropping the log of `runWithLoggedOracle impl oa` gives
+  `simulateQ (spec.passthrough + impl) oa`.
 * `loggingOracle.fst_map_run_simulateQ`: `Prod.fst <$> (simulateQ spec.loggingOracle oa).run = oa`.
 * `OracleComp.isTotalQueryBound_run_simulateQ_loggingOracle_iff`: a logged run satisfies exactly
   the total query bounds of the computation. Nearby lemmas give the `IsQueryBoundP` and
@@ -104,7 +106,7 @@ variable {m : Type u → Type v} [Monad m]
 
 section writerTMapBase
 
-variable {ι₀ ι₁ : Type u} {spec₀ : OracleSpec ι₀} {spec₁ : OracleSpec ι₁}
+variable {ι₀ : Type*} {ι₁ : Type*} {spec₀ : OracleSpec ι₀} {spec₁ : OracleSpec ι₁}
 variable {m₁ : Type u → Type v} [Monad m₁]
 variable {ω : Type u}
 
@@ -174,6 +176,22 @@ lemma fst_map_run_withLogging [LawfulMonad m] (so : QueryImpl spec m) (mx : Orac
     Prod.fst <$> (simulateQ (so.withLogging) mx).run =
     simulateQ so mx :=
   so.fst_map_run_withTraceAppend (fun (t : spec.Domain) u => ([⟨t, u⟩] : QueryLog spec)) mx
+
+/-- Logging one side of a sum and passing the other side through does not change the run. -/
+lemma fst_map_run_passthrough_add_withLogging {κ : Type w} {I : OracleSpec.{w, u} κ}
+    [LawfulMonad m] [MonadLiftT (OracleComp I) m] (so : QueryImpl spec m)
+    (mx : OracleComp (I + spec) α) :
+    Prod.fst <$> (simulateQ (I.passthrough + so.withLogging) mx).run =
+      simulateQ (I.passthrough + so) mx := by
+  induction mx using OracleComp.inductionOn with
+  | pure a => simp
+  | query_bind t k ih =>
+    rw [simulateQ_bind, WriterT.run_bind', simulateQ_bind, simulateQ_spec_query,
+      simulateQ_spec_query, map_bind]
+    simp only [Functor.map_map, Prod.map_fst, id_eq, ih]
+    cases t with
+    | inl i => exact bind_map_left ..
+    | inr i => simp [passthrough_add]
 
 variable {κ : Type} {loggedSpec : OracleSpec κ}
 
@@ -386,7 +404,7 @@ end inputLog
 /-- Local invariants on the actual service state and chronological log lift through a client.
 Ambient queries retain the log; every service reply contributes its full query-response entry. -/
 theorem holds_of_mem_support_run_add_stateful_withLogging
-    {ι κ World α : Type} {spec : OracleSpec ι} {loggedSpec : OracleSpec κ}
+    {ι : Type*} {κ World α : Type} {spec : OracleSpec ι} {loggedSpec : OracleSpec κ}
     (ambient : QueryImpl spec (StateT World ProbComp))
     (service : QueryImpl loggedSpec (StateT World ProbComp))
     (Allowed : spec.Domain → Prop)
@@ -443,7 +461,8 @@ theorem holds_of_mem_support_run_add_stateful_withLogging
 
 section logEntries
 
-variable {ι κ : Type} {spec : OracleSpec.{0, 0} ι} {sigSpec : OracleSpec.{0, 0} κ} {σ : Type}
+variable {ι : Type u} {κ : Type} {spec : OracleSpec.{u, 0} ι} {sigSpec : OracleSpec.{0, 0} κ}
+  {σ : Type}
   [Preorder σ]
 
 /-- Every entry of the log left by a `withLogging` handler for the right summand records the
@@ -786,7 +805,39 @@ lemma runWithLoggedOracle_def (impl : QueryImpl spec' m) (oa : OracleComp (spec 
     runWithLoggedOracle impl oa = (simulateQ (spec.passthrough + impl.withLogging) oa).run :=
   rfl
 
+/-- Dropping the log of a logged run gives the run without logging. -/
+theorem fst_map_runWithLoggedOracle [LawfulMonad m] (impl : QueryImpl spec' m)
+    (oa : OracleComp (spec + spec') α) :
+    Prod.fst.{u, u} <$> runWithLoggedOracle impl oa = simulateQ (spec.passthrough + impl) oa := by
+  let trace (t : (spec + spec').Domain) (v : (spec + spec').Range t) : QueryLog spec' :=
+    match t with
+    | .inl _ => []
+    | .inr q => [⟨q, v⟩]
+  have h : spec.passthrough + impl.withLogging =
+      (spec.passthrough + impl).withTraceAppend trace := by
+    apply QueryImpl.ext
+    rintro (n | q)
+    · refine WriterT.ext _ _ ?_
+      simp [trace, QueryImpl.withTraceAppend_apply, QueryImpl.liftTarget_apply]
+      rfl
+    · rw [QueryImpl.withTraceAppend_apply]
+      exact QueryImpl.withLogging_apply impl q
+  rw [runWithLoggedOracle_def, h]
+  exact (spec.passthrough + impl).fst_map_run_withTraceAppend trace oa
+
 end runWithLoggedOracle
+
+/-- Logging the queries of a stateful handler beside passed-through imports and dropping the log
+gives the unlogged run, with the same final state. -/
+theorem map_run_simulateQ_passthrough_add_withLogging {ν : Type*} {ι σ α : Type u}
+    {I : OracleSpec.{_, u} ν} {spec : OracleSpec.{u, u} ι}
+    (impl : QueryImpl spec (StateT σ (OracleComp I)))
+    (program : OracleComp (I + spec) α) (state : σ) :
+    (fun z : (α × QueryLog spec) × σ => (z.1.1, z.2)) <$>
+      ((simulateQ (I.passthrough + impl.withLogging) program).run).run state =
+      (simulateQ (I.passthrough + impl) program).run state :=
+  (StateT.run_map _ _ _).symm.trans
+    (congrArg (·.run state) (fst_map_runWithLoggedOracle impl program))
 
 /-- Query logging is resource-transparent: it preserves the exact total query-bound predicate. -/
 theorem isTotalQueryBound_withQueryLog_iff {α : Type}

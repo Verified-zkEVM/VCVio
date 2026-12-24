@@ -53,11 +53,7 @@ theorem countP_eq_sum_map {α : Type*} (l : List α) (p : α → Bool) :
     l.countP p = (l.map fun x => if p x then 1 else 0).sum := by
   induction l with
   | nil => simp
-  | cons x xs ih =>
-      rw [countP_cons, map_cons, sum_cons, ih]
-      cases p x
-      · simp
-      · simp; omega
+  | cons x xs ih => simp [countP_cons, ih, Nat.add_comm]
 
 end List
 

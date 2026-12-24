@@ -116,7 +116,7 @@ theorem keys_eq (hash : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
     GXMSS.IntervalMerkle.prunedRoot_eq_subtreeRoot]
 
 /-- Sample a public seed, all chain starts, and an independent root at each frontier node. -/
-@[expose] noncomputable def keygen [SampleableType H] (hash : HashInstance PP T X H h w v)
+@[expose] def keygen [SampleableType H] (hash : HashInstance PP T X H h w v)
     (I : Interval h) : ProbComp (GXMSS.PublicKey PP H × SecretKey PP H h v I) := do
   let pp ← (HashInstance.thf hash).seedGen
   let starts ← GXMSS.sampleStarts H h v
@@ -144,7 +144,7 @@ inactive epoch it returns `none` without sampling. -/
 
 /-- Generalized XMSS with active interval `I` as a synchronized signature scheme. Verification
 is `GXMSS.verify` at every epoch, active or not. -/
-@[expose] noncomputable def scheme [SampleableType H] [SampleableType R] [DecidableEq H]
+@[expose] def scheme [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
     (I : Interval h) :

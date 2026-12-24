@@ -651,9 +651,8 @@ theorem transcript_countQ_le_of_isQueryBoundP (h : OracleHandler spec) (p : ι �
   | pure x => intro n _; exact Nat.zero_le n
   | queryBind t k ih =>
       intro n hb
-      obtain ⟨hp, hrest⟩ := hb
+      obtain ⟨hp, hrest⟩ := (isQueryBoundP_query_bind_iff (spec := spec) p t k n).mp hb
       have hle := ih (h t) (hrest (h t))
-      simp only [] at hle
       rw [transcript_countQ_queryBind]
       by_cases hpt : p t
       · have hn : 0 < n := hp.resolve_left (not_not_intro hpt)

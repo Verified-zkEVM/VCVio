@@ -49,7 +49,6 @@ abbrev coins : QueryImpl unifSpec (StateT σ ProbComp) :=
   simp only [Functor.map_map]
   rfl
 
-
 /-- A hash step uses the cached handler, which appends exactly one receipt. -/
 @[simp] theorem gameWithCoins_hash [DecidableEq Label] (decode : C → G)
     (sample : Label → ProbComp C) (l : Label) (groups : Groups (fun _ : Unit => G))
@@ -130,10 +129,7 @@ theorem runGameWithCoins_hash [DecidableEq Label] (decode : C → G)
         (CoinReply (fun _ => Unit))).query ⟨⟨.inl l, groups⟩, coefficients⟩) >>= next) st =
       (oracle decode sample l).run st >>= fun z =>
         runGameWithCoins decode sample (next (reply z.1)) z.2 := by
-  erw [runGameWithCoins_query]
-  rw [gameWithCoins_hash]
-  erw [bind_map_left]
-
+  erw [runGameWithCoins_query, gameWithCoins_hash, bind_map_left]
 
 /-- An explained private-coin request continues without changing the receipt state. -/
 theorem runGameWithCoins_coin [DecidableEq Label] (decode : C → G)
@@ -147,10 +143,7 @@ theorem runGameWithCoins_coin [DecidableEq Label] (decode : C → G)
         (CoinReply (fun _ => Unit))).query ⟨⟨.inr n, groups⟩, coefficients⟩) >>= next) st =
       (liftM (unifSpec.query n) : ProbComp _) >>= fun x =>
         runGameWithCoins decode sample (next ⟨x, fun _ => []⟩) st := by
-  erw [runGameWithCoins_query]
-  rw [gameWithCoins_coin]
-  erw [bind_map_left]
-
+  erw [runGameWithCoins_query, gameWithCoins_coin, bind_map_left]
 
 /-- Run a randomized explained computation and retain the coefficient cache and receipts. -/
 @[expose] def runProgramWithCoins [DecidableEq Label] [CommSemiring F] [AddCommMonoid G]
@@ -211,9 +204,7 @@ private theorem run_project [DecidableEq Label] (decode : C → G) (sample : Lab
   | query_bind q next ih =>
     simp only [runGameWithCoins, interactionProgram, simulateQ_bind, simulateQ_spec_query,
       StateT.run_bind, StateT.run_mk, map_bind, bind_assoc, pure_bind]
-    apply bind_congr
-    intro z
-    exact ih z.1 z.2 (extend basis z.1.groups)
+    exact bind_congr fun z => ih z.1 z.2 (extend basis z.1.groups)
 
 /-- Forgetting Interaction's duplicate receipt counter leaves exactly the logged execution. -/
 theorem runGameWithCoins_run [DecidableEq Label] [CommSemiring F] [AddCommMonoid G]

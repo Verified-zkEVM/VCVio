@@ -190,7 +190,7 @@ theorem hidingAdvantage_sealScheme_le [Finite Ctx] [Fintype S] [Fintype L] [Fint
     rw [hg₁]
     refine (absDiff_hidingExperiment_privateExperiment_le prf codec encodePuzzle mkCtx initAcc adv
       b).trans ((prEvent_privateExperiment_badK_le (m := m) prf codec encodePuzzle mkCtx initAcc
-        hctx hadv b).trans (le_of_eq ?_))
+        hctx hadv b).trans_eq ?_)
     simp only [B]
     congr 2
     ring
@@ -200,20 +200,17 @@ theorem hidingAdvantage_sealScheme_le [Finite Ctx] [Fintype S] [Fintype L] [Fint
   -- `G₂(1) → G₂(0)`: the PRF step.
   have h₂₂ : ENNReal.absDiff (g₂ true) (g₂ false) ≤ 2 * E :=
     absDiff_indexed_le_prfAdvantage codec encodePuzzle qEnc mkCtx initAcc adv prf
+  have h₀₂ (b : Bool) : ENNReal.absDiff (g₀ b) (g₂ b) ≤ B + D :=
+    (ENNReal.absDiff_triangle _ (g₁ b) _).trans (add_le_add (h₀₁ b) (h₁₂ b))
   rw [hidingAdvantage_eq]
   change ENNReal.absDiff (g₀ true) (g₀ false) ≤ 2 * (B + D + E)
   calc ENNReal.absDiff (g₀ true) (g₀ false)
-      ≤ ENNReal.absDiff (g₀ true) (g₁ true) + ENNReal.absDiff (g₁ true) (g₂ true) +
-          ENNReal.absDiff (g₂ true) (g₂ false) + ENNReal.absDiff (g₂ false) (g₁ false) +
-          ENNReal.absDiff (g₁ false) (g₀ false) := by
-        refine (ENNReal.absDiff_triangle _ (g₁ false) _).trans (add_le_add ?_ le_rfl)
-        refine (ENNReal.absDiff_triangle _ (g₂ false) _).trans (add_le_add ?_ le_rfl)
-        refine (ENNReal.absDiff_triangle _ (g₂ true) _).trans (add_le_add ?_ le_rfl)
-        exact ENNReal.absDiff_triangle _ _ _
-    _ ≤ B + D + 2 * E + D + B :=
-        add_le_add (add_le_add (add_le_add (add_le_add (h₀₁ true) (h₁₂ true)) h₂₂)
-          ((ENNReal.absDiff_comm _ _).trans_le (h₁₂ false)))
-          ((ENNReal.absDiff_comm _ _).trans_le (h₀₁ false))
+      ≤ ENNReal.absDiff (g₀ true) (g₂ true) + (ENNReal.absDiff (g₂ true) (g₂ false) +
+          ENNReal.absDiff (g₂ false) (g₀ false)) :=
+        (ENNReal.absDiff_triangle _ (g₂ true) _).trans
+          (add_le_add le_rfl (ENNReal.absDiff_triangle _ _ _))
+    _ ≤ B + D + (2 * E + (B + D)) :=
+        add_le_add (h₀₂ true) (add_le_add h₂₂ ((ENNReal.absDiff_comm _ _).trans_le (h₀₂ false)))
     _ = 2 * (B + D + E) := by ring
 
 /-- **The hiding theorem (`thm:hiding`) with the paper's constants.** With `|S| = 2^256`,

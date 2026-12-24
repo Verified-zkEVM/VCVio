@@ -80,17 +80,14 @@ theorem consistent_nil : Consistent ([] : QueryLog spec) := by
 /-- A log with one entry is consistent. -/
 @[simp]
 theorem consistent_singleton (p : (t : spec.Domain) × spec.Range t) : Consistent [p] := by
-  intro q hq r hr _
-  rw [List.mem_singleton.mp hq, List.mem_singleton.mp hr]
+  simp [Consistent]
 
 /-- For a single function oracle, a log is consistent when entries with the same input have the
 same output. -/
 theorem consistent_iff {X : Type u} {Y : Type v} {log : QueryLog (X →ₒ Y)} :
     log.Consistent ↔ ∀ p ∈ log, ∀ q ∈ log, p.1 = q.1 → p.2 = q.2 := by
-  refine forall₂_congr fun p _ ↦ forall₂_congr fun q _ ↦ imp_congr_right fun h ↦ ?_
-  obtain ⟨x, y⟩ := p
-  obtain ⟨x', y'⟩ := q
-  obtain rfl : x = x' := h
+  refine forall₂_congr fun ⟨x, y⟩ _ ↦ forall₂_congr fun ⟨x', y'⟩ _ ↦ imp_congr_right ?_
+  rintro (rfl : x = x')
   simp
 
 end Consistent
@@ -115,9 +112,8 @@ theorem agreesWith_eq_true_iff (cache : QueryCache spec) (log : QueryLog spec) :
 
 /-- Removing duplicate entries from the log does not change whether `agreesWith` accepts. -/
 theorem agreesWith_dedup [DecidableEq ι] (cache : QueryCache spec) (log : QueryLog spec) :
-    agreesWith cache log.dedup = agreesWith cache log := by
-  rw [Bool.eq_iff_iff, agreesWith_eq_true_iff, agreesWith_eq_true_iff]
-  simp [List.mem_dedup]
+    agreesWith cache log.dedup = agreesWith cache log :=
+  Bool.eq_iff_iff.2 (by simp [agreesWith_eq_true_iff])
 
 end agreesWith
 
@@ -153,9 +149,7 @@ private theorem evalWithAnswerFn_foldlM_recheckStep (H : (t : spec.Domain) → s
       (acc && log.all fun p ↦ decide (H p.1 = p.2)) := by
   induction log generalizing acc with
   | nil => simp
-  | cons p log ih =>
-      rw [List.foldlM_cons, evalWithAnswerFn_bind, ih, evalWithAnswerFn_recheckStep]
-      simp [Bool.and_assoc]
+  | cons p log ih => simp [ih, Bool.and_assoc]
 
 /-- Against a fixed function `H`, `recheck log` accepts exactly when every logged answer is the
 value of `H` at its query. -/

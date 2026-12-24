@@ -64,14 +64,10 @@ theorem withCaching_run_bind_run_self (so : QueryImpl spec m) (t : spec.Domain)
     ((so.withCaching t).run cache >>= fun p => (so.withCaching t).run p.2 >>= k)
       = ((so.withCaching t).run cache >>= k) := by
   cases hcache : cache t with
-  | some u =>
-      rw [withCaching_run_some so hcache, pure_bind, pure_bind,
-        withCaching_run_some so hcache, pure_bind]
+  | some u => simp only [withCaching_run_some so hcache, pure_bind]
   | none =>
-      rw [withCaching_run_none so hcache, map_eq_bind_pure_comp, bind_assoc, bind_assoc]
-      refine bind_congr fun u => ?_
-      simp only [Function.comp_apply, pure_bind]
-      rw [withCaching_run_some so (QueryCache.cacheQuery_self cache t u), pure_bind]
+      simp only [withCaching_run_none so hcache, bind_map_left,
+        withCaching_run_some so (QueryCache.cacheQuery_self cache t _), pure_bind]
 
 end QueryImpl
 
@@ -130,15 +126,9 @@ theorem signHashQueryBound_appendForgeQuery
       (S' := Salt × Domain) (α := M × (Salt × Domain))
       (oa := (appendForgeQuery psf hr M Salt adv).main pk) (qSign := qSign)
       (qHash := qHash + 1) := by
-  obtain ⟨hSign, hHash⟩ := hQ
   rw [appendForgeQuery_main]
-  constructor
-  · refine Nat.add_zero qSign ▸ OracleComp.isQueryBoundP_bind hSign fun out _ => ?_
-    rw [OracleComp.isQueryBoundP_query_bind_iff]
-    exact ⟨Or.inl (by simp), fun _ => trivial⟩
-  · refine OracleComp.isQueryBoundP_bind hHash fun out _ => ?_
-    rw [OracleComp.isQueryBoundP_query_bind_iff]
-    exact ⟨Or.inr Nat.one_pos, fun _ => trivial⟩
+  exact ⟨Nat.add_zero qSign ▸ OracleComp.isQueryBoundP_bind hQ.1 fun out _ => by simp,
+    OracleComp.isQueryBoundP_bind hQ.2 fun out _ => by simp⟩
 
 /-! ## The compiled adversary forges on a queried point -/
 
@@ -158,20 +148,12 @@ lemma progGameRunImplNoRecFlagFresh_read_caches (domainSample : PK → ProbComp 
   rw [progGameRunImplNoRecFlagFresh_run_inl, progGameRunImplNoRec_run_read] at hz
   cases h : s.1.1 mc with
   | some v =>
-      rw [h] at hz
-      dsimp only at hz
-      simp only [support_map, support_pure, Set.image_singleton] at hz
-      have hz : z = (v, (s.1.1, s.1.2), s.2) := hz
-      subst hz
-      simp only [h, ne_eq, reduceCtorEq, not_false_eq_true]
+      simp only [h, support_map, support_pure, Set.image_singleton, Set.mem_singleton_iff] at hz
+      simp [hz, h]
   | none =>
-      rw [h] at hz
-      dsimp only at hz
-      simp only [support_map] at hz
+      simp only [h, support_map] at hz
       obtain ⟨_, ⟨sd, _, rfl⟩, rfl⟩ := hz
-      simp only
-      rw [QueryCache.cacheQuery_self]
-      exact Option.some_ne_none _
+      simp
 
 omit [Fintype Salt] in
 /-- **The compiled adversary forges on a queried point, unconditionally.** The appended
@@ -184,16 +166,13 @@ theorem forgesQueriedPoint_appendForgeQuery
       (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range))) psf hr M Salt))
     (domainSample : PK → ProbComp Domain) :
     ForgesQueriedPoint psf hr M Salt (appendForgeQuery psf hr M Salt adv) domainSample := by
-  unfold ForgesQueriedPoint
   intro pk z hz
   rw [appendForgeQuery_main, simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz
-  obtain ⟨⟨out, smid⟩, _hmid, hrest⟩ := hz
+  obtain ⟨⟨out, smid⟩, -, hrest⟩ := hz
   rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hrest
   obtain ⟨⟨c, sfin⟩, hstep, hpure⟩ := hrest
-  rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hpure
-  subst hpure
-  exact progGameRunImplNoRecFlagFresh_read_caches psf M Salt domainSample pk
-    (out.2.1, out.1) smid (c, sfin) hstep
+  obtain rfl : z = (out, sfin) := by simpa using hpure
+  exact progGameRunImplNoRecFlagFresh_read_caches psf M Salt domainSample pk _ smid _ hstep
 
 /-! ## Advantage preservation
 
@@ -243,24 +222,15 @@ theorem realGameVerifyFresh_appendForgeQuery (pk : PK) (sk : SK)
       (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range))) psf hr M Salt)) :
     realGameVerifyFresh psf hr M Salt (appendForgeQuery psf hr M Salt adv) pk sk
       = realGameVerifyFresh psf hr M Salt adv pk sk := by
-  have hrun : (simulateQ (gpvRealImplFlagFresh psf hr M Salt pk sk)
-        ((appendForgeQuery psf hr M Salt adv).main pk >>= fun out =>
-          (fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out)).run
-        (((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false)
-      = (simulateQ (gpvRealImplFlagFresh psf hr M Salt pk sk)
-        (adv.main pk >>= fun out =>
-          (fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out)).run
-        (((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false) := by
-    rw [appendForgeQuery_main]
-    simp only [bind_assoc, pure_bind, simulateQ_bind, StateT.run_bind]
-    refine bind_congr fun x => ?_
-    obtain ⟨⟨msg, r, sig⟩, s₁⟩ := x
-    simp only [gpvVerifyRead, simulateQ_bind, simulateQ_spec_query, simulateQ_pure,
-      StateT.run_bind, StateT.run_pure, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-      Function.comp_def]
-    exact gpvRealImplFlagFresh_run_read_bind_run_read psf hr M Salt pk sk (r, msg) s₁ _
   unfold realGameVerifyFresh
-  rw [hrun]
+  congr 1
+  rw [appendForgeQuery_main]
+  simp only [bind_assoc, pure_bind, simulateQ_bind, StateT.run_bind]
+  refine bind_congr fun ⟨⟨msg, r, sig⟩, s₁⟩ => ?_
+  simp only [gpvVerifyRead, simulateQ_bind, simulateQ_spec_query, simulateQ_pure,
+    StateT.run_bind, StateT.run_pure, map_eq_bind_pure_comp, bind_assoc, pure_bind,
+    Function.comp_def]
+  exact gpvRealImplFlagFresh_run_read_bind_run_read psf hr M Salt pk sk (r, msg) s₁ _
 
 open Classical in
 omit [Fintype Salt] in
@@ -276,28 +246,9 @@ lemma advantage_eq_keygen_average_realGameVerifyFresh
     SignatureAlg.unforgeableAdvantage (runtime M Salt) adv
       = Pr{let x ← (hr.gen >>= fun pksk =>
           realGameVerifyFresh psf hr M Salt adv pksk.1 pksk.2)}[x = true] := by
-  classical
   rw [prEvent_unforgeableExp_eq_keygen_average psf hr M Salt adv]
-  rw [show (fun pksk : PK × SK =>
-        runtimeRun M Salt
-          (letI : DecidableEq M := Classical.decEq M
-           letI : DecidableEq (Salt × Domain) := Classical.decEq (Salt × Domain)
-           do
-            let impl : QueryImpl ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain)))
-                (WriterT (QueryLog (M →ₒ (Salt × Domain)))
-                  (OracleComp (unifSpec + (Salt × M →ₒ Range)))) :=
-              (HasQuery.toQueryImpl (spec := (unifSpec + (Salt × M →ₒ Range)))
-                (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))).liftTarget
-                (WriterT (QueryLog (M →ₒ (Salt × Domain)))
-                  (OracleComp (unifSpec + (Salt × M →ₒ Range)))) +
-                (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-                  psf hr M Salt).signingOracle pksk.1 pksk.2
-            let ((msg, σ), log) ← (simulateQ impl (adv.main pksk.1)).run
-            let verified ← (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-              psf hr M Salt).verify pksk.1 msg σ
-            return !log.wasQueried msg && verified))
-      = (fun pksk : PK × SK => realGameVerifyFresh psf hr M Salt adv pksk.1 pksk.2) from
-    funext fun pksk => signedSet_eq_wasQueried psf hr M Salt pksk.1 pksk.2 adv]
+  exact congrArg (fun d : ProbComp Bool => Pr{let x ← d}[x = true])
+    (bind_congr fun pksk => signedSet_eq_wasQueried psf hr M Salt pksk.1 pksk.2 adv)
 
 omit [Fintype Salt] in
 /-- **Advantage preservation (obligation 4 of the WLOG compiler).** The compiled adversary has
@@ -309,12 +260,8 @@ theorem advantage_appendForgeQuery
       (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range))) psf hr M Salt)) :
     SignatureAlg.unforgeableAdvantage (runtime M Salt) (appendForgeQuery psf hr M Salt adv)
       = SignatureAlg.unforgeableAdvantage (runtime M Salt) adv := by
-  rw [advantage_eq_keygen_average_realGameVerifyFresh psf hr M Salt
-      (appendForgeQuery psf hr M Salt adv),
-    advantage_eq_keygen_average_realGameVerifyFresh psf hr M Salt adv]
-  exact congrArg (fun d : ProbComp Bool => Pr{let x ← d}[x = true])
-    (bind_congr fun pksk =>
-      realGameVerifyFresh_appendForgeQuery psf hr M Salt pksk.1 pksk.2 adv)
+  simp_rw [advantage_eq_keygen_average_realGameVerifyFresh,
+    realGameVerifyFresh_appendForgeQuery]
 
 /-! ## The all-adversaries split bound -/
 

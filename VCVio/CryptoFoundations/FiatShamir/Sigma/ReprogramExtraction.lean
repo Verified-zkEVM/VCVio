@@ -137,36 +137,15 @@ theorem simulateQ_forkImpl_eq_randomOracle {α : Type}
           (cache, log)) =
       (simulateQ (QueryImpl.parallelStateT (Rewinding.coins (S := Unit))
         (M × Commit →ₒ Chal).randomOracle) oa).run' ((), cache) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => intro cache log; simp
-  | query_bind t k ih =>
-      intro cache log
-      rcases t with n | mc
-      · simp only [simulateQ_bind, simulateQ_spec_query, StateT.run'_eq, StateT.run_bind,
-          QueryImpl.add_apply_inl, Fork.unifForward_apply, QueryImpl.parallelStateT_apply,
-          StateT.run_lift, StateT.run_mk, Rewinding.coins, QueryImpl.liftTarget_apply_run,
-          QueryImpl.ofLift_apply, bind_assoc, pure_bind, map_bind, bind_map_left, simulateQ_map,
-          Fork.wrappedUniformQuery]
-        refine bind_congr fun u => ?_
-        have h := ih u cache log
-        simp only [StateT.run'_eq, simulateQ_map, Rewinding.coins] at h
-        simpa [Prod.map] using h
-      · cases hc : cache mc with
-        | some v =>
-            simp only [simulateQ_bind, simulateQ_spec_query, StateT.run'_eq, StateT.run_bind,
-              QueryImpl.add_apply_inr, QueryImpl.parallelStateT_apply, StateT.run_mk,
-              Fork.roImpl_run_some M mc cache log v hc, randomOracle.run_eq, hc, pure_bind,
-              map_pure, Prod.map]
-            simpa [StateT.run'_eq] using ih v cache log
-        | none =>
-            simp only [simulateQ_bind, simulateQ_spec_query, StateT.run'_eq, StateT.run_bind,
-              QueryImpl.add_apply_inr, QueryImpl.parallelStateT_apply, StateT.run_mk,
-              Fork.roImpl_run_none M mc cache log hc, randomOracle.run_eq, hc, bind_assoc,
-              pure_bind, map_bind, Fork.wrappedChallengeQuery, simulateQ_map,
-                uniformSampleImpl_apply]
-            refine bind_congr fun v => ?_
-            simp only [map_pure, pure_bind, Prod.map, id]
-            simpa [StateT.run'_eq] using ih v (cache.cacheQuery mc v) (log ++ [mc])
+  intro cache log
+  rw [QueryImpl.simulateQ_mapStateTBase_run']
+  refine run'_simulateQ_eq_of_query_map_eq (m := ProbComp) _ _ (fun s => ((), s.1)) ?_ oa
+    (cache, log)
+  rintro (n | mc) ⟨cache, log⟩
+  · simp [QueryImpl.mapStateTBase, QueryImpl.parallelStateT_apply, Rewinding.coins,
+      Fork.wrappedUniformQuery]
+  · cases hc : cache mc <;>
+      simp [QueryImpl.mapStateTBase, QueryImpl.parallelStateT_apply, hc, Fork.wrappedChallengeQuery]
 
 /-- The acceptance probability of the actual verifier is the probability that one honest run of
 `FiatShamir.proverWithVerdict`, with fresh private coins and a lazy random oracle, verifies. -/
@@ -189,13 +168,6 @@ end
 end
 
 /-! ### Soundness, success and cost -/
-
-private theorem isQueryBoundP_of_nmaHashQueryBound {α : Type}
-    {oa : OracleComp (unifSpec + (M × Commit →ₒ Chal)) α} {Q : ℕ}
-    (h : nmaHashQueryBound (M := M) (oa := oa) Q) :
-    OracleComp.IsQueryBoundP oa (· matches .inr _) Q := by
-  unfold nmaHashQueryBound at h
-  exact h
 
 section
 
@@ -275,10 +247,9 @@ theorem reprogramTranscripts_success [Fintype Chal] {k : ℕ} (hk : 1 ≤ k)
       (Q + 1 : ℝ≥0∞) * (((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card Chal) +
         (1 - ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card Chal) *
           Pr{let z ← reprogramTranscripts σ M k prover pk msg}[z.1.isSome] := by
-  have hQ' := isQueryBoundP_of_nmaHashQueryBound M hQ
   have h := Rewinding.lazySubextractorTree_success (prover pk msg) (fun p _ => (msg, p.1))
     (fun p cs => σ.verify pk p.1 (cs 0) p.2) (fun _ : Fin 1 => (0 : Fin 1)) (fun _ => k)
-    (fun _ => hk) Q (by convert hQ' using 2; rename_i t; cases t <;> rfl)
+    (fun _ => hk) Q (IsQueryBoundP.of_imp (by rintro (_ | _) <;> simp) hQ)
   have hκ : Rewinding.thresholdError (fun _ : Fin 1 => Chal) (fun _ => k) ≤
       ((k - 1 : ℕ) : ℝ≥0∞) / Fintype.card Chal := by
     rw [Rewinding.thresholdError, Fin.prod_univ_one]
@@ -303,11 +274,10 @@ theorem reprogramTranscripts_expectedCalls_le {k : ℕ} (hk : 1 ≤ k)
     (hQ : nmaHashQueryBound (M := M) (oa := prover pk msg) Q) :
     Rewinding.expectedCalls (reprogramTranscripts σ M k prover pk msg) ≤
       ((k + Q * (k - 1) : ℕ) : ℝ≥0∞) := by
-  have hQ' := isQueryBoundP_of_nmaHashQueryBound M hQ
   rw [reprogramTranscripts, Rewinding.expectedCalls_map_output]
   refine (Rewinding.lazySubextractorTree_expectedCalls_le (prover pk msg) (fun p _ => (msg, p.1))
     (fun p cs => σ.verify pk p.1 (cs 0) p.2) (fun _ : Fin 1 => (0 : Fin 1)) (fun _ => k)
-    (fun _ => hk) Q (by convert hQ' using 2; rename_i t; cases t <;> rfl)).trans_eq ?_
+    (fun _ => hk) Q (IsQueryBoundP.of_imp (by rintro (_ | _) <;> simp) hQ)).trans_eq ?_
   simp only [Finset.univ_unique, Finset.prod_singleton]
   push_cast
   ring
@@ -328,25 +298,12 @@ theorem reprogramExtractor_success [Fintype Chal] {k : ℕ} (hk : 1 ≤ k)
           Pr{let z ← reprogramExtractor σ M k ext prover pk msg}[z.1.any (rel pk) = true] := by
   refine (reprogramTranscripts_success σ hr M hk prover pk msg Q hQ).trans ?_
   gcongr
-  let : MeasurableSpace (Option (Commit × List (Chal × Resp)) × ℕ) := ⊤
-  have h1 := prEvent_bind_eq_lintegral_of_discrete (reprogramTranscripts σ M k prover pk msg) pure
-    (fun z => z.1.isSome = true)
-  simp only [bind_pure] at h1
-  rw [h1, reprogramExtractor, prEvent_bind_eq_lintegral_of_discrete]
-  refine lintegral_mono_ae (evalDist.ae_of_forall_mem_support _ _ MeasurableSet.of_discrete
-    fun z hz => ?_)
-  rcases z with ⟨_ | ⟨a, T⟩, n⟩
-  · simp
-  · have hsound := reprogramTranscripts_sound σ M hk prover pk msg _ hz a T rfl
-    have hall : ∀ w ∈ support (ext pk a T), rel pk w = true :=
-      hss a T hsound.1 hsound.2.1 hsound.2.2
-    have h2 : Pr{let y ← (ext pk a T >>= fun w => (pure (some w, n) : ProbComp _))}[
-        y.1.any (rel pk) = true] = 1 := by
-      rw [bind_pure_comp, prEvent_map,
-        prEvent_congr_of_support _ _ (fun _ => True) fun w hw => by simp [hall w hw]]
-      simp
-    simp only [prEvent_pure, Option.isSome_some, ↓reduceIte]
-    simp only [h2, le_refl]
+  refine prEvent_le_prEvent_bind_of_support _ _ _ _ fun z hz hsome => ?_
+  obtain ⟨_ | ⟨a, T⟩, n⟩ := z
+  · simp at hsome
+  · obtain ⟨hacc, hnd, hlen⟩ := reprogramTranscripts_sound σ M hk prover pk msg _ hz a T rfl
+    rw [prEvent_eq_one_iff]
+    simpa using hss a T hacc hnd hlen
 
 /-- **Cost of the extractor.** For `1 ≤ k` and a prover making at most `Q` random-oracle queries,
 the expected number of prover runs is at most `k + Q(k − 1)`. -/
@@ -357,12 +314,9 @@ theorem reprogramExtractor_expectedCalls_le {k : ℕ} (hk : 1 ≤ k)
     Rewinding.expectedCalls (reprogramExtractor σ M k ext prover pk msg) ≤
       ((k + Q * (k - 1) : ℕ) : ℝ≥0∞) := by
   refine (Rewinding.expectedCalls_bind_le_add _ _ 0 fun z _ y hy => ?_).trans ?_
-  · rcases z with ⟨_ | ⟨a, T⟩, n⟩
-    · simp only [support_pure, Set.mem_singleton_iff] at hy
-      subst hy
-      exact le_rfl
-    · simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hy
-      obtain ⟨w, -, rfl⟩ := hy
+  · obtain ⟨_ | ⟨a, T⟩, n⟩ := z
+    · simp_all
+    · obtain ⟨w, -, rfl⟩ := by simpa using hy
       exact le_rfl
   · simpa using reprogramTranscripts_expectedCalls_le σ M hk prover pk msg Q hQ
 
