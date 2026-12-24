@@ -45,6 +45,7 @@ def checked_div.post
   let i ← x / y
   ok (result = i)
 
+@[reducible]
 def checked_div.spec (x : Std.U32) (y : Std.U32) : Prop :=
   (checked_div.pre x y).holds →
   ⦃ ⌜ True ⌝ ⦄

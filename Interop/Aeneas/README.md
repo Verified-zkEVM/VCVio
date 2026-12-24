@@ -6,20 +6,22 @@ sub-project of [`Interop/`](../README.md), whose index states the rules all sub-
 
 ## Connects to
 
-- **hax 0.5**: [`cryspen/hax`](https://github.com/cryspen/hax) at `a045d15a`, tagged
-  `cargo-hax-v0.5.0`.
+- **hax 0.5**: [`cryspen/hax`](https://github.com/cryspen/hax) at `403e95ba`, on `main` after the
+  tag `cargo-hax-v0.5.0`.
   The package requires hax's Lean library (`hax-lib/proof-libs/lean`); the example crates depend on
   `hax-lib` at the same commit (`Hax/Cargo.toml`), and extraction needs `cargo-hax` at that commit.
-- **Aeneas**: the fork [`dtumad/aeneas`](https://github.com/dtumad/aeneas) at `1e414a54`
-  (`backends/lean`). It combines hax's `RustM` interface with the upstream Lean 4.36 fixes for enum
-  declarations and scalar set-membership rules
-  ([Aeneas Lean update](https://github.com/AeneasVerif/aeneas/pull/1547)). The override can be
-  removed when hax pins a compatible backend.
+- **Aeneas**: [`pereq-dev/aeneas`](https://github.com/pereq-dev/aeneas) at `cfd79c8d`
+  (`backends/lean`), the commit hax pins, both for its Lean library and for the Aeneas that
+  `cargo-hax` runs. It is the hax team's fork of
+  [`AeneasVerif/aeneas`](https://github.com/AeneasVerif/aeneas), carrying the `RustM` backend, and it
+  includes Aeneas's Lean 4.36 update
+  ([Aeneas Lean update](https://github.com/AeneasVerif/aeneas/pull/1547)).
 - **Lean and Mathlib** v4.36.0, the root's pins, so the sub-project shares the root's dependency
   cache.
 
 hax and Aeneas emit code in one monad, `Aeneas.Std.RustM`. hax's Lean library builds on Aeneas's,
-and the Aeneas fork this package requires names it `RustM`; upstream Aeneas calls the same definition `Result`.
+and the Aeneas this package requires names it `RustM`; `AeneasVerif/aeneas` calls the same definition
+`Result`.
 - It is an interaction tree over Aeneas's effect `RustEffect`, from Aeneas's own coinductive
   library.
 - That effect's only event is `fail e`, with no answer. So a `RustM` computation unfolds in one step

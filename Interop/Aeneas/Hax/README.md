@@ -15,7 +15,7 @@ Each example is one directory, `Interop/Aeneas/Hax/<Name>/`, holding three thing
 | `Extraction/` | the Lean modules `Interop.Aeneas.Hax.<Name>.Extraction.{Types,Funs,Specs}`: the function, its `requires` and `ensures` clauses as `f.pre` and `f.post`, and its contract `f.spec` | `scripts/regenerate-hax.sh`, committed |
 | `Verification.lean` | the proofs: the contract, its clauses in plain arithmetic, and the lifted VCVio triple | hand |
 
-`Interop/Aeneas/Hax/Cargo.toml` is the workspace. It pins `hax-lib` to the hax release that
+`Interop/Aeneas/Hax/Cargo.toml` is the workspace. It pins `hax-lib` to the hax commit that
 `Interop/Aeneas/lakefile.toml` requires. `Extraction/FunsExternal.lean` and `TypesExternal.lean`
 model external definitions; they are seeded once from hax's templates, and none of the examples
 has any. Each crate's `hax.toml` sends the extraction to the repository root (`-dest`) under its

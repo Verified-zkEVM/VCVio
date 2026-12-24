@@ -49,6 +49,7 @@ def computation.post (x : Std.U32) (result : Std.U32) : RustM Bool := do
   let i5 ← hax_lib.int.Int.Insts.CoreOpsArithAddIntInt.add i3 i4
   hax_lib.int.Int.Insts.CoreCmpPartialEqInt.eq i i5
 
+@[reducible]
 def computation.spec (x : Std.U32) : Prop :=
   (computation.pre x).holds →
   ⦃ ⌜ True ⌝ ⦄
