@@ -86,15 +86,7 @@ theorem mem_of_lookup?_eq_some (log : QueryLog spec) (t : spec.Domain) (v : spec
     (h : log.lookup? t = some v) : ⟨t, v⟩ ∈ log := by
   induction log with
   | nil => simp at h
-  | cons a log ih =>
-    obtain ⟨q, u⟩ := a
-    rw [lookup?_cons] at h
-    split at h
-    next eq =>
-      subst q
-      cases Option.some.inj h
-      exact .head _
-    next => exact .tail _ (ih h)
+  | cons a log ih => grind [lookup?_cons]
 
 /-- `lookup?` scans left-to-right through an append: the second log answers only the
 queries the first leaves unanswered. -/
@@ -103,13 +95,9 @@ lemma lookup?_append (l₁ l₂ : QueryLog spec) (t : spec.Domain) :
       = ((lookup? l₁ t).rec (lookup? l₂ t) (fun u => some u) : Option (spec.Range t)) := by
   induction l₁ with
   | nil => rfl
-  | cons e rest ihe =>
-    obtain ⟨t', u⟩ := e
-    rw [show (⟨t', u⟩ :: rest) ++ l₂ = ⟨t', u⟩ :: (rest ++ l₂) from rfl,
-      lookup?_cons, lookup?_cons]
-    by_cases ht : t' = t
-    · rw [dite_eq_left ht, dite_eq_left ht]
-    · rw [dite_eq_right ht, dite_eq_right ht, ihe]
+  | cons e rest ih =>
+    rw [List.cons_append, lookup?_cons, lookup?_cons]
+    split <;> simp [ih]
 
 end lookup
 
@@ -152,35 +140,24 @@ slot stays unused. -/
 of the original log. -/
 @[simp] theorem eraseMiddle_swapRight (log : QueryLog ((a + b) + c)) :
     log.swapRight.eraseMiddle = log.fst := by
-  induction log with
-  | nil => rfl
-  | cons e log ih =>
-    rcases e with ⟨(q | q) | q, r⟩ <;>
-      simp only [eraseMiddle, swapRight, swapRightEntry,
-        QueryLog.fst, List.map_cons, List.filterMap_cons] at *
-    all_goals first | exact ih | exact congrArg (List.cons _) ih
+  simp only [eraseMiddle, swapRight, QueryLog.fst, List.filterMap_map]
+  congr 1
+  ext ⟨(q | q) | q, r⟩ : 1 <;> rfl
 
 /-- Deleting a middle slot does not change the final oracle's log. -/
 @[simp] theorem snd_eraseMiddle (log : QueryLog ((a + c) + b)) :
     log.eraseMiddle.snd = log.snd := by
-  induction log with
-  | nil => rfl
-  | cons e log ih =>
-    rcases e with ⟨(q | q) | q, r⟩ <;>
-      simp only [eraseMiddle, swapRight, swapRightEntry,
-        QueryLog.fst, QueryLog.snd, List.map_cons, List.filterMap_cons] at *
-    all_goals first | exact ih | exact congrArg (List.cons _) ih
+  simp only [eraseMiddle, swapRight, QueryLog.fst, QueryLog.snd, List.filterMap_map,
+    List.filterMap_filterMap]
+  congr 1
+  ext ⟨(q | q) | q, r⟩ : 1 <;> rfl
 
 /-- The first log after deleting the middle slot is the original first-slot log. -/
 @[simp] theorem fst_eraseMiddle (log : QueryLog ((a + c) + b)) :
     log.eraseMiddle.fst = log.fst.fst := by
-  induction log with
-  | nil => rfl
-  | cons e log ih =>
-    rcases e with ⟨(q | q) | q, r⟩ <;>
-      simp only [eraseMiddle, swapRight, swapRightEntry,
-        QueryLog.fst, List.map_cons, List.filterMap_cons] at *
-    all_goals first | exact ih | exact congrArg (List.cons _) ih
+  simp only [eraseMiddle, swapRight, QueryLog.fst, List.filterMap_map, List.filterMap_filterMap]
+  congr 1
+  ext ⟨(q | q) | q, r⟩ : 1 <;> rfl
 
 end OracleSpec.QueryLog
 
@@ -248,10 +225,9 @@ theorem fst_withQueryLog_liftComp_right {ι κ α : Type}
   | query_bind q next ih =>
     rw [liftComp_bind]
     change (fun r => (r.1, r.2.fst)) <$>
-      ((liftM ((publicSpec + privateSpec).query (.inr q)) >>=
-        fun u => liftComp (next u) (publicSpec + privateSpec))).withQueryLog = _
-    rw [withQueryLog_bind]
-    simp only [withQueryLog_query, bind_assoc, map_bind, pure_bind]
+      (liftM ((publicSpec + privateSpec).query (.inr q)) >>=
+        fun u => liftComp (next u) (publicSpec + privateSpec)).withQueryLog = _
+    simp only [withQueryLog_bind, withQueryLog_query, bind_assoc, map_bind, pure_bind]
     refine bind_congr fun u => ?_
     simpa [QueryLog.fst] using ih u
 
