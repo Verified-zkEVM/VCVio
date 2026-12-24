@@ -38,39 +38,19 @@ theorem run_map [∀ s, DecidableEq (U s)] {M : Model F σ V} {N : Model F σ W}
   unfold run
   refine OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ (mapTbl fun s => φ.toFun s) ?_ oa tbl
   intro t s
-  rcases t with (⟨s', a, b⟩ | ⟨s', c, a⟩ | ⟨s', a, b⟩ | ⟨o, a⟩ | ⟨o, a, b⟩) | n
-  · simp only [QueryImpl.add_apply_inl, impl_apply, push, modifyGet, MonadStateOf.modifyGet,
-      StateT.modifyGet, StateT.run]
-    change Prod.map (id : Handle → Handle) (mapTbl fun s => φ.toFun s) <$>
-      (pure _ : m (Handle × Tbl V)) = (pure _ : m (Handle × Tbl W))
-    simp only [map_pure, Prod.map, id_eq, mapTbl_append, lookup_mapTbl, map_add,
-      mapTbl, List.length_map]
-  · simp only [QueryImpl.add_apply_inl, impl_apply, push, modifyGet, MonadStateOf.modifyGet,
-      StateT.modifyGet, StateT.run]
-    change Prod.map (id : Handle → Handle) (mapTbl fun s => φ.toFun s) <$>
-      (pure _ : m (Handle × Tbl V)) = (pure _ : m (Handle × Tbl W))
-    simp only [map_pure, Prod.map, id_eq, mapTbl_append, lookup_mapTbl, map_smul,
-      mapTbl, List.length_map]
-  · simp only [QueryImpl.add_apply_inl, impl_apply, Function.comp_apply, StateT.run_bind,
-      StateT.run_get, pure_bind, lookup_mapTbl]
-    change Prod.map (id : Bool → Bool) (mapTbl fun s => φ.toFun s) <$>
-      (pure (decide (obs s' (φ.toFun s' (lookup s s' a)) =
-        obs s' (φ.toFun s' (lookup s s' b))), s) : m (Bool × Tbl V)) =
-      pure (decide (obs s' (φ.toFun s' (lookup s s' a)) =
-        obs s' (φ.toFun s' (lookup s s' b))), mapTbl (fun s => φ.toFun s) s)
-    simp only [map_pure, Prod.map, id_eq]
-  · simp only [QueryImpl.add_apply_inl, impl_apply, push, modifyGet, MonadStateOf.modifyGet,
-      StateT.modifyGet, StateT.run]
-    change Prod.map (id : Handle → Handle) (mapTbl fun s => φ.toFun s) <$>
-      (pure _ : m (Handle × Tbl V)) = (pure _ : m (Handle × Tbl W))
-    simp only [map_pure, Prod.map, id_eq, mapTbl_append, lookup_mapTbl, φ.map_lin,
-      mapTbl, List.length_map]
-  · simp only [QueryImpl.add_apply_inl, impl_apply, push, modifyGet, MonadStateOf.modifyGet,
-      StateT.modifyGet, StateT.run]
-    change Prod.map (id : Handle → Handle) (mapTbl fun s => φ.toFun s) <$>
-      (pure _ : m (Handle × Tbl V)) = (pure _ : m (Handle × Tbl W))
-    simp only [map_pure, Prod.map, id_eq, mapTbl_append, lookup_mapTbl, φ.map_bil,
-      mapTbl, List.length_map]
+  rcases t with q | n
+  · cases q
+    case eq s' a b =>
+      simp only [QueryImpl.add_apply_inl, impl_apply, Function.comp_apply, StateT.run_bind,
+        StateT.run_get, pure_bind, lookup_mapTbl]
+      exact map_pure _ _
+    all_goals
+      simp only [QueryImpl.add_apply_inl, impl_apply, push, modifyGet, MonadStateOf.modifyGet,
+        StateT.modifyGet, StateT.run]
+      change Prod.map (id : Handle → Handle) (mapTbl fun s => φ.toFun s) <$>
+        (pure _ : m (Handle × Tbl V)) = (pure _ : m (Handle × Tbl W))
+      simp only [map_pure, Prod.map, id_eq, mapTbl_append, lookup_mapTbl, map_add, map_smul,
+        φ.map_lin, φ.map_bil, mapTbl, List.length_map]
   · exact hgame n s
 
 /-- Projection of a generic run along a model morphism. -/
@@ -100,9 +80,8 @@ theorem runGen_prod_snd [∀ s, DecidableEq (W s)] (M : Model F σ V) (N : Model
     (oa : OracleComp (genSpec F σ) α) (tbl : Tbl fun s => V s × W s) :
     Prod.map id (mapTbl fun _ => Prod.snd) <$> runGen (M.prod N) (fun _ => Prod.snd) oa tbl =
       runGen N (fun _ => id) oa (mapTbl (fun _ => Prod.snd) tbl) := by
-  have hsnd : (fun s => ⇑((Model.Hom.snd M N).toFun s)) = (fun _ => Prod.snd) := by
-    funext s x
-    simp only [Model.Hom.snd_apply]
+  have hsnd : (fun s => ⇑((Model.Hom.snd M N).toFun s)) = (fun _ => Prod.snd) :=
+    funext₂ fun _ _ => Model.Hom.snd_apply M N _ _
   simpa only [hsnd, Function.comp_def, id_eq] using
     runGen_map (Model.Hom.snd M N) (fun _ => id) oa tbl
 

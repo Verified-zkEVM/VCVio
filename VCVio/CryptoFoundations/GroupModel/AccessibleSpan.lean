@@ -39,8 +39,8 @@ variable {F S ι : Type}
 /-- Every initial table entry belongs to the accessible span of its sort. -/
 theorem mem_accessibleSpan [CommSemiring F] (σ : Sig S)
     (tbl : Tbl (fun _ : S => MvPolynomial ι F)) (s : S) {p : MvPolynomial ι F}
-    (hp : p ∈ tbl s) : p ∈ accessibleSpan σ tbl s := by
-  exact (Submodule.mem_iInf _).mpr (fun V => V.property.2 s p hp)
+    (hp : p ∈ tbl s) : p ∈ accessibleSpan σ tbl s :=
+  (Submodule.mem_iInf _).mpr fun V => V.property.2 s p hp
 
 /-- The accessible span is contained in every closed family containing the tables. -/
 theorem accessibleSpan_le [CommSemiring F] (σ : Sig S)
@@ -139,19 +139,11 @@ private theorem runGen_mem_submodule [CommSemiring F] [DecidableEq S]
     (z : α × Tbl (fun _ : S => MvPolynomial ι F))
     (hz : z ∈ support (runGen (symbolic F σ ι) obs oa tbl)) :
     ∀ s p, p ∈ z.2 s → p ∈ V s := by
-  induction oa using OracleComp.inductionOn generalizing tbl with
-  | pure a =>
-    simp only [runGen, run, simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hz
-    subst z
-    exact htbl
-  | query_bind t k ih =>
-    simp only [runGen, run, simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
-      mem_support_bind_iff] at hz
-    obtain ⟨w, hw, hz⟩ := hz
-    apply ih w.1 w.2 _ hz
-    cases t with
-    | inl t => exact impl_mem_submodule hV obs t tbl htbl w hw
-    | inr t => simpa only [preservesTbl_coins t tbl w hw] using htbl
+  refine simulateQ_run_preserves_inv_of_query _ (fun tbl => ∀ s p, p ∈ tbl s → p ∈ V s) ?_ oa
+    tbl htbl z hz
+  rintro (t | t) tbl htbl w hw
+  · exact impl_mem_submodule hV obs t tbl htbl w hw
+  · exact (preservesTbl_coins t tbl w hw).symm ▸ htbl
 
 /-- Every entry reached by a symbolic run belongs to the initial accessible span. -/
 theorem runGen_mem_accessibleSpan [CommSemiring F] [DecidableEq S]
@@ -174,21 +166,13 @@ theorem runGen_mem_accessibleSpan [CommSemiring F] [DecidableEq S]
 
 private theorem pairingSpan_closed [CommSemiring F]
     (tbl : Tbl (fun _ : PSort => MvPolynomial ι F)) : pairingSig.SpanClosed (pairingSpan tbl) := by
-  refine ⟨fun o => o.elim, ?_⟩
-  intro o p q hp hq
-  change p * q ∈ pairingSpan tbl .gₜ
-  change p ∈ Submodule.span F {p | p ∈ tbl .g₁} at hp
-  change q ∈ Submodule.span F {q | q ∈ tbl .g₂} at hq
-  induction hp using Submodule.span_induction with
-  | mem p hp =>
-    induction hq using Submodule.span_induction with
-    | mem q hq => exact Submodule.subset_span (Or.inr ⟨p, hp, q, hq, rfl⟩)
-    | zero => simp
-    | add q r _ _ hq hr => simpa only [mul_add] using (pairingSpan tbl .gₜ).add_mem hq hr
-    | smul c q _ hq => simpa only [mul_smul_comm] using (pairingSpan tbl .gₜ).smul_mem c hq
-  | zero => simp
-  | add p r _ _ hp hr => simpa only [add_mul] using (pairingSpan tbl .gₜ).add_mem hp hr
-  | smul c p _ hp => simpa only [smul_mul_assoc] using (pairingSpan tbl .gₜ).smul_mem c hp
+  refine ⟨fun o => o.elim, fun o p q hp hq => ?_⟩
+  have h := Submodule.mul_mem_mul (M := Submodule.span F {p | p ∈ tbl .g₁})
+    (N := Submodule.span F {q | q ∈ tbl .g₂}) hp hq
+  rw [Submodule.span_mul_span] at h
+  refine Submodule.span_mono ?_ h
+  rintro _ ⟨p, hp, q, hq, rfl⟩
+  exact Or.inr ⟨p, hp, q, hq, rfl⟩
 
 /-- At Type 3 the accessible spans are exactly the source spans and target/product span. -/
 theorem accessibleSpan_pairingSig [CommSemiring F]
