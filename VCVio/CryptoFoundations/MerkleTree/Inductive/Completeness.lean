@@ -68,12 +68,9 @@ theorem completeness [DecidableEq α] [SampleableType α] {s}
         (cache.getRootValue) proof)
       return verified)).run preexisting_cache}[v.1 = true] = 1 := by
   refine (prEvent_eq_one_simulateQ_randomOracle_run_iff (spec := spec α)
-    (p := fun b : Bool => b = true) _ _).mpr ?_
-  intro f _hf
+    (p := fun b : Bool => b = true) _ _).mpr fun f _ => ?_
   simp only [evalWithAnswerFn, verifyProof, simulateQ_bind, simulateQ_pure,
     simulateQ_buildMerkleTree, simulateQ_getPutativeRoot]
-  change ((_ : α) == _) = true
-  rw [beq_iff_eq]
-  exact functional_completeness idx leaf_data_tree fun left right => f (left, right)
+  exact beq_iff_eq.mpr (functional_completeness idx leaf_data_tree fun l r => f (l, r))
 
 end InductiveMerkleTree

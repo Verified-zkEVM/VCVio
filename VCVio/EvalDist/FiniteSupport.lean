@@ -74,24 +74,16 @@ theorem evalDist_restrict_eq_of_prEvent_eq_eq (mx my : m α) (hx : (support mx).
     (h : ∀ x, good x → Pr{let y ← mx}[y = x] = Pr{let y ← my}[y = x]) :
     (letI : MeasurableSpace α := ⊤;
       (𝒟[mx]).restrict {x | good x} = (𝒟[my]).restrict {x | good x}) := by
-  classical
   let : MeasurableSpace α := ⊤
-  have hnull : ∀ mz : m α, support mz ⊆ ↑(hx.toFinset ∪ hy.toFinset) →
-      ((𝒟[mz]).restrict {x | good x}) (↑(hx.toFinset ∪ hy.toFinset))ᶜ = 0 := fun mz hz =>
-    nonpos_iff_eq_zero.mp <| (Measure.le_iff'.mp Measure.restrict_le_self _).trans_eq
-      (evalDist_compl_eq_zero_of_support_subset mz _ hz)
-  refine Measure.ext_of_compl_eq_zero (F := hx.toFinset ∪ hy.toFinset)
-    (hnull mx fun x h => by simp [h]) (hnull my fun x h => by simp [h]) ?_
-  · intro x _
-    rw [Measure.restrict_apply MeasurableSet.of_discrete,
-      Measure.restrict_apply MeasurableSet.of_discrete]
-    by_cases hgx : good x
-    · rw [show ({x} : Set α) ∩ {x | good x} = {x} from
-        Set.inter_eq_left.mpr (Set.singleton_subset_iff.mpr hgx)]
-      simpa only [prEvent_eq_evalDist_singleton] using h x hgx
-    · rw [show ({x} : Set α) ∩ {x | good x} = ∅ from
-        Set.eq_empty_of_forall_notMem fun y hy => hgx (hy.1 ▸ hy.2)]
-      simp
+  have hnull (mz : m α) (hz : support mz ⊆ (hx.union hy).toFinset) :
+      ((𝒟[mz]).restrict {x | good x}) (↑(hx.union hy).toFinset)ᶜ = 0 :=
+    Measure.absolutelyContinuous_restrict (evalDist_compl_eq_zero_of_support_subset mz _ hz)
+  refine Measure.ext_of_compl_eq_zero (F := (hx.union hy).toFinset)
+    (hnull mx (by simp)) (hnull my (by simp)) fun x _ => ?_
+  rw [Measure.restrict_apply .of_discrete, Measure.restrict_apply .of_discrete]
+  by_cases hgx : good x
+  · simpa [hgx, prEvent_eq_evalDist_singleton] using h x hgx
+  · simp [hgx]
 
 /-- Integration against a finitely supported discrete denotation is a sum over its
 singleton masses. -/

@@ -160,9 +160,7 @@ sampled uniformly and independently, so the chance it hits any of the previously
 random-oracle inputs is the size of that recorded set over the size of the salt space. -/
 lemma prEvent_mem_uniformSample (cache : Finset Salt) :
     Pr{let x ← ($ᵗ Salt)}[x ∈ cache] = cache.card / Fintype.card Salt := by
-  rw [SampleableType.prEvent_uniformSample]
-  congr 1
-  simp
+  simp [SampleableType.prEvent_uniformSample]
 
 omit [DecidableEq Salt] [SampleableType Salt] in
 /-- Arithmetic core of the GPV salt-collision birthday bound.
@@ -176,29 +174,15 @@ so the union bound is dominated by `collisionBound`. -/
 lemma sum_range_div_card_le_collisionBound (qSign qHash : ℕ) :
     (∑ j ∈ Finset.range qSign, ((j + qHash : ℕ) : ℝ≥0∞) / Fintype.card Salt)
       ≤ collisionBound Salt qSign qHash := by
-  unfold collisionBound
-  simp only [div_eq_mul_inv]
-  rw [← Finset.sum_mul]
-  have hsum : (∑ j ∈ Finset.range qSign, ((j + qHash : ℕ) : ℝ≥0∞))
-      = ((∑ j ∈ Finset.range qSign, (j + qHash) : ℕ) : ℝ≥0∞) := by rw [Nat.cast_sum]
-  rw [hsum]
-  rw [ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)), ← mul_assoc]
-  gcongr
   have hnat : (∑ j ∈ Finset.range qSign, (j + qHash)) * 2 ≤ (qSign + qHash) ^ 2 := by
-    rw [Finset.sum_add_distrib, Finset.sum_range_id, Finset.sum_const, Finset.card_range,
-      smul_eq_mul, add_mul, Nat.div_mul_cancel (Nat.even_mul_pred_self qSign).two_dvd]
-    rcases Nat.eq_zero_or_pos qSign with h | h
-    · simp [h]
-    · nlinarith [Nat.sub_le qSign 1]
-  have hcast : ((∑ j ∈ Finset.range qSign, (j + qHash) : ℕ) : ℝ≥0∞) * 2
-      ≤ (((qSign + qHash : ℕ) : ℝ≥0∞)) ^ 2 := by
-    have h2 := (Nat.cast_le (α := ℝ≥0∞)).2 hnat
-    push_cast at h2 ⊢
-    convert h2 using 2
-  calc ((∑ j ∈ Finset.range qSign, (j + qHash) : ℕ) : ℝ≥0∞)
-      = ((∑ j ∈ Finset.range qSign, (j + qHash) : ℕ) : ℝ≥0∞) * 2 * 2⁻¹ := by
-        rw [mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), mul_one]
-    _ ≤ ((qSign + qHash : ℕ) : ℝ≥0∞) ^ 2 * 2⁻¹ := by gcongr
+    rw [Finset.sum_add_distrib, add_mul, Finset.sum_range_id_mul_two, Finset.sum_const,
+      Finset.card_range, smul_eq_mul]
+    nlinarith [Nat.mul_le_mul_left qSign (Nat.sub_le qSign 1)]
+  simp only [collisionBound, div_eq_mul_inv, ← Finset.sum_mul, ← Nat.cast_sum]
+  rw [ENNReal.mul_inv (.inl two_ne_zero) (.inl ENNReal.ofNat_ne_top), ← mul_assoc]
+  gcongr
+  rw [← div_eq_mul_inv, ENNReal.le_div_iff_mul_le (.inl two_ne_zero) (.inl ENNReal.ofNat_ne_top)]
+  exact_mod_cast hnat
 
 open scoped Classical in
 omit [DecidableEq Salt] in
@@ -218,11 +202,11 @@ lemma prEvent_salt_collision_le_collisionBound (qSign qHash : ℕ)
     (c : ℕ → Finset Salt) (hcache : ∀ j, (c j).card ≤ j + qHash) :
     (∑ j ∈ Finset.range qSign, Pr{let x ← ($ᵗ Salt)}[x ∈ c j]) ≤
       collisionBound Salt qSign qHash := by
-  refine le_trans (Finset.sum_le_sum ?_) (sum_range_div_card_le_collisionBound Salt qSign qHash)
-  intro j _
+  refine (Finset.sum_le_sum fun j _ => ?_).trans
+    (sum_range_div_card_le_collisionBound Salt qSign qHash)
   rw [prEvent_mem_uniformSample]
   gcongr
-  exact_mod_cast hcache j
+  exact hcache j
 
 /-! ## Salt-averaged collision telescope (the combined draw-then-query step)
 
@@ -275,16 +259,8 @@ theorem prEvent_saltSeq_le (c : ℕ → Finset Salt) (n : ℕ) :
   induction n with
   | zero => simp [saltSeq]
   | succ n ih =>
-      rw [saltSeq, Finset.sum_range_succ, add_comm]
-      refine le_trans (prEvent_bind_le_prEvent_add_of_support (m := ProbComp) _ _ (· ∈ c n)
-        (· = true) (ε := ∑ j ∈ Finset.range n, ((c j).card : ℝ≥0∞) / (Fintype.card Salt : ℝ≥0∞))
-        ?_) ?_
-      · intro r _ hr
-        rw [decide_eq_false hr]
-        simp only [Bool.false_or]
-        rw [bind_pure]
-        exact ih
-      · rw [prEvent_mem_uniformSample]
+      rw [saltSeq, Finset.sum_range_succ, add_comm, ← prEvent_mem_uniformSample]
+      exact prEvent_bind_le_prEvent_add_of_support _ _ _ _ fun r _ hr => by simpa [hr] using ih
 
 /-- **Salt-averaged collision telescope, finished against `collisionBound`.** When the recorded
 input set seen by the `j`-th signing query has size at most `j + qHash` (the `j` prior signing
@@ -292,17 +268,16 @@ salts plus the up to `qHash` adversary hash queries), the combined draw-then-che
 `qSign` signing queries reports a collision with probability at most `collisionBound Salt qSign
 qHash`.
 
-This chains `prEvent_saltSeq_le` with the Gauss-sum estimate
-`sum_range_div_card_le_collisionBound`. It is the salt-averaged collision bound stated directly on
-the fresh-salt-draw process, the counterpart of the deterministic fixed-`t` step. -/
+This chains `prEvent_saltSeq_le` with the union bound `prEvent_salt_collision_le_collisionBound`. It
+is the salt-averaged collision bound stated directly on the fresh-salt-draw process, the counterpart
+of the deterministic fixed-`t` step. -/
 theorem prEvent_saltSeq_le_collisionBound (qSign qHash : ℕ)
     (c : ℕ → Finset Salt) (hcache : ∀ j, (c j).card ≤ j + qHash) :
     Pr{let x ← saltSeq (Salt := Salt) c qSign}[x = true] ≤ collisionBound Salt qSign qHash := by
+  classical
   refine (prEvent_saltSeq_le Salt c qSign).trans ?_
-  refine le_trans (Finset.sum_le_sum ?_) (sum_range_div_card_le_collisionBound Salt qSign qHash)
-  intro j _
-  gcongr
-  exact_mod_cast hcache j
+  simpa only [prEvent_mem_uniformSample] using
+    prEvent_salt_collision_le_collisionBound Salt qSign qHash c hcache
 
 open Classical in
 /-- **Salt-split tsum identity.** Weighting the uniform-draw distribution by `1` on a finite cache
@@ -314,31 +289,15 @@ theorem tsum_prEvent_uniformSample_ite (s : Finset Salt) (q : ℝ≥0∞) :
     (∑' x : Salt, Pr{let y ← ($ᵗ Salt : ProbComp Salt)}[y = x] * (if x ∈ s then 1 else q))
       = ((s.card : ℝ≥0∞) / (Fintype.card Salt : ℝ≥0∞))
         + (1 - ((s.card : ℝ≥0∞) / (Fintype.card Salt : ℝ≥0∞))) * q := by
-  classical
-  set p : ℝ≥0∞ := ((s.card : ℝ≥0∞) / (Fintype.card Salt : ℝ≥0∞)) with hp
-  have hp_le : p ≤ 1 := by
-    rw [hp, ← prEvent_mem_uniformSample (Salt := Salt) s]
-    exact prEvent_le_one _
-  have hmem : Pr{let x ← ($ᵗ Salt : ProbComp Salt)}[x ∈ s] = p := by
-    rw [hp]; exact prEvent_mem_uniformSample (Salt := Salt) s
-  have hcompl : Pr{let x ← ($ᵗ Salt : ProbComp Salt)}[x ∉ s] = 1 - p := by
-    rw [← hmem]
-    exact OracleComp.prEvent_not_eq_one_sub _ (· ∈ s)
-  have hsplit : ∀ x : Salt,
+  have hsplit (x : Salt) :
       Pr{let y ← ($ᵗ Salt : ProbComp Salt)}[y = x] * (if x ∈ s then 1 else q)
         = (if x ∈ s then Pr{let y ← ($ᵗ Salt : ProbComp Salt)}[y = x] else 0)
-          + (if x ∈ s then 0 else Pr{let y ← ($ᵗ Salt : ProbComp Salt)}[y = x] * q) := by
-    intro x; by_cases hx : x ∈ s <;> simp [hx]
+          + (if x ∉ s then Pr{let y ← ($ᵗ Salt : ProbComp Salt)}[y = x] else 0) * q := by
+    by_cases hx : x ∈ s <;> simp [hx]
   simp_rw [hsplit]
-  rw [tsum_add]
-  congr 1
-  · rw [← OracleComp.prEvent_eq_tsum_ite]; exact hmem
-  · have hre : ∀ x : Salt,
-        (if x ∈ s then 0 else Pr{let y ← ($ᵗ Salt : ProbComp Salt)}[y = x] * q)
-          = (if x ∉ s then Pr{let y ← ($ᵗ Salt : ProbComp Salt)}[y = x] else 0) * q := by
-      intro x; by_cases hx : x ∈ s <;> simp [hx]
-    simp_rw [hre]
-    rw [ENNReal.tsum_mul_right, ← OracleComp.prEvent_eq_tsum_ite (p := (· ∉ s)), hcompl]
+  rw [tsum_add, ENNReal.tsum_mul_right, ← OracleComp.prEvent_eq_tsum_ite,
+    ← OracleComp.prEvent_eq_tsum_ite, OracleComp.prEvent_not_eq_one_sub,
+    prEvent_mem_uniformSample]
 
 open Classical in
 /-- **Exact one-step recursion of the salt-collision probability.** The probability that the
@@ -356,25 +315,9 @@ theorem prEvent_saltSeq_succ (c : ℕ → Finset Salt) (n : ℕ) :
       = ((c n).card : ℝ≥0∞) / (Fintype.card Salt : ℝ≥0∞)
         + (1 - ((c n).card : ℝ≥0∞) / (Fintype.card Salt : ℝ≥0∞))
           * Pr{let x ← saltSeq (Salt := Salt) c n}[x = true] := by
-  classical
-  set q : ℝ≥0∞ := Pr{let x ← saltSeq (Salt := Salt) c n}[x = true] with hq
-  -- Expand the head draw.
-  conv_lhs => rw [saltSeq]
-  rw [OracleComp.prEvent_bind_eq_tsum]
-  -- Per-`r` inner probability: `1` if `r ∈ c n`, else `q`.
-  have hinner : ∀ r : Salt,
-      Pr{let x ← (saltSeq (Salt := Salt) c n >>=
-            fun rest => (pure (decide (r ∈ c n) || rest) : ProbComp Bool))}[x = true]
-        = (if r ∈ c n then 1 else q) := by
-    intro r
-    by_cases hr : r ∈ c n
-    · simp only [hr, ite_true, decide_true, Bool.true_or]
-      simp
-    · simp only [hr, ite_false, decide_false, Bool.false_or]
-      rw [hq]
-      simp
-  simp_rw [hinner]
-  exact tsum_prEvent_uniformSample_ite (Salt := Salt) (c n) q
+  rw [saltSeq, OracleComp.prEvent_bind_eq_tsum, ← tsum_prEvent_uniformSample_ite]
+  refine tsum_congr fun r => congrArg _ ?_
+  by_cases hr : r ∈ c n <;> simp [hr]
 
 /-! ## The salt-collision coupling and the hash-only granularity
 
@@ -676,8 +619,7 @@ theorem signRunF_measureTVDist_le_saltSeq {St : Type} [MeasurableSpace (St × Bo
     measureTVDist (signRunF (Salt := Salt) stepReal c n (st, false))
         (signRunF (Salt := Salt) stepProg c n (st, false))
       ≤ (Pr{let x ← saltSeq (Salt := Salt) c n}[x = true]).toReal :=
-  signRunF_measureTVDist_le_saltSeq_aux (Salt := Salt) (St := St)
-    stepReal stepProg c h_step n st false
+  signRunF_measureTVDist_le_saltSeq_aux Salt stepReal stepProg c h_step n st false
 
 /-- **Sign-then-hash hop bound, re-stated over the salt-inclusive signing run (unconditional).**
 
@@ -714,13 +656,9 @@ theorem signRunF_measureTVDist_le_collisionBound {St : Type} [MeasurableSpace (S
     (qSign qHash : ℕ) (hcache : ∀ j, (c j).card ≤ j + qHash) (st : St) :
     measureTVDist (signRunF (Salt := Salt) stepReal c qSign (st, false))
         (signRunF (Salt := Salt) stepProg c qSign (st, false))
-      ≤ (collisionBound Salt qSign qHash).toReal := by
-  refine (signRunF_measureTVDist_le_saltSeq (Salt := Salt) stepReal stepProg c h_step qSign
-    st).trans ?_
-  refine ENNReal.toReal_mono ?_ (prEvent_saltSeq_le_collisionBound Salt qSign qHash c hcache)
-  refine (ENNReal.div_lt_top ?_ ?_).ne
-  · simp
-  · simp only [ne_eq, mul_eq_zero, OfNat.ofNat_ne_zero, Nat.cast_eq_zero, false_or]
-    exact Fintype.card_ne_zero
+      ≤ (collisionBound Salt qSign qHash).toReal :=
+  (signRunF_measureTVDist_le_saltSeq Salt stepReal stepProg c h_step qSign st).trans <|
+    ENNReal.toReal_mono (ENNReal.div_ne_top (by simp) (by simp))
+      (prEvent_saltSeq_le_collisionBound Salt qSign qHash c hcache)
 
 end GPVHashAndSign

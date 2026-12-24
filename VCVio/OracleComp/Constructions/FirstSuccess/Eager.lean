@@ -38,35 +38,14 @@ theorem findSome?_eager_evalDistEq_runWith {eager sample : OracleComp spec R}
     (hlaw : eager =ᵈ sample) (accept : R → Option α) (n : ℕ) :
     List.findSome? accept <$> (List.ofFn <$> Fin.mOfFn n fun _ => eager) =ᵈ
       runWith sample accept n := by
-  have hdraws (n : ℕ) :
-      Fin.mOfFn n (fun _ => eager) =ᵈ Fin.mOfFn n (fun _ => sample) := by
-    induction n with
-    | zero => exact EvalDistEq.rfl
-    | succ n ih =>
-        change (do
-          let head ← eager
-          let tail ← Fin.mOfFn n (fun _ => eager)
-          pure (Fin.cons head tail : Fin (n + 1) → R)) =ᵈ (do
-          let head ← sample
-          let tail ← Fin.mOfFn n (fun _ => sample)
-          pure (Fin.cons head tail : Fin (n + 1) → R))
-        exact hlaw.bind fun _ => ih.bind fun _ => EvalDistEq.rfl
-  have hlazy (n : ℕ) :
-      List.findSome? accept <$> (List.ofFn <$> Fin.mOfFn n fun _ => sample) =ᵈ
-        runWith sample accept n := by
-    induction n with
-    | zero => simp [Fin.mOfFn]
-    | succ n ih =>
-        rw [runWith_succ]
-        simp only [Fin.mOfFn, map_bind, map_pure, List.ofFn_cons]
-        apply EvalDistEq.bind_right
-        intro draw
-        cases h : accept draw with
-        | some value =>
-            refine evalDistEq_iff_evalDist_eq.mpr ?_
-            simp [h]
-        | none =>
-            simpa [List.findSome?_cons, h, map_eq_bind_pure_comp, bind_assoc] using ih
-  exact ((hdraws n).map _).map _ |>.trans (hlazy n)
+  induction n with
+  | zero => simp [Fin.mOfFn]
+  | succ n ih =>
+      rw [runWith_succ]
+      simp only [Fin.mOfFn, map_bind, map_pure, List.ofFn_cons]
+      refine hlaw.bind fun draw => ?_
+      cases h : accept draw with
+      | some value => exact evalDistEq_iff_evalDist_eq.mpr (by simp [h])
+      | none => simpa [List.findSome?_cons, h, map_eq_bind_pure_comp, bind_assoc] using ih
 
 end VCVio.Algorithms.FirstSuccess

@@ -37,11 +37,9 @@ variable {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
 theorem apply_eq_sum_indicator_of_compl_eq_zero {μ : Measure α} {F : Finset α}
     (hF : μ (↑F)ᶜ = 0) (s : Set α) : μ s = ∑ a ∈ F, s.indicator (fun a => μ {a}) a := by
   classical
-  have hset : s ∩ ↑F = ↑(F.filter (· ∈ s)) := by
-    ext x
-    simp [and_comm]
-  rw [← measure_inter_conull hF, hset, ← sum_measure_singleton, Finset.sum_filter]
-  exact Finset.sum_congr rfl fun a _ => by simp [Set.indicator_apply]
+  rw [Finset.sum_indicator_eq_sum_filter, sum_measure_singleton, Finset.coe_filter,
+    ← measure_inter_conull hF, Set.inter_comm]
+  rfl
 
 /-- Measures concentrated on a common finite set agree when they agree on its points. -/
 theorem ext_of_compl_eq_zero {μ ν : Measure α} {F : Finset α} (hμ : μ (↑F)ᶜ = 0)
@@ -54,9 +52,7 @@ theorem ext_of_compl_eq_zero {μ ν : Measure α} {F : Finset α} (hμ : μ (↑
 /-- A probability measure concentrated on a finite set has point masses summing to one. -/
 theorem sum_apply_singleton_eq_one {μ : Measure α} [IsProbabilityMeasure μ] {F : Finset α}
     (hF : μ (↑F)ᶜ = 0) : ∑ a ∈ F, μ {a} = 1 := by
-  have h := measure_inter_conull hF (s := Set.univ)
-  rw [Set.univ_inter, measure_univ] at h
-  rw [sum_measure_singleton, h]
+  rwa [sum_measure_singleton, ← prob_compl_eq_zero_iff F.measurableSet]
 
 /-- Truncated subtraction distributes over a finite sum with a finite subtrahend. -/
 private theorem sum_tsub_distrib_of_le {ι : Type*} (s : Finset ι) {f g : ι → ℝ≥0∞}
@@ -71,17 +67,13 @@ total is finite and vanishes only together with the mass. -/
 private theorem sum_mul_div_self {ι : Type*} {F : Finset ι} {p : ι → ℝ≥0∞}
     (htop : ∑ i ∈ F, p i ≠ ⊤) (x : ℝ≥0∞) (hx : ∑ i ∈ F, p i = 0 → x = 0) :
     ∑ i ∈ F, p i * x / ∑ j ∈ F, p j = x := by
-  simp_rw [div_eq_mul_inv]
-  rw [← Finset.sum_mul, ← Finset.sum_mul, mul_right_comm]
-  by_cases h0 : ∑ i ∈ F, p i = 0
-  · simp [hx h0]
-  · rw [ENNReal.mul_inv_cancel h0 htop, one_mul]
+  simp_rw [mul_div_assoc, ← Finset.sum_mul]
+  exact ENNReal.mul_div_cancel' hx (absurd · htop)
 
 /-- Point masses of a probability measure over a finite set have a finite sum. -/
 private theorem sum_apply_singleton_ne_top (μ : Measure α) [IsProbabilityMeasure μ]
-    (s : Finset α) : ∑ a ∈ s, μ {a} ≠ ⊤ := by
-  rw [sum_measure_singleton]
-  exact measure_ne_top μ _
+    (s : Finset α) : ∑ a ∈ s, μ {a} ≠ ⊤ :=
+  sum_measure_singleton.trans_ne (measure_ne_top μ _)
 
 section overlap
 
@@ -110,31 +102,22 @@ theorem statEDist_eq_sum_tsub [IsProbabilityMeasure μ] [IsProbabilityMeasure ν
     (hμ : μ (↑F)ᶜ = 0) (hν : ν (↑F)ᶜ = 0) :
     μ.statEDist ν = ∑ a ∈ F, (μ {a} - ν {a}) := by
   classical
-  have hsymm := sum_tsub_comm hμ hν
-  have hexcess (μ ν : Measure α) (hμ : μ (↑F)ᶜ = 0) (hν : ν (↑F)ᶜ = 0) (s : Set α) :
+  have hexcess {μ ν : Measure α} (hμ : μ (↑F)ᶜ = 0) (hν : ν (↑F)ᶜ = 0) (s : Set α) :
       μ s ≤ ν s + ∑ a ∈ F, (μ {a} - ν {a}) := by
     rw [apply_eq_sum_indicator_of_compl_eq_zero hμ, apply_eq_sum_indicator_of_compl_eq_zero hν,
       ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun a _ => ?_
-    by_cases ha : a ∈ s
-    · simp only [Set.indicator_of_mem ha]
-      exact le_add_tsub
-    · simp only [Set.indicator_of_notMem ha, zero_add, zero_le]
+    by_cases ha : a ∈ s <;> simp [ha, le_add_tsub]
   apply le_antisymm
-  · refine iSup_le fun s => ENNReal.absDiff_le_iff.2 ⟨hexcess μ ν hμ hν s, ?_⟩
-    rw [← hsymm]
-    exact hexcess ν μ hν hμ s
+  · exact iSup_le fun s => ENNReal.absDiff_le_iff.2
+      ⟨hexcess hμ hν s, sum_tsub_comm hμ hν ▸ hexcess hν hμ s⟩
   · let t : Finset α := F.filter fun a => ν {a} < μ {a}
-    have ht : MeasurableSet (↑t : Set α) := t.measurableSet
-    refine le_trans ?_ (absDiff_apply_le_statEDist μ ν ht)
-    refine le_trans ?_ (le_self_add : μ ↑t - ν ↑t ≤ (μ ↑t - ν ↑t) + (ν ↑t - μ ↑t))
-    rw [← sum_measure_singleton, ← sum_measure_singleton,
-      ← sum_tsub_distrib_of_le _ (sum_apply_singleton_ne_top ν t)
-        fun a ha => (Finset.mem_filter.1 ha).2.le, Finset.sum_filter]
-    refine le_of_eq (Finset.sum_congr rfl fun a _ => ?_)
-    split_ifs with h
-    · rfl
-    · exact tsub_eq_zero_of_le (not_lt.1 h)
+    calc ∑ a ∈ F, (μ {a} - ν {a}) = ∑ a ∈ t, (μ {a} - ν {a}) :=
+          (Finset.sum_filter_of_ne fun a _ h => tsub_pos_iff_lt.1 (pos_iff_ne_zero.2 h)).symm
+      _ = μ ↑t - ν ↑t := by
+          rw [sum_tsub_distrib_of_le _ (sum_apply_singleton_ne_top ν t)
+            fun a ha => (Finset.mem_filter.1 ha).2.le, sum_measure_singleton, sum_measure_singleton]
+      _ ≤ μ.statEDist ν := le_self_add.trans (absDiff_apply_le_statEDist μ ν t.measurableSet)
 
 /-- The statistical distance between measures concentrated on a common finite set is one minus
 their overlap. -/
@@ -148,18 +131,14 @@ end overlap
 /-- A measure concentrated on a finite set integrates a function as a finite sum. -/
 theorem lintegral_eq_sum_of_compl_eq_zero {μ : Measure α} {F : Finset α} (hF : μ (↑F)ᶜ = 0)
     (f : α → ℝ≥0∞) : ∫⁻ x, f x ∂μ = ∑ x ∈ F, f x * μ {x} := by
-  have hmem : ∀ᵐ x ∂μ, x ∈ (↑F : Set α) :=
-    (measure_eq_zero_iff_ae_notMem.1 hF).mono fun _ h => not_not.1 h
-  rw [← lintegral_finset, Measure.restrict_eq_self_of_ae_mem hmem]
+  rw [← lintegral_finset, Measure.restrict_eq_self_of_ae_mem (mem_ae_iff.2 hF)]
 
 /-- No coupling puts more than the overlap on a diagonal point. -/
 theorem IsCoupling.apply_diag_le {μ ν : Measure α} {c : Measure (α × α)}
     (hc : IsCoupling c μ ν) (a : α) : c {(a, a)} ≤ min (μ {a}) (ν {a}) := by
-  refine le_min ?_ ?_
-  · calc c {(a, a)} ≤ c (Prod.fst ⁻¹' {a}) := measure_mono fun z hz => by simp_all
-      _ = μ {a} := by rw [← Measure.fst_apply (measurableSet_singleton a), hc.fst_eq]
-  · calc c {(a, a)} ≤ c (Prod.snd ⁻¹' {a}) := measure_mono fun z hz => by simp_all
-      _ = ν {a} := by rw [← Measure.snd_apply (measurableSet_singleton a), hc.snd_eq]
+  have ha := measurableSet_singleton a
+  rw [← hc.fst_eq, ← hc.snd_eq, Measure.fst_apply ha, Measure.snd_apply ha]
+  exact le_min (measure_mono (by simp)) (measure_mono (by simp))
 
 /-- The maximal coupling of two measures on a finite set: the overlap `min (μ {a}) (ν {a})` sits
 on the diagonal, and the residual masses are spread independently. -/

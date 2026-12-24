@@ -96,7 +96,7 @@ build boundaries and the staged consolidation.
   `Interop/Aeneas` carries Rust code extracted by hax and Aeneas. **Strict TCB isolation**: nothing
   in core VCVio depends on it. See `Interop/README.md` and `docs/agents/interop.md`.
 - `csrc/`: C FFI shims used for differential testing against native ML-DSA, ML-KEM, and Falcon code.
-- `third_party/`: native backends as git submodules; when they are not checked out (fresh clones, Lake dependency checkouts), the native `extern_lib` targets build as empty stub archives.
+- `third_party/`: native backends as git submodules; when they are not checked out (fresh clones, Lake dependency checkouts), the native `extern_lib` targets build as empty stub archives, logged at `info` level, and building a native test executable stops with an error that names the missing submodules.
 
 ## Placement policy
 
@@ -310,10 +310,17 @@ alongside `Build Project`. The replay jobs wait for `Build Project` and run `lak
 each root before replay.
 
 Lake rebuilds a module when the content hash of its source or imports changes. It replays stored
-messages for the other modules, so the warning budgets still see every warning. When a
-budget fails in CI, `scripts/check-warning-log.py --github` emits an error annotation for each
-warning. The job summary includes up to 50 warning lines within a 512 KiB UTF-8 limit and counts
-any omitted lines.
+messages for the other modules, so the warning budgets still see every warning. A budget counts
+every warning that Lake logs, wherever it comes from: the libraries, the lakefile, a native target
+or a dependency. It does not see a C compiler's warnings, which Lake logs as information. A `sorry`
+outside the test libraries is left to the axiom sweep. The `Interop/` sub-project jobs and the
+downstream consumer build have budgets of their own, and only an `Interop/` sub-project's
+`warning-allowlist.txt` accepts a warning, one that a tool it pins emits. The nested VCVioFrontier
+package's libraries set `warningAsError` instead: the VCVio and PolyFun modules it compiles on
+cslib-frontier's toolchain may warn there with no fix that builds on both toolchains. When a budget
+fails in CI, `scripts/check-warning-log.py --github` emits an error annotation for each warning. The
+job summary includes up to 50 warning lines within a 512 KiB UTF-8 limit and counts any omitted
+lines.
 
 Because an incremental build's wall time depends on what the change invalidated, the timing report
 compares modules instead: `scripts/module_times.py` keeps the latest `Built <module> (<time>)` for
@@ -379,13 +386,13 @@ and `/-!` forms of this shape — but it is silent on the `/--` form, because a 
 part of the command it documents, so the command starts at the `/--`, at column 0. So this gate
 is the only thing that sees the doc-comment form anywhere; over the six proof and three test
 libraries it deliberately repeats for the other forms what the whitespace linter already says;
-and in three further places it is the only check that can *fail* on any form of the shape, for
-three different reasons. `lakefile.lean` is elaborated by Lake from `import Lake`, with no
-Mathlib linter registered. `Interop/` is not a default target, and its sub-project jobs do not
-gate on warnings. `scripts/`
+and in two further places it is the only check that can *fail* on any form of the shape, for
+two different reasons. `lakefile.lean` is elaborated by Lake from `import Lake`, with no
+Mathlib linter registered. `scripts/`
 is built on every pull request, but nothing there imports Mathlib, so the `weak.` option is
 silently dropped and the linter is never registered — one Mathlib import in one axiom-sweep
-fixture would flip that. A block comment that
+fixture would flip that. In `Interop/` the linter runs and each sub-project's job fails on its
+warnings, but only for the modules that the sub-project's lakefile lists. A block comment that
 opens part-way into a line is untouched however many lines it spans — that is an annotation
 inside an expression, a field or a tactic block, and wrapped field docstrings of that shape are
 common here. The rule is positional, so it also rejects five shapes that hide nothing: a

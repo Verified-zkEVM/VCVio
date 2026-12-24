@@ -46,7 +46,7 @@ variable [SampleableType H] (P : HashInstance PP T X H h w v) (I : Interval h) (
 
 /-- Undetectability of the scheme's hash on the inputs of family `f`, with one target for each
 frontier node of the family. -/
-@[expose, reducible] noncomputable def udProblem :
+@[expose, reducible] def udProblem :
     SM_DT_UD_Problem Empty PP T X (Input f H v) H :=
   .standalone P.thf (embed P f) (embed P f).injective ($ᵗ Input f H v) ($ᵗ H)
     (targetCapacity f I)
@@ -112,7 +112,7 @@ variable [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
 
 /-- Run the forger on the given fillers and report whether its forgery opens a filler of family
 `f`. -/
-private noncomputable def observe (pp : PP) (fillers : Fillers I H) : ProbComp Bool := do
+private def observe (pp : PP) (fillers : Fillers I H) : ProbComp Bool := do
   let out ← view P enc K I A pp fillers
   pure (openingEvent P enc K I f pp fillers out)
 

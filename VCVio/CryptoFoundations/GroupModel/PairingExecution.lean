@@ -60,8 +60,6 @@ theorem explainProgram_query_bind [CommSemiring F]
             | .g₁ => List.range' (st.1.2 false).length (reply.groups false).length
             | .g₂ => List.range' (st.1.2 true).length (reply.groups true).length
             | .gₜ => []⟩) (receive st.1 reply.groups, st.2)) := by
-  cases q with
-  | inl q => rfl
-  | inr q => rcases q with q | n | q <;> rfl
+  rcases q with q | q | n | q <;> rfl
 
 end GroupModel.Pairing

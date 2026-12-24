@@ -77,18 +77,13 @@ theorem step_explains [CommSemiring F]
     (e : G false →ₗ[F] G true →ₗ[F] T) (q : GroupModel.Query F pairingSig)
     (st : Tracked F G T) (ht : Explains st.1.1 st.1.2) :
     Explains (step e q st).2.1.1 (step e q st).2.1.2 := by
-  cases q with
-  | add s a b => cases s with
-    | g₁ => exact groupStep_inv (.add false a b) st.1 ht
-    | g₂ => exact groupStep_inv (.add true a b) st.1 ht
-    | gₜ => exact ht
-  | smul s c a => cases s with
-    | g₁ => exact groupStep_inv (.smul false c a) st.1 ht
-    | g₂ => exact groupStep_inv (.smul true c a) st.1 ht
-    | gₜ => exact ht
-  | eq s a b => cases s <;> exact ht
-  | lin o a => exact o.elim
-  | bil o a b => exact ht
+  match q with
+  | .add .g₁ a b => exact groupStep_inv (.add false a b) st.1 ht
+  | .add .g₂ a b => exact groupStep_inv (.add true a b) st.1 ht
+  | .smul .g₁ c a => exact groupStep_inv (.smul false c a) st.1 ht
+  | .smul .g₂ c a => exact groupStep_inv (.smul true c a) st.1 ht
+  | .eq .g₁ .. | .eq .g₂ .. | .add .gₜ .. | .smul .gₜ .. | .eq .gₜ .. | .bil .. => exact ht
+  | .lin o _ => exact o.elim
 
 /-- Group operations do not change the chronological source basis. -/
 theorem step_basis [CommSemiring F]
@@ -97,18 +92,13 @@ theorem step_basis [CommSemiring F]
     (e : G false →ₗ[F] G true →ₗ[F] T) (q : GroupModel.Query F pairingSig)
     (st : Tracked F G T) (ht : Explains st.1.1 st.1.2) :
     basis (step e q st).2.1 = basis st.1 := by
-  cases q with
-  | add s a b => cases s with
-    | g₁ => exact groupStep_basis (.add false a b) st.1 ht
-    | g₂ => exact groupStep_basis (.add true a b) st.1 ht
-    | gₜ => rfl
-  | smul s c a => cases s with
-    | g₁ => exact groupStep_basis (.smul false c a) st.1 ht
-    | g₂ => exact groupStep_basis (.smul true c a) st.1 ht
-    | gₜ => rfl
-  | eq s a b => cases s <;> rfl
-  | lin o a => exact o.elim
-  | bil o a b => rfl
+  match q with
+  | .add .g₁ a b => exact groupStep_basis (.add false a b) st.1 ht
+  | .add .g₂ a b => exact groupStep_basis (.add true a b) st.1 ht
+  | .smul .g₁ c a => exact groupStep_basis (.smul false c a) st.1 ht
+  | .smul .g₂ c a => exact groupStep_basis (.smul true c a) st.1 ht
+  | .eq .g₁ .. | .eq .g₂ .. | .add .gₜ .. | .smul .gₜ .. | .eq .gₜ .. | .bil .. => rfl
+  | .lin o _ => exact o.elim
 
 /-- The Type 3 handle signature with private coins and source-valued game replies. -/
 abbrev HandleSpec (F Query : Type) (Reply : Query → Type) :=
@@ -152,27 +142,15 @@ theorem explainProgram_isAlgebraic [CommSemiring F]
   | pure msg => exact explain_valid ht _
   | query_bind q next ih =>
       rcases q with q | q | n | q
-      · change IsAlgebraic (basis st.1)
-          (explainProgram e (next (step e q st).1) (step e q st).2)
-        rw [← step_basis e q st ht]
+      · rw [← step_basis e q st ht]
         exact ih _ _ (step_explains e q st ht)
       · exact ih () st ht
-      · change IsAlgebraic (basis st.1) (liftM ((explainedSpec F G
-          (CoinQuery Query) (CoinReply Reply)).query
-            ⟨⟨.inr n, fun _ => []⟩, fun _ => []⟩) >>= _)
-        apply (isAlgebraic_query _ _ _).mpr
-        refine ⟨fun _ => .nil, ?_⟩
-        intro reply
+      · refine (isAlgebraic_query _ _ _).mpr ⟨fun _ => .nil, fun reply => ?_⟩
         rw [← receive_basis st.1 reply.groups ht]
-        exact ih _ _ (receive_inv st.1 reply.groups ht)
-      · change IsAlgebraic (basis st.1) (liftM ((explainedSpec F G
-          (CoinQuery Query) (CoinReply Reply)).query
-            (explain st.1 (sourceMessage ⟨.inl q.data, q.groups⟩))) >>= _)
-        apply (isAlgebraic_query _ _ _).mpr
-        refine ⟨explain_valid ht _, ?_⟩
-        intro reply
+        exact ih _ (_, _) (receive_inv st.1 reply.groups ht)
+      · refine (isAlgebraic_query _ _ _).mpr ⟨explain_valid ht _, fun reply => ?_⟩
         rw [← receive_basis st.1 reply.groups ht]
-        exact ih _ _ (receive_inv st.1 reply.groups ht)
+        exact ih _ (_, _) (receive_inv st.1 reply.groups ht)
 
 /-- Certify a Type 3 handle adversary using only its two chronological source bases. -/
 @[expose] def toExplained [CommSemiring F]
@@ -352,10 +330,7 @@ private theorem explain_sourceValue [CommSemiring F]
     {Data : Type} (st : Tracked F G T) (msg : Message Data (fun _ : PSort => Handle)) :
     (explain st.1 (sourceMessage msg)).value = sourceValue (lookupMessage (table st) msg) := by
   rw [explain_value]
-  dsimp only [lookupMessage, sourceMessage, sourceValue]
-  congr 1
-  funext b
-  cases b <;> rfl
+  exact congrArg (Message.mk msg.data) (funext fun | false | true => rfl)
 
 attribute [local implicit_reducible] sourceValue pairingMessage lookupMessage CoinReply
 
@@ -471,11 +446,7 @@ theorem toExplained_run [CommSemiring F]
       trackInputs (F := F) input.groups), ([] : List T)) =
       (pairingMessage (T := T) input).groups := by
     have hp := initial_projection (F := F) input.groups
-    funext s
-    cases s with
-    | g₁ => exact congrFun hp false
-    | g₂ => exact congrFun hp true
-    | gₜ => rfl
+    exact funext fun | .g₁ => congrFun hp false | .g₂ => congrFun hp true | .gₜ => rfl
   rw [ht]
   have hi : (⟨(pairingMessage (T := T) input).data,
       fun s => List.range ((pairingMessage (T := T) input).groups s).length⟩ :
@@ -483,10 +454,8 @@ theorem toExplained_run [CommSemiring F]
       ⟨input.data, fun
         | .g₁ => List.range (input.groups false).length
         | .g₂ => List.range (input.groups true).length
-        | .gₜ => []⟩ := by
-    congr 1
-    funext s
-    cases s <;> rfl
+        | .gₜ => []⟩ :=
+    congrArg _ (funext fun | .g₁ | .g₂ | .gₜ => rfl)
   simp only [HandleAdversary.run, GroupModel.run, hi]
 
 end GroupModel.Pairing

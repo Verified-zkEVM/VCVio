@@ -76,19 +76,15 @@ theorem lookup_readBack [∀ s, Zero (V s)] {z : S → Handle}
     {τ : Tbl (fun _ : S => Handle)} {T : Tbl V} (s : S) (hz : lookup T s (z s) = 0)
     (h : Handle) :
     lookup (readBack τ T) s h = lookup T s ((τ s).getD h (z s)) := by
-  change ((τ s).map (lookup T s)).getD h 0 = _
-  rw [← hz]
-  exact List.getD_map (τ s) (z s) (lookup T s)
+  exact (congrArg _ hz.symm).trans (List.getD_map (τ s) (z s) (lookup T s))
 
 /-- Extending the surrounding table leaves the read-back of a well-formed translation unchanged,
 since every translated handle is already in range. -/
 theorem readBack_prefix [∀ s, Zero (V s)] {z : S → Handle}
     {τ : Tbl (fun _ : S => Handle)} {T T' : Tbl V} (hw : WellFormed z τ T)
     (hp : Tbl.Extends T T') : readBack τ T' = readBack τ T := by
-  funext s
-  apply List.map_congr_left
-  intro h hh
-  exact lookup_eq_of_prefix s (hp s) h ((hw s).1 h hh)
+  exact funext fun s => List.map_congr_left fun h hh =>
+    lookup_eq_of_prefix s (hp s) h ((hw s).1 h hh)
 
 /-- Extending the surrounding table and giving the adversary one more handle, in range of the
 extended table, preserves well-formedness. -/
@@ -98,30 +94,20 @@ theorem wellFormed_append_of_extends [DecidableEq S] [∀ s, Zero (V s)]
     (hh : h < (T' s).length) :
     WellFormed z (append τ s h) T' := by
   intro t
-  refine ⟨?_, lt_of_lt_of_le (hw t).2.1 (hp t).length_le, ?_⟩
-  · intro h' hh'
-    by_cases ht : t = s
-    · subst t
-      simp only [append, Function.update_self, List.mem_append, List.mem_singleton] at hh'
-      rcases hh' with hh' | rfl
-      · exact lt_of_lt_of_le ((hw s).1 h' hh') (hp s).length_le
-      · exact hh
-    · have hh'' : h' ∈ τ t := by simpa [append, Function.update_of_ne ht] using hh'
-      exact lt_of_lt_of_le ((hw t).1 h' hh'') (hp t).length_le
-  · rw [lookup_eq_of_prefix t (hp t) _ (hw t).2.1, (hw t).2.2]
+  refine ⟨fun h' hh' => ?_, (hw t).2.1.trans_le (hp t).length_le,
+    (lookup_eq_of_prefix t (hp t) _ (hw t).2.1).trans (hw t).2.2⟩
+  have hold : h' ∈ τ t → h' < (T' t).length := fun hm =>
+    ((hw t).1 h' hm).trans_le (hp t).length_le
+  rw [append, Function.update_apply] at hh'
+  grind
 
 /-- Under the same extension, the adversary's read-back table gains the new handle's entry. -/
 theorem readBack_append_of_extends [DecidableEq S] [∀ s, Zero (V s)]
     {z : S → Handle} {τ : Tbl (fun _ : S => Handle)} {T T' : Tbl V}
     (hw : WellFormed z τ T) (hp : Tbl.Extends T T') (s : S) (h : Handle) :
     readBack (append τ s h) T' = append (readBack τ T) s (lookup T' s h) := by
-  have hq := readBack_prefix hw hp
-  funext t
-  by_cases ht : t = s
-  · subst t
-    simpa [readBack, append, List.map_append] using
-      congrArg (fun R : Tbl V => R s ++ [lookup T' s h]) hq
-  · simpa [readBack, append, Function.update_of_ne ht] using congrFun hq t
+  rw [← readBack_prefix hw hp]
+  exact mapTbl_append (lookup T') τ s h
 
 private theorem wellFormed_append [DecidableEq S] [∀ s, Zero (V s)]
     {z : S → Handle} {τ : Tbl (fun _ : S => Handle)} {T : Tbl V}
@@ -166,20 +152,15 @@ theorem virtualize_step_wellFormed [DecidableEq S] [CommSemiring F]
     (hr : r ∈ support (runGen M obs ((virtualizeImpl z t).run τ) T)) :
     WellFormed z r.1.2 r.2 := by
   rcases t with t | n
-  · cases t <;>
-      change r ∈ support (pure _ : ProbComp _) at hr <;>
-      rw [mem_support_pure_iff] at hr <;>
-      subst r
+  · cases t <;> obtain rfl := (mem_support_pure_iff _ _).mp hr
     all_goals first | exact wellFormed_append hw _ _ | exact hw
-  · simp only [virtualizeImpl_apply, StateT.run] at hr
-    simp only [runGen, run, simulateQ_bind, simulateQ_pure, simulateQ_spec_query,
-      StateT.run_bind, StateT.run_pure, QueryImpl.add_apply_inr] at hr
+  · simp only [virtualizeImpl_apply, StateT.run, runGen, run, simulateQ_bind, simulateQ_pure,
+      simulateQ_spec_query, QueryImpl.add_apply_inr] at hr
     change r ∈ support ((do
       let b ← (liftM (unifSpec.query n) : ProbComp _)
       pure (b, T)) >>= fun w => pure ((w.1, τ), w.2)) at hr
     simp only [bind_assoc, pure_bind, mem_support_bind_iff, mem_support_pure_iff] at hr
-    obtain ⟨b, _, hr⟩ := hr
-    subst r
+    obtain ⟨b, _, rfl⟩ := hr
     exact hw
 
 /-- Reading back one virtualized query agrees with the corresponding direct real query. -/
@@ -262,9 +243,7 @@ theorem wellFormed_runGen_virtualize [DecidableEq S] [CommSemiring F]
     WellFormed z r.1.2 r.2 := by
   induction A using OracleComp.inductionOn generalizing τ T with
   | pure a =>
-    simp only [virtualize, simulateQ_pure, StateT.run_pure, runGen, run,
-      simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hr
-    subst r
+    obtain rfl := (mem_support_pure_iff _ _).mp hr
     exact hw
   | query_bind t k ih =>
     rw [runGen_virtualize_bind, mem_support_bind_iff] at hr
@@ -288,9 +267,8 @@ theorem runGen_virtualize [DecidableEq S] [CommSemiring F]
   | query_bind t k ih =>
     rw [runGen_bind, runGen_virtualize_bind, virtualize_step_readBack M obs hw t]
     simp only [virtualize, simulateQ_spec_query, bind_map_left, map_bind]
-    apply bind_congr_of_forall_mem_support
-    intro w hw'
-    exact ih w.1.1 (virtualize_step_wellFormed M obs hw t w hw')
+    exact bind_congr_of_forall_mem_support _ fun w hw' =>
+      ih w.1.1 (virtualize_step_wellFormed M obs hw t w hw')
 
 /-- Virtualization preserves every group-operation budget; equality and coins remain free. -/
 theorem isQueryBoundP_virtualize [DecidableEq S] (z : S → Handle)

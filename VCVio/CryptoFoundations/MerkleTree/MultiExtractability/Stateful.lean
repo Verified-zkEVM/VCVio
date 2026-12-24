@@ -205,8 +205,7 @@ theorem ExtractorState.checkpointLogsPrefixCumulativeLog_empty
     {config : Configuration Cfg Address} :
     ExtractorState.CheckpointLogsPrefixCumulativeLog
       (ExtractorState.empty : ExtractorState Cfg Query Address Y config) := by
-  intro tag checkpoint hmem
-  simp at hmem
+  simp [CheckpointLogsPrefixCumulativeLog]
 
 /-- Recording one commitment preserves the checkpoint-prefix invariant. -/
 theorem ExtractorState.CheckpointLogsPrefixCumulativeLog.record
@@ -216,12 +215,10 @@ theorem ExtractorState.CheckpointLogsPrefixCumulativeLog.record
     (tag : Cfg) (phaseLog : MerkleTreeExtractor.QueryLog Query Y) (root : Y) :
     (state.record tag phaseLog root).CheckpointLogsPrefixCumulativeLog := by
   intro recordedTag checkpoint hmem
-  rw [ExtractorState.record_checkpoints] at hmem
-  rcases List.mem_append.mp hmem with hprevious | hnew
-  · exact (hstate recordedTag checkpoint hprevious).trans
-      (List.prefix_append state.cumulativeLog phaseLog)
-  · simp only [List.mem_singleton] at hnew
-    cases hnew
+  rw [ExtractorState.record_checkpoints, List.mem_append, List.mem_singleton] at hmem
+  rcases hmem with hprevious | hnew
+  · exact (hstate recordedTag checkpoint hprevious).trans (List.prefix_append _ phaseLog)
+  · cases hnew
     exact List.prefix_rfl
 
 /-- The checkpoint added by `record` occurs in the resulting history. -/
@@ -387,10 +384,8 @@ theorem OpeningOrEqualRootDisagreement.toAnyCheckpointExtractionDisagreement
     (attempts : List (AnyEvaluatedOpeningClaim Cfg Query Address Y config))
     (terminalSuffix : MerkleTreeExtractor.QueryLog Query Y)
     (h : OpeningOrEqualRootDisagreement view state attempts) :
-    AnyCheckpointExtractionDisagreement view state attempts terminalSuffix := by
-  rcases h with hopening | hequalRoot
-  · exact Or.inl hopening
-  · exact Or.inr (Or.inl hequalRoot)
+    AnyCheckpointExtractionDisagreement view state attempts terminalSuffix :=
+  h.imp_right .inl
 
 /-- If checkpoint extraction is stable under the terminal suffix, the strong and textbook events
 coincide. This is a deterministic specialization, independent of any probability semantics. -/
@@ -405,8 +400,7 @@ theorem anyCheckpointDisagreement_iff_openingOrEqualRootDisagreement_of_noTermin
       view state terminalSuffix) :
     AnyCheckpointExtractionDisagreement view state attempts terminalSuffix ↔
       OpeningOrEqualRootDisagreement view state attempts := by
-  simp only [AnyCheckpointExtractionDisagreement, OpeningOrEqualRootDisagreement]
-  tauto
+  simp [AnyCheckpointExtractionDisagreement, OpeningOrEqualRootDisagreement, hstable]
 
 theorem AnyCheckpointExtractionDisagreement.ofAcceptedOpeningDisagreement
     [DecidableEq Address] [DecidableEq Y]

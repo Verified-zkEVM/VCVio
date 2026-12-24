@@ -190,8 +190,8 @@ theorem isoExperiment_ofGeneric_le_of_total {F G₁ G₂ Gₜ : Type}
     (hq : IsQueryBoundP A (fun i => isGroupOp i = true) q) :
     Pr{let b ← _root_.CoCDH.isoExperiment g₂ (IsoAdversary.ofGeneric ψ e A)}[b = true] ≤
       (((q + 2).choose 2 + (q + 3).choose 2 + 2 * (q + 1).choose 2 + 2 : ℕ) :
-        ℝ≥0∞) / Fintype.card F := by
-  exact isoExperiment_ofGeneric_le ψ e g₂ hg he A q q q
+        ℝ≥0∞) / Fintype.card F :=
+  isoExperiment_ofGeneric_le ψ e g₂ hg he A q q q
     (hq.appendsTo .g₁) (hq.appendsTo .g₂) (hq.appendsTo .gₜ)
 
 end GroupModel.CoCDH

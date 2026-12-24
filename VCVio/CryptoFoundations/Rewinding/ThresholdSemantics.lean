@@ -40,25 +40,15 @@ theorem map_thresholdChildren {m n : Type → Type} [Monad m] [LawfulMonad m]
     (k : ℕ) (pool : List C) :
     φ (thresholdChildren sample child k pool) =
       thresholdChildren (fun j => φ (sample j)) (fun c => φ (child c)) k pool := by
-  cases k with
-  | zero => simp [thresholdChildren]
-  | succ r =>
-    cases pool with
-    | nil => simp [thresholdChildren]
-    | cons c cs =>
-      simp only [thresholdChildren, φ.mmap_bind]
-      congr 1
-      funext i
-      congr 1
-      funext w
-      cases w with
-      | none => exact φ.mmap_pure _
-      | some w =>
-        dsimp only
-        simp only [MonadHom.toFun_bind', MonadHom.toFun_pure']
-        exact congrArg (fun xs : n (List W) => xs >>= fun ws =>
-          pure (if ws.length = r then some (w :: ws) else none))
-          (map_collectChildren φ sample child _ _ _ rfl)
+  rcases k with _ | r
+  · simp [thresholdChildren]
+  rcases pool with _ | ⟨c, cs⟩
+  · simp [thresholdChildren]
+  simp only [thresholdChildren, φ.mmap_bind]
+  refine bind_congr fun i => bind_congr fun w => ?_
+  cases w with
+  | none => exact φ.mmap_pure _
+  | some w => simp only [φ.mmap_bind, φ.mmap_pure, map_collectChildren φ sample child _ _ _ rfl]
 
 /-- Forgetting the counter leaves precisely the direct interpretation of the Boolean oracle. -/
 theorem counted_fst {Q α β : Type} (f : Q → α)
@@ -69,17 +59,10 @@ theorem counted_fst {Q α β : Type} (f : Q → α)
   induction alg using OracleComp.inductionOn generalizing count with
   | pure a => simp
   | query_bind q next ih =>
-    cases q with
-    | inl q =>
-      simp only [coins] at ih
-      simp only [simulateQ_bind, simulateQ_spec_query, QueryImpl.add_apply_inl,
-        StateT.run_bind, coins, QueryImpl.liftTarget_apply_run, QueryImpl.ofLift_apply,
-        bind_map_left, map_bind, ih]
-      rfl
-    | inr q =>
-      simp only [simulateQ_bind, simulateQ_spec_query, QueryImpl.add_apply_inr,
-        StateT.run_bind, counted_apply, StateT.run_modify, StateT.run_pure, pure_bind]
-      exact ih (f q) (count + 1)
+    rcases q with q | q
+    · simp only [coins, QueryImpl.ofLift_eq_id'] at ih ⊢
+      simp [ih]
+    · simpa [counted_apply] using ih _ _
 
 /-- Recursive tree finding commutes with interpretation of its sampling and acceptance effects.
 -/
@@ -93,13 +76,7 @@ theorem map_thresholdProgram {m n : Type → Type} [Monad m] [LawfulMonad m]
   induction μ with
   | zero => simp [thresholdProgram]
   | succ μ ih =>
-    rw [thresholdProgram, thresholdProgram, φ.mmap_bind]
-    have hc := map_thresholdChildren φ sample
-      (fun c => do
-        let t ← thresholdProgram sample μ (fun i => C i.succ) (fun i => k i.succ)
-          (fun i => pools i.succ) (fun q => accept (Fin.cons c q))
-        pure (t.map (fun t => (c, t)))) (k 0) (pools 0)
-    rw [hc]
+    rw [thresholdProgram, thresholdProgram, φ.mmap_bind, map_thresholdChildren]
     simp only [φ.mmap_bind, φ.mmap_pure, ih]
 
 /-- Interpreting the acceptance oracle gives the recursive Boolean-table program. -/

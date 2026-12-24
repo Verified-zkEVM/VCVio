@@ -177,52 +177,32 @@ theorem rwpExcCases_pure_pure (a : α) (b : β)
     (postOO : α → β → l) (postEO : ε₁ → β → l)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases (pure a : ExceptT ε₁ m₁ α) (pure b : ExceptT ε₂ m₂ β)
-        postOO postEO postOE postEE = postOO a b := by
-  unfold rwpExcCases
-  rw [show (pure a : ExceptT ε₁ m₁ α).run = pure (Except.ok a) from
-      ExceptT.run_pure a, show (pure b : ExceptT ε₂ m₂ β).run = pure (Except.ok b) from
-      ExceptT.run_pure b]
-  rw [MAlgRelOrdered.rwp_pure]
-  rfl
+        postOO postEO postOE postEE = postOO a b :=
+  rwp_pure _ _ _
 
 @[simp]
 theorem rwpExcCases_throw_pure (e : ε₁) (b : β)
     (postOO : α → β → l) (postEO : ε₁ → β → l)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases (throw e : ExceptT ε₁ m₁ α) (pure b : ExceptT ε₂ m₂ β)
-        postOO postEO postOE postEE = postEO e b := by
-  unfold rwpExcCases
-  rw [show (throw e : ExceptT ε₁ m₁ α).run = pure (Except.error e) from
-      ExceptT.run_throw, show (pure b : ExceptT ε₂ m₂ β).run = pure (Except.ok b) from
-      ExceptT.run_pure b]
-  rw [MAlgRelOrdered.rwp_pure]
-  rfl
+        postOO postEO postOE postEE = postEO e b :=
+  rwp_pure _ _ _
 
 @[simp]
 theorem rwpExcCases_pure_throw (a : α) (e : ε₂)
     (postOO : α → β → l) (postEO : ε₁ → β → l)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases (pure a : ExceptT ε₁ m₁ α) (throw e : ExceptT ε₂ m₂ β)
-        postOO postEO postOE postEE = postOE a e := by
-  unfold rwpExcCases
-  rw [show (pure a : ExceptT ε₁ m₁ α).run = pure (Except.ok a) from
-      ExceptT.run_pure a, show (throw e : ExceptT ε₂ m₂ β).run = pure (Except.error e) from
-      ExceptT.run_throw]
-  rw [MAlgRelOrdered.rwp_pure]
-  rfl
+        postOO postEO postOE postEE = postOE a e :=
+  rwp_pure _ _ _
 
 @[simp]
 theorem rwpExcCases_throw_throw (e₁ : ε₁) (e₂ : ε₂)
     (postOO : α → β → l) (postEO : ε₁ → β → l)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases (throw e₁ : ExceptT ε₁ m₁ α) (throw e₂ : ExceptT ε₂ m₂ β)
-        postOO postEO postOE postEE = postEE e₁ e₂ := by
-  unfold rwpExcCases
-  rw [show (throw e₁ : ExceptT ε₁ m₁ α).run = pure (Except.error e₁) from
-      ExceptT.run_throw, show (throw e₂ : ExceptT ε₂ m₂ β).run = pure (Except.error e₂) from
-      ExceptT.run_throw]
-  rw [MAlgRelOrdered.rwp_pure]
-  rfl
+        postOO postEO postOE postEE = postEE e₁ e₂ :=
+  rwp_pure _ _ _
 
 /-! ### `rwpExcLeft` pure rules -/
 
@@ -232,8 +212,7 @@ theorem rwpExcLeft_pure (a : α) (y : m₂ β)
     rwpExcLeft (pure a : ExceptT ε m₁ α) y postOk postErr =
       MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure (Except.ok a)) y
         (excPostLeft postOk postErr) := by
-  unfold rwpExcLeft
-  rw [show (pure a : ExceptT ε m₁ α).run = pure (Except.ok a) from ExceptT.run_pure a]
+  rw [rwpExcLeft, ExceptT.run_pure]
 
 @[simp]
 theorem rwpExcLeft_throw (e : ε) (y : m₂ β)
@@ -241,8 +220,7 @@ theorem rwpExcLeft_throw (e : ε) (y : m₂ β)
     rwpExcLeft (throw e : ExceptT ε m₁ α) y postOk postErr =
       MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure (Except.error e)) y
         (excPostLeft postOk postErr) := by
-  unfold rwpExcLeft
-  rw [show (throw e : ExceptT ε m₁ α).run = pure (Except.error e) from ExceptT.run_throw]
+  rw [rwpExcLeft, ExceptT.run_throw]
 
 /-! ### `rwpExcRight` pure rules -/
 
@@ -252,8 +230,7 @@ theorem rwpExcRight_pure (x : m₁ α) (b : β)
     rwpExcRight x (pure b : ExceptT ε m₂ β) postOk postErr =
       MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x (pure (Except.ok b))
         (excPostRight postOk postErr) := by
-  unfold rwpExcRight
-  rw [show (pure b : ExceptT ε m₂ β).run = pure (Except.ok b) from ExceptT.run_pure b]
+  rw [rwpExcRight, ExceptT.run_pure]
 
 @[simp]
 theorem rwpExcRight_throw (x : m₁ α) (e : ε)
@@ -261,8 +238,7 @@ theorem rwpExcRight_throw (x : m₁ α) (e : ε)
     rwpExcRight x (throw e : ExceptT ε m₂ β) postOk postErr =
       MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x (pure (Except.error e))
         (excPostRight postOk postErr) := by
-  unfold rwpExcRight
-  rw [show (throw e : ExceptT ε m₂ β).run = pure (Except.error e) from ExceptT.run_throw]
+  rw [rwpExcRight, ExceptT.run_throw]
 
 /-! ### `rwpOpt` pure rules -/
 
@@ -270,47 +246,29 @@ theorem rwpExcRight_throw (x : m₁ α) (e : ε)
 theorem rwpOpt_pure_pure (a : α) (b : β)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt (pure a : OptionT m₁ α) (pure b : OptionT m₂ β)
-        postSS postSN postNS postNN = postSS a b := by
-  unfold rwpOpt
-  rw [show (pure a : OptionT m₁ α).run = pure (some a) from OptionT.run_pure a,
-      show (pure b : OptionT m₂ β).run = pure (some b) from OptionT.run_pure b]
-  rw [MAlgRelOrdered.rwp_pure]
-  rfl
+        postSS postSN postNS postNN = postSS a b :=
+  rwp_pure _ _ _
 
 @[simp]
 theorem rwpOpt_fail_pure (b : β)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt (OptionT.mk (pure none) : OptionT m₁ α) (pure b : OptionT m₂ β)
-        postSS postSN postNS postNN = postNS b := by
-  unfold rwpOpt
-  rw [show (pure b : OptionT m₂ β).run = pure (some b) from OptionT.run_pure b]
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure none) (pure (some b))
-    (optPostBoth postSS postSN postNS postNN) = _
-  rw [MAlgRelOrdered.rwp_pure]
-  rfl
+        postSS postSN postNS postNN = postNS b :=
+  rwp_pure _ _ _
 
 @[simp]
 theorem rwpOpt_pure_fail (a : α)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt (pure a : OptionT m₁ α) (OptionT.mk (pure none) : OptionT m₂ β)
-        postSS postSN postNS postNN = postSN a := by
-  unfold rwpOpt
-  rw [show (pure a : OptionT m₁ α).run = pure (some a) from OptionT.run_pure a]
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure (some a)) (pure none)
-    (optPostBoth postSS postSN postNS postNN) = _
-  rw [MAlgRelOrdered.rwp_pure]
-  rfl
+        postSS postSN postNS postNN = postSN a :=
+  rwp_pure _ _ _
 
 @[simp]
 theorem rwpOpt_fail_fail
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt (OptionT.mk (pure none) : OptionT m₁ α) (OptionT.mk (pure none) : OptionT m₂ β)
-        postSS postSN postNS postNN = postNN := by
-  unfold rwpOpt
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure none) (pure none)
-    (optPostBoth postSS postSN postNS postNN) = _
-  rw [MAlgRelOrdered.rwp_pure]
-  rfl
+        postSS postSN postNS postNN = postNN :=
+  rwp_pure _ _ _
 
 /-! ### Monotonicity -/
 
@@ -322,43 +280,30 @@ theorem rwpExcCases_mono (x : ExceptT ε₁ m₁ α) (y : ExceptT ε₂ m₂ β)
     (hOE : ∀ a e, postOE a e ≤ postOE' a e)
     (hEE : ∀ e₁ e₂, postEE e₁ e₂ ≤ postEE' e₁ e₂) :
     rwpExcCases x y postOO postEO postOE postEE ≤
-      rwpExcCases x y postOO' postEO' postOE' postEE' := by
-  unfold rwpExcCases
-  apply MAlgRelOrdered.rwp_mono
-  intro ea eb
-  cases ea with
-  | ok a =>
-      cases eb with
-      | ok b => exact hOO a b
-      | error e => exact hOE a e
-  | error e =>
-      cases eb with
-      | ok b => exact hEO e b
-      | error e' => exact hEE e e'
+      rwpExcCases x y postOO' postEO' postOE' postEE' :=
+  rwp_mono fun
+    | .ok a, .ok b => hOO a b
+    | .ok a, .error e => hOE a e
+    | .error e, .ok b => hEO e b
+    | .error e₁, .error e₂ => hEE e₁ e₂
 
 theorem rwpExcLeft_mono (x : ExceptT ε m₁ α) (y : m₂ β)
     {postOk postOk' : α → β → l} {postErr postErr' : ε → β → l}
     (hOk : ∀ a b, postOk a b ≤ postOk' a b)
     (hErr : ∀ e b, postErr e b ≤ postErr' e b) :
-    rwpExcLeft x y postOk postErr ≤ rwpExcLeft x y postOk' postErr' := by
-  unfold rwpExcLeft
-  apply MAlgRelOrdered.rwp_mono
-  intro ea b
-  cases ea with
-  | ok a => exact hOk a b
-  | error e => exact hErr e b
+    rwpExcLeft x y postOk postErr ≤ rwpExcLeft x y postOk' postErr' :=
+  rwp_mono fun
+    | .ok a, b => hOk a b
+    | .error e, b => hErr e b
 
 theorem rwpExcRight_mono (x : m₁ α) (y : ExceptT ε m₂ β)
     {postOk postOk' : α → β → l} {postErr postErr' : α → ε → l}
     (hOk : ∀ a b, postOk a b ≤ postOk' a b)
     (hErr : ∀ a e, postErr a e ≤ postErr' a e) :
-    rwpExcRight x y postOk postErr ≤ rwpExcRight x y postOk' postErr' := by
-  unfold rwpExcRight
-  apply MAlgRelOrdered.rwp_mono
-  intro a eb
-  cases eb with
-  | ok b => exact hOk a b
-  | error e => exact hErr a e
+    rwpExcRight x y postOk postErr ≤ rwpExcRight x y postOk' postErr' :=
+  rwp_mono fun
+    | a, .ok b => hOk a b
+    | a, .error e => hErr a e
 
 theorem rwpOpt_mono (x : OptionT m₁ α) (y : OptionT m₂ β)
     {postSS postSS' : α → β → l} {postSN postSN' : α → l}
@@ -367,43 +312,30 @@ theorem rwpOpt_mono (x : OptionT m₁ α) (y : OptionT m₂ β)
     (hSN : ∀ a, postSN a ≤ postSN' a)
     (hNS : ∀ b, postNS b ≤ postNS' b)
     (hNN : postNN ≤ postNN') :
-    rwpOpt x y postSS postSN postNS postNN ≤ rwpOpt x y postSS' postSN' postNS' postNN' := by
-  unfold rwpOpt
-  apply MAlgRelOrdered.rwp_mono
-  intro oa ob
-  cases oa with
-  | some a =>
-      cases ob with
-      | some b => exact hSS a b
-      | none => exact hSN a
-  | none =>
-      cases ob with
-      | some b => exact hNS b
-      | none => exact hNN
+    rwpOpt x y postSS postSN postNS postNN ≤ rwpOpt x y postSS' postSN' postNS' postNN' :=
+  rwp_mono fun
+    | some a, some b => hSS a b
+    | some a, none => hSN a
+    | none, some b => hNS b
+    | none, none => hNN
 
 theorem rwpOptLeft_mono (x : OptionT m₁ α) (y : m₂ β)
     {postSome postSome' : α → β → l} {postNone postNone' : β → l}
     (hSome : ∀ a b, postSome a b ≤ postSome' a b)
     (hNone : ∀ b, postNone b ≤ postNone' b) :
-    rwpOptLeft x y postSome postNone ≤ rwpOptLeft x y postSome' postNone' := by
-  unfold rwpOptLeft
-  apply MAlgRelOrdered.rwp_mono
-  intro oa b
-  cases oa with
-  | some a => exact hSome a b
-  | none => exact hNone b
+    rwpOptLeft x y postSome postNone ≤ rwpOptLeft x y postSome' postNone' :=
+  rwp_mono fun
+    | some a, b => hSome a b
+    | none, b => hNone b
 
 theorem rwpOptRight_mono (x : m₁ α) (y : OptionT m₂ β)
     {postSome postSome' : α → β → l} {postNone postNone' : α → l}
     (hSome : ∀ a b, postSome a b ≤ postSome' a b)
     (hNone : ∀ a, postNone a ≤ postNone' a) :
-    rwpOptRight x y postSome postNone ≤ rwpOptRight x y postSome' postNone' := by
-  unfold rwpOptRight
-  apply MAlgRelOrdered.rwp_mono
-  intro a ob
-  cases ob with
-  | some b => exact hSome a b
-  | none => exact hNone a
+    rwpOptRight x y postSome postNone ≤ rwpOptRight x y postSome' postNone' :=
+  rwp_mono fun
+    | a, some b => hSome a b
+    | a, none => hNone a
 
 end Lawful
 
@@ -436,15 +368,8 @@ theorem rwpExcCases_pure_left (a : α) (y : ExceptT ε₂ m₂ β)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases (pure a : ExceptT ε₁ m₁ α) y postOO postEO postOE postEE =
       wp y (postOO a) estack⟨postOE a⟩ := by
-  unfold rwpExcCases
-  rw [ExceptT.wp_apply_eq]
-  rw [show (pure a : ExceptT ε₁ m₁ α).run = pure (Except.ok a) from ExceptT.run_pure a]
-  rw [Anchored.rwp_pure_left]
-  congr 1
-  funext eb
-  cases eb with
-  | ok b => rfl
-  | error e => rfl
+  refine (rwp_pure_left _ _ _).trans (.trans ?_ (ExceptT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp y.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- When the left side is a `throw e`, the two-sided honest exception WP collapses to
 the core `ExceptT` weakest precondition of the right side, with postconditions specialized at
@@ -454,15 +379,8 @@ theorem rwpExcCases_throw_left (e : ε₁) (y : ExceptT ε₂ m₂ β)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases (throw e : ExceptT ε₁ m₁ α) y postOO postEO postOE postEE =
       wp y (postEO e) estack⟨postEE e⟩ := by
-  unfold rwpExcCases
-  rw [ExceptT.wp_apply_eq]
-  rw [show (throw e : ExceptT ε₁ m₁ α).run = pure (Except.error e) from ExceptT.run_throw]
-  rw [Anchored.rwp_pure_left]
-  congr 1
-  funext eb
-  cases eb with
-  | ok b => rfl
-  | error e' => rfl
+  refine (rwp_pure_left _ _ _).trans (.trans ?_ (ExceptT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp y.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- Symmetric to `rwpExcCases_pure_left` on the right side. -/
 theorem rwpExcCases_pure_right (x : ExceptT ε₁ m₁ α) (b : β)
@@ -470,15 +388,8 @@ theorem rwpExcCases_pure_right (x : ExceptT ε₁ m₁ α) (b : β)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases x (pure b : ExceptT ε₂ m₂ β) postOO postEO postOE postEE =
       wp x (fun a => postOO a b) estack⟨fun e => postEO e b⟩ := by
-  unfold rwpExcCases
-  rw [ExceptT.wp_apply_eq]
-  rw [show (pure b : ExceptT ε₂ m₂ β).run = pure (Except.ok b) from ExceptT.run_pure b]
-  rw [Anchored.rwp_pure_right]
-  congr 1
-  funext ea
-  cases ea with
-  | ok a => rfl
-  | error e => rfl
+  refine (rwp_pure_right _ _ _).trans (.trans ?_ (ExceptT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp x.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- Symmetric to `rwpExcCases_throw_left` on the right side. -/
 theorem rwpExcCases_throw_right (x : ExceptT ε₁ m₁ α) (e : ε₂)
@@ -486,15 +397,8 @@ theorem rwpExcCases_throw_right (x : ExceptT ε₁ m₁ α) (e : ε₂)
     (postOE : α → ε₂ → l) (postEE : ε₁ → ε₂ → l) :
     rwpExcCases x (throw e : ExceptT ε₂ m₂ β) postOO postEO postOE postEE =
       wp x (fun a => postOE a e) estack⟨fun e₁ => postEE e₁ e⟩ := by
-  unfold rwpExcCases
-  rw [ExceptT.wp_apply_eq]
-  rw [show (throw e : ExceptT ε₂ m₂ β).run = pure (Except.error e) from ExceptT.run_throw]
-  rw [Anchored.rwp_pure_right]
-  congr 1
-  funext ea
-  cases ea with
-  | ok a => rfl
-  | error e' => rfl
+  refine (rwp_pure_right _ _ _).trans (.trans ?_ (ExceptT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp x.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-! ### `rwpExcLeft` / `rwpExcRight` pure-side reductions -/
 
@@ -503,42 +407,30 @@ to the unary `wp` of the right side at `postOk a`. -/
 theorem rwpExcLeft_pure_left (a : α) (y : m₂ β)
     (postOk : α → β → l) (postErr : ε → β → l) :
     rwpExcLeft (pure a : ExceptT ε m₁ α) y postOk postErr =
-      wp y (postOk a) Lean.Order.bot := by
-  unfold rwpExcLeft
-  rw [show (pure a : ExceptT ε m₁ α).run = pure (Except.ok a) from ExceptT.run_pure a]
-  rw [Anchored.rwp_pure_left]
-  rfl
+      wp y (postOk a) Lean.Order.bot :=
+  rwp_pure_left _ _ _
 
 /-- When the left's `ExceptT` is `throw e`, the left-only honest exception WP collapses
 to the unary `wp` of the right side at `postErr e`. -/
 theorem rwpExcLeft_throw_left (e : ε) (y : m₂ β)
     (postOk : α → β → l) (postErr : ε → β → l) :
     rwpExcLeft (throw e : ExceptT ε m₁ α) y postOk postErr =
-      wp y (postErr e) Lean.Order.bot := by
-  unfold rwpExcLeft
-  rw [show (throw e : ExceptT ε m₁ α).run = pure (Except.error e) from ExceptT.run_throw]
-  rw [Anchored.rwp_pure_left]
-  rfl
+      wp y (postErr e) Lean.Order.bot :=
+  rwp_pure_left _ _ _
 
 /-- Symmetric to `rwpExcLeft_pure_left` on the right side. -/
 theorem rwpExcRight_pure_right (x : m₁ α) (b : β)
     (postOk : α → β → l) (postErr : α → ε → l) :
     rwpExcRight x (pure b : ExceptT ε m₂ β) postOk postErr =
-      wp x (fun a => postOk a b) Lean.Order.bot := by
-  unfold rwpExcRight
-  rw [show (pure b : ExceptT ε m₂ β).run = pure (Except.ok b) from ExceptT.run_pure b]
-  rw [Anchored.rwp_pure_right]
-  rfl
+      wp x (fun a => postOk a b) Lean.Order.bot :=
+  rwp_pure_right _ _ _
 
 /-- Symmetric to `rwpExcLeft_throw_left` on the right side. -/
 theorem rwpExcRight_throw_right (x : m₁ α) (e : ε)
     (postOk : α → β → l) (postErr : α → ε → l) :
     rwpExcRight x (throw e : ExceptT ε m₂ β) postOk postErr =
-      wp x (fun a => postErr a e) Lean.Order.bot := by
-  unfold rwpExcRight
-  rw [show (throw e : ExceptT ε m₂ β).run = pure (Except.error e) from ExceptT.run_throw]
-  rw [Anchored.rwp_pure_right]
-  rfl
+      wp x (fun a => postErr a e) Lean.Order.bot :=
+  rwp_pure_right _ _ _
 
 /-! ### `rwpOpt` pure-side reductions -/
 
@@ -548,15 +440,8 @@ theorem rwpOpt_pure_left (a : α) (y : OptionT m₂ β)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt (pure a : OptionT m₁ α) y postSS postSN postNS postNN =
       wp y (postSS a) estack⟨fun _ => postSN a⟩ := by
-  unfold rwpOpt
-  rw [OptionT.wp_apply_eq]
-  rw [show (pure a : OptionT m₁ α).run = pure (some a) from OptionT.run_pure a]
-  rw [Anchored.rwp_pure_left]
-  congr 1
-  funext ob
-  cases ob with
-  | some b => rfl
-  | none => rfl
+  refine (rwp_pure_left _ _ _).trans (.trans ?_ (OptionT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp y.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- When the left side is `OptionT.mk (pure none)`, the two-sided honest option WP
 collapses to the core `OptionT` weakest precondition of the right side, with postconditions
@@ -565,87 +450,50 @@ theorem rwpOpt_fail_left (y : OptionT m₂ β)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt (OptionT.mk (pure none) : OptionT m₁ α) y postSS postSN postNS postNN =
       wp y postNS estack⟨fun _ => postNN⟩ := by
-  unfold rwpOpt
-  rw [OptionT.wp_apply_eq]
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure none) y.run
-    (optPostBoth postSS postSN postNS postNN) = _
-  rw [Anchored.rwp_pure_left]
-  congr 1
-  funext ob
-  cases ob with
-  | some b => rfl
-  | none => rfl
+  refine (rwp_pure_left _ _ _).trans (.trans ?_ (OptionT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp y.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- Symmetric to `rwpOpt_pure_left` on the right side. -/
 theorem rwpOpt_pure_right (x : OptionT m₁ α) (b : β)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt x (pure b : OptionT m₂ β) postSS postSN postNS postNN =
       wp x (fun a => postSS a b) estack⟨fun _ => postNS b⟩ := by
-  unfold rwpOpt
-  rw [OptionT.wp_apply_eq]
-  rw [show (pure b : OptionT m₂ β).run = pure (some b) from OptionT.run_pure b]
-  rw [Anchored.rwp_pure_right]
-  congr 1
-  funext oa
-  cases oa with
-  | some a => rfl
-  | none => rfl
+  refine (rwp_pure_right _ _ _).trans (.trans ?_ (OptionT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp x.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-- Symmetric to `rwpOpt_fail_left` on the right side. -/
 theorem rwpOpt_fail_right (x : OptionT m₁ α)
     (postSS : α → β → l) (postSN : α → l) (postNS : β → l) (postNN : l) :
     rwpOpt x (OptionT.mk (pure none) : OptionT m₂ β) postSS postSN postNS postNN =
       wp x postSN estack⟨fun _ => postNN⟩ := by
-  unfold rwpOpt
-  rw [OptionT.wp_apply_eq]
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x.run (pure none)
-    (optPostBoth postSS postSN postNS postNN) = _
-  rw [Anchored.rwp_pure_right]
-  congr 1
-  funext oa
-  cases oa with
-  | some a => rfl
-  | none => rfl
+  refine (rwp_pure_right _ _ _).trans (.trans ?_ (OptionT.wp_apply_eq _ _ _).symm)
+  exact congrArg (wp x.run · _) (funext (by rintro (_ | _) <;> rfl))
 
 /-! ### `rwpOptLeft` / `rwpOptRight` pure-side reductions -/
 
 theorem rwpOptLeft_pure_left (a : α) (y : m₂ β)
     (postSome : α → β → l) (postNone : β → l) :
     rwpOptLeft (pure a : OptionT m₁ α) y postSome postNone =
-      wp y (postSome a) Lean.Order.bot := by
-  unfold rwpOptLeft
-  rw [show (pure a : OptionT m₁ α).run = pure (some a) from OptionT.run_pure a]
-  rw [Anchored.rwp_pure_left]
-  rfl
+      wp y (postSome a) Lean.Order.bot :=
+  rwp_pure_left _ _ _
 
 theorem rwpOptLeft_fail_left (y : m₂ β)
     (postSome : α → β → l) (postNone : β → l) :
     rwpOptLeft (OptionT.mk (pure none) : OptionT m₁ α) y postSome postNone =
-      wp y postNone Lean.Order.bot := by
-  unfold rwpOptLeft
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure none) y
-    (optPostLeft postSome postNone) = _
-  rw [Anchored.rwp_pure_left]
-  rfl
+      wp y postNone Lean.Order.bot :=
+  rwp_pure_left _ _ _
 
 theorem rwpOptRight_pure_right (x : m₁ α) (b : β)
     (postSome : α → β → l) (postNone : α → l) :
     rwpOptRight x (pure b : OptionT m₂ β) postSome postNone =
-      wp x (fun a => postSome a b) Lean.Order.bot := by
-  unfold rwpOptRight
-  rw [show (pure b : OptionT m₂ β).run = pure (some b) from OptionT.run_pure b]
-  rw [Anchored.rwp_pure_right]
-  rfl
+      wp x (fun a => postSome a b) Lean.Order.bot :=
+  rwp_pure_right _ _ _
 
 theorem rwpOptRight_fail_right (x : m₁ α)
     (postSome : α → β → l) (postNone : α → l) :
     rwpOptRight x (OptionT.mk (pure none) : OptionT m₂ β) postSome postNone =
-      wp x postNone Lean.Order.bot := by
-  unfold rwpOptRight
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x (pure none)
-    (optPostRight postSome postNone) = _
-  rw [Anchored.rwp_pure_right]
-  rfl
+      wp x postNone Lean.Order.bot :=
+  rwp_pure_right _ _ _
 
 /-! ### Bind laws
 
@@ -666,34 +514,10 @@ theorem rwpExcLeft_bind_le (x : ExceptT ε m₁ α) (y : m₂ β)
         (fun a b => rwpExcLeft (f a) (g b) postOk postErr)
         (fun e b => wp (g b) (postErr e) Lean.Order.bot) ≤
       rwpExcLeft (x >>= f) (y >>= g) postOk postErr := by
-  simp only [rwpExcLeft]
-  let MID : Except ε α → β → l := fun ea b =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (ExceptT.bindCont f ea) (g b)
-      (excPostLeft postOk postErr)
-  let LHSpost : Except ε α → β → l := fun ea b =>
-    match ea with
-    | Except.ok a =>
-        MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a).run (g b) (excPostLeft postOk postErr)
-    | Except.error e => wp (g b) (postErr e) Lean.Order.bot
-  have hpost : LHSpost = MID := by
-    funext ea b
-    cases ea with
-    | ok a => rfl
-    | error e =>
-        change wp (g b) (postErr e) Lean.Order.bot =
-          MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure (Except.error e)) (g b)
-            (excPostLeft postOk postErr)
-        rw [Anchored.rwp_pure_left]
-        rfl
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x.run y LHSpost ≤
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (x >>= f).run (y >>= g) (excPostLeft postOk postErr)
-  rw [hpost]
-  have hbind := MAlgRelOrdered.rwp_bind_le (m₁ := m₁) (m₂ := m₂) (l := l)
-    (x := x.run) (y := y)
-    (f := ExceptT.bindCont f) (g := g)
-    (post := excPostLeft postOk postErr)
-  refine le_trans hbind ?_
-  rw [show (x >>= f).run = x.run >>= ExceptT.bindCont f from rfl]
+  refine (rwp_bind_le x.run y (ExceptT.bindCont f) g _).trans' (rwp_mono ?_)
+  rintro (e | a) b
+  · exact (rwpExcLeft_throw_left (m₁ := m₁) e (g b) postOk postErr).ge
+  · exact le_rfl
 
 /-- Bind law for the honest right-only exception WP. -/
 theorem rwpExcRight_bind_le (x : m₁ α) (y : ExceptT ε m₂ β)
@@ -703,34 +527,10 @@ theorem rwpExcRight_bind_le (x : m₁ α) (y : ExceptT ε m₂ β)
         (fun a b => rwpExcRight (f a) (g b) postOk postErr)
         (fun a e => wp (f a) (fun c => postErr c e) Lean.Order.bot) ≤
       rwpExcRight (x >>= f) (y >>= g) postOk postErr := by
-  simp only [rwpExcRight]
-  let MID : α → Except ε β → l := fun a eb =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (ExceptT.bindCont g eb)
-      (excPostRight postOk postErr)
-  let LHSpost : α → Except ε β → l := fun a eb =>
-    match eb with
-    | Except.ok b =>
-        MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (g b).run (excPostRight postOk postErr)
-    | Except.error e => wp (f a) (fun c => postErr c e) Lean.Order.bot
-  have hpost : LHSpost = MID := by
-    funext a eb
-    cases eb with
-    | ok b => rfl
-    | error e =>
-        change wp (f a) (fun c => postErr c e) Lean.Order.bot =
-          MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (pure (Except.error e))
-            (excPostRight postOk postErr)
-        rw [Anchored.rwp_pure_right]
-        rfl
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x y.run LHSpost ≤
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (x >>= f) (y >>= g).run (excPostRight postOk postErr)
-  rw [hpost]
-  have hbind := MAlgRelOrdered.rwp_bind_le (m₁ := m₁) (m₂ := m₂) (l := l)
-    (x := x) (y := y.run)
-    (f := f) (g := ExceptT.bindCont g)
-    (post := excPostRight postOk postErr)
-  refine le_trans hbind ?_
-  rw [show (y >>= g).run = y.run >>= ExceptT.bindCont g from rfl]
+  refine (rwp_bind_le x y.run f (ExceptT.bindCont g) _).trans' (rwp_mono ?_)
+  rintro a (e | b)
+  · exact (rwpExcRight_throw_right (m₂ := m₂) (f a) e postOk postErr).ge
+  · exact le_rfl
 
 /-- Bind law for the honest two-sided exception WP. The four cases are:
 
@@ -751,68 +551,14 @@ theorem rwpExcCases_bind_le
           estack⟨fun e₁ => postEE e₁ e⟩)
         postEE ≤
       rwpExcCases (x >>= f) (y >>= g) postOO postEO postOE postEE := by
-  simp only [rwpExcCases]
-  let MID : Except ε₁ α → Except ε₂ β → l := fun ea eb =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (ExceptT.bindCont f ea) (ExceptT.bindCont g eb)
-      (excPostBoth postOO postEO postOE postEE)
-  let LHSpost : Except ε₁ α → Except ε₂ β → l := fun ea eb =>
-    match ea, eb with
-    | Except.ok a, Except.ok b =>
-        MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a).run (g b).run
-          (excPostBoth postOO postEO postOE postEE)
-    | Except.error e, Except.ok b => wp (g b) (postEO e) estack⟨postEE e⟩
-    | Except.ok a, Except.error e =>
-        wp (f a) (fun c => postOE c e) estack⟨fun e₁ => postEE e₁ e⟩
-    | Except.error e₁, Except.error e₂ => postEE e₁ e₂
-  have hpost : LHSpost = MID := by
-    funext ea eb
-    cases ea with
-    | ok a =>
-        cases eb with
-        | ok b => rfl
-        | error e =>
-            change wp (f a) (fun c => postOE c e)
-                estack⟨fun e₁ => postEE e₁ e⟩ =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (pure (Except.error e))
-                (excPostBoth postOO postEO postOE postEE)
-            rw [Anchored.rwp_pure_right]
-            rw [ExceptT.wp_apply_eq]
-            congr 1
-            funext ec
-            cases ec with
-            | ok c => rfl
-            | error e₁ => rfl
-    | error e =>
-        cases eb with
-        | ok b =>
-            change wp (g b) (postEO e) estack⟨postEE e⟩ =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure (Except.error e)) (g b)
-                (excPostBoth postOO postEO postOE postEE)
-            rw [Anchored.rwp_pure_left]
-            rw [ExceptT.wp_apply_eq]
-            congr 1
-            funext ed
-            cases ed with
-            | ok d => rfl
-            | error e₂ => rfl
-        | error e' =>
-            change postEE e e' =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂)
-                (pure (Except.error e)) (pure (Except.error e'))
-                (excPostBoth postOO postEO postOE postEE)
-            rw [MAlgRelOrdered.rwp_pure]
-            rfl
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x.run y.run LHSpost ≤
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (x >>= f).run (y >>= g).run
-      (excPostBoth postOO postEO postOE postEE)
-  rw [hpost]
-  have hbind := MAlgRelOrdered.rwp_bind_le (m₁ := m₁) (m₂ := m₂) (l := l)
-    (x := x.run) (y := y.run)
-    (f := ExceptT.bindCont f) (g := ExceptT.bindCont g)
-    (post := excPostBoth postOO postEO postOE postEE)
-  refine le_trans hbind ?_
-  rw [show (x >>= f).run = x.run >>= ExceptT.bindCont f from rfl,
-      show (y >>= g).run = y.run >>= ExceptT.bindCont g from rfl]
+  refine (rwp_bind_le (m₁ := m₁) (m₂ := m₂) x.run y.run (ExceptT.bindCont f) (ExceptT.bindCont g)
+    (excPostBoth postOO postEO postOE postEE)).trans' (rwp_mono ?_)
+  rintro (e | a) (e' | b)
+  · exact (rwp_pure (m₁ := m₁) (m₂ := m₂) (Except.error e) (Except.error e')
+      (excPostBoth postOO postEO postOE postEE)).ge
+  · exact (rwpExcCases_throw_left (m₁ := m₁) e (g b) postOO postEO postOE postEE).ge
+  · exact (rwpExcCases_throw_right (m₂ := m₂) (f a) e' postOO postEO postOE postEE).ge
+  · exact le_rfl
 
 /-! ## Bind laws for the `OptionT` derived combinators -/
 
@@ -826,37 +572,11 @@ theorem rwpOptLeft_bind_le (x : OptionT m₁ α) (y : m₂ β)
         (fun a b => rwpOptLeft (f a) (g b) postSome postNone)
         (fun b => wp (g b) postNone Lean.Order.bot) ≤
       rwpOptLeft (x >>= f) (y >>= g) postSome postNone := by
-  simp only [rwpOptLeft]
-  let bindCont : Option α → m₁ (Option γ) := fun oa =>
-    Option.elim oa (pure none) (fun a => (f a).run)
-  let MID : Option α → β → l := fun oa b =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (bindCont oa) (g b)
-      (optPostLeft postSome postNone)
-  let LHSpost : Option α → β → l := fun oa b =>
-    match oa with
-    | some a =>
-        MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a).run (g b) (optPostLeft postSome postNone)
-    | none => wp (g b) postNone Lean.Order.bot
-  have hpost : LHSpost = MID := by
-    funext oa b
-    cases oa with
-    | some a => rfl
-    | none =>
-        change wp (g b) postNone Lean.Order.bot =
-          MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure none) (g b)
-            (optPostLeft postSome postNone)
-        rw [Anchored.rwp_pure_left]
-        rfl
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x.run y LHSpost ≤
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (x >>= f).run (y >>= g) (optPostLeft postSome postNone)
-  rw [hpost]
-  have hbind := MAlgRelOrdered.rwp_bind_le (m₁ := m₁) (m₂ := m₂) (l := l)
-    (x := x.run) (y := y)
-    (f := bindCont) (g := g)
-    (post := optPostLeft postSome postNone)
-  refine le_trans hbind ?_
-  rw [show (x >>= f).run = x.run >>= bindCont by
-    simp only [OptionT.run_bind, Option.elimM, bindCont]]
+  simp only [rwpOptLeft, OptionT.run_bind, Option.elimM]
+  refine (rwp_bind_le x.run y _ g _).trans' (rwp_mono ?_)
+  rintro (_ | a) b
+  · exact (rwpOptLeft_fail_left (m₁ := m₁) (g b) postSome postNone).ge
+  · exact le_rfl
 
 /-- Bind law for the honest right-only `Option` WP. -/
 theorem rwpOptRight_bind_le (x : m₁ α) (y : OptionT m₂ β)
@@ -866,38 +586,11 @@ theorem rwpOptRight_bind_le (x : m₁ α) (y : OptionT m₂ β)
         (fun a b => rwpOptRight (f a) (g b) postSome postNone)
         (fun a => wp (f a) postNone Lean.Order.bot) ≤
       rwpOptRight (x >>= f) (y >>= g) postSome postNone := by
-  simp only [rwpOptRight]
-  let bindCont : Option β → m₂ (Option δ) := fun ob =>
-    Option.elim ob (pure none) (fun b => (g b).run)
-  let MID : α → Option β → l := fun a ob =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (bindCont ob)
-      (optPostRight postSome postNone)
-  let LHSpost : α → Option β → l := fun a ob =>
-    match ob with
-    | some b =>
-        MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (g b).run (optPostRight postSome postNone)
-    | none => wp (f a) postNone Lean.Order.bot
-  have hpost : LHSpost = MID := by
-    funext a ob
-    cases ob with
-    | some b => rfl
-    | none =>
-        change wp (f a) postNone Lean.Order.bot =
-          MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (pure none)
-            (optPostRight postSome postNone)
-        rw [Anchored.rwp_pure_right]
-        rfl
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x y.run LHSpost ≤
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (x >>= f) (y >>= g).run
-      (optPostRight postSome postNone)
-  rw [hpost]
-  have hbind := MAlgRelOrdered.rwp_bind_le (m₁ := m₁) (m₂ := m₂) (l := l)
-    (x := x) (y := y.run)
-    (f := f) (g := bindCont)
-    (post := optPostRight postSome postNone)
-  refine le_trans hbind ?_
-  rw [show (y >>= g).run = y.run >>= bindCont by
-    simp only [OptionT.run_bind, Option.elimM, bindCont]]
+  simp only [rwpOptRight, OptionT.run_bind, Option.elimM]
+  refine (rwp_bind_le x y.run f _ _).trans' (rwp_mono ?_)
+  rintro a (_ | b)
+  · exact (rwpOptRight_fail_right (m₂ := m₂) (f a) postSome postNone).ge
+  · exact le_rfl
 
 /-- Bind law for the honest two-sided `Option` WP. The four cases are:
 
@@ -917,68 +610,12 @@ theorem rwpOpt_bind_le
         (fun b => wp (g b) postNS estack⟨fun _ => postNN⟩)
         postNN ≤
       rwpOpt (x >>= f) (y >>= g) postSS postSN postNS postNN := by
-  simp only [rwpOpt]
-  let bindContF : Option α → m₁ (Option γ) := fun oa =>
-    Option.elim oa (pure none) (fun a => (f a).run)
-  let bindContG : Option β → m₂ (Option δ) := fun ob =>
-    Option.elim ob (pure none) (fun b => (g b).run)
-  let MID : Option α → Option β → l := fun oa ob =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (bindContF oa) (bindContG ob)
-      (optPostBoth postSS postSN postNS postNN)
-  let postSS' : α → β → l := fun a b =>
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a).run (g b).run
-      (optPostBoth postSS postSN postNS postNN)
-  let postSN' : α → l := fun a => wp (f a) postSN estack⟨fun _ => postNN⟩
-  let postNS' : β → l := fun b => wp (g b) postNS estack⟨fun _ => postNN⟩
-  have hpost : optPostBoth postSS' postSN' postNS' postNN = MID := by
-    funext oa ob
-    cases oa with
-    | some a =>
-        cases ob with
-        | some b => rfl
-        | none =>
-            change wp (f a) postSN estack⟨fun _ => postNN⟩ =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (f a) (pure none)
-                (optPostBoth postSS postSN postNS postNN)
-            rw [Anchored.rwp_pure_right]
-            rw [OptionT.wp_apply_eq]
-            congr 1
-            funext oc
-            cases oc with
-            | some c => rfl
-            | none => rfl
-    | none =>
-        cases ob with
-        | some b =>
-            change wp (g b) postNS estack⟨fun _ => postNN⟩ =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure none) (g b)
-                (optPostBoth postSS postSN postNS postNN)
-            rw [Anchored.rwp_pure_left]
-            rw [OptionT.wp_apply_eq]
-            congr 1
-            funext od
-            cases od with
-            | some d => rfl
-            | none => rfl
-        | none =>
-            change postNN =
-              MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (pure none) (pure none)
-                (optPostBoth postSS postSN postNS postNN)
-            rw [MAlgRelOrdered.rwp_pure]
-            rfl
-  change MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) x.run y.run
-      (optPostBoth postSS' postSN' postNS' postNN) ≤
-    MAlgRelOrdered.rwp (m₁ := m₁) (m₂ := m₂) (x >>= f).run (y >>= g).run
-      (optPostBoth postSS postSN postNS postNN)
-  rw [hpost]
-  have hbind := MAlgRelOrdered.rwp_bind_le (m₁ := m₁) (m₂ := m₂) (l := l)
-    (x := x.run) (y := y.run)
-    (f := bindContF) (g := bindContG)
-    (post := optPostBoth postSS postSN postNS postNN)
-  refine le_trans hbind ?_
-  rw [show (x >>= f).run = x.run >>= bindContF by
-        simp only [OptionT.run_bind, Option.elimM, bindContF],
-      show (y >>= g).run = y.run >>= bindContG by
-        simp only [OptionT.run_bind, Option.elimM, bindContG]]
+  simp only [rwpOpt, OptionT.run_bind, Option.elimM]
+  refine (rwp_bind_le x.run y.run _ _ _).trans' (rwp_mono ?_)
+  rintro (_ | a) (_ | b)
+  · exact (rwp_pure (m₁ := m₁) (m₂ := m₂) none none (optPostBoth postSS postSN postNS postNN)).ge
+  · exact (rwpOpt_fail_left (m₁ := m₁) (g b) postSS postSN postNS postNN).ge
+  · exact (rwpOpt_fail_right (m₂ := m₂) (f a) postSS postSN postNS postNN).ge
+  · exact le_rfl
 
 end MAlgRelOrdered.Anchored

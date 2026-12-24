@@ -115,16 +115,8 @@ lemma not_onlineBadAt_iff {P : Puzzle n S L Salt} {ℓ : Labels n m S L}
     {R : Finset (PathValue n m)} {t : Point n S L Salt Ctx} :
     ¬OnlineBadAt m mkCtx initAcc P ℓ R t ↔
       (∃ v, IsLegit m mkCtx initAcc P ℓ R t v) ∨ ∀ v, t ≠ pathInput m mkCtx initAcc P ℓ v := by
-  simp only [OnlineBadAt, not_and, not_forall, not_not, ne_eq]
-  constructor
-  · intro h
-    by_cases hv : ∃ v, t = pathInput m mkCtx initAcc P ℓ v
-    · exact Or.inl (h hv)
-    · exact Or.inr fun v hv' => hv ⟨v, hv'⟩
-  · rintro (h | h) hv
-    · exact h
-    · obtain ⟨v, hv⟩ := hv
-      exact absurd hv (h v)
+  rw [OnlineBadAt, not_and_or, or_comm]
+  simp
 
 variable [DecidableEq S] [DecidableEq L] [DecidableEq Salt] [DecidableEq Ctx]
 
@@ -174,11 +166,10 @@ lemma exists_of_legitLabelFrom_eq_some {P : Puzzle n S L Salt} {ℓ : Labels n m
   induction vs with
   | nil => simp [legitLabelFrom] at h
   | cons v vs ih =>
-      by_cases hv : IsLegit m mkCtx initAcc P ℓ R t v
-      · simp only [legitLabelFrom, hv, ↓reduceDIte, Option.some.injEq] at h
-        exact ⟨v, hv, h.symm⟩
-      · simp only [legitLabelFrom, hv, ↓reduceDIte] at h
-        exact ih h
+      rw [legitLabelFrom] at h
+      split_ifs at h with hv
+      · exact ⟨v, hv, (Option.some.inj h).symm⟩
+      · exact ih h
 
 lemma legitLabel_eq_none_iff {P : Puzzle n S L Salt} {ℓ : Labels n m S L}
     {R : Finset (PathValue n m)} {t : Point n S L Salt Ctx} :
@@ -213,12 +204,7 @@ for it. -/
 lemma mem_newlyReached_iff_exists {P : Puzzle n S L Salt} {ℓ : Labels n m S L}
     {R : Finset (PathValue n m)} {ts : List (Point n S L Salt Ctx)} {v : PathValue n m} :
     v ∈ newlyReached m mkCtx initAcc P ℓ R ts ↔ ∃ t ∈ ts, IsLegit m mkCtx initAcc P ℓ R t v := by
-  rw [mem_newlyReached]
-  constructor
-  · rintro ⟨hR, ht⟩
-    exact ⟨_, ht, hR, rfl⟩
-  · rintro ⟨t, ht, hR, rfl⟩
-    exact ⟨hR, ht⟩
+  grind [mem_newlyReached, IsLegit]
 
 end Legit
 
@@ -394,10 +380,8 @@ lemma idealPoint_run_of_mem_support {P : Puzzle n S L Salt} {ℓ : Labels n m S 
     (idealPoint m mkCtx initAcc P ℓ R t).run z.2 = pure z :=
   match h : legitLabel m mkCtx initAcc P ℓ R t with
   | some a => by
-      rw [idealPoint_of_legitLabel_eq_some h, StateT.run_pure, support_pure,
-        Set.mem_singleton_iff] at hz
-      subst hz
-      rw [idealPoint_of_legitLabel_eq_some h, StateT.run_pure]
+      rw [idealPoint_of_legitLabel_eq_some h, StateT.run_pure, mem_support_pure_iff] at hz
+      rw [idealPoint_of_legitLabel_eq_some h, StateT.run_pure, hz]
   | none => by
       rw [idealPoint_of_legitLabel_eq_none h] at hz ⊢
       exact QueryImpl.withCaching_run_some _ (QueryImpl.withCaching_run_caches _ _ _ z hz)
@@ -506,9 +490,8 @@ lemma idealPoint_run_bind {β : Type} {R : Finset (PathValue n m)} {t : Point n 
       ((oracleSpec n S L Salt Ctx).randomOracle t).run (programmedCache m mkCtx initAcc c P ℓ) >>=
         k' := by
   rcases hl : legitLabel m mkCtx initAcc P ℓ R t with _ | a
-  · have hnone : ∀ w, t ≠ pathInput m mkCtx initAcc P ℓ w :=
-      ((not_onlineBadAt_iff m mkCtx initAcc).mp ht).resolve_left fun ⟨v, hv⟩ =>
-        legitLabel_eq_none_iff.mp hl v hv
+  · have hnone : ∀ w, t ≠ pathInput m mkCtx initAcc P ℓ w := fun w hw =>
+      ht ⟨⟨w, hw⟩, legitLabel_eq_none_iff.mp hl⟩
     rw [idealPoint_of_legitLabel_eq_none hl, randomOracle.run_eq, randomOracle.run_eq,
       programmedCache_apply_of_forall_ne hnone]
     rcases hct : c t with _ | u
@@ -556,25 +539,20 @@ lemma not_bad_of_mem_support_batch_idealPoint {R : Finset (PathValue n m)}
     ¬Bad m mkCtx initAcc z.2 P ℓ := by
   induction ts generalizing c with
   | nil =>
-      rw [QueryImpl.batch_nil, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      subst hz
-      exact hc
+      rw [QueryImpl.batch_nil, StateT.run_pure, mem_support_pure_iff] at hz
+      rwa [hz]
   | cons t ts ih =>
-      simp only [QueryImpl.batch_cons, StateT.run_bind, StateT.run_pure, support_bind,
-        support_pure, Set.mem_iUnion, Set.mem_singleton_iff, exists_prop] at hz
+      simp only [QueryImpl.batch_cons, StateT.run_bind, StateT.run_pure, mem_support_bind_iff,
+        mem_support_pure_iff] at hz
       obtain ⟨w, hw, w', hw', rfl⟩ := hz
       refine ih (fun t' ht' => hts t' (List.mem_cons_of_mem _ ht')) ?_ hw'
       rcases hl : legitLabel m mkCtx initAcc P ℓ R t with _ | a
-      · have hnone : ∀ v, t ≠ pathInput m mkCtx initAcc P ℓ v :=
-          ((not_onlineBadAt_iff m mkCtx initAcc).mp (hts t List.mem_cons_self)).resolve_left
-            fun ⟨v, hv⟩ => legitLabel_eq_none_iff.mp hl v hv
-        rw [idealPoint_of_legitLabel_eq_none hl] at hw
+      · rw [idealPoint_of_legitLabel_eq_none hl] at hw
         rw [QueryImpl.withCaching_run_eq_cacheQuery _ hw]
-        exact not_bad_cacheQuery hc hnone _
-      · rw [idealPoint_of_legitLabel_eq_some hl, StateT.run_pure, support_pure,
-          Set.mem_singleton_iff] at hw
-        subst hw
-        exact hc
+        exact not_bad_cacheQuery hc
+          (fun v hv => hts t List.mem_cons_self ⟨⟨v, hv⟩, legitLabel_eq_none_iff.mp hl⟩) _
+      · rw [idealPoint_of_legitLabel_eq_some hl, StateT.run_pure, mem_support_pure_iff] at hw
+        rwa [hw]
 
 /-- The handler of the programmed experiment's online phase: uniform queries pass through, and
 each round is answered point by point by the lazy random oracle. -/
@@ -603,7 +581,7 @@ lemma preservesInv_idealImpl_compareBad (c₀ : (oracleSpec n S L Salt Ctx).Quer
   · rwa [eq_of_mem_support_idealImpl_inl hz]
   · obtain ⟨c, hc⟩ := exists_of_mem_support_idealImpl_inr hz
     rw [hc]
-    exact hs.imp (fun h => h.afterRound ts c) id
+    exact hs.imp_left fun h => h.afterRound ts c
 
 lemma preservesInv_idealImpl_compareInv (c₀ : (oracleSpec n S L Salt Ctx).QueryCache) :
     QueryImpl.PreservesInv (idealImpl m mkCtx initAcc P ℓ) (CompareInv m mkCtx initAcc P ℓ c₀) := by
@@ -614,11 +592,8 @@ lemma preservesInv_idealImpl_compareInv (c₀ : (oracleSpec n S L Salt Ctx).Quer
     rcases hs with hs | hs | hs
     · exact Or.inl (hs.afterRound ts w.2)
     · exact Or.inr (Or.inl hs)
-    · by_cases hts : ∃ t ∈ ts, OnlineBadAt m mkCtx initAcc P ℓ s.reached t
-      · obtain ⟨t, ht, hb⟩ := hts
-        exact Or.inl (IdealState.onlineBad_afterRound_of_mem ht hb w.2)
-      · simp only [not_exists, not_and] at hts
-        exact Or.inr (Or.inr (not_bad_of_mem_support_batch_idealPoint hts hs hw))
+    · exact or_iff_not_imp_left.2 fun hb => Or.inr <| not_bad_of_mem_support_batch_idealPoint
+        (fun t ht h => hb (IdealState.onlineBad_afterRound_of_mem ht h w.2)) hs hw
 
 /-- **Domination until Bad.** The ideal handler is dominated by the handler of the programmed
 experiment until online Bad or the generator's `Bad` for `c₀`, through the map sending a state to
@@ -629,31 +604,24 @@ theorem dominatedUntilBad_idealImpl (c₀ : (oracleSpec n S L Salt Ctx).QueryCac
     QueryImpl.DominatedUntilBad (idealImpl m mkCtx initAcc P ℓ) H
       (fun s => programmedCache m mkCtx initAcc s.cache P ℓ)
       (CompareInv m mkCtx initAcc P ℓ c₀) (CompareBad m mkCtx initAcc P ℓ c₀) := by
-  rintro (k | ts) s hinv hbad Q
-  · rw [idealImpl_inl_run, prEvent_map]
-    have h : ((H) (.inl k)).run (programmedCache m mkCtx initAcc s.cache P ℓ) =
-        (fun u => (u, programmedCache m mkCtx initAcc s.cache P ℓ)) <$>
-          (unifSpec.query k : ProbComp (Fin (k + 1))) := by
-      simp [unifFwdImpl, map_eq_bind_pure_comp]
-    rw [h, prEvent_map]
-    exact prEvent_mono _ _ _ fun _ h => h.1
-  · have hc : ¬Bad m mkCtx initAcc s.cache P ℓ := by
-      rcases hinv with h | h | h
-      · exact absurd (Or.inl h) hbad
-      · exact absurd (Or.inr h) hbad
-      · exact h
-    by_cases hts : ∃ t ∈ ts, OnlineBadAt m mkCtx initAcc P ℓ s.reached t
-    · obtain ⟨t, ht, hb⟩ := hts
-      refine le_of_eq_of_le (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz h => ?_) zero_le
-      obtain ⟨c, hc⟩ := exists_of_mem_support_idealImpl_inr hz
-      exact h.2 (Or.inl (hc ▸ IdealState.onlineBad_afterRound_of_mem ht hb c))
-    · simp only [not_exists, not_and] at hts
-      refine (prEvent_mono _ _ _ fun _ h => h.1).trans (le_of_eq ?_)
-      have h := batch_idealPoint_run_bind hts hc
+  refine .of_evalDistEq_or_bad fun t s hinv hbad => ?_
+  rcases t with k | ts
+  · left
+    rw [idealImpl_inl_run]
+    simp [unifFwdImpl]
+  · by_cases hts : ∀ t ∈ ts, ¬OnlineBadAt m mkCtx initAcc P ℓ s.reached t
+    · have h := batch_idealPoint_run_bind hts ((or_assoc.2 hinv).resolve_left hbad)
         (fun w => pure (w.1, programmedCache m mkCtx initAcc w.2 P ℓ)) pure fun _ _ _ => rfl
       rw [bind_pure, bind_pure_comp] at h
-      rw [idealImpl_inr_run, prEvent_map, QueryImpl.add_apply_inr, ← h, prEvent_map]
+      left
+      rw [idealImpl_inr_run, QueryImpl.add_apply_inr, ← h, Functor.map_map]
       rfl
+    · simp only [not_forall, not_not] at hts
+      obtain ⟨t, ht, hb⟩ := hts
+      right
+      intro z hz
+      obtain ⟨c, hc⟩ := exists_of_mem_support_idealImpl_inr hz
+      exact Or.inl (hc ▸ IdealState.onlineBad_afterRound_of_mem ht hb c)
 
 end Compare
 
@@ -735,13 +703,9 @@ theorem prEvent_onlineRun_le (E : Out → S → Prop) (σ : adv.State) (P : Puzz
           (IdealState.init c)}[
         E z.1 (ℓ .key) ∨ z.2.OnlineBad m mkCtx initAcc P ℓ ∨ Bad m mkCtx initAcc c P ℓ] := by
   rw [onlineRun_eq_map_run, prEvent_map]
-  have hinit : CompareInv m mkCtx initAcc P ℓ c (IdealState.init c) := by
-    by_cases h : Bad m mkCtx initAcc c P ℓ
-    · exact Or.inr (Or.inl h)
-    · exact Or.inr (Or.inr h)
   exact (dominatedUntilBad_idealImpl c).prEvent_simulateQ_run_le_map_or_bad
     (preservesInv_idealImpl_compareInv c) (preservesInv_idealImpl_compareBad c) (adv.online σ P)
-    (IdealState.init c) hinit fun z => E z.1 (ℓ .key)
+    (IdealState.init c) (Or.inr (em _)) fun z => E z.1 (ℓ .key)
 
 variable [SampleableType Salt]
 
@@ -780,10 +744,9 @@ theorem prEvent_guessExperiment_scheme_le_idealOutcomeExperiment [Finite Ctx]
     exact prEvent_le_one _
   · rw [realRun_eq_of_not_bad adv m mkCtx initAcc s hbad, programmedRun, idealOutcomeRest,
       prEvent_map]
-    refine (prEvent_onlineRun_le adv m mkCtx initAcc E _ _ _ _).trans (le_of_eq ?_)
-    refine prEvent_congr _ _ _ fun z => ?_
-    simp only [decide_eq_true_eq]
-    tauto
+    refine (prEvent_onlineRun_le adv m mkCtx initAcc E _ _ _ _).trans_eq
+      (prEvent_congr _ _ _ fun z => ?_)
+    simp only [decide_eq_true_eq, or_comm]
 
 end OutcomeExperiment
 
@@ -859,10 +822,9 @@ theorem programmedExperiment_win_le_idealExperiment :
     rw [programmedRest, Functor.map_map]
     exact id_map _
   rw [hrest, idealRest, idealOutcomeRest, Functor.map_map, prEvent_map]
-  refine (prEvent_onlineWin_le adv m mkCtx initAcc _ _ _ _).trans (le_of_eq ?_)
-  refine prEvent_congr _ _ _ fun z => ?_
-  simp only [IdealOutcome.toResult, decide_eq_true_eq]
-  tauto
+  refine (prEvent_onlineWin_le adv m mkCtx initAcc _ _ _ _).trans_eq
+    (prEvent_congr _ _ _ fun z => ?_)
+  simp only [IdealOutcome.toResult, decide_eq_true_eq, or_comm]
 
 /-- The generator's `Bad` in the ideal experiment is `Bad` on the seed. -/
 lemma prEvent_idealExperiment_genBad :

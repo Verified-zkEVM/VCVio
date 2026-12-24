@@ -12,7 +12,8 @@ public import HashSig.GXMSS.Interval.FrontierCount
 
 Counts of frontier nodes for small intervals, including intervals that touch either end of the
 tree, one where `frontier_card_le_inactive` holds with equality, and one where
-`frontier_card_le_two_mul` is the smaller bound.
+`frontier_card_le_two_mul` is the smaller bound. The last test evaluates the list
+`Subtree.frontierNodes`.
 -/
 
 public section
@@ -65,5 +66,17 @@ theorem interior78_frontier_card_le_two_mul_lt_inactive :
     Fintype.card (Subtree.FrontierNode (⟨7, 8, by decide⟩ : Interval 4)) ≤ 2 * 4 ∧
       2 * 4 < 2 ^ 4 - (⟨7, 8, by decide⟩ : Interval 4).length :=
   ⟨frontier_card_le_two_mul _, by decide⟩
+
+/-! ## The list of frontier nodes
+
+This test evaluates `Subtree.frontierNodes` with `decide`, as pairs of height and index. It fails if
+the order of the list changes or if it stops reducing in the kernel. -/
+
+/-- For `[2, 4]` the list holds `(0, 5)`, then `(1, 0)` and `(1, 3)`: at height one, both
+candidate siblings are frontier nodes. -/
+theorem interior24_frontierNodes :
+    (Subtree.frontierNodes (⟨2, 4, by decide⟩ : Interval 3)).map
+        (fun node => (node.val.1.val, node.val.2.val)) = [(0, 5), (1, 0), (1, 3)] := by
+  decide
 
 end GXMSS.IntervalFrontierCountProbe
