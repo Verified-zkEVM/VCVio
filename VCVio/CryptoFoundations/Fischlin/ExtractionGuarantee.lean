@@ -46,35 +46,25 @@ private theorem log_length_le_of_mem_support_run_run {ι : Type} {hashSpec : Ora
     {z : (α × QueryLog hashSpec) × σ}
     (hz : z ∈ support ((simulateQ (unifSpec.passthrough + so.withLogging) oa).run.run s)) :
     z.1.2.length ≤ Q := by
-  induction oa using OracleComp.inductionOn generalizing Q s z with
-  | pure a =>
-    simp only [simulateQ_pure, WriterT.run_pure', StateT.run_pure, mem_support_pure_iff] at hz
-    subst hz
-    simp
-  | query_bind t k ih =>
-    rw [OracleComp.isQueryBoundP_query_bind_iff] at hQ
-    simp only [simulateQ_bind, simulateQ_spec_query, WriterT.run_bind', StateT.run_bind,
-      StateT.run_map, mem_support_bind_iff, support_map, Set.mem_image] at hz
-    obtain ⟨⟨⟨u, w⟩, s'⟩, hstep, z', hz', rfl⟩ := hz
-    simp only [Prod.map_snd, List.length_append]
-    cases t with
-    | inl i =>
-      change ((u, w), s') ∈ support ((fun u => ((u, (∅ : QueryLog hashSpec)), s)) <$>
-        (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp) i)) at hstep
-      rw [support_map] at hstep
-      obtain ⟨_, _, hw⟩ := hstep
-      cases hw
-      simpa using ih u (by simpa using hQ.2 u) _ hz'
-    | inr j =>
-      change ((u, w), s') ∈ support (((so.withLogging j).run).run s) at hstep
-      rw [QueryImpl.run_withLogging_apply, StateT.run_bind, mem_support_bind_iff] at hstep
-      obtain ⟨_, _, hw⟩ := hstep
-      simp only [StateT.run_pure, mem_support_pure_iff, Prod.mk.injEq] at hw
-      obtain ⟨⟨_, rfl⟩, _⟩ := hw
-      have := ih u (by simpa using hQ.2 u) s' hz'
-      have hQ0 : 0 < Q := by simpa using hQ.1
-      simp only [List.length_singleton]
-      omega
+  let impl : QueryImpl (unifSpec + hashSpec) (WriterT (QueryLog hashSpec) (StateT σ ProbComp)) :=
+    unifSpec.passthrough + so.withLogging
+  have hunif (i : ℕ) (s : σ) : (impl (.inl i)).run.run s =
+      (fun u => ((u, ∅), s)) <$> (unifSpec.query i : ProbComp _) := rfl
+  have hhash (j : ι) (s : σ) : (impl (.inr j)).run.run s =
+      (fun v => ((v.1, [⟨j, v.1⟩]), v.2)) <$> (so j).run s := by
+    simp [impl]
+  have hz' : (z.1.1, z.2, z.1.2) ∈
+      support ((simulateQ ⟨fun t => WriterT.appendToState (impl t)⟩ oa).run (s, ∅)) := by
+    rw [← OracleComp.writerToState_simulateQ]
+    simp only [WriterT.appendToState, StateT.run_mk, support_map]
+    exact ⟨z, hz, by simp⟩
+  have h := hQ.cost_le_of_mem_support_run_simulateQ (fun st => st.2.length) ?_ ?_ (s, ∅) _ hz'
+  · simpa using h
+  all_goals
+    rintro (i | j) ht st y hy <;>
+      simp only [WriterT.appendToState, StateT.run_mk, hunif, hhash, Functor.map_map,
+        support_map] at hy ht <;>
+      obtain ⟨_, _, rfl⟩ := hy <;> simp_all
 
 variable [DecidableEq Stmt] [DecidableEq Commit] [DecidableEq Chal] [DecidableEq Resp]
   [DecidableEq M]
@@ -142,28 +132,12 @@ theorem extraction_success_ge_acceptance_sub_error
     Pr{let z ← knowledgeRun σ hr ρ b S M adv x msg}[z.1 = true] -
         knowledgeSoundnessError Q ρ b S ≤
       Pr{let z ← knowledgeRun σ hr ρ b S M adv x msg}[z.2.any (rel x) = true] := by
-  classical
-  let : MeasurableSpace (Bool × Option Wit) := ⊤
-  let run := knowledgeRun σ hr ρ b S M adv x msg
-  have hbad : 𝒟[run] {z | z.1 = true ∧ z.2.any (rel x) ≠ true} ≤
-      knowledgeSoundnessError Q ρ b S := by
-    have heq : 𝒟[run] {z | z.1 = true ∧ z.2.any (rel x) ≠ true} =
-        𝒟[knowledgeSoundnessExperiment σ hr ρ b S M adv.run x msg] {true} := by
-      rw [← knowledgeRun_bad, evalDist_map_apply_of_discrete _ _ (measurableSet_singleton true)]
-      congr 1
-      ext z
-      simp [Bool.not_eq_true]
-    rw [heq]
-    exact knowledgeSoundness σ hr ρ b S M hss hur adv Q hρ hQ x msg
-  rw [prEvent_eq_evalDist_of_discrete, prEvent_eq_evalDist_of_discrete]
-  apply tsub_le_iff_right.mpr
-  calc
-    𝒟[run] {z | z.1 = true} ≤ 𝒟[run]
-        ({z | z.2.any (rel x) = true} ∪ {z | z.1 = true ∧ z.2.any (rel x) ≠ true}) :=
-      measure_mono (by intro z hz; by_cases h : z.2.any (rel x) = true <;> simp_all)
-    _ ≤ 𝒟[run] {z | z.2.any (rel x) = true} +
-        𝒟[run] {z | z.1 = true ∧ z.2.any (rel x) ≠ true} := measure_union_le _ _
-    _ ≤ _ := add_le_add le_rfl hbad
+  rw [tsub_le_iff_right]
+  refine (prEvent_le_prEvent_add_prEvent_and_not _ _ (·.2.any (rel x) = true)).trans
+    (add_le_add_right ?_ _)
+  convert knowledgeSoundness σ hr ρ b S M hss hur adv Q hρ hQ x msg using 1
+  rw [← knowledgeRun_bad, ← prEvent_eq_evalDist_singleton, prEvent_map]
+  simp [Bool.not_eq_true]
 
 /-- **Fischlin's online extractor: running time and success.** Fix a price for each primitive
 operation of the extractor (`OnlineExtractPrices`). For a prover making at most `Q`

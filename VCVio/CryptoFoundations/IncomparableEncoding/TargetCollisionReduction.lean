@@ -155,11 +155,8 @@ theorem word_eq_of_mem_retry [SampleableType R]
     (msg : M) (ep : E) (K : ℕ) (word : Codeword n radix) (r : R)
     (hreturned : some (word, r) ∈ support (bridge.enc.retry ($ᵗ R) pp msg ep K)) :
     word = bridge.word (bridge.th.eval pp (bridge.epochToTweak ep) (msg, r)) := by
-  have hvalue := IncomparableEncoding.Retry.encode_eq_some_of_mem_retry
-    bridge.enc ($ᵗ R) pp msg ep K word r hreturned
-  rw [bridge.encode_eq] at hvalue
-  split_ifs at hvalue
-  exact Option.some.inj hvalue.symm
+  have hvalue := Retry.encode_eq_some_of_mem_retry _ _ pp msg ep K word r hreturned
+  grind [bridge.encode_eq]
 
 /-- The target index is the first source record that witnesses the submitted collision. If no
 record witnesses it, the index is the out-of-range value `transcript.length`. -/
@@ -186,41 +183,21 @@ theorem valid_implies_hash_collision [DecidableEq M] [DecidableEq R] [DecidableE
     (hwin : TargetCollisionResistance.valid bridge.enc pp transcript collision = true) :
     SM_DT_RTCR_IsCollision (hashProblem bridge p K) pp (targetHistory bridge transcript)
       (witnessIndex bridge pp transcript collision, collision.1, collision.2.1) = true := by
-  have hexists := List.any_eq_true.mp hwin
   have hindex : witnessIndex bridge pp transcript collision < transcript.length :=
-    List.findIdx_lt_length_of_exists hexists
-  let entry := transcript[witnessIndex bridge pp transcript collision]
-  have hwitness : witnesses bridge.enc pp collision entry = true :=
+    List.findIdx_lt_length_of_exists (List.any_eq_true.mp hwin)
+  have hwitness : witnesses bridge.enc pp collision
+      transcript[witnessIndex bridge pp transcript collision] = true :=
     List.findIdx_getElem (w := hindex)
-  have hslot : (targetHistory bridge transcript)[witnessIndex bridge pp transcript collision]? =
-      some (targetRecord bridge entry) := by
-    rw [targetHistory_getElem?, List.getElem?_eq_getElem hindex]
-    rfl
-  cases hvalue : bridge.enc.encode pp collision.1 collision.2.1 collision.2.2 with
-  | none => simp [witnesses, hvalue] at hwitness
-  | some candidateWord =>
-      cases hresult : entry.result with
-      | none => simp [witnesses, hvalue, hresult] at hwitness
-      | some result =>
-          rcases result with ⟨targetWord, targetRandomizer⟩
-          have hconditions : entry.epoch = collision.2.2 ∧
-              targetWord = candidateWord ∧
-              (entry.message, targetRandomizer) ≠ (collision.1, collision.2.1) := by
-            simpa only [witnesses, hvalue, hresult, decide_eq_true_eq] using hwitness
-          have hold := hformed entry (List.getElem_mem hindex) targetWord targetRandomizer hresult
-          have hnew : candidateWord = bridge.word
-              (bridge.th.eval pp (bridge.epochToTweak collision.2.2)
-                (collision.1, collision.2.1)) := by
-            rw [bridge.encode_eq] at hvalue
-            split_ifs at hvalue; simp_all
-          have hhash : bridge.th.eval pp (bridge.epochToTweak entry.epoch)
-              (entry.message, targetRandomizer) =
-              bridge.th.eval pp (bridge.epochToTweak entry.epoch)
-                (collision.1, collision.2.1) := by
-            apply bridge.word_injective
-            rw [← hold, hconditions.2.1, hnew, hconditions.1]
-          simp [SM_DT_RTCR_IsCollision, hslot, targetRecord, hashProblem,
-            hresult, hconditions.2.2.symm, hhash]
+  have hold := hformed _ (List.getElem_mem hindex)
+  unfold witnesses at hwitness
+  split at hwitness
+  next word target r hvalue hresult =>
+    obtain ⟨hep, rfl, hne⟩ := of_decide_eq_true hwitness
+    rw [bridge.encode_eq, Option.ite_none_right_eq_some, Option.some_inj, hold _ _ hresult,
+      bridge.word_injective.eq_iff, ← hep] at hvalue
+    simp [SM_DT_RTCR_IsCollision, targetHistory_getElem?, hindex, targetRecord, hashProblem,
+      hresult, hne.symm, hvalue.2]
+  · contradiction
 
 /-! ## The coupled run behind the encoding reduction
 
@@ -314,9 +291,7 @@ is well formed. -/
 /-- The two histories start empty and agree. -/
 theorem coupledInv_empty (bridge : Bridge PP M R E Tweak Y n radix) (pp : PP) :
     CoupledInv bridge pp ([], []) := by
-  constructor
-  · rfl
-  · simp [WellFormed]
+  simp [CoupledInv, targetHistory, WellFormed]
 
 /-- Under the history relation, one source query and its hash simulation have identical
 returned values and next states. -/
@@ -328,124 +303,44 @@ private theorem coupledOracles_eq_sourceCoupled_of_inv
       SM_DT_RTCR_State Tweak M R) (hinv : CoupledInv bridge pp state) :
     (coupledOracles bridge p K pp q).run state =
       (sourceCoupledOracles bridge p K pp q).run state := by
-  cases q with
-  | inl random =>
-      have hsimple :
-          (fun answer => (answer.1, state.1, answer.2)) <$>
-            (SM_DT_RTCR_oracles (hashProblem bridge p K) pp (.inl random)).run state.2 =
-          (fun answer => (answer, state)) <$> (unifSpec.query random : ProbComp _) := by
-        simp [SM_DT_RTCR_oracles, QueryImpl.ofLift_eq_id']
-      change (fun answer => (answer.1, state.1, answer.2)) <$>
-          (SM_DT_RTCR_oracles (hashProblem bridge p K) pp (.inl random)).run state.2 =
-        (fun answer => (answer, state)) <$> (unifSpec.query random : ProbComp _)
-      exact hsimple
-  | inr query =>
-      rcases query with ⟨msg, ep⟩
-      have hreject :
-          (p ≤ state.2.length ∨
-            TweakReserved Prod.fst state.2 (bridge.epochToTweak ep)) ↔
-            TargetCollisionResistance.rejected p state.1 ep = true := by
-        rw [hinv.1, ← rejected_iff_target_rejected bridge p state.1 ep]
-      by_cases h : TargetCollisionResistance.rejected p state.1 ep = true
-      · have ht := hreject.mpr h
-        simp [coupledOracles, liftedOracles, challengeLift, sourceCoupledOracles,
-          sourceCoupledChallenge, SM_DT_RTCR_oracles, SM_DT_RTCR_challengeOracle,
-          QueryImpl.mapStateTBase, QueryImpl.flattenStateT, h, ht,
-          TargetCollisionResistance.finish, hashProblem]
-      · have ht : ¬ (p ≤ state.2.length ∨
-            TweakReserved Prod.fst state.2 (bridge.epochToTweak ep)) := by
-          intro ht
-          exact h (hreject.mp ht)
-        have hsimple :
-            (fun answer : Option (Y × R) =>
-              (answer.map fun pair => (bridge.word pair.1, pair.2),
-                state.1 ++ [⟨ep, msg, answer.map fun pair => (bridge.word pair.1, pair.2)⟩],
-                state.2 ++ [(bridge.epochToTweak ep, msg, answer.map Prod.snd)])) <$>
-              SM_DT_RTCR_resample (hashProblem bridge p K) pp
-                (bridge.epochToTweak ep) msg K =
-            (fun answer : Option (Codeword n radix × R) =>
-              (answer, state.1 ++ [⟨ep, msg, answer⟩],
-                state.2 ++ [targetRecord bridge ⟨ep, msg, answer⟩])) <$>
-              bridge.enc.retry ($ᵗ R) pp msg ep K := by
-          rw [retry_eq_resample bridge p K pp msg ep]
-          simp only [PFunctor.FreeM.map_eq_map, Functor.map_map,
-            hashProblem, targetRecord]
-          simp [Option.map_map, Function.comp_def]
-        simpa [coupledOracles, liftedOracles, challengeLift, sourceCoupledOracles,
-          sourceCoupledChallenge, SM_DT_RTCR_oracles, SM_DT_RTCR_challengeOracle,
-          QueryImpl.mapStateTBase, QueryImpl.flattenStateT, h, ht,
-          TargetCollisionResistance.finish, hashProblem] using hsimple
+  obtain ⟨transcript, _⟩ := state
+  obtain ⟨rfl : _ = targetHistory bridge transcript, -⟩ := hinv
+  rcases q with random | ⟨msg, ep⟩
+  · simp [coupledOracles, liftedOracles, sourceCoupledOracles, SM_DT_RTCR_oracles,
+      QueryImpl.simulateQ_add_liftM_query_left]
+  · have hreject := rejected_iff_target_rejected bridge p transcript ep
+    by_cases h : TargetCollisionResistance.rejected p transcript ep = true
+    · simp [coupledOracles, liftedOracles, challengeLift_apply, sourceCoupledOracles,
+        sourceCoupledChallenge_apply, SM_DT_RTCR_oracles, h, hreject.mp h,
+        TargetCollisionResistance.finish, hashProblem]
+    · simp [coupledOracles, liftedOracles, challengeLift_apply, sourceCoupledOracles,
+        sourceCoupledChallenge_apply, SM_DT_RTCR_oracles, h, mt hreject.mpr h,
+        TargetCollisionResistance.finish, hashProblem, retry_eq_resample bridge p K,
+        targetRecord, Function.comp_def]
 
-/-- The direct challenge handler maintains history alignment and full-word correctness on every
-returned path. Missing execution mass contributes no path and is left unchanged. -/
-private theorem sourceCoupledChallenge_preserves_inv [DecidableEq E] [SampleableType R]
-    (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP)
-    (q : M × E)
-    (state : TargetCollisionResistance.Transcript M R E n radix ×
-      SM_DT_RTCR_State Tweak M R) (hinv : CoupledInv bridge pp state)
-    (out : Option (Codeword n radix × R) ×
-      (TargetCollisionResistance.Transcript M R E n radix ×
-        SM_DT_RTCR_State Tweak M R))
-    (hout : out ∈ support ((sourceCoupledChallenge bridge p K pp q).run state)) :
-    CoupledInv bridge pp out.2 := by
-  rcases q with ⟨msg, ep⟩
+/-- Every query of the coupled source handler keeps the two histories aligned and the recorded words
+correct. Random draws leave both histories unchanged. -/
+private theorem sourceCoupledOracles_preservesInv [DecidableEq E] [SampleableType R]
+    (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP) :
+    QueryImpl.PreservesInv (sourceCoupledOracles bridge p K pp) (CoupledInv bridge pp) := by
+  refine .add (fun _ => StateT.preservesInv_monadLift _ _) ?_
+  rintro ⟨msg, ep⟩ state hinv out hout
   by_cases hreject : TargetCollisionResistance.rejected p state.1 ep = true
-  · have hrun : (sourceCoupledChallenge bridge p K pp (msg, ep)).run state =
-        pure (none, state) := by simp [sourceCoupledChallenge, hreject]
-    rw [hrun] at hout
-    have heq := (mem_support_pure_iff _ _).mp hout
-    subst out
+  · obtain rfl : out = (none, state) := by simpa [sourceCoupledChallenge_apply, hreject] using hout
     exact hinv
-  · have hrun : (sourceCoupledChallenge bridge p K pp (msg, ep)).run state =
-        bridge.enc.retry ($ᵗ R) pp msg ep K >>= fun answer =>
-          pure (answer, (state.1 ++ [⟨ep, msg, answer⟩],
-            state.2 ++ [targetRecord bridge ⟨ep, msg, answer⟩])) := by
-      simp [sourceCoupledChallenge, hreject]
-    rw [hrun] at hout
-    obtain ⟨answer, hanswer, hreturned⟩ := (mem_support_bind_iff _ _ _).mp hout
-    have heq := (mem_support_pure_iff _ _).mp hreturned
-    subst out
-    constructor
-    · simp [hinv.1, targetHistory]
-    · intro entry hmem word r hresult
-      rcases List.mem_append.mp hmem with hold | hnew
-      · exact hinv.2 entry hold word r hresult
-      · have hentry : entry = (⟨ep, msg, answer⟩ :
-            TargetCollisionResistance.Record M R E n radix) := by
-          simpa using hnew
-        subst entry
-        have hanswer' : answer = some (word, r) := hresult
-        subst answer
-        exact word_eq_of_mem_retry bridge pp msg ep K word r hanswer
+  · obtain ⟨answer, hanswer, rfl⟩ : ∃ answer ∈ support (bridge.enc.retry ($ᵗ R) pp msg ep K),
+        (answer, state.1 ++ [⟨ep, msg, answer⟩],
+          state.2 ++ [targetRecord bridge ⟨ep, msg, answer⟩]) = out := by
+      simpa [sourceCoupledChallenge_apply, hreject] using hout
+    refine ⟨by simp [hinv.1, targetHistory], fun entry hmem word r hresult => ?_⟩
+    rcases List.mem_append.mp hmem with hold | hnew
+    · exact hinv.2 entry hold word r hresult
+    · obtain rfl := List.mem_singleton.mp hnew
+      exact word_eq_of_mem_retry bridge pp msg ep K word r (hresult ▸ hanswer)
 
-/-- Ordinary random draws leave both histories alone; the challenge case uses the preceding
-invariant lemma. -/
-private theorem sourceCoupledOracles_preserves_inv [DecidableEq E] [SampleableType R]
-    (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP)
-    (q : (unifSpec + TargetCollisionResistance.challengeSpec M R E n radix).Domain)
-    (state : TargetCollisionResistance.Transcript M R E n radix ×
-      SM_DT_RTCR_State Tweak M R) (hinv : CoupledInv bridge pp state)
-    (out : (unifSpec + TargetCollisionResistance.challengeSpec M R E n radix).Range q ×
-      (TargetCollisionResistance.Transcript M R E n radix ×
-        SM_DT_RTCR_State Tweak M R))
-    (hout : out ∈ support ((sourceCoupledOracles bridge p K pp q).run state)) :
-    CoupledInv bridge pp out.2 := by
-  cases q with
-  | inl random =>
-      have hrun : (sourceCoupledOracles bridge p K pp (.inl random)).run state =
-          (fun answer => (answer, state)) <$> (unifSpec.query random : ProbComp _) := by
-        rfl
-      rw [hrun] at hout
-      simp only [support_map, Set.mem_image] at hout
-      obtain ⟨answer, _, heq⟩ := hout
-      subst out
-      exact hinv
-  | inr query =>
-      exact sourceCoupledChallenge_preserves_inv bridge p K pp query state hinv out hout
-
-/-- Adaptive source and target simulations agree on the full paired state from an aligned
-starting point. The theorem is an equality of partial computations, so returned failure and
-unreturned mass are retained. -/
+/-- The coupled handler and the direct source handler give the same run of every program from
+histories satisfying `CoupledInv`. This is an equality of computations, so exhausted queries and
+missing mass are kept. -/
 private theorem coupled_run_eq_source [DecidableEq E] [DecidableEq Tweak] [SampleableType R]
     (bridge : Bridge PP M R E Tweak Y n radix) (p K : ℕ) (pp : PP)
     {α : Type}
@@ -454,16 +349,10 @@ private theorem coupled_run_eq_source [DecidableEq E] [DecidableEq Tweak] [Sampl
       SM_DT_RTCR_State Tweak M R) (hinv : CoupledInv bridge pp state) :
     (simulateQ (coupledOracles bridge p K pp) program).run state =
       (simulateQ (sourceCoupledOracles bridge p K pp) program).run state := by
-  induction program using OracleComp.inductionOn generalizing state with
-  | pure value => rfl
-  | query_bind q next ih =>
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
-        OracleQuery.input_query, id_map, StateT.run_bind]
-      rw [coupledOracles_eq_sourceCoupled_of_inv bridge p K pp q state hinv]
-      apply bind_congr_of_forall_mem_support
-      intro output houtput
-      exact ih output.1 output.2
-        (sourceCoupledOracles_preserves_inv bridge p K pp q state hinv output houtput)
+  simpa using (OracleComp.map_run_simulateQ_eq_of_query_map_eq_inv' _ _ (CoupledInv bridge pp) id
+    (sourceCoupledOracles_preservesInv bridge p K pp)
+    (fun q s hs => by simp [coupledOracles_eq_sourceCoupled_of_inv bridge p K pp q s hs])
+    program state hinv).symm
 
 /-- Forgetting the target history gives exactly the source challenge handler. -/
 private theorem sourceCoupledOracles_proj [DecidableEq E] [SampleableType R]
@@ -477,22 +366,11 @@ private theorem sourceCoupledOracles_proj [DecidableEq E] [SampleableType R]
   | inl random =>
       simp [sourceCoupledOracles, TargetCollisionResistance.oracles]
   | inr query =>
-      rcases query with ⟨msg, ep⟩
-      change _ = (TargetCollisionResistance.challengeOracle (encodingProblem bridge p K) pp
-        (msg, ep)).run state.1
-      by_cases hlen : p ≤ state.1.length
-      · rw [TargetCollisionResistance.challengeOracle_run_of_full
-          (prob := encodingProblem bridge p K) hlen]
-        simp [sourceCoupledOracles, sourceCoupledChallenge, TargetCollisionResistance.rejected,
-          hlen]
-      by_cases hused : TargetCollisionResistance.used state.1 ep
-      · rw [TargetCollisionResistance.challengeOracle_run_of_reused hused]
-        simp [sourceCoupledOracles, sourceCoupledChallenge, TargetCollisionResistance.rejected,
-          hused]
-      · rw [TargetCollisionResistance.challengeOracle_run_of_fresh
-          (prob := encodingProblem bridge p K) (Nat.lt_of_not_le hlen) hused]
-        simp [sourceCoupledOracles, sourceCoupledChallenge, TargetCollisionResistance.rejected,
-          encodingProblem, hlen, hused]
+      obtain ⟨msg, ep⟩ := query
+      by_cases hreject : TargetCollisionResistance.rejected p state.1 ep = true <;>
+        simp [sourceCoupledOracles, sourceCoupledChallenge_apply, TargetCollisionResistance.oracles,
+          TargetCollisionResistance.challengeOracle_apply, TargetCollisionResistance.finish,
+          encodingProblem, hreject]
 
 /-- Source simulation is the first projection of the direct paired simulation. -/
 theorem sourceCoupled_run_proj [DecidableEq E] [SampleableType R]
@@ -503,11 +381,9 @@ theorem sourceCoupled_run_proj [DecidableEq E] [SampleableType R]
       SM_DT_RTCR_State Tweak M R) :
     Prod.map id Prod.fst <$> (simulateQ (sourceCoupledOracles bridge p K pp) program).run state =
       (simulateQ (TargetCollisionResistance.oracles (encodingProblem bridge p K) pp)
-        program).run state.1 := by
-  exact OracleComp.map_run_simulateQ_eq_of_query_map_eq
-    (sourceCoupledOracles bridge p K pp)
-    (TargetCollisionResistance.oracles (encodingProblem bridge p K) pp)
-    Prod.fst (sourceCoupledOracles_proj bridge p K pp) program state
+        program).run state.1 :=
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ Prod.fst
+    (sourceCoupledOracles_proj bridge p K pp) program state
 
 /-- Every returned path of an adaptive source adversary retains the coupled history invariant. -/
 theorem sourceCoupled_run_preserves_inv [DecidableEq E] [SampleableType R]
@@ -520,9 +396,7 @@ theorem sourceCoupled_run_preserves_inv [DecidableEq E] [SampleableType R]
       SM_DT_RTCR_State Tweak M R))
     (hout : out ∈ support ((simulateQ (sourceCoupledOracles bridge p K pp) program).run state)) :
     CoupledInv bridge pp out.2 :=
-  OracleComp.simulateQ_run_preservesInv (sourceCoupledOracles bridge p K pp) (CoupledInv bridge pp)
-    (fun q state hinv out hout =>
-      sourceCoupledOracles_preserves_inv bridge p K pp q state hinv out hout)
+  OracleComp.simulateQ_run_preservesInv _ _ (sourceCoupledOracles_preservesInv bridge p K pp)
     program state hinv out hout
 
 /-- Flattening the hash game around the source adversary yields the same coupled program from
@@ -536,11 +410,8 @@ theorem nested_run_eq_source [DecidableEq E] [DecidableEq Tweak] [SampleableType
         ([] : SM_DT_RTCR_State Tweak M R) =
       (fun result => ((result.1, result.2.1), result.2.2)) <$>
         (simulateQ (sourceCoupledOracles bridge p K pp) program).run ([], []) := by
-  rw [OracleComp.simulateQ_mapStateTBase_run_eq_map_flattenStateT]
-  change (fun result => ((result.1, result.2.1), result.2.2)) <$>
-      (simulateQ (coupledOracles bridge p K pp) program).run ([], []) = _
-  rw [coupled_run_eq_source bridge p K pp program ([], [])
-    (coupledInv_empty bridge pp)]
+  rw [OracleComp.simulateQ_mapStateTBase_run_eq_map_flattenStateT, ← coupledOracles,
+    coupled_run_eq_source bridge p K pp program ([], []) (coupledInv_empty bridge pp)]
 
 /-! ## The encoding target-collision bound
 
@@ -603,16 +474,12 @@ private theorem sourceObservation_implies_targetObservation
     (hresult : result ∈ support (runCoupled bridge p K source))
     (hwin : sourceObservation bridge result = true) :
     targetObservation bridge p K result = true := by
-  unfold runCoupled at hresult
-  obtain ⟨pp, _, hrest⟩ := support_bind_exists hresult
-  obtain ⟨output, hrun, hpure⟩ := support_bind_exists hrest
-  have heq := (mem_support_pure_iff _ _).mp hpure
-  subst result
-  have hinv := sourceCoupled_run_preserves_inv bridge p K pp
+  simp only [runCoupled, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hresult
+  obtain ⟨pp, _, output, hrun, rfl⟩ := hresult
+  obtain ⟨hhistory, hformed⟩ := sourceCoupled_run_preserves_inv bridge p K pp
     (source.find pp) ([], []) (coupledInv_empty bridge pp) output hrun
-  have htarget := valid_implies_hash_collision bridge p K pp output.2.1 output.1
-    hinv.2 (by simpa [sourceObservation] using hwin)
-  simpa [targetObservation, hinv.1] using htarget
+  simpa [targetObservation, hhistory] using
+    valid_implies_hash_collision bridge p K pp output.2.1 output.1 hformed hwin
 
 /-- The source Boolean experiment is the first-history observation of the common sample. -/
 private theorem source_experiment_eq_coupled
@@ -621,13 +488,10 @@ private theorem source_experiment_eq_coupled
     (source : TargetCollisionResistance.Adversary (encodingProblem bridge p K)) :
     TargetCollisionResistance.experiment source =
       sourceObservation bridge <$> runCoupled bridge p K source := by
-  unfold TargetCollisionResistance.experiment runCoupled sourceObservation
-  simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
-  apply congrArg (fun (f : PP → ProbComp Bool) => bridge.th.seedGen >>= f)
-  funext pp
+  simp only [TargetCollisionResistance.experiment, runCoupled, map_bind, map_pure]
+  refine bind_congr fun pp => ?_
   rw [← sourceCoupled_run_proj bridge p K pp (source.find pp) ([], [])]
-  simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
-  rfl
+  simp [encodingProblem, sourceObservation]
 
 /-- The SM-rTCR experiment of the constructed adversary observes the same common sample. -/
 private theorem target_experiment_eq_coupled
@@ -637,14 +501,10 @@ private theorem target_experiment_eq_coupled
     (source : TargetCollisionResistance.Adversary (encodingProblem bridge p K)) :
     SM_DT_RTCR_Experiment (reduction bridge p K source) =
       targetObservation bridge p K <$> runCoupled bridge p K source := by
-  unfold SM_DT_RTCR_Experiment reduction runCoupled targetObservation
-  simp only [simulateQ_bind, StateT.run_bind, bind_assoc, pure_bind,
-    map_eq_bind_pure_comp, Function.comp_def]
-  apply congrArg (fun (f : PP → ProbComp Bool) => bridge.th.seedGen >>= f)
-  funext pp
-  rw [nested_run_eq_source bridge p K pp (source.find pp)]
-  simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind]
-  rfl
+  simp only [SM_DT_RTCR_Experiment, reduction, runCoupled, map_bind, map_pure, simulateQ_bind,
+    StateT.run_bind, nested_run_eq_source]
+  refine bind_congr fun pp => ?_
+  simp [targetObservation]
 
 /-- DKKW25 Lemmas 6 and 8: the encoding target-collision advantage of `source` is at most the
 SM-rTCR advantage of `reduction source`, for every record cap `p` and retry cap `K`, including zero.
@@ -656,22 +516,13 @@ theorem advantage_le_hash
     (source : TargetCollisionResistance.Adversary (encodingProblem bridge p K)) :
     TargetCollisionResistance.advantage source ≤
       SM_DT_RTCR_Advantage (reduction bridge p K source) := by
-  unfold TargetCollisionResistance.advantage SM_DT_RTCR_Advantage
-  rw [source_experiment_eq_coupled bridge p K source,
-    target_experiment_eq_coupled bridge p K source]
-  simp only [map_eq_bind_pure_comp, Function.comp_def]
-  apply OracleComp.evalDist_bind_apply_mono_of_support
-    (runCoupled bridge p K source)
-    (fun result => pure (sourceObservation bridge result))
-    (fun result => pure (targetObservation bridge p K result))
-    (measurableSet_singleton true)
-  intro result hresult
+  rw [TargetCollisionResistance.advantage, SM_DT_RTCR_Advantage, source_experiment_eq_coupled,
+    target_experiment_eq_coupled, map_eq_bind_pure_comp, map_eq_bind_pure_comp]
+  refine OracleComp.evalDist_bind_apply_mono_of_support _ _ _ (measurableSet_singleton true)
+    fun result hresult => ?_
   by_cases hwin : sourceObservation bridge result = true
-  · have htarget := sourceObservation_implies_targetObservation
-      bridge p K source result hresult hwin
-    simp [hwin, htarget]
-  · have hlose : sourceObservation bridge result = false := by
-      cases h : sourceObservation bridge result <;> simp_all
-    simp [hlose]
+  · simp [hwin,
+      sourceObservation_implies_targetObservation bridge p K source result hresult hwin]
+  · simp [hwin]
 
 end IncomparableEncoding.TargetCollisionReduction
