@@ -151,10 +151,10 @@ public import VCVioTest.OptionalAnswer
 public import VCVioTest.OracleComp.AdaptiveMeasure
 public import VCVioTest.OracleComp.BudgetedPotential
 public import VCVioTest.OracleComp.Constructions.SampleableType.GuessIndex
-public import VCVioTest.OracleComp.Constructions.SampleableType.Hybrid
 public import VCVioTest.OracleComp.CostSimulation
 public import VCVioTest.OracleComp.CostedCacheReplay
 public import VCVioTest.OracleComp.EqDistTriple
+public import VCVioTest.OracleComp.EvalDist.PartitionHybrid
 public import VCVioTest.OracleComp.LargeResultUniverse
 public import VCVioTest.OracleComp.LoggedHistory
 public import VCVioTest.OracleComp.MeasuredProgram
