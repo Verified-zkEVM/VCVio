@@ -35,6 +35,7 @@ public import VCVioTest.CryptoFoundations.SDH
 public import VCVioTest.CryptoFoundations.SignatureAlg
 public import VCVioTest.CryptoFoundations.SignatureAlgBudget
 public import VCVioTest.CryptoFoundations.SignatureAlgBuff
+public import VCVioTest.CryptoFoundations.SignatureAlgKeyRecovery
 public import VCVioTest.CryptoFoundations.SignatureAlgRouted
 public import VCVioTest.CryptoFoundations.SigningViewCounted
 public import VCVioTest.CryptoFoundations.SigningViewCountedMeter
