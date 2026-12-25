@@ -57,8 +57,8 @@ example : (lastCoinImpl.withBadEntry (· = true) ()).run (false, true) =
 /-! ## A witness for the hypotheses
 
 These checks fail if the bound gains a hypothesis that a non-monotone `bad` or a nonzero slack
-violates, or if it states a larger bound than `expectedQuerySlack`: the last example computes the
-probability at one query. -/
+violates, or if it states a larger bound than `expectedQuerySlack`: `prEvent_lastCoin_le` then no
+longer gives `q / 2`. The last example shows that `q / 2` is attained at one query. -/
 
 /-- Every step ends in `bad` with probability `1 / 2`. -/
 theorem prEvent_lastCoin_step (t : Unit) (s : Bool) :
@@ -90,7 +90,8 @@ example : Pr{let z ← (simulateQ lastCoinImpl
 
 /-! ## A start in `bad`
 
-This check fails if the bound holds without the hypothesis that the run starts outside `bad`. -/
+The bound needs the hypothesis that the run starts outside `bad`: without it, the example below is
+a counterexample. -/
 
 /-- From a state in `bad`, a run without queries ends in `bad` with probability `1`, while the
 slack is `0`. -/

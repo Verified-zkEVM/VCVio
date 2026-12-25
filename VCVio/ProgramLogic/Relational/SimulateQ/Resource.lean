@@ -216,8 +216,8 @@ Related bounds:
   slack that the resource folds of `SimulateQ/StateDependent.lean` bound.
 * `OracleComp.IsPotentialStep.prEvent_le_expected` bounds the probability that a run of a
   `ProbComp` handler from a state outside a set `P` ends in `P` by the expected final value of a
-  potential. Each step out of `P` raises that potential by at least its probability of entering
-  `P`. It has no query budget. -/
+  potential. No step lowers that potential, and a step from a state outside `P` that may enter `P`
+  raises it by at least the probability of entering. It has no query budget. -/
 theorem prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry
     (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop) [DecidablePred bad]
     (charged : spec.Domain → Prop) [DecidablePred charged] (R : σ → ℝ≥0∞) (ε : ℝ≥0∞)

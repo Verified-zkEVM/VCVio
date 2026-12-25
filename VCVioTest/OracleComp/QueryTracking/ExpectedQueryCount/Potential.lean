@@ -34,7 +34,8 @@ namespace VCVioTest.ExpectedQueryCountPotential
 /-! ## A coin with a sticky flag
 
 These checks fail if the bound gains a hypothesis that the coin does not satisfy, or if it states
-a larger bound than `V s + n * δ`: the last example computes the bound's value at one query. -/
+a larger bound than `V s + n * δ`: `lintegral_flagValue_coin_le` then no longer gives `n / 2`. The
+last example shows that `n / 2` is attained at one query. -/
 
 /-- A coin oracle: each query draws a uniform `Bool`, returns it, and sets the flag if it is
 `true`. -/
