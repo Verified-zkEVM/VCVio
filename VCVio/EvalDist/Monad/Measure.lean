@@ -5,6 +5,7 @@ Authors: Devon Tuma
 -/
 
 module
+public import PolyFun.Control.Monad.Measure.EvalDistEq
 public import VCVio.EvalDist.Defs.Measure.Core
 public import VCVio.EvalDist.ProbabilityNotation
 public import VCVio.EvalDist.Monad.Support
@@ -53,6 +54,10 @@ assume a uniform one. No law requires a continuation to be lossless.
   likely than after `mx >>= g`.
 * `evalDist.ae_of_forall_mem_support`: a measurable property of every possible output holds
   almost everywhere under `𝒟[mx]`.
+* `EvalDistEq.bind_congr_of_support`: continuations that are equal in distribution at every possible
+  output of `mx` give binds that are equal in distribution. In
+  `EvalDistEq.bind_of_map_of_support` the first computations differ too, and have the same
+  distribution after a map.
 * `prEvent_le_lintegral_id_evalDist_map`: Markov's inequality for an `ENNReal`-valued
   observation.
 -/
@@ -61,7 +66,7 @@ public section
 
 open MeasureTheory ProbabilityTheory Function
 
-universe u v
+universe u v w
 
 variable {m : Type u → Type v} [Monad m] [EvalDistSemantics m]
   [LawfulEvalDistSemantics m] {α β γ δ : Type u}
@@ -239,6 +244,37 @@ theorem apply_eq_zero_of_disjoint_support (mx : m α) {event : Set α}
     ae_of_forall_mem_support mx (fun x ↦ x ∉ event) hevent.compl h
 
 end evalDist
+
+namespace EvalDistEq
+
+variable {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m]
+  [LawfulEvalDistSemantics m] [MonadAttach m] [WeaklyLawfulMonadAttach m] {α β γ : Type}
+
+/-- Suppose that `mx`, with `φ` applied to its output, has the distribution of `my`. Suppose also
+that at every possible output `a` of `mx` the continuation `f a` has the distribution of `g (φ a)`.
+Then `mx >>= f` and `my >>= g` are equal in distribution. The computations may live in different
+monads. -/
+theorem bind_of_map_of_support {m' : Type → Type w} [Monad m'] [LawfulMonad m']
+    [EvalDistSemantics m'] [LawfulEvalDistSemantics m'] {mx : m α} {my : m' γ} {φ : α → γ}
+    (h : EvalDistEq (φ <$> mx) my) {f : α → m β} {g : γ → m' β}
+    (hfg : ∀ a ∈ support mx, EvalDistEq (f a) (g (φ a))) : EvalDistEq (mx >>= f) (my >>= g) := by
+  let : MeasurableSpace α := ⊤
+  let : MeasurableSpace β := ⊤
+  let : MeasurableSpace γ := ⊤
+  refine .of_evalDist_eq ?_
+  rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete, ← h.evalDist_eq,
+    evalDist_map _ Measurable.of_discrete,
+    Measure.bind_map Measurable.of_discrete.aemeasurable Measurable.of_discrete.aemeasurable]
+  exact Measure.bind_congr_right <| evalDist.ae_of_forall_mem_support _ _ .of_discrete
+    fun a ha ↦ (hfg a ha).evalDist_eq
+
+/-- Continuations that are equal in distribution at every possible output of `mx` give binds that
+are equal in distribution. -/
+theorem bind_congr_of_support (mx : m α) {f g : α → m β}
+    (h : ∀ a ∈ support mx, EvalDistEq (f a) (g a)) : EvalDistEq (mx >>= f) (mx >>= g) :=
+  bind_of_map_of_support (φ := id) (by rw [id_map]) h
+
+end EvalDistEq
 
 /-! ## Expectations bounded on the support, and Markov's inequality -/
 
