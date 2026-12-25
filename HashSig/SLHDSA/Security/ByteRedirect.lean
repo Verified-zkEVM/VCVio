@@ -219,8 +219,7 @@ theorem isTotalQueryBound_linkedRedirect (t : (publicHashSpec (shakeCore vp)).Do
   have hq {β : Type} (t' : (publicHashSpec (shakeCore vp)).Domain)
       (f : (publicHashSpec (shakeCore vp)).Range t' → β) :
       IsTotalQueryBound (f <$> (query t' : OracleComp (publicHashSpec (shakeCore vp)) _)) 1 := by
-    rw [map_eq_bind_pure_comp]
-    exact isTotalQueryBound_query_bind_iff.2 ⟨Nat.one_pos, fun _ => trivial⟩
+    simp
   by_cases h : IsLinked vp pk t
   · rcases t with ⟨s, k, _ | ⟨r, rest⟩⟩ | _
     · exact h.elim

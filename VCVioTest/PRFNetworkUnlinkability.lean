@@ -72,7 +72,8 @@ example {K : Type} (prfs : TagReaderPRFs K Bool (Fin 64) (Fin 64) 2)
 example : badExperiment (TagId := Bool) (Nonce := Bool) (Digest := Bool)
     (sessionsPerTag := 0) 0
     (pure true : OracleComp (UnlinkOracleSpec Bool Bool Bool) Bool) = pure false := by
-  rw [badExperiment_eq _ _ (by trivial), simulateQ_pure, StateT.run_pure, map_pure]
+  rw [badExperiment_eq _ _ (OracleComp.isTotalQueryBound_pure _ _), simulateQ_pure,
+    StateT.run_pure, map_pure]
   rfl
 
 example {K : Type} (prfs : TagReaderPRFs K Bool (Fin 64) (Fin 64) 2) :

@@ -399,22 +399,6 @@ theorem forsPkFromSigM_natural (core : CorePrimitives p) {m n : Type → Type*}
 
 /-! ### Structural query bounds -/
 
-private theorem isTotalQueryBound_ofFnM {ι α : Type} {spec : OracleSpec ι} {k : ℕ}
-    (g : Fin k → OracleComp spec α) (budget : Fin k → ℕ)
-    (h : ∀ i, IsTotalQueryBound (g i) (budget i)) :
-    IsTotalQueryBound (Vector.ofFnM g) (∑ i, budget i) := by
-  induction k with
-  | zero =>
-      rw [Vector.ofFnM_zero]
-      trivial
-  | succ k ih =>
-      rw [Vector.ofFnM_succ, Fin.sum_univ_castSucc]
-      apply isTotalQueryBound_bind
-        (ih (fun i => g i.castSucc) (fun i => budget i.castSucc) (fun i => h i.castSucc))
-      intro xs
-      simpa using isTotalQueryBound_bind (n₂ := 0) (h (Fin.last k))
-        (fun a => show IsTotalQueryBound (pure (xs.push a) : OracleComp spec _) 0 from trivial)
-
 /-- A FORS leaf is one explicit `F` query. -/
 theorem forsLeafM_isTotalQueryBound (core : CorePrimitives p)
     (sk : core.SkSeed) (pk : core.PkSeed) (adrs : Adrs) (t : ℕ) :
@@ -490,11 +474,7 @@ theorem forsSignM_isTotalQueryBound (core : CorePrimitives p) (md : List Byte)
           (i.val * 2 ^ p.a + forsIdx p md i.val) p.a
           (fun t => PublicHash.f_isTotalQueryBound core pk _ _)
           (fun z t l r => PublicHash.h_isTotalQueryBound core pk _ l r)
-      exact isTotalQueryBound_bind (n₂ := 0) hpath
-        (fun path => show IsTotalQueryBound
-          (pure (ForsTreeSigCore.mk (forsSkGenCore core sk pk adrs
-            (i.val * 2 ^ p.a + forsIdx p md i.val)) path) :
-            OracleComp (publicHashSpec core) _) 0 from trivial))
+      exact isTotalQueryBound_bind (n₂ := 0) hpath fun _ => isTotalQueryBound_pure _ _)
   simpa [forsSignM, forsSignWith] using hpaths
 
 /-- Recovery from an arbitrary signature performs one `F` query and one `H` query per supplied
@@ -553,9 +533,7 @@ theorem forsSignM_then_forsPkFromSigM_isTotalQueryBound (core : CorePrimitives p
     (forsSignM_isTotalQueryBound core md sk pk adrs) fun sig =>
       isTotalQueryBound_bind (n₂ := 0)
         (forsPkFromSigM_isTotalQueryBound core sig md pk adrs)
-        (fun forsPk => show IsTotalQueryBound
-          (pure (sig, forsPk) :
-            OracleComp (publicHashSpec core) (ForsSigCore p core × core.Y)) 0 from trivial)
+        fun _ => isTotalQueryBound_pure _ _
 
 /-! ### Pure API equations -/
 

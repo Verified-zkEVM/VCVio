@@ -55,7 +55,7 @@ example (v₀ : spec.Range default)
     · rw [← bind_pure
           (liftM (spec.query default) : OracleComp spec (spec.Range default)),
         isTotalQueryBound_query_bind_iff]
-      exact ⟨Nat.one_pos, fun _ ↦ trivial⟩
+      exact ⟨Nat.one_pos, fun _ ↦ isTotalQueryBound_pure _ _⟩
     · exact hrange
     · rintro ⟨t₀, t₁, w₀, w₁, _, hcache, _, _⟩
       simp at hcache
@@ -73,7 +73,7 @@ def oneQuery : OracleComp TestSpec Unit := do
 
 private lemma oneQuery_totalBound : IsTotalQueryBound oneQuery 1 := by
   rw [oneQuery, isTotalQueryBound_query_bind_iff]
-  exact ⟨Nat.one_pos, fun _ ↦ trivial⟩
+  exact ⟨Nat.one_pos, fun _ ↦ isTotalQueryBound_pure _ _⟩
 
 def twoTargets : Finset (Fin 4) := {0, 1}
 
@@ -133,7 +133,7 @@ example : IsTotalQueryBound repeatedPrefix 2 := by
   rw [repeatedPrefix, isTotalQueryBound_query_bind_iff]
   refine ⟨by omega, fun _ => ?_⟩
   rw [isTotalQueryBound_query_bind_iff]
-  exact ⟨by omega, fun _ => trivial⟩
+  exact ⟨by omega, fun _ => isTotalQueryBound_pure _ _⟩
 
 /-- The bound is sharp: deleting the second syntactic query would make this false. -/
 example : ¬ IsTotalQueryBound repeatedPrefix 1 := by

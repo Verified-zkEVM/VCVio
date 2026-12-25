@@ -57,11 +57,9 @@ theorem oracleSign_bound (hash : HashInstance PP T X H h w v)
   split
   · simpa only [Nat.add_zero] using isTotalQueryBound_bind
       (retryQueries_bound p budget core.complete.seed epoch message)
-      (fun randomizers => (show IsTotalQueryBound (pure
-        (GXMSS.Interval.PRFDerived.signResult hash enc I core epoch message randomizers).output :
-          OracleComp (PRFScheme.PRFOracleSpec
-            (GXMSS.Interval.PRFDerived.Query PP M h v) Response) _) 0 from trivial))
-  · trivial
+      fun randomizers => isTotalQueryBound_pure (GXMSS.Interval.PRFDerived.signResult
+        hash enc I core epoch message randomizers).output 0
+  · exact isTotalQueryBound_pure _ _
 
 /-- At an inactive epoch one signing call makes no function query. -/
 theorem oracleSign_bound_of_not_isActive (hash : HashInstance PP T X H h w v)
@@ -72,7 +70,7 @@ theorem oracleSign_bound_of_not_isActive (hash : HashInstance PP T X H h w v)
     IsTotalQueryBound (oracleSign hash enc p budget I core epoch message) 0 := by
   unfold oracleSign
   simp only [hinactive, ↓reduceIte]
-  trivial
+  exact isTotalQueryBound_pure _ _
 
 /-- With the function queries answered by the real PRF at `key`, `oracleSign` under the secret
 key that `key` stands for is the signer of the PRF-derived scheme. -/

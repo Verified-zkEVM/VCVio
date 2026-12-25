@@ -85,7 +85,7 @@ theorem verifyOpeningClaims_isTotalQueryBound [DecidableEq Y]
     (claims : List (OpeningClaim Query Y config)) :
     IsTotalQueryBound (verifyOpeningClaims model claims) (claimsQueryCount claims) := by
   induction claims with
-  | nil => trivial
+  | nil => exact isTotalQueryBound_pure _ _
   | cons claim claims ih =>
       simp only [verifyOpeningClaims, claimsQueryCount, List.map_cons, List.sum_cons]
       exact isTotalQueryBound_bind
@@ -93,7 +93,7 @@ theorem verifyOpeningClaims_isTotalQueryBound [DecidableEq Y]
         (MerkleTreeBatchExtractability.verifyOpening_isTotalQueryBound model
           (config.addressKey claim.tag) claim.checkpoint.root claim.opening)
         fun _ => isTotalQueryBound_bind (n₁ := claimsQueryCount claims) (n₂ := 0)
-          ih fun _ => trivial
+          ih fun _ => isTotalQueryBound_pure _ _
 
 /-- Every accepted attempt retained by a supported list-verifier run carries the exact
 cache-level execution tree of its originating batch opening in the final shared cache. -/

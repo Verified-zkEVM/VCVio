@@ -171,7 +171,7 @@ theorem isTotalQueryBound_getPutativeBatchRootAddressedM
     IsTotalQueryBound (getPutativeBatchRootAddressedM nodeHash values proof)
       (proof.queryCount * nodeBudget) := by
   induction proof with
-  | leaf => exact trivial
+  | leaf => exact isTotalQueryBound_pure _ _
   | internalBoth pl pr ihl ihr =>
       simp only [getPutativeBatchRootAddressedM, BatchProof.queryCount]
       have hleft := ihl (fun a => nodeHash (.ofLeft a)) values.1
@@ -224,7 +224,7 @@ theorem isTotalQueryBound_verifyBatchProofAddressedM [DecidableEq Y]
   unfold verifyBatchProofAddressedM
   exact isTotalQueryBound_bind (n₂ := 0)
     (isTotalQueryBound_getPutativeBatchRootAddressedM_one nodeHash values proof hnode)
-    fun _ => trivial
+    fun _ => isTotalQueryBound_pure _ _
 
 end VerificationQueryBound
 

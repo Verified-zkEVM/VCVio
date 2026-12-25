@@ -75,7 +75,7 @@ theorem two_calls : IsTotalQueryBound program 2 ∧ ¬ IsTotalQueryBound program
     apply isTotalQueryBound_bind (n₂ := 0)
       (isTotalQueryBound_responseQueries Prod.snd 1 (fun _ => ()))
     intro right
-    trivial
+    exact isTotalQueryBound_pure _ _
   · simp only [program, one, PRFScheme.functionQuery, map_eq_bind_pure_comp, bind_assoc] at h
     rw [isTotalQueryBound_query_bind_iff] at h
     have h' := h.2 (false, false)
@@ -91,9 +91,7 @@ theorem ofEquiv_two_queries :
       ¬ IsTotalQueryBound (responseQueriesOfEquiv finTwoEquiv.symm (S := Bool × Bool) Prod.fst
         (id : Bool → Bool)) 1 := by
   refine ⟨isTotalQueryBound_responseQueriesOfEquiv _ _ _, fun h => ?_⟩
-  unfold responseQueriesOfEquiv IsTotalQueryBound at h
-  rw [isQueryBound_map_iff] at h
-  change IsTotalQueryBound _ 1 at h
+  rw [responseQueriesOfEquiv, isTotalQueryBound_map_iff] at h
   simp only [Fin.mOfFn, PRFScheme.functionQuery, map_eq_bind_pure_comp, bind_assoc] at h
   rw [isTotalQueryBound_query_bind_iff] at h
   have h' := h.2 (false, false)

@@ -153,7 +153,7 @@ theorem exists_box [Finite R] {α : Type}
     (oa : OracleComp (unifSpec + (D →ₒ R)) α) :
     ∃ B, IsTotalQueryBound oa B ∧ AllQueriesSatisfy oa (Sum.elim (· ≤ B) (fun _ => True)) := by
   induction oa using OracleComp.inductionOn with
-  | pure a => exact ⟨0, trivial, allQueriesSatisfy_pure _ _⟩
+  | pure a => exact ⟨0, isTotalQueryBound_pure _ _, allQueriesSatisfy_pure _ _⟩
   | query_bind t k ih =>
       choose B hB using ih
       have : Finite ((unifSpec + (D →ₒ R)).Range t) := by

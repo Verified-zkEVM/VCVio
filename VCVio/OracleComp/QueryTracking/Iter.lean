@@ -8,6 +8,7 @@ module
 public import VCVio.OracleComp.QueryTracking.QueryBound
 public import VCVio.OracleComp.Constructions.Replicate.Basic
 public import VCVio.OracleComp.Constructions.ReplicateMeasure
+import PolyFun.PFunctor.Free.Cost.Loops
 
 /-!
 # Query Bounds for Iteration Constructs
@@ -19,12 +20,10 @@ A loop makes at most the sum of the queries of its iterations: `n` copies of a b
 have bound `n * k`, and a loop over a list has the sum of the bounds of the iterations.
 
 For `replicate n oa` with `0 < n`, the total and predicate bounds are exact: the loop has bound
-`n * k` if and only if the body has bound `k`. This needs a finite index type and nonempty answer
-types. The proof of the reverse direction counts queries with the counting oracle
-(`OracleComp.isTotalQueryBound_iff_counting_total_le`,
-`OracleComp.isQueryBoundP_iff_counting_filter_le`): each query count of the body appears, times
-`n`, as a query count of the loop. For `List.mapM` and `List.foldlM` the body can change between
-iterations, and the file proves only the forward bounds.
+`n * k` if and only if the body has bound `k`. This needs nonempty answer types. In the reverse
+direction, repeating one completed path of the body `n` times gives a path of the loop with `n`
+times its charge. For `List.mapM` and `List.foldlM` the body can change between iterations, and
+the file proves only the forward bounds.
 
 ## Main statements
 
@@ -55,14 +54,11 @@ lemma isTotalQueryBound_replicate {oa : OracleComp spec α} {k : ℕ}
     (h : IsTotalQueryBound oa k) (n : ℕ) :
     IsTotalQueryBound (oa.replicate n) (n * k) := by
   induction n with
-  | zero => rw [replicate_zero, Nat.zero_mul]; exact trivial
+  | zero => rw [replicate_zero, Nat.zero_mul]; exact isTotalQueryBound_pure _ _
   | succ n ih =>
       rw [replicate_succ_bind, Nat.succ_mul, Nat.add_comm (n * k) k]
       refine isTotalQueryBound_bind h fun x => ?_
-      have hrest : IsTotalQueryBound (oa.replicate n >>= fun xs => pure (x :: xs))
-          (n * k + 0) :=
-        isTotalQueryBound_bind ih fun _ => trivial
-      simpa using hrest
+      rwa [bind_pure_comp, isTotalQueryBound_map_iff]
 
 lemma isQueryBoundP_replicate {oa : OracleComp spec α} {p : ι → Prop}
     [DecidablePred p] {k : ℕ}
@@ -80,7 +76,7 @@ lemma isPerIndexQueryBound_replicate [DecidableEq ι]
     (h : IsPerIndexQueryBound oa qb) (n : ℕ) :
     IsPerIndexQueryBound (oa.replicate n) (n • qb) := by
   induction n with
-  | zero => rw [replicate_zero, zero_nsmul]; exact trivial
+  | zero => rw [replicate_zero, zero_nsmul]; exact isPerIndexQueryBound_pure _ _
   | succ n ih =>
       rw [replicate_succ_bind, succ_nsmul, add_comm]
       refine isPerIndexQueryBound_bind h fun x => ?_
@@ -88,85 +84,49 @@ lemma isPerIndexQueryBound_replicate [DecidableEq ι]
 
 /-! ### Exact bounds for `replicate`
 
-The loop bound `n * k` holds exactly when the body bound `k` holds. The forward direction is
-`isTotalQueryBound_replicate`. For the reverse direction, each query count of `oa` under the
-counting oracle appears, multiplied by `n`, as a query count of `replicate n oa`; dividing the
-loop bound by `n` gives the body bound. -/
+The loop bound `n * k` holds exactly when the body bound `k` holds. For the reverse direction, a
+completed path of `oa` repeated `n` times is a path of `replicate n oa` with `n` times the charge;
+dividing the loop bound by `n` bounds the charge of every path of the body. -/
 
-/-- Compositional support characterization for `countingOracle.simulate (oa >>= ob) 0`:
-the support decomposes as the sum of a path through `oa` and a path through `ob x`. -/
-private lemma countingOracle.mem_support_simulate_bind_iff [DecidableEq ι]
-    {oa : OracleComp spec α} {ob : α → OracleComp spec β} {z : β × QueryCount ι} :
-    z ∈ support (countingOracle.simulate (oa >>= ob) 0) ↔
-      ∃ x qc1 qc2, (x, qc1) ∈ support (countingOracle.simulate oa 0) ∧
-        (z.1, qc2) ∈ support (countingOracle.simulate (ob x) 0) ∧
-        z.2 = qc1 + qc2 := by
-  -- Rewrite each side to the underlying `AddWriterT.runAdd`, then unfold the `WriterT` bind.
-  have hsim : ∀ {γ : Type u} (oc : OracleComp spec γ),
-      support (countingOracle.simulate oc 0) =
-      support (((simulateQ countingOracle oc).runAdd) : OracleComp spec (γ × QueryCount ι)) := by
-    intro γ oc
-    simp [countingOracle.simulate, Prod.map_def]
-  rw [hsim, hsim, simulateQ_bind, AddWriterT.runAdd_bind]
-  simp only [support_bind, Set.mem_iUnion, support_map, Set.mem_image]
-  refine ⟨?_, ?_⟩
-  · rintro ⟨⟨a, qc1⟩, ha, ⟨b, qc2⟩, hb, rfl⟩
-    exact ⟨a, qc1, qc2, ha, hsim _ ▸ hb, by simp⟩
-  · rintro ⟨a, qc1, qc2, ha, hb, hsum⟩
-    exact ⟨(a, qc1), ha, (z.1, qc2), hsim _ ▸ hb,
-      Prod.ext rfl (by simp [hsum])⟩
-
-/-- Every counting-oracle support point of the body `oa` lifts to a counting-oracle
-support point of `replicate n oa` whose query count is `n` times the body's. -/
-private lemma countingOracle.support_simulate_replicate_const [DecidableEq ι]
-    {oa : OracleComp spec α} {z : α × QueryCount ι}
-    (hz : z ∈ support (countingOracle.simulate oa 0)) :
-    ∀ n, ∃ ys, (ys, fun i => n * z.2 i) ∈
-      support (countingOracle.simulate (oa.replicate n) 0) := by
-  intro n
+open PFunctor.FreeM in
+/-- Repeating a completed path of the body gives a path of the loop with `n` times its charge. -/
+private lemma exists_path_replicate (c : ι → ℕ) {oa : OracleComp spec α} (p : Path oa) (n : ℕ) :
+    ∃ q : Path (oa.replicate n), Path.charge c (oa.replicate n) q = n * Path.charge c oa p := by
   induction n with
-  | zero =>
-      refine ⟨[], ?_⟩
-      simp only [replicate_zero, Nat.zero_mul]
-      exact (countingOracle.mem_support_simulate_pure_iff _ _ _).mpr rfl
+  | zero => exact ⟨PUnit.unit, (Nat.zero_mul _).symm⟩
   | succ n ih =>
-      obtain ⟨ys, hys⟩ := ih
-      refine ⟨z.1 :: ys, ?_⟩
-      rw [replicate_succ_bind, countingOracle.mem_support_simulate_bind_iff]
-      refine ⟨z.1, z.2, fun i => n * z.2 i, hz, ?_, ?_⟩
-      · rw [countingOracle.mem_support_simulate_bind_iff]
-        refine ⟨ys, fun i => n * z.2 i, 0, hys, ?_, ?_⟩
-        · exact (countingOracle.mem_support_simulate_pure_iff _ _ _).mpr rfl
-        · funext i; simp
-      · funext i; simp [Pi.add_apply, add_mul, add_comm]
+      obtain ⟨q, hq⟩ := ih
+      rw [replicate_succ_bind]
+      refine ⟨Path.joinBind oa _ p
+        (Path.joinBind _ (fun _ => PFunctor.FreeM.pure _) q PUnit.unit), ?_⟩
+      refine (Path.charge_joinBind _ _ _ _).trans ?_
+      refine (congrArg (_ + ·) (Path.charge_joinBind _ _ _ _)).trans ?_
+      rw [hq, Nat.succ_mul, Nat.add_comm]
+      rfl
+
+open PFunctor.FreeM in
+private lemma isChargeBound_of_replicate [∀ t, Nonempty (spec.Range t)] {c : ι → ℕ}
+    {oa : OracleComp spec α} {n k : ℕ} (hn : 0 < n)
+    (h : (oa.replicate n).IsChargeBound c (n * k)) : oa.IsChargeBound c k := by
+  refine Path.isChargeBound_of_forall_charge_le (programProgress_of_nonempty oa) fun p => ?_
+  obtain ⟨q, hq⟩ := exists_path_replicate c p n
+  have := Path.charge_le_of_isChargeBound h q
+  rw [zero_add, hq] at this
+  simpa using Nat.le_of_mul_le_mul_left this hn
 
 /-- For `0 < n`, `replicate n oa` makes at most `n * k` queries exactly when `oa` makes at most
-`k`. The index type must be finite and every answer type nonempty. -/
-theorem isTotalQueryBound_replicate_iff [Finite ι] [∀ t, Nonempty (spec.Range t)]
+`k`. Every answer type must be nonempty. -/
+theorem isTotalQueryBound_replicate_iff [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {n k : ℕ} (hn : 0 < n) :
-    IsTotalQueryBound (oa.replicate n) (n * k) ↔ IsTotalQueryBound oa k := by
-  let : DecidableEq ι := Classical.decEq ι
-  let : Fintype ι := Fintype.ofFinite ι
-  refine ⟨fun h => ?_, fun h => isTotalQueryBound_replicate h n⟩
-  rw [isTotalQueryBound_iff_counting_total_le]
-  intro z' hz'
-  obtain ⟨ys, hys⟩ := countingOracle.support_simulate_replicate_const hz' n
-  exact Nat.le_of_mul_le_mul_left
-    (by simpa [Finset.mul_sum] using IsTotalQueryBound.counting_total_le h hys) hn
+    IsTotalQueryBound (oa.replicate n) (n * k) ↔ IsTotalQueryBound oa k :=
+  ⟨isChargeBound_of_replicate hn, fun h => isTotalQueryBound_replicate h n⟩
 
 /-- For `0 < n`, `replicate n oa` makes at most `n * k` queries satisfying `p` exactly when `oa`
-makes at most `k`. The index type must be finite and every answer type nonempty. -/
-theorem isQueryBoundP_replicate_iff [Finite ι] [∀ t, Nonempty (spec.Range t)]
+makes at most `k`. Every answer type must be nonempty. -/
+theorem isQueryBoundP_replicate_iff [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {p : ι → Prop} [DecidablePred p] {n k : ℕ} (hn : 0 < n) :
-    IsQueryBoundP (oa.replicate n) p (n * k) ↔ IsQueryBoundP oa p k := by
-  let : DecidableEq ι := Classical.decEq ι
-  let : Fintype ι := Fintype.ofFinite ι
-  refine ⟨fun h => ?_, fun h => isQueryBoundP_replicate h n⟩
-  rw [isQueryBoundP_iff_counting_filter_le]
-  intro z' hz'
-  obtain ⟨ys, hys⟩ := countingOracle.support_simulate_replicate_const hz' n
-  exact Nat.le_of_mul_le_mul_left
-    (by simpa [Finset.mul_sum] using IsQueryBoundP.counting_bounded h hys) hn
+    IsQueryBoundP (oa.replicate n) p (n * k) ↔ IsQueryBoundP oa p k :=
+  ⟨isChargeBound_of_replicate hn, fun h => isQueryBoundP_replicate h n⟩
 
 /-! ### `replicateTR` corollaries -/
 
@@ -188,13 +148,13 @@ lemma isPerIndexQueryBound_replicateTR [DecidableEq ι]
   rw [replicateTR_eq_replicate]; exact isPerIndexQueryBound_replicate h n
 
 /-- `isTotalQueryBound_replicate_iff` for the tail-recursive `replicateTR`. -/
-theorem isTotalQueryBound_replicateTR_iff [Finite ι] [∀ t, Nonempty (spec.Range t)]
+theorem isTotalQueryBound_replicateTR_iff [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {n k : ℕ} (hn : 0 < n) :
     IsTotalQueryBound (oa.replicateTR n) (n * k) ↔ IsTotalQueryBound oa k := by
   rw [replicateTR_eq_replicate]; exact isTotalQueryBound_replicate_iff hn
 
 /-- `isQueryBoundP_replicate_iff` for the tail-recursive `replicateTR`. -/
-theorem isQueryBoundP_replicateTR_iff [Finite ι] [∀ t, Nonempty (spec.Range t)]
+theorem isQueryBoundP_replicateTR_iff [∀ t, Nonempty (spec.Range t)]
     {oa : OracleComp spec α} {p : ι → Prop} [DecidablePred p] {n k : ℕ} (hn : 0 < n) :
     IsQueryBoundP (oa.replicateTR n) p (n * k) ↔ IsQueryBoundP oa p k := by
   rw [replicateTR_eq_replicate]; exact isQueryBoundP_replicate_iff hn
@@ -204,18 +164,8 @@ theorem isQueryBoundP_replicateTR_iff [Finite ι] [∀ t, Nonempty (spec.Range t
 lemma isTotalQueryBound_listMapM
     {f : α → OracleComp spec β} {k : α → ℕ}
     (h : ∀ x, IsTotalQueryBound (f x) (k x)) (xs : List α) :
-    IsTotalQueryBound (xs.mapM f) ((xs.map k).sum) := by
-  induction xs with
-  | nil =>
-      change IsTotalQueryBound (pure ([] : List β) : OracleComp spec _) 0
-      trivial
-  | cons a xs ih =>
-      rw [List.mapM_cons, List.map_cons, List.sum_cons]
-      refine isTotalQueryBound_bind (h a) fun y => ?_
-      have hrest : IsTotalQueryBound (xs.mapM f >>= fun ys => pure (y :: ys))
-          ((xs.map k).sum + 0) :=
-        isTotalQueryBound_bind ih fun _ => trivial
-      simpa using hrest
+    IsTotalQueryBound (xs.mapM f) ((xs.map k).sum) :=
+  PFunctor.FreeM.isChargeBound_mapM fun a _ => h a
 
 lemma isTotalQueryBound_listMapM_const
     {f : α → OracleComp spec β} {k : ℕ}
@@ -232,7 +182,7 @@ lemma isTotalQueryBound_listFoldlM
   induction xs generalizing b₀ with
   | nil =>
       change IsTotalQueryBound (pure b₀ : OracleComp spec _) 0
-      trivial
+      exact isTotalQueryBound_pure _ _
   | cons a xs ih =>
       rw [List.foldlM_cons, List.map_cons, List.sum_cons]
       exact isTotalQueryBound_bind (h b₀ a) fun b' => ih b'
@@ -240,13 +190,8 @@ lemma isTotalQueryBound_listFoldlM
 lemma isQueryBoundP_listMapM
     {f : α → OracleComp spec β} {p : ι → Prop} [DecidablePred p] {k : α → ℕ}
     (h : ∀ x, IsQueryBoundP (f x) p (k x)) (xs : List α) :
-    IsQueryBoundP (xs.mapM f) p ((xs.map k).sum) := by
-  induction xs with
-  | nil => simp [List.mapM_nil]
-  | cons a xs ih =>
-      rw [List.mapM_cons, List.map_cons, List.sum_cons]
-      refine isQueryBoundP_bind (h a) fun y _ => ?_
-      rwa [bind_pure_comp, isQueryBoundP_map_iff]
+    IsQueryBoundP (xs.mapM f) p ((xs.map k).sum) :=
+  PFunctor.FreeM.isChargeBound_mapM fun a _ => h a
 
 lemma isQueryBoundP_listMapM_const
     {f : α → OracleComp spec β} {p : ι → Prop} [DecidablePred p] {k : ℕ}
@@ -269,13 +214,8 @@ lemma isQueryBoundP_listFoldlM
 lemma isPerIndexQueryBound_listMapM [DecidableEq ι]
     {f : α → OracleComp spec β} {qb : α → ι → ℕ}
     (h : ∀ x, IsPerIndexQueryBound (f x) (qb x)) (xs : List α) :
-    IsPerIndexQueryBound (xs.mapM f) ((xs.map qb).sum) := by
-  induction xs with
-  | nil => simp [List.mapM_nil]
-  | cons a xs ih =>
-      rw [List.mapM_cons, List.map_cons, List.sum_cons]
-      refine isPerIndexQueryBound_bind (h a) fun y => ?_
-      rwa [bind_pure_comp, isPerIndexQueryBound_map_iff]
+    IsPerIndexQueryBound (xs.mapM f) ((xs.map qb).sum) :=
+  PFunctor.FreeM.isChargeBound_mapM fun a _ => h a
 
 lemma isPerIndexQueryBound_listMapM_const [DecidableEq ι]
     {f : α → OracleComp spec β} {qb : ι → ℕ}

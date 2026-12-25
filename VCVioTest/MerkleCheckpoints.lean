@@ -90,11 +90,11 @@ abbrev adversary (coin : Bool) : Adversary Unit Input Unit Digest config :=
 
 theorem prefixBound (coin : Bool) : (adversary coin).IsAdversaryPrefixQueryBound 1 1 := by
   have hbound := (adversary coin).isAdversaryPrefixQueryBound_of_schedule 1 (fun _ => 0) 1
-    (fun _ _ => by cases coin <;> trivial)
+    (fun _ _ => by cases coin <;> exact isTotalQueryBound_pure _ _)
     (fun _ _ => by
       cases coin
-      · trivial
-      · exact isTotalQueryBound_query_bind_iff.mpr ⟨by decide, fun _ => trivial⟩)
+      · exact isTotalQueryBound_pure _ _
+      · exact isTotalQueryBound_query_bind_iff.mpr ⟨by decide, fun _ => isTotalQueryBound_pure _ _⟩)
   simpa [commitmentQueryBudget] using hbound
 
 theorem verifierBound (coin : Bool) : (adversary coin).HasVerifierQueryBound 1 := by

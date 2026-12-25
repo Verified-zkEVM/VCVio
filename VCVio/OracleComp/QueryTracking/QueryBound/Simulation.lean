@@ -138,8 +138,7 @@ theorem isTotalQueryBound_simulateQ_postInsert
   refine IsTotalQueryBound.simulateQ_of_step_le hoa fun t => ?_
   simp only [QueryImpl.postInsert_apply, monadLift_self]
   refine isTotalQueryBound_bind (h_so t) (fun u => ?_)
-  exact isTotalQueryBound_bind (h_nx t u)
-    (fun _ => show IsTotalQueryBound (pure u : OracleComp spec' _) 0 from trivial)
+  exact isTotalQueryBound_bind (h_nx t u) fun _ => isTotalQueryBound_pure u 0
 
 /-- Suppose each handler call `impl t` makes at most `cost` queries satisfying `q` when `p t`
 holds, and none when it fails. If `oa` makes at most `n` queries satisfying `p`, then
@@ -151,19 +150,9 @@ theorem IsQueryBoundP.simulateQ_of_step_le {ι' : Type*} {spec' : OracleSpec ι'
     (hstep_p : ∀ t, p t → IsQueryBoundP (impl t) q cost)
     (hstep_np : ∀ t, ¬ p t → IsQueryBoundP (impl t) q 0) :
     IsQueryBoundP (simulateQ impl oa) q (n * cost) := by
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure x => simp
-  | query_bind t mx ih =>
-      rw [isQueryBoundP_query_bind_iff] at h
-      rw [simulateQ_bind, simulateQ_spec_query]
-      by_cases hp : p t
-      · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero
-          (Nat.pos_iff_ne_zero.1 (h.1.resolve_left (not_not.2 hp)))
-        refine (isQueryBoundP_bind (hstep_p t hp)
-          fun u _ => ih u (by simpa [hp] using h.2 u)).mono ?_
-        rw [Nat.add_mul, one_mul, add_comm]
-      · simpa using isQueryBoundP_bind (hstep_np t hp)
-          fun u _ => ih u (by simpa [hp] using h.2 u)
+  have h' : oa.IsChargeBound (fun t => if p t then cost else 0) (n * cost) := by
+    simpa [Nat.mul_comm] using PFunctor.FreeM.IsChargeBound.nsmul h cost
+  exact h'.liftM impl fun t => by split; exacts [hstep_p t ‹_›, hstep_np t ‹_›]
 
 /-- Predicated version of `IsTotalQueryBound.simulateQ_of_step_le`: a total bound on the source
 plus a predicated step bound transfers to a predicated bound on the simulation. -/
@@ -302,114 +291,7 @@ lemma countingOracle.support_simulate_nonempty [∀ t, Nonempty (spec.Range t)]
     (support (countingOracle.simulate oa 0)).Nonempty :=
   OracleComp.support_nonempty _
 
-variable [Fintype ι]
-
-/-- If `oa >>= ob` is totally query-bounded by `n`, then after any support point of the
-counting run of `oa`, the continuation `ob` is bounded by the residual budget. -/
-theorem IsTotalQueryBound.residual_of_mem_support_counting
-    {oa : OracleComp spec α} {ob : α → OracleComp spec β} {n : ℕ}
-    (h : IsTotalQueryBound (oa >>= ob) n)
-    {z : α × QueryCount ι}
-    (hz : z ∈ support (countingOracle.simulate oa 0)) :
-    IsTotalQueryBound (ob z.1) (n - ∑ i, z.2 i) := by
-  induction oa using OracleComp.inductionOn generalizing n z with
-  | pure x =>
-      rw [countingOracle.mem_support_simulate_pure_iff] at hz
-      subst z
-      simpa [monad_norm] using h
-  | query_bind t mx ih =>
-      rw [bind_assoc, isTotalQueryBound_query_bind_iff] at h
-      rw [countingOracle.mem_support_simulate_queryBind_iff] at hz
-      obtain ⟨hz0, u, hz'⟩ := hz
-      have hu : IsTotalQueryBound (ob z.1)
-          ((n - 1) - ∑ i, (Function.update z.2 t (z.2 t - 1)) i) := ih u (h.2 u) hz'
-      rw [sum_update_pred (Nat.pos_of_ne_zero hz0)] at hu
-      have hsum_pos : 0 < ∑ i, z.2 i := Nat.lt_of_lt_of_le (Nat.pos_of_ne_zero hz0)
-        (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ t))
-      simpa [show (n - 1) - ((∑ i, z.2 i) - 1) = n - ∑ i, z.2 i by omega] using hu
-
-/-- Any support point of the counting simulation of a totally query-bounded
-computation has total query count at most the structural bound. -/
-theorem IsTotalQueryBound.counting_total_le
-    {oa : OracleComp spec α} {n : ℕ}
-    (h : IsTotalQueryBound oa n)
-    {z : α × QueryCount ι}
-    (hz : z ∈ support (countingOracle.simulate oa 0)) :
-    (∑ i, z.2 i) ≤ n := by
-  induction oa using OracleComp.inductionOn generalizing n z with
-  | pure x =>
-      rw [countingOracle.mem_support_simulate_pure_iff] at hz
-      subst z
-      simp
-  | query_bind t mx ih =>
-      rw [isTotalQueryBound_query_bind_iff] at h
-      rw [countingOracle.mem_support_simulate_queryBind_iff] at hz
-      obtain ⟨hz0, u, hz'⟩ := hz
-      have hu : ∑ i, Function.update z.2 t (z.2 t - 1) i ≤ n - 1 := ih u (h.2 u) hz'
-      have hsum : ∑ i, Function.update z.2 t (z.2 t - 1) i = (∑ i, z.2 i) - 1 :=
-        sum_update_pred (Nat.pos_of_ne_zero hz0)
-      rw [hsum] at hu
-      have hsum_pos : 0 < ∑ i, z.2 i := Nat.lt_of_lt_of_le (Nat.pos_of_ne_zero hz0)
-        (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ t))
-      omega
-
-/-- Converse of `IsTotalQueryBound.counting_total_le`: a counting-oracle bound on every
-support path implies the structural total query bound. Together they characterize
-`IsTotalQueryBound` purely in terms of the counting-oracle support. -/
-theorem isTotalQueryBound_iff_counting_total_le [∀ t, Nonempty (spec.Range t)]
-    {oa : OracleComp spec α} {n : ℕ} :
-    IsTotalQueryBound oa n ↔
-      ∀ z ∈ support (countingOracle.simulate oa 0), (∑ i, z.2 i) ≤ n := by
-  refine ⟨fun h _ hz => IsTotalQueryBound.counting_total_le h hz, fun h => ?_⟩
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure _ => trivial
-  | query_bind t mx ih =>
-      rw [isTotalQueryBound_query_bind_iff]
-      have hsplit : ∀ q : QueryCount ι, (∑ i, (QueryCount.single t + q) i) = 1 + ∑ i, q i :=
-        fun q => by simp [Pi.add_apply, Finset.sum_add_distrib, sum_single_eq_one]
-      obtain ⟨u₀⟩ : Nonempty (spec.Range t) := inferInstance
-      obtain ⟨z₀, hz₀⟩ := countingOracle.support_simulate_nonempty (mx u₀)
-      have hbig : (z₀.1, QueryCount.single t + z₀.2) ∈
-          support (countingOracle.simulate ((query t : OracleComp spec _) >>= mx) 0) :=
-        countingOracle.add_single_mem_support_simulate_queryBind hz₀
-      have hbound : 1 + (∑ i, z₀.2 i) ≤ n := (hsplit z₀.2) ▸ h _ hbig
-      have hpos : 0 < n := by omega
-      refine ⟨hpos, fun u => ?_⟩
-      apply ih u
-      intro z hz
-      have hbig' : (z.1, QueryCount.single t + z.2) ∈
-          support (countingOracle.simulate ((query t : OracleComp spec _) >>= mx) 0) :=
-        countingOracle.add_single_mem_support_simulate_queryBind hz
-      have hb : 1 + (∑ i, z.2 i) ≤ n := (hsplit z.2) ▸ h _ hbig'
-      omega
-
 end CountingResidual
-
-/-- If a stateful simulation has support cost at most one per query step, then any support
-point of the simulated prefix leaves the continuation bounded by the residual budget measured
-by that cost. The cost may under-approximate the true query count, so the resulting residual
-budget is correspondingly weaker but still sound. -/
-theorem IsTotalQueryBound.residual_of_mem_support_run_simulateQ_le_cost
-    {ι : Type u} {spec : OracleSpec.{u, u} ι} [Finite ι]
-    {σ : Type u} {impl : QueryImpl spec (StateT σ (OracleComp spec))}
-    (cost : σ → ℕ)
-    (hstep : ∀ t : spec.Domain, ∀ st : σ,
-      ∀ x : spec.Range t × σ, x ∈ support ((impl t).run st) →
-        cost x.2 ≤ cost st + 1)
-    {oa : OracleComp spec α} {ob : α → OracleComp spec β} {n : ℕ}
-    (h : IsTotalQueryBound (oa >>= ob) n)
-    {st₀ : σ} {z : α × σ}
-    (hz : z ∈ support ((simulateQ impl oa).run st₀)) :
-    IsTotalQueryBound (ob z.1) (n - (cost z.2 - cost st₀)) := by
-  let : DecidableEq ι := Classical.decEq ι
-  let : Fintype ι := Fintype.ofFinite ι
-  rcases countingOracle.exists_mem_support_simulate_of_mem_support_run_simulateQ_le_cost
-      (spec := spec) (ι := ι) (impl := impl) cost hstep hz with
-    ⟨qc, hqc, hcost⟩
-  have hres : IsTotalQueryBound (ob z.1) (n - ∑ i, qc i) :=
-    IsTotalQueryBound.residual_of_mem_support_counting
-      (spec := spec) (ι := ι) (oa := oa) (ob := ob) (n := n) (z := (z.1, qc)) h hqc
-  exact hres.mono (by omega)
 
 /-- Let `impl : QueryImpl spec (StateT σ (OracleComp spec'))`, `p : ι → Prop` and `f : σ → ℕ∞`
 satisfy, for every query `t`, every state `s` and every outcome `(_, s')` of `(impl t).run s`,
@@ -476,15 +358,7 @@ theorem IsTotalQueryBound.of_perIndex [DecidableEq ι] [Fintype ι]
     {qb : ι → ℕ}
     (h : IsPerIndexQueryBound oa qb) :
     IsTotalQueryBound oa (∑ i, qb i) := by
-  induction oa using OracleComp.inductionOn generalizing qb with
-  | pure _ => trivial
-  | query_bind t mx ih =>
-      rw [isPerIndexQueryBound_query_bind_iff] at h
-      rw [isTotalQueryBound_query_bind_iff]
-      refine ⟨Nat.lt_of_lt_of_le h.1
-        (Finset.single_le_sum (fun i _ => Nat.zero_le _) (Finset.mem_univ t)), fun u => ?_⟩
-      rw [← sum_update_pred h.1]
-      exact ih u (h.2 u)
+  simpa [IsTotalQueryBound, QueryCount.single] using PFunctor.FreeM.IsChargeBound.sum h
 
 /-! ### Conversions and soundness for `IsQueryBoundP` -/
 
@@ -492,28 +366,12 @@ section IsQueryBoundPRelations
 
 variable {p : ι → Prop} [DecidablePred p]
 
-/-- The `p`-filtered total of a single-query `QueryCount` is one when `t` satisfies `p`. Shared
-by the counting-oracle characterizations that peel off one `QueryCount.single t` per step. -/
-private lemma sum_single_filter_eq_one [DecidableEq ι] [Fintype ι] {t : ι} (hpt : p t) :
-    ∑ i ∈ Finset.univ.filter p, QueryCount.single t i = 1 := by
-  simp [QueryCount.single, hpt]
-
-/-- The `p`-filtered total of a single-query `QueryCount` is zero when `t` fails `p`. -/
-private lemma sum_single_filter_eq_zero [DecidableEq ι] [Fintype ι] {t : ι} (hpt : ¬ p t) :
-    ∑ i ∈ Finset.univ.filter p, QueryCount.single t i = 0 :=
-  Finset.sum_eq_zero fun j hj =>
-    have hjt : j ≠ t := fun he => hpt (he ▸ (Finset.mem_filter.mp hj).2)
-    by simp [QueryCount.single, hjt]
-
 /-- The always-false predicate places no constraint. -/
 @[simp]
 lemma isQueryBoundP_false (oa : OracleComp spec α) (n : ℕ) :
     IsQueryBoundP oa (fun _ => False) n := by
-  induction oa using OracleComp.inductionOn with
-  | pure _ => exact isQueryBoundP_pure _ _ _
-  | query_bind t mx ih =>
-      rw [isQueryBoundP_query_bind_iff]
-      exact ⟨Or.inl id, fun u => by simpa using ih u⟩
+  simpa only [not_true_eq_false] using ((isQueryBoundP_zero_iff oa fun _ => True).2
+    (allQueriesSatisfy_of_forall (fun _ => trivial) oa)).mono n.zero_le
 
 /-- A per-index bound implies a predicate-targeted bound at the sum of the per-index budgets
 over the indices satisfying `p`. -/
@@ -530,6 +388,29 @@ section Counting
 variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {p : ι → Prop} [DecidablePred p]
   [DecidableEq ι] [Fintype ι]
 
+open PFunctor.FreeM in
+omit [DecidableEq ι] [Fintype ι] in
+private theorem residual_charge {oa : OracleComp spec α} {ob : α → OracleComp spec β}
+    {n : ℕ} {c : ι → ℕ} (h : (oa >>= ob).IsChargeBound c n) (p : Path oa) :
+    (ob (output oa p)).IsChargeBound c (n - Path.charge c oa p) := by
+  induction oa using PFunctor.FreeM.rec generalizing n with
+  | pure x => simpa using h
+  | liftBind t k ih =>
+    obtain ⟨u, tail⟩ := p
+    rw [isChargeBound_iff_isRollBound_nat] at h
+    rw [Path.charge_liftBind, ← Nat.sub_sub]
+    exact ih u ((isChargeBound_iff_isRollBound_nat _ _ _).2 (h.2 u)) tail
+
+open PFunctor.FreeM in
+private theorem sum_count_eq_charge (p : ι → Prop) [DecidablePred p]
+    (oa : OracleComp spec α) (path : Path oa) :
+    (∑ i ∈ Finset.univ.filter p, Path.charge QueryCount.single oa path i) =
+      Path.charge (fun t => if p t then 1 else 0) oa path := by
+  simp_rw [Path.charge_apply]
+  rw [← Path.charge_finsetSum (Finset.univ.filter p)
+    (fun i t => QueryCount.single t i) oa path]
+  simp [QueryCount.single, Pi.single_apply]
+
 /-- Soundness: any path of the counting-oracle simulation of a `p`-bounded computation has
 sum of per-index counts over `p`-indices at most `n`. -/
 theorem IsQueryBoundP.counting_bounded
@@ -538,33 +419,10 @@ theorem IsQueryBoundP.counting_bounded
     {z : α × QueryCount ι}
     (hz : z ∈ support (countingOracle.simulate oa 0)) :
     (∑ i ∈ Finset.univ.filter p, z.2 i) ≤ n := by
-  induction oa using OracleComp.inductionOn generalizing n z with
-  | pure x =>
-      rw [countingOracle.mem_support_simulate_pure_iff] at hz
-      subst hz
-      simp
-  | query_bind t mx ih =>
-      rw [isQueryBoundP_query_bind_iff] at h
-      rw [countingOracle.mem_support_simulate_queryBind_iff] at hz
-      obtain ⟨hne, u, hu⟩ := hz
-      have hrec :
-          (∑ i ∈ Finset.univ.filter p, (Function.update z.2 t (z.2 t - 1)) i) ≤
-            (if p t then n - 1 else n) :=
-        ih u (h.2 u) hu
-      have hz_pos : 0 < z.2 t := Nat.pos_of_ne_zero hne
-      by_cases hpt : p t
-      · simp only [ite_eq_left hpt] at hrec
-        rw [sum_filter_update_of_pred_pos hpt hz_pos] at hrec
-        have hp_pos : 0 < ∑ i ∈ Finset.univ.filter p, z.2 i :=
-          Nat.lt_of_lt_of_le hz_pos
-            (Finset.single_le_sum (f := z.2) (fun _ _ => Nat.zero_le _)
-              (Finset.mem_filter.mpr ⟨Finset.mem_univ t, hpt⟩))
-        have hn_pos : 0 < n := h.1.resolve_left (fun hnp => hnp hpt)
-        have hshift : (∑ i ∈ Finset.univ.filter p, z.2 i) - 1 + 1 ≤ (n - 1) + 1 :=
-          Nat.add_le_add_right hrec 1
-        rwa [Nat.sub_add_cancel hp_pos, Nat.sub_add_cancel hn_pos] at hshift
-      · simp only [ite_eq_right hpt] at hrec
-        rwa [sum_filter_update_of_not_pred hpt] at hrec
+  obtain ⟨path, rfl⟩ := (countingOracle.mem_support_simulate_zero_iff_path oa z).mp hz
+  rw [sum_count_eq_charge]
+  simpa only [zero_add] using
+    (PFunctor.FreeM.Path.charge_le_of_isChargeBound h path)
 
 /-- Residual bound via the counting oracle: after any partial counting-simulation of `oa`, the
 continuation `ob` is `p`-bounded by `n` minus the filtered count so far. -/
@@ -574,32 +432,9 @@ theorem IsQueryBoundP.residual_of_mem_support_counting
     {z : α × QueryCount ι}
     (hz : z ∈ support (countingOracle.simulate oa 0)) :
     IsQueryBoundP (ob z.1) p (n - ∑ i ∈ Finset.univ.filter p, z.2 i) := by
-  induction oa using OracleComp.inductionOn generalizing n z with
-  | pure x =>
-      rw [countingOracle.mem_support_simulate_pure_iff] at hz
-      subst z
-      simpa [monad_norm] using h
-  | query_bind t mx ih =>
-      rw [bind_assoc, isQueryBoundP_query_bind_iff] at h
-      rw [countingOracle.mem_support_simulate_queryBind_iff] at hz
-      obtain ⟨hne, u, hu⟩ := hz
-      have hz_pos : 0 < z.2 t := Nat.pos_of_ne_zero hne
-      have hrec :
-          IsQueryBoundP (ob z.1) p
-              ((if p t then n - 1 else n) -
-                ∑ i ∈ Finset.univ.filter p, (Function.update z.2 t (z.2 t - 1)) i) :=
-        ih u (h.2 u) hu
-      by_cases hpt : p t
-      · simp only [ite_eq_left hpt] at hrec
-        rw [sum_filter_update_of_pred_pos hpt hz_pos] at hrec
-        have hp_pos : 0 < ∑ i ∈ Finset.univ.filter p, z.2 i :=
-          Nat.lt_of_lt_of_le hz_pos
-            (Finset.single_le_sum (f := z.2) (fun _ _ => Nat.zero_le _)
-              (Finset.mem_filter.mpr ⟨Finset.mem_univ t, hpt⟩))
-        refine hrec.mono ?_
-        rw [Nat.sub_sub, Nat.add_sub_of_le hp_pos]
-      · simp only [ite_eq_right hpt] at hrec
-        rwa [sum_filter_update_of_not_pred hpt] at hrec
+  obtain ⟨path, rfl⟩ := (countingOracle.mem_support_simulate_zero_iff_path oa z).mp hz
+  rw [sum_count_eq_charge]
+  exact residual_charge h path
 
 /-- Predicate-targeted analogue of `isTotalQueryBound_iff_counting_total_le`: a
 counting-oracle filtered-sum bound characterizes the structural `IsQueryBoundP` bound. -/
@@ -609,45 +444,72 @@ theorem isQueryBoundP_iff_counting_filter_le [∀ t, Nonempty (spec.Range t)]
       ∀ z ∈ support (countingOracle.simulate oa 0),
         (∑ i ∈ Finset.univ.filter p, z.2 i) ≤ n := by
   refine ⟨fun h _ hz => IsQueryBoundP.counting_bounded h hz, fun h => ?_⟩
-  induction oa using OracleComp.inductionOn generalizing n with
-  | pure _ => exact isQueryBoundP_pure _ _ _
-  | query_bind t mx ih =>
-      rw [isQueryBoundP_query_bind_iff]
-      have hsplit : ∀ (q : QueryCount ι),
-          (∑ i ∈ Finset.univ.filter p, (QueryCount.single t + q) i) =
-          (∑ i ∈ Finset.univ.filter p, QueryCount.single t i) +
-          (∑ i ∈ Finset.univ.filter p, q i) := by
-        intro q
-        simp [Pi.add_apply, Finset.sum_add_distrib]
-      refine ⟨?_, fun u => ?_⟩
-      · by_cases hpt : p t
-        · refine Or.inr ?_
-          obtain ⟨u₀⟩ : Nonempty (spec.Range t) := inferInstance
-          obtain ⟨z₀, hz₀⟩ := countingOracle.support_simulate_nonempty (mx u₀)
-          have hbig : (z₀.1, QueryCount.single t + z₀.2) ∈
-              support (countingOracle.simulate ((query t : OracleComp spec _) >>= mx) 0) :=
-            countingOracle.add_single_mem_support_simulate_queryBind hz₀
-          have hbound := h _ hbig
-          rw [hsplit, sum_single_filter_eq_one hpt] at hbound
-          omega
-        · exact Or.inl hpt
-      · apply ih u
-        intro z hz
-        have hbig' : (z.1, QueryCount.single t + z.2) ∈
-            support (countingOracle.simulate ((query t : OracleComp spec _) >>= mx) 0) :=
-          countingOracle.add_single_mem_support_simulate_queryBind hz
-        have hbound := h _ hbig'
-        rw [hsplit] at hbound
-        by_cases hpt : p t
-        · simp only [ite_eq_left hpt]
-          rw [sum_single_filter_eq_one hpt] at hbound
-          omega
-        · simp only [ite_eq_right hpt]
-          rwa [sum_single_filter_eq_zero hpt, zero_add] at hbound
+  refine PFunctor.FreeM.Path.isChargeBound_of_forall_charge_le
+    (PFunctor.FreeM.programProgress_of_nonempty oa) fun path => ?_
+  rw [zero_add, ← sum_count_eq_charge]
+  exact h _ ((countingOracle.mem_support_simulate_zero_iff_path oa _).2 ⟨path, rfl⟩)
+
+/-- If `oa >>= ob` is totally query-bounded by `n`, then after any support point of the
+counting run of `oa`, the continuation `ob` is bounded by the residual budget. -/
+theorem IsTotalQueryBound.residual_of_mem_support_counting
+    {oa : OracleComp spec α} {ob : α → OracleComp spec β} {n : ℕ}
+    (h : IsTotalQueryBound (oa >>= ob) n)
+    {z : α × QueryCount ι}
+    (hz : z ∈ support (countingOracle.simulate oa 0)) :
+    IsTotalQueryBound (ob z.1) (n - ∑ i, z.2 i) := by
+  simpa [isQueryBoundP_true_iff] using
+    (h.isQueryBoundP (p := fun _ => True)).residual_of_mem_support_counting hz
+
+/-- Any support point of the counting simulation of a totally query-bounded
+computation has total query count at most the structural bound. -/
+theorem IsTotalQueryBound.counting_total_le
+    {oa : OracleComp spec α} {n : ℕ}
+    (h : IsTotalQueryBound oa n)
+    {z : α × QueryCount ι}
+    (hz : z ∈ support (countingOracle.simulate oa 0)) :
+    (∑ i, z.2 i) ≤ n := by
+  simpa using (h.isQueryBoundP (p := fun _ => True)).counting_bounded hz
+
+/-- Converse of `IsTotalQueryBound.counting_total_le`: a counting-oracle bound on every
+support path implies the structural total query bound. Together they characterize
+`IsTotalQueryBound` purely in terms of the counting-oracle support. -/
+theorem isTotalQueryBound_iff_counting_total_le [∀ t, Nonempty (spec.Range t)]
+    {oa : OracleComp spec α} {n : ℕ} :
+    IsTotalQueryBound oa n ↔
+      ∀ z ∈ support (countingOracle.simulate oa 0), (∑ i, z.2 i) ≤ n := by
+  simpa only [isQueryBoundP_true_iff, Finset.filter_true] using
+    (isQueryBoundP_iff_counting_filter_le (p := fun _ => True) (oa := oa) (n := n))
 
 end Counting
 
 end IsQueryBoundPRelations
+
+/-- If a stateful simulation has support cost at most one per query step, then any support
+point of the simulated prefix leaves the continuation bounded by the residual budget measured
+by that cost. The cost may under-approximate the true query count, so the resulting residual
+budget is correspondingly weaker but still sound. -/
+theorem IsTotalQueryBound.residual_of_mem_support_run_simulateQ_le_cost
+    {ι' : Type*} {spec' : OracleSpec ι'} {σ : Type u}
+    {impl : QueryImpl spec (StateT σ (OracleComp spec'))}
+    (cost : σ → ℕ)
+    (hstep : ∀ t : spec.Domain, ∀ st : σ,
+      ∀ x : spec.Range t × σ, x ∈ support ((impl t).run st) →
+        cost x.2 ≤ cost st + 1)
+    {oa : OracleComp spec α} {ob : α → OracleComp spec β} {n : ℕ}
+    (h : IsTotalQueryBound (oa >>= ob) n)
+    {st₀ : σ} {z : α × σ}
+    (hz : z ∈ support ((simulateQ impl oa).run st₀)) :
+    IsTotalQueryBound (ob z.1) (n - (cost z.2 - cost st₀)) := by
+  induction oa using OracleComp.inductionOn generalizing n st₀ with
+  | pure x =>
+    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    simpa using h
+  | query_bind t k ih =>
+    rw [bind_assoc, isTotalQueryBound_query_bind_iff] at h
+    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hz
+    obtain ⟨w, hw, hz⟩ := hz
+    exact (ih w.1 (h.2 w.1) hz).mono (by have := hstep t st₀ w hw; omega)
 
 /-- `StateT` version of `IsQueryBoundP.simulateQ_of_step_le`. Suppose from every state each
 handler step `(impl t).run s` makes at most `cost` queries satisfying `q` when `p t` holds, and
@@ -661,29 +523,10 @@ theorem IsQueryBoundP.simulateQ_run_of_step_le {ι' : Type*} {spec' : OracleSpec
     (hstep_p : ∀ t, p t → ∀ s, IsQueryBoundP ((impl t).run s) q cost)
     (hstep_np : ∀ t, ¬ p t → ∀ s, IsQueryBoundP ((impl t).run s) q 0)
     (s : σ) : IsQueryBoundP ((simulateQ impl oa).run s) q (n * cost) := by
-  induction oa using OracleComp.inductionOn generalizing n s with
-  | pure value => simp
-  | query_bind t next ih =>
-    rw [isQueryBoundP_query_bind_iff] at h
-    rw [simulateQ_query_bind, StateT.run_bind]
-    simp only [OracleQuery.input_query, OracleQuery.cont_query, monadLift_self, id_eq]
-    by_cases hp : p t
-    · have hn : 0 < n := h.1.resolve_left (not_not.mpr hp)
-      have hrest : ∀ output : spec.Range t × σ,
-          IsQueryBoundP ((simulateQ impl (next output.1)).run output.2) q ((n - 1) * cost) :=
-        fun output => ih output.1 (n := n - 1)
-          (by simpa [hp] using h.2 output.1) output.2
-      have hbound := isQueryBoundP_bind (hstep_p t hp s) (fun output _ => hrest output)
-      have hcost : cost + (n - 1) * cost = n * cost := by
-        calc
-          cost + (n - 1) * cost = ((n - 1) + 1) * cost := by
-            simp [Nat.add_mul, Nat.add_comm]
-          _ = n * cost := by rw [Nat.sub_add_cancel hn]
-      simpa only [hcost] using hbound
-    · have hrest : ∀ output : spec.Range t × σ,
-          IsQueryBoundP ((simulateQ impl (next output.1)).run output.2) q (n * cost) :=
-        fun output => ih output.1 (n := n) (by simpa [hp] using h.2 output.1) output.2
-      simpa using isQueryBoundP_bind (hstep_np t hp s) (fun output _ => hrest output)
+  have h' : oa.IsChargeBound (fun t => if p t then cost else 0) (n * cost) := by
+    simpa [Nat.mul_comm] using PFunctor.FreeM.IsChargeBound.nsmul h cost
+  exact h'.run_liftM impl.toHandler
+    (fun t s => by split; exacts [hstep_p t ‹_› s, hstep_np t ‹_› s]) s
 
 /-- Transfer a predicate-targeted query bound through `simulateQ` into a stateful target
 semantics, provided each simulated source query step is itself `q`-bounded (by `1` on
@@ -1128,7 +971,7 @@ theorem AllQueriesSatisfy.simulateQ_run {τ : Type*} {σ : Type u} {spec' : Orac
 `QueryImpl.withCost` and `QueryImpl.withCounting` answer each source query with exactly the
 queries of the base handler and add a writer output that the base run does not see. Bounds
 transfer in both directions via the `fst_map_run_*` projection identities and
-`isQueryBound_iff_of_map_eq`, `isQueryBoundP_iff_of_map_eq` and
+`isTotalQueryBound_iff_of_map_eq`, `isQueryBoundP_iff_of_map_eq` and
 `isPerIndexQueryBound_iff_of_map_eq`.
 
 Handlers that answer some queries from a cache or a seed (`OracleSpec.cachingOracle`,
@@ -1141,7 +984,7 @@ theorem isTotalQueryBound_run_simulateQ_countingOracle_iff
     (oa : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ countingOracle oa).run) n ↔
     IsTotalQueryBound oa n :=
-  isQueryBound_iff_of_map_eq (countingOracle.fst_map_run_simulateQ oa) _ _
+  isTotalQueryBound_iff_of_map_eq (countingOracle.fst_map_run_simulateQ oa)
 
 theorem isQueryBoundP_run_simulateQ_countingOracle_iff
     {ι : Type} [DecidableEq ι] {spec : OracleSpec.{0, 0} ι}
@@ -1159,7 +1002,7 @@ theorem isTotalQueryBound_run_simulateQ_withTraceBefore_iff
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ (so.withTraceBefore traceFn) mx).run) n ↔
     IsTotalQueryBound (simulateQ so mx) n :=
-  isQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withTraceBefore so traceFn mx) _ _
+  isTotalQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withTraceBefore so traceFn mx)
 
 theorem isQueryBoundP_run_simulateQ_withTraceBefore_iff
     {ι : Type u} {spec : OracleSpec ι}
@@ -1181,7 +1024,7 @@ theorem isTotalQueryBound_run_simulateQ_withTraceAppend_iff
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ (so.withTraceAppend traceFn) mx).run) n ↔
     IsTotalQueryBound (simulateQ so mx) n :=
-  isQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withTraceAppend so traceFn mx) _ _
+  isTotalQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withTraceAppend so traceFn mx)
 
 theorem isQueryBoundP_run_simulateQ_withTraceAppend_iff
     {ι : Type u} {spec : OracleSpec ι}
@@ -1204,7 +1047,7 @@ theorem isTotalQueryBound_run_simulateQ_withTrace_iff
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ (so.withTrace traceFn) mx).run) n ↔
     IsTotalQueryBound (simulateQ so mx) n :=
-  isQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withTrace so traceFn mx) _ _
+  isTotalQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withTrace so traceFn mx)
 
 theorem isQueryBoundP_run_simulateQ_withTrace_iff
     {ι : Type u} {spec : OracleSpec ι}
@@ -1226,7 +1069,7 @@ theorem isTotalQueryBound_run_simulateQ_withTraceAppendBefore_iff
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ (so.withTraceAppendBefore traceFn) mx).run) n ↔
     IsTotalQueryBound (simulateQ so mx) n :=
-  isQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withTraceAppendBefore so traceFn mx) _ _
+  isTotalQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withTraceAppendBefore so traceFn mx)
 
 theorem isQueryBoundP_run_simulateQ_withTraceAppendBefore_iff
     {ι : Type u} {spec : OracleSpec ι}
@@ -1247,7 +1090,7 @@ theorem isTotalQueryBound_run_simulateQ_withCost_iff
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ (so.withCost costFn) mx).run) n ↔
     IsTotalQueryBound (simulateQ so mx) n :=
-  isQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withCost so costFn mx) _ _
+  isTotalQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withCost so costFn mx)
 
 theorem isQueryBoundP_run_simulateQ_withCost_iff
     {ι : Type u} {spec : OracleSpec ι}
@@ -1267,7 +1110,7 @@ theorem isTotalQueryBound_run_simulateQ_withCounting_iff
     {α : Type u} (mx : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ (so.withCounting) mx).run) n ↔
     IsTotalQueryBound (simulateQ so mx) n :=
-  isQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withCounting so mx) _ _
+  isTotalQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withCounting so mx)
 
 theorem isQueryBoundP_run_simulateQ_withCounting_iff
     {ι : Type u} [DecidableEq ι] {spec : OracleSpec ι}

@@ -359,8 +359,8 @@ theorem isTotalQueryBound_run_simulateQ_withCachingTrackingPolicy
     (cache : spec.QueryCache) (bad : Bool) :
     OracleComp.IsTotalQueryBound
       ((simulateQ (so.withCachingTrackingPolicy policy) oa).run (cache, bad)) n :=
-  (OracleComp.isQueryBound_iff_of_map_eq
-      (withCachingTrackingPolicy_run_proj_eq' so policy oa cache bad) _ _).mpr
+  (OracleComp.isTotalQueryBound_iff_of_map_eq
+      (withCachingTrackingPolicy_run_proj_eq' so policy oa cache bad)).mpr
     (OracleComp.IsTotalQueryBound.simulateQ_run_withCaching
       (spec := spec) (spec' := spec') so h hstep cache)
 
@@ -411,13 +411,15 @@ private lemma isTotalQueryBound_run_withProgramming
   obtain ⟨cache, _⟩ := s
   simp only [QueryImpl.withProgramming_apply, StateT.run_mk]
   cases cache t with
-  | some _ => trivial
+  | some _ => exact OracleComp.isTotalQueryBound_pure _ _
   | none =>
     cases policy t with
-    | some _ => exact (OracleComp.isQueryBound_map_iff _ _ _ _ _).mpr trivial
+    | some _ =>
+      exact (OracleComp.isTotalQueryBound_map_iff _ _ _).mpr
+        (OracleComp.isTotalQueryBound_pure _ _)
     | none =>
-      exact (OracleComp.isQueryBound_map_iff _ _ _ _ _).mpr
-        ((OracleComp.isQueryBound_map_iff _ _ _ _ _).mpr h)
+      exact (OracleComp.isTotalQueryBound_map_iff _ _ _).mpr
+        ((OracleComp.isTotalQueryBound_map_iff _ _ _).mpr h)
 
 private lemma isQueryBoundP_run_withProgramming
     (so : QueryImpl spec (OracleComp spec')) (policy : ProgrammingPolicy spec)
@@ -444,10 +446,12 @@ private lemma isPerIndexQueryBound_run_withProgramming
   obtain ⟨cache, _⟩ := s
   simp only [QueryImpl.withProgramming_apply, StateT.run_mk]
   cases cache t with
-  | some _ => trivial
+  | some _ => exact OracleComp.isPerIndexQueryBound_pure _ _
   | none =>
     cases policy t with
-    | some _ => exact (OracleComp.isPerIndexQueryBound_map_iff _ _ _).mpr trivial
+    | some _ =>
+      exact (OracleComp.isPerIndexQueryBound_map_iff _ _ _).mpr
+        (OracleComp.isPerIndexQueryBound_pure _ _)
     | none =>
       exact (OracleComp.isPerIndexQueryBound_map_iff _ _ _).mpr
         ((OracleComp.isPerIndexQueryBound_map_iff _ _ _).mpr h)

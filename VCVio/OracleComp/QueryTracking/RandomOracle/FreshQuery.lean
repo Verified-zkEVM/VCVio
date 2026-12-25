@@ -373,8 +373,10 @@ private theorem restrictQueries_queryBound (S : Finset D) (oa : OracleComp (ofFn
     (h : AllQueriesSatisfy oa (· ∈ S)) (n : ℕ) (hb : IsTotalQueryBound oa n) :
     IsTotalQueryBound (restrictQueries S oa h) n := by
   induction oa using OracleComp.inductionOn generalizing n with
-  | pure a => trivial
+  | pure a => exact isTotalQueryBound_pure _ _
   | query_bind t k ih =>
+      rw [restrictQueries_query_bind, isTotalQueryBound_query_bind_iff]
+      rw [isTotalQueryBound_query_bind_iff] at hb
       exact ⟨hb.1, fun u => ih u
         (((allQueriesSatisfy_query_bind_iff _ _ _).mp h).2 u) _ (hb.2 u)⟩
 

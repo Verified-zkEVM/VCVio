@@ -310,11 +310,8 @@ private lemma extractability_rest_noCollision_le_inv {t : ℕ} [Inhabited M] [In
            cache₁}[z.1 = true] ≤
       (↑(A.t₂ + 1) : ℝ≥0∞) * (Fintype.card C : ℝ≥0∞)⁻¹ := by
   have hrest_bound : IsTotalQueryBound
-      (extractabilityRestOa A cm aux tr) (A.t₂ + 1) := by
-    apply isTotalQueryBound_bind (A.openBound aux)
-    intro ⟨m, s⟩
-    rw [isTotalQueryBound_query_bind_iff]
-    exact ⟨Nat.one_pos, fun _ => trivial⟩
+      (extractabilityRestOa A cm aux tr) (A.t₂ + 1) :=
+    isTotalQueryBound_bind (A.openBound aux) fun _ => by simp
   calc
     Pr{let z ← (simulateQ cachingOracle (extractabilityRestOa A cm aux tr)).run
            cache₁}[z.1 = true]

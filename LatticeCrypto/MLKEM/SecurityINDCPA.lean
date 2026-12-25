@@ -478,6 +478,7 @@ theorem keysReductionOpen_exactQueryCount (State : Type)
 theorem keysReductionOpen_isTotalQueryBound (State : Type)
     (sample : TqMatrix params.k params.k × TqVec params.k) :
     IsTotalQueryBound (keysReductionOpen (encoding := encoding) ring State sample) 4 := by
+  rw [isTotalQueryBound_def]
   repeat' first | exact Nat.succ_pos _ | constructor | intro
 
 /-- With a nonempty adversary state type, one is the least budget for each capability of
@@ -502,6 +503,7 @@ theorem encReductionOpen_exactQueryCount (State : Type)
 theorem encReductionOpen_isTotalQueryBound (State : Type)
     (sample : (TqMatrix params.k params.k × TqVec params.k) × (RqVec params.k × Rq)) :
     IsTotalQueryBound (encReductionOpen (encoding := encoding) State sample) 3 := by
+  rw [isTotalQueryBound_def]
   repeat' first | exact Nat.succ_pos _ | constructor | intro
 
 /-- The open `encReduction` never queries the noise, for any adversary state type. -/

@@ -49,7 +49,7 @@ theorem latent_ancestor_bound :
     prEvent_tableQueryLog_bad_le target 1 (by
       change IsTotalQueryBound (liftM ((Bool →ₒ Bool).query true) >>= pure) 1
       rw [isTotalQueryBound_query_bind_iff]
-      exact ⟨by decide, fun _ => trivial⟩) bad _ local_bound
+      exact ⟨by decide, fun _ => isTotalQueryBound_pure _ _⟩) bad _ local_bound
 
 end FreshQueryConsumer
 
@@ -109,7 +109,8 @@ theorem infiniteKeys_consistent :
   apply le_antisymm ?_ zero_le
   have budget : IsTotalQueryBound infiniteKeys 3 := by
     simp only [infiniteKeys, isTotalQueryBound_query_bind_iff]
-    exact ⟨by decide, fun _ => ⟨by decide, fun _ => ⟨by decide, fun _ => trivial⟩⟩⟩
+    exact ⟨by decide, fun _ => ⟨by decide, fun _ => ⟨by decide,
+      fun _ => isTotalQueryBound_pure _ _⟩⟩⟩
   have bound := prEvent_randomOracle_le_of_bad_queries infiniteKeys 3 budget
     (fun result => result.1 ≠ result.2) (fun _ _ => False) 0
     (by intro t g; simp) (by

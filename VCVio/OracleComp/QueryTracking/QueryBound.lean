@@ -43,6 +43,7 @@ theorem queryUpperBound_of_isTotalQueryBound {ι α : Type u} {X : Type v}
     {bound : ℕ → ℕ} (hmono : Monotone bound)
     (h : ∀ x, IsTotalQueryBound (family x) (bound (size x))) :
     Cslib.Query.UpperBound (fun x => (family x).toQueryProgram) size bound :=
-  PFunctor.FreeM.queryUpperBound_of_isTotalRollBound (P := spec.toPFunctor) family hmono h
+  PFunctor.FreeM.queryUpperBound_of_isTotalRollBound (P := spec.toPFunctor) family hmono
+    (fun x => (isTotalQueryBound_iff_isRollBound _ _).mp (h x))
 
 end OracleComp
