@@ -175,6 +175,7 @@ public import VCVioTest.OracleComp.QueryTracking.QueryLog
 public import VCVioTest.OracleComp.QueryTracking.RunLog
 public import VCVioTest.OracleComp.QueryTracking.SlotRenaming
 public import VCVioTest.OracleComp.SchwartzZippel
+public import VCVioTest.OracleComp.Scripted
 public import VCVioTest.OracleComp.SecurityFamily
 public import VCVioTest.OracleComp.SimulateQ
 public import VCVioTest.OracleComp.SpecInstanceSearch
