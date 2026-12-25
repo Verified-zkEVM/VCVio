@@ -1,0 +1,152 @@
+/-
+Copyright (c) 2026 Alexander Hicks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Alexander Hicks
+-/
+
+module
+
+
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Potential
+import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Potential
+import all HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.Adaptive
+
+/-!
+# Variance for a disclosure that changes one instance
+
+The nonnegative score increments of distinct instances have disjoint support. This keeps
+the variance of their sum bounded by the sum of their variances.
+-/
+
+public section
+
+open scoped BigOperators
+
+namespace SLHDSA.SHAKE128s.AdaptiveFors
+
+open Quantum
+
+variable {I Y : Type} [Fintype I] [Fintype Y] [Nonempty Y]
+
+private theorem expect_centered_sq_eq (f : Y → ℝ) (c : ℝ) :
+    (𝔼 y, (f y - c) ^ 2) =
+      (𝔼 y, (f y) ^ 2) - 2 * c * (𝔼 y, f y) + c ^ 2 := by
+  have expand (y : Y) : (f y - c) ^ 2 = (f y) ^ 2 - (2 * c) * f y + c ^ 2 := by ring
+  simp_rw [expand, Finset.expect_add_distrib, Finset.expect_sub_distrib,
+    ← Finset.mul_expect, Fintype.expect_const]
+
+/-- A random disclosure changes at most one coordinate. If each increment is nonnegative,
+the variance of their sum is bounded by the sum of their variances. -/
+theorem expect_centered_sq_sum_le_of_disjoint [DecidableEq I]
+    (selected : Y → I) (increment : I → Y → ℝ)
+    (hn : ∀ i y, 0 ≤ increment i y) (hz : ∀ i y, i ≠ selected y → increment i y = 0) :
+    (𝔼 y, ((∑ i, increment i y) - (𝔼 z, ∑ i, increment i z)) ^ 2) ≤
+      ∑ i, 𝔼 y, (increment i y - (𝔼 z, increment i z)) ^ 2 := by
+  let mean := fun i => 𝔼 y, increment i y
+  have pointwise (y : Y) : (∑ i, increment i y) ^ 2 = ∑ i, (increment i y) ^ 2 := by
+    rw [Finset.sum_eq_single (selected y), Finset.sum_eq_single (selected y)]
+    · intro i _ h
+      simp [hz i y h]
+    · simp
+    · intro i _ h
+      exact hz i y h
+    · simp
+  simp_rw [expect_centered_sq_eq]
+  rw [Finset.expect_sum_comm]
+  simp_rw [pointwise, Finset.expect_sum_comm]
+  have square : (∑ i, (mean i) ^ 2) ≤ (∑ i, mean i) ^ 2 :=
+    Finset.sum_sq_le_sq_sum_of_nonneg fun i _ => Finset.expect_nonneg (fun y _ => hn i y)
+  have simplify (a b : ℝ) : a - 2 * b * b + b ^ 2 = a - b ^ 2 := by ring
+  simp_rw [simplify, Finset.sum_sub_distrib]
+  exact sub_le_sub_left square _
+
+/-- A decrease in the uniform mean pays for interference in an honest compressed read
+when the output score variance is at most four times that decrease. -/
+theorem weighted_read_le_of_variance [DecidableEq Y] (fallback : Y) (score : Y → ℝ)
+    (unit : ∀ y, score y ∈ Set.Icc 0 1) (ψ : Option Y → ℂ) (before slack : ℝ)
+    (hs : 0 ≤ slack) (hmean : (𝔼 y, score y) + slack ≤ before)
+    (hvar : (𝔼 y, (score y - (𝔼 z, score z)) ^ 2) ≤ 4 * slack) :
+    ∑ y, score y * readMass fallback {y} ψ ≤
+      before * (∑ u, ‖ψ u‖ ^ 2) + 5 * ∑ y, ‖ψ (some y)‖ ^ 2 := by
+  let occupied := ∑ y, ‖ψ (some y)‖ ^ 2
+  let v := 𝔼 y, (score y - (𝔼 z, score z)) ^ 2
+  have ho : 0 ≤ occupied := Finset.sum_nonneg fun y _ => sq_nonneg _
+  have hm : ‖ψ none‖ ^ 2 ≤ ∑ u, ‖ψ u‖ ^ 2 := by
+    rw [Fintype.sum_option]
+    exact le_add_of_nonneg_right ho
+  have hroot : √(v * ‖ψ none‖ ^ 2) ≤ 2 * √(slack * ‖ψ none‖ ^ 2) := by
+    refine (Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right hvar (sq_nonneg _))).trans_eq ?_
+    have hfour : √(4 : ℝ) = 2 := by
+      rw [← show (2 : ℝ) ^ 2 = 4 by norm_num, Real.sqrt_sq (by norm_num)]
+    rw [mul_assoc, Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 4), hfour]
+  have hcross : 2 * √(v * ‖ψ none‖ ^ 2) * √occupied ≤
+      slack * ‖ψ none‖ ^ 2 + 4 * occupied := by
+    have h := mul_le_mul_of_nonneg_right
+      (mul_le_mul_of_nonneg_left hroot (by norm_num : (0 : ℝ) ≤ 2)) (Real.sqrt_nonneg occupied)
+    linarith [sq_nonneg (√(slack * ‖ψ none‖ ^ 2) - 2 * √occupied),
+      Real.sq_sqrt ho, Real.sq_sqrt (mul_nonneg hs (sq_nonneg ‖ψ none‖))]
+  have paid := mul_le_mul_of_nonneg_left hm hs
+  have mean := mul_le_mul_of_nonneg_right hmean
+    (Finset.sum_nonneg fun u (_ : u ∈ (Finset.univ : Finset (Option Y))) => sq_nonneg ‖ψ u‖)
+  have drift := weighted_read_drift fallback score unit ψ
+  change _ ≤ (𝔼 y, score y) * (∑ u, ‖ψ u‖ ^ 2) +
+    2 * √(v * ‖ψ none‖ ^ 2) * √occupied + occupied at drift
+  change _ ≤ before * (∑ u, ‖ψ u‖ ^ 2) + 5 * occupied
+  exact drift.trans (by rw [add_mul] at mean; linarith)
+
+open ForsCoverage
+
+omit [Nonempty Y] in
+private theorem completionPotential_congr_instance (parse : Y → View) (v : View) (n : ℕ)
+    (d d' : Disclosures) (same : ∀ j, d v.1 j = d' v.1 j) :
+    completionPotential parse v n d = completionPotential parse v n d' := by
+  induction n generalizing d d' with
+  | zero =>
+      classical
+      simp only [completionPotential, disclosureAverage, coveredIndicator, Covered, same]
+      rfl
+  | succ n ih =>
+      change (𝔼 y, completionPotential parse v n (disclose d (parse y))) =
+        𝔼 y, completionPotential parse v n (disclose d' (parse y))
+      apply Finset.expect_congr rfl
+      intro y _
+      apply ih
+      intro j
+      simp only [disclose, same j]
+
+/-- The contribution of one instance to the mean over a uniformly sampled target digest. -/
+noncomputable def instanceMeanCandidatePotential
+    (parse : Y → View) (i : Instance) (n : ℕ) (d : Disclosures) : ℝ :=
+  𝔼 y, if i = (parse y).1 then completionPotential parse (parse y) n d else 0
+
+omit [Nonempty Y] in
+/-- The instance contributions sum to the existing backward mean. -/
+theorem sum_instanceMeanCandidatePotential (parse : Y → View) (n : ℕ) (d : Disclosures) :
+    ∑ i, instanceMeanCandidatePotential parse i n d = meanCandidatePotential parse n d := by
+  unfold instanceMeanCandidatePotential meanCandidatePotential
+  rw [← Finset.expect_sum_comm]
+  simp only [Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+
+omit [Nonempty Y] in
+/-- Disclosing leaves in one instance leaves all other instance contributions unchanged. -/
+theorem instanceMeanCandidatePotential_disclose_of_ne (parse : Y → View)
+    (i : Instance) (n : ℕ) (d : Disclosures) (v : View) (h : i ≠ v.1) :
+    instanceMeanCandidatePotential parse i n (disclose d v) =
+      instanceMeanCandidatePotential parse i n d := by
+  apply Finset.expect_congr rfl
+  intro y _
+  by_cases target : i = (parse y).1
+  · simp only [ite_eq_left target]
+    apply completionPotential_congr_instance
+    intro j
+    simp only [disclose, ite_eq_right (target ▸ h)]
+  · simp only [ite_eq_right target]
+
+example : (82188572862290513924435 : ℝ) / 2 ^ 231 ≤ 1 / 2 ^ 154 := by norm_num
+
+#print axioms sum_instanceMeanCandidatePotential
+#print axioms instanceMeanCandidatePotential_disclose_of_ne
+#print axioms expect_centered_sq_sum_le_of_disjoint
+#print axioms weighted_read_le_of_variance
+
+end SLHDSA.SHAKE128s.AdaptiveFors
