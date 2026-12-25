@@ -93,10 +93,8 @@ lemma preInsert_apply [LawfulMonad n] (so : QueryImpl spec m) (nx : spec.Domain 
 lemma simulateQ_preInsert_query [LawfulMonad n]
     (so : QueryImpl spec m) (nx : spec.Domain → n α)
     (t : spec.Domain) :
-    simulateQ (so.preInsert nx) (query t) = (do let _ ← nx t; liftM (so t)) := by
-  have h : simulateQ (so.preInsert nx) (query t) = so.preInsert nx t := by
-    simp
-  exact h.trans (preInsert_apply so nx t)
+    simulateQ (so.preInsert nx) (query t) = (do let _ ← nx t; liftM (so t)) :=
+  (simulateQ_spec_query _ t).trans (preInsert_apply so nx t)
 
 /-- Induction principle for `proj (simulateQ (so.preInsert nx) oa)` parametric in a
 motive `OracleComp spec β → m β → Prop`. The recursion structure of
@@ -204,8 +202,8 @@ variable {α β : Type u}
 @[simp, grind =]
 lemma postInsert_apply (so : QueryImpl spec m)
     (nx : (t : spec.Domain) → spec.Range t → n α) (t : spec.Domain) :
-    so.postInsert nx t = (do let u ← liftM (so t); let _ ← nx t u; return u) := by
-  exact PFunctor.Handler.postInsert_apply so.toHandler nx t
+    so.postInsert nx t = (do let u ← liftM (so t); let _ ← nx t u; return u) :=
+  PFunctor.Handler.postInsert_apply so.toHandler nx t
 
 /-- One-step characterisation of `simulateQ (postInsert so nx)` on a single query. -/
 lemma simulateQ_postInsert_query [LawfulMonad n]

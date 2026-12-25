@@ -105,6 +105,42 @@ namespace QueryImpl
 
 variable {ι : Type} {spec : OracleSpec ι} {σ α : Type}
 
+/-! ## Domination of one computation by another -/
+
+/-- If the outcomes of `mx` that are not `bad`, mapped through `φ`, have on every event at most the
+mass of `my`, then a function that vanishes on `bad` and is at most `g ∘ φ` has at most the integral
+over `mx` that `g` has over `my`. -/
+private lemma lintegral_evalDist_le_of_dominated {β γ : Type} [MeasurableSpace β]
+    [DiscreteMeasurableSpace β] [MeasurableSpace γ] [DiscreteMeasurableSpace γ]
+    {mx : ProbComp β} {my : ProbComp γ} {φ : β → γ} {bad : β → Prop}
+    (h : ∀ Q : γ → Prop, Pr{let x ← mx}[Q (φ x) ∧ ¬bad x] ≤ Pr{let y ← my}[Q y])
+    {f : β → ENNReal} {g : γ → ENNReal} (hbad : ∀ x, bad x → f x = 0)
+    (hle : ∀ x ∈ support mx, f x ≤ g (φ x)) :
+    ∫⁻ x, f x ∂𝒟[mx] ≤ ∫⁻ y, g y ∂𝒟[my] := by
+  have hμ : ((𝒟[mx]).restrict {x | ¬bad x}).map φ ≤ 𝒟[my] := by
+    refine Measure.le_iff.2 fun A _ ↦ ?_
+    rw [Measure.map_apply .of_discrete .of_discrete, Measure.restrict_apply .of_discrete]
+    simpa only [prEvent_eq_evalDist_of_discrete, Set.inter_def, Set.mem_ofPred_eq,
+      Set.mem_preimage, Set.ofPred_mem_eq] using h (· ∈ A)
+  calc ∫⁻ x, f x ∂𝒟[mx]
+      = ∫⁻ x in {x | ¬bad x}, f x ∂𝒟[mx] :=
+        (setLIntegral_eq_of_support_subset (s := {x | ¬bad x}) fun x hx hb ↦ hx (hbad x hb)).symm
+    _ ≤ ∫⁻ x in {x | ¬bad x}, g (φ x) ∂𝒟[mx] :=
+        setLIntegral_mono_ae Measurable.of_discrete.aemeasurable
+          ((evalDist.ae_of_forall_mem_support _ _ .of_discrete hle).mono fun _ hx _ ↦ hx)
+    _ = ∫⁻ y, g y ∂((𝒟[mx]).restrict {x | ¬bad x}).map φ :=
+        (lintegral_map .of_discrete .of_discrete).symm
+    _ ≤ _ := lintegral_mono' hμ le_rfl
+
+/-- Complement form of a bound between two computations that lose no mass. -/
+private lemma prEvent_le_prEvent_or_of_not_and_not_le {β γ : Type} (mx : ProbComp β)
+    (my : ProbComp γ) (P : β → Prop) (Q bad : γ → Prop)
+    (h : Pr{let y ← my}[¬Q y ∧ ¬bad y] ≤ Pr{let x ← mx}[¬P x]) :
+    Pr{let x ← mx}[P x] ≤ Pr{let y ← my}[Q y ∨ bad y] := by
+  simp only [← not_or] at h
+  rw [prEvent_not_eq_one_sub, prEvent_not_eq_one_sub] at h
+  exact (ENNReal.sub_le_sub_iff_left (prEvent_le_one _) ENNReal.one_ne_top).1 h
+
 /-! ## Domination through a state map until bad -/
 
 section Dominated
@@ -148,11 +184,7 @@ theorem prEvent_simulateQ_run_map_and_not_bad_le (h : DominatedUntilBad impl₁ 
     Pr{let z ← (simulateQ impl₁ oa).run s}[P (z.1, f z.2) ∧ ¬bad z.2] ≤
       Pr{let z ← (simulateQ impl₂ oa).run (f s)}[P z] := by
   induction oa using OracleComp.inductionOn generalizing s with
-  | pure x =>
-    simp only [simulateQ_pure, StateT.run_pure]
-    refine le_trans (le_of_eq ?_) (prEvent_mono (pure (x, f s) : ProbComp _)
-      (fun z ↦ P z ∧ ¬bad s) P fun _ hz ↦ hz.1)
-    simp only [map_pure]
+  | pure x => by_cases hP : P (x, f s) <;> by_cases hb : bad s <;> simp [hP, hb]
   | query_bind t k ih =>
     by_cases hb : bad s
     · rw [prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' ↦
@@ -162,35 +194,12 @@ theorem prEvent_simulateQ_run_map_and_not_bad_le (h : DominatedUntilBad impl₁ 
     let _ : MeasurableSpace (spec.Range t × σ₁) := ⊤
     let _ : MeasurableSpace (spec.Range t × σ₂) := ⊤
     rw [prEvent_bind_eq_lintegral_of_discrete, prEvent_bind_eq_lintegral_of_discrete]
-    let g : spec.Range t × σ₂ → ENNReal := fun y ↦
-      Pr{let w ← (simulateQ impl₂ (k y.1)).run y.2}[P w]
-    -- From a bad intermediate state the first continuation has no mass off `bad`, so the first
-    -- integral only sees the step measure restricted to non-bad post-states, whose image under
-    -- `f` is dominated by the second step measure.
-    have hsupp : (fun z : spec.Range t × σ₁ ↦
-        Pr{let w ← (simulateQ impl₁ (k z.1)).run z.2}[P (w.1, f w.2) ∧ ¬bad w.2]).support ⊆
-          {z | ¬bad z.2} := fun z hz hb ↦
-      hz (prEvent_eq_zero_of_forall_mem_support _ _ fun w hw hw' ↦
-        hw'.2 (simulateQ_run_preservesInv impl₁ bad hbad _ z.2 hb w hw))
-    have hae : ∀ᵐ z ∂𝒟[(impl₁ t).run s], inv z.2 :=
-      evalDist.ae_of_forall_mem_support _ _ MeasurableSet.of_discrete fun z hz ↦ hinv t s hs z hz
-    have hμ : Measure.map (fun z : spec.Range t × σ₁ ↦ (z.1, f z.2))
-        ((𝒟[(impl₁ t).run s]).restrict {z | ¬bad z.2}) ≤ 𝒟[(impl₂ t).run (f s)] := by
-      refine Measure.le_iff.2 fun A _ ↦ ?_
-      rw [Measure.map_apply Measurable.of_discrete MeasurableSet.of_discrete,
-        Measure.restrict_apply MeasurableSet.of_discrete]
-      simpa only [prEvent_eq_evalDist_of_discrete, Set.inter_def, Set.mem_ofPred_eq,
-        Set.mem_preimage, Set.ofPred_mem_eq] using h t s hs hb (· ∈ A)
-    calc _ = ∫⁻ z in {z | ¬bad z.2}, Pr{let w ← (simulateQ impl₁ (k z.1)).run z.2}[
-            P (w.1, f w.2) ∧ ¬bad w.2] ∂𝒟[(impl₁ t).run s] :=
-          (setLIntegral_eq_of_support_subset hsupp).symm
-      _ ≤ ∫⁻ z in {z | ¬bad z.2}, g (z.1, f z.2) ∂𝒟[(impl₁ t).run s] :=
-          setLIntegral_mono_ae Measurable.of_discrete.aemeasurable
-            (hae.mono fun z hz _ ↦ ih z.1 z.2 hz)
-      _ = ∫⁻ y, g y ∂(Measure.map (fun z : spec.Range t × σ₁ ↦ (z.1, f z.2))
-            ((𝒟[(impl₁ t).run s]).restrict {z | ¬bad z.2})) :=
-          (lintegral_map Measurable.of_discrete Measurable.of_discrete).symm
-      _ ≤ _ := lintegral_mono' hμ le_rfl
+    -- From a bad intermediate state the first continuation has no mass off `bad`.
+    exact lintegral_evalDist_le_of_dominated (φ := fun z ↦ (z.1, f z.2)) (bad := fun z ↦ bad z.2)
+      (h t s hs hb)
+      (fun z hz ↦ prEvent_eq_zero_of_forall_mem_support _ _ fun w hw hw' ↦
+        hw'.2 (simulateQ_run_preservesInv impl₁ bad hbad _ z.2 hz w hw))
+      fun z hz ↦ ih z.1 z.2 (hinv t s hs z hz)
 
 /-- **Domination until bad, event form.** If `impl₁` is dominated by `impl₂` until `bad` through
 `f` and preserves `inv` and `bad`, then from a state satisfying `inv`, an event of the run of
@@ -200,17 +209,10 @@ theorem prEvent_simulateQ_run_le_map_or_bad (h : DominatedUntilBad impl₁ impl�
     (hinv : PreservesInv impl₁ inv) (hbad : PreservesInv impl₁ bad)
     (oa : OracleComp spec α) (s : σ₁) (hs : inv s) (P : α × σ₂ → Prop) :
     Pr{let z ← (simulateQ impl₂ oa).run (f s)}[P z] ≤
-      Pr{let z ← (simulateQ impl₁ oa).run s}[P (z.1, f z.2) ∨ bad z.2] := by
-  have hcore := h.prEvent_simulateQ_run_map_and_not_bad_le hinv hbad oa s hs fun z ↦ ¬P z
-  have e₁ := prEvent_add_prEvent_not_eq_prEvent_true ((simulateQ impl₂ oa).run (f s)) P
-  have e₂ := prEvent_add_prEvent_not_eq_prEvent_true ((simulateQ impl₁ oa).run s)
-    fun z ↦ P (z.1, f z.2) ∨ bad z.2
-  rw [prEvent_true_eq_one] at e₁ e₂
-  refine ENNReal.le_of_add_le_add_right
-    (prEvent_ne_top ((fun z ↦ ¬P z) <$> (simulateQ impl₂ oa).run (f s))) ?_
-  rw [e₁, ← e₂]
-  refine add_le_add le_rfl (le_trans (le_of_eq ?_) hcore)
-  exact prEvent_congr _ _ _ fun z ↦ not_or
+      Pr{let z ← (simulateQ impl₁ oa).run s}[P (z.1, f z.2) ∨ bad z.2] :=
+  prEvent_le_prEvent_or_of_not_and_not_le _ ((simulateQ impl₁ oa).run s) P
+    (fun z ↦ P (z.1, f z.2)) (fun z ↦ bad z.2)
+    (h.prEvent_simulateQ_run_map_and_not_bad_le hinv hbad oa s hs fun z ↦ ¬P z)
 
 end DominatedUntilBad
 
@@ -316,14 +318,8 @@ theorem prEvent_simulateQ_run_bad_eq (h : AgreeUntilBad impl₁ impl₂ bad)
       Pr{let z ← (simulateQ impl₂ oa).run s}[bad z.2] := by
   have hgood := h.prEvent_simulateQ_run_and_not_bad_eq h₁ h₂ oa s fun _ ↦ True
   simp only [true_and] at hgood
-  have e₁ := prEvent_add_prEvent_not_eq_prEvent_true ((simulateQ impl₁ oa).run s)
-    fun z ↦ bad z.2
-  have e₂ := prEvent_add_prEvent_not_eq_prEvent_true ((simulateQ impl₂ oa).run s)
-    fun z ↦ bad z.2
-  rw [prEvent_true_eq_one, hgood] at e₁
-  rw [prEvent_true_eq_one] at e₂
-  exact (ENNReal.add_left_inj (ne_top_of_le_ne_top ENNReal.one_ne_top (prEvent_le_one _))).1
-    (e₁.trans e₂.symm)
+  rwa [prEvent_not_eq_one_sub, prEvent_not_eq_one_sub, ENNReal.sub_right_inj ENNReal.one_ne_top
+    (prEvent_le_one _) (prEvent_le_one _)] at hgood
 
 /-- If two handlers agree until `bad` and the first preserves `bad`, an event of the first run
 exceeds the same event of the second run by at most the mass of `bad` in the first run. -/
@@ -362,51 +358,18 @@ theorem prEvent_simulateQ_run_bind_le_or_bad {β : Type}
        let observation ← kernel result}[event observation] ≤
       Pr{let result ← (simulateQ impl₁ program).run initial
          let observation ← kernel result}[event observation ∨ bad result.2] := by
-  classical
   let _ : MeasurableSpace (α × σ) := ⊤
-  let left := (simulateQ impl₂ program).run initial
-  let right := (simulateQ impl₁ program).run initial
-  let complete : α × σ → ProbComp (β × σ) := fun z =>
-    (fun observation => (observation, z.2)) <$> kernel z
-  have domination : (𝒟[right]).restrict {z | ¬bad z.2} ≤ 𝒟[left] := by
-    refine Measure.le_iff.2 fun set _ => ?_
-    rw [Measure.restrict_apply MeasurableSet.of_discrete]
-    simpa only [left, right, prEvent_eq_evalDist_of_discrete, Set.inter_def,
-      Set.mem_ofPred_eq, Set.ofPred_mem_eq] using
-      agreement.prEvent_simulateQ_run_and_not_bad_le persistent program initial (· ∈ set)
-  have core : Pr{let z ← right >>= complete}[¬event z.1 ∧ ¬bad z.2] ≤
-      Pr{let z ← left >>= complete}[¬event z.1] := by
-    simp only [complete, prEvent_norm]
-    rw [prEvent_bind_bind_eq_lintegral_of_discrete,
-      prEvent_bind_bind_eq_lintegral_of_discrete]
-    have support : (fun z : α × σ =>
-        Pr{let observation ← kernel z}[¬event observation ∧ ¬bad z.2]).support ⊆
-        {z | ¬bad z.2} := by
-      intro z hz hb
-      exact hz (by simp [hb])
-    calc _ = ∫⁻ z in {z | ¬bad z.2},
-          Pr{let observation ← kernel z}[¬event observation ∧ ¬bad z.2] ∂𝒟[right] :=
-        (setLIntegral_eq_of_support_subset support).symm
-      _ = ∫⁻ z in {z | ¬bad z.2},
-          Pr{let observation ← kernel z}[¬event observation] ∂𝒟[right] := by
-        apply setLIntegral_congr_fun MeasurableSet.of_discrete
-        intro z hz
-        change ¬bad z.2 at hz
-        exact prEvent_congr _ _ _ fun _ => ⟨And.left, fun h => ⟨h, hz⟩⟩
-      _ ≤ _ := lintegral_mono' domination le_rfl
-  have partitionLeft := prEvent_add_prEvent_not_eq_prEvent_true
-    (left >>= complete) (fun z => event z.1)
-  have partitionRight := prEvent_add_prEvent_not_eq_prEvent_true
-    (right >>= complete) (fun z => event z.1 ∨ bad z.2)
-  rw [prEvent_true_eq_one] at partitionLeft partitionRight
-  have bound : Pr{let z ← left >>= complete}[event z.1] ≤
-      Pr{let z ← right >>= complete}[event z.1 ∨ bad z.2] := by
-    refine ENNReal.le_of_add_le_add_right
-      (prEvent_ne_top ((fun z => ¬event z.1) <$> (left >>= complete))) ?_
-    rw [partitionLeft, ← partitionRight]
-    refine add_le_add le_rfl (le_trans (le_of_eq ?_) core)
-    exact prEvent_congr _ _ _ fun z => not_or
-  simpa only [left, right, complete, prEvent_norm] using bound
+  have core : Pr{let z ← (simulateQ impl₁ program).run initial; let y ← kernel z}[
+        ¬event y ∧ ¬bad z.2] ≤
+      Pr{let z ← (simulateQ impl₂ program).run initial; let y ← kernel z}[¬event y] := by
+    rw [prEvent_bind_bind_eq_lintegral_of_discrete, prEvent_bind_bind_eq_lintegral_of_discrete]
+    exact lintegral_evalDist_le_of_dominated (φ := id) (bad := fun z ↦ bad z.2)
+      (agreement.prEvent_simulateQ_run_and_not_bad_le persistent program initial)
+      (fun z hz ↦ by simp [hz]) fun z _ ↦ prEvent_and_le_left _ _ _
+  simpa only [prEvent_norm] using prEvent_le_prEvent_or_of_not_and_not_le
+    ((simulateQ impl₂ program).run initial >>= kernel)
+    ((simulateQ impl₁ program).run initial >>= fun z ↦ (·, z.2) <$> kernel z) event
+    (fun z ↦ event z.1) (fun z ↦ bad z.2) (by simpa only [prEvent_norm] using core)
 
 end AgreeUntilBad
 

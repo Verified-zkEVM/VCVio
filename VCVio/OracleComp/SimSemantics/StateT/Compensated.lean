@@ -82,8 +82,7 @@ theorem run_compensated {ι σ α : Type} {spec : OracleSpec ι}
       finite z.2 (preserves t s initial z hz)
     have tails : avg first (E value) + avg first cost ≤ avg first old + avg first (E reserve) := by
       rw [← avg_add, ← avg_add]
-      apply tsum_le_tsum
-      intro z
+      refine tsum_le_tsum fun z => ?_
       by_cases reached : z ∈ support first
       · exact mul_le_mul_right (ih z.1 z.2 (preserves t s initial z reached)) _
       · simp only [prEvent_eq_zero_of_not_mem_support first reached, zero_mul, le_refl]

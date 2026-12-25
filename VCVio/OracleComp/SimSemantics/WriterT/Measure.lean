@@ -79,16 +79,8 @@ theorem evalDistEq_simulateQ_run_writerT_stateT_map :
   rw [← writerToState_simulateQ, ← writerToState_simulateQ] at h
   have joint := h.map fun output : α × (τ × ν) =>
     ((output.1, output.2.2), output.2.1)
-  simp only [WriterT.appendToState, StateT.run_mk, hzero,
-    LawfulAppend.empty_append, Functor.map_map, Prod.map, id_eq,
-    Prod.mk.eta] at joint
-  have hid : (fun output : (α × ν) × τ => output) <$>
-        (simulateQ left program).run.run (project state) =
-      (simulateQ left program).run.run (project state) := by
-    change id <$> (simulateQ left program).run.run (project state) = _
-    exact id_map _
-  rw [hid] at joint
-  exact joint
+  simpa only [WriterT.appendToState, StateT.run_mk, hzero, LawfulAppend.empty_append,
+    Functor.map_map, Prod.map, id_eq, Prod.mk.eta, id_map'] using joint
 
 /-- **Clipped runs.** Clip each outcome to `(none, state)` when `aborted state` holds, and to
 `(some (answer, log), state)` otherwise. If, from every state, the clipped queries of `left` and

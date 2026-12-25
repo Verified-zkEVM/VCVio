@@ -175,10 +175,7 @@ theorem simulateQ_run_simulateQ_run_preservesInv {ι₀ ι₁ ι₂ : Type} {spe
     (hz : z ∈ support ((simulateQ outer ((simulateQ inner oa).run s)).run q)) :
     Inv z.1.2 z.2 := by
   induction oa using OracleComp.inductionOn generalizing s q with
-  | pure x =>
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact h
+  | pure x => simp_all
   | query_bind t k ih =>
     rw [run_simulateQ_query_bind, simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz
     obtain ⟨y, hy, hz⟩ := hz
@@ -253,9 +250,8 @@ lemma statePreserving_bind [Monad m] [LawfulMonad m] [LawfulMonadAttach m]
 
 lemma preservesInv_of_statePreserving {σ α : Type}
     (mx : StateT σ m α) (Inv : σ → Prop) (h : StatePreserving mx) :
-    PreservesInv mx Inv := by
-  intro σ0 hσ0 z hz
-  simp [h σ0 z hz, hσ0]
+    PreservesInv mx Inv :=
+  fun σ0 hσ0 z hz => (h σ0 z hz).symm ▸ hσ0
 
 lemma preservesInv_bind [Monad m] [LawfulMonad m] [LawfulMonadAttach m]
     {σ α β : Type}

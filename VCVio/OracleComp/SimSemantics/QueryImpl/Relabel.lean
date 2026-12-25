@@ -68,9 +68,7 @@ theorem simulateQ_relabel_symm_relabel (e : ∀ input, R input ≃ S input)
     {α : Type v} (program : OracleComp R α) :
     simulateQ (relabel (fun input => (e input).symm)) (simulateQ (relabel e) program) =
       program := by
-  rw [QueryImpl.simulateQ_simulateQ_eq_of_apply (impl := QueryImpl.id' _), simulateQ_id']
-  intro input
-  simp [relabel_apply]
+  rw [simulateQ_simulateQ_eq_of_apply (impl := QueryImpl.id' _) fun input ↦ by simp, simulateQ_id']
 
 /-- Relabelling a program over `S` with the inverse equivalences and then with `e` gives back the
 program. -/

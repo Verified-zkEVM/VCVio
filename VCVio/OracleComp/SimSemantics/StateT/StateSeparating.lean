@@ -464,10 +464,7 @@ def toLawfulExportRoute
     {ιₑ : Type uₑ} {E : OracleSpec.{uₑ, v} ιₑ}
     (R : ExportRouteEquiv E E₁ E₂) : LawfulExportRoute E E₁ E₂ where
   toExportRoute := R.toExportRoute
-  target_injective := by
-    intro t₁ t₂ h
-    apply R.targetEquiv.injective
-    rwa [← R.target_eq t₁, ← R.target_eq t₂]
+  target_injective t₁ t₂ h := R.targetEquiv.injective (by rwa [← R.target_eq, ← R.target_eq])
 
 /-- The canonical equivalence route for the sum of two export interfaces. -/
 def sum : ExportRouteEquiv (E₁ + E₂) E₁ E₂ where
