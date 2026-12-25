@@ -127,7 +127,7 @@ def flagOf [DecidableEq M]
     (s : TouchState M C K) : FlagState C K :=
   (s.1, touchedBad pke pk sk g s.2)
 
-/-- Eager and flagged computations agree after simulation by the tables `g` and `h`: from every
+/-- Eager and flagged computations agree after simulation by the tables `g` and `h`. From every
 eager state `s`, the flagged computation started at `π s` simulates to the eager result with its
 final state mapped by `π`. -/
 @[expose]
@@ -394,8 +394,9 @@ lemma tabRel_flagExp
     (fun msg => tabRel_key g h pke pk sk msg) (fun c => tabRel_dec g h pke pk sk c)
     (tabRel_chal g h pke pk sk) adv
 
-/-- The flagged run: sample the key pair inside the oracle computation, run the flagged experiment
-from the empty cache with the flag unset, and return the game bit with the final flag. -/
+/-- The flagged run. It samples the key pair inside the oracle computation, runs the flagged
+experiment from the empty cache with the flag unset, and returns the game bit with the final
+flag. -/
 @[expose]
 noncomputable def flaggedRun
     [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
@@ -425,7 +426,8 @@ lemma flagExp_run_simulate
   tabRel_flagExp g h pke pk sk adv (∅, [])
 
 /-- Step 1: the logged game is the flagged run simulated by fixed tables `g` and `h` drawn
-uniformly, which is exact, so the flag is a function of the simulated oracle computation. -/
+uniformly. The simulation is exact, so the flag is a function of the simulated oracle
+computation. -/
 theorem loggedFallbackRun_eq_tabled
     [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
     [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
@@ -837,8 +839,8 @@ theorem f4a_keyKey (h : M → K) (msg : M) :
   simp only [HasQuery.instOfMonadLift_query, simulateQ_spec_query]
   rfl
 
-/-- The flag invariant: from a good coin cache `cc` and flag state `s`, every fixed-table run of
-`x` keeps the coin cache good, and a true flag at the output is either already set in `s` or
+/-- The flag invariant, from a good coin cache `cc` and flag state `s`. Every fixed-table run of
+`x` keeps the coin cache good. A true flag at the output is either already set in `s` or
 witnessed by a logged message that is bad under the coin table `g`. -/
 @[expose]
 def FlagTrace [DecidableEq M]

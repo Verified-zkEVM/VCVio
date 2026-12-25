@@ -139,9 +139,9 @@ theorem prEvent_simulateQ_run_right_le_add_prEvent_bad {σ₁ σ₂ : Type}
     (fun t s hb => (ae_mem_support ((impl₁ t).run s)).mono fun z hz => h_mono t s hb z hz)
     (fun _ _ => prFail_eq_zero _) E oa s₁ s₂ hs
 
-/-- **Event transfer outside a bad event.** If `oa` and `ob` are coupled so that `bad a` holds or
-`E a` implies `E' b`, then the probability of `E` outside the bad event in `oa` is at most the
-probability of `E'` in `ob`. -/
+/-- **Event transfer outside a bad event.** Suppose `oa` and `ob` are coupled so that `bad a`
+holds or `E a` implies `E' b`. Then the probability of `E` outside the bad event in `oa` is at
+most the probability of `E'` in `ob`. -/
 theorem prEvent_and_not_le_of_relTriple {β : Type}
     (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (bad E : α → Prop) (E' : β → Prop)
     (h : RelTriple oa ob (fun a b => bad a ∨ (E a → E' b))) :

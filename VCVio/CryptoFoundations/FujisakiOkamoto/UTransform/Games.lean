@@ -141,8 +141,9 @@ noncomputable def ccaExp [SampleableType M] {m : Type → Type} [Monad m] [Monad
 
 The lazy hash oracles of `UTransform.queryImpl` keep two caches, one for the coin oracle and one
 for the key oracle. They are first identified with the parallel state handler of the two
-random oracles, then merged into one cache on the sum domain `M ⊕ M`, which is a complete table
-sampled uniformly. The eager tables `tableImpl g h` are the uniform law of that complete table. -/
+random oracles. They are then merged into one cache on the sum domain `M ⊕ M`, which is a complete
+table sampled uniformly. The eager tables `tableImpl g h` are the uniform law of that complete
+table. -/
 
 /-- A pair of total tables is a total table on the sum domain `M ⊕ M`. -/
 @[expose]

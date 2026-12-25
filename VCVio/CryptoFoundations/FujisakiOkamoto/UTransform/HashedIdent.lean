@@ -14,12 +14,12 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.HashedIdentCoin
 /-!
 # Identification of the hashed-challenge game G2 with `owPcaReduction`
 
-This file defines the game G2 of the hashed-challenge hop: the IND-CCA experiment with the
-challenge message `m*` drawn ahead of the pre-challenge phase, the coin table `g` drawn eagerly, and
-the hash ciphertext table `T` kept lazily in the logged state of `owPcaReduction`.
+This file defines the game G2 of the hashed-challenge hop. It is the IND-CCA experiment with the
+challenge message `m*` drawn ahead of the pre-challenge phase and the coin table `g` drawn eagerly.
+The hash ciphertext table `T` is kept lazily in the logged state of `owPcaReduction`.
 
-* `hashedG2Trace`: one run of G2, returning `(m*, flag, log, guess)`, where `flag` says that
-  `m*` decrypts correctly under the secret key, `log` is the list of hash-queried messages, and
+* `hashedG2Trace`: one run of G2, returning `(m*, flag, log, guess)`. Here `flag` says that
+  `m*` decrypts correctly under the secret key, and `log` is the list of hash-queried messages.
   `guess` is the first logged message accepted by the plaintext-checking oracle against `c*`.
 * `hashedG2Run`: the Boolean event `m* ∈ log ∧ flag`, the game consumed by the coupling.
 
@@ -41,8 +41,8 @@ variable {M PK SK R C KPRF K : Type}
 /-! ## The G2 game -/
 
 /-- One run of game G2. The challenge message `m*` and the keys are drawn first, then the coin
-table `g`; the challenge is `c* = encrypt pk m* (g m*)`. Coins are read from `g`, the key of a
-hash query on `m` is the lazy table entry at `encrypt pk m (g m)`, decapsulation is lazy on the
+table `g`; the challenge is `c* = encrypt pk m* (g m*)`. Coins are read from `g`. The key of a
+hash query on `m` is the lazy table entry at `encrypt pk m (g m)`. Decapsulation is lazy on the
 ciphertext, and the challenge key is the lazy entry at `c*`. The output is
 `(m*, decide (decrypt sk c* = some m*), log, guess)`, where `guess` is the first logged message
 accepted against `c*` by the table decryption. -/

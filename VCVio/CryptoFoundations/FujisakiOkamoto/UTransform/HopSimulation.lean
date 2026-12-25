@@ -29,13 +29,13 @@ or key query, by a decapsulation query that decrypts to it, or as the challenge 
 * `decapsed`: a valid decapsulation returned the key of the challenge message.
 
 Until one of them occurs, `h x` for a touched message `x ≠ m*` is coupled with `T` at
-`encrypt pk x (g x)`, the fallback with `T` elsewhere, and the challenge key `h m*` with the fresh
-key of G3 (`measureETVDist_jointRun_freshKeyRun`).
+`encrypt pk x (g x)`, and the fallback with `T` elsewhere. The challenge key `h m*` is coupled
+with the fresh key of G3 (`measureETVDist_jointRun_freshKeyRun`).
 
-The previous design bounded G1 → G2 by the touched event and G2 → G3 by the event that `T(c*)` is
-read. The second event contains the decryption failure of `m*` and of any hashed `m'` with
-`encrypt pk m' (g m') = c*`, both already in the touched event, so the decryption-error term was
-paid twice. The joint coupling pays it once.
+A single coupling pays the decryption-error term once. Two hops, G1 → G2 bounded by the touched
+event and G2 → G3 by the event that `T(c*)` is read, would pay it twice. The second event
+contains the decryption failure of `m*` and of any hashed `m'` with `encrypt pk m' (g m') = c*`,
+and both are already in the touched event.
 -/
 
 public section
@@ -172,8 +172,8 @@ lemma of_log (hR : JRel pke pk sk g s T) {l' : JointLog M} (hchal : l'.chal = s.
   hashed := hh'
   decapsed := hd'
 
-/-- A fresh key at a message `x` that is not the challenge message, recorded in the hashed or
-decapsulated log, and a fresh table entry at its ciphertext, with the same value. -/
+/-- A fresh key at a message `x` and a fresh table entry at its ciphertext, with the same value.
+The message `x` is not the challenge message and is recorded in the hashed or decapsulated log. -/
 lemma insertKey [DecidableEq M] [DecidableEq C]
     (hR : JRel pke pk sk g s T) {x : M} (k : K) (hx : s.1.1 x = none)
     (hT : T (pke.encrypt pk x (g x)) = none) (hc : s.2.chal ≠ some x)
@@ -408,7 +408,7 @@ section step
 
 variable (pke) (pk : PK) (sk : SK) (g : M → R)
 
-/-- The postcondition of one query of the joint coupling from the state `s`: the challenge is
+/-- The postcondition of one query of the joint coupling from the state `s`. The challenge is
 unchanged, and the joint bad event holds or the answers are equal in related states. -/
 @[expose]
 def StepPost [DecidableEq M] (s : JointState M K C) {α : Type} (p₁ : α × JointState M K C)

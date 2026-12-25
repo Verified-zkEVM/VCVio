@@ -299,7 +299,7 @@ theorem isQueryBoundP_findM (p : (OwSpec (pke := pke)).Domain → Prop) [Decidab
         OracleComp (OwSpec (pke := pke)) (Option M)) p 0 by simp).mono (Nat.zero_le _)
 
 open scoped Classical in
-/-- A `findM?` over a list of messages, where each query is `p`-bounded by `c`, makes at most
+/-- A `findM?` over a list of messages, where each query is `p`-bounded by `c`. It makes at most
 `c` times the list length `p`-queries, then the final uniform sample or the accepted message. -/
 theorem isQueryBoundP_owTail [SampleableType M]
     (p : (OwSpec (pke := pke)).Domain → Prop) [DecidablePred p] {c : ℕ}

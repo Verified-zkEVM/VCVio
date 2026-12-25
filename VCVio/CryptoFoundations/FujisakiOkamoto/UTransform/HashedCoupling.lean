@@ -106,7 +106,7 @@ lemma stateT_swap_liftM {σ α β γ : Type} (x : StateT σ ProbComp α) (U : Pr
   simp only [StateT.run_bind, StateT.run_liftM, bind_assoc, pure_bind]
   exact relTriple_bind_bind_swap_eqRel (oa := x.run s) (ob := U)
     (f := fun p b => (k p.1 b).run p.2)
-/-- The challenge draw of `ccaExp` moved ahead of the pre-challenge phase: the run of an experiment
+/-- The challenge draw of `ccaExp` moved ahead of the pre-challenge phase. The run of an experiment
 whose challenge first draws `b` equals the draw of `b` followed by the experiment with `b` fixed. -/
 lemma ccaExp_chal_ahead
     [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]

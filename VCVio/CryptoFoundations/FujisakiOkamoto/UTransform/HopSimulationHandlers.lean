@@ -13,9 +13,10 @@ public import VCVio.ProgramLogic.Relational.SimulateQ.UntilBadCoupling
 /-!
 # Handlers and projections for the joint coupling of the implicit-rejection U-transform
 
-The oracle handlers of the joint run and of game G3, the monad morphisms that move the
-computations between state types, the projections of the joint state, and the key table as an
-oracle. These are the building blocks of the joint coupling in `HopSimulation`.
+This file defines the oracle handlers of the joint run and of game G3, and the monad morphisms
+that move the computations between state types. It also defines the projections of the joint
+state and the key table as an oracle. These are the building blocks of the joint coupling in
+`HopSimulation`.
 -/
 
 public section

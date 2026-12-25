@@ -12,9 +12,9 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.Reductions
 # Touch-tracked runs for the simulation hop
 
 This file defines the runs used to compare games G1 (`fallbackLazyBias`) and G2
-(`simulatedBias`) of the implicit-rejection U-transform: the two games as Boolean-valued
+(`simulatedBias`) of the implicit-rejection U-transform. They are the two games as Boolean-valued
 computations, and G1 with the messages touched by the adversary recorded in its state. The coin
-table `g` is shared and eager, and the key table `h` of G1 and the ciphertext table of both games
+table `g` is shared and eager. The key table `h` of G1 and the ciphertext table of both games
 are lazy.
 
 A message is touched when the adversary hashes it, when a decapsulation query decrypts to it, or

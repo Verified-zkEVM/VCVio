@@ -16,8 +16,8 @@ This file proves the random-oracle IND-CCA bound for
 `UTransform pke (fun m _ => m) (implicitRejection prf)`, the transform `U^⊥̸_m` of HHK17,
 Section 3.2.3, with implicit rejection and the key derived from the message alone. HHK17 states
 its bound for that transform over a deterministic scheme (Theorem 3.6). Here the bound is
-expressed in terms of the OW-PCVA advantage of the T-transformed scheme, together with the PRF
-advantage of `prf`, the decryption-error parameter `δ`, and a counting term for pre-challenge
+expressed in terms of the OW-PCVA advantage of the T-transformed scheme and the PRF advantage of
+`prf`. It also has the decryption-error parameter `δ` and a counting term for pre-challenge
 decapsulation queries. HHK17, Theorem 3.4, reduces `U^⊥̸` to OW-PCA in the same manner.
 
 The proof runs through two hops over the named intermediate games of
@@ -27,13 +27,14 @@ The proof runs through two hops over the named intermediate games of
   ciphertexts; its reduction is `prfReduction`.
 * `hop_joint` replaces, in one until-bad coupling, the secret-key decapsulation by a
   secret-key-free table indexed by ciphertexts and the challenge key by a fresh uniform key. The
-  games differ only when a touched message decrypts incorrectly (paid by `δ` once per touch), when
-  a pre-challenge decapsulation returns the key of the challenge message (cost `qD₁ / |M|`), or
-  when the challenge message is queried to the key oracle (paid by `owPcaReduction`).
+  games differ only on three events. A touched message decrypts incorrectly (paid by `δ` once per
+  touch). A pre-challenge decapsulation returns the key of the challenge message (cost
+  `qD₁ / |M|`). The challenge message is queried to the key oracle (paid by `owPcaReduction`).
 
-Without the `δ` term the bound is false: for `encrypt _ m _ = m / 2` and `decrypt _ c = some (2c)`
-the fallback is never used and an adversary that queries the hash oracle at `2c*` and `2c* + 1`
-distinguishes the challenge key, while every OW-PCVA adversary wins with probability at most `1/2`.
+Without the `δ` term the bound is false. Take `encrypt _ m _ = m / 2` and
+`decrypt _ c = some (2c)`. The fallback is never used, and an adversary that queries the hash
+oracle at `2c*` and `2c* + 1` distinguishes the challenge key. Every OW-PCVA adversary wins with
+probability at most `1/2`.
 
 The main theorem `IND_CCA_Advantage_le` is assembled from these hops by the triangle inequality.
 -/

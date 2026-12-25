@@ -636,10 +636,10 @@ challenge message `m*` is queried to the key oracle is at most the OW-PCVA advan
 
 Plan.
 * Couple `jointRun` with game G2 run in the state of `owPcaReduction` (the table `T` and the log
-  of coin and key queries) by `relTriple_simulateQ_run_until_bad`, with bad the touched event and
-  the state relation of `measureETVDist_jointRun_freshKeyRun` without the exclusion of `m*`; the
-  real challenge key `h m*` is coupled with `T c*`. Outside the touched event, `m*` decrypts
-  correctly and every message of `hashed` is in the reduction's log.
+  of coin and key queries) by `relTriple_simulateQ_run_until_bad`. The bad event is the touched
+  event, and the state relation is that of `measureETVDist_jointRun_freshKeyRun` without the
+  exclusion of `m*`; the real challenge key `h m*` is coupled with `T c*`. Outside the touched
+  event, `m*` decrypts correctly and every message of `hashed` is in the reduction's log.
 * `CouplingPost.apply_le_add` gives that the left event is at most the probability, in that G2 run,
   that `m*` is logged and decrypts correctly.
 * That G2 run is the run of `owPcaReduction` inside `OW_PCVA_Experiment` under

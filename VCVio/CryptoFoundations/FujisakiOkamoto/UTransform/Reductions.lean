@@ -15,10 +15,10 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.Games
 # Reductions and games for the implicit-rejection U-transform
 
 This file defines the objects of the random-oracle IND-CCA bound for
-`UTransform pke (fun m _ => m) (implicitRejection prf)`, the transform `U^⊥̸_m` of HHK17,
-Section 3.2.3, with implicit rejection and the key derived from the message alone: the
-phase-split query budgets of an IND-CCA adversary, the named reductions `prfReduction` and
-`owPcaReduction`, and the intermediate games G1 to G3 as Boolean biases.
+`UTransform pke (fun m _ => m) (implicitRejection prf)`. That is the transform `U^⊥̸_m` of HHK17,
+Section 3.2.3, with implicit rejection and the key derived from the message alone. The objects
+are the phase-split query budgets of an IND-CCA adversary, the named reductions `prfReduction`
+and `owPcaReduction`, and the intermediate games G1 to G3 as Boolean biases.
 
 * G1 `fallbackLazyBias`: the implicit-rejection fallback `prf.eval kPrf` is a lazy random function
   on ciphertexts.
@@ -91,8 +91,8 @@ noncomputable def coinQuery (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R 
 fallback `prf.eval kPrf c` replaced by a query to the PRF oracle at `c`. It draws the coin table
 `g : M → R` and the key table `h : M → K` in full before it runs the adversary, so it is an
 efficient program only when `M` is small. It draws a hidden bit `β` and outputs whether the
-game's guess equals `β`, so that its PRF advantage is the advantage of the game with a factor of
-two removed by the `boolBias` normalization of `hop_prf`. -/
+game's guess equals `β`. Its PRF advantage is therefore the advantage of the game, with a factor
+of two removed by the `boolBias` normalization of `hop_prf`. -/
 @[expose]
 noncomputable def prfReduction [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     OracleComp (PRFOracleSpec C K) Bool := do
