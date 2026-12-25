@@ -23,8 +23,8 @@ namespace GXMSS.PRFProductResponseTest
 
 open IncomparableEncoding IntervalMerkle OracleComp OracleSpec ENNReal
 
-/-- Product response for one seed, one chain start, one retry and one filler projection. -/
-abbrev Response := Unit × Bool × Bool × Bool
+/-- Product response for one chain start, one retry and one filler projection. -/
+abbrev Response := Bool × Bool × Bool
 
 /-- Uniform pairs have the canonical first-coordinate marginal. -/
 private theorem product_fst (A B : Type) [SampleableType A] [SampleableType B] :
@@ -43,41 +43,28 @@ private theorem product_snd (A B : Type) [SampleableType A] [SampleableType B] :
   simp [map_bind]
 
 /-- The interval interpretation extends its complete-tree projections. -/
-@[expose] def projection : Interval.PRFDerived.Interpretation Unit Bool Bool Response where
-  publicParameter := Prod.fst
-  chainStart := fun response => response.2.1
-  retryRandomizer := fun response => response.2.2.1
-  fillerDigest := fun response => response.2.2.2
+@[expose] def projection : Interval.PRFDerived.Interpretation Bool Bool Response where
+  chainStart := Prod.fst
+  retryRandomizer := fun response => response.2.1
+  fillerDigest := fun response => response.2.2
 
 private theorem start_marginal :
-    (projection.chainStart <$> ($ᵗ Response)) =ᵈ ($ᵗ Bool) := by
-  calc
-    _ =ᵈ (Prod.fst <$> ($ᵗ (Bool × Bool × Bool))) := by
-      simpa only [Functor.map_map, Function.comp_def, projection] using
-        (product_snd Unit (Bool × Bool × Bool)).map Prod.fst
-    _ =ᵈ ($ᵗ Bool) := product_fst Bool (Bool × Bool)
+    (projection.chainStart <$> ($ᵗ Response)) =ᵈ ($ᵗ Bool) :=
+  product_fst Bool (Bool × Bool)
 
 private theorem retry_marginal :
     (projection.retryRandomizer <$> ($ᵗ Response)) =ᵈ ($ᵗ Bool) := by
   calc
-    _ =ᵈ ((fun response : Bool × Bool × Bool => response.2.1) <$>
-        ($ᵗ (Bool × Bool × Bool))) := by
-      simpa only [Functor.map_map, Function.comp_def, projection] using
-        (product_snd Unit (Bool × Bool × Bool)).map (fun response => response.2.1)
     _ =ᵈ (Prod.fst <$> ($ᵗ (Bool × Bool))) := by
-      simpa only [Functor.map_map, Function.comp_def] using
+      simpa only [Functor.map_map, Function.comp_def, projection] using
         (product_snd Bool (Bool × Bool)).map Prod.fst
     _ =ᵈ ($ᵗ Bool) := product_fst Bool Bool
 
 private theorem filler_marginal :
     (projection.fillerDigest <$> ($ᵗ Response)) =ᵈ ($ᵗ Bool) := by
   calc
-    _ =ᵈ ((fun response : Bool × Bool × Bool => response.2.2) <$>
-        ($ᵗ (Bool × Bool × Bool))) := by
-      simpa only [Functor.map_map, Function.comp_def, projection] using
-        (product_snd Unit (Bool × Bool × Bool)).map (fun response => response.2.2)
     _ =ᵈ (Prod.snd <$> ($ᵗ (Bool × Bool))) := by
-      simpa only [Functor.map_map, Function.comp_def] using
+      simpa only [Functor.map_map, Function.comp_def, projection] using
         (product_snd Bool (Bool × Bool)).map Prod.snd
     _ =ᵈ ($ᵗ Bool) := product_snd Bool Bool
 
@@ -92,20 +79,12 @@ private theorem filler_marginal :
     Function.Injective.comp Sum.inr_injective Sum.inr_injective⟩
   tweak := Function.Embedding.refl _
 
-/-- All four projection laws are proved for the canonical product sampler. -/
+/-- All three projection laws are proved for the canonical product sampler. -/
 theorem projection_laws :
-    Interval.PRFDerived.Unforgeability.PublicSeedSamplingLaw hash projection ∧
     Interval.PRFDerived.Unforgeability.ChainStartSamplingLaw projection ∧
     Interval.PRFDerived.Unforgeability.RetrySamplingLaw projection ∧
-    Interval.PRFDerived.Unforgeability.FillerSamplingLaw projection := by
-  refine ⟨?_, start_marginal, retry_marginal, filler_marginal⟩
-  refine EvalDistEq.trans (product_fst Unit (Bool × Bool × Bool)) ?_
-  change ($ᵗ Unit : ProbComp Unit) =ᵈ (pure () : ProbComp Unit)
-  apply evalDistEq_iff_evalDist_eq.mpr
-  apply MeasureTheory.Measure.ext_of_singleton
-  intro x
-  cases x
-  simp [SampleableType.evalDist_uniformSample_singleton]
+    Interval.PRFDerived.Unforgeability.FillerSamplingLaw projection :=
+  ⟨start_marginal, retry_marginal, filler_marginal⟩
 
 /-- The two length-two binary words of digit sum one form the entire code. -/
 @[expose] def enc : IncomparableEncoding Unit Unit Bool (Fin 8) 2 2 where
@@ -137,9 +116,9 @@ private theorem two_codewords : ∃ x y : Codeword 2 2,
 
 /-- The actual captured key sampler gives true mass one third. -/
 @[expose] def prf :
-    PRFScheme Bool (Interval.PRFDerived.Query Unit Unit 3 2) Response where
+    PRFScheme Bool (Interval.PRFDerived.Query Unit 3 2) Response where
   keygen := (fun i : Fin 3 => decide (i = 0)) <$> ($ᵗ Fin 3)
-  eval key _ := ((), key, key, key)
+  eval key _ := (key, key, key)
 
 /-- Request a signature and set its randomizer to false. After a successful reply, the pair is fresh
 exactly when the returned randomizer was true. -/
@@ -165,10 +144,10 @@ noncomputable section
 
 /-- Decidable input equality for the native interval game. -/
 local instance intervalQueryDecidableEq :
-    DecidableEq (Interval.PRFDerived.Query Unit Unit 3 2) := Classical.decEq _
+    DecidableEq (Interval.PRFDerived.Query Unit 3 2) := Classical.decEq _
 /-- Decidable input equality for the native complete game. -/
 local instance completeQueryDecidableEq :
-    DecidableEq (PRFDerived.Query Unit Unit 3 2) := Classical.decEq _
+    DecidableEq (PRFDerived.Query Unit 3 2) := Classical.decEq _
 
 /-- The Boolean key draw has true mass one third, rather than the uniform one half. -/
 theorem keygen_true_mass :
@@ -198,8 +177,8 @@ private abbrev completePRF :=
   PRFScheme.DomainTransport.pullback prf Interval.PRFDerived.Query.complete
 
 private def readStart :
-    OracleComp (PRFScheme.PRFOracleSpec (PRFDerived.Query Unit Unit 3 2) Response) Bool :=
-  projection.chainStart <$> PRFScheme.functionQuery (.start () 3 0)
+    OracleComp (PRFScheme.PRFOracleSpec (PRFDerived.Query Unit 3 2) Response) Bool :=
+  projection.chainStart <$> PRFScheme.functionQuery (.start 3 0)
 
 /-- A real start query observes the biased key captured by the complete evaluator. -/
 private theorem real_start_mass :
@@ -223,7 +202,7 @@ private theorem ideal_start_mass :
       Functor.map_map]
   change 𝒟[PRFScheme.prfIdealExperiment readStart] {true} = _
   rw [heq, show 𝒟[projection.chainStart <$> ($ᵗ Response)] = 𝒟[$ᵗ Bool] from
-      EvalDistEq.evalDist_eq projection_laws.2.1,
+      EvalDistEq.evalDist_eq projection_laws.1,
     SampleableType.evalDist_uniformSample_singleton]
   norm_num
 
@@ -237,7 +216,7 @@ private def returnedRandomizer : ProbComp Bool := do
 
 private theorem signed_bit (key : Bool) :
     (fun sig : Option (Signature Bool Bool 3 2) => sig.any Signature.randomizer) <$>
-      signer.sign key 3 () = pure key := by
+      signer.sign (key, ()) 3 () = pure key := by
   cases key <;> rfl
 
 /-- The randomizer in a signature at epoch three retains the actual master-key law. -/
@@ -245,8 +224,9 @@ private theorem signed_randomizer_mass :
     let : MeasurableSpace Bool := ⊤
     𝒟[returnedRandomizer] {true} = (3 : ENNReal)⁻¹ := by
   have heq : returnedRandomizer = prf.keygen := by
-    simp only [returnedRandomizer, signer, PRFDerived.scheme, bind_pure_comp]
-    change (prf.keygen >>= fun key => _ <$> signer.sign key 3 ()) = prf.keygen
+    have hparam : (HashInstance.thf hash).seedGen = pure () := rfl
+    simp only [returnedRandomizer, signer, PRFDerived.scheme, hparam, bind_assoc, bind_pure_comp]
+    change (prf.keygen >>= fun key => _ <$> signer.sign (key, ()) 3 ()) = prf.keygen
     simp only [signed_bit, bind_pure]
   rw [heq]
   exact keygen_true_mass
@@ -277,10 +257,11 @@ private theorem strongValid_eq_randomizer (sig : Sig) :
     show signer.verify = GXMSS.verify hash enc from rfl, accepts]
 
 private theorem fixed_real (key : Bool) :
-    signer.strongValid <$> signer.interactionWithKeys adversary ⟨false, ()⟩ key = pure key := by
+    signer.strongValid <$> signer.interactionWithKeys adversary ⟨false, ()⟩ (key, ()) =
+      pure key := by
   let sig := (PRFDerived.run hash enc completePRF.eval projection.toComplete
-    1 key 3 ()).output.getD ⟨false, fun _ => false, fun _ => false⟩
-  have hsign : signer.sign key 3 () = pure (some sig) := by cases key <;> rfl
+    1 key () 3 ()).output.getD ⟨false, fun _ => false, fun _ => false⟩
+  have hsign : signer.sign (key, ()) 3 () = pure (some sig) := by cases key <;> rfl
   have hbit : sig.randomizer = key := by cases key <;> rfl
   dsimp only [interactionWithKeys, runWithSigningOracle, runWithSigningKernel, adversary,
     Forgery, ExperimentResult]
@@ -295,11 +276,11 @@ private theorem real_program :
       hash enc projection.toComplete 1 adversary) = prf.keygen := by
   rw [PRFDerived.Unforgeability.randgenPRFReduction_real_strong, strongUnforgeableExperiment,
     interaction_eq_keygen_bind]
-  change _ <$> ((prf.keygen >>= fun key => pure (PRFDerived.keys hash completePRF.eval
-    projection.toComplete key)) >>= _) = _
+  change _ <$> ((prf.keygen >>= fun key => pure () >>= fun pp =>
+    pure (PRFDerived.keys hash completePRF.eval projection.toComplete key pp)) >>= _) = _
   simp only [bind_assoc, pure_bind, map_bind]
   change (prf.keygen >>= fun key => signer.strongValid <$> signer.interactionWithKeys adversary
-    ⟨false, ()⟩ key) = prf.keygen
+    ⟨false, ()⟩ (key, ())) = prf.keygen
   simp only [fixed_real, bind_pure]
 
 private theorem real_mass :
@@ -336,7 +317,7 @@ private theorem ideal_mass :
     𝒟[PRFScheme.prfIdealExperiment (PRFDerived.Unforgeability.randgenPRFReduction
       hash enc projection.toComplete 1 adversary)] {true} = (2 : ENNReal)⁻¹ := by
   rw [PRFDerived.Unforgeability.ideal_adaptive_strong_correspondence hash enc projection.toComplete
-    1 adversary projection_laws.1 projection_laws.2.1 projection_laws.2.2.1]
+    1 adversary projection_laws.1 projection_laws.2.1]
   have heq : directSigner.strongUnforgeableExperiment adversary =
       (sampleStarts Bool 3 2 >>= fun _ => $ᵗ Bool) := by
     rw [strongUnforgeableExperiment, interaction_eq_keygen_bind]
@@ -359,7 +340,7 @@ example :
 end
 
 /-- An intentionally biased filler leaves the complete projections unchanged. -/
-@[expose] def badFillerProjection : Interval.PRFDerived.Interpretation Unit Bool Bool Response :=
+@[expose] def badFillerProjection : Interval.PRFDerived.Interpretation Bool Bool Response :=
   { projection with fillerDigest := fun _ => false }
 
 /-- The biased projection never returns `true`, so it violates the filler sampling law. -/
@@ -370,7 +351,7 @@ theorem bad_filler_law :
   rw [← EvalDistEq.prEvent_eq h (· = true)] at htrue
   simp [badFillerProjection] at htrue
 
-/-- The interior interval still uses all four product projection laws. -/
+/-- The interior interval still uses all three product projection laws. -/
 theorem interval_security :
     let I : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 4), by decide⟩
     SyncSignatureAlg.strongUnforgeableAdvantage
@@ -378,13 +359,13 @@ theorem interval_security :
       ProbCompRuntime.probComp adversary ≤
       Interval.PRFDerived.Unforgeability.strongUnforgeabilityBound hash enc prf projection 1 1 I
         (by decide) (by decide) adversary := by
-  obtain ⟨hseed, hstart, hretry, hfiller⟩ := projection_laws
+  obtain ⟨hstart, hretry, hfiller⟩ := projection_laws
   exact Interval.PRFDerived.Unforgeability.strong_unforgeability_reduction_bound
     hash enc prf projection 1 1 ⟨(3, 4), by decide⟩ (by decide) (by decide)
     (enc.noMaximumOutput_of_two_codewords two_codewords) adversary one_signing_request
-    hseed hstart hretry hfiller
+    hstart hretry hfiller
 
-/-- A complete public endpoint applies with precisely the three complete projection laws. -/
+/-- A complete public endpoint applies with precisely the two complete projection laws. -/
 theorem complete_security :
     let complete := PRFScheme.DomainTransport.pullback prf Interval.PRFDerived.Query.complete
     SyncSignatureAlg.strongUnforgeableAdvantage
@@ -392,12 +373,12 @@ theorem complete_security :
       ProbCompRuntime.probComp adversary ≤
       PRFDerived.Unforgeability.strongUnforgeabilityBound hash enc complete projection.toComplete
         1 1 (by decide) (by decide) adversary := by
-  obtain ⟨hseed, hstart, hretry, _⟩ := projection_laws
+  obtain ⟨hstart, hretry, _⟩ := projection_laws
   exact PRFDerived.Unforgeability.strong_unforgeability_reduction_bound hash enc
     (PRFScheme.DomainTransport.pullback prf Interval.PRFDerived.Query.complete)
     projection.toComplete 1 1 (by decide) (by decide)
     (enc.noMaximumOutput_of_two_codewords two_codewords) adversary one_signing_request
-    hseed hstart hretry
+    hstart hretry
 
 /-- Full-range security applies even though its global filler premise is false. -/
 theorem full_range_bad_filler_security :
@@ -406,18 +387,19 @@ theorem full_range_bad_filler_security :
         ⊤) ProbCompRuntime.probComp adversary ≤
       Interval.PRFDerived.Unforgeability.fullRangeStrongUnforgeabilityBound hash enc prf
         badFillerProjection 1 1 (by decide) (by decide) adversary := by
-  obtain ⟨hseed, hstart, hretry, _⟩ := projection_laws
+  obtain ⟨hstart, hretry, _⟩ := projection_laws
   exact Interval.PRFDerived.Unforgeability.fullRangeStrongReductionBound hash enc prf
     badFillerProjection 1 1 (by decide) (by decide)
     (enc.noMaximumOutput_of_two_codewords two_codewords) adversary one_signing_request
-    hseed hstart hretry
+    hstart hretry
 
-/-- The original-domain and full-range distinguishers each make at most eighteen function calls. -/
+/-- The original-domain and full-range distinguishers each make at most seventeen function
+calls. -/
 theorem full_range_query_bounds :
     IsQueryBoundP (Interval.PRFDerived.Unforgeability.prfReduction hash enc
-      badFillerProjection 1 ⊤ adversary) (fun query => query.isRight = true) 18 ∧
+      badFillerProjection 1 ⊤ adversary) (fun query => query.isRight = true) 17 ∧
     IsQueryBoundP (PRFDerived.Unforgeability.randgenPRFReduction hash enc
-      projection.toComplete 1 adversary) (fun query => query.isRight = true) 18 := by
+      projection.toComplete 1 adversary) (fun query => query.isRight = true) 17 := by
   constructor
   · simpa [Interval.PRFDerived.Unforgeability.functionQueryCount,
       Interval.PRFDerived.Unforgeability.keyMaterialQueryCount] using

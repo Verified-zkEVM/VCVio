@@ -26,55 +26,55 @@ open GXMSS.Probe GXMSS.IntervalMerkle
 
 /-- Frontier and complete coordinates share one response type and one evaluator key. -/
 @[expose] def evaluate :
-    GXMSS.Interval.PRFDerived.Evaluator Bool Unit Unit (List ℕ × Bool) 3 1
+    GXMSS.Interval.PRFDerived.Evaluator Bool Unit (List ℕ × Bool) 3 1
   | key, .complete query => sharedSeedEvaluator key query
-  | _, .filler _ level index => ([7000 + 100 * level.val + index.val], false)
+  | _, .filler level index => ([7000 + 100 * level.val + index.val], false)
 
-/-- The filler projection is additional to the three complete projections. -/
+/-- The filler projection is additional to the two complete projections. -/
 @[expose] def projection :
-    GXMSS.Interval.PRFDerived.Interpretation Unit (List ℕ) Bool (List ℕ × Bool) where
+    GXMSS.Interval.PRFDerived.Interpretation (List ℕ) Bool (List ℕ × Bool) where
   toComplete := sharedSeedInterpretation
   fillerDigest := Prod.fst
 
 /-- At an active epoch the first success is at attempt two with two randomizers consumed. -/
 theorem active_prefix :
     (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
-        evaluate projection 3 interior true 2 ()).attempt? = some 2 ∧
+        evaluate projection 3 interior true () 2 ()).attempt? = some 2 ∧
       (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
-        evaluate projection 3 interior true 2 ()).consumed = [false, true] :=
+        evaluate projection 3 interior true () 2 ()).consumed = [false, true] :=
   ⟨rfl, rfl⟩
 
 /-- At an inactive epoch signing fails without consuming a randomizer. -/
 theorem inactive_prefix :
     GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
-        evaluate projection 3 interior true 0 () = .exhausted [] := rfl
+        evaluate projection 3 interior true () 0 () = .exhausted [] := rfl
 
 /-- The filler of a frontier node is the response to the filler query at its height and index. -/
 theorem filler_at_frontier_node :
-    GXMSS.Interval.PRFDerived.fillers interior evaluate projection true ()
+    GXMSS.Interval.PRFDerived.fillers interior evaluate projection true
       ⟨(1, 3), by decide⟩ = [7103] := rfl
 
 /-- Signing at the active epoch three, which is not the first of the interval, returns a
 signature, and it verifies under the derived public key, whose root uses the fillers. -/
 theorem active_signature_verifies :
     ∃ signature, (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
-        evaluate projection 3 interior true 3 ()).output = some signature ∧
+        evaluate projection 3 interior true () 3 ()).output = some signature ∧
       GXMSS.verify (ChainProbe.traceInstance 3 3) enc
         (GXMSS.Interval.PRFDerived.keys (ChainProbe.traceInstance 3 3) interior
-          evaluate projection true).1 3 () signature = true := by
+          evaluate projection true ()).1 3 () signature = true := by
   have hsome : (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
-      evaluate projection 3 interior true 3 ()).output.isSome = true := rfl
+      evaluate projection 3 interior true () 3 ()).output.isSome = true := rfl
   obtain ⟨signature, hsig⟩ := Option.isSome_iff_exists.mp hsome
   exact ⟨signature, hsig,
-    GXMSS.Interval.PRFDerived.verify_of_run_output _ _ _ _ _ _ _ _ _ _ hsig⟩
+    GXMSS.Interval.PRFDerived.verify_of_run_output _ _ _ _ _ _ _ _ _ _ _ hsig⟩
 
 /-- The signature of epoch three is rejected at the active epoch four. -/
 theorem active_signature_other_epoch :
     (GXMSS.Interval.PRFDerived.run (ChainProbe.traceInstance 3 3) enc
-        evaluate projection 3 interior true 3 ()).output.map
+        evaluate projection 3 interior true () 3 ()).output.map
       (GXMSS.verify (ChainProbe.traceInstance 3 3) enc
         (GXMSS.Interval.PRFDerived.keys (ChainProbe.traceInstance 3 3) interior
-          evaluate projection true).1 4 ()) = some false := by
+          evaluate projection true ()).1 4 ()) = some false := by
   decide
 
 end GXMSS.PRFIntervalProbe
