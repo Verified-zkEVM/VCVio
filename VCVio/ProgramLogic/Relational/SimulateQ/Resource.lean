@@ -145,8 +145,7 @@ private lemma prEvent_flag_bind_le {β δ : Type} (mx : OracleComp spec' (β × 
     Pr{let z ← mx >>= k}[z.2.2 = true] ≤ Pr{let z ← mx}[z.2.2 = true] +
       wp mx fun z => if z.2.2 then 0 else Pr{let w ← k z}[w.2.2 = true] := by
   rw [prEvent_eq_wp_indicator (mx >>= k), wp_bind, prEvent_eq_wp_indicator mx, ← wp_add]
-  refine wp_mono _ fun z => ?_
-  rcases z with ⟨v, s, b⟩
+  refine wp_mono _ fun ⟨v, s, b⟩ => ?_
   rw [← prEvent_eq_wp_indicator]
   cases b <;> simp [prEvent_le_one]
 
@@ -172,24 +171,16 @@ theorem prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry
     (oa : OracleComp spec γ) {qS : ℕ} (h_qb : oa.IsQueryBoundP charged qS) (s : σ) :
     Pr{let z ← (simulateQ (impl.withBadEntry bad) oa).run (s, false)}[z.2.2 = true] ≤
       expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false) := by
-  -- From `(s, false)`, the lifted step sets the flag exactly when `impl` enters `bad` from `s`.
-  have hflag : ∀ (t : spec.Domain) (s : σ),
-      Pr{let z ← (impl.withBadEntry bad t).run (s, false)}[z.2.2 = true] =
-        if bad s then 0 else Pr{let z ← (impl t).run s}[bad z.2] := by
-    intro t s
-    rw [QueryImpl.withBadEntry_apply_run, prEvent_map]
-    split_ifs with hb <;> simp [hb]
+  -- From `(s, false)`, the lifted step sets the flag only if `impl` enters `bad` from `s`.
+  have hflag (t : spec.Domain) (s : σ) {c : ℝ≥0∞}
+      (h : ¬ bad s → Pr{let z ← (impl t).run s}[bad z.2] ≤ c) :
+      Pr{let z ← (impl.withBadEntry bad t).run (s, false)}[z.2.2 = true] ≤ c := by
+    by_cases hb : bad s <;> simp_all
   exact prEvent_bad_simulateQ_run_le_expectedQuerySlack (impl.withBadEntry bad) charged R ε
-    (fun t s ht k => (prEvent_flag_bind_le _ k).trans (add_le_add (by
-      rw [hflag]
-      split_ifs with hb
-      · exact zero_le
-      · exact h_charged t s ht hb) le_rfl))
-    (fun t s ht k => (prEvent_flag_bind_le _ k).trans_eq (by
-      rw [hflag]
-      split_ifs with hb
-      · exact zero_add _
-      · rw [h_free t s ht hb, zero_add]))
+    (fun t s ht k => (prEvent_flag_bind_le _ k).trans
+      (add_le_add_left (hflag t s (h_charged t s ht)) _))
+    (fun t s ht k => (prEvent_flag_bind_le _ k).trans
+      ((add_le_add_left (hflag t s fun h => (h_free t s ht h).le) _).trans_eq (zero_add _)))
     oa h_qb s
 
 /-- **Bad-event bound for a set of states, charged per query.**
@@ -238,8 +229,6 @@ theorem prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry
     (hs : ¬ bad s) :
     Pr{let z ← (simulateQ impl oa).run s}[bad z.2] ≤
       expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false) := by
-  have hbound := prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry impl bad charged R
-    ε h_charged h_free oa h_qb s
   -- Forgetting the flag gives back the run of `impl`, and on that run `bad` implies the flag.
   have hmap : Prod.map id Prod.fst <$> (simulateQ (impl.withBadEntry bad) oa).run (s, false) =
       (simulateQ impl oa).run s :=
@@ -248,11 +237,13 @@ theorem prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry
   have hinv := simulateQ_run_preserves_inv_of_query (impl.withBadEntry bad)
     (fun p : σ × Bool => bad p.1 → p.2 = true) (by
       rintro t ⟨s', b⟩ hb y hy hby
-      rw [QueryImpl.withBadEntry_apply_run, support_map] at hy
+      simp only [QueryImpl.withBadEntry_apply_run, support_map] at hy
       obtain ⟨⟨v, s''⟩, -, rfl⟩ := hy
       by_cases h : bad s' <;> simp_all) oa (s, false) (fun h => absurd h hs)
   rw [← hmap, prEvent_map]
-  exact (prEvent_mono_of_support _ _ _ fun z hz => hinv z hz).trans hbound
+  exact (prEvent_mono_of_support _ _ _ hinv).trans
+    (prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry impl bad charged R ε h_charged
+      h_free oa h_qb s)
 
 /-- The flag-guarded expectation over a step's outputs is the sum over its unflagged outputs.
 This is the form in which a handler discharges the step premises of
