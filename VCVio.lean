@@ -235,6 +235,7 @@ public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionReduct
 public import VCVio.CryptoFoundations.IncomparableEncoding.TargetCollisionResistance
 public import VCVio.CryptoFoundations.IncomparableEncoding.TargetSum
 public import VCVio.CryptoFoundations.IncomparableEncoding.Winternitz
+public import VCVio.CryptoFoundations.Indifferentiability
 public import VCVio.CryptoFoundations.KeyEncapMech
 public import VCVio.CryptoFoundations.KeyEncapMech.ANO
 public import VCVio.CryptoFoundations.LeftOrRight
@@ -318,6 +319,7 @@ public import VCVio.CryptoFoundations.MerkleTree.Salted.Extraction
 public import VCVio.CryptoFoundations.MerkleTree.Salted.HalfPreimage
 public import VCVio.CryptoFoundations.MerkleTree.Salted.Instability
 public import VCVio.CryptoFoundations.PRF
+public import VCVio.CryptoFoundations.PRF.Ambient
 public import VCVio.CryptoFoundations.PRF.Asymptotic
 public import VCVio.CryptoFoundations.PRF.DomainTransport
 public import VCVio.CryptoFoundations.PRF.HiddenBit
