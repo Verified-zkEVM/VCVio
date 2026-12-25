@@ -114,8 +114,8 @@ private theorem statEDist_dirac_half {α : Type} [MeasurableSpace α]
   have hhalf : (2 : ℝ≥0∞)⁻¹ ≤ 1 := ENNReal.inv_le_one.mpr (by norm_num)
   apply le_antisymm
   · refine iSup_le fun s => ?_
-    by_cases hx : x ∈ s.1 <;> by_cases hy : y ∈ s.1 <;>
-      simp [Measure.dirac_apply' _ s.2, hx, hy, ENNReal.absDiff,
+    by_cases hx : x ∈ s.val <;> by_cases hy : y ∈ s.val <;>
+      simp [Measure.dirac_apply' _ s.property, hx, hy, ENNReal.absDiff,
         ENNReal.inv_two_add_inv_two, tsub_eq_zero_of_le hhalf]
   · have h := Measure.absDiff_apply_le_statEDist (Measure.dirac x)
       ((2 : ℝ≥0∞)⁻¹ • Measure.dirac x + (2 : ℝ≥0∞)⁻¹ • Measure.dirac y)

@@ -161,7 +161,7 @@ With `LeftOrRight.oracle`, a pair is admissible when its messages have the same 
 the paper's check `|M₀| ≠ |M₁| → ⊥` (`fig:games`). The envelope reveals the length of its
 plaintext, since its ciphertext is as long, so no smaller leakage is possible. -/
 @[expose]
-def plaintextLength (msg : Plaintext) : ℕ := msg.1.size
+def plaintextLength (msg : Plaintext) : ℕ := msg.val.size
 
 /-! ## The hybrid with private subkeys -/
 
@@ -822,7 +822,7 @@ theorem absDiff_hidingExperiment_privateExperiment_le [SampleableType Salt] [NeZ
       Pr{let z ← (simulateQ (sealSpec n S L Salt Ctx N K).romImpl
         (privateExperiment m prf codec encodePuzzle mkCtx initAcc adv b)).run ∅}[
           BadK z.1.2 z.2] := by
-  rw [ProbCompRuntime.rom_evalDist, ← prEvent_eq_evalDist_singleton, StateT.run'_eq, prEvent_map]
+  rw [ProbCompRuntime.rom_evalDist_singleton]
   have hA : Pr{let x ← (simulateQ (sealSpec n S L Salt Ctx N K).romImpl
       ((sealScheme n m mkCtx initAcc N K).hidingExperiment
         (sealDEM (Ctx := Ctx) prf codec encodePuzzle) plaintextLength adv b)).run ∅}[x.1 = true] ≤

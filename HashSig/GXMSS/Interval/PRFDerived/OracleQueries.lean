@@ -18,8 +18,11 @@ function oracle: `publicSeedQuery`, `startQueries` (one query per active epoch a
 the randomizers of one signing call. Each has a bound on its number of function queries and its
 value when the oracle is the real PRF at a key (`…_real`), which is what the scheme derives from
 that key. `startQueries` and `fillerQueries` are `PRFScheme.responseQueriesOfEquiv`, over the
-pairs of active epoch and chain reindexed by `finProdFinEquiv` and over the frontier nodes reindexed
-by `Fintype.equivFin`. Their bounds and values come from the lemmas of
+pairs of active epoch and chain reindexed by `finProdFinEquiv` and over the frontier nodes. The
+frontier nodes are taken in the order of the list `GXMSS.IntervalMerkle.Subtree.frontierNodes`
+(`GXMSS.IntervalMerkle.Subtree.FrontierNode.finEnum`), the order in which
+`GXMSS.IntervalMerkle.sampleFillers` draws the fillers. All of these programs are computable. Their
+bounds and values come from the lemmas of
 `PRFScheme.responseQueriesOfEquiv`. The `…SamplingLaw` predicates say that a uniform response is
 read as a public parameter, chain start, filler or randomizer with the distribution the direct
 scheme samples; they are the hypotheses of the step that replaces the PRF by a random function.
@@ -32,22 +35,24 @@ open ProbabilityTheory MeasureTheory PRFScheme
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- Setup queries one seed, each active chain start and each inactive frontier root. -/
-@[expose] def keyMaterialQueryCount (I : Interval h) (v : ℕ) : ℕ :=
-  1 + I.length * v + Fintype.card (Subtree.FrontierNode I)
+@[expose] def keyMaterialQueryCount (I : NonemptyInterval (Fin (2 ^ h))) (v : ℕ) : ℕ :=
+  1 + activeEpochCount I * v + Fintype.card (Subtree.FrontierNode I)
 
-/-- The setup queries and the full eager retry budget `K` for each of at most `min qs I.length`
-signing requests: only the first request at an active epoch makes function queries, so both the
-number `qs` of signing requests and the number `I.length` of active epochs bound the charged
-requests. -/
-@[expose] def functionQueryCount (I : Interval h) (v qs K : ℕ) : ℕ :=
-  keyMaterialQueryCount I v + min qs I.length * K
+/-- The setup queries and the full eager retry budget `K` for each of at most
+`min qs (activeEpochCount I)` signing requests: only the first request at an active epoch makes
+function queries, so both the number `qs` of signing requests and the number `activeEpochCount I` of
+active epochs bound the charged requests. -/
+@[expose] def functionQueryCount (I : NonemptyInterval (Fin (2 ^ h))) (v qs K : ℕ) : ℕ :=
+  keyMaterialQueryCount I v + min qs (activeEpochCount I) * K
 
 /-- At the full interval there are no fillers: the count is one for the public parameter, one per
 chain start and `K` for each of at most `min qs (2 ^ h)` signing requests. -/
 theorem functionQueryCount_full (h v qs K : ℕ) :
-    functionQueryCount (Interval.full h) v qs K = 1 + 2 ^ h * v + min qs (2 ^ h) * K := by
-  have hc : Fintype.card (Subtree.FrontierNode (Interval.full h)) = 0 := Fintype.card_eq_zero
-  simp only [functionQueryCount, keyMaterialQueryCount, Interval.length_full, hc, Nat.add_zero]
+    functionQueryCount (⊤ : NonemptyInterval (Fin (2 ^ h))) v qs K =
+      1 + 2 ^ h * v + min qs (2 ^ h) * K := by
+  have hc : Fintype.card (Subtree.FrontierNode (⊤ : NonemptyInterval (Fin (2 ^ h)))) = 0 :=
+    Fintype.card_eq_zero
+  simp only [functionQueryCount, keyMaterialQueryCount, activeEpochCount_full, hc, Nat.add_zero]
 
 /-- A uniform response read as a public parameter has the distribution of the hash's seed
 generator. -/
@@ -77,29 +82,30 @@ generator. -/
   projection.chainStart <$> PRFScheme.functionQuery (.start pp epoch chain)
 
 /-- Setup queries one start per active epoch and chain, with a deterministic inactive extension. -/
-@[expose] def startQueries (I : Interval h)
+@[expose] def startQueries (I : NonemptyInterval (Fin (2 ^ h)))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
       (Fin (2 ^ h) → Fin v → H) :=
   (fun active => GXMSS.Interval.extendStarts I (fun i chain => active (i, chain))) <$>
     responseQueriesOfEquiv finProdFinEquiv projection.chainStart
-      (fun index : Fin I.length × Fin v =>
+      (fun index : Fin (activeEpochCount I) × Fin v =>
         .start pp (GXMSS.Interval.activeEpoch I index.1) index.2)
 
 /-- A frontier query uses its level and index, without serializing the interval. -/
 @[expose] def fillerQuery
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP)
-    {I : Interval h} (node : Subtree.FrontierNode I) :
+    {I : NonemptyInterval (Fin (2 ^ h))} (node : Subtree.FrontierNode I) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response) H :=
   projection.fillerDigest <$> PRFScheme.functionQuery (.filler pp node.val.1 node.val.2)
 
-/-- Enumerate exactly the maximal inactive frontier. -/
-@[expose] noncomputable def fillerQueries (I : Interval h)
+/-- One query per frontier node, in the order of `Subtree.frontierNodes`, the order in which
+`sampleFillers` draws the fillers. -/
+@[expose] def fillerQueries (I : NonemptyInterval (Fin (2 ^ h)))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
       (Fillers I H) :=
-  responseQueriesOfEquiv (Fintype.equivFin (Subtree.FrontierNode I)) projection.fillerDigest
-    (fun node : Subtree.FrontierNode I => .filler pp node.val.1 node.val.2)
+  responseQueriesOfEquiv (@FinEnum.equiv _ (Subtree.FrontierNode.finEnum I))
+    projection.fillerDigest (fun node : Subtree.FrontierNode I => .filler pp node.val.1 node.val.2)
 
 /-- A uniform response read as a filler is uniform. -/
 @[expose] def FillerSamplingLaw [SampleableType Response] [SampleableType H]
@@ -128,31 +134,27 @@ theorem startQuery_bound
         GXMSS.Interval.PRFDerived.Query PP M h v))
 
 /-- The start queries make at most one function query per active epoch and chain. -/
-theorem startQueries_bound (I : Interval h)
+theorem startQueries_bound (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP) :
     IsTotalQueryBound (startQueries (M := M) (v := v) I p pp)
-    (I.length * v) := by
+    (activeEpochCount I * v) := by
   unfold startQueries
-  apply (isTotalQueryBound_map_iff _ _ _).mpr
-  exact isTotalQueryBound_responseQueriesOfEquiv finProdFinEquiv p.chainStart
-      (fun index : Fin I.length × Fin v => (.start pp
-        (GXMSS.Interval.activeEpoch I index.1) index.2 :
-          GXMSS.Interval.PRFDerived.Query PP M h v))
+  exact (isTotalQueryBound_map_iff _ _ _).mpr (isTotalQueryBound_responseQueriesOfEquiv _ _ _)
 
 /-- Setup makes one function call for every maximal inactive frontier node. -/
-theorem fillerQueries_bound (I : Interval h)
+theorem fillerQueries_bound (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP) :
     IsTotalQueryBound (fillerQueries (M := M) (v := v) I p pp)
-      (Fintype.card (Subtree.FrontierNode I)) :=
-  isTotalQueryBound_responseQueriesOfEquiv (Fintype.equivFin (Subtree.FrontierNode I))
-    p.fillerDigest (fun node : Subtree.FrontierNode I =>
-      (.filler pp node.val.1 node.val.2 : GXMSS.Interval.PRFDerived.Query PP M h v))
+      (Fintype.card (Subtree.FrontierNode I)) := by
+  rw [← Subtree.length_frontierNodes]
+  exact isTotalQueryBound_responseQueriesOfEquiv _ _ _
 
 /-- The full interval has no frontier nodes, so the filler sampler makes no queries. -/
 theorem fillerQueries_full (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (pp : PP) :
-    fillerQueries (M := M) (v := v) (Interval.full h) p pp = pure isEmptyElim := by
-  have hzero := fillerQueries_bound (M := M) (v := v) (Interval.full h) p pp
+    fillerQueries (M := M) (v := v)
+    (⊤ : NonemptyInterval (Fin (2 ^ h))) p pp = pure isEmptyElim := by
+  have hzero := fillerQueries_bound (M := M) (v := v) (⊤ : NonemptyInterval (Fin (2 ^ h))) p pp
   rw [Fintype.card_of_isEmpty] at hzero
   obtain ⟨fillers, hfillers⟩ := isTotalQueryBound_zero_iff.mp hzero
   exact hfillers.trans (congrArg pure (Subsingleton.elim fillers _))
@@ -161,7 +163,8 @@ theorem fillerQueries_full (p : GXMSS.Interval.PRFDerived.Interpretation PP H R 
 `key`. -/
 theorem startQueries_real
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-    (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
+    (I : NonemptyInterval (Fin (2 ^ h)))
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (key : Key) (pp : PP) :
     simulateQ (prf.prfRealQueryImpl key) (startQueries I p pp) =
       pure (GXMSS.Interval.PRFDerived.starts I prf.eval p key pp) := by
@@ -173,7 +176,8 @@ theorem startQueries_real
 `key`. -/
 theorem fillerQueries_real
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-    (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
+    (I : NonemptyInterval (Fin (2 ^ h)))
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (key : Key) (pp : PP) :
     simulateQ (prf.prfRealQueryImpl key) (fillerQueries I p pp) =
       pure (GXMSS.Interval.PRFDerived.fillers I prf.eval p key pp) := by
@@ -209,7 +213,7 @@ theorem retryQueries_bound
   GXMSS.PRFDerived.Unforgeability.RetrySamplingLaw projection.toComplete
 
 /-- Seed, active starts and frontier roots, kept together for the complete interaction. -/
-@[expose] noncomputable def keyMaterialQueries (I : Interval h)
+@[expose] def keyMaterialQueries (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
       (PP × (Fin (2 ^ h) → Fin v → H) × Fillers I H) := do
@@ -219,7 +223,7 @@ theorem retryQueries_bound
   pure (pp, starts, fillers)
 
 /-- The setup program charges its seed, active starts and complete frontier. -/
-theorem keyMaterialQueries_bound (I : Interval h)
+theorem keyMaterialQueries_bound (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) :
     IsTotalQueryBound (keyMaterialQueries (M := M) (h := h) (v := v) I p)
       (keyMaterialQueryCount I v) := by
@@ -253,7 +257,8 @@ public parameter, the chain starts and the fillers that the PRF-derived scheme d
 `key`. -/
 theorem keyMaterialQueries_real
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
-    (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (key : Key) :
+    (I : NonemptyInterval (Fin (2 ^ h)))
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (key : Key) :
     simulateQ (prf.prfRealQueryImpl key) (keyMaterialQueries I p) =
       pure (GXMSS.Interval.PRFDerived.publicSeed prf.eval p key,
         GXMSS.Interval.PRFDerived.starts I prf.eval p key

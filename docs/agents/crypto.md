@@ -14,6 +14,11 @@ structure AsymmEncAlg (m : Type → Type u) [Monad m] (M PK SK C : Type) where
   decrypt : (sk : SK) → (c : C) → m (Option M)
 ```
 
+`TTransform.OW_PCVA_Advantage_le` is the security of the T transform of Fujisaki and Okamoto in the
+random oracle model (HHK17, Theorem 3.1). It bounds the OW-PCVA advantage by the OW-CPA advantage of
+the named reduction `TTransform.owCpaReduction`, the correctness error `deltaCorrect` and the spread
+`gammaSpread`.
+
 ### Symmetric encryption (`SymmEncAlg`)
 
 ```lean
@@ -150,6 +155,20 @@ Fiat-Shamir with Aborts transform.
 - `SymmEncAlg`, `AsymmEncAlg`, `SignatureAlg`, `ChallengeVerifyProtocol` and `SigmaProtocol` are
   plain structures over an abstract monad `m`, taken as their first argument.
 - Instantiate them with `ProbComp`, `OracleComp spec`, `OptionT (OracleComp spec)`, or another monad at the security surface that needs those effects.
+- For signatures, check the type of the experiment before choosing a monad. The ordinary transcript
+  takes `SignatureAlg (OracleComp spec)`. An algorithm in `OptionT (OracleComp spec)` needs
+  an explicit interpretation of failure before it can enter this game.
+- To let the client continue after rejection, use `SigningView` with an `Option` reply.
+  A missing reply, aborting the computation, and returning a fallback signature produce
+  different experiments. State which requests count for freshness and for the budget.
+- For private evolving signing state see `SignatureAlg.statefulTranscriptExperiment`, built on
+  `SignatureAlg.runWithStatefulSigner`, which also returns the final state for a later phase.
+  `statefulTranscriptExperiment_const` recovers ordinary signing. Apply the ordinary or strong
+  win predicate to the transcript. Both use the log of replies.
+  Use `isChargeBound_runWithStatefulSigner` with `Sum.elim c price` to charge the client's
+  ambient requests at `c` and each signing request at `price msg`. Prove the price covers
+  signing from every state. The transcript theorem `isChargeBound_statefulTranscriptExperiment`
+  adds the key generation and verification budgets.
 - Probability and failure semantics are supplied by the surrounding experiment or semantic class, not by parent classes on the algorithm structure.
 
 ### Instantiation pattern
@@ -229,6 +248,13 @@ so programs the oracle at the cached points. `romImpl` is reducibly
 `unifFwdImpl hashSpec + hashSpec.randomOracle`, so the `roSim` lemmas, stated for
 `unifFwdImpl hashSpec + ro` with a general hash handler `ro`, apply to it.
 
+A computation `oa : OracleComp hashSpec α` that uses only the hash oracle can also run against
+`hashSpec.cachingOracle` under uniform answer measures, as in games written with
+`OracleSpec.withCacheOverlay`. `OracleSpec.simulateQ_romImpl_liftComp_run_evalDistEq` shows that
+lifting `oa` into `unifSpec + hashSpec` and running it under `romImpl` gives the same joint law of
+output and final cache, from any initial cache. `ProbCompRuntime.rom_evalDist_liftComp` restates
+this for the runtime, so a bound proved for the cache overlay holds in `ProbCompRuntime.rom`.
+
 ### KEM–DEM hybrid composition
 
 `VCVio.Schemes.KEMDEM.Measure` defines the preparation, encapsulation, and final
@@ -269,6 +295,26 @@ between the two branches, so the constants carry no factor from the bias normali
 hypotheses. `IND_CPA_OneTime_Advantage_le_oneTimeRealOrRandomAdvantage_add` bounds the
 left-or-right advantage by the sum of two real-or-random advantages and takes the runtime
 coherence hypotheses of the KEM–DEM adapter.
+
+### Independent PRF instances
+
+Import `VCVio.CryptoFoundations.PRF.MultiKey` for a reader that queries pairs of names and
+inputs. The handler `PRFScheme.firstUseImpl` draws a key when the reader first uses a name and
+keeps it for later calls. `firstUseReal` runs it from the empty state, and `firstUseAdvantage`
+compares that run with `prfIdealExperiment`. All three unfold, so a game of your own can be
+rewritten into them. Names and inputs can range over infinite types. Use `UsesNames A n` for a cap
+on distinct names at every prefix. It follows from a public-call budget by
+`usesNames_of_isQueryBoundP`, or from a finite set of permitted names by `usesNames_of_set`.
+
+`firstUse_advantage_le_sum` uses one `firstUseStep` per position in order of first use.
+For example, the sequence of names 7, 4, 7 uses two positions and makes three calls. Step zero
+forwards both calls to name 7. `firstUseStep_bound` preserves the original candidate-call cap.
+`firstUse_advantage_le_mul` takes a common bound on these particular reductions.
+Check their running time separately before making an asymptotic claim.
+
+For a finite family, `PRFScheme.multiKey` draws every key in advance. `prfAdvantage_multiKey`
+says that its advantage equals `firstUseAdvantage`, so rewrite with it and apply the bounds above.
+The loss is then the number of names used, or the size of the family through `usesNames_card`.
 
 ### Forking bounds and measure semantics
 

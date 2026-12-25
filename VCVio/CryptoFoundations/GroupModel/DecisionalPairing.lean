@@ -82,26 +82,21 @@ theorem SameKernel.pairing.eq_iff [Field F]
   cases s with
   | g₁ =>
     change Coeffs F at r r'
-    have hr := h.2 .g₁ (r - r')
-    change evRepr (T₀ .g₁) (r - r') = 0 ↔ evRepr (T₁ .g₁) (r - r') = 0 at hr
-    change evRepr (T₀ .g₁) r = evRepr (T₀ .g₁) r' ↔ evRepr (T₁ .g₁) r = evRepr (T₁ .g₁) r'
-    simpa only [map_sub, sub_eq_zero] using hr
+    have hr : evRepr (T₀ .g₁) (r - r') = 0 ↔ evRepr (T₁ .g₁) (r - r') = 0 := h.2 .g₁ (r - r')
+    simp only [map_sub, sub_eq_zero] at hr
+    exact hr
   | g₂ =>
     change Coeffs F at r r'
-    have hr := h.2 .g₂ (r - r')
-    change evRepr (T₀ .g₂) (r - r') = 0 ↔ evRepr (T₁ .g₂) (r - r') = 0 at hr
-    change evRepr (T₀ .g₂) r = evRepr (T₀ .g₂) r' ↔ evRepr (T₁ .g₂) r = evRepr (T₁ .g₂) r'
-    simpa only [map_sub, sub_eq_zero] using hr
+    have hr : evRepr (T₀ .g₂) (r - r') = 0 ↔ evRepr (T₁ .g₂) (r - r') = 0 := h.2 .g₂ (r - r')
+    simp only [map_sub, sub_eq_zero] at hr
+    exact hr
   | gₜ =>
     change CoeffsT F at r r'
-    have hr := h.2 .gₜ (r - r')
-    change evReprT (LinearMap.mul F _) (T₀ .g₁) (T₀ .g₂) (T₀ .gₜ) (r - r') = 0 ↔
-      evReprT (LinearMap.mul F _) (T₁ .g₁) (T₁ .g₂) (T₁ .gₜ) (r - r') = 0 at hr
-    change evReprT (LinearMap.mul F _) (T₀ .g₁) (T₀ .g₂) (T₀ .gₜ) r =
-        evReprT (LinearMap.mul F _) (T₀ .g₁) (T₀ .g₂) (T₀ .gₜ) r' ↔
-      evReprT (LinearMap.mul F _) (T₁ .g₁) (T₁ .g₂) (T₁ .gₜ) r =
-        evReprT (LinearMap.mul F _) (T₁ .g₁) (T₁ .g₂) (T₁ .gₜ) r'
-    simpa only [map_sub, sub_eq_zero] using hr
+    have hr : evReprT (LinearMap.mul F _) (T₀ .g₁) (T₀ .g₂) (T₀ .gₜ) (r - r') = 0 ↔
+        evReprT (LinearMap.mul F _) (T₁ .g₁) (T₁ .g₂) (T₁ .gₜ) (r - r') = 0 :=
+      h.2 .gₜ (r - r')
+    simp only [map_sub, sub_eq_zero] at hr
+    exact hr
 
 private noncomputable def pairingUnits [Field F] (n : PSort → ℕ) :
     Tbl (PFam (Coeffs F) (Coeffs F) (CoeffsT F))
@@ -147,11 +142,7 @@ private theorem evReprT_eq_zero_iff [Field F]
     have hc := Fintype.linearIndependent_iff.mp h c hz
     exact ⟨fun k hk => hc (.inl ⟨k, hk⟩), fun i hi j hj => hc (.inr (⟨i, hi⟩, ⟨j, hj⟩))⟩
   · rintro ⟨hz, hp⟩
-    apply Finset.sum_eq_zero
-    intro k _
-    cases k with
-    | inl k => simp only [c, Sum.elim_inl, hz k k.isLt, zero_smul]
-    | inr ij => simp only [c, Sum.elim_inr, hp ij.1 ij.1.isLt ij.2 ij.2.isLt, zero_smul]
+    exact Finset.sum_eq_zero fun k _ => by rcases k with k | ⟨i, j⟩ <;> simp [c, hz, hp]
 
 /-- Equal shapes, independent source lists, and independent target entries together with
 all source products suffice for equal Type 3 relation kernels. The sum index keeps the
@@ -195,8 +186,7 @@ theorem SameKernel.pairing.runGen_fst_eq [Field F] [DecidableEq F] [DecidableEq 
   have hu : (fun s => (T₀ s).length) = (fun s => (T₁ s).length) := funext h.1
   have he := runGen_fst_eq_of_kernel_eq (evHom.symbolicPairing T₀) (evHom.symbolicPairing T₁)
     h.eq_iff oa (pairingUnits (fun s => (T₀ s).length))
-  rw [mapTbl_pairingUnits, hu, mapTbl_pairingUnits] at he
-  exact he
+  rwa [mapTbl_pairingUnits, hu, mapTbl_pairingUnits] at he
 
 /-- The master bound also controls the joint hidden point and returned value, after discarding
 both final tables. -/
@@ -219,10 +209,10 @@ private theorem measureETVDist_pairing_symbolic_fst_le
           pure (x, z.1)) ≤
       ∑ s, (((tbl s).length + n s + 1).choose 2 : ℝ≥0∞) * ε s := by
   let : MeasurableSpace ((ι → F) × (α × Tbl (fun _ : PSort => MvPolynomial ι F))) := ⊤
-  have h := measureETVDist_runGen_symbolic_le_of_target xs hD hε oa hn tbl hd
-  have hm := (measureETVDist_map_le (m := ProbComp) _ _ (fun z : (ι → F) ×
-    (α × Tbl (fun _ : PSort => MvPolynomial ι F)) => (z.1, z.2.1)) Measurable.of_discrete).trans h
-  simpa only [map_bind, map_pure] using hm
+  simpa only [map_bind, map_pure] using
+    (measureETVDist_map_le (m := ProbComp) _ _ (fun z : (ι → F) ×
+      (α × Tbl (fun _ : PSort => MvPolynomial ι F)) => (z.1, z.2.1)) Measurable.of_discrete).trans
+      (measureETVDist_runGen_symbolic_le_of_target xs hD hε oa hn tbl hd)
 
 /-! ## Decisional bounds -/
 
@@ -255,19 +245,16 @@ theorem measureETVDist_runGen_pairing_sameKernel_le [Field F] [DecidableEq F]
     let z ← runGen (symbolic F pairingSig ι) (fun _ => id) oa T
     pure (x, z.1)
   -- T6 identifies the exact runs, including their joint outputs with the hidden point.
-  have he : exactRun T₀ = exactRun T₁ := by
-    simp only [exactRun, bind_pure_comp]
-    congr 1
-    funext x
-    simpa only [Functor.map_map, Function.comp_def] using
-      congrArg (fun c : ProbComp α => (fun a => (x, a)) <$> c) (h.runGen_fst_eq oa)
+  have he : exactRun T₀ = exactRun T₁ := bind_congr fun x => by
+    simpa only [Functor.map_map, bind_pure_comp] using
+      congrArg (Prod.mk x <$> ·) (h.runGen_fst_eq oa)
   -- Project T3 on each side and join the bounds through the common exact run.
-  have h₀ := measureETVDist_pairing_symbolic_fst_le xs hD₀ hε₀ oa hn T₀ hd₀
-  have h₁ := measureETVDist_pairing_symbolic_fst_le xs hD₁ hε₁ oa hn T₁ hd₁
-  change measureETVDist _ (exactRun T₁) ≤ _ at h₁
+  have h₁ : measureETVDist _ (exactRun T₁) ≤ _ :=
+    measureETVDist_pairing_symbolic_fst_le xs hD₁ hε₁ oa hn T₁ hd₁
   rw [← he, measureETVDist_comm] at h₁
-  have hb := (measureETVDist_triangle _ (exactRun T₀) _).trans (add_le_add h₀ h₁)
-  simpa only [← Finset.sum_add_distrib, ← mul_add, ← h.1] using hb
+  simpa only [← Finset.sum_add_distrib, ← mul_add, ← h.1] using
+    (measureETVDist_triangle _ (exactRun T₀) _).trans
+      (add_le_add (measureETVDist_pairing_symbolic_fst_le xs hD₀ hε₀ oa hn T₀ hd₀) h₁)
 
 /-- Every measurable event on the hidden point and returned value satisfies the decisional
 bound in both directions. -/
@@ -294,24 +281,13 @@ theorem prEvent_runGen_pairing_sameKernel_le_add [Field F] [DecidableEq F]
       Pr{let x ← xs; let z ← (runGen (symbolic F pairingSig ι)
         (fun _ p => MvPolynomial.eval x p) oa T₀)}[(x, z.1) ∈ E] +
       (∑ s, (((T₀ s).length + n s + 1).choose 2 : ℝ≥0∞) * (ε₀ s + ε₁ s))) := by
-  classical
-  let left : ProbComp ((ι → F) × α) := do
-    let x ← xs
-    let z ← runGen (symbolic F pairingSig ι) (fun _ p => MvPolynomial.eval x p) oa T₀
-    pure (x, z.1)
-  let right : ProbComp ((ι → F) × α) := do
-    let x ← xs
-    let z ← runGen (symbolic F pairingSig ι) (fun _ p => MvPolynomial.eval x p) oa T₁
-    pure (x, z.1)
-  have hb : measureETVDist left right ≤ _ :=
-    measureETVDist_runGen_pairing_sameKernel_le xs hD₀ hD₁ hε₀ hε₁ oa hn T₀ T₁ hd₀ hd₁ h
-  have hl := (prEvent_le_prEvent_add_measureETVDist left right (· ∈ E) hE.mem).trans
+  have hb := measureETVDist_runGen_pairing_sameKernel_le xs hD₀ hD₁ hε₀ hε₁ oa hn T₀ T₁ hd₀ hd₁ h
+  have hl := (prEvent_le_prEvent_add_measureETVDist _ _ (· ∈ E) hE.mem).trans
     (add_le_add le_rfl hb)
   rw [measureETVDist_comm] at hb
-  have hr := (prEvent_le_prEvent_add_measureETVDist right left (· ∈ E) hE.mem).trans
+  have hr := (prEvent_le_prEvent_add_measureETVDist _ _ (· ∈ E) hE.mem).trans
     (add_le_add le_rfl hb)
-  simpa only [left, right, map_bind, map_pure, bind_pure_comp, Functor.map_map,
-    Function.comp_def] using And.intro hl hr
+  simpa only [map_bind, bind_pure_comp, Functor.map_map] using And.intro hl hr
 
 /-- Uniform hidden points over a finite field give the per-sort Schwartz–Zippel terms
 `choose (initial size + n s + 1) 2 * (D₀ s / card F + D₁ s / card F)` in the decisional
@@ -336,15 +312,9 @@ theorem measureETVDist_runGen_pairing_sameKernel_uniform_le
       ∑ s, (((T₀ s).length + n s + 1).choose 2 : ℝ≥0∞) *
         ((D₀ s : ℝ≥0∞) / Fintype.card F + (D₁ s : ℝ≥0∞) / Fintype.card F) := by
   classical
-  have : Finite ι := Finite.of_injective (fun i : ι => Pi.single i (1 : F)) (by
-    intro i j h
-    by_contra hij
-    have he := congrFun h i
-    simp [hij] at he)
-  apply measureETVDist_runGen_pairing_sameKernel_le ($ᵗ (ι → F)) hD₀ hD₁ _ _ oa hn T₀ T₁ hd₀ hd₁ h
-  · intro s f hf hdeg
-    exact prEvent_eval_eq_zero_univ_le_div f hf hdeg
-  · intro s f hf hdeg
-    exact prEvent_eval_eq_zero_univ_le_div f hf hdeg
+  have : Finite ι := .of_injective _ (Pi.single_left_injective (one_ne_zero (α := F)))
+  exact measureETVDist_runGen_pairing_sameKernel_le ($ᵗ (ι → F)) hD₀ hD₁
+    (fun _ => prEvent_eval_eq_zero_univ_le_div) (fun _ => prEvent_eval_eq_zero_univ_le_div)
+    oa hn T₀ T₁ hd₀ hd₁ h
 
 end GroupModel

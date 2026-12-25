@@ -12,6 +12,10 @@ The lattice stack is split into five layers:
 - `LatticeCryptoTest/`: ACVP vectors, randomized regression tests, and differential checks against
   native reference code.
 - `csrc/`: small C shims that expose the native ML-DSA, ML-KEM, and Falcon implementations to Lean.
+  Each shim checks its input lengths and the backend's return code, and a binding that can fail
+  returns `Option`: `none` when the backend refuses, never the contents of an unwritten buffer.
+  Verification returns `UInt8`, `1` for accept. The lakefile compiles the shims, but not the
+  vendored backends, with `-Wall -Wextra -Werror`.
 - `third_party/`: native backends as git submodules; when absent, the native `extern_lib` targets
   build as empty stubs.
 
@@ -138,9 +142,12 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   gates still need quantitative estimates for a strict abort upper bound.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
-- `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
-  proves `Primitives.Laws` for `concretePrimitives` at every approved parameter set
-  (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at ML-DSA-44.
+  `Sampling.lean` defines the samplers and hash wrappers over any `Shake` backend and proves their
+  output bounds. `Instance.lean` assembles them into `Shake.primitives` and `Shake.encoding`.
+- `Extern/MLDSA/`: FFI bindings, and the samplers and instance at the native SHAKE backend
+  `nativeShake`. `Laws.lean` proves `Primitives.Laws` for `concretePrimitives` at every approved
+  parameter set (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at
+  ML-DSA-44.
   `SecurityCMA.lean` states `Concrete.euf_cma_mldsa44`, `65` and `87` and their `_bounded`
   versions at `concretePrimitives` with the laws discharged.
 

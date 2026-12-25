@@ -26,7 +26,7 @@ open GXMSS.IntervalMerkle GXMSS.Interval.Reductions GXMSS.Reductions
 open SyncSignatureAlg IncomparableEncoding OracleComp OracleSpec
 
 /-- Epochs three and four of eight. -/
-@[expose] def middle : Interval 3 := ⟨3, 4, by decide⟩
+@[expose] def middle : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 4), by decide⟩
 
 /-- A constant hash on tagged inputs, so the spliced answer appears in the signature unchanged. -/
 @[expose] def hash : HashInstance Unit ((Fin 8 × Fin 1 × Fin 1) ⊕ (Fin 4 × Fin 8))
@@ -37,9 +37,7 @@ open SyncSignatureAlg IncomparableEncoding OracleComp OracleSpec
     Function.Injective.comp Sum.inr_injective Sum.inl_injective⟩
   vectorInput := ⟨fun vector => Sum.inr (Sum.inr vector),
     Function.Injective.comp Sum.inr_injective Sum.inr_injective⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun c t => Sum.inl_ne_inr (a := c) (b := t)
+  tweak := Function.Embedding.refl _
 
 /-- A true message encodes to the word of the greatest digit; a false message fails. -/
 @[expose] def enc : IncomparableEncoding Unit Bool Unit (Fin 8) 1 2 where
@@ -118,7 +116,7 @@ theorem whole_adaptive_program (response : Bool) :
       intervalSplicedSign, contextSplicedSign, intervalChainContext] <;>
     simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, enc,
       record, emptyHistory, Function.update,
-      Epoch.IsActive, middle, guess, signature, intervalSplicedSignatureOfWord,
+      NonemptyInterval.mem_def, middle, guess, signature, intervalSplicedSignatureOfWord,
       contextSplicedSignatureOfWord, splicedChainValue, Guess.epoch, Guess.chain,
       Guess.position, expected, expectedHistory, map_eq_bind_pure_comp, bind_assoc] <;>
     rfl
@@ -158,7 +156,7 @@ private theorem root_and_returned_path (response : Bool) :
     dsimp only [StateT.run, StateT.bind, StateT.pure, signingKernelOracle,
       intervalSplicedSign, contextSplicedSign, intervalChainContext] <;>
     simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, enc,
-      record, emptyHistory, Epoch.IsActive, middle,
+      record, emptyHistory, NonemptyInterval.mem_def, middle,
       map_eq_bind_pure_comp, bind_assoc] <;> rfl
 
 end GXMSS.SplicedViewProbe

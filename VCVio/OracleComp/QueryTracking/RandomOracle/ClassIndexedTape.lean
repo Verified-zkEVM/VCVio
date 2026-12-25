@@ -136,51 +136,23 @@ private theorem evalDist_tapeOn_bind_update_succ {β : Type} [MeasurableSpace β
         𝒟[(do let u ← ($ᵗ R j : ProbComp (R j))
               let L ← tapeOn R (Function.update m j n) js
               f (Function.update L j (u :: L j)))] := by
-  let _ : MeasurableSpace ((k : J) → List (R k)) := ⊤
-  let _ : DiscreteMeasurableSpace ((k : J) → List (R k)) := ⟨fun _ => trivial⟩
   intro js
   induction js with
-  | nil => intro _ hj; exact absurd hj (by simp)
+  | nil => simp
   | cons j' js' ih =>
       intro hnd hj f
-      have hnd' : js'.Nodup := (List.nodup_cons.mp hnd).2
+      obtain ⟨hjs, hnd'⟩ := List.nodup_cons.mp hnd
       rcases eq_or_ne j' j with rfl | hne
-      · have hjs : j' ∉ js' := (List.nodup_cons.mp hnd).1
-        have hcong : tapeOn R (Function.update m j' (n + 1)) js'
+      · have hcong : tapeOn R (Function.update m j' (n + 1)) js'
             = tapeOn R (Function.update m j' n) js' :=
-          tapeOn_congr js' fun k hk => by
-            have hk' : k ≠ j' := fun h => hjs (by rwa [h] at hk)
-            rw [Function.update_of_ne hk', Function.update_of_ne hk']
+          tapeOn_congr js' fun k hk => by simp [ne_of_mem_of_not_mem hk hjs]
         simp only [tapeOn, hcong, Function.update_self, tapeList_succ, bind_assoc, pure_bind,
           Function.update_idem]
-      · let _ : MeasurableSpace (List (R j')) := ⊤
-        let _ : DiscreteMeasurableSpace (List (R j')) := ⟨fun _ => trivial⟩
-        let _ : MeasurableSpace (R j) := ⊤
-        let _ : DiscreteMeasurableSpace (R j) := ⟨fun _ => trivial⟩
-        have hjs' : j ∈ js' := by
-          rcases List.mem_cons.mp hj with h | h
-          · exact absurd h.symm hne
-          · exact h
-        have hbody : ∀ (L : (k : J) → List (R k)) (u : R j) (l' : List (R j')),
-            Function.update (Function.update L j (u :: L j)) j' l'
-              = Function.update (Function.update L j' l') j
-                  (u :: (Function.update L j' l') j) := fun L u l' => by
-          rw [Function.update_of_ne (Ne.symm hne) l' L]
-          exact Function.update_comm (Ne.symm hne) _ _ L
-        simp only [tapeOn, Function.update_of_ne hne, bind_assoc, pure_bind]
-        have step1 : 𝒟[tapeList (R j') (m j') >>= fun l' =>
-              tapeOn R (Function.update m j (n + 1)) js' >>= fun L =>
-                f (Function.update L j' l')] =
-            𝒟[tapeList (R j') (m j') >>= fun l' =>
-              ($ᵗ R j : ProbComp (R j)) >>= fun u =>
-                tapeOn R (Function.update m j n) js' >>= fun L =>
-                  f (Function.update (Function.update L j (u :: L j)) j' l')] := by
-          rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-          refine Measure.bind_congr_right ?_
-          filter_upwards [] with l'
-          exact ih hnd' hjs' fun L => f (Function.update L j' l')
-        rw [step1, evalDist_bind_bind_swap_of_countable]
-        simp only [hbody]
+      · simp only [tapeOn, Function.update_of_ne hne, bind_assoc, pure_bind]
+        rw [evalDist_bind_bind_swap_of_uniform ($ᵗ R j)]
+        refine evalDist_bind_congr _ _ _ fun l' => ?_
+        simpa only [Function.update_comm hne.symm, Function.update_of_ne hne.symm] using
+          ih hnd' (List.mem_of_ne_of_mem hne.symm hj) fun L => f (Function.update L j' l')
 
 omit [Fintype J] in
 /-- A class whose tape is empty contributes nothing: inserting the empty tape at that class
@@ -190,32 +162,17 @@ private theorem evalDist_tapeOn_bind_update_zero {β : Type} [MeasurableSpace β
     ∀ js : List J, j ∈ js → ∀ f : ((k : J) → List (R k)) → ProbComp β,
       𝒟[tapeOn R (Function.update m j 0) js >>= f] =
         𝒟[tapeOn R (Function.update m j 0) js >>= fun L => f (Function.update L j [])] := by
-  let _ : MeasurableSpace ((k : J) → List (R k)) := ⊤
-  let _ : DiscreteMeasurableSpace ((k : J) → List (R k)) := ⟨fun _ => trivial⟩
   intro js
   induction js with
-  | nil => intro hj; exact absurd hj (by simp)
+  | nil => simp
   | cons j' js' ih =>
       intro hj f
       rcases eq_or_ne j' j with rfl | hne
       · simp only [tapeOn, Function.update_self, tapeList_zero, bind_assoc, pure_bind,
           Function.update_idem]
-      · let _ : MeasurableSpace (List (R j')) := ⊤
-        let _ : DiscreteMeasurableSpace (List (R j')) := ⟨fun _ => trivial⟩
-        have hjs' : j ∈ js' := by
-          rcases List.mem_cons.mp hj with h | h
-          · exact absurd h.symm hne
-          · exact h
-        have hbody : ∀ (L : (k : J) → List (R k)) (l' : List (R j')),
-            Function.update (Function.update L j' l') j []
-              = Function.update (Function.update L j []) j' l' :=
-          fun L l' => Function.update_comm hne l' [] L
-        simp only [tapeOn, bind_assoc, pure_bind]
-        rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-        refine Measure.bind_congr_right ?_
-        filter_upwards [] with l'
-        simp only [hbody]
-        exact ih hjs' fun L => f (Function.update L j' l')
+      · simp only [tapeOn, bind_assoc, pure_bind, Function.update_comm hne]
+        exact evalDist_bind_congr _ _ _ fun l' =>
+          ih (List.mem_of_ne_of_mem hne.symm hj) fun L => f (Function.update L j' l')
 
 /-- **Peeling one draw of class `j` out of the bundled tape family.** -/
 theorem evalDist_tapeFamily_bind_of_succ {β : Type} [MeasurableSpace β] (j : J) (m : J → ℕ)
@@ -224,12 +181,9 @@ theorem evalDist_tapeFamily_bind_of_succ {β : Type} [MeasurableSpace β] (j : J
       𝒟[(do let u ← ($ᵗ R j : ProbComp (R j))
             let L ← tapeFamily R (Function.update m j n)
             f (Function.update L j (u :: L j)))] := by
-  have hmj : Function.update m j (n + 1) = m := by
-    rw [← hm]; exact Function.update_eq_self j m
-  have key := evalDist_tapeOn_bind_update_succ (R := R) j m n Finset.univ.toList
-    (Finset.nodup_toList _) (Finset.mem_toList.mpr (Finset.mem_univ j)) f
-  rw [hmj] at key
-  simpa only [tapeFamily] using key
+  simpa only [tapeFamily, ← hm, Function.update_eq_self] using
+    evalDist_tapeOn_bind_update_succ j m n _ (Finset.nodup_toList _)
+      (Finset.mem_toList.mpr (Finset.mem_univ j)) f
 
 /-- **A class with no tape entries.** Inserting its empty tape after the draw changes no
 distribution. -/
@@ -237,12 +191,8 @@ theorem evalDist_tapeFamily_bind_of_zero {β : Type} [MeasurableSpace β] (j : J
     (hm : m j = 0) (f : ((k : J) → List (R k)) → ProbComp β) :
     𝒟[tapeFamily R m >>= f] =
       𝒟[tapeFamily R m >>= fun L => f (Function.update L j [])] := by
-  have hmj : Function.update m j 0 = m := by
-    rw [← hm]; exact Function.update_eq_self j m
-  have key := evalDist_tapeOn_bind_update_zero (R := R) j m Finset.univ.toList
-    (Finset.mem_toList.mpr (Finset.mem_univ j)) f
-  rw [hmj] at key
-  simpa only [tapeFamily] using key
+  simpa only [tapeFamily, ← hm, Function.update_eq_self] using
+    evalDist_tapeOn_bind_update_zero j m _ (Finset.mem_toList.mpr (Finset.mem_univ j)) f
 
 omit [Fintype J] [DecidableEq J] [∀ j, SampleableType (R j)] in
 /-- Uniform sampling transported across an equality of types, before a common continuation. -/
@@ -251,38 +201,27 @@ private theorem evalDist_uniformSample_bind_cast {A B γ : Type} [hA : Sampleabl
     𝒟[($ᵗ A : ProbComp A) >>= g] = 𝒟[($ᵗ B : ProbComp B) >>= fun u => g (cast h.symm u)] := by
   subst h
   let _ : MeasurableSpace A := ⊤
-  let _ : DiscreteMeasurableSpace A := ⟨fun _ => trivial⟩
-  let _ : MeasurableSingletonClass A := ⟨fun _ => trivial⟩
-  have hu : 𝒟[(@uniformSample A hA : ProbComp A)] = 𝒟[(@uniformSample A hB : ProbComp A)] := by
-    rw [@SampleableType.evalDist_uniformSample A hA _ _,
-      @SampleableType.evalDist_uniformSample A hB _ _]
-  rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete, hu]
-  simp
+  simp_rw [evalDist_bind_of_discrete, SampleableType.evalDist_uniformSample_inst_irrel hA hB,
+    cast_eq]
 
 omit [DecidableEq ι] [Fintype J] [DecidableEq J] [∀ j, SampleableType (R j)] in
 private theorem length_of_mem_support_tapeList (A : Type) [SampleableType A] (n : ℕ)
     (l : List A) (hl : l ∈ support (tapeList A n)) : l.length = n := by
-  rw [tapeList_eq_map_answerTape A n, support_map] at hl
+  rw [tapeList_eq_map_answerTape, support_map] at hl
   obtain ⟨v, -, rfl⟩ := hl
   exact List.length_ofFn
 
 omit [Fintype J] in
 private theorem length_of_mem_support_tapeOn (m : J → ℕ) :
     ∀ (js : List J), js.Nodup → ∀ L ∈ support (tapeOn R m js), ∀ j ∈ js, (L j).length = m j
-  | [], _, _, _, _, hj => absurd hj (by simp)
   | j' :: js', hnd, L, hL, j, hj => by
-      rw [tapeOn, mem_support_bind_iff] at hL
-      obtain ⟨l, hl, hL⟩ := hL
-      rw [mem_support_bind_iff] at hL
-      obtain ⟨L', hL', hL⟩ := hL
-      rw [support_pure, Set.mem_singleton_iff] at hL
-      subst hL
-      rcases List.mem_cons.mp hj with rfl | hj'
-      · rw [Function.update_self]
-        exact length_of_mem_support_tapeList (R j) (m j) l hl
-      · have hne : j ≠ j' := fun hh => (List.nodup_cons.mp hnd).1 (hh ▸ hj')
-        rw [Function.update_of_ne hne]
-        exact length_of_mem_support_tapeOn m js' (List.nodup_cons.mp hnd).2 L' hL' j hj'
+      obtain ⟨hj', hnd'⟩ := List.nodup_cons.mp hnd
+      simp only [tapeOn, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hL
+      obtain ⟨l, hl, L', hL', rfl⟩ := hL
+      rcases List.mem_cons.mp hj with rfl | hj
+      · simpa using length_of_mem_support_tapeList (R j) (m j) l hl
+      · simpa [ne_of_mem_of_not_mem hj hj'] using
+          length_of_mem_support_tapeOn m js' hnd' L' hL' j hj
 
 /-- **A drawn tape family has the lengths it was asked for.** This is what lets a caller
 discharge the per-class query bounds of the position lemmas of `ClassIndexedTape/Position.lean`
@@ -301,31 +240,14 @@ theorem evalDist_tapeFamily_bind_eval {β : Type} [MeasurableSpace β] (j : J) :
     ∀ (m : J → ℕ) (f : List (R j) → ProbComp β),
       letI : MeasurableSpace ((k : J) → List (R k)) := ⊤
       𝒟[tapeFamily R m >>= fun L => f (L j)] = 𝒟[tapeList (R j) (m j) >>= f] := by
-  let _ : MeasurableSpace ((k : J) → List (R k)) := ⊤
-  let _ : DiscreteMeasurableSpace ((k : J) → List (R k)) := ⟨fun _ => trivial⟩
-  let _ : MeasurableSpace (List (R j)) := ⊤
-  let _ : DiscreteMeasurableSpace (List (R j)) := ⟨fun _ => trivial⟩
-  let _ : MeasurableSpace (R j) := ⊤
-  let _ : DiscreteMeasurableSpace (R j) := ⟨fun _ => trivial⟩
-  suffices h : ∀ k (m : J → ℕ), m j = k → ∀ f : List (R j) → ProbComp β,
-      𝒟[tapeFamily R m >>= fun L => f (L j)] = 𝒟[tapeList (R j) k >>= f] from
-    fun m f => h (m j) m rfl f
-  intro k
-  induction k with
-  | zero =>
-      intro m hk f
-      rw [evalDist_tapeFamily_bind_of_zero j m hk (fun L => f (L j))]
-      simp only [Function.update_self, tapeList_zero, pure_bind]
-      rw [_root_.evalDist_bind_const]
-      rw [measure_univ, one_smul]
+  intro m f
+  induction hk : m j generalizing m f with
+  | zero => simp [evalDist_tapeFamily_bind_of_zero j m hk fun L => f (L j)]
   | succ n ih =>
-      intro m hk f
-      rw [evalDist_tapeFamily_bind_of_succ j m n hk (fun L => f (L j))]
+      rw [evalDist_tapeFamily_bind_of_succ j m n hk fun L => f (L j)]
       simp only [Function.update_self, tapeList_succ, bind_assoc]
-      rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-      refine Measure.bind_congr_right ?_
-      filter_upwards [] with u
-      exact ih (Function.update m j n) (by simp) (fun l => f (u :: l))
+      exact evalDist_bind_congr _ _ _ fun u =>
+        ih (Function.update m j n) (fun l => f (u :: l)) (Function.update_self ..)
 
 omit [DecidableEq ι] in
 /-- **The joint law of two distinct classes' tapes.** They are independent, so reading off both
@@ -335,34 +257,19 @@ theorem evalDist_tapeFamily_bind_eval₂ {β : Type} [MeasurableSpace β] {j j' 
       letI : MeasurableSpace ((k : J) → List (R k)) := ⊤
       𝒟[tapeFamily R m >>= fun L => f (L j) (L j')] =
         𝒟[tapeList (R j) (m j) >>= fun l => tapeList (R j') (m j') >>= fun l' => f l l'] := by
-  let _ : MeasurableSpace ((k : J) → List (R k)) := ⊤
-  let _ : DiscreteMeasurableSpace ((k : J) → List (R k)) := ⟨fun _ => trivial⟩
-  let _ : MeasurableSpace (List (R j)) := ⊤
-  let _ : DiscreteMeasurableSpace (List (R j)) := ⟨fun _ => trivial⟩
-  let _ : MeasurableSpace (R j) := ⊤
-  let _ : DiscreteMeasurableSpace (R j) := ⟨fun _ => trivial⟩
-  suffices h : ∀ k (m : J → ℕ), m j = k → ∀ f : List (R j) → List (R j') → ProbComp β,
-      𝒟[tapeFamily R m >>= fun L => f (L j) (L j')] =
-        𝒟[tapeList (R j) k >>= fun l => tapeList (R j') (m j') >>= fun l' => f l l'] from
-    fun m f => h (m j) m rfl f
-  intro k
-  induction k with
+  intro m f
+  induction hk : m j generalizing m f with
   | zero =>
-      intro m hk f
-      rw [evalDist_tapeFamily_bind_of_zero j m hk (fun L => f (L j) (L j'))]
-      simp only [Function.update_self, Function.update_of_ne (Ne.symm hne), tapeList_zero,
-        pure_bind]
-      exact evalDist_tapeFamily_bind_eval j' m (fun l' => f [] l')
+      rw [evalDist_tapeFamily_bind_of_zero j m hk fun L => f (L j) (L j')]
+      simp only [Function.update_self, Function.update_of_ne hne.symm, tapeList_zero, pure_bind]
+      exact evalDist_tapeFamily_bind_eval j' m (f [])
   | succ n ih =>
-      intro m hk f
-      rw [evalDist_tapeFamily_bind_of_succ j m n hk (fun L => f (L j) (L j'))]
-      simp only [Function.update_self, Function.update_of_ne (Ne.symm hne), tapeList_succ,
-        bind_assoc]
-      rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-      refine Measure.bind_congr_right ?_
-      filter_upwards [] with u
-      have := ih (Function.update m j n) (by simp) (fun l l' => f (u :: l) l')
-      rwa [Function.update_of_ne (Ne.symm hne)] at this
+      rw [evalDist_tapeFamily_bind_of_succ j m n hk fun L => f (L j) (L j')]
+      simp only [Function.update_self, Function.update_of_ne hne.symm, tapeList_succ, bind_assoc,
+        pure_bind]
+      exact evalDist_bind_congr _ _ _ fun u => by
+        simpa only [Function.update_of_ne hne.symm] using
+          ih (Function.update m j n) (fun l => f (u :: l)) (Function.update_self ..)
 
 omit [DecidableEq ι] in
 /-- **An event of one class's tape is an event of that class's `answerTape`.** This is the
@@ -372,18 +279,11 @@ theorem evalDist_tapeFamily_setOf_eq [∀ j, MeasurableSpace (R j)]
     letI : MeasurableSpace ((k : J) → List (R k)) := ⊤
     𝒟[tapeFamily R m] {L | L j ∈ S} = 𝒟[answerTape (R j) (m j)] {v | List.ofFn v ∈ S} := by
   let _ : MeasurableSpace ((k : J) → List (R k)) := ⊤
-  let _ : DiscreteMeasurableSpace ((k : J) → List (R k)) := ⟨fun _ => trivial⟩
-  let _ : MeasurableSpace (List (R j)) := ⊤
-  let _ : DiscreteMeasurableSpace (List (R j)) := ⟨fun _ => trivial⟩
-  have h1 : 𝒟[(fun L => L j) <$> tapeFamily R m] = 𝒟[List.ofFn <$> answerTape (R j) (m j)] := by
-    rw [map_eq_bind_pure_comp, Function.comp_def, ← tapeList_eq_map_answerTape]
-    simpa using evalDist_tapeFamily_bind_eval (R := R) (β := List (R j)) j m pure
-  rw [evalDist_map_of_discrete, evalDist_map_of_discrete] at h1
-  have h2 := congrArg (fun μ : Measure (List (R j)) => μ S) h1
-  simpa only [Measure.map_apply (f := fun L : (k : J) → List (R k) => L j)
-      Measurable.of_discrete MeasurableSet.of_discrete,
-    Measure.map_apply (f := fun v : Fin (m j) → R j => List.ofFn v)
-      Measurable.of_discrete MeasurableSet.of_discrete, Set.preimage] using h2
+  rw [← prEvent_eq_evalDist_of_discrete, ← prEvent_eq_evalDist_of_discrete, prEvent_def,
+    prEvent_def, map_eq_bind_pure_comp, map_eq_bind_pure_comp]
+  simp only [Function.comp_def]
+  rw [evalDist_tapeFamily_bind_eval j m fun l => pure (l ∈ S), tapeList_eq_map_answerTape,
+    bind_map_left]
 
 omit [DecidableEq ι] [Fintype J] [DecidableEq J] [∀ j, SampleableType (R j)] in
 /-- A tuple transported across an equality of its entry type, read as a list. -/
@@ -396,11 +296,8 @@ omit [DecidableEq ι] [Fintype J] [DecidableEq J] [∀ j, SampleableType (R j)] 
 private theorem evalDist_answerTape_congr_instance (A : Type) (h₁ h₂ : SampleableType A)
     (n : ℕ) [MeasurableSpace A] [MeasurableSingletonClass A] :
     𝒟[(@answerTape A h₁ n)] = 𝒟[(@answerTape A h₂ n)] := by
-  rw [@evalDist_answerTape A h₁ n _, @evalDist_answerTape A h₂ n _]
-  congr 1
-  funext _
-  rw [@SampleableType.evalDist_uniformSample A h₁ _ _,
-    @SampleableType.evalDist_uniformSample A h₂ _ _]
+  rw [@evalDist_answerTape A h₁ n _, @evalDist_answerTape A h₂ n _,
+    SampleableType.evalDist_uniformSample_inst_irrel h₁ h₂]
 
 omit [DecidableEq ι] [Fintype J] [DecidableEq J] [∀ j, SampleableType (R j)] in
 /-- A tape drawn at one entry type, transported across an equality of entry types, before a
@@ -411,7 +308,6 @@ private theorem evalDist_answerTape_bind_cast {A B γ : Type} [h₁ : Sampleable
     𝒟[answerTape A n >>= fun v => g fun i => cast hAB (v i)] = 𝒟[answerTape B n >>= g] := by
   subst hAB
   let _ : MeasurableSpace A := ⊤
-  let _ : MeasurableSingletonClass A := ⟨fun _ => trivial⟩
   simp only [cast_eq]
   rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete,
     evalDist_answerTape_congr_instance A h₁ h₂ n]
@@ -435,53 +331,14 @@ theorem evalDist_tapeFamily_setOf_eq₂ [∀ j, MeasurableSpace (R j)]
         {w | P (List.ofFn fun i => w (Fin.castAdd (m j') i))
             (List.ofFn fun i => w (Fin.natAdd (m j) i))} := by
   let _ : MeasurableSpace ((k : J) → List (R k)) := ⊤
-  let _ : DiscreteMeasurableSpace ((k : J) → List (R k)) := ⟨fun _ => trivial⟩
-  let _ : MeasurableSpace (List (R j) × List (R j)) := ⊤
-  let _ : DiscreteMeasurableSpace (List (R j) × List (R j)) := ⟨fun _ => trivial⟩
-  set obs : (Fin (m j + m j') → R j) → List (R j) × List (R j) := fun w =>
-    (List.ofFn fun i => w (Fin.castAdd (m j') i), List.ofFn fun i => w (Fin.natAdd (m j) i))
-    with hobs
-  have key : 𝒟[tapeFamily R m >>= fun L =>
-        (pure (L j, cast (congrArg List hR) (L j')) : ProbComp (List (R j) × List (R j)))] =
-      𝒟[obs <$> answerTape (R j) (m j + m j')] :=
-    calc 𝒟[tapeFamily R m >>= fun L =>
-          (pure (L j, cast (congrArg List hR) (L j')) : ProbComp (List (R j) × List (R j)))]
-        = 𝒟[tapeList (R j) (m j) >>= fun l => tapeList (R j') (m j') >>= fun l' =>
-              (pure (l, cast (congrArg List hR) l') : ProbComp (List (R j) × List (R j)))] :=
-          evalDist_tapeFamily_bind_eval₂ (R := R) hne m
-            (fun l l' => pure (l, cast (congrArg List hR) l'))
-      _ = 𝒟[answerTape (R j) (m j) >>= fun u => answerTape (R j') (m j') >>= fun v =>
-              (pure (List.ofFn u, List.ofFn fun i => cast hR (v i)) :
-                ProbComp (List (R j) × List (R j)))] := by
-          simp only [tapeList_eq_map_answerTape, map_eq_bind_pure_comp, Function.comp_def,
-            bind_assoc, pure_bind]
-          simp only [cast_list_ofFn hR]
-      _ = 𝒟[answerTape (R j) (m j) >>= fun u => answerTape (R j) (m j') >>= fun v =>
-              (pure (List.ofFn u, List.ofFn v) : ProbComp (List (R j) × List (R j)))] := by
-          rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-          refine Measure.bind_congr_right ?_
-          filter_upwards [] with u
-          exact evalDist_answerTape_bind_cast hR (m j') fun v => pure (List.ofFn u, List.ofFn v)
-      _ = 𝒟[obs <$> (do let u ← answerTape (R j) (m j)
-                        let v ← answerTape (R j) (m j')
-                        (pure (Fin.append u v) : ProbComp (Fin (m j + m j') → R j)))] := by
-          simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind, hobs,
-            Fin.append_left, Fin.append_right]
-      _ = 𝒟[obs <$> answerTape (R j) (m j + m j')] := by
-          rw [evalDist_map_of_discrete, evalDist_map_of_discrete,
-            evalDist_answerTape_append (m j) (m j')]
-  have hmap1 : 𝒟[tapeFamily R m >>= fun L =>
-        (pure (L j, cast (congrArg List hR) (L j')) : ProbComp (List (R j) × List (R j)))] =
-      (𝒟[tapeFamily R m]).map (fun L => (L j, cast (congrArg List hR) (L j'))) := by
-    rw [← evalDist_map_of_discrete (tapeFamily R m)
-      (fun L => (L j, cast (congrArg List hR) (L j')))]
-    simp only [map_eq_bind_pure_comp, Function.comp_def]
-  rw [hmap1, evalDist_map_of_discrete] at key
-  have h2 : ((𝒟[tapeFamily R m]).map fun L => (L j, cast (congrArg List hR) (L j')))
-        {z | P z.1 z.2} = ((𝒟[answerTape (R j) (m j + m j')]).map obs) {z | P z.1 z.2} := by
-    rw [key]
-  rwa [Measure.map_apply Measurable.of_discrete MeasurableSet.of_discrete,
-    Measure.map_apply Measurable.of_discrete MeasurableSet.of_discrete] at h2
+  rw [← evalDist_answerTape_append, ← prEvent_eq_evalDist_of_discrete,
+    ← prEvent_eq_evalDist_of_discrete, prEvent_def, prEvent_def]
+  simp only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc, pure_bind, Fin.append_left,
+    Fin.append_right]
+  rw [evalDist_tapeFamily_bind_eval₂ hne m fun l l' => pure (P l (cast (congrArg List hR) l'))]
+  simp only [tapeList_eq_map_answerTape, bind_map_left, cast_list_ofFn hR]
+  rw [evalDist_bind_congr _ _ _ fun u =>
+    evalDist_answerTape_bind_cast hR (m j') fun v => pure (P (List.ofFn u) (List.ofFn v))]
 
 /-! ## The duplicated interface on one shared cache -/
 
@@ -647,33 +504,20 @@ private theorem evalDist_run_query_step {β : Type} [MeasurableSpace β] (j : J)
       𝒟[F u c'] = 𝒟[tapeFamily R m' >>= fun L => G u (c', L)]) :
     𝒟[(spec.randomOracle t).run c >>= fun p => F p.1 p.2] =
       𝒟[tapeFamily R m >>= fun L => (tapeStep R j t h).run (c, L) >>= fun p => G p.1 p.2] := by
-  let _ : MeasurableSpace (spec.Range t) := ⊤
-  let _ : DiscreteMeasurableSpace (spec.Range t) := ⟨fun _ => trivial⟩
-  let _ : MeasurableSpace (R j) := ⊤
-  let _ : DiscreteMeasurableSpace (R j) := ⟨fun _ => trivial⟩
-  let _ : MeasurableSpace ((k : J) → List (R k)) := ⊤
-  let _ : DiscreteMeasurableSpace ((k : J) → List (R k)) := ⟨fun _ => trivial⟩
   rcases hc : c t with _ | u₀
   · rw [randomOracle.run_eq, hc]
     rcases hm : m j with _ | n
     · rw [evalDist_tapeFamily_bind_of_zero j m hm]
-      simp only [tapeStep_run_update_nil hc, map_eq_bind_pure_comp,
-        Function.comp_def, bind_assoc, pure_bind]
-      rw [evalDist_bind_bind_swap_of_countable]
-      rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-      refine Measure.bind_congr_right ?_
-      filter_upwards [] with u
-      rw [← evalDist_tapeFamily_bind_of_zero j m hm (fun L => G u (c.cacheQuery t u, L))]
-      exact ih u (c.cacheQuery t u) m
+      simp only [tapeStep_run_update_nil hc, bind_map_left, bind_assoc, pure_bind]
+      rw [evalDist_bind_bind_swap_of_uniform]
+      refine evalDist_bind_congr _ _ _ fun u => ?_
+      rw [← evalDist_tapeFamily_bind_of_zero j m hm fun L => G u (c.cacheQuery t u, L)]
+      exact ih ..
     · rw [evalDist_tapeFamily_bind_of_succ j m n hm]
       simp only [tapeStep_run_update_cons hc, bind_assoc, pure_bind]
-      rw [evalDist_uniformSample_bind_cast (γ := β) h]
-      rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-      refine Measure.bind_congr_right ?_
-      filter_upwards [] with u
-      exact ih (cast h.symm u) (c.cacheQuery t (cast h.symm u)) (Function.update m j n)
-  · rw [randomOracle.run_eq, hc, pure_bind]
-    simp only [tapeStep_run_some hc, pure_bind]
+      rw [evalDist_uniformSample_bind_cast h]
+      exact evalDist_bind_congr _ _ _ fun u => ih ..
+  · simp only [randomOracle.run_eq, hc, tapeStep_run_some hc, pure_bind]
     exact ih u₀ c m
 
 variable (τ hR) in
@@ -691,26 +535,15 @@ theorem evalDist_run_dupRandomOracleFwd_eq_tapeFamily {α : Type}
             let z ← (simulateQ (tapeImplFwd R τ hR) oa).run (c, L)
             return (z.1, z.2.1))] := by
   let _ : MeasurableSpace (α × spec.QueryCache) := ⊤
-  let _ : MeasurableSpace ((k : J) → List (R k)) := ⊤
-  let _ : DiscreteMeasurableSpace ((k : J) → List (R k)) := ⟨fun _ => trivial⟩
   induction oa using OracleComp.inductionOn generalizing c m with
-  | pure x =>
-    simp only [simulateQ_pure, StateT.run_pure, pure_bind]
-    rw [_root_.evalDist_bind_const]
-    rw [measure_univ, one_smul]
+  | pure x => simp
   | query_bind t k ih =>
     simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, bind_assoc]
     rcases t with n | t | t
     · simp only [dupRandomOracleFwd, tapeImplFwd, QueryImpl.add_apply_inl, unifFwdImpl,
         QueryImpl.liftTarget_apply, StateT.run_monadLift, bind_assoc, pure_bind]
-      let _ : MeasurableSpace ((unifSpec + (spec + spec)).Range (.inl n)) := ⊤
-      let _ : DiscreteMeasurableSpace ((unifSpec + (spec + spec)).Range (.inl n)) :=
-        ⟨fun _ => trivial⟩
-      rw [evalDist_bind_bind_swap_of_countable, evalDist_bind_of_discrete,
-        evalDist_bind_of_discrete]
-      refine Measure.bind_congr_right ?_
-      filter_upwards [] with u
-      exact ih u c m
+      rw [evalDist_bind_bind_swap_of_uniform]
+      exact evalDist_bind_congr _ _ _ fun u => ih u c m
     · exact evalDist_run_query_step _ t (hR (Sum.inl t))
         (fun u c' => (simulateQ (dupRandomOracleFwd spec) (k u)).run c')
         (fun u s => (simulateQ (tapeImplFwd R τ hR) (k u)).run s >>= fun z =>

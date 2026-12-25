@@ -47,7 +47,7 @@ function for `IsChargeBound`, `WorstCaseCostBound`, `QueryImpl.withAddCost` and 
 Per-index instrumentation specializes `withAddCost` to a unit vector. Predicate counts
 unfold to indicator charges. The total and per-index bounds keep their transition rules
 and have exact bridges through `isTotalQueryBound_iff_isChargeBound` and
-`isPerIndexQueryBound_iff_isChargeBound`. The [migration guide](../upgrades/pending/query-charges.md)
+`isPerIndexQueryBound_iff_isChargeBound`. The [migration guide](../upgrades/v4.37.0.md#query-charges)
 lists the changes for callers.
 
 A prefix bound, a bound on completed paths, and a bound on the expected cost of a handler

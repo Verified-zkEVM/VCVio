@@ -235,8 +235,7 @@ lemma batch_encodeImpl_typedLift (ts : List ι) :
     change _ = E.truncRound (t :: ts) <$> QueryImpl.batch _ (E.encode t :: ts.map E.encode)
     rw [QueryImpl.batch_cons, QueryImpl.batch_cons, ih]
     simp only [typedLift_apply, simulateQ_spec_query, encodeImpl_apply, map_bind, bind_map_left,
-      map_pure,
-      truncRound_cons]
+      map_pure, truncRound_cons]
     rfl
 
 lemma encodeImpl_compose_typedLift_batch' :
@@ -300,8 +299,7 @@ lemma batch_typedHashImpl_run (xs : List D) (c : spec.QueryCache) (pv : (D →�
       simp only [batch_randomOracle_run_bind_cast (List.filterMap_cons_some hx),
         assemble_cons_some _ hx, QueryImpl.batch_cons, StateT.run_bind, StateT.run_pure,
         bind_assoc, pure_bind, batchCons_mk_zero, batchCons_succ]
-      refine EvalDistEq.bind_right _ fun z => ?_
-      exact EvalDistEq.bind_bind_swap _ _ _
+      exact EvalDistEq.bind_right _ fun z => EvalDistEq.bind_bind_swap _ _ _
 
 lemma typedImpl_compose_rawLift_inr (x : D) :
     (E.typedImpl ∘ₛ rawLift) (.inr x) = E.typedHashImpl (.inr x) := by
@@ -331,11 +329,8 @@ lemma simulateQ_typedImpl_typedLift_run {α : Type} (oa : OracleComp (unifSpec +
   | query_bind t k ih =>
     have ht : (simulateQ E.typedImpl (typedLift t)).run (c, pv) =
         (fun z => (z.1, (z.2, pv))) <$> (spec.romImpl t).run c := by
-      rcases t with n | t
-      · simp only [typedLift_apply, simulateQ_spec_query]
-        exact typedImpl_inl_run n c pv
-      · simp only [typedLift_apply, simulateQ_spec_query]
-        exact typedImpl_inr_inl_run t c pv
+      rcases t with n | t <;> simp only [typedLift_apply, simulateQ_spec_query]
+      exacts [typedImpl_inl_run n c pv, typedImpl_inr_inl_run t c pv]
     simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, ht, bind_map_left, ih,
       map_bind]
 

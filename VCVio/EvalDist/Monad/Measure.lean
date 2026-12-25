@@ -114,13 +114,13 @@ theorem evalDist_bind_bind_swap (mx : m α) (my : m β) (f : α → β → m γ)
     hf.comp (measurable_id.prodMk measurable_const)
   have hleft : Measurable fun a => 𝒟[my >>= f a] := by
     simp_rw [evalDist_bind my _ (hfa _)]
-    exact Measure.measurable_bind_prod_right 𝒟[my] hf
+    exact Measurable.measurable_bind_left hf
   have hright : Measurable fun b => 𝒟[mx >>= fun a => f a b] := by
     simp_rw [evalDist_bind mx _ (hfb _)]
-    exact Measure.measurable_bind_prod_right 𝒟[mx] (hf.comp measurable_swap)
+    exact Measurable.measurable_bind_left (hf.comp measurable_swap)
   rw [evalDist_bind mx _ hleft, evalDist_bind my _ hright]
   simp_rw [evalDist_bind my _ (hfa _), evalDist_bind mx _ (hfb _)]
-  exact Measure.bind_bind_swap _ _ hf
+  exact Measure.bind_comm hf
 
 /-- Independent countable draws with measurable singletons commute before any continuation.
 The selected source spaces make joint measurability automatic. -/
@@ -227,9 +227,9 @@ theorem ae_of_forall_mem_support (mx : m α) (p : α → Prop)
     (hp : MeasurableSet {x | p x}) (h : ∀ x ∈ support mx, p x) :
     ∀ᵐ x ∂𝒟[mx], p x := by
   rw [← WeaklyLawfulMonadAttach.map_attach (x := mx),
-    evalDist_map (MonadAttach.attach mx) measurable_subtype_coe,
-    ae_map_iff measurable_subtype_coe.aemeasurable hp]
-  exact Filter.Eventually.of_forall fun x ↦ h x.1 x.2
+    evalDist_map (MonadAttach.attach mx) measurable_subtypeVal,
+    ae_map_iff measurable_subtypeVal.aemeasurable hp]
+  exact Filter.Eventually.of_forall fun x ↦ h x.val x.property
 
 /-- A measurable event containing no possible output has zero successful mass. -/
 theorem apply_eq_zero_of_disjoint_support (mx : m α) {event : Set α}
@@ -242,17 +242,23 @@ end evalDist
 
 /-! ## Expectations bounded on the support, and Markov's inequality -/
 
+/-- Two scalar observations that are ordered at every output in the support are ordered in
+expectation. -/
+theorem lintegral_id_evalDist_map_mono_of_mem_support {m : Type → Type v} [Monad m]
+    [LawfulMonad m] [MonadAttach m] [WeaklyLawfulMonadAttach m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m] {α : Type} (mx : m α) {f g : α → ENNReal}
+    (h : ∀ x ∈ support mx, f x ≤ g x) : ∫⁻ r, r ∂𝒟[f <$> mx] ≤ ∫⁻ r, r ∂𝒟[g <$> mx] := by
+  let _ : MeasurableSpace α := ⊤
+  simpa only [lintegral_id_evalDist_map] using
+    lintegral_mono_ae (evalDist.ae_of_forall_mem_support mx _ MeasurableSet.of_discrete h)
+
 /-- A bound on a scalar observation at every output in the support bounds its expectation. -/
 theorem lintegral_id_evalDist_map_le_of_le_of_mem_support {m : Type → Type v} [Monad m]
     [LawfulMonad m] [MonadAttach m] [WeaklyLawfulMonadAttach m] [EvalDistSemantics m]
     [LawfulEvalDistSemantics m] {α : Type} (mx : m α) {f : α → ENNReal} {c : ENNReal}
-    (hf : ∀ x ∈ support mx, f x ≤ c) : ∫⁻ r, r ∂𝒟[f <$> mx] ≤ c := by
-  let _ : MeasurableSpace α := ⊤
-  rw [lintegral_id_evalDist_map]
-  calc ∫⁻ x, f x ∂𝒟[mx] ≤ ∫⁻ _, c ∂𝒟[mx] :=
-        lintegral_mono_ae (evalDist.ae_of_forall_mem_support mx _ MeasurableSet.of_discrete hf)
-    _ = c * 𝒟[mx] Set.univ := lintegral_const c
-    _ ≤ c := mul_le_of_le_one_right' (evalDist_apply_univ_le_one mx)
+    (hf : ∀ x ∈ support mx, f x ≤ c) : ∫⁻ r, r ∂𝒟[f <$> mx] ≤ c :=
+  (lintegral_id_evalDist_map_mono_of_mem_support mx hf).trans
+    (lintegral_id_evalDist_map_le_of_le _ fun _ => le_rfl)
 
 /-- **Markov's inequality for a scalar observation.**  An event on which the observation is at
 least `1` has probability at most the observation's expectation. -/

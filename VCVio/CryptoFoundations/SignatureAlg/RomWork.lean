@@ -119,13 +119,11 @@ theorem isQueryBoundP_strongUnforgeableExperiment
     IsQueryBoundP (strongUnforgeableExperiment adv) (IsAmbientHashQuery (hs := hs))
       (keygen + (qh + qs * sign) + verify) := by
   unfold strongUnforgeableExperiment
-  refine (isQueryBoundP_bind (m := qh + qs * sign + verify)
-    honest.keygen_bound ?_).mono (by omega)
-  intro keys _
-  apply isQueryBoundP_bind
+  rw [add_assoc]
+  refine isQueryBoundP_bind honest.keygen_bound fun keys _ => ?_
+  refine isQueryBoundP_bind
     (isQueryBoundP_runWithSigningOracle alg keys.1 keys.2 (adv.main keys.1)
-      (hadv keys.1).1 (hadv keys.1).2 (honest.sign_bound keys.1 keys.2))
-  intro result _
+      (hadv keys.1).1 (hadv keys.1).2 (honest.sign_bound keys.1 keys.2)) fun result _ => ?_
   simpa using honest.verify_bound keys.1 result.1.1 result.1.2
 
 end SignatureAlg

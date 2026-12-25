@@ -142,9 +142,8 @@ theorem hitPot_init (ε : ℝ≥0∞) (n : ℕ) :
     ⟨ClassPosInv.empty τ Lfam, fun _ h => h.elim⟩
   have hD : HitDistinct rel jF P (((∅, Lfam), (ClassPos.init, ∅)) : HitState spec R) :=
     fun _ _ _ _ _ _ h => absurd h (by simp)
-  rw [hitPot_of_hitDistinct hinv hD, hitPending]
-  congr 1
-  exact congrArg Finset.card (Finset.filter_true_of_mem fun p _ ⟨_, h, _⟩ => by simp at h)
+  rw [hitPot_of_hitDistinct hinv hD, hitPending,
+    Finset.filter_true_of_mem fun p _ ⟨_, h, _⟩ => by simp at h]
 
 /-- On `HitAll` no designated position is pending, so the potential at budget `0` is at
 least `1`. -/

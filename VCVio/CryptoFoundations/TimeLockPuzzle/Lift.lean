@@ -167,12 +167,8 @@ def TwoPhaseAdversary.simulateSide {τ : Type} {free : OracleSpec.{0, 0} τ}
 omit [DecidableEq ι'] [∀ t, SampleableType (side.Range t)] in
 /-- Local coins lifted into the preprocessing phase make no query to `spec`. -/
 private lemma isPreprocessingQueryBound_liftComp {α : Type} (oa : ProbComp α) :
-    IsPreprocessingQueryBound (liftComp oa (unifSpec + spec)) 0 := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => exact isQueryBoundP_pure _ _ _
-  | query_bind t k ih =>
-      rw [liftComp_bind, liftComp_query]
-      exact (isQueryBoundP_query_bind_iff _ _ _ _).2 ⟨by simp, fun u => by simpa using ih u⟩
+    IsPreprocessingQueryBound (liftComp oa (unifSpec + spec)) 0 :=
+  isQueryBoundP_liftM_isRight oa
 
 /-- A step of the preprocessing handler makes at most one query to `spec`, and only for a query
 to `spec + side`. -/
@@ -180,14 +176,9 @@ lemma isPreprocessingQueryBound_sidePreprocessImpl_run (t : (unifSpec + (spec + 
     (c : side.QueryCache) :
     IsPreprocessingQueryBound ((sidePreprocessImpl t).run c) (if t.isRight then 1 else 0) := by
   rcases t with n | t | t
-  · simp only [sidePreprocessImpl_apply, Sum.isRight_inl, Bool.false_eq_true, ↓reduceIte,
-      StateT.run_lift]
-    exact isQueryBoundP_bind_zero _ _ (by simp) fun _ => isQueryBoundP_pure _ _ _
-  · simp only [sidePreprocessImpl_apply, Sum.isRight_inr, ↓reduceIte, StateT.run_lift]
-    rw [← Nat.add_zero 1]
-    exact isQueryBoundP_bind (by simp) fun _ _ => isQueryBoundP_pure _ _ _
-  · simp only [sidePreprocessImpl_apply, Sum.isRight_inr, ↓reduceIte]
-    exact (isPreprocessingQueryBound_liftComp _).mono (Nat.zero_le 1)
+  · simp
+  · simp
+  · exact (isPreprocessingQueryBound_liftComp _).mono (Nat.zero_le _)
 
 /-- A mixed round `ts` is simulated by one round holding its `spec` points and no others: its
 `side` points cost nothing. -/
@@ -196,16 +187,9 @@ theorem isOnlineQueryBound_sideOnlineImpl_inr_run {τ : Type} {free : OracleSpec
     (c : side.QueryCache) :
     IsOnlineQueryBound ((sideOnlineImpl (spec := spec) (free := free) (.inr ts)).run c)
       (1, (ts.filterMap Sum.getLeft?).length) := by
-  simp only [sideOnlineImpl_apply, StateT.run_bind]
-  refine isOnlineQueryBound_bind_le (0, 0) (1, (ts.filterMap Sum.getLeft?).length)
-    (isOnlineQueryBound_sideDraws_run _ _ _) (fun z => ?_) ⟨by omega, by omega⟩
-  rw [StateT.run_lift, bind_assoc]
-  refine isOnlineQueryBound_bind_le (1, (ts.filterMap Sum.getLeft?).length) (0, 0) ?_
-    (fun _ => ?_) ⟨le_rfl, le_rfl⟩
-  · rw [IsOnlineQueryBound, isQueryBound_query_iff]
-    simp
-  · simp only [pure_bind, StateT.run_pure]
-    exact isOnlineQueryBound_pure _ _
+  rw [sideOnlineImpl_apply, StateT.run_bind, ← zero_add (1, _)]
+  refine isOnlineQueryBound_bind (isOnlineQueryBound_sideDraws_run _ _ _) fun z => ?_
+  simp [IsOnlineQueryBound, isQueryBound_map_iff]
 
 /-- A step of the online handler costs at most the query it answers: nothing for a query to the
 free summand, and at most one round of at most as many points for a round. -/
@@ -214,8 +198,7 @@ theorem isOnlineQueryBound_sideOnlineImpl_run {τ : Type} {free : OracleSpec.{0,
     (t : (free + (spec + side).batch).Domain) (c : side.QueryCache) :
     IsOnlineQueryBound ((sideOnlineImpl (spec := spec) t).run c) (onlineStep t) := by
   rcases t with n | ts
-  · simp only [sideOnlineImpl_apply, onlineStep_inl, StateT.run_lift]
-    exact (isOnlineQueryBound_query_bind_inl_iff _ _ _).2 fun _ => isOnlineQueryBound_pure _ _
+  · simp [IsOnlineQueryBound, isQueryBound_map_iff]
   · exact (isOnlineQueryBound_sideOnlineImpl_inr_run ts c).mono
       (Prod.mk_le_mk.mpr ⟨le_rfl, List.length_filterMap_le _ _⟩)
 
@@ -238,8 +221,7 @@ theorem TwoPhaseAdversary.isQueryBound_simulateSide {τ : Type} {free : OracleSp
       (fun t b hb => by
         rcases t with n | ts
         · simp
-        · simp only [onlineCanQuery_inr] at hb
-          refine Prod.ext ?_ ?_ <;> simp <;> omega) σ.2
+        · exact Prod.ext (Nat.add_sub_of_le hb.1) (Nat.add_sub_of_le hb.2)) σ.2
   exact (isQueryBound_map_iff _ _ _ _ _).2 hrun
 
 end Side
@@ -268,19 +250,17 @@ theorem run_batch_parallelStateT_evalDistEq {σ₁ σ₂ : Type}
   induction ts generalizing s₁ s₂ with
   | nil => exact EvalDistEq.rfl
   | cons t ts ih =>
-    rcases t with t | t
-    · dsimp only [QueryImpl.batch_cons, StateT.run_bind, List.filterMap, Sum.getLeft?,
+    rcases t with t | t <;>
+      dsimp only [QueryImpl.batch_cons, StateT.run_bind, List.filterMap, Sum.getLeft?,
         Sum.getRight?]
-      rw [show (QueryImpl.parallelStateT impl₁ impl₂ (.inl t)).run (s₁, s₂) =
+    · rw [show (QueryImpl.parallelStateT impl₁ impl₂ (.inl t)).run (s₁, s₂) =
         Prod.map id (·, s₂) <$> (impl₁ t).run s₁ from rfl, bind_map_left]
       dsimp only [Prod.map, id]
       refine (EvalDistEq.bind_right _ fun (a : spec.Range t × σ₁) =>
         (ih a.2 s₂).bind_left _).trans ?_
       simp only [bind_assoc, pure_bind, StateT.run_pure]
       exact EvalDistEq.bind_bind_swap _ _ _
-    · dsimp only [QueryImpl.batch_cons, StateT.run_bind, List.filterMap, Sum.getLeft?,
-        Sum.getRight?]
-      rw [show (QueryImpl.parallelStateT impl₁ impl₂ (.inr t)).run (s₁, s₂) =
+    · rw [show (QueryImpl.parallelStateT impl₁ impl₂ (.inr t)).run (s₁, s₂) =
         Prod.map id (s₁, ·) <$> (impl₂ t).run s₂ from rfl, bind_map_left]
       dsimp only [Prod.map, id]
       refine (EvalDistEq.bind_right _ fun (a : side.Range t × σ₂) =>

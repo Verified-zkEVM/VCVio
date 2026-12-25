@@ -16,17 +16,17 @@ reading (`OracleComp.Necessary.wp_iff_forall_support`), and so are `∀ x, CanRe
 `AllOutputs p oa` and `support oa ⊆ s`, by definition. `pvcgen` hands it to core `vcgen` under
 that reading, and gives every program that `vcgen` has no rule for its support, as passing
 `OracleComp.Necessary.Spec.ofSupport` for it would. The result of an `OptionT` or `ExceptT`
-program is split by its constructors. The finish closes what verification conditions it can. When
-some remain, `pvcgen` tries none of its other routes, only the finishing `simp` on the goal as
-stated, and otherwise leaves them, with the bound variables of the program named as in the program
-and each support hypothesis introduced inaccessibly. A route named explicitly still runs on a
-support goal.
+program is split by its constructors. The finish, and then `grind`, close what verification
+conditions they can. When some remain, `pvcgen` tries none of its other routes, only the finishing
+`simp` on the goal as stated, and otherwise leaves them, with the bound variables of the program
+named as in the program and each support hypothesis introduced inaccessibly. A route named
+explicitly still runs on a support goal.
 
 The first examples use an opaque program with a lemma about its outputs. The second section
-steps queries, draws and conditionals, and splits a conditional left in a condition. The third
-follows the shapes of honest-execution proofs: an opaque challenge or prover step, a verifier that
-may reject, and an output relation. The third is a protocol run that `simp` evaluates only as the
-goal states it.
+steps queries, draws and conditionals, proves the code after a conditional once, and splits a
+conditional left in a condition. The third follows the shapes of honest-execution proofs: an
+opaque challenge or prover step, a verifier that may reject, and an output relation. The last is a
+protocol run that `simp` evaluates only as the goal states it.
 -/
 
 public section
@@ -61,6 +61,13 @@ example : ∀ x ∈ support (do let n ← small; let b ← $ᵗ Bool; pure (n, b
 
 example : ∀ x ∈ finSupport (do let n ← small; let b ← $ᵗ Bool; pure (n, b)), x.1 < 10 := by
   pvcgen [small_lt]
+
+/- Without the lemma, `pvcgen` leaves the condition about the opaque program's output, under the
+name `n` that the program binds it with, and with its support hypothesis inaccessible. -/
+example : ∀ x ∈ support (do let n ← small; let b ← $ᵗ Bool; pure (n, b)), x.1 < 10 := by
+  pvcgen
+  rename_i hn
+  exact small_lt n hn
 
 /- The same goal stated with `CanReturn`, with PolyFun's `AllOutputs` and as an inclusion of the
 support: each is the necessary `wp` by definition, and the `support` route closes it. -/
@@ -140,6 +147,28 @@ theorem support_pure_ite (oa : ProbComp ℕ) (h : ∀ n ∈ support oa, n < 5) :
       pure (if b then n else 0)), r < 5 := by
   pvcgen
 
+/- The code after a conditional is proved once, from the disjunction of the branches. With twelve
+conditionals in sequence, a condition for every path would be `2 ^ 12` conditions, which exceed the
+default heartbeats. So does `omega` in place of the final `grind`, or a `simp` that replaces the
+`have` of a shared continuation by its value. -/
+example (c : ℕ → Bool) (x : ℕ) :
+    ∀ r ∈ support (do
+      let mut s := x
+      if c 0 then s := s + 1
+      if c 1 then s := s + 2
+      if c 2 then s := s + 3
+      if c 3 then s := s + 4
+      if c 4 then s := s + 5
+      if c 5 then s := s + 6
+      if c 6 then s := s + 7
+      if c 7 then s := s + 8
+      if c 8 then s := s + 9
+      if c 9 then s := s + 10
+      if c 10 then s := s + 11
+      if c 11 then s := s + 12
+      return s : ProbComp ℕ), x ≤ r := by
+  pvcgen
+
 end Conditionals
 
 /-! ## Honest executions -/
@@ -156,15 +185,13 @@ example (getChallenge : ProbComp Chal) (check : Bool) (out : Chal → Stmt) (hg 
       if check then pure (some (out a)) else pure none), ∃ a, x = some (out a) := by
   pvcgen
 
-/- An opaque prover run whose output statement is determined by its transcript. `pvcgen` leaves
-the condition about the run's output `pr`. -/
+/- An opaque prover run whose output statement is determined by its transcript. `simp_all` leaves
+the condition about the run's output, and `grind` closes it with the hypothesis about the run. -/
 example (proverRun : ProbComp (Tr × Stmt)) (mapStmt : Tr → Stmt)
     (hout : ∀ pr ∈ support proverRun, pr.2 = mapStmt pr.1) :
     ∀ x ∈ support (do let pr ← proverRun; pure (some (pr.1, pr.2))),
       ∃ tr, x = some (tr, mapStmt tr) := by
   pvcgen
-  rename_i hpr
-  exact ⟨pr.1, by rw [← hout pr hpr]⟩
 
 /- A verifier wrapped in `OptionT`, given its support explicitly as a specification of its run,
 and split into acceptance and rejection when it is not. -/
@@ -179,7 +206,7 @@ example (prove : ProbComp Msg) (verify : Msg → OptionT ProbComp Stmt) (honest 
   pvcgen
 
 /- An opaque prover, a uniform challenge and an opaque verifier, with an output relation that
-holds whenever the verifier accepts. Rejection is closed; acceptance is left. -/
+holds whenever the verifier accepts. Rejection is closed by `simp_all`, acceptance by `grind`. -/
 example (prove : Stmt → Wit → ProbComp Msg) (verify : Stmt → Msg → Chal → OptionT ProbComp Stmt)
     (rel : Stmt → Prop) (s : Stmt) (w : Wit)
     (hverify : ∀ m ∈ support (prove s w), ∀ c, ∀ out ∈ support (verify s m c).run,
@@ -189,16 +216,12 @@ example (prove : Stmt → Wit → ProbComp Msg) (verify : Stmt → Msg → Chal 
       let c ← $ᵗ Chal
       (verify s m c).run), ∀ s', x = some s' → rel s' := by
   pvcgen
-  rename_i hm hout
-  exact fun s' h => hverify m hm c _ hout s' h
 
 /- The same for an `ExceptT` verifier. -/
 example (prove : ProbComp Msg) (verify : Msg → ExceptT String ProbComp Stmt) (rel : Stmt → Prop)
     (hverify : ∀ m ∈ support prove, ∀ s, Except.ok s ∈ support (verify m).run → rel s) :
     ∀ x ∈ support (do let m ← prove; (verify m).run), ∀ s, x = .ok s → rel s := by
   pvcgen
-  rename_i hm hout
-  exact fun s' h => hverify m hm s' (h ▸ hout)
 
 /- An `OptionT` run in the middle of the program. -/
 example (prove : ProbComp Msg) (verify : Msg → OptionT ProbComp Stmt) (f : Stmt → ℕ) :

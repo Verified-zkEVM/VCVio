@@ -174,9 +174,9 @@ lemma tsum_prEvent_run_ghostSignDrawBody_mul_length_le_tight (pk : Stmt) (sk : W
         _ ≤ ENNReal.ofReal p_abort * (1 + S) :=
             mul_le_mul_left (tsum_prEvent_commit_mul_abort_le ids pk sk hAbort) _
 
-/-- The deferred-draw handler for the adversary's oracles, driving the distribution-level mono
-skeleton against `ghostBlindImpl`. Carries the accumulated drawn-commitment list and a monotone
-read-hit flag in place of the eager ghost cache (see `DeferredState`). -/
+/-- The deferred-draw handler for the adversary's oracles, coupled with `ghostBlindImpl` by
+`deferredCouple_step`. Carries the accumulated drawn-commitment list and a monotone read-hit flag
+in place of the eager ghost cache (see `DeferredState`). -/
 @[expose, simps] noncomputable def deferredDrawImpl (pk : Stmt) (sk : Wit) :
     QueryImpl ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp)))
       (StateT (DeferredState M Commit Chal) ProbComp) where

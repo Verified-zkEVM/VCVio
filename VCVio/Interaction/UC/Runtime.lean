@@ -45,20 +45,21 @@ Common instantiations:
 
 ## Main definitions
 
-* `TypeTree.Sampler m spec` provides an `m X` computation at each node of
-  a `TypeTree`, resolving each move in the intermediate monad.
-
-* `TypeTree.samplePath` executes a sampler to produce a full path in `m`.
+* `TypeTree.Sampler.uniform` is the uniform sampler on a finite,
+  nonempty-branching `TypeTree`. PolyFun defines `TypeTree.Sampler m spec`,
+  an `m X` computation at each node of a `TypeTree`, and
+  `TypeTree.samplePath`, which runs a sampler to produce a full path in `m`.
 
 * `StepOver.sample` runs one step by sampling a transcript and applying
   the continuation.
 
 * `ProcessOver.runSteps` iterates `sample` for a fixed number of steps.
 
-* `UC.processSemantics` constructs a `Semantics (openTheory Party)`
-  from a bundled `SemanticsVia m`, an initial state, a step sampler,
-  a fuel count, and an observation function. The resulting semantics
-  observes closed systems through `sem.evalDist`.
+* `UC.processSemantics` constructs a
+  `Semantics (openTheory Party m schedulerSampler)` from a bundled
+  `SemanticsVia m`, an initial state, a fuel count, and an observation
+  function. The step samplers are those of the process. The resulting
+  semantics observes closed systems through `sem.evalDist`.
 
 * `UC.processSemanticsProbComp` is the specialization for `m =
   ProbComp` with its canonical measure semantics.

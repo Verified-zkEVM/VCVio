@@ -668,7 +668,6 @@ private theorem sum_map_range_eq_sum_fin {n : ℕ} (f : ℕ → ℕ) :
     rw [List.range_succ, List.map_append, List.sum_append, ih, Fin.sum_univ_castSucc]
     simp
 
-set_option maxHeartbeats 1000000 in
 -- The two-loop unfolding plus the nested no-overflow accumulator rewrites push elaboration
 -- past the default heartbeat budget.
 /-- The `Int64`/`UInt64` fast squared-ℓ₂ norm agrees with the abstract `pairL2NormSq`.

@@ -142,6 +142,12 @@ example (impl : QueryImpl spec₁ (StateT σ m)) (t : spec₁.Domain) (s : σ) (
     (impl.withBadFlag t).run (s, b) =
       (fun (vs : spec₁.Range t × σ) => (vs.1, vs.2, b)) <$> (impl t).run s := by grind
 
+example (impl : QueryImpl spec₁ (StateT σ m)) (bad : σ → Prop) [DecidablePred bad]
+    (t : spec₁.Domain) (s : σ) (b : Bool) :
+    (impl.withBadEntry bad t).run (s, b) =
+      (fun (vs : spec₁.Range t × σ) =>
+        (vs.1, vs.2, b || (!decide (bad s) && decide (bad vs.2)))) <$> (impl t).run s := by grind
+
 example (impl : QueryImpl spec₁ m) (x : Option α) (my : OracleComp spec₁ β)
     (my' : α → OracleComp spec₁ β) :
     simulateQ impl (x.elim my my' >>= pure) =

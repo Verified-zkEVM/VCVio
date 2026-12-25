@@ -119,7 +119,7 @@ theorem sequentialize_queryBind {L : LocalSig.{uL, vL}} (I : L.Interp) (p : P) (
     (QuantumComp.pure (X := fun B ↦ {b : ULift.{vL} Unit //
       QReg.of ((Fin k → In p) × F) = B}) ⟨ULift.up (), rfl⟩))).bind
     (fun B (answer : {b : ULift.{vL} Unit // QReg.of ((Fin k → In p) × F) = B}) ↦
-      answer.2 ▸ (next answer.1.down).sequentialize I) = _
+      answer.property ▸ (next answer.val.down).sequentialize I) = _
   rw [relabelThen_bind, sequentializeSlots_bind]
   rfl
 

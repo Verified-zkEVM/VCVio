@@ -37,10 +37,10 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- An active raw endpoint vector is registered even when inactive subtrees are pruned. -/
 private theorem leafTarget_mem_prunedTargetsAt
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z t : ℕ) (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h)
-    (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep) (hlower : t * 2 ^ z ≤ ep.val)
+    (ep : Fin (2 ^ h)) (he : ep ∈ I) (hlower : t * 2 ^ z ≤ ep.val)
     (hupper : ep.val + 1 ≤ (t + 1) * 2 ^ z) :
     (P.treeTweak (0, ep), P.vectorInput (endpoints ep)) ∈
       prunedTargetsAt P I pp endpoints fillers z t hz ht := by
@@ -82,9 +82,9 @@ private theorem leafTarget_mem_prunedTargetsAt
           (by omega) (by rw [hpow] at hupper; nlinarith)))
 
 private theorem activeLeafTarget_mem_prunedTargets
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep) :
+    (ep : Fin (2 ^ h)) (he : ep ∈ I) :
     (P.treeTweak (0, ep), P.vectorInput (endpoints ep)) ∈
       prunedTargets P I pp endpoints fillers := by
   unfold prunedTargets
@@ -92,7 +92,7 @@ private theorem activeLeafTarget_mem_prunedTargets
     (by simp)
 
 private theorem nodeTarget_mem_prunedTargetsAt
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z t : ℕ) (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h)
     (level : Fin (h + 1)) (index : Fin (2 ^ h))
@@ -161,7 +161,7 @@ private theorem nodeTarget_mem_prunedTargetsAt
             hbelow hrightLower (by rw [hpow] at hupper; nlinarith)))
 
 private theorem nodeTarget_mem_prunedTargets
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (level : Fin (h + 1)) (index : Fin (2 ^ h)) (hpos : 0 < level.val)
     (hlegal : (index.val + 1) * 2 ^ level.val ≤ 2 ^ h)
@@ -176,9 +176,9 @@ private theorem nodeTarget_mem_prunedTargets
 
 /-- Every hash query made by the key's opening at an active epoch is a registered target. -/
 private theorem active_openingQueries_registered
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (e : Fin (2 ^ h)) (he : Epoch.IsActive I e) (target : T × X)
+    (e : Fin (2 ^ h)) (he : e ∈ I) (target : T × X)
     (htarget : target ∈ P.merkleOpeningQueries pp e (endpoints e)
       (GXMSS.IntervalMerkle.authPath P I pp endpoints fillers e)) :
     target ∈ prunedTargets P I pp endpoints fillers := by
@@ -252,7 +252,7 @@ private theorem active_openingQueries_registered
 /-- At an inactive epoch, the tree's pair of child digests at a node strictly above the frontier
 node on the epoch's path is a registered target. -/
 private theorem aboveFrontierTarget_mem_prunedTargets
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (e : Fin (2 ^ h)) (q : ℕ) (hq : 0 < q) (hle : frontierLevel I e + q ≤ h) :
     let level := frontierLevel I e + q
@@ -271,7 +271,7 @@ section reduction
 
 variable [SampleableType H] [SampleableType R] [DecidableEq T] [DecidableEq X] [DecidableEq H]
   (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-  (K : ℕ) (I : Interval h)
+  (K : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
 
 /-- On a Merkle obstruction, the candidate that `merkleTargetCollisionAdversary` extracts wins
 against the registered targets. -/
@@ -279,33 +279,33 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
     [DecidableEq (GXMSS.Signature R H h v)] (pp : PP)
     (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
-    (hpk : out.1 = (keys P I pp starts fillers).1)
-    (hob : merkleObstructionEvent P enc K I (keys P I pp starts fillers).2 out = true) :
+    (hpk : out.1 = (intervalKeys P I pp starts fillers).1)
+    (hob : merkleObstructionEvent P enc K I (intervalKeys P I pp starts fillers).2 out = true) :
     let endpoints := GXMSS.endpoints P pp starts
     let registered := endpointTargets P pp starts ++ prunedTargets P I pp endpoints fillers
     SM_DT_TCR_IsCollision (merkleTcrProblem P) pp registered
       (intervalMerkleCandidate P enc I pp starts endpoints fillers out) = true := by
   obtain ⟨pk, ⟨e, msg, sig⟩, history⟩ := out
-  obtain rfl : pk = (keys P I pp starts fillers).1 := hpk
+  obtain rfl : pk = (intervalKeys P I pp starts fillers).1 := hpk
   let endpoints := GXMSS.endpoints P pp starts
   let registered := endpointTargets P pp starts ++ prunedTargets P I pp endpoints fillers
   have hsplit := hob
   simp only [merkleObstructionEvent, Bool.and_eq_true] at hsplit
-  have hvfy : GXMSS.verify P enc (keys P I pp starts fillers).1 e msg sig = true := by
+  have hvfy : GXMSS.verify P enc (intervalKeys P I pp starts fillers).1 e msg sig = true := by
     have hs := hsplit.1
-    simp only [strongValid, scheme, Bool.and_eq_true] at hs
+    simp only [strongValid, intervalScheme, Bool.and_eq_true] at hs
     exact hs.1
   cases hw : enc.encode pp msg sig.randomizer e with
-  | none => simp [merkleObstructionEvent, keys, hw] at hob
+  | none => simp [merkleObstructionEvent, intervalKeys, hw] at hob
   | some word =>
     let ys := fun i => P.chain pp e i (word i) (2 ^ w - 1 - (word i).val) (sig.ots i)
     have hroot : P.recoverRoot pp e ys sig.path = root P I pp endpoints fillers := by
-      simp only [GXMSS.verify, keys_eq, GXMSS.keys, hw] at hvfy
+      simp only [GXMSS.verify, intervalKeys_eq, keys, hw] at hvfy
       exact of_decide_eq_true hvfy
-    by_cases he : Epoch.IsActive I e
+    by_cases he : e ∈ I
     · have hne : (endpoints e, authPath P I pp endpoints fillers e) ≠ (ys, sig.path) := by
         have hd := hsplit.2
-        simp only [keys, hw, he, dite_true] at hd
+        simp only [intervalKeys, hw, he, dite_true] at hd
         exact of_decide_eq_true hd
       have hr := (recoverRoot_authPath_isActive P I pp endpoints fillers e he).trans hroot.symm
       obtain ⟨collision, hc⟩ := Option.isSome_iff_exists.mp
@@ -316,11 +316,11 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
         List.getElem?_idxOf (List.mem_append_right _ hm)
       have hwin := SM_DT_TCR_isCollision_of_isCollision (prob := merkleTcrProblem P) hlookup
         (P.findMerkleCollision_sound pp e _ _ _ _ hc)
-      simpa only [intervalMerkleCandidate, hw, he, ite_true, ys, hc, registered, endpoints, keys,
-        GXMSS.keys] using hwin
+      simpa only [intervalMerkleCandidate, hw, he, ite_true, ys, hc, registered, endpoints,
+        intervalKeys, keys] using hwin
     · have hne : openingFrontierDigest P I pp e ys sig.path ≠ fillers (frontierOf I e he) := by
         have hd := hsplit.2
-        simp only [keys, hw, he, dite_false] at hd
+        simp only [intervalKeys, hw, he, dite_false] at hd
         exact of_decide_eq_true hd
       obtain ⟨q, second, hq, hle, hc, hneq, hhash⟩ := findAboveFrontier_oriented_sound
         P I pp endpoints fillers e he ys sig.path hroot hne
@@ -336,7 +336,7 @@ private theorem intervalMerkleCandidate_wins [DecidableEq M]
         decide_eq_true ⟨fun hh => hneq (P.pairInput.injective hh).symm, hhash.symm⟩
       simpa only [intervalMerkleCandidate, SM_DT_TCR_IsCollision, merkleTcrProblem,
         SM_DT_TCR_Problem.standalone, hw, he, ite_false, ys, hc, hl,
-        hi, dite_true, hlookup, registered, endpoints, keys, GXMSS.keys] using hwin
+        hi, dite_true, hlookup, registered, endpoints, intervalKeys, keys] using hwin
 
 variable (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
   (GXMSS.Signature R H h v))
@@ -344,7 +344,7 @@ variable (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h))
 /-- The target-collision experiment of `merkleTargetCollisionAdversary`, with the registration
 phase replaced by the targets it records: the positive chain steps of every epoch followed by the
 hash inputs of the tree with fillers. -/
-private noncomputable def coupledMerkleWin : ProbComp Bool := do
+private def coupledMerkleWin : ProbComp Bool := do
   let pp ← P.thf.seedGen
   let starts ← GXMSS.sampleStarts H h v
   let fillers ← sampleFillers I H
@@ -366,7 +366,7 @@ private theorem merkleExperiment_eq_coupledWin :
   simp only [bind_assoc, pure_bind]
   refine bind_congr fun starts => ?_
   refine bind_congr fun fillers => ?_
-  rw [viewFromKeys, keys_eq]
+  rw [viewFromKeys, intervalKeys_eq]
   rfl
 
 /-- A forgery against the interval scheme is a Merkle obstruction, at the secret key of the
@@ -374,7 +374,7 @@ interaction, with probability at most the target-collision advantage of
 `merkleTargetCollisionAdversary`. -/
 theorem prEvent_merkleObstructionEvent_le_advantage [DecidableEq M]
     [DecidableEq (GXMSS.Signature R H h v)] :
-    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         merkleObstructionEvent P enc K I p.1 p.2 = true] ≤
       SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K I A) := by
   rw [SM_DT_TCR_Advantage, ← prEvent_eq_evalDist_singleton,
@@ -384,9 +384,9 @@ theorem prEvent_merkleObstructionEvent_le_advantage [DecidableEq M]
   refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun starts _ => ?_
   refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun fillers _ => ?_
   refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun out hout => ?_
-  have hpk := (scheme P enc K I).fst_eq_of_mem_support_interactionWithKeys A _ _ hout
+  have hpk := (intervalScheme P enc K I).fst_eq_of_mem_support_interactionWithKeys A _ _ hout
   rw [prEvent_pure, prEvent_pure]
-  by_cases ho : merkleObstructionEvent P enc K I (keys P I pp starts fillers).2 out = true
+  by_cases ho : merkleObstructionEvent P enc K I (intervalKeys P I pp starts fillers).2 out = true
   · rw [ite_eq_left ho, ite_eq_left (intervalMerkleCandidate_wins P enc K I pp starts fillers
       out hpk ho)]
   · rw [ite_eq_right ho]
@@ -398,8 +398,8 @@ a forgery that matches the key at an active epoch, plus the target-collision adv
 advantage of `udAdversary` and the preimage advantage of `preAdversary`. -/
 theorem strongUnforgeableAdvantage_le_activeMatching_add_advantages [DecidableEq M]
     [DecidableEq (GXMSS.Signature R H h v)] :
-    strongUnforgeableAdvantage (scheme P enc K I) ProbCompRuntime.probComp A ≤
-      Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
+      Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
           activeMatchingEvent P enc K I p.1 p.2 = true] +
         SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K I A) +
         (SM_DT_UD_Advantage (Filler.udAdversary P enc K I A .endpointVector) +

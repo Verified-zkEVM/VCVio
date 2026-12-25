@@ -111,21 +111,21 @@ theorem flatView_injective (pb : ℕ × ℕ) :
 @[expose] def encFlatROInput (eS : Stmt ↪ List Bool) (eC : Commit ↪ List Bool)
     (eCh : Chal ↪ List Bool) (eR : Resp ↪ List Bool) (eM : M ↪ List Bool) :
     FlatROInput Stmt Commit Chal Resp M ↪ List Bool :=
-  encPair eS (encPair eM (encPair (encList eC) (encPair encUnary (encPair eCh eR))))
+  encProd eS (encProd eM (encProd (encList eC) (encProd encUnary (encProd eCh eR))))
 
 /-- The flat input: the statement, the framed list of the proof's entries, and the framed list of
 the log's records, each hash value in binary. -/
 @[expose] def encFlatExtractorInput (eS : Stmt ↪ List Bool) (eC : Commit ↪ List Bool)
     (eCh : Chal ↪ List Bool) (eR : Resp ↪ List Bool) (eM : M ↪ List Bool) :
     FlatExtractorInput Stmt Commit Chal Resp M ↪ List Bool :=
-  encPair eS (encPair (encList (encPair eC (encPair eCh eR)))
-    (encList (encPair (encFlatROInput eS eC eCh eR eM) encNat)))
+  encProd eS (encProd (encList (encProd eC (encProd eCh eR)))
+    (encList (encProd (encFlatROInput eS eC eCh eR eM) encNat)))
 
 /-- The input of the online extractor: both parameters in unary, then the flat view of the rest. -/
 @[expose] def encExtractorInput (eS : Stmt ↪ List Bool) (eC : Commit ↪ List Bool)
     (eCh : Chal ↪ List Bool) (eR : Resp ↪ List Bool) (eM : M ↪ List Bool) :
     ExtractorInput Stmt Commit Chal Resp M ↪ List Bool :=
-  encSigma (encPair encUnary encUnary) fun pb =>
+  encSigma (encProd encUnary encUnary) fun pb =>
     (⟨flatView pb, flatView_injective pb⟩ : _ ↪ _).trans
       (encFlatExtractorInput eS eC eCh eR eM)
 
@@ -185,18 +185,18 @@ open PFunctor PFunctor.DynSystem.DynComputation Cslib Cslib.Probability
 /-- Two transcripts: both challenges and both responses. -/
 private abbrev encTranscripts (eCh : Chal ↪ List Bool) (eR : Resp ↪ List Bool) :
     Chal × Resp × Chal × Resp ↪ List Bool :=
-  encPair eCh (encPair eR (encPair eCh eR))
+  encProd eCh (encProd eR (encProd eCh eR))
 
 /-- A proof entry numbered by its repetition, in unary. -/
 private abbrev encEntry (eC : Commit ↪ List Bool) (eCh : Chal ↪ List Bool)
     (eR : Resp ↪ List Bool) : (Commit × Chal × Resp) × ℕ ↪ List Bool :=
-  encPair (encPair eC (encPair eCh eR)) encUnary
+  encProd (encProd eC (encProd eCh eR)) encUnary
 
 /-- A record of the log, its hash value in binary. -/
 private abbrev encRecord (eS : Stmt ↪ List Bool) (eC : Commit ↪ List Bool)
     (eCh : Chal ↪ List Bool) (eR : Resp ↪ List Bool) (eM : M ↪ List Bool) :
     FlatROInput Stmt Commit Chal Resp M × ℕ ↪ List Bool :=
-  encPair (encFlatROInput eS eC eCh eR eM) encNat
+  encProd (encFlatROInput eS eC eCh eR eM) encNat
 
 /-- The interface of the online extractor: one kind of request, the Σ-extractor's call on two
 transcripts, answered by a witness. -/
@@ -222,26 +222,26 @@ variable [DecidableEq Stmt] [DecidableEq Commit] [DecidableEq Chal]
 private theorem computableInPolyTime_inspect
     (σ : SigmaProtocol _root_.ProbComp Stmt Wit Commit PrvState Chal Resp rel)
     (hverify : ComputableInPolyTime (fun q : Stmt × Commit × Chal × Resp =>
-      σ.verify q.1 q.2.1 q.2.2.1 q.2.2.2) (encPair eS (encPair eC (encPair eCh eR))) encBool) :
+      σ.verify q.1 q.2.1 q.2.2.1 q.2.2.2) (encProd eS (encProd eC (encProd eCh eR))) encBool) :
     ComputableInPolyTime
       (fun p : (FlatExtractorInput Stmt Commit Chal Resp M × ((Commit × Chal × Resp) × ℕ)) ×
           (FlatROInput Stmt Commit Chal Resp M × ℕ) =>
         flatInspect σ p.1.1.1 (p.1.1.2.1.map Prod.fst) p.1.2 p.2)
-      (encPair (encPair (encFlatExtractorInput eS eC eCh eR eM) (encEntry eC eCh eR))
+      (encProd (encProd (encFlatExtractorInput eS eC eCh eR eM) (encEntry eC eCh eR))
         (encRecord eS eC eCh eR eM))
       (encOption (encTranscripts eCh eR)) := by
   unfold encFlatExtractorInput encFlatROInput
   have hcoms : ComputableInPolyTime
       (fun p : (FlatExtractorInput Stmt Commit Chal Resp M × ((Commit × Chal × Resp) × ℕ)) ×
           (FlatROInput Stmt Commit Chal Resp M × ℕ) => p.1.1.2.1.map Prod.fst)
-      (encPair (encPair (encPair eS (encPair (encList (encPair eC (encPair eCh eR)))
-        (encList (encPair (encPair eS (encPair eM (encPair (encList eC)
-          (encPair encUnary (encPair eCh eR))))) encNat)))) (encEntry eC eCh eR))
-        (encPair (encPair eS (encPair eM (encPair (encList eC)
-          (encPair encUnary (encPair eCh eR))))) encNat))
+      (encProd (encProd (encProd eS (encProd (encList (encProd eC (encProd eCh eR)))
+        (encList (encProd (encProd eS (encProd eM (encProd (encList eC)
+          (encProd encUnary (encProd eCh eR))))) encNat)))) (encEntry eC eCh eR))
+        (encProd (encProd eS (encProd eM (encProd (encList eC)
+          (encProd encUnary (encProd eCh eR))))) encNat))
       (encList eC) :=
     ComputableInPolyTime.mapWith (f := fun q : Unit × (Commit × Chal × Resp) => q.2.1)
-      (par := fun _ => ()) (encP := encUnit) (encA := encPair eC (encPair eCh eR)) (encB := eC)
+      (par := fun _ => ()) (encP := encUnit) (encA := encProd eC (encProd eCh eR)) (encB := eC)
       (by fun_prop) (.const ()) (by fun_prop)
   unfold flatInspect
   refine ComputableInPolyTime.ite (encC := encBool) ?_ (by fun_prop) (.const none)
@@ -265,8 +265,8 @@ theorem onlineExtract_isPPTOn
     (σ : SigmaProtocol _root_.ProbComp Stmt Wit Commit PrvState Chal Resp rel)
     {eW : Wit ↪ List Bool}
     (hverify : ComputableInPolyTime (fun q : Stmt × Commit × Chal × Resp =>
-      σ.verify q.1 q.2.1 q.2.2.1 q.2.2.2) (encPair eS (encPair eC (encPair eCh eR))) encBool)
-    (hextract : IsPPTOn (encPair eCh (encPair eR (encPair eCh eR))) eW fun q =>
+      σ.verify q.1 q.2.1 q.2.2.1 q.2.2.2) (encProd eS (encProd eC (encProd eCh eR))) encBool)
+    (hextract : IsPPTOn (encProd eCh (encProd eR (encProd eCh eR))) eW fun q =>
       σ.extract q.1 q.2.1 q.2.2.1 q.2.2.2) :
     IsPPTOn (encExtractorInput eS eC eCh eR eM) (encOption eW)
       fun z => onlineExtract σ z.1.1 z.1.2 M z.2.1 z.2.2.1 z.2.2.2 := by
@@ -286,7 +286,7 @@ theorem onlineExtract_isPPTOn
   -- The records of the log against one proof entry.
   have hinner := IsPolyRealizableWithSilentOn.findSomeM?_multiTapePolyTime
     (bd := (searchBoundary eS eC eCh eR eM eW (encTranscripts eCh eR)).withInput
-      (encPair (encFlatExtractorInput eS eC eCh eR eM) (encEntry eC eCh eR)))
+      (encProd (encFlatExtractorInput eS eC eCh eR eM) (encEntry eC eCh eR)))
     access.position (elemEnc := encRecord eS eC eCh eR eM) (allows := allows) (s := Set.univ)
     (step := fun p record => pure (flatInspect σ p.1.1 (p.1.2.1.map Prod.fst) p.2 record))
     (isPolyRealizableWithSilentOn_ofFn (s := Set.univ) (computableInPolyTime_inspect σ hverify))
@@ -318,7 +318,7 @@ theorem onlineExtract_isPPTOn
       (fun pair : Option (Chal × Resp × Chal × Resp) ×
           FlatExtractorInput Stmt Commit Chal Resp M =>
         pair.1.elim (Sum.inr ()) Sum.inl)
-      (encPair (encOption (encTranscripts eCh eR)) (encFlatExtractorInput eS eC eCh eR eM))
+      (encProd (encOption (encTranscripts eCh eR)) (encFlatExtractorInput eS eC eCh eR eM))
       (encSum (encTranscripts eCh eR) encUnit) :=
     ComputableInPolyTime.optionElimWithInput (by fun_prop) (.const _)
       ((ComputableInPolyTime.sumInl _ _).comp (ComputableInPolyTime.snd _ _))
@@ -340,7 +340,7 @@ theorem onlineExtract_isPPTOn
   have hview : ComputableInPolyTime (fun z : ExtractorInput Stmt Commit Chal Resp M =>
       flatView z.1 z.2) (encExtractorInput eS eC eCh eR eM)
       (encFlatExtractorInput eS eC eCh eR eM) :=
-    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.sigmaView (encPair encUnary encUnary)
+    (ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.sigmaView (encProd encUnary encUnary)
       (encFlatExtractorInput eS eC eCh eR eM) flatView fun _ _ => rfl)
   refine ((IsPolyRealizableWithSilentOn.isPPTOn
     (bd := searchBoundary eS eC eCh eR eM eW (encOption eW)) (Handler.sigma procedure)

@@ -14,6 +14,7 @@ public import ToMathlib.Logic.Basic
 public import ToMathlib.Data.List.Count
 public import ToMathlib.Data.Vector.Count
 public import ToMathlib.Data.BitVec
+public import Mathlib.Data.LawfulXor.Basic
 public import ToMathlib.Data.Vector.Induction
 public import ToMathlib.Topology.Algebra.InfiniteSum.Option
 public import ToMathlib.Control.Monad.Fold

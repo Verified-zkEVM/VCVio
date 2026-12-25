@@ -24,7 +24,7 @@ so obtained and searches the forgery's opening for a collision with a recorded t
 The registration is adaptive: each target is a hash input built from earlier answers. Its run
 against the game's oracles records the positive chain steps of every epoch (`endpointTargets`)
 followed by the hash inputs of the tree in left, right, parent order, and returns the endpoints
-and the root of `GXMSS.Interval.keys`.
+and the root of `GXMSS.Interval.intervalKeys`.
 -/
 
 public section
@@ -38,7 +38,7 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 /-- The tree with fillers at height `z` and index `t`, as a program over the hash oracle: it
 stops at every frontier node, whose digest is the filler, and otherwise hashes the endpoint vector
 of a leaf or the digests of the two children. -/
-private def prunedRootProgram (P : HashInstance PP T X H h w v) (I : Interval h)
+private def prunedRootProgram (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h)))
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     (z t : ℕ) → z ≤ h → (t + 1) * 2 ^ z ≤ 2 ^ h → OracleComp ((T × X) →ₒ H) H
   | 0, t, _, ht =>
@@ -61,7 +61,7 @@ private def prunedRootProgram (P : HashInstance PP T X H h w v) (I : Interval h)
 
 /-- Against the hash at a public seed, `prunedRootProgram` computes `prunedRoot`. -/
 private theorem evalWithAnswerFn_prunedRootProgram
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z t : ℕ) (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h) :
     evalWithAnswerFn (P.thf.evalImpl pp) (prunedRootProgram P I endpoints fillers z t hz ht) =
@@ -81,14 +81,15 @@ private theorem evalWithAnswerFn_prunedRootProgram
 
 /-- The hash inputs of the tree with fillers below height `z` and index `t`, at a public seed, in
 left, right, parent order: the queries of `prunedRootProgram` against the hash. -/
-private def prunedTargetsAt (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+private def prunedTargetsAt (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h)))
+    (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z t : ℕ) (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h) : List (T × X) :=
   (runLog (P.thf.evalImpl pp) (prunedRootProgram P I endpoints fillers z t hz ht)).map (·.1)
 
 /-- A frontier node has no hash input. -/
 private theorem prunedTargetsAt_of_isInactiveFrontier
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z t : ℕ) (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h)
     (hf : Subtree.IsInactiveFrontier I z t) :
@@ -97,7 +98,7 @@ private theorem prunedTargetsAt_of_isInactiveFrontier
 
 /-- A leaf that is not a frontier node has its endpoint vector as its hash input. -/
 private theorem prunedTargetsAt_zero
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (t : ℕ) (hz : 0 ≤ h) (ht : (t + 1) * 2 ^ 0 ≤ 2 ^ h)
     (hf : ¬ Subtree.IsInactiveFrontier I 0 t) :
@@ -109,7 +110,7 @@ private theorem prunedTargetsAt_zero
 /-- A node above the leaves that is not a frontier node has the hash inputs of its two subtrees
 followed by the pair of their digests. -/
 private theorem prunedTargetsAt_succ
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z t : ℕ) (hz : z + 1 ≤ h) (ht : (t + 1) * 2 ^ (z + 1) ≤ 2 ^ h)
     (hf : ¬ Subtree.IsInactiveFrontier I (z + 1) t) :
@@ -125,7 +126,7 @@ private theorem prunedTargetsAt_succ
 
 /-- The tweaks of the hash inputs of a subtree are among its tree tweaks, in order. -/
 private theorem map_fst_prunedTargetsAt_sublist
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z t : ℕ) (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h) :
     List.Sublist ((prunedTargetsAt P I pp endpoints fillers z t hz ht).map Prod.fst)
@@ -144,13 +145,14 @@ private theorem map_fst_prunedTargetsAt_sublist
       exact ((ih _ _ _).append (ih _ _ _)).append (List.Sublist.refl _)
 
 /-- The hash inputs of the tree with fillers, at a public seed, in left, right, parent order. -/
-private def prunedTargets (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+private def prunedTargets (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h)))
+    (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) : List (T × X) :=
   prunedTargetsAt P I pp endpoints fillers h 0 le_rfl (by simp)
 
 /-- The tweaks of the hash inputs of the tree with fillers are distinct. -/
 private theorem prunedTargets_nodup
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     ((prunedTargets P I pp endpoints fillers).map Prod.fst).Nodup :=
   (merkleTweaks_nodup P h 0).sublist
@@ -158,7 +160,7 @@ private theorem prunedTargets_nodup
 
 /-- The tree with fillers has at most as many hash inputs as the complete tree has nodes. -/
 private theorem length_prunedTargets_le
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     (prunedTargets P I pp endpoints fillers).length ≤ 2 ^ (h + 1) - 1 := by
   have h1 := (map_fst_prunedTargetsAt_sublist P I pp endpoints fillers h 0 le_rfl
@@ -168,7 +170,7 @@ private theorem length_prunedTargets_le
 
 /-- A chain tweak is not the tweak of a hash input of the tree. -/
 private theorem endpointTargets_prunedTargets_disjoint
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (starts endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     ∀ q ∈ endpointTargets P pp starts,
       ∀ r ∈ prunedTargets P I pp endpoints fillers, q.1 ≠ r.1 := by
@@ -184,14 +186,15 @@ private theorem endpointTargets_prunedTargets_disjoint
 
 /-- The key material of the interval scheme as a program over the hash oracle: the endpoints of
 every chain, then the tree with fillers. -/
-private def keyProgram (P : HashInstance PP T X H h w v) (I : Interval h)
+private def keyProgram (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h)))
     (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     OracleComp ((T × X) →ₒ H) ((Fin (2 ^ h) → Fin v → H) × H) := do
   let endpoints ← endpointsProgram P starts
   let root ← prunedRootProgram P I endpoints fillers h 0 le_rfl (by simp)
   return (endpoints, root)
 
-private theorem evalWithAnswerFn_keyProgram (P : HashInstance PP T X H h w v) (I : Interval h)
+private theorem evalWithAnswerFn_keyProgram (P : HashInstance PP T X H h w v)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     evalWithAnswerFn (P.thf.evalImpl pp) (keyProgram P I starts fillers) =
       (GXMSS.endpoints P pp starts,
@@ -199,7 +202,8 @@ private theorem evalWithAnswerFn_keyProgram (P : HashInstance PP T X H h w v) (I
   simp [keyProgram, evalWithAnswerFn_endpointsProgram, evalWithAnswerFn_prunedRootProgram,
     prunedRoot_eq_subtreeRoot, GXMSS.IntervalMerkle.root]
 
-private theorem runLog_keyProgram (P : HashInstance PP T X H h w v) (I : Interval h)
+private theorem runLog_keyProgram (P : HashInstance PP T X H h w v)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
     (runLog (P.thf.evalImpl pp) (keyProgram P I starts fillers)).map (·.1) =
       endpointTargets P pp starts ++
@@ -210,13 +214,13 @@ private theorem runLog_keyProgram (P : HashInstance PP T X H h w v) (I : Interva
 /-- The state `merkleTargetCollisionAdversary` keeps between its phases: the sampled starts and
 fillers, and the endpoints and root it obtained through the challenge oracle, if no query was
 refused. -/
-private structure IntervalTCRState (H : Type) (h v : ℕ) (I : Interval h) where
+private structure IntervalTCRState (H : Type) (h v : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) where
   starts : Fin (2 ^ h) → Fin v → H
   fillers : Fillers I H
   key : Option ((Fin (2 ^ h) → Fin v → H) × H)
 
-private noncomputable def tcrIntervalSetup [SampleableType H]
-    (P : HashInstance PP T X H h w v) (I : Interval h) (capacity : ℕ) :
+private def tcrIntervalSetup [SampleableType H]
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (capacity : ℕ) :
     OracleComp (unifSpec + (SM_DT_TCR_challengeSpec T X H +
       collectionSpec (SM_DT_TCR_Problem.standalone P.thf capacity).thColl))
       (IntervalTCRState H h v I) := do
@@ -226,10 +230,10 @@ private noncomputable def tcrIntervalSetup [SampleableType H]
   return ⟨starts, fillers, key⟩
 
 /-- Run against the game's oracles, the setup samples the starts and the fillers, obtains the
-endpoints and the root of `GXMSS.Interval.keys`, and records the positive chain steps followed by
-the hash inputs of the tree with fillers. -/
+endpoints and the root of `GXMSS.Interval.intervalKeys`, and records the positive chain steps
+followed by the hash inputs of the tree with fillers. -/
 private theorem tcrIntervalSetup_run [SampleableType H] [DecidableEq T]
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP) (capacity : ℕ)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP) (capacity : ℕ)
     (hcap : (merkleTcrProblem P).numTargets ≤ capacity) :
     (simulateQ (SM_DT_TCR_oracles (.standalone P.thf capacity) pp)
       (tcrIntervalSetup P I capacity)).run ([], []) = (do
@@ -272,7 +276,7 @@ collision it names the first target, with the start vector of epoch zero. -/
 private def intervalMerkleCandidate [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (I : Interval h) (pp : PP) (starts endpoints : Fin (2 ^ h) → Fin v → H)
+    (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP) (starts endpoints : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H)
     (out : ExperimentResult (GXMSS.PublicKey PP H)
       (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) : ℕ × X :=
@@ -284,7 +288,7 @@ private def intervalMerkleCandidate [DecidableEq T] [DecidableEq X] [DecidableEq
   | some word =>
     let recovered := fun i => P.chain pp e i (word i)
       (2 ^ w - 1 - (word i).val) (sig.ots i)
-    if Epoch.IsActive I e then
+    if e ∈ I then
       match P.findMerkleCollision pp e (endpoints e) recovered
           (GXMSS.IntervalMerkle.authPath P I pp endpoints fillers e) sig.path with
       | none => unused
@@ -308,11 +312,11 @@ private def intervalMerkleCandidate [DecidableEq T] [DecidableEq X] [DecidableEq
 hash inputs, stopping at the first refusal. If all are accepted, the endpoints and root form the
 key on which it runs the forger after the seed is revealed. It returns the registered target and
 colliding input found by `intervalMerkleCandidate`. -/
-noncomputable def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [SampleableType R]
+def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (capacity : ℕ) :
     SM_DT_TCR_Adversary (.standalone P.thf capacity) where
@@ -323,17 +327,17 @@ noncomputable def merkleTargetCollisionAdversaryAtCapacity [SampleableType H] [S
     | none => pure (0, P.vectorInput (state.starts 0))
     | some (endpoints, root) => do
       let pk : GXMSS.PublicKey PP H := ⟨root, pp⟩
-      let sk : GXMSS.Interval.SecretKey PP H h v I :=
+      let sk : IntervalSecretKey PP H h v I :=
         ⟨⟨pp, state.starts, endpoints⟩, state.fillers⟩
-      let out ← (scheme P enc K I).interactionWithKeys A pk sk
+      let out ← (intervalScheme P enc K I).interactionWithKeys A pk sk
       return intervalMerkleCandidate P enc I pp state.starts endpoints state.fillers out
 
 /-- The Merkle reduction at the complete tree's exact registration budget. -/
-noncomputable def merkleTargetCollisionAdversary [SampleableType H] [SampleableType R]
+def merkleTargetCollisionAdversary [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : SM_DT_TCR_Adversary (merkleTcrProblem P) :=
   merkleTargetCollisionAdversaryAtCapacity P enc K I A (merkleTcrProblem P).numTargets
@@ -343,7 +347,8 @@ The setup registers the same targets in the same order and returns the same key 
 theorem merkleTargetCollisionAdversaryAtCapacity_experiment_eq [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) {capacity : ℕ}
     (hcap : (merkleTcrProblem P).numTargets ≤ capacity) :

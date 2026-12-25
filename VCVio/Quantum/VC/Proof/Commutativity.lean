@@ -67,7 +67,7 @@ theorem compressedVCOracle_withExtract_U_size_le (i : Fin k) (p : Fin k ⊕ Unit
       at h
     rw [onFactor_apply] at h
     split_ifs at h with hsplit
-    · change (fun l : {l // l ≠ j} ↦ d' l.1) = fun l ↦ d l.1 at hsplit
+    · change (fun l : {l // l ≠ j} ↦ d' l.val) = fun l ↦ d l.val at hsplit
       change compressedOracle X Y (a', d' j) (a, d j) ≠ 0 at h
       by_cases hij : i = j
       · subst hij
@@ -238,7 +238,7 @@ variable {ι XY Tc Z Env DB : Type*}
 
 /-- A tuple is determined by its `i`-th entry and the other entries. -/
 theorem eq_iff_apply_eq_and_restrict_eq (i : ι) {d d' : ι → DB} :
-    d = d' ↔ d i = d' i ∧ (fun j : {j // j ≠ i} ↦ d j.1) = fun j ↦ d' j.1 := by
+    d = d' ↔ d i = d' i ∧ (fun j : {j // j ≠ i} ↦ d j.val) = fun j ↦ d' j.val := by
   classical
   rw [← (Equiv.funSplitAt i DB).injective.eq_iff, Equiv.funSplitAt_apply, Equiv.funSplitAt_apply,
     Prod.mk.injEq]
@@ -254,7 +254,7 @@ def comSplit (i : ι) :
     ((XY × (Tc × Z)) × Env) × (ι → DB) ≃
       ((XY × DB) × (Z × Env)) × (Tc × ({j // j ≠ i} → DB))
     where
-  toFun a := (((a.1.1.1, a.2 i), (a.1.1.2.2, a.1.2)), (a.1.1.2.1, fun j ↦ a.2 j.1))
+  toFun a := (((a.1.1.1, a.2 i), (a.1.1.2.2, a.1.2)), (a.1.1.2.1, fun j ↦ a.2 j.val))
   invFun b := (((b.1.1.1, (b.2.1, b.1.2.1)), b.1.2.2),
     (Equiv.funSplitAt i DB).symm (b.1.1.2, b.2.2))
   left_inv a := Prod.ext rfl ((Equiv.funSplitAt i DB).symm_apply_apply a.2)
@@ -266,7 +266,7 @@ def comSplit (i : ι) :
 /-- `comSplit i` on a basis state. -/
 @[simp]
 theorem comSplit_apply (i : ι) (xy : XY) (tc : Tc) (z : Z) (env : Env) (d : ι → DB) :
-    comSplit i (((xy, (tc, z)), env), d) = (((xy, d i), (z, env)), (tc, fun j ↦ d j.1)) :=
+    comSplit i (((xy, (tc, z)), env), d) = (((xy, d i), (z, env)), (tc, fun j ↦ d j.val)) :=
   rfl
 
 /-- Replacing the `i`-th entry of a tuple split at `i`. -/
@@ -293,7 +293,7 @@ theorem onFactor_slotFst₃_onFactor_splitAt (i : ι) (M : Matrix (XY × DB) (XY
   simp only [onFactor_apply, slotFst₃, Equiv.coe_fn_mk, splitAt_apply, submatrix_apply,
     comSplit_apply, blockDiagonal_apply, kroneckerMap_apply, Matrix.one_apply, Prod.mk.injEq]
   by_cases h₁ : tc = tc' <;> by_cases h₂ : z = z' <;> by_cases h₃ : env = env' <;>
-    by_cases h₄ : (fun j : {j // j ≠ i} ↦ d j.1) = fun j ↦ d' j.1 <;>
+    by_cases h₄ : (fun j : {j // j ≠ i} ↦ d j.val) = fun j ↦ d' j.val <;>
       simp [h₁, h₂, h₃, h₄]
 
 /-- **A diagonal operator on one table, on the output of a P2 adversary**, is block diagonal for
@@ -309,7 +309,7 @@ theorem diagonal_apply_eq_blockDiagonal (i : ι) (p : DB → ℂ) :
     kroneckerMap_apply, Matrix.one_apply, Prod.mk.injEq]
   simp only [eq_iff_apply_eq_and_restrict_eq i (d := d)]
   by_cases h₁ : tc = tc' <;> by_cases h₂ : z = z' <;> by_cases h₃ : env = env' <;>
-    by_cases h₄ : (fun j : {j // j ≠ i} ↦ d j.1) = fun j ↦ d' j.1 <;>
+    by_cases h₄ : (fun j : {j // j ≠ i} ↦ d j.val) = fun j ↦ d' j.val <;>
     by_cases h₅ : xy = xy' <;> by_cases h₆ : d i = d' i <;>
       simp [h₁, h₂, h₃, h₄, h₅, h₆]
 
@@ -334,7 +334,7 @@ theorem onFactor_slotSnd₃_eq_blockDiagonal (i : ι) (f : Tc → (ι → DB) �
   simp only [onFactor_apply, slotSnd₃, Equiv.coe_fn_mk, hV, submatrix_apply,
     comSplit_apply, blockDiagonal_apply, labelControlled_apply, kroneckerMap_apply,
     Matrix.one_apply, xorShift_apply, Prod.mk.injEq]
-  have hd : (Equiv.funSplitAt i DB).symm (d i, fun j : {j // j ≠ i} ↦ d j.1) = d :=
+  have hd : (Equiv.funSplitAt i DB).symm (d i, fun j : {j // j ≠ i} ↦ d j.val) = d :=
     (Equiv.funSplitAt i DB).symm_apply_apply d
   rw [hd]
   by_cases hdd : d = d'
@@ -342,7 +342,7 @@ theorem onFactor_slotSnd₃_eq_blockDiagonal (i : ι) (f : Tc → (ι → DB) �
     by_cases h₁ : tc = tc' <;> by_cases h₃ : env = env' <;> by_cases h₅ : xy = xy' <;>
       simp [h₁, h₃, h₅]
   · have h := mt (eq_iff_apply_eq_and_restrict_eq i).mpr hdd
-    by_cases h₄ : (fun j : {j // j ≠ i} ↦ d j.1) = fun j ↦ d' j.1 <;>
+    by_cases h₄ : (fun j : {j // j ≠ i} ↦ d j.val) = fun j ↦ d' j.val <;>
       by_cases h₆ : d i = d' i
     · exact absurd ⟨h₆, h₄⟩ h
     all_goals simp [hdd, h₄, h₆]
@@ -559,7 +559,7 @@ variable [AddCommGroup Y]
 private theorem compressedReadProjector_apply_split (i : Fin k) (x : X) (a : Option Y)
     (D D' : Fin k → Database X Y) :
     compressedReadProjector k X Y (i, x) a D D' =
-      if (fun j : {j // j ≠ i} ↦ D j.1) = fun j ↦ D' j.1 then
+      if (fun j : {j // j ≠ i} ↦ D j.val) = fun j ↦ D' j.val then
         checkedReadProjector x a (D i) (D' i) else 0 := by
   have hc (d d' : Database X Y) : checkedReadProjector x a d d' =
       ∑ z, (if z x = a then (1 : ℂ) else 0) *
@@ -580,18 +580,18 @@ private theorem compressedReadProjector_apply_split (i : Fin k) (x : X) (a : Opt
   rw [he, Fintype.prod_eq_mul_prod_subtype_ne _ i]
   simp only [ite_true, ← hc]
   have hr : (∏ j : {j // j ≠ i}, ∑ z,
-      (if j.1 = i then (if z x = a then (1 : ℂ) else 0) else 1) *
-        (compressAll X Y (D j.1) z * compressAll X Y z (D' j.1))) =
-      if (fun j : {j // j ≠ i} ↦ D j.1) = fun j ↦ D' j.1 then 1 else 0 := by
+      (if j.val = i then (if z x = a then (1 : ℂ) else 0) else 1) *
+        (compressAll X Y (D j.val) z * compressAll X Y z (D' j.val))) =
+      if (fun j : {j // j ≠ i} ↦ D j.val) = fun j ↦ D' j.val then 1 else 0 := by
     have hs (j : {j // j ≠ i}) : (∑ z,
-        (if j.1 = i then (if z x = a then (1 : ℂ) else 0) else 1) *
-          (compressAll X Y (D j.1) z * compressAll X Y z (D' j.1))) =
-        if D j.1 = D' j.1 then 1 else 0 := by
-      simp only [j.2, ite_false, one_mul, ← Matrix.mul_apply,
+        (if j.val = i then (if z x = a then (1 : ℂ) else 0) else 1) *
+          (compressAll X Y (D j.val) z * compressAll X Y z (D' j.val))) =
+        if D j.val = D' j.val then 1 else 0 := by
+      simp only [j.property, ite_false, one_mul, ← Matrix.mul_apply,
         compressAll_mul_self, Matrix.one_apply]
     simp_rw [hs]
     simpa only [funext_iff] using
-      (Fintype.prod_boole (p := fun j : {j // j ≠ i} ↦ D j.1 = D' j.1) (M₀ := ℂ))
+      (Fintype.prod_boole (p := fun j : {j // j ≠ i} ↦ D j.val = D' j.val) (M₀ := ℂ))
   rw [hr]
   split_ifs <;> simp
 
@@ -668,7 +668,7 @@ private theorem trace_conj_submatrix_equiv {A B : Type*} [Fintype A] [Fintype B]
 
 private def readSplit {ι Tc Z E DB : Type*} [DecidableEq ι] (i : ι) :
     ((Tc × Z) × E) × (ι → DB) ≃ (DB × (Z × E)) × (Tc × ({j // j ≠ i} → DB)) where
-  toFun p := ((p.2 i, (p.1.1.2, p.1.2)), (p.1.1.1, fun j ↦ p.2 j.1))
+  toFun p := ((p.2 i, (p.1.1.2, p.1.2)), (p.1.1.1, fun j ↦ p.2 j.val))
   invFun p := (((p.2.1, p.1.2.1), p.1.2.2),
     (Equiv.funSplitAt i DB).symm (p.1.1, p.2.2))
   left_inv p := Prod.ext rfl ((Equiv.funSplitAt i DB).symm_apply_apply p.2)
@@ -688,7 +688,7 @@ private theorem readSplit_read {Tc Z E : Type*} [DecidableEq Tc] [DecidableEq Z]
   simp only [kroneckerMap_apply, Matrix.one_apply, compressedReadProjector_apply_split,
     Matrix.submatrix_apply, readSplit, Equiv.coe_fn_mk, blockDiagonal_apply, Prod.mk.injEq]
   by_cases htc : tc = tc' <;> by_cases hz : z = z' <;> by_cases he : e = e' <;>
-    by_cases hd : (fun j : {j // j ≠ i} ↦ D j.1) = fun j ↦ D' j.1 <;> simp [htc, hz, he, hd]
+    by_cases hd : (fun j : {j // j ≠ i} ↦ D j.val) = fun j ↦ D' j.val <;> simp [htc, hz, he, hd]
 
 omit [DecidableEq X] [Fintype Y] [AddCommGroup Y] in
 private theorem readSplit_extract {Tc Z E : Type*}
@@ -709,14 +709,14 @@ private theorem readSplit_extract {Tc Z E : Type*}
     readSplit, blockDiagonal_apply, labelControlled_apply, kroneckerMap_apply,
     Matrix.one_apply, xorShift_apply, Prod.mk.injEq]
   have hd : (Equiv.funSplitAt i (Database X Y)).symm
-      (D i, fun j : {j // j ≠ i} ↦ D j.1) = D :=
+      (D i, fun j : {j // j ≠ i} ↦ D j.val) = D :=
     (Equiv.funSplitAt i (Database X Y)).symm_apply_apply D
   rw [hd]
   by_cases hdd : D = D'
   · subst D'
     by_cases htc : tc = tc' <;> by_cases he : e = e' <;> simp [htc, he]
   · have h := mt (eq_iff_apply_eq_and_restrict_eq i).mpr hdd
-    by_cases hr : (fun j : {j // j ≠ i} ↦ D j.1) = fun j ↦ D' j.1 <;>
+    by_cases hr : (fun j : {j // j ≠ i} ↦ D j.val) = fun j ↦ D' j.val <;>
       by_cases hi : D i = D' i
     · exact absurd ⟨hi, hr⟩ h
     all_goals simp [hdd, hr, hi]

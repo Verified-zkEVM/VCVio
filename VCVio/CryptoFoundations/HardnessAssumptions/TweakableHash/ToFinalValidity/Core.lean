@@ -267,30 +267,23 @@ theorem fused_project_step [DecidableEq Tweak]
         (project s) := by
   obtain ⟨⟨twsChal, twsColl⟩, ⟨qsChal, cs, valid⟩⟩ := s
   obtain ⟨h1, h2, h3⟩ := hs
-  simp only at h1 h2 h3
-  subst h1; subst h2; subst h3
-  cases t with
-  | inl q =>
-    rw [fused_run]
-    simp [toMonitorOracles, monitorOracles, roaOracles, project, QueryImpl.ofLift_apply,
+  dsimp only at h1 h2 h3
+  subst h1 h2 h3
+  rw [fused_run]
+  rcases t with q | tm | q
+  · simp [toMonitorOracles, monitorOracles, roaOracles, project, QueryImpl.ofLift_apply,
       Functor.map_map]
-  | inr t =>
-    cases t with
-    | inl tm =>
-      rw [fused_run]
-      simp [toMonitorOracles, monitorOracles, roaOracles, project,
-        toMonitorChallengeOracle, roaChallengeOracle, monitorChallengeOracle, Refuses,
-        SourceFinalValidity.State.recordTarget, tweakFresh_map_iff,
-        StateT.run_bind, Functor.map_map, hcoh]
-      split <;> simp [Functor.map_map]
-    | inr q =>
-      rw [fused_run]
-      simp [toMonitorOracles, monitorOracles, roaOracles, project,
-        toMonitorCollectionOracle, TweakableHash.collectionOracle,
-        SourceFinalValidity.collectionOracle,
-        SourceFinalValidity.State.recordCollection, tweakReserved_map_iff,
-        StateT.run_bind, Functor.map_map]
-      split <;> simp
+  · simp [toMonitorOracles, monitorOracles, roaOracles, project,
+      toMonitorChallengeOracle, roaChallengeOracle, monitorChallengeOracle, Refuses,
+      SourceFinalValidity.State.recordTarget, tweakFresh_map_iff,
+      StateT.run_bind, Functor.map_map, hcoh]
+    split <;> simp [Functor.map_map]
+  · simp [toMonitorOracles, monitorOracles, roaOracles, project,
+      toMonitorCollectionOracle, TweakableHash.collectionOracle,
+      SourceFinalValidity.collectionOracle,
+      SourceFinalValidity.State.recordCollection, tweakReserved_map_iff,
+      StateT.run_bind, Functor.map_map]
+    split <;> simp
 
 /-- One step of the fused handler stays coupled. The wrapper suppresses exactly the queries that
 would poison the monitor, so the monitor's validity bit survives every reachable step. -/
@@ -302,32 +295,25 @@ theorem fused_preserves_coupled [DecidableEq Tweak]
       Coupled tweakOfHist z.2 := by
   obtain ⟨⟨twsChal, twsColl⟩, ⟨qsChal, cs, valid⟩⟩ := s
   obtain ⟨h1, h2, h3⟩ := hs
-  simp only at h1 h2 h3
-  subst h1; subst h2; subst h3
-  cases t with
-  | inl q =>
-    rw [fused_run]
-    simp [toMonitorOracles, monitorOracles, Coupled, QueryImpl.ofLift_apply, Functor.map_map]
-  | inr t =>
-    cases t with
-    | inl tm =>
-      rw [fused_run]
-      by_cases hrej : numTargets ≤ qsChal.length ∨
-          ¬ TweakFresh tweakOfHist qsChal twsColl (tweakOfQuery tm)
-      · simp [toMonitorOracles, monitorOracles, toMonitorChallengeOracle, Refuses,
-          tweakFresh_map_iff, Coupled, hrej]
-      · rw [not_or, not_not, Nat.not_le] at hrej
-        simp [toMonitorOracles, monitorOracles, toMonitorChallengeOracle,
-          monitorChallengeOracle, Refuses,
-          SourceFinalValidity.State.recordTarget, tweakFresh_map_iff, Coupled,
-          Nat.not_le.mpr hrej.1, hrej.1, hrej.2, List.map_append, Functor.map_map, hcoh]
-    | inr q =>
-      rw [fused_run]
-      by_cases hrej : TweakReserved tweakOfHist qsChal q.2.1 <;>
-        simp [toMonitorOracles, monitorOracles, toMonitorCollectionOracle,
-          SourceFinalValidity.collectionOracle,
-          SourceFinalValidity.State.recordCollection, tweakReserved_map_iff, Coupled, hrej,
-          Functor.map_map]
+  dsimp only at h1 h2 h3
+  subst h1 h2 h3
+  rw [fused_run]
+  rcases t with q | tm | q
+  · simp [toMonitorOracles, monitorOracles, Coupled, QueryImpl.ofLift_apply, Functor.map_map]
+  · by_cases hrej : numTargets ≤ qsChal.length ∨
+        ¬ TweakFresh tweakOfHist qsChal twsColl (tweakOfQuery tm)
+    · simp [toMonitorOracles, monitorOracles, toMonitorChallengeOracle, Refuses,
+        tweakFresh_map_iff, Coupled, hrej]
+    · rw [not_or, not_not, Nat.not_le] at hrej
+      simp [toMonitorOracles, monitorOracles, toMonitorChallengeOracle,
+        monitorChallengeOracle, Refuses,
+        SourceFinalValidity.State.recordTarget, tweakFresh_map_iff, Coupled,
+        Nat.not_le.mpr hrej.1, hrej.1, hrej.2, List.map_append, Functor.map_map, hcoh]
+  · by_cases hrej : TweakReserved tweakOfHist qsChal q.2.1 <;>
+      simp [toMonitorOracles, monitorOracles, toMonitorCollectionOracle,
+        SourceFinalValidity.collectionOracle,
+        SourceFinalValidity.State.recordCollection, tweakReserved_map_iff, Coupled, hrej,
+        Functor.map_map]
 
 /-! ## The bridge -/
 

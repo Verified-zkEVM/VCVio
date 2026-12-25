@@ -40,6 +40,165 @@ open OracleComp OracleSpec ENNReal MeasureTheory
 
 namespace PRFTagReader
 
+section DirectCouplingReaderBit
+
+variable {TagId Nonce Digest : Type} {sessionsPerTag : ℕ} [Fintype TagId] [NeZero sessionsPerTag]
+
+namespace UnlinkReduction
+
+/-! ### The slot-0 column
+
+The cells `((T, 0), nonce)` are the ones that the M-side reader inspects on `slotZeroSubTable`.
+Caching them fixes the M reader bit and leaves every other cell as it was. -/
+
+/-- The slot-0 cells `((T, 0), nonce)` of the single-session table at a fixed nonce. -/
+private noncomputable def slotZeroColumn (nonce : Nonce) :
+    List ((TagId × Fin sessionsPerTag) × Nonce) :=
+  (Finset.univ.toList).map (fun T : TagId => ((T, (0 : Fin sessionsPerTag)), nonce))
+
+/-- Membership in the slot-0 column: session slot `0` and the column's nonce. -/
+private lemma mem_slotZeroColumn_iff {tag : TagId} {sid : Fin sessionsPerTag} {n nonce : Nonce} :
+    ((tag, sid), n) ∈ slotZeroColumn nonce ↔ sid = 0 ∧ n = nonce := by
+  simp [slotZeroColumn, eq_comm]
+
+variable [DecidableEq Digest]
+
+/-- Once the slot-0 column at the transcript's nonce is cached, the M reader bit does not depend
+on the table completing the cache. -/
+private lemma unlinkReaderAccepts_slotZeroSubTable_tableExtending_congr
+    {c : (((TagId × Fin sessionsPerTag) × Nonce) →ₒ Digest).QueryCache}
+    {transcript : TagTranscript Nonce Digest}
+    (hcached : ∀ tag : TagId, (c ((tag, (0 : Fin sessionsPerTag)), transcript.nonce)).isSome)
+    (gS gS' : (TagId × Fin sessionsPerTag) × Nonce → Digest) :
+    unlinkReaderAccepts (Slot := TagId)
+      (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+        (OracleComp.tableExtending c gS) (tag, nonce))
+      (multiplePattern (TagId := TagId) sessionsPerTag) transcript =
+    unlinkReaderAccepts (Slot := TagId)
+      (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+        (OracleComp.tableExtending c gS') (tag, nonce))
+      (multiplePattern (TagId := TagId) sessionsPerTag) transcript := by
+  unfold unlinkReaderAccepts tagAccepts multiplePattern
+  simp only [decide_eq_decide]
+  refine exists_congr fun tag => ?_
+  obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (hcached tag)
+  simp only [slotZeroSubTable_apply, tableExtending_of_eq_some hu]
+
+/-- When the slot-positive cells at the transcript's nonce are uncached and the M reader rejects,
+the S reader accepts exactly when some slot-positive cell of the raw table `gS` holds the
+transcript's authenticator. -/
+private lemma unlinkReaderAccepts_tableExtending_eq_cacheBadReader
+    {c : (((TagId × Fin sessionsPerTag) × Nonce) →ₒ Digest).QueryCache}
+    {transcript : TagTranscript Nonce Digest}
+    (hcInv : ∀ tag : TagId, ∀ sid : Fin sessionsPerTag, sid ≠ 0 →
+      c ((tag, sid), transcript.nonce) = none)
+    (gS : (TagId × Fin sessionsPerTag) × Nonce → Digest)
+    (hM : unlinkReaderAccepts (Slot := TagId)
+      (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+        (OracleComp.tableExtending c gS) (tag, nonce))
+      (multiplePattern (TagId := TagId) sessionsPerTag) transcript = false) :
+    unlinkReaderAccepts (Slot := TagId × Fin sessionsPerTag)
+      (fun slot nonce => OracleComp.tableExtending c gS (slot, nonce))
+      (singlePattern (TagId := TagId) sessionsPerTag) transcript =
+    cacheBadReader (sessionsPerTag := sessionsPerTag) gS transcript := by
+  -- Reading an uncached slot-positive cell of `tableExtending c gS` returns the raw `gS`.
+  have htE : ∀ (tag : TagId) (sid : Fin sessionsPerTag), sid ≠ 0 →
+      OracleComp.tableExtending c gS ((tag, sid), transcript.nonce) =
+        gS ((tag, sid), transcript.nonce) := fun tag sid hsid => by
+    change (c ((tag, sid), transcript.nonce)).getD _ = _
+    rw [hcInv tag sid hsid]; rfl
+  -- The S reader bit unfolds to a slot-existential over the completed table.
+  have hsAccIff : (unlinkReaderAccepts (Slot := TagId × Fin sessionsPerTag)
+        (fun slot nonce => OracleComp.tableExtending c gS (slot, nonce))
+        (singlePattern (TagId := TagId) sessionsPerTag) transcript = true)
+      ↔ ∃ tag sid,
+        OracleComp.tableExtending c gS ((tag, sid), transcript.nonce) = transcript.auth := by
+    unfold unlinkReaderAccepts tagAccepts singlePattern
+    simp only [decide_eq_true_eq]
+  rw [Bool.eq_iff_iff, hsAccIff, cacheBadReader_eq_true_iff]
+  constructor
+  · rintro ⟨tag, sid, hcell⟩
+    by_cases hsid0 : sid = 0
+    · -- A slot-0 witness would make the M reader accept.
+      subst hsid0
+      refine absurd ?_ (Bool.eq_false_iff.mp hM)
+      unfold unlinkReaderAccepts tagAccepts multiplePattern
+      simp only [decide_eq_true_eq]
+      exact ⟨tag, 0, hcell⟩
+    · exact ⟨tag, sid, hsid0, by rw [← htE tag sid hsid0]; exact hcell⟩
+  · rintro ⟨tag, sid, hsid, hcell⟩
+    exact ⟨tag, sid, by rw [htE tag sid hsid]; exact hcell⟩
+
+/-! ### Discarding the S-side collision branch -/
+
+/-- **Asymmetric discard.** Replying `false` to the S side instead of its collision bit
+`cacheBadReader gS transcript` raises the probability of any output by at most
+`|TagId| · sessionsPerTag / |Digest|`, the uniform-table bound on the collision event. -/
+private lemma prEvent_singleTableHandler_run'_reject_le_cacheBadReader_add
+    [DecidableEq TagId] [Fintype Nonce] [SampleableType Nonce] [Fintype Digest]
+    [SampleableType Digest] (out : Bool)
+    (c : (((TagId × Fin sessionsPerTag) × Nonce) →ₒ Digest).QueryCache)
+    (transcript : TagTranscript Nonce Digest)
+    (k : ReaderReply → OracleComp (UnlinkOracleSpec TagId Nonce Digest) Bool)
+    (s : UnlinkState TagId) :
+    Pr{let b ← (do
+        let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        (simulateQ (singleTableHandler (OracleComp.tableExtending c gS))
+          (k (ReaderReply.ofBool false))).run' s)}[b = out] ≤
+      Pr{let b ← (do
+        let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        (simulateQ (singleTableHandler (OracleComp.tableExtending c gS))
+          (k (ReaderReply.ofBool
+            (cacheBadReader (sessionsPerTag := sessionsPerTag) gS transcript)))).run' s)}[
+        b = out] +
+      ((Fintype.card TagId * sessionsPerTag : ℕ) : ℝ≥0∞) /
+        (Fintype.card Digest : ℝ≥0∞) := by
+  -- For every `gS` with `cacheBadReader gS = false` the two S-runs coincide; for the rest, drop the
+  -- `false`-run summand (≤ 1) and charge its uniform mass to the collision event.
+  have hEmass := prEvent_cacheBadReader_uniformSample_le (TagId := TagId) (Nonce := Nonce)
+    (Digest := Digest) (sessionsPerTag := sessionsPerTag) transcript
+  let : MeasurableSpace ((TagId × Fin sessionsPerTag) × Nonce → Digest) := ⊤
+  rw [prEvent_eq_evalDist_singleton, prEvent_eq_evalDist_singleton]
+  refine (evalDist_bind_apply_le_of_discard _ _
+    (fun gS => (simulateQ (singleTableHandler (OracleComp.tableExtending c gS))
+      (k (ReaderReply.ofBool (cacheBadReader
+        (sessionsPerTag := sessionsPerTag) gS transcript)))).run' s) measurable_from_top
+    measurable_from_top (bad := {gS | cacheBadReader
+      (sessionsPerTag := sessionsPerTag) gS transcript = true})
+    MeasurableSet.of_discrete ?_ (measurableSet_singleton out)).trans ?_
+  · exact Filter.Eventually.of_forall fun gS hg => by
+      have hcb : cacheBadReader (sessionsPerTag := sessionsPerTag) gS transcript = false :=
+        by simpa only [Set.mem_ofPred_eq, Bool.not_eq_true] using hg
+      rw [hcb]
+  · apply add_le_add le_rfl
+    rwa [prEvent_eq_evalDist_of_discrete] at hEmass
+
+/-- If `x` exceeds `y` by at most `T * σ / D`, then the slacks of `q + 1` reader queries absorb the
+difference: each carries a unit `T / D` and a unit `T * σ / D`. -/
+private lemma add_readerSlack_le_of_le_add {x y : ℝ≥0∞} (b e : ℝ≥0∞) (q T σ D : ℕ)
+    (h : x ≤ y + ((T * σ : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞)) :
+    x + b + ((q * T : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞) + e +
+        ((q * T * σ : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞) ≤
+      y + b + ((((q + 1) * T : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞) + e +
+        (((q + 1) * T * σ : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞)) := by
+  have hsplitR : ((q + 1) * T : ℕ) = (q * T : ℕ) + T := by ring
+  have hsplitC : ((q + 1) * T * σ : ℕ) = (q * T * σ : ℕ) + T * σ := by ring
+  rw [hsplitC, hsplitR, Nat.cast_add, Nat.cast_add, ENNReal.add_div, ENNReal.add_div]
+  -- The `T * σ / D` charge pairs with the extra unit on the `q * T * σ / D` slack; the extra
+  -- `T / D` unit is pure (≥ 0) headroom.
+  set Tσ : ℝ≥0∞ := ((T * σ : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞)
+  set A : ℝ≥0∞ := ((q * T : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞)
+  set Td : ℝ≥0∞ := (T : ℝ≥0∞) / (D : ℝ≥0∞)
+  set C : ℝ≥0∞ := ((q * T * σ : ℕ) : ℝ≥0∞) / (D : ℝ≥0∞)
+  calc x + b + A + e + C
+      ≤ (y + Tσ) + b + A + e + C := by gcongr
+    _ ≤ (y + Tσ) + b + A + e + C + Td := le_self_add
+    _ = y + b + (A + Td + e + (C + Tσ)) := by ring
+
+end UnlinkReduction
+
+end DirectCouplingReaderBit
+
 section DirectCouplingCompose
 
 variable {TagId Nonce Digest : Type} {sessionsPerTag : ℕ}
@@ -47,6 +206,146 @@ variable {TagId Nonce Digest : Type} {sessionsPerTag : ℕ}
   [DecidableEq Digest] [SampleableType Digest] [NeZero sessionsPerTag]
 
 namespace UnlinkReduction
+
+/-! ### Reader query over a uniform table -/
+
+/-- **M-Fine reader query, slot-0 column first.** Any observation of the M-Fine run of a reader
+query followed by `k` over a uniform table is equal in distribution to looking up the slot-0 column
+at the queried nonce, which extends the cache to `rs.2`, then drawing the tables and observing the
+run of `k` on the M reader bit. -/
+private lemma evalDistEq_multipleBadTableHandlerFine_run_reader_query_bind [Fintype Nonce]
+    {α : Type} (observe : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) → α)
+    (c : (((TagId × Fin sessionsPerTag) × Nonce) →ₒ Digest).QueryCache)
+    (transcript : TagTranscript Nonce Digest)
+    (k : (UnlinkOracleSpec TagId Nonce Digest).Range (Sum.inr transcript) →
+      OracleComp (UnlinkOracleSpec TagId Nonce Digest) Bool)
+    (s : UnlinkState TagId) (sB : UnlinkBadState TagId Nonce Digest) :
+    (do let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        observe <$>
+          (simulateQ (multipleBadTableHandlerFine
+            (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+              (OracleComp.tableExtending c gS)) gFine)
+            (liftM (OracleSpec.query (Sum.inr transcript)) >>= k)).run (s, sB)) =ᵈ
+      (do let rs ← idealCacheMapM (Digest := Digest) (slotZeroColumn transcript.nonce) c
+          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+          observe <$>
+            (simulateQ (multipleBadTableHandlerFine
+              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+                (OracleComp.tableExtending rs.2 gS)) gFine)
+              (k (ReaderReply.ofBool (unlinkReaderAccepts (Slot := TagId)
+                (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+                  (OracleComp.tableExtending rs.2 gS) (tag, nonce))
+                (multiplePattern (TagId := TagId) sessionsPerTag) transcript)))).run
+              (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
+                gFine transcript sB)) := by
+  let : MeasurableSpace Digest := ⊤
+  let : MeasurableSpace α := ⊤
+  refine .of_evalDist_eq (Eq.trans (congrArg evalDist ?_)
+    (evalDist_idealCacheMapM_bind_uniformTable_comp
+      SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample
+      (slotZeroColumn transcript.nonce) c
+      (fun T => do
+        let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        observe <$>
+          (simulateQ (multipleBadTableHandlerFine
+            (slotZeroSubTable (sessionsPerTag := sessionsPerTag) T) gFine)
+            (k (ReaderReply.ofBool (unlinkReaderAccepts (Slot := TagId)
+              (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+                T (tag, nonce))
+              (multiplePattern (TagId := TagId) sessionsPerTag) transcript)))).run
+            (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
+              gFine transcript sB))).symm)
+  simp only [multipleBadTableFine_run_query_bind', map_bind]
+  refine bind_congr fun gS => ?_
+  refine bind_congr fun gFine => ?_
+  -- M-Fine reader head step: pure reply, state untouched, `cacheBad` advances by `gFine`.
+  change ((multipleTableHandler (TagId := TagId) (Nonce := Nonce) (Digest := Digest)
+      (sessionsPerTag := sessionsPerTag)
+      (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+        (OracleComp.tableExtending c gS)) (Sum.inr transcript)) s
+      >>= (fun r => pure (r.1, r.2,
+        multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag) gFine transcript sB)))
+      >>= _ = _
+  rw [multipleTableHandler_reader_run_slotZeroSubTable]
+  rfl
+
+/-- **S reader query, slot-0 column first.** The single-session run of a reader query followed by
+`k` over a uniform table is equal in distribution to looking up the slot-0 column at the queried
+nonce, which extends the cache to `rs.2`, then drawing the table and running `k` on the S reader
+bit. -/
+private lemma evalDistEq_singleTableHandler_run'_reader_query_bind [Fintype Nonce]
+    (c : (((TagId × Fin sessionsPerTag) × Nonce) →ₒ Digest).QueryCache)
+    (transcript : TagTranscript Nonce Digest)
+    (k : (UnlinkOracleSpec TagId Nonce Digest).Range (Sum.inr transcript) →
+      OracleComp (UnlinkOracleSpec TagId Nonce Digest) Bool)
+    (s : UnlinkState TagId) :
+    (do let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        (simulateQ (singleTableHandler (OracleComp.tableExtending c gS))
+          (liftM (OracleSpec.query (Sum.inr transcript)) >>= k)).run' s) =ᵈ
+      (do let rs ← idealCacheMapM (Digest := Digest)
+            (slotZeroColumn (sessionsPerTag := sessionsPerTag) transcript.nonce) c
+          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+          (simulateQ (singleTableHandler (OracleComp.tableExtending rs.2 gS))
+            (k (ReaderReply.ofBool (unlinkReaderAccepts (Slot := TagId × Fin sessionsPerTag)
+              (fun slot nonce => OracleComp.tableExtending rs.2 gS (slot, nonce))
+              (singlePattern (TagId := TagId) sessionsPerTag) transcript)))).run' s) := by
+  let : MeasurableSpace Digest := ⊤
+  refine .of_evalDist_eq (Eq.trans (congrArg evalDist ?_)
+    (evalDist_idealCacheMapM_bind_uniformTable_comp
+      SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample
+      (slotZeroColumn transcript.nonce) c
+      (fun T => (simulateQ (singleTableHandler T)
+        (k (ReaderReply.ofBool (unlinkReaderAccepts (Slot := TagId × Fin sessionsPerTag)
+          (fun slot nonce => T (slot, nonce))
+          (singlePattern (TagId := TagId) sessionsPerTag) transcript)))).run' s)).symm)
+  simp only [singleTable_run'_query_bind']
+  refine bind_congr fun gS => ?_
+  rw [singleTableHandler_reader_run (OracleComp.tableExtending c gS) transcript s]
+  rfl
+
+/-- **The reader's bad-state advance is invisible off `cacheBad`.** An event `p` of an observation
+of the M-Fine run over uniform tables that ignores the final `cacheBad` flag has the same
+probability from the bad state advanced by a reader query as from the state before it. -/
+private lemma prEvent_multipleBadTableHandlerFine_run_multipleBadReaderAdvance [Fintype Nonce]
+    {α : Type} (observe : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) → α)
+    (p : α → Prop)
+    (hp : ∀ (z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest)) (cb : Bool),
+      p (observe (z.1, z.2.1, { z.2.2 with cacheBad := cb })) ↔ p (observe z))
+    (c : (((TagId × Fin sessionsPerTag) × Nonce) →ₒ Digest).QueryCache)
+    (transcript : TagTranscript Nonce Digest)
+    (oa : OracleComp (UnlinkOracleSpec TagId Nonce Digest) Bool)
+    (s : UnlinkState TagId) (sB : UnlinkBadState TagId Nonce Digest) :
+    Pr{let a ← (do
+        let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        observe <$>
+          (simulateQ (multipleBadTableHandlerFine
+            (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+              (OracleComp.tableExtending c gS)) gFine) oa).run
+            (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
+              gFine transcript sB))}[p a] =
+      Pr{let a ← (do
+        let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
+        observe <$>
+          (simulateQ (multipleBadTableHandlerFine
+            (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+              (OracleComp.tableExtending c gS)) gFine) oa).run (s, sB))}[p a] := by
+  refine prEvent_bind_congr _ _ _ _ _ fun gS => ?_
+  refine prEvent_bind_congr _ _ _ _ _ fun gFine => ?_
+  have hirr := simulateQ_multipleBadTableHandlerFine_cacheBad_irrelevant
+    (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+      (OracleComp.tableExtending c gS)) gFine oa s
+    (multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag) gFine transcript sB) sB
+    sB.cacheBad rfl rfl rfl
+  have h := congrArg (fun X => Pr{let z ← X}[p (observe z)]) hirr
+  simp only [prEvent_map, hp] at h
+  rw [prEvent_map, prEvent_map]
+  exact h
+
+/-! ### The reader induction step -/
 
 /-- The reader (`Sum.inr transcript`) induction step of the direct M_ideal/S_ideal coupling aux.
 The induction hypothesis is supplied as the explicit premise `ih`; the conclusion is the aux bound
@@ -130,545 +429,97 @@ lemma dcAux_reader_step [Fintype Nonce] [Fintype Digest] (out : Bool)
       ((qRInit * qT : ℕ) : ℝ≥0∞) / (Fintype.card Nonce : ℝ≥0∞) +
       ((qR * Fintype.card TagId * sessionsPerTag : ℕ) : ℝ≥0∞) /
         (Fintype.card Digest : ℝ≥0∞) := by
-  classical
-  -- Reader case: the asymmetric-discard argument. Slot-0 column lazification
-  -- on both sides makes M's reader bit a constant `m` of the extended cache `c₀′`; on `m = true`
-  -- the IH closes directly, on `m = false` the slot-positive acceptance event `E gS` is the
-  -- whole gap and is charged to one slack₃ unit via `cacheBadReader`.
+  -- Reader case: the asymmetric-discard argument. Looking up the slot-0 column first on both sides
+  -- makes M's reader bit a constant `m` of the extended cache `c₀`; on `m = true` the IH closes
+  -- directly, on `m = false` the slot-positive acceptance event is the whole gap and is charged to
+  -- one slack₃ unit via `cacheBadReader`.
   -- **Budget splits.** The head reader query is right-not-left, so `qR = qR' + 1` and `qT`
   -- is unchanged. `R` grows to `insert transcript.nonce R`.
-  have hqTk : ∀ u, OracleComp.IsQueryBoundP (k u) (·.isLeft) qT := by
-    intro u
-    have h := hqT
-    rw [OracleComp.isQueryBoundP_query_bind_iff] at h
-    simpa using h.2 u
-  have hqRsplit := hqR
-  rw [OracleComp.isQueryBoundP_query_bind_iff] at hqRsplit
-  have hqRpos : 0 < qR := hqRsplit.1.resolve_left (fun h => absurd rfl h)
-  obtain ⟨qR', rfl⟩ : ∃ qR', qR = qR' + 1 := ⟨qR - 1, by omega⟩
-  have hqRk : ∀ u, OracleComp.IsQueryBoundP (k u) (·.isRight) qR' := fun u => by
-    simpa using hqRsplit.2 u
-  -- Abbreviation for the M-side reader acceptance bit at a sub-table.
-  set mAcc : ((TagId × Fin sessionsPerTag) × Nonce → Digest) → Bool := fun gS =>
-    unlinkReaderAccepts (Slot := TagId)
-      (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-        (OracleComp.tableExtending c gS) (tag, nonce))
-      (multiplePattern (TagId := TagId) sessionsPerTag) transcript with hmAcc
-  set sAcc : ((TagId × Fin sessionsPerTag) × Nonce → Digest) → Bool := fun gS =>
-    unlinkReaderAccepts (Slot := TagId × Fin sessionsPerTag)
-      (fun slot nonce => OracleComp.tableExtending c gS (slot, nonce))
-      (singlePattern (TagId := TagId) sessionsPerTag) transcript with hsAcc
-  -- M-Fine reader head step: pure reply, state untouched, `cacheBad` advances by `gFine`.
-  have hMstep : ∀ gS gFine,
-      multipleBadTableHandlerFine (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-          (OracleComp.tableExtending c gS)) gFine (Sum.inr transcript) (s, sB)
-      = pure (ReaderReply.ofBool (mAcc gS), s,
-          multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag) gFine transcript sB) := by
-    intro gS gFine
-    change (multipleTableHandler (TagId := TagId) (Nonce := Nonce) (Digest := Digest)
-        (sessionsPerTag := sessionsPerTag)
-        (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-          (OracleComp.tableExtending c gS)) (Sum.inr transcript)) s
-        >>= (fun r => pure (r.1, r.2,
-          multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag) gFine transcript sB))
-        = _
-    rw [multipleTableHandler_reader_run_slotZeroSubTable]
-    rfl
-  -- S reader head step: pure reply, state untouched.
-  have hSstep : ∀ gS,
-      singleTableHandler (OracleComp.tableExtending c gS)
-        (Sum.inr transcript) s
-      = pure (ReaderReply.ofBool (sAcc gS), s) := fun gS =>
-    singleTableHandler_reader_run (OracleComp.tableExtending c gS) transcript s
-  -- Collapse the head reader query on all three positions.
+  have hqTk := isQueryBoundP_of_query_bind_of_not (by simp) hqT
+  obtain ⟨qR', rfl, hqRk⟩ := exists_eq_succ_of_isQueryBoundP_query_bind (by simp) hqR
+  -- Look up the slot-0 column of the queried nonce first in all three terms.
   have hM_eq {α : Type}
-      (observe : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) → α) :
-      (do let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          observe <$>
-            (simulateQ (multipleBadTableHandlerFine
-              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                (OracleComp.tableExtending c gS)) gFine)
-              (liftM (OracleSpec.query (Sum.inr transcript)) >>= k)).run (s, sB))
-      = (do let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-            let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-            observe <$>
-              (simulateQ (multipleBadTableHandlerFine
-                (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                  (OracleComp.tableExtending c gS)) gFine)
-                (k (ReaderReply.ofBool (mAcc gS)))).run
-                (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
-                  gFine transcript sB)) := by
-    simp only [multipleBadTableFine_run_query_bind', map_bind]
-    refine bind_congr fun gS => ?_
-    refine bind_congr fun gFine => ?_
-    rw [hMstep gS gFine]; rfl
-  have hLHS_eq := hM_eq (fun z => z.1)
-  have hRHS_eq :
-      (do let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          (simulateQ (singleTableHandler (OracleComp.tableExtending c gS))
-            (liftM (OracleSpec.query (Sum.inr transcript)) >>= k)).run' s)
-      = (do let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-            (simulateQ (singleTableHandler (OracleComp.tableExtending c gS))
-              (k (ReaderReply.ofBool (sAcc gS)))).run' s) := by
-    simp only [singleTable_run'_query_bind']
-    refine bind_congr fun gS => ?_
-    rw [hSstep gS]; rfl
-  have hBAD_eq := hM_eq (fun z => (z.1, z.2.2))
-  rw [hLHS_eq, hRHS_eq, hBAD_eq]
-  classical
-  -- **C1: slot-0 column lazification.** Cache every slot-0 cell of the queried column.
-  set cells : List ((TagId × Fin sessionsPerTag) × Nonce) :=
-    (Finset.univ.toList).map
-      (fun T : TagId => ((T, (0 : Fin sessionsPerTag)), transcript.nonce)) with hcells
-  -- The three terms (LHS-output, RHS-output, BAD) all have the shape
-  -- `$ᵗ gS >>= fun gS => Mψ (tableExtending c gS)` for the continuations below; the
-  -- lazification lemma rewrites `tableExtending c gS` to `idealCacheMapM cells c >>= …`.
-  -- LHS continuation: absorbs the inner `$ᵗ gFine` binder.
-  have hM_lazify {α : Type} [MeasurableSpace α]
-      (observe : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) → α) :
-      𝒟[(do let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-            let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-            observe <$>
-              (simulateQ (multipleBadTableHandlerFine
-                (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                  (OracleComp.tableExtending c gS)) gFine)
-                (k (ReaderReply.ofBool (mAcc gS)))).run
-                (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
-                  gFine transcript sB))]
-      = 𝒟[(do let rs ← idealCacheMapM (Digest := Digest) cells c
-              let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-              let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-              observe <$>
-                (simulateQ (multipleBadTableHandlerFine
-                  (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                    (OracleComp.tableExtending rs.2 gS)) gFine)
-                  (k (ReaderReply.ofBool (unlinkReaderAccepts (Slot := TagId)
-                    (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                      (OracleComp.tableExtending rs.2 gS) (tag, nonce))
-                    (multiplePattern (TagId := TagId) sessionsPerTag) transcript)))).run
-                  (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
-                    gFine transcript sB))] := by
-    let : MeasurableSpace Digest := ⊤
-    rw [hmAcc]
-    exact (evalDist_idealCacheMapM_bind_uniformTable_comp
-      SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample cells c
-      (fun T => do
-        let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-        observe <$>
-          (simulateQ (multipleBadTableHandlerFine
-            (slotZeroSubTable (sessionsPerTag := sessionsPerTag) T) gFine)
-            (k (ReaderReply.ofBool (unlinkReaderAccepts (Slot := TagId)
-              (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                T (tag, nonce))
-              (multiplePattern (TagId := TagId) sessionsPerTag) transcript)))).run
-            (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
-              gFine transcript sB))).symm
-  have hLHS_lazify := hM_lazify (α := Bool) (fun z => z.1)
-  -- RHS continuation (no `gFine`).
-  have hRHS_lazify :
-      𝒟[(do let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-            (simulateQ (singleTableHandler (OracleComp.tableExtending c gS))
-              (k (ReaderReply.ofBool (sAcc gS)))).run' s)]
-      = 𝒟[(do let rs ← idealCacheMapM (Digest := Digest) cells c
-              let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-              (simulateQ (singleTableHandler (OracleComp.tableExtending rs.2 gS))
-                (k (ReaderReply.ofBool (unlinkReaderAccepts
-                  (Slot := TagId × Fin sessionsPerTag)
-                  (fun slot nonce => OracleComp.tableExtending rs.2 gS (slot, nonce))
-                  (singlePattern (TagId := TagId) sessionsPerTag) transcript)))).run' s)] := by
-    let : MeasurableSpace Digest := ⊤
-    rw [hsAcc]
-    exact (evalDist_idealCacheMapM_bind_uniformTable_comp
-      SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample cells c
-      (fun T => (simulateQ (singleTableHandler T)
-        (k (ReaderReply.ofBool (unlinkReaderAccepts (Slot := TagId × Fin sessionsPerTag)
-          (fun slot nonce => T (slot, nonce))
-          (singlePattern (TagId := TagId) sessionsPerTag) transcript)))).run' s)).symm
-  -- BAD continuation: same as LHS but with the `(z.1, z.2.2)` projection.
-  let : MeasurableSpace (Bool × UnlinkBadState TagId Nonce Digest) := ⊤
-  have hBAD_lazify := hM_lazify (fun z => (z.1, z.2.2))
-  -- Rewrite all three terms to their lazified forms.
-  rw [(EvalDistEq.of_evalDist_eq hLHS_lazify).prEvent_eq,
-    (EvalDistEq.of_evalDist_eq hRHS_lazify).prEvent_eq,
-    (EvalDistEq.of_evalDist_eq hBAD_lazify).prEvent_eq]
-  -- **Per-rs coupling.** All three terms now share the `idealCacheMapM cells c` head; couple
-  -- them via the empty-`D` disagreement bound (mirroring the tag cases' `$ᵗ Nonce` coupling).
-  -- The slacks are charged entirely in the per-rs obligation (closed in C2/C3); here `ε₁ = 0`,
-  -- `ε₂ = slack₁ + slack₂ + slack₃`.
-  -- Regroup the RHS so the three slacks become a single trailing `ε₂` and insert `ε₁ = 0`.
+      (observe : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) → α) :=
+    evalDistEq_multipleBadTableHandlerFine_run_reader_query_bind observe c transcript k s sB
+  rw [(hM_eq (fun z => z.1)).prEvent_eq,
+    (evalDistEq_singleTableHandler_run'_reader_query_bind c transcript k s).prEvent_eq,
+    (hM_eq (fun z => (z.1, z.2.2))).prEvent_eq]
+  -- **Per-rs coupling.** All three terms now share the column lookup; couple them via the empty-`D`
+  -- disagreement bound (mirroring the tag cases' `$ᵗ Nonce` coupling). The slacks are charged
+  -- entirely in the per-rs obligation, so regroup them as a single trailing `ε₂`, with `ε₁ = 0`.
   rw [show ∀ a b c d e : ℝ≥0∞, a + b + c + d + e = a + b + 0 + (c + d + e) from
         fun a b c d e => by ring]
-  refine prEvent_bind_le_add_bad_disagree (mx := idealCacheMapM (Digest := Digest) cells c)
+  refine prEvent_bind_le_add_bad_disagree
+    (mx := idealCacheMapM (Digest := Digest) (slotZeroColumn transcript.nonce) c)
     (D := fun _ => False) (by simp) ?_
   intro rs hrs _
-  -- **C2: per-rs facts.** Set `c₀′ := rs.2`, the cache with the slot-0 column cached.
+  -- **Per-rs facts.** Set `c₀ := rs.2`, the cache with the slot-0 column cached.
   set c₀ := rs.2 with hc₀
-  -- (a) hcInv for `c₀`: slot-positive cells are never in `cells`, so unchanged from `c`.
+  -- (a) hcInv for `c₀`: slot-positive cells are never in the column, so unchanged from `c`.
   have hc₀Inv : ∀ tag : TagId, ∀ sid : Fin sessionsPerTag, sid ≠ 0 →
       ∀ n : Nonce, c₀ ((tag, sid), n) = none := by
     intro tag sid hsid n
-    have hnotmem : ((tag, sid), n) ∉ cells := by
-      rw [hcells]
-      simp only [List.mem_map, Finset.mem_toList, Finset.mem_univ, true_and]
-      rintro ⟨T, hT⟩
-      exact hsid (congrArg (fun p => p.1.2) hT).symm
-    rw [hc₀, idealCacheMapM_cache_not_mem cells c rs hrs ((tag, sid), n) hnotmem]
+    rw [hc₀, idealCacheMapM_cache_not_mem _ c rs hrs ((tag, sid), n)
+      fun h => hsid (mem_slotZeroColumn_iff.mp h).1]
     exact hcInv tag sid hsid n
-  -- (b) Every slot-0 cell at column `transcript.nonce` is cached in `c₀`.
+  -- (b) The whole column is cached in `c₀`, so the M reader bit is a constant `m`.
   have hc₀cached : ∀ tag : TagId,
-      (c₀ ((tag, (0 : Fin sessionsPerTag)), transcript.nonce)).isSome := by
-    intro tag
-    have hmem : ((tag, (0 : Fin sessionsPerTag)), transcript.nonce) ∈ cells := by
-      rw [hcells]
-      exact List.mem_map.mpr ⟨tag, Finset.mem_toList.mpr (Finset.mem_univ _), rfl⟩
-    rw [hc₀]
-    exact idealCacheMapM_cache_isSome_of_mem cells c rs hrs _ hmem
-  -- (c) The slot-0 cell read is independent of `gS` (it is the cached value).
-  have hcellConst : ∀ tag : TagId, ∀ gS : (TagId × Fin sessionsPerTag) × Nonce → Digest,
-      OracleComp.tableExtending c₀ gS ((tag, (0 : Fin sessionsPerTag)), transcript.nonce) =
-        (c₀ ((tag, (0 : Fin sessionsPerTag)), transcript.nonce)).getD
-          (transcript.auth) := fun tag gS => by
-    obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (hc₀cached tag)
-    change (c₀ ((tag, (0 : Fin sessionsPerTag)), transcript.nonce)).getD
-        (gS ((tag, (0 : Fin sessionsPerTag)), transcript.nonce)) = _
-    rw [hu]; rfl
-  -- (d) The M reader bit is therefore a constant `m` independent of `gS`.
+      (c₀ ((tag, (0 : Fin sessionsPerTag)), transcript.nonce)).isSome := fun tag =>
+    idealCacheMapM_cache_isSome_of_mem _ c rs hrs _ (mem_slotZeroColumn_iff.mpr ⟨rfl, rfl⟩)
+  have hmConst := fun gS => unlinkReaderAccepts_slotZeroSubTable_tableExtending_congr hc₀cached gS
+    (fun _ => transcript.auth)
   set m : Bool := unlinkReaderAccepts (Slot := TagId)
-    (fun tag _nonce => (c₀ ((tag, (0 : Fin sessionsPerTag)), transcript.nonce)).getD
-      (transcript.auth))
-    (multiplePattern (TagId := TagId) sessionsPerTag) transcript with hm
-  have hmConst : ∀ gS : (TagId × Fin sessionsPerTag) × Nonce → Digest,
-      unlinkReaderAccepts (Slot := TagId)
-        (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-          (OracleComp.tableExtending c₀ gS) (tag, nonce))
-        (multiplePattern (TagId := TagId) sessionsPerTag) transcript = m := by
-    intro gS
-    rw [hm]
-    unfold unlinkReaderAccepts tagAccepts multiplePattern
-    simp only [decide_eq_decide]
-    refine exists_congr fun tag => ?_
-    simp only [slotZeroSubTable_apply, hcellConst tag gS]
-  -- (e) Per-rs bookkeeping: `R′ := insert transcript.nonce R`.
+    (fun tag nonce => slotZeroSubTable (sessionsPerTag := sessionsPerTag)
+      (OracleComp.tableExtending c₀ fun _ => transcript.auth) (tag, nonce))
+    (multiplePattern (TagId := TagId) sessionsPerTag) transcript
+  -- (c) Per-rs bookkeeping: `R′ := insert transcript.nonce R`.
   set R' : Finset Nonce := insert transcript.nonce R with hR'
   have hqRle' : qR' + R'.card ≤ qRInit := by
     calc qR' + R'.card ≤ qR' + (R.card + 1) :=
           Nat.add_le_add_left (Finset.card_insert_le _ _) _
       _ = qR' + 1 + R.card := by ring
       _ ≤ qRInit := hqRle
-  -- (f) hRespInv-v2 for `c₀` at `R'`: off `R'` we have `n' ≠ transcript.nonce`, so the cell is
-  -- not in `cells`, hence `c₀` agrees with `c` there and `sB` is unchanged by the reader step.
+  -- (d) hRespInv for `c₀` at `R'`: off `R'` we have `n' ≠ transcript.nonce`, so the cell is
+  -- not in the column, hence `c₀` agrees with `c` there and `sB` is unchanged by the reader step.
   have hRespInv' : ∀ tag' : TagId, ∀ n' : Nonce, n' ∉ R' →
       c₀ ((tag', (0 : Fin sessionsPerTag)), n') ≠ none →
       sB.responses (tag', n') ≠ none := by
     intro tag' n' hn'R' hne
     rw [hR', Finset.mem_insert, not_or] at hn'R'
     obtain ⟨hn'ne, hn'R⟩ := hn'R'
-    have hnotmem : ((tag', (0 : Fin sessionsPerTag)), n') ∉ cells := by
-      rw [hcells]
-      simp only [List.mem_map, Finset.mem_toList, Finset.mem_univ, true_and]
-      rintro ⟨T, hT⟩
-      exact hn'ne (congrArg (fun p => p.2) hT).symm
-    rw [hc₀, idealCacheMapM_cache_not_mem cells c rs hrs _ hnotmem] at hne
+    rw [hc₀, idealCacheMapM_cache_not_mem _ c rs hrs _
+      fun h => hn'ne (mem_slotZeroColumn_iff.mp h).2] at hne
     exact hRespInv tag' n' hn'R hne
-  -- Rewrite the M reader bit (in LHS and BAD) to the constant `m`.
+  -- Rewrite the M reader bit (in LHS and BAD) to the constant `m`, and discard the
+  -- `multipleBadReaderAdvance` perturbation of the initial state: the output bool and the bad flag
+  -- both ignore `cacheBad`.
   simp only [hmConst]
-  -- **m-split.**
-  by_cases hmb : m = true
-  · -- **Case m = true.** The S reader also accepts (slot-0 witness lifts), so for every `gS` the
-    -- S bit is `true`; both sides run `k (ReaderReply.ofBool true)` at the same state, and the
-    -- IH at `(c₀, qR', R')` closes it.
+  rw [prEvent_multipleBadTableHandlerFine_run_multipleBadReaderAdvance (fun z => z.1)
+      (fun b => b = out) (fun _ _ => Iff.rfl),
+    prEvent_multipleBadTableHandlerFine_run_multipleBadReaderAdvance (fun z => (z.1, z.2.2))
+      (fun z => z.2.bad = true) (fun _ _ => Iff.rfl)]
+  -- The IH at `(c₀, qR', R')` bounds the common reply `m`.
+  refine (ih (ReaderReply.ofBool m) qR' qT s c₀ sB R'
+    (hqRk _) (hqTk _) hqRle' hc₀Inv hRespInv').trans ?_
+  refine add_readerSlack_le_of_le_add _ _ _ _ _ _ ?_
+  -- It remains to compare the S-side replies: `m` against the actual S reader bit.
+  cases hmb : m with
+  | true =>
+    -- M accepts, so the S reader also accepts (slot-0 witness lifts): the replies agree.
     have hsTrue : ∀ gS : (TagId × Fin sessionsPerTag) × Nonce → Digest,
         unlinkReaderAccepts (Slot := TagId × Fin sessionsPerTag)
           (fun slot nonce => OracleComp.tableExtending c₀ gS (slot, nonce))
-          (singlePattern (TagId := TagId) sessionsPerTag) transcript = true := by
-      intro gS
-      refine mReader_accepts_imp_sReader_accepts
-        (sessionsPerTag := sessionsPerTag) (OracleComp.tableExtending c₀ gS) transcript ?_
-      rw [hmConst gS]; exact hmb
-    -- Rewrite the M bit (LHS/BAD) and the S bit (RHS) to `true`.
-    rw [hmb]
+          (singlePattern (TagId := TagId) sessionsPerTag) transcript = true := fun gS =>
+      mReader_accepts_imp_sReader_accepts (sessionsPerTag := sessionsPerTag)
+        (OracleComp.tableExtending c₀ gS) transcript ((hmConst gS).trans hmb)
     simp only [hsTrue]
-    -- Discard the `multipleBadReaderAdvance` perturbation of the initial state: the output
-    -- bool and the bad flag both ignore `cacheBad`, so per-`gS,gFine` the run distribution is
-    -- unchanged when starting from `(s, sB)` instead of `(s, advBad gFine)`.
-    have hLHS_irr :
-        Pr{let b ← ((do
-          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) => z.1) <$>
-            (simulateQ (multipleBadTableHandlerFine
-              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                (OracleComp.tableExtending c₀ gS)) gFine) (k (ReaderReply.ofBool true))).run
-              (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
-                gFine transcript sB)))}[b = out]
-        = Pr{let b ← ((do
-          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) => z.1) <$>
-            (simulateQ (multipleBadTableHandlerFine
-              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                (OracleComp.tableExtending c₀ gS)) gFine) (k (ReaderReply.ofBool true))).run
-              (s, sB)))}[b = out] := by
-      refine prEvent_bind_congr _ _ _ _ _ fun gS => ?_
-      refine prEvent_bind_congr _ _ _ _ _ fun gFine => ?_
-      -- The output bool ignores `cacheBad`, so the `cacheBad` projection leaves it unchanged.
-      have hirr := simulateQ_multipleBadTableHandlerFine_cacheBad_irrelevant
-        (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-          (OracleComp.tableExtending c₀ gS)) gFine (k (ReaderReply.ofBool true)) s
-        (multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag) gFine transcript sB) sB
-        sB.cacheBad rfl rfl rfl
-      rw [prEvent_map, prEvent_map]
-      have h := congrArg (fun X => Pr{let z ← X}[z.1 = out]) hirr
-      simp only at h
-      rw [prEvent_map, prEvent_map] at h
-      exact h
-    have hBAD_irr :
-        Pr{let z ← ((do
-          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-              (z.1, z.2.2)) <$>
-            (simulateQ (multipleBadTableHandlerFine
-              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                (OracleComp.tableExtending c₀ gS)) gFine) (k (ReaderReply.ofBool true))).run
-              (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
-                gFine transcript sB)))}[z.2.bad = true]
-        = Pr{let z ← ((do
-          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-              (z.1, z.2.2)) <$>
-            (simulateQ (multipleBadTableHandlerFine
-              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                (OracleComp.tableExtending c₀ gS)) gFine) (k (ReaderReply.ofBool true))).run
-              (s, sB)))}[z.2.bad = true] := by
-      refine prEvent_bind_congr _ _ _ _ _ fun gS => ?_
-      refine prEvent_bind_congr _ _ _ _ _ fun gFine => ?_
-      -- The bad flag ignores `cacheBad`, so the `cacheBad` projection leaves it unchanged.
-      have hirr := simulateQ_multipleBadTableHandlerFine_cacheBad_irrelevant
-        (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-          (OracleComp.tableExtending c₀ gS)) gFine (k (ReaderReply.ofBool true)) s
-        (multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag) gFine transcript sB) sB
-        sB.cacheBad rfl rfl rfl
-      rw [prEvent_map, prEvent_map]
-      have h := congrArg (fun X => Pr{let z ← X}[z.2.2.bad = true]) hirr
-      simp only at h
-      rw [prEvent_map, prEvent_map] at h
-      exact h
-    -- Rewrite LHS-output and BAD to the unperturbed `(s, sB)` state, then apply the IH.
-    rw [hLHS_irr, hBAD_irr]
-    refine (ih (ReaderReply.ofBool true) qR' qT s c₀ sB R'
-      (hqRk _) (hqTk _) hqRle' hc₀Inv hRespInv').trans ?_
-    rw [show ∀ a b c d : ℝ≥0∞, a + (b + c + d) = a + b + c + d from
-          fun a b c d => by ring]
-    gcongr <;> exact Nat.le_succ _
-  · -- **Case m = false.** M rejects (slot-0 miss). The S reader bit `sAcc gS` is exactly the
-    -- slot-positive collision indicator `cacheBadReader gS transcript` (the slot-0 disjunct is
-    -- ruled out by `m = false`, and slot-positive cells are uncached in `c₀` so they read raw
-    -- `gS`). Its uniform-sample mass is bounded by `|TagId|·sp/|Digest|` via
-    -- `prEvent_cacheBadReader_uniformSample_le`, charged to the slack₃ unit.
-    replace hmb : m = false := by
-      cases hm' : m with
-      | false => rfl
-      | true => exact absurd hm' hmb
-    -- Reading an uncached slot-positive cell of `tableExtending c₀ gS` returns the raw `gS`.
-    have htE : ∀ (gS : (TagId × Fin sessionsPerTag) × Nonce → Digest)
-        (tag : TagId) (sid : Fin sessionsPerTag), sid ≠ 0 →
-        OracleComp.tableExtending c₀ gS ((tag, sid), transcript.nonce) =
-          gS ((tag, sid), transcript.nonce) := fun gS tag sid hsid => by
-      change (c₀ ((tag, sid), transcript.nonce)).getD _ = _
-      rw [hc₀Inv tag sid hsid transcript.nonce]; rfl
-    -- The S reader bit unfolds to a slot-existential over the raw table.
-    have hsAccIff : ∀ gS : (TagId × Fin sessionsPerTag) × Nonce → Digest,
-        (unlinkReaderAccepts (Slot := TagId × Fin sessionsPerTag)
-          (fun slot nonce => OracleComp.tableExtending c₀ gS (slot, nonce))
-          (singlePattern (TagId := TagId) sessionsPerTag) transcript = true)
-        ↔ ∃ tag sid,
-          OracleComp.tableExtending c₀ gS ((tag, sid), transcript.nonce) = transcript.auth :=
-      fun gS => by
-        unfold unlinkReaderAccepts tagAccepts singlePattern
-        simp only [decide_eq_true_eq]
-    -- (g) Under `m = false`, the S reader bit equals the slot-positive collision flag.
-    have hsAccE : ∀ gS : (TagId × Fin sessionsPerTag) × Nonce → Digest,
-        unlinkReaderAccepts (Slot := TagId × Fin sessionsPerTag)
-          (fun slot nonce => OracleComp.tableExtending c₀ gS (slot, nonce))
-          (singlePattern (TagId := TagId) sessionsPerTag) transcript
-        = cacheBadReader (sessionsPerTag := sessionsPerTag) gS transcript := by
-      intro gS
-      rw [Bool.eq_iff_iff, hsAccIff gS, cacheBadReader_eq_true_iff]
-      constructor
-      · rintro ⟨tag, sid, hcell⟩
-        by_cases hsid0 : sid = 0
-        · -- slot-0 ⟹ would make `m = true`, contradiction with `m = false`.
-          subst hsid0
-          have hmtrue : m = true := by
-            rw [hm]
-            unfold unlinkReaderAccepts tagAccepts multiplePattern
-            simp only [decide_eq_true_eq]
-            exact ⟨tag, 0, by rw [← hcellConst tag gS]; exact hcell⟩
-          rw [hmb] at hmtrue; exact absurd hmtrue (by simp)
-        · exact ⟨tag, sid, hsid0, by rw [← htE gS tag sid hsid0]; exact hcell⟩
-      · rintro ⟨tag, sid, hsid, hcell⟩
-        exact ⟨tag, sid, by rw [htE gS tag sid hsid]; exact hcell⟩
-    -- Rewrite the M bit to `false` (LHS/BAD) and the actual S bit to `cacheBadReader` (RHS).
-    rw [hmb]
-    simp only [hsAccE]
-    -- Strip the `multipleBadReaderAdvance` perturbation from the LHS-output and BAD terms: the
-    -- output bool and the bad flag both ignore `cacheBad`, so per-`gS,gFine` the run
-    -- distribution is unchanged when starting from `(s, sB)` instead of the advanced state.
-    have hLHS_irr :
-        Pr{let b ← ((do
-          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) => z.1) <$>
-            (simulateQ (multipleBadTableHandlerFine
-              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                (OracleComp.tableExtending c₀ gS)) gFine) (k (ReaderReply.ofBool false))).run
-              (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
-                gFine transcript sB)))}[b = out]
-        = Pr{let b ← ((do
-          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) => z.1) <$>
-            (simulateQ (multipleBadTableHandlerFine
-              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                (OracleComp.tableExtending c₀ gS)) gFine) (k (ReaderReply.ofBool false))).run
-              (s, sB)))}[b = out] := by
-      refine prEvent_bind_congr _ _ _ _ _ fun gS => ?_
-      refine prEvent_bind_congr _ _ _ _ _ fun gFine => ?_
-      -- The output bool ignores `cacheBad`, so the `cacheBad` projection leaves it unchanged.
-      have hirr := simulateQ_multipleBadTableHandlerFine_cacheBad_irrelevant
-        (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-          (OracleComp.tableExtending c₀ gS)) gFine (k (ReaderReply.ofBool false)) s
-        (multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag) gFine transcript sB) sB
-        sB.cacheBad rfl rfl rfl
-      rw [prEvent_map, prEvent_map]
-      have h := congrArg (fun X => Pr{let z ← X}[z.1 = out]) hirr
-      simp only at h
-      rw [prEvent_map, prEvent_map] at h
-      exact h
-    have hBAD_irr :
-        Pr{let z ← ((do
-          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-              (z.1, z.2.2)) <$>
-            (simulateQ (multipleBadTableHandlerFine
-              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                (OracleComp.tableExtending c₀ gS)) gFine) (k (ReaderReply.ofBool false))).run
-              (s, multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag)
-                gFine transcript sB)))}[z.2.bad = true]
-        = Pr{let z ← ((do
-          let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-          (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-              (z.1, z.2.2)) <$>
-            (simulateQ (multipleBadTableHandlerFine
-              (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-                (OracleComp.tableExtending c₀ gS)) gFine) (k (ReaderReply.ofBool false))).run
-              (s, sB)))}[z.2.bad = true] := by
-      refine prEvent_bind_congr _ _ _ _ _ fun gS => ?_
-      refine prEvent_bind_congr _ _ _ _ _ fun gFine => ?_
-      -- The bad flag ignores `cacheBad`, so the `cacheBad` projection leaves it unchanged.
-      have hirr := simulateQ_multipleBadTableHandlerFine_cacheBad_irrelevant
-        (slotZeroSubTable (sessionsPerTag := sessionsPerTag)
-          (OracleComp.tableExtending c₀ gS)) gFine (k (ReaderReply.ofBool false)) s
-        (multipleBadReaderAdvance (sessionsPerTag := sessionsPerTag) gFine transcript sB) sB
-        sB.cacheBad rfl rfl rfl
-      rw [prEvent_map, prEvent_map]
-      have h := congrArg (fun X => Pr{let z ← X}[z.2.2.bad = true]) hirr
-      simp only at h
-      rw [prEvent_map, prEvent_map] at h
-      exact h
-    rw [hLHS_irr, hBAD_irr]
-    refine (ih (ReaderReply.ofBool false) qR' qT s c₀ sB R'
-      (hqRk _) (hqTk _) hqRle' hc₀Inv hRespInv').trans ?_
-    -- **Asymmetric discard.** Replace the S reader bit `false` by its actual value
-    -- `cacheBadReader gS`. For every `gS` with `cacheBadReader gS = false` the bit is `false`
-    -- and the two S-runs coincide; for the rest, drop the `false`-run summand (≤ 1) and charge
-    -- its uniform mass to the `E`-event. The `E`-mass is `≤ |TagId| * sessionsPerTag / |Digest|`.
-    have hEmass :
-        Pr{let gS ← ($ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest))}[
-          cacheBadReader (sessionsPerTag := sessionsPerTag) gS transcript = true] ≤
-          ((Fintype.card TagId * sessionsPerTag : ℕ) : ℝ≥0∞) /
-            (Fintype.card Digest : ℝ≥0∞) :=
-      prEvent_cacheBadReader_uniformSample_le (TagId := TagId) (Nonce := Nonce)
-        (Digest := Digest) (sessionsPerTag := sessionsPerTag) transcript
-    have hDiscard :
-        Pr{let b ← (do
-            let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-            (simulateQ (singleTableHandler (OracleComp.tableExtending c₀ gS))
-              (k (ReaderReply.ofBool false))).run' s)}[b = out] ≤
-          Pr{let b ← (do
-            let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-            (simulateQ (singleTableHandler (OracleComp.tableExtending c₀ gS))
-              (k (ReaderReply.ofBool
-                (cacheBadReader (sessionsPerTag := sessionsPerTag) gS transcript)))).run' s)}[
-            b = out] +
-          ((Fintype.card TagId * sessionsPerTag : ℕ) : ℝ≥0∞) /
-            (Fintype.card Digest : ℝ≥0∞) := by
-      let : MeasurableSpace ((TagId × Fin sessionsPerTag) × Nonce → Digest) := ⊤
-      rw [prEvent_eq_evalDist_singleton, prEvent_eq_evalDist_singleton]
-      refine (evalDist_bind_apply_le_of_discard _ _
-        (fun gS => (simulateQ (singleTableHandler (OracleComp.tableExtending c₀ gS))
-          (k (ReaderReply.ofBool (cacheBadReader
-            (sessionsPerTag := sessionsPerTag) gS transcript)))).run' s) measurable_from_top
-        measurable_from_top (bad := {gS | cacheBadReader
-          (sessionsPerTag := sessionsPerTag) gS transcript = true})
-        MeasurableSet.of_discrete ?_ (measurableSet_singleton out)).trans ?_
-      · exact Filter.Eventually.of_forall fun gS hg => by
-          have hcb : cacheBadReader (sessionsPerTag := sessionsPerTag) gS transcript = false :=
-            by simpa only [Set.mem_ofPred_eq, Bool.not_eq_true] using hg
-          rw [hcb]
-      · apply add_le_add le_rfl
-        rwa [prEvent_eq_evalDist_of_discrete] at hEmass
-    -- Flatten the right-hand slack and split the `(qR'+1)` units so the discard's `T·sp/|D|`
-    -- and the `≤`-monotone `qR' ≤ qR'+1` headroom land in their own summands.
-    have hsplitR : ((qR' + 1) * Fintype.card TagId : ℕ) =
-        (qR' * Fintype.card TagId : ℕ) + Fintype.card TagId := by ring
-    have hsplitC : ((qR' + 1) * Fintype.card TagId * sessionsPerTag : ℕ) =
-        (qR' * Fintype.card TagId * sessionsPerTag : ℕ) +
-          Fintype.card TagId * sessionsPerTag := by ring
-    rw [hsplitC, hsplitR, Nat.cast_add, Nat.cast_add, ENNReal.add_div, ENNReal.add_div]
-    -- The discard's `T·sp/|D|` charge pairs with the `qR'+1 = qR'+1` headroom unit on the
-    -- `C`-slack; the extra `T/|D|` unit on the `A`-slack is pure (≥ 0) headroom.
-    set S0 : ℝ≥0∞ := Pr{let b ← (do
-        let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-        (simulateQ (singleTableHandler (OracleComp.tableExtending c₀ gS))
-          (k (ReaderReply.ofBool false))).run' s)}[b = out] with hS0
-    set Scb : ℝ≥0∞ := Pr{let b ← (do
-        let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-        (simulateQ (singleTableHandler (OracleComp.tableExtending c₀ gS))
-          (k (ReaderReply.ofBool
-            (cacheBadReader (sessionsPerTag := sessionsPerTag) gS transcript)))).run' s)}[
-        b = out] with hScb
-    set BADt : ℝ≥0∞ := Pr{let z ← ((do
-        let gS ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-        let gFine ← $ᵗ ((TagId × Fin sessionsPerTag) × Nonce → Digest)
-        (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-            (z.1, z.2.2)) <$>
-          (simulateQ (multipleBadTableHandlerFine (slotZeroSubTable (sessionsPerTag :=
-            sessionsPerTag) (OracleComp.tableExtending c₀ gS)) gFine)
-            (k (ReaderReply.ofBool false))).run (s, sB)))}[z.2.bad = true] with hBADt
-    set Tsp : ℝ≥0∞ := ((Fintype.card TagId * sessionsPerTag : ℕ) : ℝ≥0∞) /
-      (Fintype.card Digest : ℝ≥0∞) with hTsp
-    set A : ℝ≥0∞ := ((qR' * Fintype.card TagId : ℕ) : ℝ≥0∞) /
-      (Fintype.card Digest : ℝ≥0∞) with hA
-    set Td : ℝ≥0∞ := (Fintype.card TagId : ℝ≥0∞) / (Fintype.card Digest : ℝ≥0∞) with hTd
-    set B : ℝ≥0∞ := ((qRInit * qT : ℕ) : ℝ≥0∞) / (Fintype.card Nonce : ℝ≥0∞) with hB
-    set C : ℝ≥0∞ := ((qR' * Fintype.card TagId * sessionsPerTag : ℕ) : ℝ≥0∞) /
-      (Fintype.card Digest : ℝ≥0∞) with hC
-    -- Goal: `S0 + BADt + A + B + C ≤ Scb + BADt + (A + Td) + B + (C + Tsp)`.
-    calc S0 + BADt + A + B + C
-        ≤ (Scb + Tsp) + BADt + A + B + C := by gcongr
-      _ ≤ Scb + BADt + (A + Td) + B + (C + Tsp) := by
-          rw [show (Scb + Tsp) + BADt + A + B + C
-                = Scb + BADt + A + B + (C + Tsp) from by ring,
-              show Scb + BADt + (A + Td) + B + (C + Tsp)
-                = (Scb + BADt + A + B + (C + Tsp)) + Td from by ring]
-          exact le_self_add
-      _ = Scb + BADt + (A + Td + B + (C + Tsp)) := by ring
+    exact le_self_add
+  | false =>
+    -- M rejects (slot-0 miss), so the S reader bit is the slot-positive collision indicator
+    -- `cacheBadReader gS transcript`. Its uniform-sample mass is the charged slack₃ unit.
+    simp only [fun gS => unlinkReaderAccepts_tableExtending_eq_cacheBadReader
+      (fun tag sid hsid => hc₀Inv tag sid hsid transcript.nonce) gS ((hmConst gS).trans hmb)]
+    exact prEvent_singleTableHandler_run'_reject_le_cacheBadReader_add out c₀ transcript k s
 
 end UnlinkReduction
 

@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 public import VCVio.OracleComp.Support
 public import VCVio.OracleComp.SimSemantics.SimulateQ
+public import VCVio.OracleComp.SimSemantics.SimulateQ.Support
 public import ToMathlib.Control.WriterT
 public import ToMathlib.Control.StateT
 public import ToMathlib.Control.WriterT.State
@@ -39,6 +40,9 @@ compose.
 
 ## Main statements
 
+* `OracleComp.mem_support_of_mem_support_simulateQ_writerT_run` (monoid logs),
+  `OracleComp.mem_support_of_mem_support_simulateQ_writerT_run_append` (append logs): the output of
+  a writer run is in the support of the original computation.
 * `OracleComp.fst_map_writerT_run_simulateQ`: if, once its log is dropped, each query of a
   handler in `WriterT ω (OracleComp spec)` is the query itself, then dropping the log of a run
   gives back the original computation.
@@ -111,6 +115,39 @@ is the new `σ` state paired with `w ++ w'`. This is the state-over-writer versi
     StateT.mk fun p => (fun z => (z.1.1, (z.1.2, p.2 ++ z.2))) <$> ((impl t).run p.1).run
 
 end QueryImpl
+
+namespace OracleComp
+
+variable {ι : Type*} {spec : OracleSpec ι} {α ω : Type w}
+
+/-- If `z` is in the support of a writer run of `oa` with a monoid log, its output `z.1` is in the
+support of `oa`. The statement forgets the log and does not bound it. For a log that is appended,
+such as a `QueryLog`, use `mem_support_of_mem_support_simulateQ_writerT_run_append`. -/
+theorem mem_support_of_mem_support_simulateQ_writerT_run
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [LawfulMonadAttach n]
+    [Monoid ω] (impl : QueryImpl spec (WriterT ω n)) (oa : OracleComp spec α)
+    {z : α × ω} (hz : z ∈ support (simulateQ impl oa).run) : z.1 ∈ support oa :=
+  support_simulateQ_subset impl oa (MonadAttach.mem_support_of_run_writerT hz)
+
+/-- If `z` is in the support of a writer run of `oa` with an appended log, such as a list or a
+`QueryLog`, its output `z.1` is in the support of `oa`. For a monoid log use
+`mem_support_of_mem_support_simulateQ_writerT_run`. -/
+theorem mem_support_of_mem_support_simulateQ_writerT_run_append
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [LawfulMonadAttach n]
+    [EmptyCollection ω] [Append ω] [LawfulAppend ω]
+    (impl : QueryImpl spec (WriterT ω n)) (oa : OracleComp spec α)
+    {z : α × ω} (hz : z ∈ support (simulateQ impl oa).run) : z.1 ∈ support oa := by
+  induction oa using OracleComp.inductionOn generalizing z with
+  | pure x =>
+    rw [simulateQ_pure, WriterT.run_pure'] at hz
+    simp [← LawfulMonadAttach.eq_of_canReturn_pure hz]
+  | query_bind t k ih =>
+    rw [simulateQ_bind, simulateQ_spec_query, WriterT.run_bind'] at hz
+    obtain ⟨y, -, hy⟩ := LawfulMonadAttach.canReturn_bind_imp' hz
+    obtain ⟨y', hy', rfl⟩ := LawfulMonadAttach.canReturn_map_imp' hy
+    exact (mem_support_bind_iff _ _ _).2 ⟨y.1, mem_support_query t y.1, (ih y.1 (z := y') hy' :)⟩
+
+end OracleComp
 
 namespace OracleComp
 

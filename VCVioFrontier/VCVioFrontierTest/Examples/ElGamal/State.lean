@@ -50,9 +50,11 @@ example (n a b : ℕ) (rest : List ℕ) (m : F.Carrier (desc n)) :
 
 /-- Encoded procedures for the same adversary. -/
 @[expose] noncomputable def words : Encryption.WordAdversary where
-  choose n pk := pure ((dropFrame pk, F.encode (desc n) 0), dropFrame pk)
-  guess _ st ct := pure (decide (dropFrame ct = st))
+  choose n pk := pure
+    { msg₀ := dropDelimited pk, msg₁ := F.encode (desc n) 0, state := dropDelimited pk }
+  guess _ st ct := pure (decide (dropDelimited ct = st))
 
+open scoped Encryption in
 /-- The word procedures realize the typed stateful adversary. -/
 noncomputable def realization (hd : ComputableInPolyTime desc encUnary F.encDesc) :
     AdversaryRealization F desc (typed F desc) where
@@ -62,11 +64,14 @@ noncomputable def realization (hd : ComputableInPolyTime desc encUnary F.encDesc
     · apply IsPPTOn.isPPT
       apply ComputableInPolyTime.isPPTOn
       change ComputableInPolyTime
-        (fun p : ℕ × List Bool => ((dropFrame p.2, F.encode (desc p.1) 0), dropFrame p.2)) _ _
+        (fun p : ℕ × List Bool => ({
+          msg₀ := dropDelimited p.2
+          msg₁ := F.encode (desc p.1) 0
+          state := dropDelimited p.2 } : Encryption.ChoiceOut (List Bool))) _ _
       polytime
     · apply ComputableInPolyTime.isPPTOn
       change ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-        decide (dropFrame p.2.2 = p.2.1)) _ _
+        decide (dropDelimited p.2.2 = p.2.1)) _ _
       polytime
   state n := ⟨F.encode (desc n), F.encode_injective (desc n)⟩
   choose := by
@@ -76,7 +81,7 @@ noncomputable def realization (hd : ComputableInPolyTime desc encUnary F.encDesc
   guess := by
     intro n st v w
     change F.Carrier (desc n) at st
-    simp only [words, typed, Cslib.ProbComp.eval_pure, dropFrame_encPair_encBits]
+    simp only [words, typed, Cslib.ProbComp.eval_pure, dropDelimited_encProd_encBits]
     change PMF.pure (decide (F.encode _ w = F.encode _ st)) = PMF.pure (decide (w = st))
     exact congrArg PMF.pure (decide_eq_decide.mpr (F.encode_injective _).eq_iff)
 

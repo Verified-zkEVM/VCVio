@@ -33,22 +33,16 @@ def halfPreimages (decode : X → Option (Y × Y)) (D : X → Option Y) : Set Y 
 theorem ncard_halfPreimages_le (decode : X → Option (Y × Y)) (D : X → Option Y)
     (hD : {x | D x ≠ none}.Finite) :
     (halfPreimages decode D).ncard ≤ 2 * {x | D x ≠ none}.ncard := by
-  classical
-  let P : Set (Y × Y) := Option.some ⁻¹' (decode '' {x | D x ≠ none})
-  have hfin : P.Finite := (hD.image decode).preimage (fun _ _ _ _ h => Option.some.inj h)
-  have hcard : P.ncard ≤ {x | D x ≠ none}.ncard :=
-    (Set.ncard_le_ncard_of_injOn Option.some (fun _ hc => hc)
-      (fun _ _ _ _ h => Option.some.inj h) (hD.image decode)).trans (Set.ncard_image_le hD)
-  have hsub : halfPreimages decode D ⊆ Prod.fst '' P ∪ Prod.snd '' P := by
-    rintro y ⟨x, c, hx, hd, hy | hy⟩
-    · exact Or.inl ⟨c, ⟨x, hx, hd⟩, hy.symm⟩
-    · exact Or.inr ⟨c, ⟨x, hx, hd⟩, hy.symm⟩
-  calc (halfPreimages decode D).ncard
-      ≤ (Prod.fst '' P ∪ Prod.snd '' P).ncard :=
-        Set.ncard_le_ncard hsub ((hfin.image _).union (hfin.image _))
-    _ ≤ (Prod.fst '' P).ncard + (Prod.snd '' P).ncard := Set.ncard_union_le _ _
-    _ ≤ P.ncard + P.ncard := add_le_add (Set.ncard_image_le hfin) (Set.ncard_image_le hfin)
-    _ ≤ 2 * {x | D x ≠ none}.ncard := by omega
+  rw [← Set.ncard_image_of_injective _ (Option.some_injective Y)]
+  have hsub : some '' halfPreimages decode D ⊆
+      (fun x => (decode x).map Prod.fst) '' {x | D x ≠ none} ∪
+        (fun x => (decode x).map Prod.snd) '' {x | D x ≠ none} := by
+    rintro _ ⟨_, ⟨x, c, hx, hd, rfl | rfl⟩, rfl⟩
+    exacts [.inl ⟨x, hx, by simp [hd]⟩, .inr ⟨x, hx, by simp [hd]⟩]
+  refine (Set.ncard_le_ncard hsub ((hD.image _).union (hD.image _))).trans ?_
+  rw [two_mul]
+  exact (Set.ncard_union_le _ _).trans
+    (add_le_add (Set.ncard_image_le hD) (Set.ncard_image_le hD))
 
 /-- Every recovered label belongs to a set containing the root and closed under resolved
 children. -/
@@ -57,37 +51,19 @@ theorem treeWith_get_mem (resolve : Address → Y → Option (Y × Y)) (S : Set 
     (s : Skeleton) (addressKey : SkeletonInternalIndex s → Address) (root : Y)
     (hroot : root ∈ S) (i : SkeletonNodeIndex s) {u : Y}
     (h : (treeWith resolve s addressKey root).get i = some u) : u ∈ S := by
-  induction s generalizing root u with
+  induction s generalizing root with
   | leaf => cases i; cases h; exact hroot
   | internal l r ihl ihr =>
-      cases hc : resolve (addressKey .ofInternal) root with
-      | none =>
-          cases i with
-          | ofInternal =>
-              simp only [treeWith, hc, FullData.get_internal, Option.some.injEq] at h
-              exact h ▸ hroot
-          | ofLeft i =>
-              simp only [treeWith, hc, FullData.get_internal_ofLeft] at h
-              have hn := populateDown_none_get_eq_none (fun _ : Option Y => (none, none)) rfl i
-              rw [hn] at h
-              cases h
-          | ofRight i =>
-              simp only [treeWith, hc, FullData.get_internal_ofRight] at h
-              have hn := populateDown_none_get_eq_none (fun _ : Option Y => (none, none)) rfl i
-              rw [hn] at h
-              cases h
-      | some c =>
-          have hmem := hclosed _ root hroot c hc
-          cases i with
-          | ofInternal =>
-              simp only [treeWith, hc, FullData.get_internal, Option.some.injEq] at h
-              exact h ▸ hroot
-          | ofLeft i =>
-              exact ihl (fun a => addressKey (.ofLeft a)) c.1 hmem.1 i (by
-                simpa only [treeWith, hc, FullData.get_internal_ofLeft] using h)
-          | ofRight i =>
-              exact ihr (fun a => addressKey (.ofRight a)) c.2 hmem.2 i (by
-                simpa only [treeWith, hc, FullData.get_internal_ofRight] using h)
+      have hnone := fun s => @populateDown_none_get_eq_none Y s (fun _ => (none, none)) rfl
+      rw [treeWith] at h
+      split at h
+      · cases i <;> simp_all
+      · next hc =>
+        have hmem := hclosed _ root hroot _ hc
+        cases i with
+        | ofInternal => simp_all
+        | ofLeft i => exact ihl _ _ hmem.1 i h
+        | ofRight i => exact ihr _ _ hmem.2 i h
 
 /-- Resolvers agreeing at every reached label reconstruct the same partial tree. -/
 theorem treeWith_eq_of_eqOn (before after : Address → Y → Option (Y × Y)) (S : Set Y)
@@ -95,17 +71,11 @@ theorem treeWith_eq_of_eqOn (before after : Address → Y → Option (Y × Y)) (
     (heq : ∀ address u, u ∈ S → after address u = before address u)
     (s : Skeleton) (addressKey : SkeletonInternalIndex s → Address) (root : Y) (hroot : root ∈ S) :
     treeWith after s addressKey root = treeWith before s addressKey root := by
-  induction s generalizing root with
-  | leaf => rfl
-  | internal l r ihl ihr =>
-      simp only [treeWith, heq _ root hroot]
-      cases hc : before (addressKey .ofInternal) root with
-      | none => rfl
-      | some c =>
-          have hm := hclosed _ root hroot c hc
-          rcases c with ⟨a, b⟩
-          dsimp only at hm ⊢
-          rw [ihl (fun a => addressKey (.ofLeft a)) a hm.1,
-            ihr (fun a => addressKey (.ofRight a)) b hm.2]
+  fun_induction treeWith before s addressKey root with
+  | case1 => rfl
+  | case2 => simp_all [treeWith]
+  | case3 _ _ root _ _ _ hc ihl ihr =>
+      have hmem := hclosed _ root hroot _ hc
+      simp [treeWith, heq _ root hroot, hc, ihl hmem.1, ihr hmem.2]
 
 end MerkleTreeExtractor

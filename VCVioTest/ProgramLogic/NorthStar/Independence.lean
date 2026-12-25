@@ -67,7 +67,7 @@ example (n : ℕ) :
   fail_if_success (pvcgen; done)
   have h := SampleableType.map_uniformSample_evalDistEq_of_bijective
     (Function.Involutive.bijective (f := fun z : BitVec n × BitVec n => (z.1 ^^^ z.2, z.2))
-      fun z => by simp [BitVec.xor_assoc])
+      fun z => by simp)
   simpa only [SampleableType.uniformSample_prod_eq_bind, map_bind, map_pure] using h
 
 /-- A one-time pad with a fresh key is independent of the message. -/

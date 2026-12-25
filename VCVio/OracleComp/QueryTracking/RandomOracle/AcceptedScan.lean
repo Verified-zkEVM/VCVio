@@ -54,9 +54,8 @@ theorem scan_cons (accepted : Finset Y) (encode : X → A) (x : X) (xs : List X)
       let y ← liftM ((A →ₒ Y).query (encode x))
       if y ∈ accepted then pure (some x) else scan accepted encode xs) := by
   simp only [scan, scanWithAnswer, map_bind]
-  apply bind_congr
-  intro y
-  by_cases hy : y ∈ accepted <;> simp [hy]
+  refine bind_congr fun y => ?_
+  split_ifs <;> simp
 
 variable [SampleableType Y]
 
@@ -65,9 +64,7 @@ omit [DecidableEq Y] in
 theorem acceptanceProbability_eq_card [Fintype Y] (accepted : Finset Y) :
     Pr{let y ← $ᵗ Y}[y ∈ accepted] = accepted.card / (Fintype.card Y : ℝ≥0∞) := by
   classical
-  rw [SampleableType.prEvent_uniformSample]
-  have h : Finset.univ.filter (fun y : Y => y ∈ accepted) = accepted := by ext; simp
-  rw [h]
+  rw [SampleableType.prEvent_uniformSample, Finset.filter_univ_mem]
 
 open scoped Classical in
 /-- Evaluate an event on the returned position and full answer using the initial table. -/
@@ -86,11 +83,8 @@ private theorem answerProbability_congr (accepted : Finset Y) (encode : X → A)
   induction xs with
   | nil => rfl
   | cons x xs ih =>
-    simp only [answerProbability, List.foldr_cons]
-    rw [agree x (by simp)]
-    have tail := ih (fun x hx => agree x (by simp [hx]))
-    unfold answerProbability at tail
-    rw [tail]
+    simp only [answerProbability, List.foldr_cons] at ih ⊢
+    rw [agree x List.mem_cons_self, ih fun x hx => agree x (List.mem_cons_of_mem _ hx)]
 
 variable [DecidableEq A]
 
@@ -114,25 +108,19 @@ theorem prEvent_scanWithAnswer (accepted : Finset Y) (encode : X → A) (xs : Li
       · simp [valid, answerProbability, hc]
       · simpa [valid, answerProbability, hc] using ih rest cache
     | none =>
-      rw [QueryImpl.withCaching_run_none _ hc]
-      simp only [uniformSampleImpl]
-      erw [bind_map_left]
+      simp only [QueryImpl.withCaching_run_none _ hc, uniformSampleImpl_apply, bind_map_left]
       rw [OracleComp.prEvent_bind_eq_tsum]
       simp only [answerProbability, List.foldr_cons, hc]
       change _ = Pr{let y ← $ᵗ Y}[y ∈ accepted ∧ event (some (x, y))] +
         Pr{let y ← $ᵗ Y}[y ∉ accepted] * answerProbability accepted encode cache event xs
       rw [OracleComp.prEvent_eq_tsum_ite, OracleComp.prEvent_eq_tsum_ite,
         ← ENNReal.tsum_mul_right, ← tsum_add]
-      apply tsum_congr
-      intro y
+      refine tsum_congr fun y => ?_
       by_cases valid : y ∈ accepted
       · by_cases hit : event (some (x, y)) <;> simp [valid, hit]
-      · have outside := answerProbability_congr accepted encode
-            (cache.cacheQuery (encode x) y) cache event xs (fun z hz =>
-              QueryCache.cacheQuery_of_ne cache y fun heq =>
-                fresh (List.mem_map.mpr ⟨z, hz, heq⟩))
-        simp only [valid, ↓reduceIte, false_and, not_false_eq_true, zero_add]
-        rw [ih rest, outside]
+      · simp only [valid, ↓reduceIte, false_and, not_false_eq_true, zero_add]
+        rw [ih rest, answerProbability_congr accepted encode _ cache event xs fun z hz =>
+          QueryCache.cacheQuery_of_ne cache y (ne_of_mem_of_not_mem (List.mem_map_of_mem hz) fresh)]
 
 /-- Specializing the answer law to one target gives its probability of selection. -/
 theorem probability_eq_fold [DecidableEq X] (accepted : Finset Y) (encode : X → A) (xs : List X)
@@ -146,16 +134,13 @@ theorem probability_eq_fold [DecidableEq X] (accepted : Finset Y) (encode : X �
   let event (r : Option (X × Y)) := r.map Prod.fst = some target
   have h := prEvent_scanWithAnswer accepted encode xs hnodup cache event
   simp only [scan, simulateQ_map, StateT.run_map, prEvent_norm]
-  change Pr{let z ← (simulateQ randomOracle (scanWithAnswer accepted encode xs)).run cache}[
-    event z.1] = _
-  rw [h]
+  refine h.trans ?_
   clear h hnodup
   unfold answerProbability
   induction xs with
   | nil => simp [event]
   | cons x xs ih =>
-    simp only [List.foldr_cons]
-    rw [ih]
+    rw [List.foldr_cons, List.foldr_cons, ih]
     cases cache (encode x) with
     | some w =>
       by_cases ok : w ∈ accepted <;> by_cases atTarget : x = target <;> simp [ok, event, atTarget]

@@ -58,8 +58,8 @@ private theorem loggedNonce_eq {setup : Setup} {base : Bytes → HashOutput} {me
   let sig := cellSig setup.warm setup.sk (memo f) word
   have reply : has.choose.2 = some sig.toBytes := by
     have h := tracks.2 _ has.choose_spec.1
-    rw [signingResult, drawSigningDigest, has.choose_spec.2, assembleSignature] at h
-    exact h
+    simpa only [signingResult, drawSigningDigest, has.choose_spec.2, assembleSignature,
+      Option.map_some] using h
   exact (loggedNonce_of_reply log f has sig reply).trans
     (cellSig_randomizer setup.warm setup.sk (memo f) word)
 

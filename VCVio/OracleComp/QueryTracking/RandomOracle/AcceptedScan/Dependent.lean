@@ -125,9 +125,7 @@ theorem prEvent_scan_eq_none (accepted : Finset Y) (encode : X → A) (xs : List
     (xs.map encode) distinct cache (by simpa using fresh)
   have rate :
       (fun a : A => Pr{let u ← $ᵗ (A →ₒ Y).Range a}[decide (u ∈ accepted) = false]) =
-        fun _ => Pr{let y ← $ᵗ Y}[y ∉ accepted] := by
-    funext a
-    simp
+        fun _ => Pr{let y ← $ᵗ Y}[y ∉ accepted] := by simp
   rw [← map_scanWithAnswer_eq_scanKeys, rate, List.map_const', List.prod_replicate,
     List.length_map] at h
   simp only [scan, simulateQ_map, StateT.run_map, prEvent_norm] at h ⊢

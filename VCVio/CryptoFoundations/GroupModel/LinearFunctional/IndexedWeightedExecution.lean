@@ -129,9 +129,8 @@ theorem indexedWeightedExtractionProgram_evalDistEq_finite_table {F I M R G V α
           (z.1, z.2, weightedValue H (terms (target z.1)))) <$>
           (simulateQ (indexedWeightedTableOracle terms H hash sign hashRep signRep)
         oa).run initial) := by
-  refine (simulateQ_romImpl_evalDistEq_finite_table S _ h fallback).trans ?_
-  apply _root_.EvalDistEq.bind_right
-  intro table
+  refine (simulateQ_romImpl_evalDistEq_finite_table S _ h fallback).trans
+    (_root_.EvalDistEq.bind_right _ fun table => ?_)
   rw [indexedWeightedExtractionProgram_table]
 
 end GroupModel.LinearFunctional

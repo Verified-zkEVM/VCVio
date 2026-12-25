@@ -40,14 +40,9 @@ theorem collectChildren_run_step {C W : Type}
   cases pool with
   | nil => simp at hlen
   | cons c cs =>
-      have hn : n = cs.length := by simpa using hlen.symm
-      subst n
+      obtain rfl : cs.length = n := by simpa using hlen
       simp only [collectChildren_cons, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
-      congr 1
-      funext i
-      congr 1
-      funext z
-      cases z.1 <;> simp only [StateT.run_map]
+      exact bind_congr fun i => bind_congr fun z => by cases z.1 <;> simp only [StateT.run_map]
 
 /-- Execute a probabilistic child and add its reported cost to the running counter. -/
 @[expose] def chargedChild {C W : Type} (child : C → ProbComp (Option W × ℕ))
@@ -77,8 +72,7 @@ private theorem collect_table_step {W : Type}
       collectTableStep sample r n table count := by
   rw [collectChildren_run_step sample tableChild r table n hlen count]
   simp only [tableChild, StateT.run_mk, pure_bind, collectTableStep]
-  congr 1
-  funext i
+  refine bind_congr fun i => ?_
   rw [List.getElem?_eq_getElem (by omega)]
   rfl
 
@@ -180,19 +174,10 @@ private theorem thresholdChildren_run_step {C W : Type}
   cases pool with
   | nil => simp at hlen
   | cons c cs =>
-      have hn : n = cs.length := by simpa using hlen.symm
-      subst n
-      simp only [thresholdChildren, StateT.run_bind, StateT.run_lift,
-        bind_assoc, pure_bind]
-      congr 1
-      funext i
-      congr 1
-      funext z
-      cases z.1 with
-      | none => rfl
-      | some w =>
-          rw [StateT.run_bind]
-          simp only [StateT.run_pure, bind_pure_comp]
+      obtain rfl : cs.length = n := by simpa using hlen
+      simp only [thresholdChildren, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+      refine bind_congr fun i => bind_congr fun z => ?_
+      cases z.1 <;> simp only [bind_pure_comp, StateT.run_map, StateT.run_pure]
 
 private theorem threshold_table_step {W : Type}
     (sample : (n : ℕ) → ProbComp (Fin (n + 1))) (r : ℕ)
@@ -201,8 +186,7 @@ private theorem threshold_table_step {W : Type}
       thresholdTableStep sample r n table count := by
   rw [thresholdChildren_run_step sample tableChild r table n hlen count]
   simp only [tableChild, StateT.run_mk, pure_bind, thresholdTableStep]
-  congr 1
-  funext i
+  refine bind_congr fun i => ?_
   rw [List.getElem?_eq_getElem (by omega)]
   rfl
 
@@ -306,13 +290,8 @@ theorem thresholdChildren_table {W : Type} (r : ℕ) (z : Option W × ℕ)
                 ((z :: zs).eraseIdx i)) := by
   rw [thresholdChildren_run_step _ tableChild r (z :: zs) zs.length rfl count]
   simp only [tableChild, StateT.run_mk, pure_bind]
-  congr 1
-  funext i
-  cases h : ((z :: zs)[(i : ℕ)]).1 with
-  | none => rfl
-  | some w =>
-      rw [collectChildren_table _ _ _ rfl]
-      simp only [Functor.map_map]
+  refine bind_congr fun i => ?_
+  cases ((z :: zs)[(i : ℕ)]).1 <;> simp only [collectChildren_table _ _ _ rfl, Functor.map_map]
 
 /-- A deterministic child table is evaluated by the threshold drawing procedure, retaining
 successful witnesses and charging the sum of all inspected entry costs. -/
@@ -323,18 +302,12 @@ theorem thresholdChildren_table_draws {W : Type} (k : ℕ)
         (if (d.filterMap Prod.fst).length = k then some (d.filterMap Prod.fst) else none,
           count + (d.map Prod.snd).sum)) <$>
         ProbComp.thresholdDraws (fun z : Option W × ℕ => z.1.isSome) k pool := by
-  cases k with
-  | zero => simp [thresholdChildren]
-  | succ r =>
-      cases pool with
-      | nil => simp [thresholdChildren]
-      | cons z zs =>
-          rw [thresholdChildren_table, ProbComp.thresholdDraws_cons, map_bind]
-          congr 1
-          funext i
-          cases h : ((z :: zs)[(i : ℕ)]).1 with
-          | none => simp [h]
-          | some w =>
-              simp [h, Functor.map_map, Nat.add_assoc]
+  rcases k with _ | r
+  · simp [thresholdChildren]
+  rcases pool with _ | ⟨z, zs⟩
+  · simp [thresholdChildren]
+  rw [thresholdChildren_table, ProbComp.thresholdDraws_cons, map_bind]
+  refine bind_congr fun i => ?_
+  cases h : ((z :: zs)[(i : ℕ)]).1 <;> simp [h, Functor.map_map, Nat.add_assoc]
 
 end Rewinding

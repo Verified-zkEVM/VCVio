@@ -375,7 +375,7 @@ theorem native_cold_keygen_provenance
         paid = ((0, 0), false) ∧ C = ∅ ∧
         (∀ k : PrfKey FIPS205.core,
           (D (.inl (.inl k))).isSome ∨ .inl (.inl k) ∈ pending →
-            IsHonestKey FIPS205.params FIPS205.core k.1) ∧
+            IsHonestKey FIPS205.params FIPS205.core k.val) ∧
         (∀ (o : FIPS205.core.Y) (msg : List Byte),
           D (.inl (.inr (o, msg))) = none ∧ .inl (.inr (o, msg)) ∉ pending)
  := by

@@ -98,7 +98,7 @@ theorem sealBy_logPRF_msg33 :
     (sealBy codec (logPRF 2) (logPRF 5) pz 3 msg33).run [] =
       (sealWith toyPRF codec pz 3 (2, 5) msg33,
         [be 8 0, be 8 1, ⟨(signedBytes codec pz 3
-          (xorBytes msg33.1.data.toList (keystream toyPRF 2 33))).toArray⟩]) :=
+          (xorBytes msg33.val.data.toList (keystream toyPRF 2 33))).toArray⟩]) :=
   rfl
 
 /-- The envelope of the 33-byte message has `8 + 2 + 1 + 4 + 33 + 32 = 80` bytes. -/

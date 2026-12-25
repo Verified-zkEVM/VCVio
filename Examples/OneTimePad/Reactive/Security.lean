@@ -181,7 +181,7 @@ theorem oneTimePad_simulation (width : ℕ)
         𝒟[$ᵗ BitVec width] := by
     let e : BitVec width ≃ BitVec width :=
       ⟨fun key => key ^^^ message, fun key => key ^^^ message,
-        fun key => by simp [BitVec.xor_assoc], fun key => by simp [BitVec.xor_assoc]⟩
+        fun key => by simp, fun key => by simp⟩
     simpa only [oneTimePad, e, Equiv.coe_fn_mk] using
       (evalDist_map_equiv_of_uniform ($ᵗ BitVec width) SampleableType.evalDist_uniformSample e)
   have ht := tokenLaw_simulation (outcomeSpace := outcomeSpace)

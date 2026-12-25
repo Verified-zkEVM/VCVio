@@ -385,14 +385,15 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- The context of interval generalized XMSS with fillers `fillers`: it signs at the active epochs,
 and its root and paths are those of the tree with fillers. -/
-def intervalChainContext (P : HashInstance PP T X H h w v) (I : Interval h)
+def intervalChainContext (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) : ChainSimulationContext PP H h v :=
-  ⟨fun ep => decide (Epoch.IsActive I ep),
+  ⟨fun ep => decide (ep ∈ I),
     fun pp endpoints => GXMSS.IntervalMerkle.root P I pp endpoints fillers,
     fun pp endpoints ep => GXMSS.IntervalMerkle.authPath P I pp endpoints fillers ep⟩
 
 /-- `contextSplicedSignatureOfWord` at the context of interval generalized XMSS. -/
-private def intervalSplicedSignatureOfWord (P : HashInstance PP T X H h w v) (I : Interval h)
+private def intervalSplicedSignatureOfWord (P : HashInstance PP T X H h w v)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (response : H) (starts : Fin (2 ^ h) → Fin v → H)
     (endpoints : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) (ep : Fin (2 ^ h))
     (wr : Codeword v (2 ^ w) × R) : GXMSS.Signature R H h v :=
@@ -402,7 +403,8 @@ private def intervalSplicedSignatureOfWord (P : HashInstance PP T X H h w v) (I 
 /-- `contextSplicedSign` at the context of interval generalized XMSS. -/
 private def intervalSplicedSign [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (response : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) :=
   contextSplicedSign P enc K (intervalChainContext P I fillers)
@@ -410,14 +412,16 @@ private def intervalSplicedSign [SampleableType R]
 
 private def intervalSplicedSigningOracle [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (response : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) :=
   signingKernelOracle (intervalSplicedSign P enc K I pp guess response starts endpoints fillers)
 
 private theorem intervalSplicedSigningOracle_eq_context [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (response : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) :
     intervalSplicedSigningOracle P enc K I pp guess response starts endpoints fillers =
@@ -427,9 +431,10 @@ private theorem intervalSplicedSigningOracle_eq_context [SampleableType R]
 /-- The adversary's interaction with interval generalized XMSS whose chains are spliced at `guess`
 with `response`: the public key has the root of the tree with the spliced endpoints and the
 fillers, and signing queries are answered by `intervalSplicedSign`. -/
-noncomputable def chainSpliceView [SampleableType R]
+def chainSpliceView [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
     (response : H) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
@@ -444,7 +449,8 @@ noncomputable def chainSpliceView [SampleableType R]
 
 private theorem chainSpliceView_eq_context [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
     (response : H) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
@@ -458,7 +464,8 @@ private theorem chainSpliceView_eq_context [SampleableType R]
 
 private theorem intervalSplicedSigningOracle_used [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (response : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
     (ep : Fin (2 ^ h)) (msg first : M) (signature : Option (GXMSS.Signature R H h v))
@@ -469,10 +476,11 @@ private theorem intervalSplicedSigningOracle_used [SampleableType R]
 
 private theorem intervalSplicedSigningOracle_inactive [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (response : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
-    (ep : Fin (2 ^ h)) (msg : M) (hfresh : history ep = none) (hinactive : ¬ Epoch.IsActive I ep) :
+    (ep : Fin (2 ^ h)) (msg : M) (hfresh : history ep = none) (hinactive : ep ∉ I) :
     intervalSplicedSigningOracle P enc K I pp guess response starts endpoints fillers
       (ep, msg) history = pure (none, Function.update history ep (some (msg, none))) := by
   unfold intervalSplicedSigningOracle
@@ -482,10 +490,11 @@ private theorem intervalSplicedSigningOracle_inactive [SampleableType R]
 
 private theorem intervalSplicedSigningOracle_active [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (response : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
-    (ep : Fin (2 ^ h)) (msg : M) (hfresh : history ep = none) (hactive : Epoch.IsActive I ep) :
+    (ep : Fin (2 ^ h)) (msg : M) (hfresh : history ep = none) (hactive : ep ∈ I) :
     intervalSplicedSigningOracle P enc K I pp guess response starts endpoints fillers
       (ep, msg) history = (do
         let wr ← enc.retry ($ᵗ R) pp msg ep K
@@ -499,7 +508,7 @@ private theorem intervalSplicedSigningOracle_active [SampleableType R]
 
 private theorem intervalSplicedSigningOracle_zero [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (response : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) (history : History (Fin (2 ^ h)) M (GXMSS.Signature R H h v))
     (ep : Fin (2 ^ h)) (msg : M) (hfresh : history ep = none) :
@@ -507,12 +516,12 @@ private theorem intervalSplicedSigningOracle_zero [SampleableType R]
       (ep, msg) history = pure (none, Function.update history ep (some (msg, none))) := by
   unfold intervalSplicedSigningOracle
   rw [signingKernelOracle_unused _ _ _ _ hfresh]
-  by_cases hactive : Epoch.IsActive I ep <;>
+  by_cases hactive : ep ∈ I <;>
     simp [intervalSplicedSign, contextSplicedSign, intervalChainContext, hactive,
       IncomparableEncoding.retry] <;> rfl
 
 private theorem intervalSplicedSignatureOfWord_honest
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (guess : Guess h w v) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (ep : Fin (2 ^ h)) (wr : Codeword v (2 ^ w) × R) :
     intervalSplicedSignatureOfWord P I pp guess
@@ -536,14 +545,15 @@ algorithm of interval generalized XMSS. -/
 private theorem intervalSplicedSign_honest
     [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (starts : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) :
     intervalSplicedSign P enc K I pp guess
       (P.chain pp (guess.epoch) (guess.chain) 0
         ((guess.position).val + 1) (starts (guess.epoch) (guess.chain)))
       starts (GXMSS.endpoints P pp starts) fillers =
-    GXMSS.Interval.sign P enc K I
+    intervalSign P enc K I
       ⟨⟨pp, starts, GXMSS.endpoints P pp starts⟩, fillers⟩  := by
   funext ep msg
   have hsig : (contextSplicedSignatureOfWord (R := R) P (intervalChainContext P I fillers) pp guess
@@ -556,19 +566,20 @@ private theorem intervalSplicedSign_honest
     exact intervalSplicedSignatureOfWord_honest P I pp guess starts fillers ep wr
   dsimp only [intervalSplicedSign, contextSplicedSign]
   rw [hsig]
-  simp only [intervalChainContext, GXMSS.Interval.sign, decide_eq_true_eq]
+  simp only [intervalChainContext, intervalSign, decide_eq_true_eq]
 
 private theorem intervalSplicedSigningOracle_honest
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (guess : Guess h w v) (starts : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) :
     intervalSplicedSigningOracle P enc K I pp guess
       (P.chain pp (guess.epoch) (guess.chain) 0
         ((guess.position).val + 1) (starts (guess.epoch) (guess.chain)))
       starts (GXMSS.endpoints P pp starts) fillers =
-    signingOracle (GXMSS.Interval.scheme P enc K I)
+    signingOracle (intervalScheme P enc K I)
       ⟨⟨pp, starts, GXMSS.endpoints P pp starts⟩, fillers⟩  := by
   exact congrArg signingKernelOracle (intervalSplicedSign_honest P enc K I pp guess starts fillers)
 
@@ -576,7 +587,8 @@ private theorem intervalSplicedSigningOracle_honest
 from `starts` and `fillers`. -/
 theorem chainSpliceView_honest [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
     (pp : PP) (guess : Guess h w v) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
@@ -590,14 +602,15 @@ theorem chainSpliceView_honest [SampleableType H] [SampleableType R] [DecidableE
     (epoch, chain, position) starts fillers
   simp only [Guess.epoch, Guess.chain, Guess.position] at hend hkernel
   simp only [chainSpliceView, hend, hkernel, GXMSS.Interval.viewFromKeys,
-    SyncSignatureAlg.interactionWithKeys, GXMSS.Interval.keys_eq, GXMSS.keys]
+    SyncSignatureAlg.interactionWithKeys, intervalKeys_eq, keys]
   rfl
 
 /-- Every successful record in a replacement interaction retains its exact retry witness. -/
 private theorem chainSpliceView_successful_record_signature
      [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
     (response : H) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
@@ -621,15 +634,16 @@ private theorem chainSpliceView_successful_record_signature
     (intervalChainContext P I fillers) A pp guess response starts result hresult ep msg sig hrecord
   exact ⟨wr, hsig, hvalue⟩
 
-private theorem intervalSign_full [SampleableType R]
+private theorem exists_signatureOfWord_of_mem_support_intervalSign [SampleableType R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
-    (sk : GXMSS.Interval.SecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
+    (sk : IntervalSecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
     (sig : GXMSS.Signature R H h v)
-    (hs : some sig ∈ support (GXMSS.Interval.sign P enc K I sk ep msg)) :
+    (hs : some sig ∈ support (intervalSign P enc K I sk ep msg)) :
     ∃ wr, sig = GXMSS.Interval.signatureOfWord P I sk ep wr ∧
       enc.encode sk.complete.seed msg wr.2 ep = some wr.1 := by
-  unfold GXMSS.Interval.sign at hs
+  unfold intervalSign at hs
   split at hs
   · simp only [support_map, Set.mem_image] at hs
     obtain ⟨answer, hanswer, heq⟩ := hs
@@ -646,7 +660,8 @@ scheme's signature of a codeword that the encoding emits for its message. -/
 private theorem viewFromKeys_successful_record_signature
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP)
     (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
@@ -655,7 +670,7 @@ private theorem viewFromKeys_successful_record_signature
     (ep : Fin (2 ^ h)) (msg : M) (sig : GXMSS.Signature R H h v)
     (hrecord : let (_, _, history) := out; history ep = some (msg, some sig)) :
     ∃ wr, sig = GXMSS.Interval.signatureOfWord P I
-        (GXMSS.Interval.keys P I pp starts fillers).2 ep wr ∧
+        (intervalKeys P I pp starts fillers).2 ep wr ∧
       enc.encode pp msg wr.2 ep = some wr.1 := by
   unfold GXMSS.Interval.viewFromKeys SyncSignatureAlg.interactionWithKeys at hout
   rw [mem_support_bind_iff] at hout
@@ -663,15 +678,16 @@ private theorem viewFromKeys_successful_record_signature
   simp only [MonadAttach.mem_support] at hreturn
   obtain rfl := LawfulMonadAttach.eq_of_canReturn_pure hreturn
   exact runWithSigningOracle_preserves_successfulHistorySatisfies
-    (GXMSS.Interval.scheme P enc K I) (GXMSS.Interval.keys P I pp starts fillers).2
+    (intervalScheme P enc K I) (intervalKeys P I pp starts fillers).2
     (fun ep msg sig => ∃ wr,
-      sig = GXMSS.Interval.signatureOfWord P I (GXMSS.Interval.keys P I pp starts fillers).2
+      sig = GXMSS.Interval.signatureOfWord P I (intervalKeys P I pp starts fillers).2
         ep wr ∧ enc.encode pp msg wr.2 ep = some wr.1)
-    (intervalSign_full P enc K I (GXMSS.Interval.keys P I pp starts fillers).2)
+    (exists_signatureOfWord_of_mem_support_intervalSign P enc K I
+      (intervalKeys P I pp starts fillers).2)
     (A.forge _) emptyHistory (successfulHistorySatisfies_empty _) _ hrun ep msg sig hrecord
 
 private theorem intervalSplicedSignatureOfWord_selected
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (guess : Guess h w v) (response : H) (starts endpoints : Fin (2 ^ h) → Fin v → H)
     (fillers : Fillers I H) (wr : Codeword v (2 ^ w) × R)
     (hword : (wr.1 (guess.chain)).val = (guess.position).val + 1) :

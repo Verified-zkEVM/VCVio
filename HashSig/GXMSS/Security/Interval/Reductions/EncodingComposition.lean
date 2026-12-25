@@ -35,12 +35,12 @@ theorem encoding_problem_eq [SampleableType R]
   simp [encodingTCRProblem, TargetCollisionReduction.encodingProblem, hseed]
 
 /-- The hash-game adversary obtained from the scheme's encoding-game adversary. -/
-@[expose] noncomputable def encodingHashTargetCollisionReduction
+@[expose] def encodingHashTargetCollisionReduction
     [SampleableType H] [SampleableType R]
     [DecidableEq M] [DecidableEq R]
     (hash : HashInstance PP T X H h w v)
     (bridge : TargetCollisionReduction.Bridge PP M R (Fin (2 ^ h)) U Y v (2 ^ w))
-    (qs K : ℕ) (I : Interval h)
+    (qs K : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     SM_DT_RTCR_Adversary (TargetCollisionReduction.hashProblem bridge qs K) :=
@@ -54,7 +54,7 @@ theorem encodingTargetCollisionAdvantage_le_hash
     [DecidableEq U] [DecidableEq M] [DecidableEq R] [DecidableEq Y]
     (hash : HashInstance PP T X H h w v)
     (bridge : TargetCollisionReduction.Bridge PP M R (Fin (2 ^ h)) U Y v (2 ^ w))
-    (hseed : hash.thf.seedGen =ᵈ bridge.th.seedGen) (qs K : ℕ) (I : Interval h)
+    (hseed : hash.thf.seedGen =ᵈ bridge.th.seedGen) (qs K : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     TargetCollisionResistance.advantage

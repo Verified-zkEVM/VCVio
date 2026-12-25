@@ -57,6 +57,9 @@ if [ "$1" = test ]; then
   printf '%s\\n' "${VALIDATION_WARNING:-}"
   exit "${VALIDATION_TEST_EXIT:-0}"
 fi
+if [ "$1" = build ]; then
+  printf '%s\\n' "${VALIDATION_BUILD_WARNING:-}"
+fi
 ''')
         self.script(binary / "git", 'exit 0\n')
         self.script(binary / "uv", f'''
@@ -100,10 +103,38 @@ exec {shlex.quote(sys.executable)} "$@"
                 result = self.validate("--test", VALIDATION_WARNING=
                                        f"warning: {library}/Canary.lean:1:1: unused tactic")
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("test-library warnings", result.stdout + result.stderr)
+                self.assertIn("non-sorry warnings in lake test", result.stdout + result.stderr)
+
+    def test_test_warning_outside_the_test_libraries_fails(self):
+        for warning in ("warning: Aeneas/Std/WP.lean:1:1: unused tactic",
+                        "warning: building from source; failed to fetch GitHub release"):
+            with self.subTest(warning=warning):
+                result = self.validate("--test", VALIDATION_WARNING=warning)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("non-sorry warnings in lake test", result.stdout + result.stderr)
 
     def test_dependency_sorry_does_not_spend_test_budget(self):
         result = self.validate("--test", VALIDATION_WARNING=
+                               "warning: VCVio/Existing.lean:1:1: declaration uses `sorry`")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_test_library_sorry_fails(self):
+        result = self.validate("--test", VALIDATION_WARNING=
+                               "warning: VCVioTest/Canary.lean:1:1: declaration uses `sorry`")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("test-library warnings", result.stdout + result.stderr)
+
+    def test_build_warning_anywhere_fails(self):
+        for warning in ("warning: VCVio/Canary.lean:1:1: unused variable",
+                        "warning: lakefile.lean:1:1: unused variable",
+                        "warning: native backend stub"):
+            with self.subTest(warning=warning):
+                result = self.validate(VALIDATION_BUILD_WARNING=warning)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("non-sorry warnings", result.stdout + result.stderr)
+
+    def test_build_sorry_does_not_spend_build_budget(self):
+        result = self.validate(VALIDATION_BUILD_WARNING=
                                "warning: VCVio/Existing.lean:1:1: declaration uses `sorry`")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

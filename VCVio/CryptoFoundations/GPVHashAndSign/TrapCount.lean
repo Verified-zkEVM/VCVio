@@ -135,20 +135,12 @@ lemma progGameRunImplCombinedTrapCount_proj (pk : PK) (sk : SK)
           (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) × ((Salt × M) → Option Domain)) <$>
         (progGameRunImplCombinedTrapCount psf M Salt pk sk t).run s =
       (progGameRunImplCombinedTrap psf M Salt pk sk t).run s.1 := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [progGameRunImplCombinedTrapCount_run_inl_inl, progGameRunImplCombinedTrap_run_inl_inl]
-          simp [map_eq_bind_pure_comp, Prod.map]
-      | inr q =>
-          rw [progGameRunImplCombinedTrapCount_run_inl_inr, progGameRunImplCombinedTrap_run_inl_inr]
-          cases s.1.1.1.1 q with
-          | none => simp [map_eq_bind_pure_comp, Prod.map]
-          | some v => simp [Prod.map]
-  | inr msg =>
-      rw [progGameRunImplCombinedTrapCount_run_inr, progGameRunImplCombinedTrap_run_inr]
-      simp only [map_bind, map_pure, Prod.map, id_eq]
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [progGameRunImplCombinedTrapCount_run_inl_inr, progGameRunImplCombinedTrap_run_inl_inr]
+    cases s.1.1.1.1 q <;> simp
+  · rw [progGameRunImplCombinedTrapCount_run_inr, progGameRunImplCombinedTrap_run_inr]
+    simp
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Counter-augmented trap run: run-level projection (passive augmentation).** Dropping the
@@ -167,10 +159,7 @@ lemma map_run_progGameRunImplCombinedTrapCount_proj (pk : PK) (sk : SK)
           (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) × ((Salt × M) → Option Domain)) <$>
         (simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) oa).run s =
       (simulateQ (progGameRunImplCombinedTrap psf M Salt pk sk) oa).run s.1 :=
-  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _
-    (Prod.fst : ((((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) ×
-        ((Salt × M) → Option Domain)) × (((Salt × M) → Option ℕ) × ℕ) →
-      (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) × ((Salt × M) → Option Domain))
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ Prod.fst
     (progGameRunImplCombinedTrapCount_proj psf M Salt pk sk) oa s
 
 omit [DecidableEq Range] [Fintype Salt] in
@@ -253,26 +242,15 @@ theorem prEvent_eq_tsum_prEvent_index_aux {ι : Type} (mx : ProbComp ι) (P : ι
     (hidx : ∀ x, Pr{let y ← mx}[y = x] ≠ 0 → P x → idx x ≠ none) :
     Pr{let x ← mx}[P x] = ∑' j : ℕ, Pr{let x ← mx}[P x ∧ idx x = some j] := by
   classical
-  rw [OracleComp.prEvent_eq_tsum_ite]
-  have hcongr : ∀ j : ℕ, Pr{let x ← mx}[P x ∧ idx x = some j]
-      = ∑' x : ι, if P x ∧ idx x = some j then Pr{let y ← mx}[y = x] else 0 := fun j =>
-    OracleComp.prEvent_eq_tsum_ite mx _
-  simp_rw [hcongr]
-  rw [tsum_comm]
+  rw [OracleComp.prEvent_eq_tsum_ite, tsum_congr fun j => OracleComp.prEvent_eq_tsum_ite mx _,
+    tsum_comm]
   refine tsum_congr fun x => ?_
-  by_cases hPx : P x
-  · rcases eq_or_ne (Pr{let y ← mx}[y = x]) 0 with hp0 | hp0
-    · simp [hp0]
-    · obtain ⟨j₀, hj₀⟩ := Option.ne_none_iff_exists'.mp (hidx x hp0 hPx)
-      rw [ite_eq_left hPx, tsum_eq_single j₀]
-      · rw [ite_eq_left ⟨hPx, hj₀⟩]
-      · intro j hj
-        rw [ite_eq_right]
-        rintro ⟨-, hjeq⟩
-        exact hj (by rw [hj₀] at hjeq; exact (Option.some.inj hjeq).symm)
-  · rw [ite_eq_right hPx]
-    symm
-    exact tsum_eq_zero_iff.mpr fun j => ite_eq_right (fun h => hPx h.1)
+  by_cases hx : Pr{let y ← mx}[y = x] = 0
+  · simp [hx]
+  by_cases hP : P x
+  · obtain ⟨j, hj⟩ := Option.ne_none_iff_exists'.mp (hidx x hx hP)
+    simp [hP, hj]
+  · simp [hP]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Counter-augmented trap run: counter bound.** From any start state, every final state of the
@@ -446,14 +424,10 @@ lemma progGameRunImplCombinedTrapCount_idx_lt_budget (pk : PK) (sk : SK) (qSign 
       (((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false), fun _ => none),
         (fun _ => none), 0)))
     {k : Salt × M} {i : ℕ} (hki : z.2.2.1 k = some i) : i < qSign + qHash := by
-  have hidx := progGameRunImplCombinedTrapCount_idx_lt_count psf M Salt pk sk oa
-    (((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false), fun _ => none),
-      (fun _ => none), 0) (by intro k i hk; simp at hk) z hmem k i hki
-  have hcnt := progGameRunImplCombinedTrapCount_run_count_le psf M Salt pk sk oa
-    (((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false), fun _ => none),
-      (fun _ => none), 0) qSign qHash hQ.1 hQ.2 z hmem
-  simp only at hcnt
-  omega
+  have hcount := progGameRunImplCombinedTrapCount_run_count_le psf M Salt pk sk oa _ qSign qHash
+    hQ.1 hQ.2 z hmem
+  exact (progGameRunImplCombinedTrapCount_idx_lt_count psf M Salt pk sk oa _ (by simp) z hmem k i
+    hki).trans_le (by simpa using hcount)
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Off-slot target independence of the trap-sibling embed step.** The embedded
@@ -474,16 +448,13 @@ lemma embedTrapImpl_run_step_indep_of_target (pk : PK) (sk : SK) (j : ℕ) (y₁
     (hoff : ∀ q : (Salt × M →ₒ Range).Domain, t = .inl (.inr q) → s.1 q = none → s.2 ≠ j) :
     (embedTrapImpl psf M Salt pk sk j y₁ t).run s =
       (embedTrapImpl psf M Salt pk sk j y₂ t).run s := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q => rw [embedTrapImpl_run_inl_inl, embedTrapImpl_run_inl_inl]
-      | inr q =>
-          rw [embedTrapImpl_run_inl_inr, embedTrapImpl_run_inl_inr]
-          cases hq : s.1 q with
-          | some v => rfl
-          | none => simp only [ite_eq_right (hoff q rfl hq)]
-  | inr msg => rw [embedTrapImpl_run_inr, embedTrapImpl_run_inr]
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [embedTrapImpl_run_inl_inr, embedTrapImpl_run_inl_inr]
+    cases hq : s.1 q with
+    | some v => rfl
+    | none => simp only [ite_eq_right (hoff q rfl hq)]
+  · rfl
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Front-draw commute past one trap-sibling embed step (the answer-irrelevant case).** A leading
@@ -507,8 +478,7 @@ theorem embedTrapImpl_frontDraw_commute {ρ γ : Type} (pk : PK) (sk : SK) (j : 
         (embedTrapImpl psf M Salt pk sk j y t).run s >>= fun pq => k r pq) =ᵈ
           ((embedTrapImpl psf M Salt pk sk j y t).run s >>= fun pq =>
         od >>= fun r => k r pq) :=
-  EvalDistEq.bind_bind_swap od
-    ((embedTrapImpl psf M Salt pk sk j y t).run s) (fun r pq => k r pq)
+  EvalDistEq.bind_bind_swap od _ k
 
 /-- **Inline-fresh sibling of the trap-sibling embed handler.** Identical state `cache × ℕ`,
 counter logic, and never-overwrite discipline as `embedTrapImpl`, but the count-`w` random-oracle
@@ -567,15 +537,7 @@ lemma embedTrapFreshImpl_run_inl_inr (pk : PK) (sk : SK) (q : (Salt × M →ₒ 
               ((v, (s.1.cacheQuery q v, s.2 + 1)) :
                 Range × ((Salt × M →ₒ Range).QueryCache × ℕ)))
               <$> ($ᵗ Range : ProbComp Range)) := by
-  cases hq : s.1 q with
-  | none =>
-      simp only [add_apply_inl, add_apply_inr, embedTrapFreshImpl, bind_pure_comp,
-        map_eq_bind_pure_comp, bind_assoc, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, pure_bind, hq, StateT.run_monadLift, monadLift_self,
-        Function.comp_apply, StateT.run_set, StateT.run_pure]
-  | some v =>
-      simp [embedTrapFreshImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, hq]
+  cases hq : s.1 q <;> simp [embedTrapFreshImpl, hq]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- One-step unfolding of `embedTrapFreshImpl` on a signing query. -/
@@ -589,9 +551,7 @@ lemma embedTrapFreshImpl_run_inr (pk : PK) (sk : SK) (msg : M)
             ((r, x), (s.1.cacheQuery (r, msg) c, s.2 + 1)) :
               Domain → (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × ℕ))
             <$> (psf.trapdoorSample pk sk c : ProbComp Domain)) := by
-  simp only [add_apply_inr, embedTrapFreshImpl, bind_pure_comp, map_eq_bind_pure_comp,
-    bind_assoc, QueryImpl.add_apply_inr, StateT.run_bind, StateT.run_monadLift, monadLift_self,
-    StateT.run_get, Function.comp_apply, pure_bind, StateT.run_set, StateT.run_pure]
+  simp [embedTrapFreshImpl]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Off the winner slot the trap-sibling embed step *is* the inline-fresh step.** Away from the
@@ -608,16 +568,13 @@ lemma embedTrapImpl_run_step_eq_embedTrapFresh (pk : PK) (sk : SK) (j : ℕ) (y 
     (hoff : ∀ q : (Salt × M →ₒ Range).Domain, t = .inl (.inr q) → s.1 q = none → s.2 ≠ j) :
     (embedTrapImpl psf M Salt pk sk j y t).run s =
       (embedTrapFreshImpl psf M Salt pk sk t).run s := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q => rw [embedTrapImpl_run_inl_inl, embedTrapFreshImpl_run_inl_inl]
-      | inr q =>
-          rw [embedTrapImpl_run_inl_inr, embedTrapFreshImpl_run_inl_inr]
-          cases hq : s.1 q with
-          | some v => rfl
-          | none => simp only [ite_eq_right (hoff q rfl hq)]
-  | inr msg => rw [embedTrapImpl_run_inr, embedTrapFreshImpl_run_inr]
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [embedTrapImpl_run_inl_inr, embedTrapFreshImpl_run_inl_inr]
+    cases hq : s.1 q with
+    | some v => rfl
+    | none => simp only [ite_eq_right (hoff q rfl hq)]
+  · rfl
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Per-step the trap-sibling embed counter never decreases.** Every output state of one
@@ -632,34 +589,22 @@ lemma embedTrapImpl_run_step_count_le (pk : PK) (sk : SK) (j : ℕ) (y : Range)
       ((Salt × M →ₒ Range).QueryCache × ℕ))
     (hz : z ∈ support ((embedTrapImpl psf M Salt pk sk j y t).run s)) :
     s.2 ≤ z.2.2 := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [embedTrapImpl_run_inl_inl, map_eq_bind_pure_comp] at hz
-          obtain ⟨v, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
-          simp only [Function.comp_apply] at hh
-          obtain rfl := eq_of_mem_support_pure hh
-          rfl
-      | inr q =>
-          rw [embedTrapImpl_run_inl_inr] at hz
-          cases hq : s.1 q with
-          | some v =>
-              rw [hq, support_pure, Set.mem_singleton_iff] at hz
-              subst hz; rfl
-          | none =>
-              rw [hq, map_eq_bind_pure_comp] at hz
-              obtain ⟨v, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
-              simp only [Function.comp_apply, support_pure, Set.mem_singleton_iff] at hh
-              subst hh; split_ifs <;> simp
-  | inr msg =>
-      rw [embedTrapImpl_run_inr] at hz
-      obtain ⟨r, -, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
-      obtain ⟨c, -, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
-      rw [map_eq_bind_pure_comp] at hz
-      obtain ⟨x, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
-      simp only [Function.comp_apply] at hh
-      obtain rfl := eq_of_mem_support_pure hh; simp
+  rcases t with (q | q) | msg
+  · rw [embedTrapImpl_run_inl_inl, support_map] at hz
+    obtain ⟨v, -, rfl⟩ := hz
+    rfl
+  · rw [embedTrapImpl_run_inl_inr] at hz
+    cases hq : s.1 q with
+    | some v =>
+        rw [hq, support_pure, Set.mem_singleton_iff] at hz
+        rw [hz]
+    | none =>
+        rw [hq, support_map] at hz
+        obtain ⟨v, -, rfl⟩ := hz
+        split_ifs <;> exact Nat.le_succ _
+  · simp only [embedTrapImpl_run_inr, support_bind, support_map, Set.mem_iUnion] at hz
+    obtain ⟨r, -, c, -, x, -, rfl⟩ := hz
+    exact Nat.le_succ _
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Post-winner coincidence.** Once the running programming counter has passed the winner slot
@@ -672,22 +617,15 @@ lemma evalDistEq_run_embedTrapImpl_eq_embedTrapFresh_of_lt (pk : PK) (sk : SK) (
     {β : Type} (oa : OracleComp ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain))) β) :
     ∀ (s : (Salt × M →ₒ Range).QueryCache × ℕ), j < s.2 →
       ((simulateQ (embedTrapImpl psf M Salt pk sk j y) oa).run s) =ᵈ
-        ((simulateQ (embedTrapFreshImpl psf M Salt pk sk) oa).run s) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => intro s _; rfl
-  | query_bind t ob ih =>
-      intro s hs
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
-        id_map, StateT.run_bind]
-      have hstep : (embedTrapImpl psf M Salt pk sk j y t).run s =
-          (embedTrapFreshImpl psf M Salt pk sk t).run s :=
-        embedTrapImpl_run_step_eq_embedTrapFresh psf M Salt pk sk j y t s
-          (fun q _ _ => by omega)
-      rw [hstep]
-      refine EvalDistEq.bind_congr_of_support _ (fun p hp => ?_)
-      have hcount : s.2 ≤ p.2.2 :=
-        embedTrapImpl_run_step_count_le psf M Salt pk sk j y t s p (by rw [hstep]; exact hp)
-      exact ih p.1 p.2 (by omega)
+        ((simulateQ (embedTrapFreshImpl psf M Salt pk sk) oa).run s) := fun s hs => by
+  have h := OracleComp.map_run_simulateQ_eq_of_query_map_eq_inv'
+    (embedTrapImpl psf M Salt pk sk j y) (embedTrapFreshImpl psf M Salt pk sk) (j < ·.2) id
+    (fun t s hs z hz => hs.trans_le (embedTrapImpl_run_step_count_le psf M Salt pk sk j y t s z hz))
+    (fun t s hs => by
+      simpa using embedTrapImpl_run_step_eq_embedTrapFresh psf M Salt pk sk j y t s
+        fun _ _ _ => hs.ne') oa s hs
+  simp only [Prod.map_id, id_map, id_eq] at h
+  rw [h]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **The GPV Step-2 front-loading lift.** Averaging the trap-sibling embed run over an *external*
@@ -846,15 +784,12 @@ lemma embedTrapIdxImpl_run_inl_inr (pk : PK) (sk : SK) (j : ℕ) (y : Range)
               <$> ($ᵗ Range : ProbComp Range)) := by
   cases hq : s.1.1 q with
   | none =>
-      simp only [add_apply_inl, add_apply_inr, embedTrapIdxImpl, bind_pure_comp,
-        map_eq_bind_pure_comp, bind_assoc, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, pure_bind, hq, StateT.run_monadLift, monadLift_self,
-        Function.comp_apply]
+      simp only [embedTrapIdxImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
+        StateT.run_bind, StateT.run_get, pure_bind, hq, StateT.run_monadLift, bind_assoc,
+        map_eq_bind_pure_comp]
       refine bind_congr fun v => ?_
-      split_ifs with hb <;> simp [StateT.run_set]
-  | some v =>
-      simp [embedTrapIdxImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, hq]
+      split_ifs <;> simp
+  | some v => simp [embedTrapIdxImpl, hq]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- One-step unfolding of `embedTrapIdxImpl` on a signing query. -/
@@ -871,9 +806,7 @@ lemma embedTrapIdxImpl_run_inr (pk : PK) (sk : SK) (j : ℕ) (y : Range) (msg : 
               Domain → (Salt × Domain) ×
                 (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)))
             <$> (psf.trapdoorSample pk sk c : ProbComp Domain)) := by
-  simp only [add_apply_inr, embedTrapIdxImpl, bind_pure_comp, map_eq_bind_pure_comp,
-    bind_assoc, QueryImpl.add_apply_inr, StateT.run_bind, StateT.run_monadLift, monadLift_self,
-    StateT.run_get, Function.comp_apply, pure_bind, StateT.run_set, StateT.run_pure]
+  simp [embedTrapIdxImpl]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Per-query passive projection of `embedTrapIdxImpl`.** Dropping the insertion-index table from
@@ -885,23 +818,18 @@ lemma embedTrapIdxImpl_proj (pk : PK) (sk : SK) (j : ℕ) (y : Range)
         (Salt × M →ₒ Range).QueryCache × ℕ) <$>
         (embedTrapIdxImpl psf M Salt pk sk j y t).run s =
       (embedTrapImpl psf M Salt pk sk j y t).run s.1 := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [embedTrapIdxImpl_run_inl_inl, embedTrapImpl_run_inl_inl]
-          simp [map_eq_bind_pure_comp, Prod.map]
-      | inr q =>
-          rw [embedTrapIdxImpl_run_inl_inr, embedTrapImpl_run_inl_inr]
-          cases s.1.1 q with
-          | none =>
-              simp only [Functor.map_map]
-              refine congrArg (fun f => f <$> ($ᵗ Range : ProbComp Range)) ?_
-              funext v; split_ifs <;> rfl
-          | some v => simp [Prod.map]
-  | inr msg =>
-      rw [embedTrapIdxImpl_run_inr, embedTrapImpl_run_inr]
-      simp [Functor.map_map, Prod.map, map_bind]
+  rcases t with (q | q) | msg
+  · rw [embedTrapIdxImpl_run_inl_inl, embedTrapImpl_run_inl_inl]
+    simp
+  · rw [embedTrapIdxImpl_run_inl_inr, embedTrapImpl_run_inl_inr]
+    cases s.1.1 q with
+    | none =>
+        simp only [Functor.map_map]
+        congr! 2 with v
+        split_ifs <;> rfl
+    | some v => simp
+  · rw [embedTrapIdxImpl_run_inr, embedTrapImpl_run_inr]
+    simp
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Run-level passive projection of `embedTrapIdxImpl`.** Dropping the insertion-index table from
@@ -913,9 +841,7 @@ lemma map_run_embedTrapIdxImpl_proj (pk : PK) (sk : SK) (j : ℕ) (y : Range)
         (Salt × M →ₒ Range).QueryCache × ℕ) <$>
         (simulateQ (embedTrapIdxImpl psf M Salt pk sk j y) oa).run s =
       (simulateQ (embedTrapImpl psf M Salt pk sk j y) oa).run s.1 :=
-  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _
-    (Prod.fst : ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ) →
-      (Salt × M →ₒ Range).QueryCache × ℕ)
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ Prod.fst
     (embedTrapIdxImpl_proj psf M Salt pk sk j y) oa s
 
 /-- **Index-augmented inline-fresh embed handler.** Identical to `embedTrapFreshImpl` on its
@@ -977,15 +903,7 @@ lemma embedTrapFreshIdxImpl_run_inl_inr (pk : PK) (sk : SK) (q : (Salt × M →�
                 fun t' => if t' = q then some s.1.2 else s.2 t')) :
                 Range × (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ))))
               <$> ($ᵗ Range : ProbComp Range)) := by
-  cases hq : s.1.1 q with
-  | none =>
-      simp only [add_apply_inl, add_apply_inr, embedTrapFreshIdxImpl, bind_pure_comp,
-        map_eq_bind_pure_comp, bind_assoc, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, pure_bind, hq, StateT.run_monadLift, monadLift_self,
-        Function.comp_apply, StateT.run_set, StateT.run_pure]
-  | some v =>
-      simp [embedTrapFreshIdxImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, hq]
+  cases hq : s.1.1 q <;> simp [embedTrapFreshIdxImpl, hq]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- One-step unfolding of `embedTrapFreshIdxImpl` on a signing query. -/
@@ -1002,9 +920,7 @@ lemma embedTrapFreshIdxImpl_run_inr (pk : PK) (sk : SK) (msg : M)
               Domain → (Salt × Domain) ×
                 (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)))
             <$> (psf.trapdoorSample pk sk c : ProbComp Domain)) := by
-  simp only [add_apply_inr, embedTrapFreshIdxImpl, bind_pure_comp, map_eq_bind_pure_comp,
-    bind_assoc, QueryImpl.add_apply_inr, StateT.run_bind, StateT.run_monadLift, monadLift_self,
-    StateT.run_get, Function.comp_apply, pure_bind, StateT.run_set, StateT.run_pure]
+  simp [embedTrapFreshIdxImpl]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Per-query passive projection of `embedTrapFreshIdxImpl`.** Dropping the insertion-index table
@@ -1018,20 +934,13 @@ lemma embedTrapFreshIdxImpl_proj (pk : PK) (sk : SK)
         (Salt × M →ₒ Range).QueryCache × ℕ) <$>
         (embedTrapFreshIdxImpl psf M Salt pk sk t).run s =
       (embedTrapFreshImpl psf M Salt pk sk t).run s.1 := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [embedTrapFreshIdxImpl_run_inl_inl, embedTrapFreshImpl_run_inl_inl]
-          simp [map_eq_bind_pure_comp, Prod.map]
-      | inr q =>
-          rw [embedTrapFreshIdxImpl_run_inl_inr, embedTrapFreshImpl_run_inl_inr]
-          cases s.1.1 q with
-          | none => simp [map_eq_bind_pure_comp, Prod.map]
-          | some v => simp [Prod.map]
-  | inr msg =>
-      rw [embedTrapFreshIdxImpl_run_inr, embedTrapFreshImpl_run_inr]
-      simp [Functor.map_map, Prod.map, map_bind]
+  rcases t with (q | q) | msg
+  · rw [embedTrapFreshIdxImpl_run_inl_inl, embedTrapFreshImpl_run_inl_inl]
+    simp
+  · rw [embedTrapFreshIdxImpl_run_inl_inr, embedTrapFreshImpl_run_inl_inr]
+    cases s.1.1 q <;> simp
+  · rw [embedTrapFreshIdxImpl_run_inr, embedTrapFreshImpl_run_inr]
+    simp
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Run-level passive projection of `embedTrapFreshIdxImpl`.** Dropping the insertion-index table
@@ -1046,9 +955,7 @@ lemma map_run_embedTrapFreshIdxImpl_proj (pk : PK) (sk : SK)
         (Salt × M →ₒ Range).QueryCache × ℕ) <$>
         (simulateQ (embedTrapFreshIdxImpl psf M Salt pk sk) oa).run s =
       (simulateQ (embedTrapFreshImpl psf M Salt pk sk) oa).run s.1 :=
-  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _
-    (Prod.fst : ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ) →
-      (Salt × M →ₒ Range).QueryCache × ℕ)
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ Prod.fst
     (embedTrapFreshIdxImpl_proj psf M Salt pk sk) oa s
 
 omit [DecidableEq Range] [Fintype Salt] in
@@ -1062,16 +969,13 @@ lemma embedTrapIdxImpl_run_step_eq_embedTrapFreshIdx (pk : PK) (sk : SK) (j : �
     (hoff : ∀ q : (Salt × M →ₒ Range).Domain, t = .inl (.inr q) → s.1.1 q = none → s.1.2 ≠ j) :
     (embedTrapIdxImpl psf M Salt pk sk j y t).run s =
       (embedTrapFreshIdxImpl psf M Salt pk sk t).run s := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q => rw [embedTrapIdxImpl_run_inl_inl, embedTrapFreshIdxImpl_run_inl_inl]
-      | inr q =>
-          rw [embedTrapIdxImpl_run_inl_inr, embedTrapFreshIdxImpl_run_inl_inr]
-          cases hq : s.1.1 q with
-          | some v => rfl
-          | none => simp only [ite_eq_right (hoff q rfl hq)]
-  | inr msg => rw [embedTrapIdxImpl_run_inr, embedTrapFreshIdxImpl_run_inr]
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [embedTrapIdxImpl_run_inl_inr, embedTrapFreshIdxImpl_run_inl_inr]
+    cases hq : s.1.1 q with
+    | some v => rfl
+    | none => simp only [ite_eq_right (hoff q rfl hq)]
+  · rfl
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Per-step the idx-augmented trap-sibling embed counter never decreases.** Idx-augmented mirror
@@ -1083,34 +987,9 @@ lemma embedTrapIdxImpl_run_step_count_le (pk : PK) (sk : SK) (j : ℕ) (y : Rang
       (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)))
     (hz : z ∈ support ((embedTrapIdxImpl psf M Salt pk sk j y t).run s)) :
     s.1.2 ≤ z.2.1.2 := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [embedTrapIdxImpl_run_inl_inl, map_eq_bind_pure_comp] at hz
-          obtain ⟨v, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
-          simp only [Function.comp_apply] at hh
-          obtain rfl := eq_of_mem_support_pure hh
-          rfl
-      | inr q =>
-          rw [embedTrapIdxImpl_run_inl_inr] at hz
-          cases hq : s.1.1 q with
-          | some v =>
-              rw [hq, support_pure, Set.mem_singleton_iff] at hz
-              subst hz; rfl
-          | none =>
-              rw [hq, map_eq_bind_pure_comp] at hz
-              obtain ⟨v, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
-              simp only [Function.comp_apply, support_pure, Set.mem_singleton_iff] at hh
-              subst hh; split_ifs <;> simp
-  | inr msg =>
-      rw [embedTrapIdxImpl_run_inr] at hz
-      obtain ⟨r, -, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
-      obtain ⟨c, -, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
-      rw [map_eq_bind_pure_comp] at hz
-      obtain ⟨x, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
-      simp only [Function.comp_apply] at hh
-      obtain rfl := eq_of_mem_support_pure hh; simp
+  refine embedTrapImpl_run_step_count_le psf M Salt pk sk j y t s.1 (Prod.map id Prod.fst z) ?_
+  rw [← embedTrapIdxImpl_proj, support_map]
+  exact Set.mem_image_of_mem _ hz
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Post-winner coincidence (idx-augmented).** Once the running counter has passed the winner slot
@@ -1122,22 +1001,16 @@ lemma evalDistEq_run_embedTrapIdxImpl_eq_embedTrapFreshIdx_of_lt (pk : PK) (sk :
     {β : Type} (oa : OracleComp ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain))) β) :
     ∀ (s : ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)), j < s.1.2 →
       ((simulateQ (embedTrapIdxImpl psf M Salt pk sk j y) oa).run s) =ᵈ
-        ((simulateQ (embedTrapFreshIdxImpl psf M Salt pk sk) oa).run s) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => intro s _; rfl
-  | query_bind t ob ih =>
-      intro s hs
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
-        id_map, StateT.run_bind]
-      have hstep : (embedTrapIdxImpl psf M Salt pk sk j y t).run s =
-          (embedTrapFreshIdxImpl psf M Salt pk sk t).run s :=
-        embedTrapIdxImpl_run_step_eq_embedTrapFreshIdx psf M Salt pk sk j y t s
-          (fun q _ _ => by omega)
-      rw [hstep]
-      refine EvalDistEq.bind_congr_of_support _ (fun p hp => ?_)
-      have hcount : s.1.2 ≤ p.2.1.2 :=
-        embedTrapIdxImpl_run_step_count_le psf M Salt pk sk j y t s p (by rw [hstep]; exact hp)
-      exact ih p.1 p.2 (by omega)
+        ((simulateQ (embedTrapFreshIdxImpl psf M Salt pk sk) oa).run s) := fun s hs => by
+  have h := OracleComp.map_run_simulateQ_eq_of_query_map_eq_inv'
+    (embedTrapIdxImpl psf M Salt pk sk j y) (embedTrapFreshIdxImpl psf M Salt pk sk) (j < ·.1.2) id
+    (fun t s hs z hz =>
+      hs.trans_le (embedTrapIdxImpl_run_step_count_le psf M Salt pk sk j y t s z hz))
+    (fun t s hs => by
+      simpa using embedTrapIdxImpl_run_step_eq_embedTrapFreshIdx psf M Salt pk sk j y t s
+        fun _ _ _ => hs.ne') oa s hs
+  simp only [Prod.map_id, id_map, id_eq] at h
+  rw [h]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **The idx-augmented GPV Step-2 front-loading lift.** Averaging the idx-augmented trap-sibling
@@ -1241,26 +1114,16 @@ lemma reservoir_embed_winnerIdx_le [DecidableEq Domain] (pk : PK) (sk : SK)
         pure (decide (r.1.2.2 = x) &&
           decide (r.2.1 (r.1.2.1, r.1.1) = some y)) : ProbComp Bool)}[z = true] := by
   rw [OracleComp.prEvent_bind_eq_tsum]
-  refine tsum_le_tsum fun y => ?_
-  refine mul_le_mul' le_rfl ?_
+  refine tsum_le_tsum fun y => mul_le_mul' le_rfl ?_
   -- Rewrite the un-augmented embed run as the projection of the index-augmented run.
-  rw [show (simulateQ (embedTrapImpl psf M Salt pk sk j y) (adv.main pk)).run
-        ((∅ : (Salt × M →ₒ Range).QueryCache), (0 : ℕ))
-      = Prod.map id (Prod.fst : ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ) →
-          (Salt × M →ₒ Range).QueryCache × ℕ) <$>
-        (simulateQ (embedTrapIdxImpl psf M Salt pk sk j y) (adv.main pk)).run
-          (((∅ : (Salt × M →ₒ Range).QueryCache), (0 : ℕ)), (fun _ => none)) from
-    (map_run_embedTrapIdxImpl_proj psf M Salt pk sk j y (adv.main pk)
-      (((∅ : (Salt × M →ₒ Range).QueryCache), (0 : ℕ)), (fun _ => none))).symm]
-  rw [bind_map_left]
-  -- Both sides now share the index-augmented run; compare per output `r`.
-  refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ (fun r _ => ?_)
-  simp only [Prod.map, id_eq]
-  -- Per output `r` the trapdoor draws agree; the augmented win adds the conjunct
-  -- `idx(forged) = some j`, which can only restrict.
-  refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ (fun x _ => ?_)
-  simp only [prEvent_pure]
-  split_ifs with h1 h2 <;> first | rfl | simp_all
+  rw [← map_run_embedTrapIdxImpl_proj psf M Salt pk sk j y (adv.main pk) ((∅, 0), fun _ => none),
+    bind_map_left]
+  -- The two sides share the run and the trapdoor draw; the conjunct `idx(forged) = some j` can
+  -- only restrict the win.
+  refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun r _ =>
+    prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun x _ => ?_
+  simp only [prEvent_pure, Prod.map, id_eq]
+  split_ifs <;> simp_all
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Embed-side index/cache lockstep invariant.** On the index-augmented embed run

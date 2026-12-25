@@ -29,7 +29,7 @@ open IncomparableEncoding OracleComp OracleSpec TweakableHash
 variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- One-target chain undetectability problem on the original digest input domain. -/
-@[expose] noncomputable def chainUDProblem [SampleableType H]
+@[expose] def chainUDProblem [SampleableType H]
     (hash : HashInstance PP T X H h w v) :=
   SM_DT_UD_Problem.standalone hash.thf hash.digestInput (HashInstance.digestInput hash).injective
     ($ᵗ H) ($ᵗ H) 1
@@ -86,11 +86,12 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 /-- The active matching opening satisfies its designated chain cut, with no encoding
 collision. When the recorded message and randomizer equal the forgery's, their OTS vectors
 must agree. -/
-noncomputable def intervalChainRemainderObservation
+def intervalChainRemainderObservation
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (out : ChainSpliceResult PP H M R h v) : Bool :=
   let pk := out.pk
   let (epoch, message, signature) := out.forgery
@@ -100,7 +101,7 @@ noncomputable def intervalChainRemainderObservation
   let sk := out.sk
   let endpoints := sk.endpoints
   -- The matching gate observes seed/endpoints only; its start field is irrelevant.
-  let observedKey : GXMSS.Interval.SecretKey PP H h v I :=
+  let observedKey : IntervalSecretKey PP H h v I :=
     ⟨⟨pk.seed, endpoints, endpoints⟩, fillers⟩
   GXMSS.Interval.Unforgeability.activeMatchingEvent P enc K I observedKey view &&
     !intervalEncodingCollision enc I view &&
@@ -113,7 +114,8 @@ private theorem intervalChainRemainder_endpoint_eq_forged
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (out : ChainSpliceResult PP H M R h v) (word : Codeword v (2 ^ w))
     (hword : let pk := out.pk
       let (epoch, message, signature) := out.forgery
@@ -131,7 +133,7 @@ private theorem intervalChainRemainder_endpoint_eq_forged
   simp only [GXMSS.Interval.Unforgeability.activeMatchingEvent, hword, Bool.and_eq_true] at hactive
   exact congrFun (congrArg Prod.fst (of_decide_eq_true hactive.2).2) i
 
-private noncomputable def intervalSelectedCut
+private def intervalSelectedCut
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (selector : Guess h w v)
     (out : ChainSpliceResult PP H M R h v) : Bool :=
@@ -209,11 +211,12 @@ private theorem intervalSelectedCut_not_bad
               omega
             simp [badSelectedHistory, hs.1, hentry, hhonest, hn]
 
-private noncomputable def intervalSelectedChainObservation
+private def intervalSelectedChainObservation
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (selector : Guess h w v)
     (out : ChainSpliceResult PP H M R h v) : Bool :=
   intervalChainRemainderObservation P enc K I fillers out && intervalSelectedCut enc selector out
@@ -222,7 +225,8 @@ private theorem intervalSelectedChainObservation_not_bad
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (selector : Guess h w v) (out : ChainSpliceResult PP H M R h v)
     (hwin : intervalSelectedChainObservation P enc K I fillers selector out = true) :
     let pk := out.pk
@@ -237,40 +241,42 @@ open OracleComp OracleSpec TweakableHash IncomparableEncoding GXMSS.IntervalMerk
     GXMSS.Reductions GXMSS.Interval.Reductions SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
-private abbrev ActiveSelector (I : Interval h) (w v : ℕ) :=
-  Fin (I.last.val - I.first.val + 1) × Fin v × Fin (2 ^ w - 1)
+private abbrev ActiveSelector (I : NonemptyInterval (Fin (2 ^ h))) (w v : ℕ) :=
+  Fin (I.snd.val - I.fst.val + 1) × Fin v × Fin (2 ^ w - 1)
 
-private def activeGuess (I : Interval h) (selector : ActiveSelector I w v) : Guess h w v :=
+private def activeGuess (I : NonemptyInterval (Fin (2 ^ h))) (selector : ActiveSelector I w v) :
+    Guess h w v :=
   (activeEpoch I selector.1, selector.2)
 
-private theorem activeGuess_isActive (I : Interval h) (selector : ActiveSelector I w v) :
-    Epoch.IsActive I (Guess.epoch (activeGuess I selector)) :=
+private theorem activeGuess_isActive (I : NonemptyInterval (Fin (2 ^ h)))
+    (selector : ActiveSelector I w v) :
+    Guess.epoch (activeGuess I selector) ∈ I :=
   activeEpoch_isActive I selector.1
 
-private theorem activeSelector_card (I : Interval h) :
+private theorem activeSelector_card (I : NonemptyInterval (Fin (2 ^ h))) :
     Fintype.card (ActiveSelector I w v) =
-      (I.last.val - I.first.val + 1) * v * (2 ^ w - 1) := by
+      (I.snd.val - I.fst.val + 1) * v * (2 ^ w - 1) := by
   simp [ActiveSelector, Nat.mul_assoc]
 
-private structure ChainUDState (H : Type) (h w v : ℕ) (I : Interval h) where
+private structure ChainUDState (H : Type) (h w v : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) where
   selector : ActiveSelector I w v
   hybrid : Fin (2 ^ w - 1)
   answer : Option H
   starts : Fin (2 ^ h) → Fin v → H
   fillers : Fillers I H
 
-private structure ChainPREState (H : Type) (h w v : ℕ) (I : Interval h) where
+private structure ChainPREState (H : Type) (h w v : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) where
   selector : ActiveSelector I w v
   answer : Option H
   starts : Fin (2 ^ h) → Fin v → H
   fillers : Fillers I H
 
-private noncomputable def chainUDPick
+private def chainUDPick
     [SampleableType H] [NeZero v] [NeZero (2 ^ w - 1)]
-    (P : HashInstance PP T X H h w v) (I : Interval h) :
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) :
     OracleComp (unifSpec + (SM_DT_UD_challengeSpec T H +
       collectionSpec (chainUDProblem P).thColl)) (ChainUDState H h w v I) := by
-  letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
+  letI : NeZero (I.snd.val - I.fst.val + 1) := ⟨by omega⟩
   exact do
     let selector ← OracleComp.liftComp ($ᵗ (ActiveSelector I w v)) _
     let hybrid ← OracleComp.liftComp ($ᵗ (Fin (2 ^ w - 1))) _
@@ -284,12 +290,13 @@ private noncomputable def chainUDPick
 
 /-- Original-domain interval UD retains the selector, hybrid cut, starts and complete filler table
 before the sole challenge; the adaptive view uses that same table. -/
-noncomputable def chainUndetectabilityReduction
+def chainUndetectabilityReduction
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
@@ -336,12 +343,13 @@ private theorem chainUD_ideal_response [SampleableType H]
     SM_DT_UD_response .ideal (chainUDProblem P) pp tweak =
       ($ᵗ H : ProbComp H) := rfl
 
-private noncomputable def extractChainPreimageWithFallback
+private def extractChainPreimageWithFallback
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (guess : Guess h w v) (fallback : H)
     (out : ChainSpliceResult PP H M R h v) : H :=
   let pk := out.pk
@@ -370,23 +378,24 @@ private noncomputable def extractChainPreimageWithFallback
         | some i => P.chain pk.seed epoch i (word i)
             (2 ^ w - 2 - (word i).val) (signature.ots i)
 
-private noncomputable def extractChainPreimage
+private def extractChainPreimage
     [SampleableType H] [SampleableType R]
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (fillers : Fillers I H) (guess : Guess h w v) (starts : Fin (2 ^ h) → Fin v → H)
     (out : ChainSpliceResult PP H M R h v) : H :=
   extractChainPreimageWithFallback P enc K I fillers guess
     (starts (guess.epoch) (guess.chain)) out
 
-private noncomputable def chainPREPick
+private def chainPREPick
     [SampleableType H] [NeZero v] [NeZero (2 ^ w - 1)]
-    (P : HashInstance PP T X H h w v) (I : Interval h) :
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) :
     OracleComp (unifSpec + (SM_DT_PRE_challengeSpec T H +
       collectionSpec (chainPREProblem P).thColl)) (ChainPREState H h w v I) := by
-  letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
+  letI : NeZero (I.snd.val - I.fst.val + 1) := ⟨by omega⟩
   exact do
     let selector ← OracleComp.liftComp ($ᵗ (ActiveSelector I w v)) _
     let starts ← OracleComp.liftComp (GXMSS.sampleStarts H h v) _
@@ -404,7 +413,8 @@ noncomputable def selectedChainPreimageReduction
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :

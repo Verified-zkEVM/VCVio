@@ -33,15 +33,16 @@ open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash
   GXMSS.IntervalMerkle SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
-private def activeOffset (I : Interval h) (epoch : Fin (2 ^ h)) (he : Epoch.IsActive I epoch) :
-    Fin ((I.last : ℕ) - (I.first : ℕ) + 1) :=
-  ⟨epoch.val - (I.first : ℕ), by
-    have ho := I.ordered
-    simp only [Epoch.IsActive, Fin.le_iff_val_le_val] at he ho
+private def activeOffset (I : NonemptyInterval (Fin (2 ^ h))) (epoch : Fin (2 ^ h))
+    (he : epoch ∈ I) :
+    Fin ((I.snd : ℕ) - (I.fst : ℕ) + 1) :=
+  ⟨epoch.val - (I.fst : ℕ), by
+    have ho := I.fst_le_snd
+    simp only [NonemptyInterval.mem_def, Fin.le_iff_val_le_val] at he ho
     omega⟩
 
-private theorem activeGuess_offset (I : Interval h) (epoch : Fin (2 ^ h))
-    (he : Epoch.IsActive I epoch) (chain : Fin v) (position : Fin (2 ^ w - 1)) :
+private theorem activeGuess_offset (I : NonemptyInterval (Fin (2 ^ h))) (epoch : Fin (2 ^ h))
+    (he : epoch ∈ I) (chain : Fin v) (position : Fin (2 ^ w - 1)) :
     activeGuess I (activeOffset I epoch he, chain, position) = (epoch, chain, position) := by
   have hlo := he.1
   simp only [Fin.le_iff_val_le_val] at hlo
@@ -51,7 +52,7 @@ private theorem activeGuess_offset (I : Interval h) (epoch : Fin (2 ^ h))
     omega
   · rfl
 
-private theorem activeGuess_injective (I : Interval h) :
+private theorem activeGuess_injective (I : NonemptyInterval (Fin (2 ^ h))) :
     Function.Injective (activeGuess I : ActiveSelector I w v → Guess h w v) := by
   rintro ⟨offset, chain, position⟩ ⟨offset', chain', position'⟩ heq
   have hoffset : offset = offset' := activeEpoch_injective I (congrArg Guess.epoch heq)
@@ -61,8 +62,8 @@ private theorem activeGuess_injective (I : Interval h) :
 
 private theorem selectedCut_singleton_of_active
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (I : Interval h) (out : ChainSpliceResult PP H M R h v)
-    (he : let forgery := out.forgery; Epoch.IsActive I forgery.1)
+    (I : NonemptyInterval (Fin (2 ^ h))) (out : ChainSpliceResult PP H M R h v)
+    (he : let forgery := out.forgery; forgery.1 ∈ I)
     (hex : ∃ target : Guess h w v, intervalSelectedCut enc target out = true) :
     ∃ target : ActiveSelector I w v, ∀ selector : ActiveSelector I w v,
       intervalSelectedCut enc (activeGuess I selector) out = true ↔ selector = target := by
@@ -137,7 +138,8 @@ private theorem remainder_selected_singleton
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hnonmax : enc.NoMaximumOutput) (fillers : Fillers I H) (out : ChainSpliceResult PP H M R h v)
     (hrem : intervalChainRemainderObservation P enc K I fillers out = true) :
     ∃ target : ActiveSelector I w v, ∀ selector : ActiveSelector I w v,
@@ -150,7 +152,7 @@ private theorem remainder_selected_singleton
   cases hw : enc.encode pk.seed message signature.randomizer epoch with
   | none => simp [activeMatchingEvent, hw] at hactive
   | some word =>
-    have he : Epoch.IsActive I epoch := by
+    have he : epoch ∈ I := by
       simp only [activeMatchingEvent, hw, Bool.and_eq_true] at hactive
       exact (of_decide_eq_true hactive.2).1
     have hex : ∃ target : Guess h w v,
@@ -202,14 +204,15 @@ private theorem activeGuess_probability
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)] [NeZero v] [NeZero (2 ^ w - 1)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hnonmax : enc.NoMaximumOutput) (fillers : Fillers I H) (out : ChainSpliceResult PP H M R h v) :
-    letI : NeZero ((I.last : ℕ) - (I.first : ℕ) + 1) := ⟨by omega⟩
+    letI : NeZero ((I.snd : ℕ) - (I.fst : ℕ) + 1) := ⟨by omega⟩
     Pr{let selector ← ($ᵗ (ActiveSelector I w v) : ProbComp (ActiveSelector I w v))}[
       intervalSelectedChainObservation P enc K I fillers (activeGuess I selector) out = true] =
       if intervalChainRemainderObservation P enc K I fillers out = true then
         (Fintype.card (ActiveSelector I w v) : ℝ≥0∞)⁻¹ else 0 := by
-  let : NeZero ((I.last : ℕ) - (I.first : ℕ) + 1) := ⟨by omega⟩
+  let : NeZero ((I.snd : ℕ) - (I.fst : ℕ) + 1) := ⟨by omega⟩
   by_cases hwin : intervalChainRemainderObservation P enc K I fillers out = true
   · obtain ⟨target, htarget⟩ := remainder_selected_singleton P enc K I hnonmax fillers out hwin
     simp only [hwin, ite_true]
@@ -221,17 +224,18 @@ private theorem activeGuess_probability
     simp only [intervalSelectedChainObservation, Bool.and_eq_true] at hselected
     exact hwin hselected.1
 
-private noncomputable def activeSource
+private def activeSource
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : ProbComp (Fillers I H × ChainSpliceResult PP H M R h v) := do
   let pp ← TweakableHash.seedGen P.thf
   let fillers ← sampleFillers I H
   let starts ← GXMSS.sampleStarts H h v
-  let (pk, sk) := GXMSS.Interval.keys P I pp starts fillers
-  let (publicKey, forgery, history) ← (scheme P enc K I).interactionWithKeys A pk sk
+  let (pk, sk) := intervalKeys P I pp starts fillers
+  let (publicKey, forgery, history) ← (intervalScheme P enc K I).interactionWithKeys A pk sk
   pure (fillers, ⟨publicKey, sk.complete, forgery, history⟩)
 
 private theorem activeRemainder_mass_eq_source
@@ -239,7 +243,8 @@ private theorem activeRemainder_mass_eq_source
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     𝒟[activeRemainderExperiment P enc K I A] {true} =
@@ -259,14 +264,15 @@ private theorem selectedSource_mass_eq_source
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     letI : NeZero v := ⟨Nat.ne_of_gt hv⟩
     letI : NeZero (2 ^ w - 1) := ⟨by
       have := Nat.one_lt_two_pow (by omega : w ≠ 0); omega⟩
-    letI : NeZero ((I.last : ℕ) - (I.first : ℕ) + 1) := ⟨by omega⟩
+    letI : NeZero ((I.snd : ℕ) - (I.fst : ℕ) + 1) := ⟨by omega⟩
     𝒟[selectedSourceExperiment P enc K I hv hw A] {true} =
       𝒟[do
         let (fillers, out) ← activeSource P enc K I A
@@ -276,7 +282,7 @@ private theorem selectedSource_mass_eq_source
   let : NeZero v := ⟨Nat.ne_of_gt hv⟩
   let : NeZero (2 ^ w - 1) := ⟨by
     have := Nat.one_lt_two_pow (by omega : w ≠ 0); omega⟩
-  let : NeZero ((I.last : ℕ) - (I.first : ℕ) + 1) := ⟨by omega⟩
+  let : NeZero ((I.snd : ℕ) - (I.fst : ℕ) + 1) := ⟨by omega⟩
   let : MeasurableSpace PP := ⊤
   unfold selectedSourceExperiment jointOuterDraw fixedSelectedSourceProgram activeSource
   simp only [bind_assoc, pure_bind]
@@ -285,8 +291,8 @@ private theorem selectedSource_mass_eq_source
   let source : ProbComp (Fillers I H × ChainSpliceResult PP H M R h v) := do
     let fillers ← sampleFillers I H
     let starts ← GXMSS.sampleStarts H h v
-    let (pk, sk) := GXMSS.Interval.keys P I pp starts fillers
-    let (publicKey, forgery, history) ← (scheme P enc K I).interactionWithKeys A pk sk
+    let (pk, sk) := intervalKeys P I pp starts fillers
+    let (publicKey, forgery, history) ← (intervalScheme P enc K I).interactionWithKeys A pk sk
     pure (fillers, ⟨publicKey, sk.complete, forgery, history⟩)
   have hswap := evalDist_bind_bind_swap
     ($ᵗ (ActiveSelector I w v) : ProbComp (ActiveSelector I w v)) source
@@ -301,7 +307,8 @@ private theorem selectedSource_mass_eq_inverse_mul_remainder
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w) (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
@@ -311,7 +318,7 @@ private theorem selectedSource_mass_eq_inverse_mul_remainder
   let : NeZero v := ⟨Nat.ne_of_gt hv⟩
   let : NeZero (2 ^ w - 1) := ⟨by
     have := Nat.one_lt_two_pow (by omega : w ≠ 0); omega⟩
-  let : NeZero ((I.last : ℕ) - (I.first : ℕ) + 1) := ⟨by omega⟩
+  let : NeZero ((I.snd : ℕ) - (I.fst : ℕ) + 1) := ⟨by omega⟩
   let : MeasurableSpace (Fillers I H × ChainSpliceResult PP H M R h v) := ⊤
   let source := activeSource P enc K I A
   let obs := fun z : Fillers I H × ChainSpliceResult PP H M R h v =>
@@ -356,7 +363,8 @@ private theorem activeRemainderMass_eq_selectorCount_mul_selectedSourceMass
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
@@ -367,7 +375,7 @@ private theorem activeRemainderMass_eq_selectorCount_mul_selectedSourceMass
   have hn : 0 < 2 ^ w - 1 := by
     have := Nat.one_lt_two_pow (by omega : w ≠ 0); omega
   have hc : 0 < activeChainPositionCount I w v := by
-    unfold activeChainPositionCount Interval.length
+    unfold activeChainPositionCount activeEpochCount
     positivity
   have hne : (activeChainPositionCount I w v : ℝ≥0∞) ≠ 0 := by
     exact_mod_cast Nat.ne_of_gt hc
@@ -399,7 +407,8 @@ private theorem activeRemainderMass_eq_signed_terminal
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
@@ -427,13 +436,14 @@ theorem activeMatchingMass_le_signed_advantages
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
     let c : ℝ := activeChainPositionCount I w v
-    (Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    (Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         activeMatchingEvent P enc K I p.1 p.2 = true]).toReal ≤
       (TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction P enc qs K I A)).toReal +
@@ -449,7 +459,7 @@ theorem activeMatchingMass_le_signed_advantages
         (𝒟[SM_DT_UD_Experiment .ideal
           (chainUndetectabilityReduction P enc K I hv hw A)] {true}).toReal) := by
   have hp := activeMatchingMass_le_collision_masses_add_remainder P enc K I A
-  change Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+  change Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         activeMatchingEvent P enc K I p.1 p.2 = true] ≤
     𝒟[encodingCollisionExperiment P enc K I A] {true} +
     𝒟[sameMessageRandomizerChainCollisionExperiment P enc K I A] {true} +
@@ -481,7 +491,8 @@ private theorem selectedSourceMass_le_terminal_add_ud
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
@@ -517,13 +528,14 @@ theorem activeMatchingMass_le_combinedChain_advantages
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
     let c : ℝ≥0∞ := activeChainPositionCount I w v
-    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         activeMatchingEvent P enc K I p.1 p.2 = true] ≤
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction P enc qs K I A) +
@@ -561,13 +573,14 @@ theorem activeMatchingMass_le_advantages
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
     let c : ℝ≥0∞ := activeChainPositionCount I w v
-    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         activeMatchingEvent P enc K I p.1 p.2 = true] ≤
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction P enc qs K I A) +
@@ -611,13 +624,14 @@ theorem activeMatchingMass_le_signed_fixedFallback_advantages
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
     let c : ℝ := activeChainPositionCount I w v
-    (Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    (Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         activeMatchingEvent P enc K I p.1 p.2 = true]).toReal ≤
       (TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction P enc qs K I A)).toReal +
@@ -633,7 +647,7 @@ theorem activeMatchingMass_le_signed_fixedFallback_advantages
         (𝒟[SM_DT_UD_Experiment .ideal
           (chainUndetectabilityReduction P enc K I hv hw A)] {true}).toReal) := by
   have hp := activeMatchingMass_le_collision_masses_add_remainder P enc K I A
-  change Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+  change Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         activeMatchingEvent P enc K I p.1 p.2 = true] ≤
     𝒟[encodingCollisionExperiment P enc K I A] {true} +
     𝒟[sameMessageRandomizerChainCollisionExperiment P enc K I A] {true} +
@@ -668,13 +682,14 @@ theorem activeMatchingMass_le_fixedFallback_advantages
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
     let c : ℝ≥0∞ := activeChainPositionCount I w v
-    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         activeMatchingEvent P enc K I p.1 p.2 = true] ≤
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction P enc qs K I A) +
@@ -701,7 +716,8 @@ theorem activeMatchingMass_le_advantages_of_two_codewords
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (htwo : ∃ x y : Codeword v (2 ^ w), x ∈ enc.code ∧ y ∈ enc.code ∧ x ≠ y)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
@@ -714,7 +730,7 @@ theorem activeMatchingMass_le_advantages_of_two_codewords
       have hr := enc.two_le_radix_of_two_codewords htwo
       simp [hw0] at hr
     let c : ℝ≥0∞ := activeChainPositionCount I w v
-    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         activeMatchingEvent P enc K I p.1 p.2 = true] ≤
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction P enc qs K I A) +
@@ -743,7 +759,8 @@ theorem activeMatchingMass_le_fixedFallback_advantages_of_two_codewords
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (htwo : ∃ x y : Codeword v (2 ^ w), x ∈ enc.code ∧ y ∈ enc.code ∧ x ≠ y)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
@@ -756,7 +773,7 @@ theorem activeMatchingMass_le_fixedFallback_advantages_of_two_codewords
       have hr := enc.two_le_radix_of_two_codewords htwo
       simp [hw0] at hr
     let c : ℝ≥0∞ := activeChainPositionCount I w v
-    Pr{let p ← (scheme P enc K I).interactionWithSecretKey A}[
+    Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
         activeMatchingEvent P enc K I p.1 p.2 = true] ≤
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction P enc qs K I A) +

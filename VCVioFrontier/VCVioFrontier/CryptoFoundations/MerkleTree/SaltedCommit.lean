@@ -133,7 +133,7 @@ of depth `d` the length grows as `3 ^ d`. -/
 noncomputable def encFullData : (s : Skeleton) → FullData (BitString n) s ↪ List Bool
   | .leaf => encOfEquiv leafEquiv (encBitString n)
   | .internal l r =>
-      encOfEquiv internalEquiv (encPair (encBitString n) (encPair (encFullData l) (encFullData r)))
+      encOfEquiv internalEquiv (encProd (encBitString n) (encProd (encFullData l) (encFullData r)))
 
 /-- The length of every encoded tree of `n`-bit labels on `s`. -/
 @[expose]
@@ -153,7 +153,7 @@ theorem length_encFullData : (s : Skeleton) → (t : FullData (BitString n) s) �
 /-- The input in words: the messages and then the salts, each as a table of `2 ^ d` entries. -/
 noncomputable abbrev encTreeInput (encMsg : Msg ↪ List Bool) (encSalt : Salt ↪ List Bool)
     (d : ℕ) : TreeInput Msg Salt d ↪ List Bool :=
-  encPair (encPi encMsg) (encPi encSalt)
+  encProd (encPi encMsg) (encPi encSalt)
 
 /-! ## The derivation -/
 
@@ -195,7 +195,7 @@ the right subtree reading the left one, then the call at the two root labels. Ev
 skeleton has the same size, so each answer is bounded by a constant. -/
 private theorem build_isPolyRealizableOn [DecidableEq X]
     (enc : QueryEncoding X Unit Unit (Msg × Salt) (BitString n))
-    (hnode : ComputableInPolyTime (enc.node ()) (encPair (encBitString n) (encBitString n)) encX) :
+    (hnode : ComputableInPolyTime (enc.node ()) (encProd (encBitString n) (encBitString n)) encX) :
     (s : Skeleton) → {I : Type} → (encI : I ↪ List Bool) →
     (leafQuery : I → SkeletonLeafIndex s → X) →
     (∀ j, ComputableInPolyTime (fun x => leafQuery x j) encI encX) →
@@ -220,12 +220,12 @@ private theorem build_isPolyRealizableOn [DecidableEq X]
   | .internal l r, I, encI, leafQuery, hleafQuery => by
       have hl := build_isPolyRealizableOn enc hnode l encI (fun x i => leafQuery x (.ofLeft i))
         fun i => hleafQuery (.ofLeft i)
-      have hr := build_isPolyRealizableOn enc hnode r (encPair (encFullData n l) encI)
+      have hr := build_isPolyRealizableOn enc hnode r (encProd (encFullData n l) encI)
         (fun pair j => leafQuery pair.2 (.ofRight j))
         fun j => (hleafQuery (.ofRight j)).comp (ComputableInPolyTime.snd _ _)
       have hroot := isPolyRealizableOn_call
         (bd := typedBoundary (digestCodec n encX) encX
-          (encPair (encFullData n r) (encPair (encFullData n l) encI))
+          (encProd (encFullData n r) (encProd (encFullData n l) encI))
           (encFullData n (.internal l r)))
         (allows := fun _ _ => True) (s := Set.univ)
         (query := fun pair => Sum.inr (enc.node () (pair.2.1.getRootValue, pair.1.getRootValue)))
@@ -244,7 +244,7 @@ private theorem build_isPolyRealizableOn [DecidableEq X]
           ⟨fullDataLength n (.internal l r), 0, fun _ => by simp⟩,
           fun _ _ _ _ => (length_encFullData n _ _).le⟩
       have hroot' : IsPolyRealizableOn StepClass.multiTapePolyTime
-          ((typedBoundary (digestCodec n encX) encX (encPair (encFullData n l) encI)
+          ((typedBoundary (digestCodec n encX) encX (encProd (encFullData n l) encI)
             (encFullData n r)).strongMid (encFullData n (.internal l r))) (fun _ _ => True) Set.univ
           fun pair : FullData (BitString n) r × FullData (BitString n) l × I =>
             hashCall n (enc.node () (pair.2.1.getRootValue, pair.1.getRootValue)) >>= fun root =>
@@ -310,8 +310,8 @@ variable {n} (encX : X ↪ List Bool) (encMsg : Msg ↪ List Bool) (encSalt : Sa
 messages and salts, when the query encoding computes leaf and node queries in polynomial time. The
 depth `d` and the width `n` are fixed, so the certificate is one per depth and width. -/
 theorem buildProg_isOraclePPTOn
-    (hleaf : ComputableInPolyTime (enc.leaf ()) (encPair encMsg encSalt) encX)
-    (hnode : ComputableInPolyTime (enc.node ()) (encPair (encBitString n) (encBitString n)) encX) :
+    (hleaf : ComputableInPolyTime (enc.leaf ()) (encProd encMsg encSalt) encX)
+    (hnode : ComputableInPolyTime (enc.node ()) (encProd (encBitString n) (encBitString n)) encX) :
     IsOraclePPTOn (encTreeInput encMsg encSalt d) (encFullData n (Skeleton.perfect d))
       fun input => (buildProg n enc d input).mapLens (digestLens n encX) := by
   classical
@@ -319,7 +319,7 @@ theorem buildProg_isOraclePPTOn
     ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
   have hflat : ComputableInPolyTime
       (fun x : X × List Bool => (x.2.take n ++ List.replicate n false).take n)
-      (encPair encX encBits) encBits := by
+      (encProd encX encBits) encBits := by
     polytime
   exact ((build_isPolyRealizableOn encX enc hnode (Skeleton.perfect d)
     (encTreeInput encMsg encSalt d) _ fun j => hleaf.comp
@@ -335,15 +335,15 @@ the lowered tree builder is strict PPT on the messages and salts. It returns the
 cache. The depth `d` and the width `n` are fixed. The validity test must be polynomial time, and the
 reply sampler, the same at every input, strict PPT on the input. -/
 theorem buildProg_isPPTOn_cachedSampler
-    (hleaf : ComputableInPolyTime (enc.leaf ()) (encPair encMsg encSalt) encX)
-    (hnode : ComputableInPolyTime (enc.node ()) (encPair (encBitString n) (encBitString n)) encX)
+    (hleaf : ComputableInPolyTime (enc.leaf ()) (encProd encMsg encSalt) encX)
+    (hnode : ComputableInPolyTime (enc.node ()) (encProd (encBitString n) (encBitString n)) encX)
     (valid : List Bool → Bool) (sampleReply : _root_.ProbComp (List Bool))
     (hvalid : ComputableInPolyTime valid encBits encBool)
     (hsample : IsPPTOn (encTreeInput encMsg encSalt d) encBits fun _ => sampleReply) :
     IsPPTOn (encTreeInput encMsg encSalt d)
-      (encPair (encFullData n (Skeleton.perfect d)) (encMemoCache encBits encBits)) fun input =>
+      (encProd (encFullData n (Skeleton.perfect d)) (encMemoCache encBits encBits)) fun input =>
         (Cslib.ProbOracleComp.runState
-          ((buildProg n enc d input).mapLens (digestLens n encX) : WordOracleComp Unit _)
+          ((buildProg n enc d input).mapLens (digestLens n encX) : FunctionOracleComp Unit _)
           fun request => cachedSamplerOracle valid sampleReply request.2).run [] :=
   isPPTOn_runState_cachedSamplerOracle (prepare := id) (valid := fun _ => valid)
     (buildProg_isOraclePPTOn encX encMsg encSalt enc d hleaf hnode) ComputableInPolyTime.id'
@@ -394,7 +394,7 @@ theorem rom_evalDist_commitTree (enc : QueryEncoding X Unit Unit (Msg × Salt) (
         (liftComp (commitTree enc d msg γ) (_root_.unifSpec + (X →ₒ BitString n))) =
       𝒟[(fun result => (result.1.getRootValue, (fun i => some (γ i), result.1.map some))) <$>
         ((Cslib.ProbOracleComp.runState
-          ((buildProg n enc d (msg, γ)).mapLens (digestLens n encX) : WordOracleComp Unit _)
+          ((buildProg n enc d (msg, γ)).mapLens (digestLens n encX) : FunctionOracleComp Unit _)
           fun request => cachedSamplerOracle valid sampleReply request.2).run [] :
             _root_.ProbComp (FullData (BitString n) (Skeleton.perfect d) ×
               List (List Bool × List Bool)))] := by

@@ -85,8 +85,7 @@ powers of a powers discrete-logarithm solver. -/
 @[simp] theorem Adversary.toPairing_ofPairing {F G₁ G₂ : Type}
     (A : PairingDLog.Adversary F G₁ G₂ 1 1) : (Adversary.ofPairing A).toPairing = A := by
   funext v w
-  simp only [Adversary.toPairing, Adversary.ofPairing]
-  congr <;> funext i <;> fin_cases i <;> rfl
+  exact congrArg₂ A (FinVec.etaExpand_eq v) (FinVec.etaExpand_eq w)
 
 /-- The (1,1)-DLog experiment of a powers solver read as a four-argument solver is that
 solver's `PairingDLog` experiment. -/

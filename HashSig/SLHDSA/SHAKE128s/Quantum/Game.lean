@@ -59,7 +59,7 @@ def xorAnswer (a b : FIPS205.Answer) : FIPS205.Answer :=
 /-- XOR by the same answer twice restores the target. -/
 theorem xorAnswer_cancel (a b : FIPS205.Answer) : xorAnswer (xorAnswer a b) b = a := by
   ext i hi
-  simp [xorAnswer, UInt8.xor_assoc]
+  simp [xorAnswer]
 
 /-- The basis permutation of one coherent SHAKE query, on the full 30-byte response. -/
 def queryPerm {B : ℕ} (H : Address B → FIPS205.Answer) :

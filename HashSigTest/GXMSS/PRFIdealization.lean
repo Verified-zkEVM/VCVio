@@ -56,25 +56,25 @@ theorem no_global_filler : ¬ FillerSamplingLaw projection := by
   simp [projection] at htrue
 
 /-- The full interval imposes no law at an unqueried filler coordinate. -/
-theorem used_filler : UsedFillerSamplingLaw (Interval.full 0) projection :=
+theorem used_filler : UsedFillerSamplingLaw (⊤ : NonemptyInterval (Fin (2 ^ 0))) projection :=
   usedFillerSamplingLaw_full projection
 
 /-- Actual full-interaction idealization applies despite the false global filler premise. -/
 theorem native_interaction :
     IdealInteractionCorrespondence ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
-      projection 1 (Interval.full 0) ActiveSecurityProbe.adversary := by
+      projection 1 ⊤ ActiveSecurityProbe.adversary := by
   exact ideal_interaction_correspondence_of_used_frontier ActiveSecurityProbe.hash
-    ActiveSecurityProbe.encoding projection 1 (Interval.full 0) ActiveSecurityProbe.adversary
+    ActiveSecurityProbe.encoding projection 1 ⊤ ActiveSecurityProbe.adversary
     seed_law start_law retry_law used_filler
 
 /-- The whole returned strong-game measure also needs no global filler law at full range. -/
 theorem native_strong_measure :
     𝒟[PRFScheme.prfIdealExperiment (prfReduction ActiveSecurityProbe.hash
-      ActiveSecurityProbe.encoding projection 1 (Interval.full 0) ActiveSecurityProbe.adversary)] =
-      𝒟[(GXMSS.Interval.scheme ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
-        1 (Interval.full 0)).strongUnforgeableExperiment ActiveSecurityProbe.adversary] := by
+      ActiveSecurityProbe.encoding projection 1 ⊤ ActiveSecurityProbe.adversary)] =
+      𝒟[(GXMSS.Interval.intervalScheme ActiveSecurityProbe.hash ActiveSecurityProbe.encoding
+        1 ⊤).strongUnforgeableExperiment ActiveSecurityProbe.adversary] := by
   exact ideal_adaptive_strong_correspondence_of_used_frontier ActiveSecurityProbe.hash
-    ActiveSecurityProbe.encoding projection 1 (Interval.full 0) ActiveSecurityProbe.adversary
+    ActiveSecurityProbe.encoding projection 1 ⊤ ActiveSecurityProbe.adversary
     seed_law start_law retry_law used_filler
 
 /-- Epoch two is an inactive boundary leaf of the interval from three to four. -/

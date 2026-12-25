@@ -91,12 +91,12 @@ noncomputable def suffixEmbedding (D : Finset Bytes) (prf publicSeed : Digest) :
 theorem mem_range_suffixEmbedding (D : Finset Bytes) (prf publicSeed : Digest)
     {input : closeRandomizerDomain D} :
     input ∈ Set.range (suffixEmbedding D prf publicSeed) ↔
-      ∃ suffix, input.1 = Hashing.randomizerInput prf publicSeed suffix := by
+      ∃ suffix, input.val = Hashing.randomizerInput prf publicSeed suffix := by
   constructor
   · rintro ⟨suffix, rfl⟩
     exact ⟨suffix, rfl⟩
   · rintro ⟨suffix, h⟩
-    have hs : prfSuffix input.1 ∈ suffixDomain D := by
+    have hs : prfSuffix input.val ∈ suffixDomain D := by
       rw [← suffixDomain_closeRandomizerDomain D]
       exact Finset.mem_image_of_mem prfSuffix input.property
     rw [h, prfSuffix_randomizerInput] at hs

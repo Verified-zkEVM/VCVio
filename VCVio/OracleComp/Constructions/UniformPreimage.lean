@@ -103,7 +103,7 @@ theorem sampleUniformPreimage_apply [MeasurableSpace B] [MeasurableSingletonClas
       ext x
       simp only [Set.mem_preimage, Set.mem_singleton_iff, Set.mem_empty_iff_false, iff_false]
       intro hx
-      exact h (hx ▸ x.2)
+      exact h (hx ▸ x.property)
     rw [hpre, measure_empty]
 
 /-- The uniform preimage sampler never fails. -/
@@ -236,7 +236,7 @@ theorem mem_support_sampleUniformPreimage {A B : Type} [DecidableEq A] [Fintype 
   unfold sampleUniformPreimage at hb
   rw [support_map] at hb
   obtain ⟨p, -, rfl⟩ := hb
-  exact p.2
+  exact p.property
 
 /-- Resampling the uniform fiber preserves the joint law of image and preimage. The map need not
 be onto. -/

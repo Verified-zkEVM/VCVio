@@ -130,41 +130,20 @@ theorem presentLabels_none (s : Skeleton) :
 theorem targetsWith_eq_presentLabels (resolve : Address → Y → Option (Y × Y))
     (s : Skeleton) (addressKey : SkeletonInternalIndex s → Address) (root : Y) :
     targetsWith resolve s addressKey root = presentLabels (treeWith resolve s addressKey root) := by
-  induction s generalizing root with
-  | leaf => rfl
-  | internal l r ihl ihr =>
-      simp only [targetsWith, treeWith]
-      cases h : resolve (addressKey .ofInternal) root with
-      | none => simp [presentLabels]
-      | some c =>
-          rcases c with ⟨a, b⟩
-          simp only [presentLabels, Option.toList_some, List.singleton_append]
-          rw [ihl, ihr]
+  fun_induction targetsWith with
+  | case1 => rfl
+  | case2 => rw [treeWith]; split <;> simp_all [presentLabels]
 
 /-- A resolver reaches at most one label per vertex of the skeleton. -/
 theorem targetsWith_length_le (resolve : Address → Y → Option (Y × Y)) (subtree : Skeleton)
     (addressKey : SkeletonInternalIndex subtree → Address) (root : Y) :
     (targetsWith resolve subtree addressKey root).length ≤ 2 * subtree.leafCount - 1 := by
-  induction subtree generalizing root with
-  | leaf => simp [targetsWith]
-  | internal left right ihLeft ihRight =>
-      simp only [targetsWith, List.length_cons]
-      cases hchildren : resolve (addressKey .ofInternal) root with
-      | none =>
-          simp only [List.length_nil]
-          have hl := Skeleton.leafCount_pos left
-          have hr := Skeleton.leafCount_pos right
-          simp only [Skeleton.leafCount_internal]
-          omega
-      | some pair =>
-          obtain ⟨leftRoot, rightRoot⟩ := pair
-          simp only [List.length_append]
-          have hl := ihLeft (fun address => addressKey (.ofLeft address)) leftRoot
-          have hr := ihRight (fun address => addressKey (.ofRight address)) rightRoot
-          have hsl := Skeleton.leafCount_pos left
-          have hsr := Skeleton.leafCount_pos right
-          simp only [Skeleton.leafCount_internal]
-          omega
+  fun_induction targetsWith with
+  | case1 => simp
+  | case2 left right =>
+      have := left.leafCount_pos
+      have := right.leafCount_pos
+      grind [Skeleton.leafCount_internal]
 
 variable [DecidableEq Address] [DecidableEq Y]
 
@@ -216,9 +195,8 @@ def ChainInLogAt (view : QueryView Query Address Y) (log : QueryLog Query Y) (le
 theorem treeAt_getRootValue (view : QueryView Query Address Y) (subtree : Skeleton)
     (addressKey : SkeletonInternalIndex subtree → Address)
     (log : QueryLog Query Y) (root : Y) :
-    (treeAt view subtree addressKey log root).getRootValue = some root := by
-  cases subtree <;> simp [treeAt, treeWith]
-  split <;> simp
+    (treeAt view subtree addressKey log root).getRootValue = some root :=
+  treeWith_getRootValue ..
 
 @[simp]
 theorem targets_leaf (view : QueryView Query Address Y)
@@ -251,18 +229,11 @@ theorem targets_internal_of_children_eq_some (view : QueryView Query Address Y)
   simp [targets, targetsWith, hchildren]
 
 /-- A full binary skeleton with `L` leaves exposes at most `2L - 1` extractor targets. -/
-private theorem targets_length_le_aux (view : QueryView Query Address Y) (subtree : Skeleton)
-    (addressKey : SkeletonInternalIndex subtree → Address)
-    (log : QueryLog Query Y) (root : Y) :
-    (targets view subtree addressKey log root).length ≤ 2 * subtree.leafCount - 1 :=
-  targetsWith_length_le (children view log) subtree addressKey root
-
-/-- The public target-list cardinality bound. -/
 theorem targets_length_le (view : QueryView Query Address Y) (s : Skeleton)
     (addressKey : SkeletonInternalIndex s → Address)
     (log : QueryLog Query Y) (root : Y) :
     (targets view s addressKey log root).length ≤ 2 * s.leafCount - 1 :=
-  targets_length_le_aux view s addressKey log root
+  targetsWith_length_le (children view log) s addressKey root
 
 /-- A successful child lookup is witnessed by the complete query/response entry selected from
 the log. -/
@@ -272,57 +243,23 @@ private theorem exists_mem_of_children_eq_some (view : QueryView Query Address Y
     ∃ entry ∈ log,
       view.address entry.1 = address ∧ entry.2 = root ∧
         view.input entry.1 = (leftRoot, rightRoot) := by
-  unfold children at hchildren
-  cases hfind : log.find? (fun entry => view.address entry.1 == address && entry.2 == root) with
-  | none => simp [hfind] at hchildren
-  | some entry =>
-      have hpred := List.find?_some hfind
-      have hmem := List.mem_of_find?_eq_some hfind
-      simp only [hfind, Option.some.injEq] at hchildren
-      simp only [Bool.and_eq_true, beq_iff_eq] at hpred
-      exact ⟨entry, hmem, hpred.1, hpred.2, hchildren⟩
+  grind [children]
 
 /-- Every extractor target is the claimed root or one component of a complete logged query. -/
-private theorem mem_targets_root_or_log_input_aux (view : QueryView Query Address Y)
-    (subtree : Skeleton) (addressKey : SkeletonInternalIndex subtree → Address)
-    (log : QueryLog Query Y) (root : Y) {target : Y}
-    (htarget : target ∈ targets view subtree addressKey log root) :
-    target = root ∨
-      ∃ entry ∈ log, target = (view.input entry.1).1 ∨ target = (view.input entry.1).2 := by
-  induction subtree generalizing root with
-  | leaf =>
-      simp only [targets, targetsWith, List.mem_singleton] at htarget
-      exact Or.inl htarget
-  | internal left right ihLeft ihRight =>
-      simp only [targets, targetsWith, List.mem_cons] at htarget
-      rcases htarget with hroot | htarget
-      · exact Or.inl hroot
-      · cases hchildren : children view log (addressKey .ofInternal) root with
-        | none => simp [hchildren] at htarget
-        | some pair =>
-            obtain ⟨leftRoot, rightRoot⟩ := pair
-            simp only [hchildren, List.mem_append] at htarget
-            obtain ⟨entry, hentry, _, _, hinput⟩ :=
-              exists_mem_of_children_eq_some view log (addressKey .ofInternal) root
-                leftRoot rightRoot hchildren
-            rcases htarget with htarget | htarget
-            · rcases ihLeft (fun address => addressKey (.ofLeft address)) leftRoot htarget with
-                hroot | hdeeper
-              · exact Or.inr ⟨entry, hentry, Or.inl (by rw [hroot, hinput])⟩
-              · exact Or.inr hdeeper
-            · rcases ihRight (fun address => addressKey (.ofRight address)) rightRoot htarget with
-                hroot | hdeeper
-              · exact Or.inr ⟨entry, hentry, Or.inr (by rw [hroot, hinput])⟩
-              · exact Or.inr hdeeper
-
-/-- Public support characterization for targets reached by extraction. -/
 theorem mem_targets_root_or_log_input (view : QueryView Query Address Y)
     (s : Skeleton) (addressKey : SkeletonInternalIndex s → Address)
     (log : QueryLog Query Y) (root : Y) {target : Y}
     (htarget : target ∈ targets view s addressKey log root) :
     target = root ∨
-      ∃ entry ∈ log, target = (view.input entry.1).1 ∨ target = (view.input entry.1).2 :=
-  mem_targets_root_or_log_input_aux view s addressKey log root htarget
+      ∃ entry ∈ log, target = (view.input entry.1).1 ∨ target = (view.input entry.1).2 := by
+  induction s generalizing root with
+  | leaf => exact .inl (List.mem_singleton.mp htarget)
+  | internal left right ihLeft ihRight =>
+      rcases hchildren : children view log (addressKey .ofInternal) root with _ | ⟨_, _⟩
+      · simp_all [targets, targetsWith]
+      · rw [targets_internal_of_children_eq_some _ _ _ _ _ _ _ _ hchildren] at htarget
+        have := exists_mem_of_children_eq_some view log _ _ _ _ hchildren
+        grind
 
 /-- A collision-free matching log entry determines the extractor lookup. -/
 theorem children_eq_some_of_mem_of_responseInjectiveOn
@@ -332,26 +269,7 @@ theorem children_eq_some_of_mem_of_responseInjectiveOn
     (hmem : (⟨query, root⟩ : (_query : Query) × Y) ∈ log)
     (hinj : ResponseInjectiveOn log) :
     children view log address root = some (view.input query) := by
-  unfold children
-  cases hfind : log.find? (fun entry => view.address entry.1 == address && entry.2 == root) with
-  | none =>
-      have hsome :
-          (log.find? (fun entry => view.address entry.1 == address && entry.2 == root)).isSome =
-            true := by
-        rw [List.find?_isSome]
-        exact ⟨⟨query, root⟩, hmem, by simp [haddress]⟩
-      simp [hfind] at hsome
-  | some entry =>
-      obtain ⟨foundQuery, response⟩ := entry
-      have hpred := List.find?_some hfind
-      have hfoundMem : (⟨foundQuery, response⟩ : (_query : Query) × Y) ∈ log :=
-        List.mem_of_find?_eq_some hfind
-      have hresponse : response = root := by
-        simp only [Bool.and_eq_true, beq_iff_eq] at hpred
-        exact hpred.2
-      have hquery : foundQuery = query :=
-        hinj ⟨foundQuery, response⟩ hfoundMem ⟨query, root⟩ hmem hresponse
-      simp [hquery]
+  grind [children, ResponseInjectiveOn]
 
 /-- Deterministic recovery from a collision-free query chain. -/
 theorem opening_eq_of_chainInLogAt
