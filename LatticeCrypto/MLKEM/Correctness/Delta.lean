@@ -41,10 +41,10 @@ ML-KEM parameter sets.
 
 ## Status of the premise
 
-`KPKE.CoefficientFailureBound` is an **unproved** sufficient condition. It is stronger than the
-uniform-independent compression heuristic used in ML-KEM security estimates. It asserts the
-per-coefficient failure probability directly from the counts of the independent-sum noise model
-(see `FailureCertificate`). It does not follow from the ML-KEM definitions in Lean. The
+`KPKE.CoefficientFailureBound` is an **unproved** premise. It is not the uniform-independent
+compression heuristic of ML-KEM failure estimates. It directly bounds the per-coefficient failure
+probability of the honest experiment by the counts of the independent-sum noise model (see
+`FailureCertificate`). It does not follow from the ML-KEM definitions in Lean. The
 approach (decryption-failure bounds from the coefficient distributions of the noise) follows
 Barbosa et al. and the BAIF `secure-messaging` development (`Beneficial-AI-Foundation/
 secure-messaging` at `ce61ea080e33`); the code here is written independently.
@@ -335,11 +335,10 @@ residue counts for bit `0` and bit `1`).
 For every coefficient `i`, the probability over a uniform seed `d` and uniform coins `r` that
 coefficient `i` decodes wrongly is at most `F_b / D` for bit `b`.
 
-This premise is **unproved**. It is a sufficient condition stronger than the uniform-independent
-compression heuristic used in ML-KEM security estimates. It treats the coefficient noise as the
-independent sum of the noise terms whose count distribution the certificate computes. It asserts
-the resulting failure fraction directly. It is not derived from the ML-KEM definitions
-in Lean, and the numerical certificates do not establish it. -/
+This premise is **unproved**. It is not the uniform-independent compression heuristic used in
+ML-KEM failure estimates. It asserts the failure bound for the honest experiment directly, with
+the counts taken from the independent-sum noise model. It is not derived from the ML-KEM
+definitions in Lean, and the numerical certificates do not establish it. -/
 @[expose] def CoefficientFailureBound (ring : NTTRingOps)
     (prims : Primitives params (concreteEncoding params)) (D F0 F1 : ℕ) : Prop :=
   ∀ i : Fin ringDegree,
