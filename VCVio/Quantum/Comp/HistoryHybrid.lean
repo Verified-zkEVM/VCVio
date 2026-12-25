@@ -312,10 +312,123 @@ private theorem rpow_inv_two_historyDist_le
         Nat.add_sub_cancel]
       exact add_le_add hlocal le_rfl
 
+/-- Squared disagreement on a terminal history and output. The controlled run starts
+with the same input in both branches. This family is independent of the terminal
+measurement and the choice of selected query ports. -/
+noncomputable def historyLeafError (x : QuantumComp L spec Z A) (h : H)
+    (ρ : Matrix (A × D) (A × D) ℂ) (b : H × (Σ B, Z B)) : ℝ≥0∞ :=
+  let Γ := MatrixMap.conj ((sel (D := D) A false)ᴴ + (sel A true)ᴴ) ρ
+  branchDist ((ctrlRun I localHistory queryHistory hU hW x h).branch b Γ)
+
 include hU hW in
-/-- For any terminal contraction, the root weight in the modified history run is bounded
-by the reference root weight plus the roots of the reference Kraus weights at its selected
-arrivals. The same initial positive semidefinite matrix serves both runs. -/
+/-- Both directions of the root-mass comparison for any terminal contraction
+use the same leaf error. This step makes no assumptions about which ports differ. -/
+theorem historyLeafError_contraction
+    (x : QuantumComp L spec Z A) (h : H)
+    {Y : (H × (Σ u, Z u)) → Type*} [∀ b, Fintype (Y b)]
+    (O : ∀ b, Matrix (Y b) (b.2.1 × D) ℂ)
+    (contract : ∀ b, (1 - (O b)ᴴ * O b).PosSemidef)
+    {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef) :
+    let mass := fun (s : ∀ (_ : H) i,
+        SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i)) b =>
+      ENNReal.ofReal (MatrixMap.conj (O b)
+        ((runWithRuntimeHistory I localHistory queryHistory σ s x h).branch b ρ)).trace.re
+    let d := historyLeafError I localHistory queryHistory hU hW x h ρ
+    (∀ b, (mass s₀ b) ^ (2⁻¹ : ℝ) ≤ (mass s₁ b) ^ (2⁻¹ : ℝ) + d b ^ (2⁻¹ : ℝ)) ∧
+    (∀ b, (mass s₁ b) ^ (2⁻¹ : ℝ) ≤ (mass s₀ b) ^ (2⁻¹ : ℝ) + d b ^ (2⁻¹ : ℝ)) := by
+  intro mass d
+  let Γ := MatrixMap.conj ((sel (D := D) A false)ᴴ + (sel A true)ᴴ) ρ
+  have hΓ : Γ.PosSemidef := hρ.mul_mul_conjTranspose_same _
+  have project (b : H × (Σ u, Z u)) (flag : Bool) :
+      MatrixMap.conj (sel b.2.1 flag)
+        ((ctrlRun I localHistory queryHistory hU hW x h).branch b Γ) =
+        (runWithRuntimeHistory I localHistory queryHistory σ
+        (match flag with | false => s₀ | true => s₁) x h).branch b ρ := by
+    rw [project_ctrl_run I localHistory queryHistory σ hU hW x h b flag]
+    simp only [Γ, conj_sel_conj_add]
+  constructor
+  · intro b
+    dsimp only [mass]
+    rw [← project b true, ← project b false]
+    exact ofReal_trace_conj_sel_false_rpow_le (O b) (contract b)
+      ((ctrlRun I localHistory queryHistory hU hW x h).posSemidef_branch_apply b hΓ)
+  · intro b
+    dsimp only [mass]
+    rw [← project b true, ← project b false]
+    exact ofReal_trace_conj_sel_true_rpow_le (O b) (contract b)
+      ((ctrlRun I localHistory queryHistory hU hW x h).posSemidef_branch_apply b hΓ)
+
+include hU hW in
+/-- The sum of the explicit leaf errors is controlled by the selected reference ranks. -/
+theorem rpow_inv_two_tsum_historyLeafError_le
+    (common : ∀ h i r, select i = false → U h i r = W h i r)
+    (x : QuantumComp L spec Z A) (h : H)
+    {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef) :
+    (∑' b, historyLeafError I localHistory queryHistory hU hW x h ρ b) ^ (2⁻¹ : ℝ) ≤
+      ∑' n, rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀)
+        (fun h i r => U h i r - W h i r) x h ρ n ^ (2⁻¹ : ℝ) := by
+  let Γ := MatrixMap.conj ((sel (D := D) A false)ᴴ + (sel A true)ᴴ) ρ
+  have hΓ : Γ.PosSemidef := hρ.mul_mul_conjTranspose_same _
+  have dist := rpow_inv_two_historyDist_le I select localHistory queryHistory σ hU hW
+    common x h hΓ
+  rw [historyDist, DSubInstrument.branchWeight_eq_tsum] at dist
+  refine dist.trans_eq ?_
+  dsimp only [Γ]
+  rw [branchDist, conj_seld_conj_add, conj_sel_conj_add]
+  simp
+
+include hU hW in
+/-- For any terminal contraction on each leaf, a single family of squared errors
+controls both directions of the square-root comparison. The total error uses
+only the selected ranks of the reference run. -/
+theorem historyLeafChord_contraction
+    (common : ∀ h i r, select i = false → U h i r = W h i r)
+    (x : QuantumComp L spec Z A) (h : H)
+    {Y : (H × (Σ u, Z u)) → Type*} [∀ b, Fintype (Y b)]
+    (O : ∀ b, Matrix (Y b) (b.2.1 × D) ℂ)
+    (contract : ∀ b, (1 - (O b)ᴴ * O b).PosSemidef)
+    {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef) :
+    let mass := fun (s : ∀ (_ : H) i,
+        SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i)) b =>
+      ENNReal.ofReal (MatrixMap.conj (O b)
+        ((runWithRuntimeHistory I localHistory queryHistory σ s x h).branch b ρ)).trace.re
+    ∃ d : H × (Σ B, Z B) → ℝ≥0∞,
+      (∀ b, (mass s₀ b) ^ (2⁻¹ : ℝ) ≤ (mass s₁ b) ^ (2⁻¹ : ℝ) + d b ^ (2⁻¹ : ℝ)) ∧
+      (∀ b, (mass s₁ b) ^ (2⁻¹ : ℝ) ≤ (mass s₀ b) ^ (2⁻¹ : ℝ) + d b ^ (2⁻¹ : ℝ)) ∧
+      (∑' b, d b) ^ (2⁻¹ : ℝ) ≤
+        ∑' n, rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀)
+          (fun h i r => U h i r - W h i r) x h ρ n ^ (2⁻¹ : ℝ) := by
+  intro mass
+  have dir := historyLeafError_contraction I localHistory queryHistory σ hU hW x h O contract hρ
+  exact ⟨historyLeafError I localHistory queryHistory hU hW x h ρ, dir.1, dir.2,
+    rpow_inv_two_tsum_historyLeafError_le I select localHistory queryHistory σ hU hW
+      common x h hρ⟩
+
+include hU hW in
+/-- One family of leaf errors bounds both root masses and pays the rank cost once. -/
+theorem historyLeafChord
+    (common : ∀ h i r, select i = false → U h i r = W h i r)
+    (x : QuantumComp L spec Z A) (h : H)
+    {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef) :
+    let mass := fun (s : ∀ (_ : H) i,
+        SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i)) b =>
+      ENNReal.ofReal
+        (((runWithRuntimeHistory I localHistory queryHistory σ s x h).branch b ρ).trace.re)
+    ∃ d : H × (Σ B, Z B) → ℝ≥0∞,
+      (∀ b, (mass s₀ b) ^ (2⁻¹ : ℝ) ≤ (mass s₁ b) ^ (2⁻¹ : ℝ) + d b ^ (2⁻¹ : ℝ)) ∧
+      (∀ b, (mass s₁ b) ^ (2⁻¹ : ℝ) ≤ (mass s₀ b) ^ (2⁻¹ : ℝ) + d b ^ (2⁻¹ : ℝ)) ∧
+      (∑' b, d b) ^ (2⁻¹ : ℝ) ≤
+        ∑' n, rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀)
+          (fun h i r => U h i r - W h i r) x h ρ n ^ (2⁻¹ : ℝ) := by
+  simpa only [MatrixMap.conj_one, LinearMap.id_apply] using
+    historyLeafChord_contraction I select localHistory queryHistory σ hU hW common x h
+      (Y := fun b => b.2.1 × D) (fun _ => 1) (by intro b; simp [Matrix.PosSemidef.zero]) hρ
+
+include hU hW in
+/-- Assume the Kraus operators U and W agree on unselected calls. Fix a common terminal
+contraction and a positive semidefinite input. The modified root weight exceeds the reference
+root weight by at most the sum of √wₙ. Each wₙ is the Kraus weight of U − W at selected rank n
+in the reference run. -/
 theorem rpow_inv_two_trace_historyRun_le
     (common : ∀ h i r, select i = false → U h i r = W h i r)
     (x : QuantumComp L spec Z A) (h : H)
@@ -331,34 +444,9 @@ theorem rpow_inv_two_trace_historyRun_le
         ) ^ (2⁻¹ : ℝ) +
       ∑' n, rankKrausWeight I select localHistory queryHistory σ (s₀ := s₀)
         (fun h i r => U h i r - W h i r) x h ρ n ^ (2⁻¹ : ℝ) := by
-  let Γ := MatrixMap.conj ((sel (D := D) A false)ᴴ + (sel A true)ᴴ) ρ
-  have hΓ : Γ.PosSemidef := hρ.mul_mul_conjTranspose_same _
-  have project (b : H × (Σ u, Z u)) (flag : Bool) :
-      MatrixMap.conj (sel b.2.1 flag)
-        ((ctrlRun I localHistory queryHistory hU hW x h).branch b Γ) =
-        (runWithRuntimeHistory I localHistory queryHistory σ
-        (match flag with | false => s₀ | true => s₁) x h).branch b ρ := by
-    rw [project_ctrl_run I localHistory queryHistory σ hU hW x h b flag]
-    simp only [Γ, conj_sel_conj_add]
-  refine (rpow_inv_two_tsum_le_of_le_add (t := fun b => ENNReal.ofReal
-    (MatrixMap.conj (O b)
-        ((runWithRuntimeHistory I localHistory queryHistory σ s₁ x h).branch b ρ)).trace.re)
-    (a := fun b => ENNReal.ofReal
-      (MatrixMap.conj (O b)
-        ((runWithRuntimeHistory I localHistory queryHistory σ s₀ x h).branch b ρ)).trace.re)
-    (b := fun b => branchDist ((ctrlRun I localHistory queryHistory hU hW x h).branch b Γ)) ?_
-    ).trans (add_le_add le_rfl ?_)
-  · intro b
-    rw [← project b true, ← project b false]
-    exact ofReal_trace_conj_sel_true_rpow_le (O b) (contract b)
-      ((ctrlRun I localHistory queryHistory hU hW x h).posSemidef_branch_apply b hΓ)
-  · have dist := rpow_inv_two_historyDist_le I select localHistory queryHistory σ hU hW
-      common x h hΓ
-    rw [historyDist, DSubInstrument.branchWeight_eq_tsum] at dist
-    refine dist.trans_eq ?_
-    dsimp only [Γ]
-    rw [branchDist, conj_seld_conj_add, conj_sel_conj_add]
-    simp
+  obtain ⟨d, _, hd, hsum⟩ :=
+    historyLeafChord_contraction I select localHistory queryHistory σ hU hW common x h O contract hρ
+  exact (rpow_inv_two_tsum_le_of_le_add hd).trans (add_le_add le_rfl hsum)
 
 end QuantumRuntime
 
