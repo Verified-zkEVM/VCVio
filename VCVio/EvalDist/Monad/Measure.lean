@@ -242,17 +242,23 @@ end evalDist
 
 /-! ## Expectations bounded on the support, and Markov's inequality -/
 
+/-- Two scalar observations that are ordered at every output in the support are ordered in
+expectation. -/
+theorem lintegral_id_evalDist_map_mono_of_mem_support {m : Type → Type v} [Monad m]
+    [LawfulMonad m] [MonadAttach m] [WeaklyLawfulMonadAttach m] [EvalDistSemantics m]
+    [LawfulEvalDistSemantics m] {α : Type} (mx : m α) {f g : α → ENNReal}
+    (h : ∀ x ∈ support mx, f x ≤ g x) : ∫⁻ r, r ∂𝒟[f <$> mx] ≤ ∫⁻ r, r ∂𝒟[g <$> mx] := by
+  let _ : MeasurableSpace α := ⊤
+  simpa only [lintegral_id_evalDist_map] using
+    lintegral_mono_ae (evalDist.ae_of_forall_mem_support mx _ MeasurableSet.of_discrete h)
+
 /-- A bound on a scalar observation at every output in the support bounds its expectation. -/
 theorem lintegral_id_evalDist_map_le_of_le_of_mem_support {m : Type → Type v} [Monad m]
     [LawfulMonad m] [MonadAttach m] [WeaklyLawfulMonadAttach m] [EvalDistSemantics m]
     [LawfulEvalDistSemantics m] {α : Type} (mx : m α) {f : α → ENNReal} {c : ENNReal}
-    (hf : ∀ x ∈ support mx, f x ≤ c) : ∫⁻ r, r ∂𝒟[f <$> mx] ≤ c := by
-  let _ : MeasurableSpace α := ⊤
-  rw [lintegral_id_evalDist_map]
-  calc ∫⁻ x, f x ∂𝒟[mx] ≤ ∫⁻ _, c ∂𝒟[mx] :=
-        lintegral_mono_ae (evalDist.ae_of_forall_mem_support mx _ MeasurableSet.of_discrete hf)
-    _ = c * 𝒟[mx] Set.univ := lintegral_const c
-    _ ≤ c := mul_le_of_le_one_right' (evalDist_apply_univ_le_one mx)
+    (hf : ∀ x ∈ support mx, f x ≤ c) : ∫⁻ r, r ∂𝒟[f <$> mx] ≤ c :=
+  (lintegral_id_evalDist_map_mono_of_mem_support mx hf).trans
+    (lintegral_id_evalDist_map_le_of_le _ fun _ => le_rfl)
 
 /-- **Markov's inequality for a scalar observation.**  An event on which the observation is at
 least `1` has probability at most the observation's expectation. -/

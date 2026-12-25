@@ -168,6 +168,7 @@ public import VCVioTest.OracleComp.Query
 public import VCVioTest.OracleComp.QueryAndHandlerLaws
 public import VCVioTest.OracleComp.QueryLogRelabel
 public import VCVioTest.OracleComp.QueryTracking.DependentTable
+public import VCVioTest.OracleComp.QueryTracking.ExpectedQueryCount.Potential
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Guess
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Run
 public import VCVioTest.OracleComp.QueryTracking.QueryLog
@@ -237,6 +238,7 @@ public import VCVioTest.ProgramLogic.OracleWP
 public import VCVioTest.ProgramLogic.PvcgenBijection
 public import VCVioTest.ProgramLogic.PvcgenLemmas
 public import VCVioTest.ProgramLogic.PvcgenSupport
+public import VCVioTest.ProgramLogic.Relational.SimulateQ.Resource
 public import VCVioTest.ProgramLogic.StateProjectionCoupling
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
