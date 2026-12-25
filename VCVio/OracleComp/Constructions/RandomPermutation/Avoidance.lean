@@ -34,10 +34,10 @@ variable [DecidableEq α] [Fintype α] (trace : List (α × α)) (x : UnusedInpu
 
 /-- Every target remains in the smaller pool of unused outputs after a trace of misses. -/
 private theorem prEvent_miss_unused_le (C : α → Prop) (hC : ∀ e ∈ trace, ¬ C e.2) :
-    Pr{let y ← uniformUnusedOutputs trace x ht}[¬ C y.1] ≤
+    Pr{let y ← uniformUnusedOutputs trace x ht}[¬ C y.val] ≤
       (Nat.card {y // ¬ C y} : ℝ≥0∞) / Nat.card α := by
   classical
-  let _ : Nonempty α := ⟨x.1⟩
+  let _ : Nonempty α := ⟨x.val⟩
   let _ := SampleableType.ofFintype α
   let _ := unusedOutputs_nonempty trace x ht
   let _ := SampleableType.ofFintype (UnusedOutputs trace)
@@ -47,34 +47,34 @@ private theorem prEvent_miss_unused_le (C : α → Prop) (hC : ∀ e ∈ trace, 
       Nat.card_eq_fintype_card, Fintype.card_subtype]
   rw [← hall, prEvent_not_eq_one_sub, prEvent_not_eq_one_sub]
   apply tsub_le_tsub_left
-  change _ ≤ Pr{let y ← $ᵗ (UnusedOutputs trace)}[C y.1]
+  change _ ≤ Pr{let y ← $ᵗ (UnusedOutputs trace)}[C y.val]
   rw [SampleableType.prEvent_uniformSample, SampleableType.prEvent_uniformSample,
     ← Fintype.card_subtype, ← Fintype.card_subtype]
   refine ENNReal.div_le_div (Nat.cast_le.mpr ?_) (Nat.cast_le.mpr (Fintype.card_subtype_le _))
-  let f : {y // C y} → {y : UnusedOutputs trace // C y.1} := fun y =>
-    ⟨⟨y.1, fun e he h => hC e he (h ▸ y.2)⟩, y.2⟩
+  let f : {y // C y} → {y : UnusedOutputs trace // C y.val} := fun y =>
+    ⟨⟨y.val, fun e he h => hC e he (h ▸ y.property)⟩, y.property⟩
   exact Fintype.card_le_of_injective f fun _ _ h =>
     Subtype.ext (congrArg (fun y => y.val.val) h)
 
 /-- Conditioning on one more answer amounts to adding its edge to the trace. -/
 private theorem prEvent_uniformAnswerFiber_eq (y : UnusedOutputs trace) (P : Equiv.Perm α → Prop) :
-    Pr{let p ← uniformAnswerFiber trace x ht y}[P p.1] =
-      Pr{let p ← (uniformExtensions ((x.1, y.1) :: trace)
-        (extensions_cons_nonempty trace x y ht))}[P p.1] := by
+    Pr{let p ← uniformAnswerFiber trace x ht y}[P p.val] =
+      Pr{let p ← (uniformExtensions ((x.val, y.val) :: trace)
+        (extensions_cons_nonempty trace x y ht))}[P p.val] := by
   let _ := UniformPreimage.preimage_nonempty (answer trace x) (answer_surjective trace x ht) y
   let _ : SampleableType (AnswerFiber trace x y) := SampleableType.ofFintype _
   let _ := extensions_cons_nonempty trace x y ht
-  let _ := SampleableType.ofFintype (Extensions ((x.1, y.1) :: trace))
-  change Pr{let p ← Subtype.val <$> ($ᵗ (AnswerFiber trace x y))}[P p.1] = _
+  let _ := SampleableType.ofFintype (Extensions ((x.val, y.val) :: trace))
+  change Pr{let p ← Subtype.val <$> ($ᵗ (AnswerFiber trace x y))}[P p.val] = _
   rw [prEvent_map]
   exact SampleableType.prEvent_uniformSample_equiv (answerFiberEquivExtended trace x y)
-    (fun p => P p.1)
+    (fun p => P p.val)
 
 /-- After a trace of misses, the probability of missing `C` on all the distinct fresh
 inputs in `xs` is at most the independent sampling bound. The trace may repeat edges. -/
 theorem prEvent_uniformExtensions_misses_le (C : α → Prop) (hC : ∀ e ∈ trace, ¬ C e.2)
     (xs : List α) (hd : xs.Nodup) (hf : ∀ a ∈ xs, ∀ e ∈ trace, a ≠ e.1) :
-    Pr{let p ← uniformExtensions trace ht}[∀ a ∈ xs, ¬ C (p.1 a)] ≤
+    Pr{let p ← uniformExtensions trace ht}[∀ a ∈ xs, ¬ C (p.val a)] ≤
       ((Nat.card {y // ¬ C y} : ℝ≥0∞) / Nat.card α) ^ xs.length := by
   induction xs generalizing trace with
   | nil => simp
@@ -86,7 +86,7 @@ theorem prEvent_uniformExtensions_misses_le (C : α → Prop) (hC : ∀ e ∈ tr
     apply prEvent_bind_le_prEvent_mul_of_forall_le
     · intro y hy
       rw [prEvent_uniformAnswerFiber_eq trace u ht y (fun p => ∀ b ∈ a :: xs, ¬ C (p b))]
-      refine le_trans (prEvent_mono _ _ (fun p => ∀ b ∈ xs, ¬ C (p.1 b))
+      refine le_trans (prEvent_mono _ _ (fun p => ∀ b ∈ xs, ¬ C (p.val b))
         (fun _ h b hb => h b (List.mem_cons_of_mem _ hb))) ?_
       refine ih _ _ ?_ hd.of_cons ?_
       · exact List.forall_mem_cons.mpr ⟨hy, hC⟩
@@ -97,7 +97,7 @@ theorem prEvent_uniformExtensions_misses_le (C : α → Prop) (hC : ∀ e ∈ tr
       rw [prEvent_uniformAnswerFiber_eq trace u ht y (fun p => ∀ b ∈ a :: xs, ¬ C (p b))]
       apply (prEvent_eq_zero_iff _ _).mpr
       intro p _ h
-      have he : p.1 a = y.1 := p.2 _ (List.mem_cons_self ..)
+      have he : p.val a = y.val := p.property _ (List.mem_cons_self ..)
       exact hy (he ▸ h a (List.mem_cons_self ..))
 
 end Trace

@@ -179,8 +179,183 @@ private theorem resolved_verify_replay (s : FIPS205.core.PkSeed) (secret : Secre
     (valid, final) ∈ support ((simulateQ H.romImpl a).run before)) lifted).mp mem
   exact terminal_public_replay p before (valid, final) final direct le_rfl
 
-set_option maxHeartbeats 360000 in
--- Replay traverses the three consecutive phases of a supported fixed-key execution.
+/-- A derivation-interface query embedded in the native interface is the left native query. -/
+private theorem ofLift_deriveSpec_apply (input : (deriveSpec FIPS205.core).Domain) :
+    QueryImpl.ofLift (deriveSpec FIPS205.core) (OracleComp DNative) input =
+      (liftM (DNative.query (.inl input)) :
+        OracleComp DNative ((deriveSpec FIPS205.core).Range input)) := by
+  rw [QueryImpl.ofLift_apply]
+  rcases input with (n | typed) | derivation <;> rfl
+
+/-- A program over the derivation interface runs in the resolved physical world as it does in
+the real secret-key implementation, and keeps the raw cache. -/
+private theorem run_resolveNative_ofLift_deriveSpec {alpha : Type}
+    (s : FIPS205.core.PkSeed) (secret : Secret)
+    (program : OracleComp (deriveSpec FIPS205.core) alpha)
+    (cache : H.QueryCache) (privateCache : Raw.QueryCache) :
+    (simulateQ ((encoding s).typedImpl ∘ₛ resolveNative s secret)
+      (simulateQ (QueryImpl.ofLift (deriveSpec FIPS205.core) (OracleComp DNative))
+        program)).run (cache, privateCache) =
+      (fun result => (result.1, (result.2, privateCache))) <$>
+        (simulateQ ((secretEncoding FIPS205.core (Equiv.refl _) s).realImpl secret)
+          program).run cache := by
+  let E := secretEncoding FIPS205.core (Equiv.refl _) s
+  let embedD := QueryImpl.ofLift (deriveSpec FIPS205.core) (OracleComp DNative)
+  have resolve : simulateQ (resolveNative s secret) (simulateQ embedD program) =
+      simulateQ (liftTypedImpl (hs := H) (ext := Raw))
+        (simulateQ (E.deriveImpl secret) program) := by
+    let combined := liftTypedImpl (hs := H) (ext := Raw) ∘ₛ E.deriveImpl secret
+    have query (input : (deriveSpec FIPS205.core).Domain) :
+        simulateQ (resolveNative s secret) (embedD input) = combined input := by
+      rw [ofLift_deriveSpec_apply, simulateQ_spec_query]
+      rfl
+    exact (QueryImpl.simulateQ_simulateQ_eq_of_apply query program).trans
+      (QueryImpl.simulateQ_compose _ _ program)
+  rw [QueryImpl.simulateQ_compose, resolve, (encoding s).typedImpl_eq_handlerRouterImpl]
+  simpa only [E, SecretEncoding.realImpl, QueryImpl.simulateQ_compose] using
+    simulateQ_handlerRouterImpl_simulateQ_liftTypedImpl_run H.romImpl
+      (encoding s).tableRouter (simulateQ (E.deriveImpl secret) program) cache privateCache
+
+/-- A supported run of an embedded derivation-interface program projects to a supported run
+of the real secret-key implementation on the typed cache. -/
+private theorem mem_support_realImpl_of_resolveNative {alpha : Type}
+    (s : FIPS205.core.PkSeed) (secret : Secret)
+    (program : OracleComp (deriveSpec FIPS205.core) alpha)
+    (before : TypedPV) (after : alpha × TypedPV)
+    (hafter : after ∈ support
+      ((simulateQ ((encoding s).typedImpl ∘ₛ resolveNative s secret)
+        (simulateQ (QueryImpl.ofLift (deriveSpec FIPS205.core) (OracleComp DNative))
+          program)).run before)) :
+    (after.1, after.2.1) ∈ support
+      ((simulateQ ((secretEncoding FIPS205.core (Equiv.refl _) s).realImpl secret)
+        program).run before.1) := by
+  rw [run_resolveNative_ofLift_deriveSpec, support_map] at hafter
+  obtain ⟨result, hresult, hshape⟩ := hafter
+  simpa only [← hshape] using hresult
+
+/-- One query of the resolved physical world only extends the typed hash cache. -/
+private theorem typedCache_le_of_mem_support_resolveNative_query
+    (s : FIPS205.core.PkSeed) (secret : Secret) (input : DNative.Domain) (before : TypedPV)
+    (after : DNative.Range input × TypedPV)
+    (hafter : after ∈ support
+      ((((encoding s).typedImpl ∘ₛ resolveNative s secret) input).run before)) :
+    before.1 ≤ after.2.1 := by
+  let real := (encoding s).typedImpl ∘ₛ resolveNative s secret
+  cases input with
+  | inl input =>
+    have h := mem_support_realImpl_of_resolveNative s secret
+      (liftM ((deriveSpec FIPS205.core).query input)) before after
+      (by simpa only [simulateQ_spec_query, ofLift_deriveSpec_apply] using hafter)
+    rw [SecretEncoding.realImpl, QueryImpl.simulateQ_compose] at h
+    exact le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl _ h
+  | inr bytes =>
+    have normal : (real (.inr bytes)).run before =
+        (fun result => (result.1.1, (result.2, result.1.2))) <$>
+          (simulateQ H.romImpl (((encoding s).tableRouter bytes).run before.2)).run before.1 := by
+      simp only [real, resolveNative, QueryImpl.apply_compose, QueryImpl.add,
+        simulateQ_spec_query, (encoding s).typedImpl_eq_handlerRouterImpl,
+        handlerRouterImpl, StateT.run_mk]
+    rw [normal, support_map] at hafter
+    obtain ⟨result, hresult, rfl⟩ := hafter
+    exact le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl _ hresult
+
+/-- A program of the resolved physical world only extends the typed hash cache. -/
+private theorem typedCache_le_of_mem_support_resolveNative {alpha : Type}
+    (s : FIPS205.core.PkSeed) (secret : Secret) (program : OracleComp DNative alpha)
+    (before : TypedPV) (after : alpha × TypedPV)
+    (hafter : after ∈ support
+      ((simulateQ ((encoding s).typedImpl ∘ₛ resolveNative s secret) program).run before)) :
+    before.1 ≤ after.2.1 :=
+  simulateQ_run_preservesInv ((encoding s).typedImpl ∘ₛ resolveNative s secret)
+    (fun current => before.1 ≤ current.1)
+    (fun input current hcurrent result hresult => hcurrent.trans
+      (typedCache_le_of_mem_support_resolveNative_query s secret input current result hresult))
+    program before le_rfl after hafter
+
+/-- Key generation returns one public key at the seed `s`, as both its public and its secret
+key, and its root replays in any later cache. -/
+private theorem resolved_keygen_replay (s : FIPS205.core.PkSeed) (secret : Secret)
+    (keys : PK × PK) (before after final : H.QueryCache) (hle : after ≤ final)
+    (mem : (keys, after) ∈ support ((simulateQ
+      ((secretEncoding FIPS205.core (Equiv.refl _) s).realImpl secret)
+        (deriveScheme FIPS205.core (fun k => pure k.pkSeed) s).keygen).run before)) :
+    keys.1.pkSeed = s ∧ keys.2 = keys.1 ∧
+      simulateQ final.fst.toPartialImpl
+        (GeneralScheme.keygenInternalWithSecretM FIPS205.core
+          (oracleSecret FIPS205.core (Equiv.refl _) s secret.1) keys.1.pkSeed) =
+            some keys.1.pkRoot := by
+  let E := secretEncoding FIPS205.core (Equiv.refl _) s
+  let provider {m : Type → Type} [Monad m] [HasQuery (publicHashSpec FIPS205.core) m] :
+      Adrs → m FIPS205.core.Y := oracleSecret FIPS205.core (Equiv.refl _) s secret.1
+  have keyNatural : simulateQ (E.deriveImpl secret)
+      (GeneralScheme.keygenInternalWithSecretM FIPS205.core
+        (deriveSecret FIPS205.core) s) =
+      (GeneralScheme.keygenInternalWithSecretM FIPS205.core provider s :
+        OracleComp (unifSpec + H) FIPS205.core.Y) :=
+    GeneralScheme.keygenInternalWithSecretM_natural FIPS205.core
+      (deriveHom FIPS205.core (Equiv.refl _) s secret) (deriveSecret FIPS205.core) provider
+      (fun _ ha => simulateQ_deriveImpl_deriveSecret FIPS205.core (Equiv.refl _) s secret ha) s
+  change (keys, after) ∈ support ((simulateQ (E.realImpl secret) _).run before) at mem
+  rw [SecretEncoding.realImpl, QueryImpl.simulateQ_compose] at mem
+  simp only [deriveScheme, simulateQ_bind, simulateQ_pure, keyNatural] at mem
+  dsimp only [provider] at mem
+  rw [keygenInternalWithSecretM_oracleSecret_eq_ofSimulateQ
+    (core := FIPS205.core) (m := OracleComp (unifSpec + H)) (Equiv.refl _) s secret.1] at mem
+  simp only [StateT.run_bind, StateT.run_pure, mem_support_bind_iff, support_pure,
+    Set.mem_singleton_iff] at mem
+  obtain ⟨root, hroot, rootShape⟩ := mem
+  have firstKey : keys.1 = (⟨s, root.1⟩ : PK) := by
+    exact congrArg (fun result => result.1.1) rootShape
+  have secondKey : keys.2 = keys.1 := by
+    exact (congrArg (fun result => result.1.2) rootShape).trans firstKey.symm
+  have keyCache : root.2 = after := by
+    exact (congrArg Prod.snd rootShape).symm
+  refine ⟨by rw [firstKey], secondKey, ?_⟩
+  have h := terminal_public_replay _ _ root final hroot (keyCache.le.trans hle)
+  simpa only [firstKey] using h
+
+/-- An accepting run of the unresolved verifier frames its request, decodes its wire signature,
+and replays the internal verification in the returned cache. -/
+private theorem unresolved_verify_replay (s : FIPS205.core.PkSeed) (secret : Secret) (pk : PK)
+    (request : Message) (wire : List Byte) (before : TypedPV) (checked : Bool × TypedPV)
+    (mem : checked ∈ support
+      ((simulateQ ((encoding s).typedImpl ∘ₛ resolveNative s secret)
+        ((unresolvedView s).verify pk request wire)).run before))
+    (accepted : checked.1 = true) :
+    ∃ message signature,
+      (External.encodePureMessage request.context request.message).toOption = some message ∧
+      (SLHDSA.decodeSignature FIPS205.params
+        (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption =
+        some signature ∧
+      simulateQ checked.2.1.fst.toPartialImpl
+        (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core message signature pk) =
+          some true := by
+  cases framed : (External.encodePureMessage request.context request.message).toOption with
+  | none =>
+    simp only [unresolvedView, SigningView.rejectingEncoding_verify, framed,
+      simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at mem
+    have h := congrArg Prod.fst mem
+    simp [accepted] at h
+  | some message =>
+    cases decoded : (SLHDSA.decodeSignature FIPS205.params
+        (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) wire).toOption with
+    | none =>
+      simp only [unresolvedView, SigningView.rejectingEncoding_verify, framed, decoded,
+        simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at mem
+      have h := congrArg Prod.fst mem
+      simp [accepted] at h
+    | some signature =>
+      have hverify := mem_support_realImpl_of_resolveNative s secret
+        ((deriveScheme FIPS205.core (fun pk => pure pk.pkSeed) s).verify
+          pk message signature) before checked
+        (by simpa only [unresolvedView, SigningView.rejectingEncoding_verify,
+          framed, decoded, SignatureAlg.map_verify] using mem)
+      have read := resolved_verify_replay s secret pk message signature before.1
+        checked.2.1 checked.1 hverify
+      exact ⟨message, signature, rfl, rfl, by simpa only [accepted] using read⟩
+
+/-- A winning supported run at a fixed key replays key generation, every accepted signing
+reply and the verification of its forgery in the final typed cache. -/
 private theorem ordinary_cache_replays
     (s : FIPS205.core.PkSeed) (adv : Game.Adversary FIPS205.Answer PK) (secret : Secret)
     (retained : Guarded.Full) (values : H.QueryCache) (raw : Raw.QueryCache)
@@ -220,81 +395,19 @@ private theorem ordinary_cache_replays
   let view := unresolvedView s
   rw [← world_eq, erased_fixed_run] at physical
   let embedD := QueryImpl.ofLift (deriveSpec FIPS205.core) (OracleComp DNative)
-  have componentRun {alpha : Type} (program : OracleComp (deriveSpec FIPS205.core) alpha)
-      (cache : H.QueryCache) (privateCache : Raw.QueryCache) :
-      (simulateQ real (simulateQ embedD program)).run (cache, privateCache) =
-      (fun result => (result.1, (result.2, privateCache))) <$>
-        (simulateQ (E.realImpl secret) program).run cache := by
-    have resolve : simulateQ (resolveNative s secret) (simulateQ embedD program) =
-        simulateQ (liftTypedImpl (hs := H) (ext := Raw))
-          (simulateQ (E.deriveImpl secret) program) := by
-      let combined := liftTypedImpl (hs := H) (ext := Raw) ∘ₛ E.deriveImpl secret
-      have injected (input : (deriveSpec FIPS205.core).Domain) :
-          embedD input = (liftM (DNative.query (.inl input)) :
-            OracleComp DNative ((deriveSpec FIPS205.core).Range input)) := by
-        rw [show embedD = QueryImpl.ofLift _ _ from rfl, QueryImpl.ofLift_apply]
-        rcases input with (n | typed) | derivation <;> rfl
-      have query (input : (deriveSpec FIPS205.core).Domain) :
-          simulateQ (resolveNative s secret) (embedD input) = combined input := by
-        rw [injected, simulateQ_spec_query]
-        rfl
-      exact (QueryImpl.simulateQ_simulateQ_eq_of_apply query program).trans
-        (QueryImpl.simulateQ_compose _ _ program)
-    dsimp only [real]
-    rw [QueryImpl.simulateQ_compose, resolve, (encoding s).typedImpl_eq_handlerRouterImpl]
-    simpa only [E, SecretEncoding.realImpl, QueryImpl.simulateQ_compose] using
-      simulateQ_handlerRouterImpl_simulateQ_liftTypedImpl_run H.romImpl
-        (encoding s).tableRouter (simulateQ (E.deriveImpl secret) program) cache privateCache
   have componentSupport {alpha : Type}
       (program : OracleComp (deriveSpec FIPS205.core) alpha)
       (before : TypedPV) (after : alpha × TypedPV)
       (hafter : after ∈ support ((simulateQ real (simulateQ embedD program)).run before)) :
       (after.1, after.2.1) ∈ support
-        ((simulateQ (E.realImpl secret) program).run before.1) := by
-    rw [componentRun, support_map] at hafter
-    obtain ⟨result, hresult, hshape⟩ := hafter
-    simpa only [← hshape] using hresult
-  have cacheStep (input : DNative.Domain) (before : TypedPV)
-      (after : DNative.Range input × TypedPV)
-      (hafter : after ∈ support ((real input).run before)) : before.1 ≤ after.2.1 := by
-    cases input with
-    | inl input =>
-      have injected : embedD input = (liftM (DNative.query (.inl input)) :
-          OracleComp DNative ((deriveSpec FIPS205.core).Range input)) := by
-        dsimp only [embedD]
-        rw [QueryImpl.ofLift_apply]
-        rcases input with (n | typed) | derivation <;> rfl
-      have h := componentSupport (liftM ((deriveSpec FIPS205.core).query input)) before after
-        (by simpa only [simulateQ_spec_query, injected] using hafter)
-      rw [SecretEncoding.realImpl, QueryImpl.simulateQ_compose] at h
-      exact le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl _ h
-    | inr bytes =>
-      have normal : (real (.inr bytes)).run before =
-          (fun result => (result.1.1, (result.2, result.1.2))) <$>
-            (simulateQ H.romImpl (((encoding s).tableRouter bytes).run before.2)).run before.1 := by
-        simp only [real, resolveNative, QueryImpl.apply_compose, QueryImpl.add,
-          simulateQ_spec_query, (encoding s).typedImpl_eq_handlerRouterImpl,
-          handlerRouterImpl, StateT.run_mk]
-      rw [normal, support_map] at hafter
-      obtain ⟨result, hresult, rfl⟩ := hafter
-      exact le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl _ hresult
+        ((simulateQ (E.realImpl secret) program).run before.1) :=
+    mem_support_realImpl_of_resolveNative s secret program before after hafter
   -- The order used by the generic log witness records only growth of the real hash cache.
   let cacheOrder : Preorder TypedPV := Preorder.lift (fun world : TypedPV => world.1)
   have cacheMono {alpha : Type} (program : OracleComp DNative alpha)
       (before : TypedPV) (after : alpha × TypedPV)
-      (hafter : after ∈ support ((simulateQ real program).run before)) : before.1 ≤ after.2.1 := by
-    exact simulateQ_run_preservesInv real (fun current => before.1 ≤ current.1)
-      (fun input current hcurrent result hresult =>
-        hcurrent.trans (cacheStep input current result hresult))
-      program before le_rfl after hafter
-  have keyNatural : simulateQ (E.deriveImpl secret)
-      (GeneralScheme.keygenInternalWithSecretM FIPS205.core
-        (deriveSecret FIPS205.core) s) =
-      (GeneralScheme.keygenInternalWithSecretM FIPS205.core provider s :
-        OracleComp (unifSpec + H) FIPS205.core.Y) :=
-    GeneralScheme.keygenInternalWithSecretM_natural FIPS205.core
-      (deriveHom FIPS205.core (Equiv.refl _) s secret) (deriveSecret FIPS205.core) provider
-      (fun _ ha => simulateQ_deriveImpl_deriveSecret FIPS205.core (Equiv.refl _) s secret ha) s
+      (hafter : after ∈ support ((simulateQ real program).run before)) : before.1 ≤ after.2.1 :=
+    typedCache_le_of_mem_support_resolveNative s secret program before after hafter
   let decodeLog := Settlement.typedLog
   simp only [simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure,
     mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at physical
@@ -308,40 +421,12 @@ private theorem ordinary_cache_replays
     exact same.symm.trans hwins.1
   have keyToClient := cacheMono _ _ _ hclient
   have clientToFinal := cacheMono _ _ _ hchecked
-  have publicReplay {alpha : Type} (program : OracleComp (publicHashSpec FIPS205.core) alpha)
-      (cache : H.QueryCache) (result : alpha × H.QueryCache)
-      (hresult : result ∈ support ((simulateQ H.romImpl
-        (simulateQ (HasQuery.toQueryImpl (spec := publicHashSpec FIPS205.core)
-          (m := OracleComp (unifSpec + H))) program)).run cache))
-      (hle : result.2 ≤ checked.2.1) :
-      simulateQ checked.2.1.fst.toPartialImpl program = some result.1 :=
-    QueryCache.simulateQ_toPartialImpl_mono (QueryCache.fst_mono hle) _
-      (simulateQ_toPartialImpl_snd_fst_of_mem_support_run_romImpl program hresult)
   have keyGraph := componentSupport
     (deriveScheme FIPS205.core (fun pk => pure pk.pkSeed) s).keygen (∅, ∅) keys
     (by simpa only [view, unresolvedView, SigningView.rejectingEncoding_keygen,
       SignatureAlg.map_keygen, embedD] using hkeys)
-  rw [SecretEncoding.realImpl, QueryImpl.simulateQ_compose] at keyGraph
-  simp only [deriveScheme, simulateQ_bind, simulateQ_pure, keyNatural] at keyGraph
-  dsimp only [provider] at keyGraph
-  rw [keygenInternalWithSecretM_oracleSecret_eq_ofSimulateQ
-    (core := FIPS205.core) (m := OracleComp (unifSpec + H)) (Equiv.refl _) s secret.1] at keyGraph
-  simp only [StateT.run_bind, StateT.run_pure, mem_support_bind_iff, support_pure,
-    Set.mem_singleton_iff] at keyGraph
-  obtain ⟨root, hroot, rootShape⟩ := keyGraph
-  have firstKey : keys.1.1 = (⟨s, root.1⟩ : PK) := by
-    exact congrArg (fun result => result.1.1) rootShape
-  have secondKey : keys.1.2 = keys.1.1 := by
-    exact (congrArg (fun result => result.1.2) rootShape).trans firstKey.symm
-  have keyCache : root.2 = keys.2.1 := by
-    exact (congrArg Prod.snd rootShape).symm
-  have seed : keys.1.1.pkSeed = s := by rw [firstKey]
-  have rootReplay : simulateQ checked.2.1.fst.toPartialImpl
-      (GeneralScheme.keygenInternalWithSecretM FIPS205.core provider keys.1.1.pkSeed) =
-        some keys.1.1.pkRoot := by
-    have h := publicReplay _ _ root hroot
-      (keyCache.le.trans (keyToClient.trans clientToFinal))
-    simpa only [firstKey] using h
+  obtain ⟨seed, secondKey, rootReplay⟩ := resolved_keygen_replay s secret
+    keys.1 _ keys.2.1 checked.2.1 (keyToClient.trans clientToFinal) keyGraph
   have signReplay (entry) (hentry : entry ∈ decodeLog client.1.2) :
       simulateQ checked.2.1.fst.toPartialImpl
         (GeneralScheme.signInternalWithSecretRandomizerM FIPS205.core provider
@@ -376,40 +461,9 @@ private theorem ordinary_cache_replays
     have replay := resolved_sign_replay s secret keys.1.1 entry.1 signed.1 before.1 signed.2
       checked.2.1 (cacheEq.le.trans (mono.trans clientToFinal)) seed hsigned
     simpa only [sigEq, provider] using replay
-  have verifierFrame : ∃ message signature,
-      (External.encodePureMessage client.1.1.1.context client.1.1.1.message).toOption =
-        some message ∧
-      (SLHDSA.decodeSignature FIPS205.params
-        (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) client.1.1.2).toOption =
-        some signature ∧
-      simulateQ checked.2.1.fst.toPartialImpl
-        (GeneralScheme.verifyInternalM FIPS205.params FIPS205.core
-          message signature keys.1.1) = some true := by
-    cases framed : (External.encodePureMessage client.1.1.1.context
-        client.1.1.1.message).toOption with
-    | none =>
-      simp only [unresolvedView, SigningView.rejectingEncoding_verify, framed,
-        simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hchecked
-      have h := congrArg Prod.fst hchecked
-      simp [checkedTrue] at h
-    | some message =>
-      cases decoded : (SLHDSA.decodeSignature FIPS205.params
-          (SLHDSA.Concrete.shakeWireCodec FIPS205.params.params) client.1.1.2).toOption with
-      | none =>
-        simp only [unresolvedView, SigningView.rejectingEncoding_verify, framed, decoded,
-          simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hchecked
-        have h := congrArg Prod.fst hchecked
-        simp [checkedTrue] at h
-      | some signature =>
-        have hverify := componentSupport
-          ((deriveScheme FIPS205.core (fun pk => pure pk.pkSeed) s).verify
-            keys.1.1 message signature) client.2 checked
-          (by simpa only [view, unresolvedView, SigningView.rejectingEncoding_verify,
-            framed, decoded, SignatureAlg.map_verify, embedD] using hchecked)
-        have read := resolved_verify_replay s secret keys.1.1 message signature client.2.1
-          checked.2.1 checked.1 hverify
-        exact ⟨message, signature, rfl, rfl, by simpa only [checkedTrue] using read⟩
-  obtain ⟨message, signature, framed, decoded, verified⟩ := verifierFrame
+  obtain ⟨message, signature, framed, decoded, verified⟩ :=
+    unresolved_verify_replay s secret keys.1.1 client.1.1.1 client.1.1.2 client.2 checked
+      hchecked checkedTrue
   have candidateEq : client.1.1 = retained.2.forgery :=
     (congrArg (fun result => result.1.2.forgery) finalShape).symm
   refine ⟨message, signature, ?_, ?_, ?_, ?_, ?_, ?_⟩

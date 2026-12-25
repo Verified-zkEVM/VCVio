@@ -208,7 +208,7 @@ theorem wotsTops {adrs : Adrs} {tops : Vector core.Y vp.params.len}
   intro i
   obtain ⟨x, hx, hc⟩ := ht i
   have hmem' := mem_constructionAddresses_of_inr_mem_childAdrs hmem
-    (by rw [childAdrs_wotsPkAdrs]; exact List.mem_map.2 ⟨i, List.mem_range.2 i.2, rfl⟩)
+    (by rw [childAdrs_wotsPkAdrs]; exact List.mem_map.2 ⟨i, List.mem_range.2 i.isLt, rfl⟩)
   change chain? core A pk _ x 0 _ = _ at hc
   rw [show vp.params.w - 1 = vp.params.w - 2 + 1 by omega] at hc ⊢
   obtain ⟨y, hy, hv⟩ := (chain?_succ_eq_some_iff core _ pk _ x 0 _).1 hc
@@ -293,7 +293,7 @@ theorem honestEntry {t : (publicHashSpec core).Domain}
     refine .forsRoots adrs roots hmem fun i => h.forsNode
       (mem_constructionAddresses_of_inr_mem_childAdrs hmem ?_) (ht i)
     rw [childAdrs_forsPkAdrs]
-    exact List.mem_map.2 ⟨i, List.mem_range.2 i.2, rfl⟩
+    exact List.mem_map.2 ⟨i, List.mem_range.2 i.isLt, rfl⟩
 
 /-- The root of an XMSS tree at a ledger root address settled on `A` is settled at the same value on
 `B`. -/
@@ -316,7 +316,7 @@ theorem forsPk {adrs : Adrs} {v : core.Y} (hmem : forsPkAdrs adrs ∈ constructi
   have hroots' : ∀ i : Fin vp.params.k, forsNodeWithSecret? core B (oracleSecret core e pk sk)
       pk adrs vp.params.a i.val = some roots[i] := fun i => h.forsNode
     (mem_constructionAddresses_of_inr_mem_childAdrs hmem (by
-      rw [childAdrs_forsPkAdrs]; exact List.mem_map.2 ⟨i, List.mem_range.2 i.2, rfl⟩)) (hroots i)
+      rw [childAdrs_forsPkAdrs]; exact List.mem_map.2 ⟨i, List.mem_range.2 i.isLt, rfl⟩)) (hroots i)
   exact (forsPkGenWithSecret?_eq_some_iff core _ _ pk adrs).2 ⟨roots, hroots',
     h.apply_eq_some hv fun hL => .inl ⟨_, hL, .forsRoots adrs roots hmem hroots'⟩⟩
 

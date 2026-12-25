@@ -376,7 +376,7 @@ theorem sum_norm_flipCommutator_sq_le (χ : AddChar Y ℂ) (fl : Finset Y)
   have hχ : χ ≠ 0 := fun h ↦ hK0 (by
     rw [hKdef, h, phaseCell_zero, Matrix.mul_one, Matrix.one_mul, sub_self])
   have hfl : fl.Nonempty := by
-    rw [Finset.nonempty_iff_ne_empty]
+    rw [← Finset.ne_empty_iff_nonempty]
     rintro rfl
     refine hK0 ?_
     have h0 : flipCell (∅ : Finset Y) = 0 := by

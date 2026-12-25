@@ -41,10 +41,11 @@ saved state and the encryption of the zero message both arrive at the second sta
 @[expose] noncomputable def wrongGuess (F : PrimeOrderGroupFamily) (d : F.Desc) :
     Handler Id signature where
   toFun
-  | .choose .. => ((F.encode d 0, F.encode d (F.generator d)), [true, false])
+  | .choose .. =>
+    { msg₀ := F.encode d 0, msg₁ := F.encode d (F.generator d), state := [true, false] }
   | .coin => false
   | .guess _ st ct =>
-    decide (st = [true, false] ∧ ct = encPair encBits encBits (F.encode d 0, F.encode d 0))
+    decide (st = [true, false] ∧ ct = encProd encBits encBits (F.encode d 0, F.encode d 0))
 
 /-- With zero DDH components the encoded false-branch challenge is the zero message.
 The guess is true, so the actual reduction reports a loss. -/

@@ -34,12 +34,12 @@ namespace VCVioTest.LeanSealEnvelope
 example (b n m : ℕ) [NeZero n] (adv : TimeLockPuzzle.HidingAdversary byteSpec (Puzzle b n)
     Envelope.Plaintext ByteArray) (bit : Bool) :
     OracleComp (unifSpec + byteSpec) Bool :=
-  (byteScheme b n m).hidingExperiment (byteEnvelope b n m) (fun msg => msg.1.size) adv bit
+  (byteScheme b n m).hidingExperiment (byteEnvelope b n m) (fun msg => msg.val.size) adv bit
 
 noncomputable example (b n m : ℕ) [NeZero n]
     (adv : TimeLockPuzzle.HidingAdversary byteSpec (Puzzle b n) Envelope.Plaintext ByteArray) :
     ENNReal :=
-  (byteScheme b n m).hidingAdvantage (byteEnvelope b n m) (fun msg => msg.1.size) adv
+  (byteScheme b n m).hidingAdvantage (byteEnvelope b n m) (fun msg => msg.val.size) adv
 
 example (b n m : ℕ) (cache : byteSpec.QueryCache) :
     (byteEnvelope b n m).PerfectlyCorrect (ProbCompRuntime.rom byteSpec cache) :=
@@ -68,7 +68,7 @@ def checkCase (index : ℕ) (case : Lean.Json) (otherPuzzle : ByteArray) : Excep
   let env := parseHex (← strField case "envelope")
   check s!"{label}: envelope" (sealBytes sha256 pz key nonce msg == env)
   check s!"{label}: opened message" <| match openBytes sha256 pz key env with
-    | some msg' => msg'.1 == msg.1
+    | some msg' => msg'.val == msg.val
     | none => false
   check s!"{label}: opened under another puzzle" (openBytes sha256 otherPuzzle key env).isNone
 

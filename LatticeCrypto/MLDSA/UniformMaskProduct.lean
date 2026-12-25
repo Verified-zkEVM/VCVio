@@ -45,7 +45,7 @@ private def splitColumn {k l : ℕ} (j₀ : Fin l) :
     rintro ⟨rest, col⟩
     apply Prod.ext
     · funext j i
-      simp only [Vector.get_ofFn, dite_eq_right j.2]
+      simp only [Vector.get_ofFn, dite_eq_right j.property]
     · funext i
       simp only [Vector.get_ofFn, eq_self, dite_true]
 

@@ -236,7 +236,7 @@ def queryBlockEquiv (q : X × Q) {r : Database X Y} (hr : r q.1 = none) :
     Option Y ≃ {m : (X × Q) × Database X Y // queryBlock m = (q, r)} where
   toFun a := ⟨(q, Function.update r q.1 a), by
     simp only [queryBlock, Function.update_idem, Database.update_none_of_eq_none hr]⟩
-  invFun m := m.1.2 q.1
+  invFun m := m.val.2 q.1
   left_inv a := by simp
   right_inv := by
     rintro ⟨⟨q', D⟩, h⟩

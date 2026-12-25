@@ -56,7 +56,7 @@ example : merkleOfflineError 100 0 2 1 0 = 19 / 100 := by
   norm_num [merkleOfflineError]
   apply (ENNReal.toReal_eq_toReal_iff'
     (ne_top_of_le_ne_top ENNReal.one_ne_top (min_le_left _ _)) (by finiteness)).mp
-  simp (disch := norm_num [ENNReal.div_eq_top, ENNReal.mul_eq_top]) only
+  simp (disch := norm_num [ENNReal.div_eq_top_iff, ENNReal.mul_eq_top]) only
     [ENNReal.toReal_min, ENNReal.toReal_div,
     ENNReal.toReal_mul, ENNReal.toReal_ofNat, ENNReal.toReal_one]
   norm_num
@@ -66,7 +66,7 @@ example : merkleOfflineError 100 1 2 1 1 = 35 / 100 := by
   norm_num [merkleOfflineError]
   apply (ENNReal.toReal_eq_toReal_iff'
     (ne_top_of_le_ne_top ENNReal.one_ne_top (min_le_left _ _)) (by finiteness)).mp
-  simp (disch := norm_num [ENNReal.div_eq_top, ENNReal.mul_eq_top]) only
+  simp (disch := norm_num [ENNReal.div_eq_top_iff, ENNReal.mul_eq_top]) only
     [ENNReal.toReal_min, ENNReal.toReal_div,
     ENNReal.toReal_mul, ENNReal.toReal_add, ENNReal.toReal_ofNat, ENNReal.toReal_one]
   norm_num

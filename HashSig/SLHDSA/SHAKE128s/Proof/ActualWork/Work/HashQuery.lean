@@ -76,6 +76,173 @@ private theorem guarded_marked_raw_normal_form
           bind_map_left]
       · simp [simulateQ_bind, StateT.run_bind, QueryImpl.guardQueryBudget, aborted, accepted]
 
+/-- The native handler on the uniform and hash queries issued by the raw table router. -/
+private noncomputable abbrev routedNativeImpl (seed : FIPS205.core.PkSeed) :
+    QueryImpl (unifSpec + H)
+      (StateT (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) ProbComp) :=
+  NativeCounts.nativeImpl FIPS205.core seed (metadataCost true seed) ∘ₛ
+    QueryImpl.ofLift (unifSpec + H) (OracleComp (Lab + O))
+
+/-- A routed uniform query samples its answer and keeps the native state. -/
+private theorem routedNativeImpl_run_inl (seed : FIPS205.core.PkSeed) (n : unifSpec.Domain)
+    (state : CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) :
+    (routedNativeImpl seed (.inl n)).run state =
+      (fun answer => (answer, state)) <$>
+        (liftM (unifSpec.query n) : ProbComp (unifSpec.Range n)) := by
+  have included : QueryImpl.ofLift (unifSpec + H) (OracleComp (Lab + O)) (.inl n) =
+      (liftM ((Lab + O).query (.inl (.inl (.inl (.inl n))))) :
+        OracleComp (Lab + O) (unifSpec.Range n)) := by rfl
+  rw [QueryImpl.apply_compose, included, simulateQ_spec_query]
+  change ((NativeCounts.nativeImpl FIPS205.core seed (metadataCost true seed)
+    (.inl (.inl (.inl (.inl n))))).run state) = _
+  rw [NativeCounts.nativeImpl, QueryImpl.flattenStateT_mapStateTBase_apply_run]
+  simp only [CoverageDeferred.relative, StateT.run_mk, simulateQ_map, StateT.run_map,
+    Coverage.roleRunImpl_liftComp_run, CanonicalGraph.deferredImpl_run_inl,
+    CanonicalGraph.relabelImpl_run_unif, Functor.map_map, Prod.eta, bind_pure_comp]
+
+/-- A routed hash query is the native query at the same hash point. -/
+private theorem routedNativeImpl_run_inr (seed : FIPS205.core.PkSeed) (point : H.Domain)
+    (state : CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) :
+    (routedNativeImpl seed (.inr point)).run state =
+      (NativeCounts.nativeImpl FIPS205.core seed (metadataCost true seed)
+        (.inl (.inl (.inl (.inr point))))).run state := by
+  have included : QueryImpl.ofLift (unifSpec + H) (OracleComp (Lab + O)) (.inr point) =
+      (liftM ((Lab + O).query (.inl (.inl (.inl (.inr point))))) :
+        OracleComp (Lab + O) (H.Range point)) := by
+    rcases point with (⟨seed, key, values⟩ | ⟨R, seed, root, message⟩) | nonce <;> rfl
+  rw [QueryImpl.apply_compose, included, simulateQ_spec_query]
+
+/-- A program that only samples uniformly runs through the routed native handler without
+changing the native state. -/
+private theorem simulateQ_routedNativeImpl_liftComp_run {α : Type} (seed : FIPS205.core.PkSeed)
+    (program : ProbComp α)
+    (state : CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) :
+    (simulateQ (routedNativeImpl seed) (liftComp program (unifSpec + H))).run state =
+      (fun x => (x, state)) <$> program := by
+  apply QueryImpl.Stateful.simulateQ_liftComp_run_of_query
+  intro n state
+  rw [liftComp_liftM_query]
+  change (simulateQ (routedNativeImpl seed) (liftM ((unifSpec + H).query (.inl n)))).run state = _
+  rw [simulateQ_spec_query, routedNativeImpl_run_inl]
+
+/-- The native interpretation of a guarded marked raw call. A spent guard answers with the
+fallback, an admitted call records its marker and runs the raw table router, and a refused
+call sets the abort flag. -/
+private theorem run_guarded_marked_raw_eq
+    (seed : FIPS205.core.PkSeed) (phase : SigningView.Phase) (raw : Raw.Domain)
+    (caps : Nat × Nat)
+    (fallback : (input : LabCommon.Domain) → LabCommon.Range input)
+    (beforePaid : Paid) (beforeRaw : Raw.QueryCache)
+    (beforeRelative : CoverageDeferred.S FIPS205.core)
+    (beforeRole : Coverage.RoleState FIPS205.core) :
+    letI : MonadLiftT (OracleComp LabCommon)
+        (StateT PUnit.{1} (OracleComp LabCommon)) :=
+      ⟨fun action => StateT.lift action⟩
+    let forwarder := (QueryImpl.id' LabCommon).liftTarget
+      (StateT PUnit.{1} (OracleComp LabCommon))
+    let source : OracleComp LabCommon (Raw.Range raw) :=
+      simulateQ commonProjection (SigningView.Events.phaseImpl A Message phase (.inr raw))
+    let guarded := (simulateQ (QueryImpl.guardQueryBudget caps
+      (Sum.elim (fun _ : A.Domain => (0, 0)) (policy true seed)) forwarder fallback)
+      source).run (PUnit.unit, beforePaid)
+    let event : Ev := .ambient phase (.inr raw)
+    let proposed := beforePaid.1 + policy true seed event
+    let marker : CoverageDeferred.S FIPS205.core :=
+      (beforeRelative.1, (beforeRelative.2.1 + metadataCost true seed event, phase))
+    (simulateQ (Coverage.roleRunImpl FIPS205.core)
+      ((simulateQ (CoverageDeferred.relative FIPS205.core seed (metadataCost true seed))
+        ((simulateQ (routeLab seed) guarded).run beforeRaw)).run beforeRelative)).run beforeRole =
+      if beforePaid.2 then
+        pure ((((fallback (.inl (.inr raw)), (PUnit.unit, beforePaid)), beforeRaw),
+          beforeRelative), beforeRole)
+      else if proposed ≤ caps then
+        (fun out : (Raw.Range raw × Raw.QueryCache) ×
+            (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) =>
+          ((((out.1.1, (PUnit.unit, (proposed, false))), out.1.2), out.2.1), out.2.2)) <$>
+          (simulateQ (routedNativeImpl seed)
+            (((encoding seed).tableRouter raw).run beforeRaw)).run (marker, beforeRole)
+      else pure ((((fallback (.inl (.inr raw)), (PUnit.unit, (beforePaid.1, true))),
+        beforeRaw), beforeRelative), beforeRole) := by
+  classical
+  let _ : MonadLiftT (OracleComp LabCommon) (StateT PUnit.{1} (OracleComp LabCommon)) :=
+    ⟨fun action => StateT.lift action⟩
+  intro forwarder source guarded event proposed marker
+  let transport := QueryImpl.ofLift (unifSpec + H) (OracleComp (Lab + O))
+  let rawProgram := ((encoding seed).tableRouter raw).run beforeRaw
+  let frame := fun out : (Raw.Range raw × Raw.QueryCache) ×
+      (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) =>
+    ((((out.1.1, (PUnit.unit, (proposed, false))), out.1.2), out.2.1), out.2.2)
+  have rawLink :
+      (simulateQ (Coverage.roleRunImpl FIPS205.core)
+        ((simulateQ (CoverageDeferred.relative FIPS205.core seed (metadataCost true seed))
+          (simulateQ transport rawProgram)).run marker)).run beforeRole =
+        (fun z => ((z.1, z.2.1), z.2.2)) <$>
+          (simulateQ (routedNativeImpl seed) rawProgram).run (marker, beforeRole) := by
+    rw [simulateQ_mapStateTBase_run_eq_map_flattenStateT,
+      ← QueryImpl.simulateQ_compose]
+  have markerRun :
+      (simulateQ (Coverage.roleRunImpl FIPS205.core)
+        ((CoverageDeferred.relative FIPS205.core seed (metadataCost true seed)
+          (.inr event)).run beforeRelative)).run beforeRole =
+        pure ((PUnit.unit, marker), beforeRole) := by
+    rw [CoverageDeferred.relative_marker]
+    rfl
+  have original := guarded_marked_raw_normal_form seed phase raw caps fallback beforePaid
+  have interpreted := congrArg (fun computation =>
+    (simulateQ (Coverage.roleRunImpl FIPS205.core)
+      ((simulateQ (CoverageDeferred.relative FIPS205.core seed (metadataCost true seed))
+        ((simulateQ (routeLab seed) computation).run beforeRaw)).run beforeRelative)).run
+          beforeRole) original
+  change (simulateQ (Coverage.roleRunImpl FIPS205.core)
+    ((simulateQ (CoverageDeferred.relative FIPS205.core seed (metadataCost true seed))
+      ((simulateQ (routeLab seed) guarded).run beforeRaw)).run beforeRelative)).run
+        beforeRole = _ at interpreted
+  rw [interpreted]
+  cases aborted : beforePaid.2 with
+  | true =>
+    simp [simulateQ_pure, StateT.run_pure]
+  | false =>
+    by_cases admitted : proposed ≤ caps
+    · have admitted' :
+          beforePaid.1 + policy true seed (.ambient phase (.inr raw)) ≤ caps := admitted
+      simp only [admitted, proposed, event, routeLab, QueryImpl.add,
+        simulateQ_bind, simulateQ_map, StateT.run_mk, StateT.run_bind, StateT.run_map,
+        markerRun, marker, Bool.false_eq_true, ite_false, ite_true, bind_pure_comp,
+        simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query, id_map]
+      change
+        (fun p => frame (p.1.1, (p.1.2, p.2))) <$>
+          (simulateQ (Coverage.roleRunImpl FIPS205.core)
+            ((simulateQ (CoverageDeferred.relative FIPS205.core seed (metadataCost true seed))
+              (simulateQ transport rawProgram)).run marker)).run beforeRole =
+          frame <$> (simulateQ (routedNativeImpl seed) rawProgram).run (marker, beforeRole)
+      rw [rawLink]
+      simp only [Functor.map_map]
+    · have admitted' :
+          ¬ beforePaid.1 + policy true seed (.ambient phase (.inr raw)) ≤ caps := admitted
+      simp [admitted, proposed, event,
+        simulateQ_pure, StateT.run_pure]
+
+/-- In the adversary and verification phases, the selected-message charge of a raw call is
+covered by its paid work, and the call uses no signing attempt. -/
+private theorem metadataCost_le_policy_ambient_raw (seed : FIPS205.core.PkSeed)
+    (phase : SigningView.Phase) (raw : Raw.Domain)
+    (hphase : phase = .adversary ∨ phase = .verification) :
+    metadataCost true seed (.ambient phase (.inr raw)) ≤
+        (policy true seed (.ambient phase (.inr raw))).1 ∧
+      (policy true seed (.ambient phase (.inr raw))).2 = 0 := by
+  cases route : (encoding seed).route raw with
+  | none =>
+    rcases hphase with rfl | rfl <;>
+      simp [metadataCost, selectedRaw, policy, originalPolicy,
+        Game.Counted.sourcePolicy, Game.Counted.sourceKind, Game.hashCost,
+        RandomOracleModel.hashCost, route]
+  | some point =>
+    rcases point with (⟨_, _, _⟩ | ⟨_, _, _, _⟩) | nonce <;>
+      rcases hphase with rfl | rfl <;>
+        simp [metadataCost, selectedRaw, policy, originalPolicy,
+          Game.Counted.sourcePolicy, Game.Counted.sourceKind, Game.hashCost,
+          RandomOracleModel.hashCost, reserveExtra, route]
+
 /-- An admitted adversary or verifier hash pays for its contribution to the native counts. -/
 theorem marked_raw_count_offsets
     (seed : FIPS205.core.PkSeed) (phase : SigningView.Phase) (raw : Raw.Domain)
@@ -118,63 +285,11 @@ theorem marked_raw_count_offsets
   let selected := metadataCost true seed event
   let marker : CoverageDeferred.S FIPS205.core :=
     (beforeRelative.1, (beforeRelative.2.1 + selected, phase))
-  let native := NativeCounts.nativeImpl FIPS205.core seed (metadataCost true seed)
-  let transport := QueryImpl.ofLift (unifSpec + H) (OracleComp (Lab + O))
-  let handler := native ∘ₛ transport
+  let handler := routedNativeImpl seed
   let rawProgram := ((encoding seed).tableRouter raw).run beforeRaw
   let frame := fun out : (Raw.Range raw × Raw.QueryCache) ×
       (CoverageDeferred.S FIPS205.core × Coverage.RoleState FIPS205.core) =>
     ((((out.1.1, (PUnit.unit, (proposed, false))), out.1.2), out.2.1), out.2.2)
-  have uniformQuery : ∀ n state,
-      (handler (.inl n)).run state =
-        (fun answer => (answer, state)) <$>
-          (liftM (unifSpec.query n) : ProbComp (unifSpec.Range n)) := by
-    intro n state
-    have included : transport (.inl n) =
-        (liftM ((Lab + O).query (.inl (.inl (.inl (.inl n))))) :
-          OracleComp (Lab + O) (unifSpec.Range n)) := by rfl
-    change (simulateQ native (transport (.inl n))).run state = _
-    rw [included, simulateQ_spec_query]
-    change ((NativeCounts.nativeImpl FIPS205.core seed (metadataCost true seed)
-      (.inl (.inl (.inl (.inl n))))).run state) = _
-    rw [NativeCounts.nativeImpl, QueryImpl.flattenStateT_mapStateTBase_apply_run]
-    simp only [CoverageDeferred.relative, StateT.run_mk, simulateQ_map, StateT.run_map,
-      Coverage.roleRunImpl_liftComp_run, CanonicalGraph.deferredImpl_run_inl,
-      CanonicalGraph.relabelImpl_run_unif, Functor.map_map, Prod.eta, bind_pure_comp]
-  have publicQuery : ∀ point state,
-      (handler (.inr point)).run state =
-        (native (.inl (.inl (.inl (.inr point))))).run state := by
-    intro point state
-    have included : transport (.inr point) =
-        (liftM ((Lab + O).query (.inl (.inl (.inl (.inr point))))) :
-          OracleComp (Lab + O) (H.Range point)) := by
-      rcases point with (⟨seed, key, values⟩ | ⟨R, seed, root, message⟩) | nonce <;> rfl
-    change (simulateQ native (transport (.inr point))).run state = _
-    rw [included, simulateQ_spec_query]
-  -- The raw table reads its cached value or draws one using only the uniform interface.
-  have uniformRun (program : ProbComp (Raw.Range raw × Raw.QueryCache)) :
-      (simulateQ handler (liftComp program (unifSpec + H))).run (marker, beforeRole) =
-        (fun x => (x, (marker, beforeRole))) <$> program := by
-    apply QueryImpl.Stateful.simulateQ_liftComp_run_of_query
-    intro n state
-    rw [liftComp_liftM_query]
-    change (simulateQ handler (liftM ((unifSpec + H).query (.inl n)))).run state = _
-    rw [simulateQ_spec_query, uniformQuery]
-  have rawLink :
-      (simulateQ (Coverage.roleRunImpl FIPS205.core)
-        ((simulateQ (CoverageDeferred.relative FIPS205.core seed (metadataCost true seed))
-          (simulateQ transport rawProgram)).run marker)).run beforeRole =
-        (fun z => ((z.1, z.2.1), z.2.2)) <$>
-          (simulateQ handler rawProgram).run (marker, beforeRole) := by
-    rw [simulateQ_mapStateTBase_run_eq_map_flattenStateT,
-      ← QueryImpl.simulateQ_compose]
-  have markerRun :
-      (simulateQ (Coverage.roleRunImpl FIPS205.core)
-        ((CoverageDeferred.relative FIPS205.core seed (metadataCost true seed)
-          (.inr event)).run beforeRelative)).run beforeRole =
-        pure ((PUnit.unit, marker), beforeRole) := by
-    rw [CoverageDeferred.relative_marker]
-    rfl
   have normal : actual =
       if beforePaid.2 then
         pure ((((fallback (.inl (.inr raw)), (PUnit.unit, beforePaid)), beforeRaw),
@@ -182,52 +297,12 @@ theorem marked_raw_count_offsets
       else if proposed ≤ caps then
         frame <$> (simulateQ handler rawProgram).run (marker, beforeRole)
       else pure ((((fallback (.inl (.inr raw)), (PUnit.unit, (beforePaid.1, true))),
-        beforeRaw), beforeRelative), beforeRole) := by
-    have original := guarded_marked_raw_normal_form seed phase raw caps fallback beforePaid
-    have interpreted := congrArg (fun computation =>
-      (simulateQ (Coverage.roleRunImpl FIPS205.core)
-        ((simulateQ (CoverageDeferred.relative FIPS205.core seed (metadataCost true seed))
-          ((simulateQ (routeLab seed) computation).run beforeRaw)).run beforeRelative)).run
-            beforeRole) original
-    change actual = _ at interpreted
-    rw [interpreted]
-    cases aborted : beforePaid.2 with
-    | true =>
-      simp [simulateQ_pure, StateT.run_pure]
-    | false =>
-      by_cases admitted : proposed ≤ caps
-      · have admitted' :
-            beforePaid.1 + policy true seed (.ambient phase (.inr raw)) ≤ caps := admitted
-        simp only [admitted, proposed, cost, event, routeLab, QueryImpl.add,
-          simulateQ_bind, simulateQ_map, StateT.run_mk, StateT.run_bind, StateT.run_map,
-          markerRun, marker, selected, Bool.false_eq_true, ite_false, ite_true, bind_pure_comp,
-          simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query, id_map]
-        change
-          (fun p => frame (p.1.1, (p.1.2, p.2))) <$>
-            (simulateQ (Coverage.roleRunImpl FIPS205.core)
-              ((simulateQ (CoverageDeferred.relative FIPS205.core seed (metadataCost true seed))
-                (simulateQ transport rawProgram)).run marker)).run beforeRole =
-            frame <$> (simulateQ handler rawProgram).run (marker, beforeRole)
-        rw [rawLink]
-        simp only [Functor.map_map]
-      · have admitted' :
-            ¬ beforePaid.1 + policy true seed (.ambient phase (.inr raw)) ≤ caps := admitted
-        simp [admitted, proposed, cost, event,
-          simulateQ_pure, StateT.run_pure]
+        beforeRaw), beforeRelative), beforeRole) :=
+    run_guarded_marked_raw_eq seed phase raw caps fallback beforePaid beforeRaw beforeRelative
+      beforeRole
   -- The selected-message counter and paid reserve use the same routed input.
-  have costs : selected ≤ cost.1 ∧ cost.2 = 0 := by
-    cases route : (encoding seed).route raw with
-    | none =>
-      rcases hphase with rfl | rfl <;>
-        simp [selected, cost, event, metadataCost, selectedRaw, policy, originalPolicy,
-          Game.Counted.sourcePolicy, Game.Counted.sourceKind, Game.hashCost,
-          RandomOracleModel.hashCost, route]
-    | some point =>
-      rcases point with (⟨_, _, _⟩ | ⟨_, _, _, _⟩) | nonce <;>
-        rcases hphase with rfl | rfl <;>
-          simp [selected, cost, event, metadataCost, selectedRaw, policy, originalPolicy,
-            Game.Counted.sourcePolicy, Game.Counted.sourceKind, Game.hashCost,
-            RandomOracleModel.hashCost, reserveExtra, route]
+  have costs : selected ≤ cost.1 ∧ cost.2 = 0 :=
+    metadataCost_le_policy_ambient_raw seed phase raw hphase
   have paidSecond : proposed.2 = beforePaid.1.2 := by
     simp only [proposed, Prod.snd_add, costs.2, Nat.add_zero]
   have paidFirst : proposed.1 = beforePaid.1.1 + cost.1 := rfl
@@ -241,9 +316,10 @@ theorem marked_raw_count_offsets
     simp only [rawProgram, RandomOracleEncoding.tableRouter, StateT.run_mk,
       simulateQ_bind, StateT.run_bind] at hout
     obtain ⟨draw, hdraw, hout⟩ := (mem_support_bind_iff _ _ _).1 hout
+    -- The raw table reads its cached value or draws one using only the uniform interface.
     change draw ∈ support ((simulateQ handler (liftComp
       ((Raw.randomOracle raw).run beforeRaw) (unifSpec + H))).run (marker, beforeRole)) at hdraw
-    rw [uniformRun, support_map] at hdraw
+    rw [simulateQ_routedNativeImpl_liftComp_run, support_map] at hdraw
     obtain ⟨draw, _, rfl⟩ := hdraw
     cases route : (encoding seed).route raw with
     | none =>
@@ -264,7 +340,7 @@ theorem marked_raw_count_offsets
       let input : Lab.Domain := .inl (.inl (.inr point))
       change step ∈ support ((simulateQ handler
         (liftM ((unifSpec + H).query (.inr point)))).run (marker, beforeRole)) at hstep
-      rw [simulateQ_spec_query, publicQuery] at hstep
+      rw [simulateQ_spec_query, routedNativeImpl_run_inr] at hstep
       have metadata := NativeCounts.nativeImpl_native_metadata FIPS205.core seed
         (metadataCost true seed) input (marker, beforeRole) step hstep
       have count (j : Coverage.TapeClass) (hj : j ≠ .other) :=

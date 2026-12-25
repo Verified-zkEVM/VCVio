@@ -95,20 +95,20 @@ theorem measureETVDist_map_le_prEvent_of_agree [MeasurableSpace β] (mx my : m �
     (hbad : Pr{let y ← my}[bad y] ≤ Pr{let x ← mx}[bad x]) :
     measureETVDist (f <$> mx) (f <$> my) ≤ Pr{let x ← mx}[bad x] := by
   refine iSup_le fun A => ?_
-  have hsplit (mz : m α) : 𝒟[f <$> mz] A.1 =
-      Pr{let x ← mz}[f x ∈ A.1 ∧ bad x] + Pr{let x ← mz}[f x ∈ A.1 ∧ ¬bad x] := by
-    have h := prEvent_eq_evalDist (f <$> mz) (· ∈ A.1) A.2.mem
+  have hsplit (mz : m α) : 𝒟[f <$> mz] A.val =
+      Pr{let x ← mz}[f x ∈ A.val ∧ bad x] + Pr{let x ← mz}[f x ∈ A.val ∧ ¬bad x] := by
+    have h := prEvent_eq_evalDist (f <$> mz) (· ∈ A.val) A.property.mem
     rw [Set.ofPred_mem_eq] at h
     rw [← h, prEvent_map, prEvent_eq_prEvent_and_add_prEvent_and_not _ _ bad]
-  rw [hsplit mx, hsplit my, hagree fun x => f x ∈ A.1]
-  have h₁ : Pr{let x ← mx}[f x ∈ A.1 ∧ bad x] ≤ Pr{let x ← mx}[bad x] :=
+  rw [hsplit mx, hsplit my, hagree fun x => f x ∈ A.val]
+  have h₁ : Pr{let x ← mx}[f x ∈ A.val ∧ bad x] ≤ Pr{let x ← mx}[bad x] :=
     prEvent_mono mx _ _ fun _ hx => hx.2
-  have h₂ : Pr{let y ← my}[f y ∈ A.1 ∧ bad y] ≤ Pr{let x ← mx}[bad x] :=
+  have h₂ : Pr{let y ← my}[f y ∈ A.val ∧ bad y] ≤ Pr{let x ← mx}[bad x] :=
     (prEvent_mono my _ _ fun _ hy => hy.2).trans hbad
   refine ENNReal.absDiff_le_iff.2 ⟨?_, ?_⟩
-  · calc _ ≤ Pr{let x ← mx}[bad x] + Pr{let y ← my}[f y ∈ A.1 ∧ ¬bad y] := add_le_add h₁ le_rfl
+  · calc _ ≤ Pr{let x ← mx}[bad x] + Pr{let y ← my}[f y ∈ A.val ∧ ¬bad y] := add_le_add h₁ le_rfl
       _ ≤ _ := by rw [add_comm]; exact add_le_add le_add_self le_rfl
-  · calc _ ≤ Pr{let x ← mx}[bad x] + Pr{let y ← my}[f y ∈ A.1 ∧ ¬bad y] := add_le_add h₂ le_rfl
+  · calc _ ≤ Pr{let x ← mx}[bad x] + Pr{let y ← my}[f y ∈ A.val ∧ ¬bad y] := add_le_add h₂ le_rfl
       _ ≤ _ := by rw [add_comm]; exact add_le_add le_add_self le_rfl
 
 /-- **Post-processing through a public view.** Let `pub : α → β` map each output of `oa` to a
@@ -126,32 +126,32 @@ theorem measureETVDist_map_le_map_add_prEvent_bad {γ : Type}
   refine iSup_le fun A => ?_
   set T := measureETVDist (pub <$> oa) ob
   let Bd : Set β := {b | bad b}
-  let G : Set β := {b | ¬ bad b ∧ fb b ∈ A.1}
+  let G : Set β := {b | ¬ bad b ∧ fb b ∈ A.val}
   have hT (S : Set β) : ENNReal.absDiff (𝒟[pub <$> oa] S) (𝒟[ob] S) ≤ T :=
     measure_absDiff_apply_le_measureETVDist _ _ MeasurableSet.of_discrete
   have hbad : Pr{let y ← ob}[bad y] = 𝒟[ob] Bd := prEvent_eq_evalDist_of_discrete ob bad
-  have hfa : 𝒟[fa <$> oa] A.1 = 𝒟[oa] (fa ⁻¹' A.1) := by
-    rw [evalDist_map oa Measurable.of_discrete, Measure.map_apply Measurable.of_discrete A.2]
-  have hfb : 𝒟[fb <$> ob] A.1 = 𝒟[ob] (fb ⁻¹' A.1) := by
-    rw [evalDist_map ob Measurable.of_discrete, Measure.map_apply Measurable.of_discrete A.2]
+  have hfa : 𝒟[fa <$> oa] A.val = 𝒟[oa] (fa ⁻¹' A.val) := by
+    rw [evalDist_map oa Measurable.of_discrete, Measure.map_apply Measurable.of_discrete A.property]
+  have hfb : 𝒟[fb <$> ob] A.val = 𝒟[ob] (fb ⁻¹' A.val) := by
+    rw [evalDist_map ob Measurable.of_discrete, Measure.map_apply Measurable.of_discrete A.property]
   have hpub (S : Set β) : 𝒟[pub <$> oa] S = 𝒟[oa] (pub ⁻¹' S) := by
     rw [evalDist_map oa Measurable.of_discrete,
       Measure.map_apply Measurable.of_discrete MeasurableSet.of_discrete]
   -- The first run's mass of `A` is squeezed between the public masses of `G` and `G ∪ Bd`.
-  have hlo : 𝒟[pub <$> oa] G ≤ 𝒟[fa <$> oa] A.1 := by
+  have hlo : 𝒟[pub <$> oa] G ≤ 𝒟[fa <$> oa] A.val := by
     rw [hpub, hfa]
-    exact measure_mono fun a ha => show fa a ∈ A.1 from (h_eq a (pub a) rfl ha.1) ▸ ha.2
-  have hhi : 𝒟[fa <$> oa] A.1 ≤ 𝒟[pub <$> oa] (G ∪ Bd) := by
+    exact measure_mono fun a ha => show fa a ∈ A.val from (h_eq a (pub a) rfl ha.1) ▸ ha.2
+  have hhi : 𝒟[fa <$> oa] A.val ≤ 𝒟[pub <$> oa] (G ∪ Bd) := by
     rw [hpub, hfa]
     refine measure_mono fun a ha => ?_
     by_cases hb : bad (pub a)
     · exact Or.inr hb
-    · exact Or.inl ⟨hb, show fb (pub a) ∈ A.1 from (h_eq a (pub a) rfl hb) ▸ ha⟩
+    · exact Or.inl ⟨hb, show fb (pub a) ∈ A.val from (h_eq a (pub a) rfl hb) ▸ ha⟩
   -- The second run's mass of `A` is squeezed between its masses of `G` and `G ∪ Bd`.
-  have hlo' : 𝒟[ob] G ≤ 𝒟[fb <$> ob] A.1 := by
+  have hlo' : 𝒟[ob] G ≤ 𝒟[fb <$> ob] A.val := by
     rw [hfb]
     exact measure_mono fun b hb => hb.2
-  have hhi' : 𝒟[fb <$> ob] A.1 ≤ 𝒟[ob] G + 𝒟[ob] Bd := by
+  have hhi' : 𝒟[fb <$> ob] A.val ≤ 𝒟[ob] G + 𝒟[ob] Bd := by
     rw [hfb]
     refine (measure_mono fun b hb => ?_).trans (measure_union_le G Bd)
     by_cases hbb : bad b
@@ -159,13 +159,13 @@ theorem measureETVDist_map_le_map_add_prEvent_bad {γ : Type}
     · exact Or.inl ⟨hbb, hb⟩
   rw [hbad]
   refine ENNReal.absDiff_le_iff.2 ⟨?_, ?_⟩
-  · calc 𝒟[fa <$> oa] A.1 ≤ 𝒟[pub <$> oa] (G ∪ Bd) := hhi
+  · calc 𝒟[fa <$> oa] A.val ≤ 𝒟[pub <$> oa] (G ∪ Bd) := hhi
       _ ≤ 𝒟[ob] (G ∪ Bd) + T := (ENNReal.absDiff_le_iff.1 (hT _)).1
       _ ≤ (𝒟[ob] G + 𝒟[ob] Bd) + T := add_le_add (measure_union_le G Bd) le_rfl
-      _ ≤ (𝒟[fb <$> ob] A.1 + 𝒟[ob] Bd) + T := add_le_add (add_le_add hlo' le_rfl) le_rfl
-      _ = 𝒟[fb <$> ob] A.1 + (T + 𝒟[ob] Bd) := by ring
-  · calc 𝒟[fb <$> ob] A.1 ≤ 𝒟[ob] G + 𝒟[ob] Bd := hhi'
+      _ ≤ (𝒟[fb <$> ob] A.val + 𝒟[ob] Bd) + T := add_le_add (add_le_add hlo' le_rfl) le_rfl
+      _ = 𝒟[fb <$> ob] A.val + (T + 𝒟[ob] Bd) := by ring
+  · calc 𝒟[fb <$> ob] A.val ≤ 𝒟[ob] G + 𝒟[ob] Bd := hhi'
       _ ≤ (𝒟[pub <$> oa] G + T) + 𝒟[ob] Bd :=
         add_le_add (ENNReal.absDiff_le_iff.1 (hT _)).2 le_rfl
-      _ ≤ (𝒟[fa <$> oa] A.1 + T) + 𝒟[ob] Bd := add_le_add (add_le_add hlo le_rfl) le_rfl
-      _ = 𝒟[fa <$> oa] A.1 + (T + 𝒟[ob] Bd) := by ring
+      _ ≤ (𝒟[fa <$> oa] A.val + T) + 𝒟[ob] Bd := add_le_add (add_le_add hlo le_rfl) le_rfl
+      _ = 𝒟[fa <$> oa] A.val + (T + 𝒟[ob] Bd) := by ring

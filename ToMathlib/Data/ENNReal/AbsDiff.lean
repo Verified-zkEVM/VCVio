@@ -71,8 +71,8 @@ lemma absDiff_eq_edist (a b : ℝ≥0∞) : ENNReal.absDiff a b = edist a b := b
     | top => simp [ENNReal.absDiff]
     | coe b =>
       change _ = ((edist a b : ℝ≥0∞))
-      rw [edist_nndist, ENNReal.absDiff, ← ENNReal.coe_sub, ← ENNReal.coe_sub, ← ENNReal.coe_add,
-        NNReal.nndist_eq]
+      rw [eDist_nnDist, ENNReal.absDiff, ← ENNReal.coe_sub, ← ENNReal.coe_sub, ← ENNReal.coe_add,
+        NNReal.nnDist_eq]
       congr 1
       rcases le_total a b with h | h <;> simp [tsub_eq_zero_of_le h]
 

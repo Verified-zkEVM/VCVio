@@ -20,10 +20,8 @@ open Lean
 
 public section
 
--- Expand one loader expression in each execution phase without a local phase-crossing edge.
-local macro "recoveryValidatedBundle%(" mode:term ")" : term => `(do
-  let result ← IO.Process.output { cmd := "python3", args :=
-    #["-I", "-B", "-c", r####"
+-- The Python source of the audit, in two parts that each execution phase expands.
+local macro "recoveryAuditHelpers%" : term => `(r####"
 """Finite structural audit embedded in Contracts.lean; no standalone production owner."""
 import ast, copy, hashlib, json, sys
 from pathlib import Path
@@ -130,6 +128,9 @@ def forward(original, sites):
         at(goal, site['path'][:-1])[site['path'][-1]] = copy.deepcopy(site['newConst'])
     return out
 
+"####)
+
+local macro "recoveryAuditMain%" : term => `(r####"
 def validate(candidate, original, sites):
     """Pure finite validator shared by the unchanged positive and every schema mutant."""
     assert isinstance(candidate, dict) and set(candidate) == set(original)
@@ -245,7 +246,12 @@ def main():
     print(json.dumps(result, separators=(',', ':'), ensure_ascii=False))
 if __name__ == '__main__':
     main()
-"####,
+"####)
+
+-- Expand one loader expression in each execution phase without a local phase-crossing edge.
+local macro "recoveryValidatedBundle%(" mode:term ")" : term => `(do
+  let result ← IO.Process.output { cmd := "python3", args :=
+    #["-I", "-B", "-c", recoveryAuditHelpers% ++ recoveryAuditMain%,
       "docs/design/slh-dsa-reuse-evidence/f6/goal-contracts.json",
       "scripts/check-slh-dsa-r0.py", $mode] }
   unless result.exitCode == 0 do

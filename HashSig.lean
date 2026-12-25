@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Completeness

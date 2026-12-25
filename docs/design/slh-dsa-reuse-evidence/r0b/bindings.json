@@ -152,6 +152,6 @@
   },
   "driverScaffoldSha256": "fed2376123062f012d352f93f57cce30dfd4943b5b128e3ba94f42bf19bdfef1",
   "driverScaffoldPolicy": "Check unique literal ordinary executables, protected targets and the complete batched build, invocation, error propagation and Python tail.",
-  "toolchain": "leanprover/lean4:v4.36.0",
-  "leanCommit": "611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9"
+  "toolchain": "leanprover/lean4:v4.37.0",
+  "leanCommit": "8ace68f13a4e75a6379035dc8cb6366221ca8c1d"
 }

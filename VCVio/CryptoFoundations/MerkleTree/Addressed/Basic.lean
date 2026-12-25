@@ -176,7 +176,7 @@ theorem findCollisionAddressed_sound [DecidableEq α] {s : Skeleton}
   induction idx with
   | ofLeaf => simp [findCollisionAddressed] at hw
   | ofLeft idxLeft ih =>
-    rw [findCollisionAddressed] at hw
+    simp only [findCollisionAddressed] at hw
     split at hw
     · simp only [Option.map_eq_some_iff] at hw
       obtain ⟨w', hw', rfl⟩ := hw
@@ -189,7 +189,7 @@ theorem findCollisionAddressed_sound [DecidableEq α] {s : Skeleton}
         exact ⟨hneq, heq⟩
       · simp at hw
   | ofRight idxRight ih =>
-    rw [findCollisionAddressed] at hw
+    simp only [findCollisionAddressed] at hw
     split at hw
     · simp only [Option.map_eq_some_iff] at hw
       obtain ⟨w', hw', rfl⟩ := hw
@@ -213,7 +213,7 @@ theorem findCollisionAddressed_isAncestorOf [DecidableEq α] {s : Skeleton}
   induction idx with
   | ofLeaf => simp [findCollisionAddressed] at hw
   | ofLeft idxLeft ih =>
-    rw [findCollisionAddressed] at hw
+    simp only [findCollisionAddressed] at hw
     split at hw
     · simp only [Option.map_eq_some_iff] at hw
       obtain ⟨w', hw', rfl⟩ := hw
@@ -224,7 +224,7 @@ theorem findCollisionAddressed_isAncestorOf [DecidableEq α] {s : Skeleton}
         trivial
       · simp at hw
   | ofRight idxRight ih =>
-    rw [findCollisionAddressed] at hw
+    simp only [findCollisionAddressed] at hw
     split at hw
     · simp only [Option.map_eq_some_iff] at hw
       obtain ⟨w', hw', rfl⟩ := hw
@@ -250,7 +250,7 @@ theorem findCollisionAddressed_isSome_of_opening_ne [DecidableEq α] {s : Skelet
     simp only [List.Vector.eq_nil] at hroot
     exact (hne (Prod.ext hroot (List.Vector.ext fun i => i.elim0))).elim
   | ofLeft idxLeft ih =>
-    rw [findCollisionAddressed]
+    simp only [findCollisionAddressed]
     split
     · rename_i hagree
       simp only [Prod.mk.injEq] at hagree
@@ -268,7 +268,7 @@ theorem findCollisionAddressed_isSome_of_opening_ne [DecidableEq α] {s : Skelet
       · rename_i hne'
         exact absurd (by simpa [getPutativeRootAddressedWithHash] using hroot) hne'
   | ofRight idxRight ih =>
-    rw [findCollisionAddressed]
+    simp only [findCollisionAddressed]
     split
     · rename_i hagree
       simp only [Prod.mk.injEq] at hagree
@@ -348,7 +348,7 @@ theorem findCollisionAddressed_honest_pair {s : Skeleton} [DecidableEq α]
     cases ld with
     | internal dl dr =>
       have hsub := addressed_functional_completeness idx dl (fun a => nh (.ofLeft a))
-      rw [findCollisionAddressed] at hd
+      simp only [findCollisionAddressed] at hd
       split at hd
       · obtain ⟨d', hd', heq⟩ := Option.map_eq_some_iff.mp hd
         cases heq
@@ -364,7 +364,7 @@ theorem findCollisionAddressed_honest_pair {s : Skeleton} [DecidableEq α]
     cases ld with
     | internal dl dr =>
       have hsub := addressed_functional_completeness idx dr (fun a => nh (.ofRight a))
-      rw [findCollisionAddressed] at hd
+      simp only [findCollisionAddressed] at hd
       split at hd
       · obtain ⟨d', hd', heq⟩ := Option.map_eq_some_iff.mp hd
         cases heq
@@ -494,13 +494,13 @@ theorem findCollisionAddressed_const [DecidableEq α] (h : α → α → α) {s 
   induction idx with
   | ofLeaf => rfl
   | ofLeft idxLeft ih =>
-    rw [findCollisionAddressed, InductiveMerkleTree.findCollision]
+    simp only [findCollisionAddressed, InductiveMerkleTree.findCollision]
     simp only [getPutativeRootAddressed_const, dite_eq_ite]
     split
     · rw [Option.map_map]; exact ih proof₁.tail proof₂.tail
     · split <;> rfl
   | ofRight idxRight ih =>
-    rw [findCollisionAddressed, InductiveMerkleTree.findCollision]
+    simp only [findCollisionAddressed, InductiveMerkleTree.findCollision]
     simp only [getPutativeRootAddressed_const, dite_eq_ite]
     split
     · rw [Option.map_map]; exact ih proof₁.tail proof₂.tail

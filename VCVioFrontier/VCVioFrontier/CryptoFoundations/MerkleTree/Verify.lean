@@ -79,12 +79,12 @@ def verifyProg (opening : Opening n) : ProbOracleComp (NodeDigest n) Bool :=
 
 /-- Node-hash queries: the height in unary, the index in binary and the two digests as words. -/
 abbrev encNodeQuery : NodeQuery n ↪ List Bool :=
-  encPair encUnary (encPair encNat (encPair (encBitString n) (encBitString n)))
+  encProd encUnary (encProd encNat (encProd (encBitString n) (encBitString n)))
 
 /-- Openings: the leaf index in binary, then the leaf digest, the authentication path and the root
 as words. -/
 abbrev encOpening : Opening n ↪ List Bool :=
-  encPair encNat (encPair (encBitString n) (encPair (encList (encBitString n)) (encBitString n)))
+  encProd encNat (encProd (encBitString n) (encProd (encList (encBitString n)) (encBitString n)))
 
 /-- The codec of the typed hash interface on the one word operation: a query is sent as its
 encoding, and a digest is returned as its `n` bits. -/
@@ -157,7 +157,7 @@ instance : DecidableEq (probOracle (NodeDigest n)).A :=
 noncomputable abbrev foldBoundary :
     Boundary StepClass.multiTapePolyTime (probOracle (NodeDigest n)) (Opening n)
       (ℕ × BitString n) :=
-  typedBoundary (nodeCodec n) (encNodeQuery n) (encOpening n) (encPair encUnary (encBitString n))
+  typedBoundary (nodeCodec n) (encNodeQuery n) (encOpening n) (encProd encUnary (encBitString n))
 
 private theorem foldBoundary_fst :
     ComputableInPolyTime (fun index : (probOracle (NodeDigest n)).Idx => index.1)
@@ -167,9 +167,9 @@ private theorem foldBoundary_fst :
 /-- A state `(level, value)` has the size of its level in unary beside `n` bits. -/
 private theorem size_state (level : ℕ) (value : BitString n) :
     StepClass.HasSize.size (C := StepClass.multiTapePolyTime)
-      (encPair encUnary (encBitString n)) (level, value) = 2 * level + 1 + n := by
-  change (encPair encUnary (encBitString n) (level, value)).length = _
-  rw [length_encPair]
+      (encProd encUnary (encBitString n)) (level, value) = 2 * level + 1 + n := by
+  change (encProd encUnary (encBitString n) (level, value)).length = _
+  rw [length_encProd]
   change 2 * StepClass.HasSize.size (C := StepClass.multiTapePolyTime) encUnary level + 1 +
     (List.ofFn value).length = _
   rw [StepClass.size_encUnary, List.length_ofFn]
@@ -178,42 +178,42 @@ private theorem size_state (level : ℕ) (value : BitString n) :
 theorem climbStepM_isPolyRealizableOn :
     IsPolyRealizableOn StepClass.multiTapePolyTime
       ((foldBoundary n).withInput
-        (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n))))
+        (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n))))
       (fun _ _ => True) Set.univ fun x => climbStepM (hashNode n) x.1.1 x.2.1 x.2.2 := by
   have hquery : ComputableInPolyTime
       (fun x : Opening n × (ℕ × BitString n) × BitString n =>
         (Sum.inr (climbQuery n x.1.1 x.2.1 x.2.2) : (probOracle (NodeDigest n)).A))
-      (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n)))
+      (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n)))
       (encSum encUnary (encNodeQuery n)) := by
     have hidx : ComputableInPolyTime (fun x : Opening n × (ℕ × BitString n) × BitString n => x.1.1)
-        (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n)))
+        (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n)))
         encNat := by
       polytime
     have hpow : ComputableInPolyTime
         (fun x : Opening n × (ℕ × BitString n) × BitString n => 2 ^ x.2.1.1)
-        (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n)))
+        (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n)))
         encNat := by
       polytime
     have hparity : ComputableInPolyTime
         (fun x : Opening n × (ℕ × BitString n) × BitString n =>
           decide (x.1.1 / 2 ^ x.2.1.1 % 2 = 0))
-        (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n)))
+        (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n)))
         encBool :=
       ComputableInPolyTime.decide_eq' (encB := encNat)
         (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_div' hidx hpow) (.const 2))
         (.const 0)
     have hchildren := ComputableInPolyTime.ite hparity
       (f := fun x : Opening n × (ℕ × BitString n) × BitString n => (x.2.1.2, x.2.2))
-      (g := fun x => (x.2.2, x.2.1.2)) (encMid := encPair (encBitString n) (encBitString n))
+      (g := fun x => (x.2.2, x.2.1.2)) (encMid := encProd (encBitString n) (encBitString n))
       (by polytime) (by polytime)
     have hheight : ComputableInPolyTime
         (fun x : Opening n × (ℕ × BitString n) × BitString n => x.2.1.1 + 1)
-        (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n)))
+        (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n)))
         encUnary := by
       polytime
     have hindex : ComputableInPolyTime
         (fun x : Opening n × (ℕ × BitString n) × BitString n => x.1.1 / 2 ^ (x.2.1.1 + 1))
-        (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n)))
+        (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n)))
         encNat := by
       polytime
     refine ((ComputableInPolyTime.sumInr encUnary (encNodeQuery n)).comp
@@ -223,37 +223,37 @@ theorem climbStepM_isPolyRealizableOn :
       (fun pair : (Opening n × (ℕ × BitString n) × BitString n) ×
           ((ℕ × ℕ) ⊕ (NodeQuery n × List Bool)) =>
         (pair.1.2.1.1 + 1, pair.2.elim (fun _ => List.replicate n false) fun reply => reply.2))
-      (encPair (encPair (encOpening n) (encPair (encPair encUnary (encBitString n))
+      (encProd (encProd (encOpening n) (encProd (encProd encUnary (encBitString n))
         (encBitString n))) (typedIndexWordEncoding (encNodeQuery n)))
-      (encPair encUnary encBits) := by
+      (encProd encUnary encBits) := by
     polytime
   have hanswer : ComputableInPolyTime
       (fun pair : (Opening n × (ℕ × BitString n) × BitString n) ×
           (probOracle (NodeDigest n)).Idx => (pair.1.2.1.1 + 1, replyDigest n pair.2))
-      (encPair (encPair (encOpening n) (encPair (encPair encUnary (encBitString n))
+      (encProd (encProd (encOpening n) (encProd (encProd encUnary (encBitString n))
         (encBitString n))) (typedIndexEncoding (nodeCodec n) (encNodeQuery n)))
-      (encPair encUnary (encBitString n)) := by
+      (encProd encUnary (encBitString n)) := by
     refine (hflat.comp ((ComputableInPolyTime.fst _ _).prod
       ((ComputableInPolyTime.of_eq (f := typedIndex (nodeCodec n)) fun _ => rfl).comp
         (ComputableInPolyTime.snd _ _)))).of_enc_eq ?_
     rintro ⟨x, ⟨_ | query, digest⟩⟩
-    · change encPair encUnary (encBitString n) (x.2.1.1 + 1, fun _ => false) =
-        encPair encUnary encBits (x.2.1.1 + 1, List.replicate n false)
-      simp only [encPair_apply, encBitString_apply, List.ofFn_const]
+    · change encProd encUnary (encBitString n) (x.2.1.1 + 1, fun _ => false) =
+        encProd encUnary encBits (x.2.1.1 + 1, List.replicate n false)
+      simp only [encProd_apply, encBitString_apply, List.ofFn_const]
       rfl
     · rfl
   have hbound : ComputableInPolyTime
       (fun x : Opening n × (ℕ × BitString n) × BitString n =>
         (x.2.1.1 + 1, (fun _ => false : BitString n)))
-      (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n)))
-      (encPair encUnary (encBitString n)) :=
+      (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n)))
+      (encProd encUnary (encBitString n)) :=
     (by polytime : ComputableInPolyTime
       (fun x : Opening n × (ℕ × BitString n) × BitString n => x.2.1.1 + 1)
-      (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n)))
+      (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n)))
       encUnary).prod (.const _)
   have h := isPolyRealizableOn_call
     (bd := (foldBoundary n).withInput
-      (encPair (encOpening n) (encPair (encPair encUnary (encBitString n)) (encBitString n))))
+      (encProd (encOpening n) (encProd (encProd encUnary (encBitString n)) (encBitString n))))
     (allows := fun _ _ => True) (s := Set.univ)
     (query := fun x => Sum.inr (climbQuery n x.1.1 x.2.1 x.2.2))
     (answer := fun pair => (pair.1.2.1.1 + 1, replyDigest n pair.2)) hquery hanswer
@@ -261,9 +261,9 @@ theorem climbStepM_isPolyRealizableOn :
     ⟨_, StepClass.Hom.isPolyBounded_size (C := StepClass.multiTapePolyTime) hbound,
       fun x _ digest _ => by
         change StepClass.HasSize.size (C := StepClass.multiTapePolyTime)
-            (encPair encUnary (encBitString n)) (x.2.1.1 + 1, digest) ≤
+            (encProd encUnary (encBitString n)) (x.2.1.1 + 1, digest) ≤
           StepClass.HasSize.size (C := StepClass.multiTapePolyTime)
-            (encPair encUnary (encBitString n)) (x.2.1.1 + 1, fun _ => false)
+            (encProd encUnary (encBitString n)) (x.2.1.1 + 1, fun _ => false)
         rw [size_state, size_state]⟩
   rw [show (fun x : Opening n × (ℕ × BitString n) × BitString n =>
       climbStepM (hashNode n) x.1.1 x.2.1 x.2.2) = _ from
@@ -278,7 +278,7 @@ theorem foldlM_climbStepM_isPolyRealizableWithSilentOn :
         opening.2.2.1.foldlM (climbStepM (hashNode n) opening.1) (0, opening.2.1) := by
   have hbound : ComputableInPolyTime
       (fun opening : Opening n => (opening.2.2.1.length, (fun _ => false : BitString n)))
-      (encOpening n) (encPair encUnary (encBitString n)) :=
+      (encOpening n) (encProd encUnary (encBitString n)) :=
     (by polytime : ComputableInPolyTime (fun opening : Opening n => opening.2.2.1.length)
       (encOpening n) encUnary).prod (.const _)
   refine IsPolyRealizableWithSilentOn.foldlM_multiTapePolyTime (foldBoundary_fst n)
@@ -297,9 +297,9 @@ theorem foldlM_climbStepM_isPolyRealizableWithSilentOn :
     omega
   · obtain ⟨level, value⟩ := state
     change StepClass.HasSize.size (C := StepClass.multiTapePolyTime)
-        (encPair encUnary (encBitString n)) (level, value) ≤
+        (encProd encUnary (encBitString n)) (level, value) ≤
       StepClass.HasSize.size (C := StepClass.multiTapePolyTime)
-        (encPair encUnary (encBitString n)) (opening.2.2.1.length, fun _ => false)
+        (encProd encUnary (encBitString n)) (opening.2.2.1.length, fun _ => false)
     rw [size_state, size_state]
     dsimp only at hstate
     omega
@@ -312,7 +312,7 @@ theorem verifyProg_isPolyRealizableWithSilentOn :
       (fun _ _ => True) Set.univ (verifyProg n) := by
   have hcompare : ComputableInPolyTime
       (fun pair : (ℕ × BitString n) × Opening n => decide (pair.1.2 = pair.2.2.2.2))
-      (encPair (encPair encUnary (encBitString n)) (encOpening n)) encBool :=
+      (encProd (encProd encUnary (encBitString n)) (encOpening n)) encBool :=
     ComputableInPolyTime.decide_eq' (by polytime) (by polytime)
   have hnext : IsPolyRealizableWithSilentOn StepClass.multiTapePolyTime
       ((foldBoundary n).withSilent.strongMid encBool) (fun _ _ => True)
@@ -360,7 +360,7 @@ theorem verifyProg_isOraclePPTOn :
     ComputableInPolyTime.id'.of_enc_eq fun _ => rfl
   have hflat : ComputableInPolyTime
       (fun x : NodeQuery n × List Bool => (x.2.take n ++ List.replicate n false).take n)
-      (encPair (encNodeQuery n) encBits) encBits := by
+      (encProd (encNodeQuery n) encBits) encBits := by
     polytime
   exact (verifyProg_isPolyRealizableWithSilentOn n).isOraclePPTOn_ofCodec (operation := encUnit)
     ((ComputableInPolyTime.const ()).prod hquery) (.const _)
@@ -372,8 +372,8 @@ runs as the typed one. -/
 theorem runWith_wordOracle_verifyProg {State : Type}
     (oracle : (query : NodeQuery n) → StateT State PMF (BitString n)) (opening : Opening n)
     (s : State) :
-    ProbOracleComp.runWith ((nodeCodec n).wordOracle oracle)
-        ((verifyProg n opening).mapLens (nodeLens n) : WordOracleComp Unit Bool) s =
+    ProbOracleComp.runWith ((nodeCodec n).functionOracle oracle)
+        ((verifyProg n opening).mapLens (nodeLens n) : FunctionOracleComp Unit Bool) s =
       ProbOracleComp.runWith oracle (verifyProg n opening) s :=
   runWith_wordOracle_mapLens_ofCodec oracle (fun _ _ => (List.length_ofFn).le)
     (fun _ digest => BitString.ofList_ofFn digest) _ s

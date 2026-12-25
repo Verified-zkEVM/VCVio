@@ -84,7 +84,7 @@ route-fixed in the encoding. -/
 example (set : FipsParameterSet) (pkSeed : (shakeCore set.validatedParams).PkSeed)
     (κ : NodeKey (shakeCore set.validatedParams)) (xs : List (shakeCore set.validatedParams).Y) :
     (shakeEncoding _ set.n_le_32 set.n_le_m pkSeed).route
-        (encode _ (.inl (.thash pkSeed κ.1 xs))) = some (.inl (.thash pkSeed κ.1 xs)) :=
+        (encode _ (.inl (.thash pkSeed κ.val xs))) = some (.inl (.thash pkSeed κ.val xs)) :=
   shakeEncoding_route_encode_thash set.n_le_32 set.n_le_m pkSeed (isHonestKey_nodeKey κ) xs
 
 /-! ## Each rule at SLH-DSA-SHAKE-128s -/
@@ -178,7 +178,7 @@ example (r pkRoot : (shakeCore vp128s).Y) (msg : List Byte) :
 noncomputable example : DecidablePred (IsHonestKey vp128s (shakeCore vp128s)) := inferInstance
 
 /-- The keys of the nodes of the SLH-DSA graph are honest at the SHAKE bundle. -/
-example (κ : NodeKey (shakeCore vp128s)) : IsHonestKey vp128s (shakeCore vp128s) κ.1 :=
+example (κ : NodeKey (shakeCore vp128s)) : IsHonestKey vp128s (shakeCore vp128s) κ.val :=
   isHonestKey_nodeKey κ
 
 end SLHDSA.ByteRouterTest

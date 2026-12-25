@@ -23,7 +23,7 @@ namespace VCVio.Lint
 
 /-- Report query implementations built by the constructor of `QueryImpl` that have no application
 lemma or are reducible. -/
-@[env_linter] def queryImplApply : Linter :=
+@[env_linter] def queryImplApply : Batteries.Linter :=
   PolyFun.Lint.handlerApplyFor [(`QueryImpl, `QueryImpl.toFun)]
 
 end VCVio.Lint

@@ -270,10 +270,10 @@ instance : FinEnum ISize where
 /-- The array-backed `Vector α n` is equivalent to an `n`-indexed function. -/
 @[expose]
 def arrayVectorEquivFin (α : Type u) (n : ℕ) : Vector α n ≃ (Fin n → α) where
-  toFun v i := v[i.1]
+  toFun v i := v[i.val]
   invFun := Vector.ofFn
   left_inv v := by
-    change Vector.ofFn (fun i : Fin n => v[i.1]) = v
+    change Vector.ofFn (fun i : Fin n => v[i.val]) = v
     exact Vector.ofFn_getElem
   right_inv f := funext fun i => by
     simp

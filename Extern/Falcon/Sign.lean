@@ -235,7 +235,7 @@ private partial def concreteSignLoop (logn n dlen : Nat) (f g capF capG : Array 
     (pk : ByteArray) (msg : List Byte) (seed : ByteArray) (counter : UInt32) :
     Option ByteArray := Id.run do
   let rndbuf := signLoopRandomBytes seed counter
-  let salt : Bytes 40 := Vector.ofFn fun i => rndbuf[i.1]!
+  let salt : Bytes 40 := Vector.ofFn fun i => rndbuf[i.val]!
   let subSeedBA := rndbuf.extract 40 96
   let samplerPRNG := PRNGState.init subSeedBA
   let hm := hashToPoint n salt pk msg

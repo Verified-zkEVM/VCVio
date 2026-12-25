@@ -815,7 +815,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          # Lake 4.36 puts dependency sources ahead of LEAN_SRC_PATH. Give Shake the checkout
+          # Lake 4.37 puts dependency sources ahead of LEAN_SRC_PATH. Give Shake the checkout
           # first so that PolyFun's Examples directory does not hide this one.
           cat > "$RUNNER_TEMP/shake.lean" <<'LEAN'
           import Lake.CLI.Main

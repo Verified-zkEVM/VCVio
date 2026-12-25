@@ -225,7 +225,7 @@ theorem card_fiber_le (i₀ : Fin k) (d : Digest h a k) :
     simp [Fintype.card_subtype_compl]
   rw [← hcard]
   refine Finset.card_le_card_of_injOn
-    (fun z => fun j : {j : Fin k // j ≠ i₀} => z.2 j.1) (fun _ _ => Finset.mem_univ _) ?_
+    (fun z => fun j : {j : Fin k // j ≠ i₀} => z.2 j.val) (fun _ _ => Finset.mem_univ _) ?_
   rintro ⟨l1, f1⟩ h1 ⟨l2, f2⟩ h2 heq
   simp only [fiber, Finset.coe_filter, Set.mem_ofPred_eq, Finset.mem_univ, true_and] at h1 h2
   obtain ⟨hl1, hf1⟩ := h1
@@ -375,7 +375,7 @@ theorem card_multiFiber_le (T : Finset (Fin k)) (w : Digest h a k) :
     simp [Fintype.card_subtype_compl]
   rw [← hcard]
   refine Finset.card_le_card_of_injOn
-    (fun u => fun j : {j : Fin k // j ∉ T} => u.2 j.1) (fun _ _ => Finset.mem_univ _) ?_
+    (fun u => fun j : {j : Fin k // j ∉ T} => u.2 j.val) (fun _ _ => Finset.mem_univ _) ?_
   rintro ⟨l₁, f₁⟩ h₁ ⟨l₂, f₂⟩ h₂ heq
   rw [Finset.mem_coe, mem_multiFiber] at h₁ h₂
   have hf : f₁ = f₂ := by
@@ -706,7 +706,7 @@ theorem card_filter_image_eq_card_filter_surjective {β : Type*} [Fintype β] [D
     rw [Finset.mem_filter]
     refine ⟨Finset.mem_univ _, fun y => ?_⟩
     have hmem : (e.symm y : β) ∈ Finset.univ.image f := by
-      rw [(Finset.mem_filter.mp hf).2]; exact (e.symm y).2
+      rw [(Finset.mem_filter.mp hf).2]; exact (e.symm y).property
     obtain ⟨x, -, hx⟩ := Finset.mem_image.mp hmem
     exact ⟨x, e.eq_symm_apply.mp (Subtype.ext hx)⟩
   · intro f hf g hg hfg
@@ -718,7 +718,7 @@ theorem card_filter_image_eq_card_filter_surjective {β : Type*} [Fintype β] [D
     · rw [Finset.mem_filter]
       refine ⟨Finset.mem_univ _, Finset.Subset.antisymm (fun b hb => ?_) fun b hb => ?_⟩
       · obtain ⟨x, -, hx⟩ := Finset.mem_image.mp hb
-        exact hx ▸ (e.symm (s x)).2
+        exact hx ▸ (e.symm (s x)).property
       · obtain ⟨x, hx⟩ := hsurj (e ⟨b, hb⟩)
         exact Finset.mem_image.mpr ⟨x, Finset.mem_univ _, by simp [hx]⟩
     · funext x

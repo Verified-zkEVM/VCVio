@@ -41,10 +41,10 @@ example :
   let _ := SampleableType.ofFintype (Extensions ([] ++ [(0, 1), (1, 2)] : List (Fin 3 × Fin 3)))
   simp only [uniformPermutations, uniformExtensions, prEvent_map]
   change Pr{let p ← $ᵗ (Extensions ([] ++ [(0, 1), (1, 2)] : List (Fin 3 × Fin 3)))}[
-    p.1 0 = 1 ∧ p.1 1 = 2] = 1
+    p.val 0 = 1 ∧ p.val 1 = 2] = 1
   apply (SampleableType.prEvent_uniformSample_eq_one_iff _).mpr
   intro p
-  exact ⟨p.2 (0, 1) (by simp), p.2 (1, 2) (by simp)⟩
+  exact ⟨p.property (0, 1) (by simp), p.property (1, 2) (by simp)⟩
 
 open scoped ENNReal
 
@@ -63,7 +63,7 @@ example [SampleableType (Equiv.Perm α)] (a b : α) (h : a ≠ b) (C : α → Pr
 
 /-- Recording the same miss twice still permits two fresh queries on a three-point space. -/
 example (ht : Nonempty (Extensions ([(0, 0), (0, 0)] : List (Fin 3 × Fin 3)))) :
-    Pr{let p ← uniformExtensions [(0, 0), (0, 0)] ht}[p.1 1 ≠ 2 ∧ p.1 2 ≠ 2] ≤
+    Pr{let p ← uniformExtensions [(0, 0), (0, 0)] ht}[p.val 1 ≠ 2 ∧ p.val 2 ≠ 2] ≤
       ((2 : ℝ≥0∞) / 3) ^ 2 := by
   have hc : Nat.card {y : Fin 3 // ¬ y = 2} = 2 := by
     rw [Nat.card_eq_fintype_card]

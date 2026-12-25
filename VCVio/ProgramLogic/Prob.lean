@@ -46,14 +46,14 @@ abbrev Prob : Type := Set.Iic (1 : ℝ≥0∞)
 namespace Prob
 
 /-- Underlying `ℝ≥0∞` value. -/
-@[expose, coe] def val (p : Prob) : ℝ≥0∞ := p.1
+@[expose, coe] def val (p : Prob) : ℝ≥0∞ := Subtype.val p
 
 instance : Coe Prob ℝ≥0∞ := ⟨val⟩
 
 @[ext] theorem ext {p q : Prob} (h : p.val = q.val) : p = q := Subtype.ext h
 
 /-- The `≤ 1` witness for any `Prob`. -/
-theorem val_le_one (p : Prob) : p.val ≤ 1 := p.2
+theorem val_le_one (p : Prob) : p.val ≤ 1 := p.property
 
 instance : Zero Prob := ⟨⟨(0 : ℝ≥0∞), show (0 : ℝ≥0∞) ≤ 1 from zero_le_one⟩⟩
 instance : One Prob := ⟨⟨(1 : ℝ≥0∞), show (1 : ℝ≥0∞) ≤ 1 from le_rfl⟩⟩

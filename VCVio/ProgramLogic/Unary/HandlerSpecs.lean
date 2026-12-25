@@ -402,8 +402,7 @@ theorem simulateQ_costOracle_preserves_submonoid {α : Type}
   simulateQ_writerT_triple_preserves_invariant (costOracle costFn) (fun s => s ∈ S)
     (fun t => by
       vcgen [costOracle_triple]
-      rename_i hs _ _ hs'
-      exact hs' ▸ S.mul_mem hs (hcost t)) oa
+      exact S.mul_mem ‹_› (hcost t)) oa
 
 end costOracle
 

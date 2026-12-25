@@ -97,14 +97,15 @@ theorem tableImpl_inr_bind_run' (Tf : (p : ℕ × ℕ) → Fin (p.1 + 1)) (Gf : 
 function type. The instance is the definition `SampleableType.piOfFintype`, scoped to
 `Rewinding.TapeOracle` (`open Rewinding.TapeOracle` brings it in) so that it never competes with
 executable samplers. -/
-noncomputable scoped instance (B : ℕ) : SampleableType ((p : boxKeys B) → Fin (p.1.1 + 1)) :=
+noncomputable scoped instance (B : ℕ) : SampleableType ((p : boxKeys B) → Fin (p.val.1 + 1)) :=
   SampleableType.piOfFintype _
 
 /-- Extend a tape on the box to every tape position. -/
-@[expose] def boxTape (B : ℕ) (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (p : ℕ × ℕ) : Fin (p.1 + 1) :=
+@[expose] def boxTape (B : ℕ) (T : (p : boxKeys B) → Fin (p.val.1 + 1)) (p : ℕ × ℕ) :
+    Fin (p.1 + 1) :=
   if h : p ∈ boxKeys B then T ⟨p, h⟩ else 0
 
-private theorem boxTape_update (B : ℕ) (T : (p : boxKeys B) → Fin (p.1.1 + 1)) {p : ℕ × ℕ}
+private theorem boxTape_update (B : ℕ) (T : (p : boxKeys B) → Fin (p.val.1 + 1)) {p : ℕ × ℕ}
     (hp : p ∈ boxKeys B) (u : Fin (p.1 + 1)) :
     boxTape B (Function.update T ⟨p, hp⟩ u) = Function.update (boxTape B T) p u := by
   funext p'
@@ -118,17 +119,17 @@ private theorem boxTape_update (B : ℕ) (T : (p : boxKeys B) → Fin (p.1.1 + 1
 
 /-- Complete a private-tape cache with an eager tape on the box. -/
 @[expose] def tapeTable (B : ℕ) (wt : FixedTape.tapeSpec.QueryCache)
-    (T : (p : boxKeys B) → Fin (p.1.1 + 1)) (p : ℕ × ℕ) : Fin (p.1 + 1) :=
+    (T : (p : boxKeys B) → Fin (p.val.1 + 1)) (p : ℕ × ℕ) : Fin (p.1 + 1) :=
   completeTable wt (boxTape B T) p
 
 private theorem tapeTable_of_some (B : ℕ) {wt : FixedTape.tapeSpec.QueryCache} {p : ℕ × ℕ}
-    {u : Fin (p.1 + 1)} (h : wt p = some u) (T : (p : boxKeys B) → Fin (p.1.1 + 1)) :
+    {u : Fin (p.1 + 1)} (h : wt p = some u) (T : (p : boxKeys B) → Fin (p.val.1 + 1)) :
     tapeTable B wt T p = u := by
   simp [tapeTable, completeTable, h]
 
 private theorem tapeTable_cacheQuery (B : ℕ) {wt : FixedTape.tapeSpec.QueryCache} {p : ℕ × ℕ}
     (h : wt p = none) (hp : p ∈ boxKeys B) (u : Fin (p.1 + 1))
-    (T : (p : boxKeys B) → Fin (p.1.1 + 1)) :
+    (T : (p : boxKeys B) → Fin (p.val.1 + 1)) :
     tapeTable B (wt.cacheQuery p u) T = tapeTable B wt (Function.update T ⟨p, hp⟩ u) := by
   change completeTable (wt.cacheQuery p u) (boxTape B T) =
     completeTable wt (boxTape B (Function.update T ⟨p, hp⟩ u))
@@ -309,7 +310,7 @@ theorem card_queriedKeysIn_le [DecidableEq D] (KR : Finset D)
 theorem eqd_bind_tables {γ : Type} (B : ℕ) (KR : Finset D)
     [SampleableType (KR → R)]
     (y : ProbComp γ) : y =ᵈ (do
-      let _ ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
+      let _ ← $ᵗ ((p : boxKeys B) → Fin (p.val.1 + 1))
       let _ ← $ᵗ (KR → R)
       y) :=
   ((EvalDistEq.bind_right _ fun _ => OracleComp.EvalDistEq.bind_const _ _).trans
@@ -454,7 +455,7 @@ theorem run_eager {α γ : Type} (B : ℕ) (KR : Finset D)
     (F : α → ((p : ℕ × ℕ) → Fin (p.1 + 1)) → (D → R) → ProbComp γ)
     (K : α → (policy D R).World → ProbComp γ)
     (hK : ∀ a w, K a w =ᵈ (do
-      let T ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
+      let T ← $ᵗ ((p : boxKeys B) → Fin (p.val.1 + 1))
       let g ← $ᵗ (KR → R)
       F a (tapeTable B (worldTape w) T) (roTable KR (worldRO w) g)))
     (oa : OracleComp (unifSpec + (D →ₒ R)) α) :
@@ -464,7 +465,7 @@ theorem run_eager {α γ : Type} (B : ℕ) (KR : Finset D)
       ((simulateQ (policy D R).answer oa).run (w, cursorOf c) >>=
           fun z => K z.1 z.2.1) =ᵈ
         (do
-          let T ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
+          let T ← $ᵗ ((p : boxKeys B) → Fin (p.val.1 + 1))
           let g ← $ᵗ (KR → R)
           F (evalOn (tapeTable B (worldTape w) T) (roTable KR (worldRO w) g) oa c)
             (tapeTable B (worldTape w) T) (roTable KR (worldRO w) g)) := by
@@ -498,17 +499,17 @@ theorem run_eager {α γ : Type} (B : ℕ) (KR : Finset D)
         | none =>
             simp only [map_bind, map_pure, bind_assoc, pure_bind]
             let : MeasurableSpace γ := ⊤
-            let Φ : ((p : boxKeys B) → Fin (p.1.1 + 1)) → ProbComp γ := fun T => do
+            let Φ : ((p : boxKeys B) → Fin (p.val.1 + 1)) → ProbComp γ := fun T => do
               let g ← $ᵗ (KR → R)
               F (evalOn (tapeTable B (worldTape w) T) (roTable KR (worldRO w) g) (k (tapeTable B
                 (worldTape w) T (q, c q)))
                 (FixedTape.advance c q)) (tapeTable B (worldTape w) T) (roTable KR (worldRO w) g)
             have hupd := evalDist_bind_bind_update_dependent (m := ProbComp)
-              (R := fun p : boxKeys B => Fin (p.1.1 + 1)) (⟨(q, c q), hp⟩ : boxKeys B)
+              (R := fun p : boxKeys B => Fin (p.val.1 + 1)) (⟨(q, c q), hp⟩ : boxKeys B)
               ($ᵗ (FixedTape.tapeSpec.Range (q, c q)))
-              ($ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1)))
+              ($ᵗ ((p : boxKeys B) → Fin (p.val.1 + 1)))
               SampleableType.evalDist_uniformSample SampleableType.evalDist_uniformSample Φ
-            have hu : ∀ (u : Fin (q + 1)) (T : (p : boxKeys B) → Fin (p.1.1 + 1)),
+            have hu : ∀ (u : Fin (q + 1)) (T : (p : boxKeys B) → Fin (p.val.1 + 1)),
                 tapeTable B (worldTape w) (Function.update T ⟨(q, c q), hp⟩ u) (q, c q) = u := by
               intro u T
               simp [tapeTable, completeTable, boxTape, hw, hp]
@@ -537,7 +538,7 @@ theorem run_eager {α γ : Type} (B : ℕ) (KR : Finset D)
             simp only [map_bind, map_pure, bind_assoc, pure_bind]
             let : MeasurableSpace γ := ⊤
             let : MeasurableSpace R := ⊤
-            let Ψ : ((p : boxKeys B) → Fin (p.1.1 + 1)) → (KR → R) → ProbComp γ := fun T g =>
+            let Ψ : ((p : boxKeys B) → Fin (p.val.1 + 1)) → (KR → R) → ProbComp γ := fun T g =>
               F (evalOn (tapeTable B (worldTape w) T) (roTable KR (worldRO w) g) (k (roTable KR
                 (worldRO w) g x)) c)
                 (tapeTable B (worldTape w) T) (roTable KR (worldRO w) g)
@@ -547,7 +548,7 @@ theorem run_eager {α γ : Type} (B : ℕ) (KR : Finset D)
               simp [roTable, tableExtending, keyTable, hw, ht']
             refine (EvalDistEq.bind_right _ fun u => ?_).trans
               ((OracleComp.EvalDistEq.bind_bind_swap ($ᵗ R)
-                ($ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1)))
+                ($ᵗ ((p : boxKeys B) → Fin (p.val.1 + 1)))
                 (fun u T => $ᵗ (KR → R) >>= fun g =>
                   Ψ T (Function.update g ⟨x, ht'⟩ u))).trans
                 (EvalDistEq.bind_right _ fun T => ?_))
@@ -591,7 +592,7 @@ theorem prEvent_run_eq_tables {α : Type} (B : ℕ) (KR : Finset D)
     Pr{let z ← (simulateQ (QueryImpl.parallelStateT (coins (S := Unit)) (D →ₒ R).randomOracle)
         oa).run' ((), ∅)}[E z] =
       prEvent (do
-        let T ← $ᵗ ((p : boxKeys B) → Fin (p.1.1 + 1))
+        let T ← $ᵗ ((p : boxKeys B) → Fin (p.val.1 + 1))
         let g ← $ᵗ (KR → R)
         pure (E (evalOn (tapeTable B ∅ T) (roTable KR ∅ g) oa (fun _ => 0)))) := by
   have hfirst := run_eager B KR (fun y _ _ => (pure (E y) : ProbComp Prop))

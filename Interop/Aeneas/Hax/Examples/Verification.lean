@@ -115,10 +115,13 @@ def panicOrDiverge {ι : Type} (oracle : OracleSpec ι) (panics : Bool) :
   := if panics then RustOracleComp.fail .panic else RustOracleComp.div
 
 open scoped OracleComp.Necessary in
-/-- The flag determines which exception postcondition holds. Neither exit returns a value. -/
+/-- The flag determines which exception postcondition holds. Neither exit returns a value. The
+contract is applied directly, because `vcgen` cannot build its rule for two exception
+postconditions. -/
 example {ι : Type} (oracle : OracleSpec ι) (panics : Bool) :
     Std.WP.Triple (panicOrDiverge oracle panics) True (fun _ => False)
       (fun e => panics = true ∧ e = .panic, fun _ => panics = false, ()) := by
+  fail_if_success vcgen
   have h := panicOrDiverge.spec oracle panics (Pred := Prop) (fun _ => False)
     (fun e => panics = true ∧ e = .panic) (fun _ => panics = false)
   exact ⟨fun _ => h.le_wp (by cases panics <;> simp)⟩

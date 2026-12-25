@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import VCVioFrontierExamples.ElGamal.Bound
 public import VCVioFrontierExamples.ElGamal.Choice
