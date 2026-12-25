@@ -12,24 +12,14 @@ public import VCVio.EvalDist.MeasureTVDist.Bind
 /-!
 # Hiding for the random-oracle commitment scheme — main theorems
 
-The two packaged hiding bounds, both stating that real and simulated
-hiding games are `t / |S|`-close in total variation after the salt is averaged
-over `s ← $ᵗ S`.
+The real and redirected games have equal laws for each salt
+(`hidingReal_eq_redirect`). The estimates here also follow from the
+averaged probability of two cache misses at the hidden salt. The first
+form averages distances and the second samples a salt inside the game.
 
-* `hiding_bound_avg` — per-salt sum, divided by `|S|`. Distance bound:
-  `t / |S|`.
-* `hiding_bound_finite` — salt sampled inside the experiment via
-  `HidingAvgSpec`. Distance bound: `t / |S|`.
-
-`hiding_bound_finite` is the textbook-facing form: sample the salt inside
-the experiment, then compare. `hiding_bound_avg` is the underlying
-technical form, summing the per-salt distance bounds and dividing by `|S|`.
-The packaging step uses `measureETVDist_bind_bind_le_lintegral` to push the
-salt sampling through the distance.
-
-The per-salt bound `measureETVDist (real s) (sim s) ≤ t / |S|` is FALSE: a
-trivial adversary always querying salt `s` makes the bad event certain. The
-averaging over the uniform salt is essential. -/
+For the independent challenge see `hiding_bound_independent`
+in `Hiding/Independent.lean`.
+-/
 
 @[expose] public section
 
@@ -41,27 +31,8 @@ attribute [local instance] Fintype.ofFinite
 
 variable [DecidableEq M] [DecidableEq S] [Inhabited M]
 
-/-- **Hiding bound (averaged technical form, Lemma cm-hiding).**
-
-For every `t`-query two-phase hiding adversary `A`, the average total variation
-distance between real and simulated hiding games, taken over uniformly random
-salt `s ← $ᵗ S`, is at most `t / |S|`:
-
-```
-(∑ s, measureETVDist (hidingReal A s) (hidingSim A s)) / |S|  ≤  t / |S|.
-```
-
-Proof: per-salt identical-until-bad
-(`measureETVDist_hidingReal_hidingSim_le_probBad`) bounds each distance by the
-probability of the bad event for that salt. Summing over `s` and applying
-`sum_prEvent_hidingBad_le` (which exchanges the per-salt bad sum for the
-adversary's total query bound) yields the claim.
-
-The averaging is essential. The per-salt bound `≤ t / |S|` is FALSE in
-general: a trivial adversary always querying salt `s` makes the bad event for
-`s` certain. The textbook lemma silently averages over the uniform salt, which
-`hiding_bound_finite` makes explicit by sampling the salt inside a packaged
-`HidingAvgSpec` experiment. -/
+/-- Bound the average distance to the redirected game using the sum of
+the per-salt bad probabilities. -/
 theorem hiding_bound_avg [Finite M]
     {AUX : Type} {t : ℕ}
     (A : HidingAdversary M S C AUX t) :
@@ -70,21 +41,8 @@ theorem hiding_bound_avg [Finite M]
   ENNReal.div_le_div_right ((Finset.sum_le_sum fun s _ =>
     measureETVDist_hidingReal_hidingSim_le_probBad A s).trans (sum_prEvent_hidingBad_le A)) _
 
-/-- **Hiding bound (Lemma cm-hiding, packaged textbook form).**
-
-For every `t`-query two-phase hiding adversary `A`,
-
-```
-measureETVDist (hidingMixedReal A) (hidingMixedSim A)  ≤  t / |S|,
-```
-
-where `hidingMixedReal` and `hidingMixedSim` sample the salt
-`s ← $ᵗ S` *inside* the experiment (via the `HidingAvgSpec` random-salt
-oracle) and then run the corresponding per-salt game.
-
-This is the textbook-facing wrapper around `hiding_bound_avg`: it pushes the
-salt sampling through `measureETVDist_bind_bind_le_lintegral`, leaving the
-per-salt sum that `hiding_bound_avg` already controls. -/
+/-- Sample the salt inside each game and bound the distance to the
+redirected game by the average of the per-salt bounds. -/
 theorem hiding_bound_finite [Finite M]
     {AUX : Type} {t : ℕ}
     (A : HidingAdversary M S C AUX t) :

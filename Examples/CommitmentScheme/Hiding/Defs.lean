@@ -24,45 +24,29 @@ Real:  A^H(state, H(m, s))  where (m, state) ← A^H, s ← $ᵗ S,
 Sim:   A^H(state, S^H)      where (m, state) ← A^H, S^H outputs uniform C.
 ```
 
-The simulator just outputs a fresh uniform element of `C`.
+The independent challenge is modeled by `HidingAdversary.independent` in
+`Hiding/Independent.lean`. The cache redirection below retains the challenge
+entry and therefore describes a different experiment.
 
 ## The four oracle implementations
 
-State of every implementation: `QueryCache (CMOracle M S C) × ℕ` — the
-random-oracle cache plus a counter of how many queries with salt `s` have
-been processed (including the mandatory challenge query `(m, s)`).
-
-Bad event: `saltCount ≥ 2`. Since the challenge query always increments
-`saltCount` by `1`, bad means at least one *adversary* query also had salt
-`s`. Three regimes:
-
-* `saltCount = 0`: before the challenge; no salt-`s` queries yet.
-* `saltCount = 1`: only the challenge query has hit salt `s`.
-* `saltCount ≥ 2`: at least one adversary query also hit salt `s` (BAD).
+Each handler maintains a cache. The single-salt counter counts distinct
+entries inserted at salt `s`, including the challenge key if it is new.
+A second read of the same key hits the cache and leaves the counter unchanged.
+The event `saltCount ≥ 2` thus requires two distinct keys at this salt.
 
 * `hidingImpl₁ s` (real game): standard caching, increment salt counter.
 * `hidingImpl₂ s` (identical-until-bad bridge): like `hidingImpl₁`, but
   redirect cache-miss salt-`s` queries to `(default, default)` only when
   `saltCount ≥ 2`.
-* `hidingImplSim s` (simulator game): like `hidingImpl₁`, but redirect
-  *all* cache-miss salt-`s` queries to `(default, default)`.
+* `hidingImplSim s` redirects every salt-`s` cache miss to `(default, default)`.
 * `hidingImplCountAll` (averaged-bound bookkeeping): standard caching with
   a per-salt counter `S → ℕ` instead of the single counter at `s`.
 
-The pair `(hidingImpl₁ s, hidingImpl₂ s)` is identical until `saltCount ≥ 2`
-(the redirect condition). The pair `(hidingImpl₂ s, hidingImplSim s)` is
-distributionally equal because the underlying random oracle is memoryless,
-so redirecting cache misses does not change marginal output distributions.
-Composing the two bounds the per-salt total variation by the probability that
-`saltCount ≥ 2`.
-
-## `Pr[bad]` bound
-
-`Pr[bad] = Pr[saltCount ≥ 2 at end] = Pr[∃ adversary query with salt = s]`,
-and averaged over `s ← $ᵗ S` this is `≤ t / |S|`. The averaging step is
-unavoidable: a trivial adversary always querying salt `s` makes
-`Pr[bad] = 1`. See `hiding_bound_avg` in
-`Examples/CommitmentScheme/Hiding/Main.lean`.
+The underlying oracle samples uniformly on every miss. All three single-salt
+handlers store replies under the original keys. The output laws agree for
+each salt (`hidingReal_eq_redirect`). The separate event bound
+`sum_prEvent_hidingBad_le` uses the independent execution.
 -/
 
 @[expose] public section
@@ -112,15 +96,14 @@ The four query implementations described in the module docstring, plus the
 shared adversary computation `hidingOa` and total-query-bound bookkeeping.
 -/
 
-/-- The "bad" predicate: at least 2 salt-`s` queries have occurred (the challenge
-counts as 1, so bad means at least one adversary query also had salt `s`). -/
+/-- At least two distinct keys at the selected salt have missed the cache. -/
 def hidingBad : QueryCache (CMOracle M S C) × ℕ → Prop := fun p => p.2 ≥ 2
 
 instance : DecidablePred (hidingBad (M := M) (S := S) (C := C)) :=
   fun p => Nat.decLe 2 p.2
 
 /-- Real oracle implementation for the hiding game.
-Standard caching + increments salt counter when any query has salt `s`. -/
+Increment the salt counter on a cache miss at salt `s`. -/
 @[simps -isSimp]
 def hidingImpl₁ (s : S) :
     QueryImpl (CMOracle M S C)
@@ -277,16 +260,8 @@ def hidingImpl₂ [Inhabited M] [Inhabited S] (s : S) :
       set (cache.cacheQuery ms u, cnt')
       return u
 
-/-- Simulator oracle implementation for the hiding game.
-Same as `hidingImpl₁` EXCEPT that ALL salt-`s` cache misses are redirected to
-`(default, default)`. The result is still cached at the original query point `ms`,
-and the counter still increments. Since the underlying oracle is memoryless
-(each `query` returns fresh uniform regardless of point), the redirect doesn't
-change the marginal distribution of the returned value.
-
-The key difference from `hidingImpl₂` (which only redirects when `cnt ≥ 2`):
-`hidingImplSim` redirects ALL salt-s cache misses, including the very first one
-(the challenge query). This makes `hidingImplSim` match the simulator's behavior. -/
+/-- Redirect every salt-`s` cache miss and store its fresh answer at the original key.
+Repeated reads, including a challenge at an already cached key, return the stored value. -/
 @[simps]
 def hidingImplSim [Inhabited M] [Inhabited S] (s : S) :
     QueryImpl (CMOracle M S C)
@@ -368,4 +343,3 @@ lemma hidingImpl₁_run_totalBound_current {AUX : Type} {t : ℕ}
       (t + 1) := by
   exact (hidingOa_totalBound_current A s).simulateQ_run_of_step
     (fun ms st => hidingImpl₁_step_totalBound s ms st) (∅, 0)
-
