@@ -300,6 +300,17 @@ noncomputable def enncard (cache : QueryCache spec) : ℝ≥0∞ :=
 lemma enncard_empty : enncard (∅ : QueryCache spec) = 0 := by
   simp [enncard]
 
+/-- The cardinality of a cache counts the queries that have an answer. -/
+lemma enncard_eq_encard (cache : QueryCache spec) :
+    cache.enncard = ({t | cache t ≠ none}.encard : ℝ≥0∞) := by
+  have himage : Sigma.fst '' cache.toSet = {t | cache t ≠ none} := by
+    ext t; simp [Option.ne_none_iff_exists', toSet]
+  have hinj : Set.InjOn Sigma.fst cache.toSet := by
+    rintro ⟨t, r⟩ hr ⟨t', r'⟩ hr' (rfl : t = t')
+    rw [mem_toSet] at hr hr'
+    rw [Option.some.inj (hr.symm.trans hr')]
+  rw [enncard, ← himage, hinj.encard_image]
+
 /-- Cache cardinality is monotone in the extension order. -/
 lemma enncard_mono {c₁ c₂ : QueryCache spec} (h : c₁ ≤ c₂) : enncard c₁ ≤ enncard c₂ := by
   simpa [enncard] using Set.encard_mono (toSet_mono h)

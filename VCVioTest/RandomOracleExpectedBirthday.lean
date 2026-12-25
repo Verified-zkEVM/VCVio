@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedBirthday
+public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomial
 import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
@@ -35,6 +35,17 @@ example {α : Type} (p : OracleComp (unifSpec + hash) α) (q : ℕ)
   prEvent_romImpl_collision_le_choose (by simp) p q fun _ hz =>
     enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle h hz
 
+-- The polynomial exists even when no finite enumeration of the addresses is available.
+example {α : Type} (p : OracleComp (unifSpec + hash) α) :
+    Pr{let z ← (simulateQ hash.romImpl p).run ∅}[CacheHasCollision z.2] ≤
+      (Polynomial.hasseDeriv 2 (occupiedPolynomial p)).eval 1 / (8 : ℕ) :=
+  prEvent_romImpl_collision_le_hasseDeriv p
+
+example (p : OracleComp (unifSpec + ofFn (fun i : ℕ => Fin (i + 1))) Unit) :
+    (Polynomial.derivative (occupiedPolynomial p)).eval 1 =
+      expectedNewQueryCharge p ∅ (fun _ => 1) := by
+  rw [← occupiedPolynomialFrom_empty, derivative_occupiedPolynomialFrom]
+
 /-- The same address twice. -/
 def readTwice : OracleComp hash (Fin 8) := do
   let _ ← hash.query [true]
@@ -47,6 +58,21 @@ example : Pr{let z ← (simulateQ hash.randomOracle readTwice).run ∅}[CacheHas
       simpa [readTwice] using hz
     exact (QueryCache.enncard_cacheQuery_le _ _ _).trans (by simp)
   simpa using h
+
+/-- The same address twice, for a client that may also draw private coins. -/
+def readTwiceWithCoins : OracleComp (unifSpec + hash) (Fin 8) := do
+  let _ ← (unifSpec + hash).query (.inr [true])
+  (unifSpec + hash).query (.inr [true])
+
+/-- The polynomial of the repeated read is `X`: every path has one new address. Counting requests
+would give `X ^ 2`. -/
+example : occupiedPolynomial readTwiceWithCoins = Polynomial.X := by
+  ext n
+  rw [← occupiedPolynomialFrom_empty, coeff_occupiedPolynomialFrom, Polynomial.coeff_X,
+    readTwiceWithCoins, randomOracleLoggedRun_bind]
+  by_cases h : n = 1
+  · simp [randomOracleLoggedRun_hashQuery, freshKeysOfLog, h]
+  · simp [randomOracleLoggedRun_hashQuery, freshKeysOfLog, h, Ne.symm h]
 
 /-- Two addresses. -/
 def readBoth : OracleComp hash (Fin 8) := do
