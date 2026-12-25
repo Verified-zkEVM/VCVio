@@ -33,7 +33,7 @@ theorem isQueryBoundP_liftM_prob {α : Type} (p : (OwSpec (pke := pke)).Domain �
     [DecidablePred p] (hp : ∀ n, ¬ p (.inl (.inl n))) (oa : ProbComp α) :
     IsQueryBoundP (liftM oa : OracleComp (OwSpec (pke := pke)) α) p 0 := by
   induction oa using OracleComp.inductionOn with
-  | pure a => trivial
+  | pure a => exact isQueryBoundP_pure _ _ _
   | query_bind n k ih =>
     simp only [liftM_bind]
     exact isQueryBoundP_bind_zero _ _

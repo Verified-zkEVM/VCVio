@@ -9,7 +9,8 @@ module
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.SimDefs
 public import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ExpectedFreshQueryInfinite
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyTable
+public import VCVio.OracleComp.QueryTracking.RandomOracle.TableProjection
+public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.CostModel.Simulation
 
 /-!
@@ -516,7 +517,7 @@ theorem isChargeBound_coinWeight_of_queryBoundP {α : Type}
 theorem isQueryBoundP_liftM_coin {α : Type} (oa : ProbComp α) :
     IsQueryBoundP (liftM oa : OracleComp (TouchSpec M R K) α) (fun t => coinWeight t = 1) 0 := by
   induction oa using OracleComp.inductionOn with
-  | pure a => trivial
+  | pure a => exact isQueryBoundP_pure _ _ _
   | query_bind n k ih =>
     simp only [liftM_bind]
     exact isQueryBoundP_bind_zero _ _
@@ -527,7 +528,7 @@ theorem coinQB_pure {α : Type} (a : α) :
     CoinQB (pure a : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α) 0 := by
   intro s
   rw [StateT.run_pure]
-  trivial
+  exact isQueryBoundP_pure _ _ _
 
 theorem coinQB_mono {α : Type} {x : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α}
     {n m : ℕ} (hx : CoinQB x n) (h : n ≤ m) : CoinQB x m :=
@@ -546,7 +547,8 @@ theorem coinQB_map {α β : Type} (g : α → β)
     CoinQB (g <$> x) n := by
   intro s
   rw [StateT.run_map, ← bind_pure_comp]
-  exact isQueryBoundP_bind_le (m := 0) (k := n) (hx s) (fun _ _ => trivial) (by simp)
+  exact isQueryBoundP_bind_le (m := 0) (k := n) (hx s) (fun _ _ => isQueryBoundP_pure _ _ _)
+    (by simp)
 
 theorem coinQB_liftProb {α : Type} (oa : ProbComp α) :
     CoinQB (liftM oa : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) α) 0 := by
@@ -556,7 +558,7 @@ theorem coinQB_liftProb {α : Type} (oa : ProbComp α) :
   apply isQueryBoundP_bind_zero
   · exact isQueryBoundP_liftM_coin oa
   · intro _
-    exact trivial
+    exact isQueryBoundP_pure _ _ _
 
 theorem coinQB_simulateQ {ι₀ : Type} {spec₀ : OracleSpec ι₀} {α : Type}
     (impl : QueryImpl spec₀ (StateT (FlagState C K) (OracleComp (TouchSpec M R K))))
@@ -635,7 +637,7 @@ theorem coinQB_touchCoin [DecidableEq M] (pk : PK) (sk : SK) (msg : M) :
   intro s
   exact isQueryBoundP_bind (n := 1) (m := 0)
     ((isQueryBoundP_query_iff (spec := TouchSpec M R K) (fun t => coinWeight t = 1)
-      (Sum.inr (Sum.inl msg)) 1).2 fun _ => Nat.one_pos) fun _ _ => trivial
+      (Sum.inr (Sum.inl msg)) 1).2 fun _ => Nat.one_pos) fun _ _ => isQueryBoundP_pure _ _ _
 
 theorem coinQB_keyQuery (msg : M) :
     CoinQB (keyQuery msg : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) K) 0 := by
@@ -643,7 +645,7 @@ theorem coinQB_keyQuery (msg : M) :
   exact isQueryBoundP_bind_zero _ _
     ((isQueryBoundP_query_iff (spec := TouchSpec M R K) (fun t => coinWeight t = 1)
       (Sum.inr (Sum.inr msg)) 0).2 fun h => absurd h (by simp [coinWeight]))
-    fun _ => trivial
+    fun _ => isQueryBoundP_pure _ _ _
 
 theorem coinQB_touchKey [DecidableEq M] (pk : PK) (sk : SK) (msg : M) :
     CoinQB
@@ -654,7 +656,8 @@ theorem coinQB_touchKey [DecidableEq M] (pk : PK) (sk : SK) (msg : M) :
 theorem coinQB_touchFallback [DecidableEq C] [SampleableType K] (c : C) :
     CoinQB (touchFallback c : StateT (FlagState C K) (OracleComp (TouchSpec M R K)) K) 0 := by
   intro s
-  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_coin _) fun ⟨_, _⟩ => trivial
+  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_coin _)
+    fun ⟨_, _⟩ => isQueryBoundP_pure _ _ _
 
 theorem coinQB_touchChal [DecidableEq M] [SampleableType M] (pk : PK) (sk : SK) :
     CoinQB
@@ -703,7 +706,7 @@ theorem flaggedBody_coinCharge
     (coinQB_flagExp pk sk adv hq ((∅ : (C →ₒ K).QueryCache), false))
     fun p _ => by
       rcases p with ⟨b, s⟩
-      trivial
+      exact isQueryBoundP_pure _ _ _
 
 /-- Every answer cached by the coin oracle agrees with the coin table `g`. -/
 @[expose]
@@ -1115,8 +1118,8 @@ theorem flaggedBody_tabled_eq
       (fun z => z.1.1) <$>
         fixedTableLoggedRun (simulateQ (keyFixImpl h) (flaggedBody pke pk sk adv))
         g (∅ : (M →ₒ R).QueryCache) := by
-  have hproj := GroupModel.LinearFunctional.fixedTableLoggedRun_completeTable_project
-    (simulateQ (keyFixImpl h) (flaggedBody pke pk sk adv)) (∅ : (M →ₒ R).QueryCache) g
+  have hproj := OracleComp.fst_fst_map_fixedTableLoggedRun
+    (simulateQ (keyFixImpl h) (flaggedBody pke pk sk adv)) g (∅ : (M →ₒ R).QueryCache)
   rw [completeTable_empty] at hproj
   have hpt : ∀ t, simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn (spec := M →ₒ R) g))
       (keyFixImpl h t) = tableImpl g h t := by
@@ -1137,7 +1140,7 @@ theorem flaggedBody_wcost
     (pk : PK) (sk : SK) (adv : IND_CCA_Adversary (uKEM pke prf)) {N : ℕ}
     (hN : PFunctor.FreeM.IsChargeBound (flaggedBody pke pk sk adv) coinWeight N) (ε : ℝ≥0∞) :
     WorstCaseCostBound (flaggedBody pke pk sk adv)
-      (⟨fun t => (coinWeight t : ℝ≥0∞) * ε⟩ : CostModel (TouchSpec M R K) ℝ≥0∞)
+      (fun t => (coinWeight t : ℝ≥0∞) * ε)
       ((N : ℝ≥0∞) * ε) := by
   let φ : ℕ →+ ℝ≥0∞ :=
     { toFun := fun n => (n : ℝ≥0∞) * ε
@@ -1160,18 +1163,16 @@ theorem flaggedBody_keyFix_wcost
     (pk : PK) (sk : SK) (adv : IND_CCA_Adversary (uKEM pke prf)) (h : M → K) {N : ℕ}
     (hN : PFunctor.FreeM.IsChargeBound (flaggedBody pke pk sk adv) coinWeight N) (ε : ℝ≥0∞) :
     WorstCaseCostBound (simulateQ (keyFixImpl h) (flaggedBody pke pk sk adv))
-      (⟨Sum.elim (fun _ => 0) (fun _ : M => ε)⟩ :
-        CostModel (unifSpec + (M →ₒ R)) ℝ≥0∞) ((N : ℝ≥0∞) * ε) := by
+      (Sum.elim (fun _ => (0 : ℝ≥0∞)) (fun _ : M => ε) : (unifSpec + (M →ₒ R)).Domain → ℝ≥0∞)
+      ((N : ℝ≥0∞) * ε) := by
   refine WorstCaseCostBound.simulateQ (flaggedBody_wcost pke pk sk adv hN ε) (keyFixImpl h) ?_
   rintro (n | (m | m))
   · simpa [keyFixImpl, coinWeight] using
       worstCaseCostBound_query (spec := unifSpec + (M →ₒ R)) (Sum.inl n)
-        (⟨Sum.elim (fun _ => 0) (fun _ : M => ε)⟩ :
-          CostModel (unifSpec + (M →ₒ R)) ℝ≥0∞)
+        (Sum.elim (fun _ => (0 : ℝ≥0∞)) (fun _ : M => ε) : (unifSpec + (M →ₒ R)).Domain → ℝ≥0∞)
   · simpa [keyFixImpl, coinWeight] using
       worstCaseCostBound_query (spec := unifSpec + (M →ₒ R)) (Sum.inr m)
-        (⟨Sum.elim (fun _ => 0) (fun _ : M => ε)⟩ :
-          CostModel (unifSpec + (M →ₒ R)) ℝ≥0∞)
+        (Sum.elim (fun _ => (0 : ℝ≥0∞)) (fun _ : M => ε) : (unifSpec + (M →ₒ R)).Domain → ℝ≥0∞)
   · simp [keyFixImpl, coinWeight]
 
 /-- Step 4b, fixed key table: with the key table `h` fixed, the flag probability under a uniform
