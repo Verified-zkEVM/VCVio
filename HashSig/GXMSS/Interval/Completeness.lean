@@ -29,7 +29,7 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- Every key pair that interval key generation can return is consistent. -/
 theorem intervalConsistent_of_mem_support_intervalKeygen [SampleableType H]
-    (hash : HashInstance PP T X H h w v) (I : Interval h)
+    (hash : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h)))
     (ks : PublicKey PP H × IntervalSecretKey PP H h v I)
     (hks : ks ∈ support (intervalKeygen hash I)) : IntervalConsistent hash I ks.1 ks.2 := by
   simp only [intervalKeygen, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hks
@@ -41,8 +41,8 @@ does. -/
 theorem successMass_eq_retry_isActive [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h) (ks : PublicKey PP H × IntervalSecretKey PP H h v I)
-    (hc : IntervalConsistent hash I ks.1 ks.2) (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep)
+    (I : NonemptyInterval (Fin (2 ^ h))) (ks : PublicKey PP H × IntervalSecretKey PP H h v I)
+    (hc : IntervalConsistent hash I ks.1 ks.2) (ep : Fin (2 ^ h)) (he : ep ∈ I)
     (msg : M) :
     (intervalScheme hash enc K I).successMass ProbCompRuntime.probComp ks ep msg =
       IncomparableEncoding.Retry.successMass enc ProbCompRuntime.probComp ($ᵗ R)
@@ -61,8 +61,8 @@ theorem successMass_eq_one_sub_pow_isActive
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h) (ks : PublicKey PP H × IntervalSecretKey PP H h v I)
-    (hc : IntervalConsistent hash I ks.1 ks.2) (ep : Fin (2 ^ h)) (he : Epoch.IsActive I ep)
+    (I : NonemptyInterval (Fin (2 ^ h))) (ks : PublicKey PP H × IntervalSecretKey PP H h v I)
+    (hc : IntervalConsistent hash I ks.1 ks.2) (ep : Fin (2 ^ h)) (he : ep ∈ I)
     (msg : M) :
     (intervalScheme hash enc K I).successMass ProbCompRuntime.probComp ks ep msg =
       1 - (enc.failureMass ProbCompRuntime.probComp ($ᵗ R) ks.2.complete.seed msg ep) ^ K := by
@@ -75,8 +75,8 @@ theorem successMass_eq_one_sub_pow_isActive
 theorem successMass_not_isActive [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h) (ks : PublicKey PP H × IntervalSecretKey PP H h v I)
-    (ep : Fin (2 ^ h)) (he : ¬ Epoch.IsActive I ep) (msg : M) :
+    (I : NonemptyInterval (Fin (2 ^ h))) (ks : PublicKey PP H × IntervalSecretKey PP H h v I)
+    (ep : Fin (2 ^ h)) (he : ep ∉ I) (msg : M) :
     (intervalScheme hash enc K I).successMass ProbCompRuntime.probComp ks ep msg = 0 := by
   simp [SyncSignatureAlg.successMass, intervalScheme,
     intervalSign_not_isActive hash enc K I ks.2 ep msg he, SyncSignatureAlg.accepts]
@@ -87,9 +87,9 @@ probability at most `δ ^ K`. -/
 theorem completePerKey_isActive [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h) (δ : ℝ≥0∞) (he : enc.CanonicalErrorAtMost δ) :
+    (I : NonemptyInterval (Fin (2 ^ h))) (δ : ℝ≥0∞) (he : enc.CanonicalErrorAtMost δ) :
     (intervalScheme hash enc K I).CompleteOnPerKey ProbCompRuntime.probComp
-      (Epoch.IsActive I) (δ ^ K) := by
+      (· ∈ I) (δ ^ K) := by
   intro ks hks ep hactive msg
   rw [successMass_eq_one_sub_pow_isActive hash enc K I ks
     (intervalConsistent_of_mem_support_intervalKeygen hash I ks
@@ -100,8 +100,8 @@ theorem completePerKey_isActive [SampleableType H] [SampleableType R] [Decidable
 theorem complete_isActive [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
-    (I : Interval h) (δ : ℝ≥0∞) (he : enc.CanonicalErrorAtMost δ) :
-    (intervalScheme hash enc K I).CompleteOn ProbCompRuntime.probComp (Epoch.IsActive I) (δ ^ K) :=
+    (I : NonemptyInterval (Fin (2 ^ h))) (δ : ℝ≥0∞) (he : enc.CanonicalErrorAtMost δ) :
+    (intervalScheme hash enc K I).CompleteOn ProbCompRuntime.probComp (· ∈ I) (δ ^ K) :=
   (completePerKey_isActive hash enc K I δ he).completeOn
 
 /-- At the full interval, `completePerKey_isActive` holds at every epoch. -/
@@ -109,10 +109,10 @@ theorem completePerKey_full [SampleableType H] [SampleableType R] [DecidableEq H
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (δ : ℝ≥0∞)
     (he : enc.CanonicalErrorAtMost δ) :
-    (intervalScheme hash enc K (Interval.full h)).CompletePerKey ProbCompRuntime.probComp
+    (intervalScheme hash enc K ⊤).CompletePerKey ProbCompRuntime.probComp
       (δ ^ K) := by
   intro ks hks ep msg
-  exact completePerKey_isActive hash enc K (Interval.full h) δ he ks hks ep
+  exact completePerKey_isActive hash enc K ⊤ δ he ks hks ep
     (Epoch.isActive_full ep) msg
 
 /-- The joint form of `completePerKey_full`. -/
@@ -120,7 +120,7 @@ theorem complete_full [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (δ : ℝ≥0∞)
     (he : enc.CanonicalErrorAtMost δ) :
-    (intervalScheme hash enc K (Interval.full h)).Complete ProbCompRuntime.probComp (δ ^ K) :=
+    (intervalScheme hash enc K ⊤).Complete ProbCompRuntime.probComp (δ ^ K) :=
   (completePerKey_full hash enc K δ he).complete
 
 end GXMSS.Interval

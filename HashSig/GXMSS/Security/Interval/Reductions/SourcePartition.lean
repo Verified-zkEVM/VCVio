@@ -40,7 +40,7 @@ variable {PP T X H M R : Type} {h w v : ℕ}
   [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
   [DecidableEq (GXMSS.Signature R H h v)]
   (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-  (K : ℕ) (I : Interval h)
+  (K : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
 
 /-- A strongly valid forgery at an active epoch that recovers the endpoint vector of the key and
 carries the key's authentication path. -/
@@ -52,7 +52,7 @@ carries the key's authentication path. -/
     match enc.encode sk.complete.seed msg sig.randomizer e with
     | none => false
     | some word =>
-      decide (Epoch.IsActive I e ∧
+      decide (e ∈ I ∧
         (sk.complete.endpoints e,
           authPath P I sk.complete.seed sk.complete.endpoints sk.fillers e) =
         (fun i => P.chain sk.complete.seed e i (word i) (2 ^ w - 1 - (word i).val) (sig.ots i),
@@ -71,7 +71,7 @@ frontier node differs from the filler. -/
     | some word =>
       let ys := fun i =>
         P.chain sk.complete.seed e i (word i) (2 ^ w - 1 - (word i).val) (sig.ots i)
-      if he : Epoch.IsActive I e then
+      if he : e ∈ I then
         decide ((sk.complete.endpoints e,
           authPath P I sk.complete.seed sk.complete.endpoints sk.fillers e) ≠ (ys, sig.path))
       else decide (openingFrontierDigest P I sk.complete.seed e ys sig.path ≠
@@ -98,7 +98,7 @@ theorem strongValid_eq_source_partition (sk : IntervalSecretKey PP H h v I)
         simp [strongValid, intervalScheme, GXMSS.verify, hseed, hw]
       simp_all
     | some word =>
-      by_cases he : Epoch.IsActive I e
+      by_cases he : e ∈ I
       · simp [activeMatchingEvent, merkleObstructionEvent, openingEvent, extractFillerOpening,
           hv, hw, he]
         tauto

@@ -37,11 +37,11 @@ epoch it returns `none` without a query. -/
 @[expose] def oracleSign (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h) (core : IntervalSecretKey PP H h v I)
+    (budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) (core : IntervalSecretKey PP H h v I)
     (epoch : Fin (2 ^ h)) (message : M) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
       (Option (Signature R H h v)) :=
-  if Epoch.IsActive I epoch then do
+  if epoch ∈ I then do
     let randomizers ← retryQueries projection budget core.complete.seed epoch message
     pure (GXMSS.Interval.PRFDerived.signResult hash enc I core epoch message randomizers).output
   else pure none
@@ -50,7 +50,7 @@ epoch it returns `none` without a query. -/
 theorem oracleSign_bound (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (I : Interval h) (core : IntervalSecretKey PP H h v I)
+    (I : NonemptyInterval (Fin (2 ^ h))) (core : IntervalSecretKey PP H h v I)
     (epoch : Fin (2 ^ h)) (message : M) :
     IsTotalQueryBound (oracleSign hash enc p budget I core epoch message) budget := by
   unfold oracleSign
@@ -67,8 +67,8 @@ theorem oracleSign_bound (hash : HashInstance PP T X H h w v)
 theorem oracleSign_bound_of_not_isActive (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
-    (I : Interval h) (core : IntervalSecretKey PP H h v I)
-    (epoch : Fin (2 ^ h)) (message : M) (hinactive : ¬ Epoch.IsActive I epoch) :
+    (I : NonemptyInterval (Fin (2 ^ h))) (core : IntervalSecretKey PP H h v I)
+    (epoch : Fin (2 ^ h)) (message : M) (hinactive : epoch ∉ I) :
     IsTotalQueryBound (oracleSign hash enc p budget I core epoch message) 0 := by
   unfold oracleSign
   simp only [hinactive, ↓reduceIte]
@@ -81,14 +81,15 @@ theorem oracleSign_real
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (key : Key) (budget : ℕ) (I : Interval h) (epoch : Fin (2 ^ h)) (message : M) :
+    (key : Key) (budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) (epoch : Fin (2 ^ h))
+    (message : M) :
     simulateQ (prf.prfRealQueryImpl key)
       (oracleSign hash enc projection budget I
         (GXMSS.Interval.PRFDerived.transientCore hash I prf.eval projection key)
         epoch message) =
     GXMSS.Interval.PRFDerived.sign hash enc prf.eval projection budget I key epoch message := by
   unfold oracleSign GXMSS.Interval.PRFDerived.sign GXMSS.Interval.PRFDerived.run
-  by_cases he : Epoch.IsActive I epoch
+  by_cases he : epoch ∈ I
   · simp only [ite_eq_left he, simulateQ_bind]
     rw [retryQueries_real]
     rfl
@@ -102,7 +103,7 @@ the setup queries `keyMaterialQueries` and keeps the derived secret key, and sig
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h) :
+    (budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) :
     SyncSignatureAlg
       (OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response))
       M (PublicKey PP H) (IntervalSecretKey PP H h v I)
@@ -119,7 +120,7 @@ queries answered by `oracleSign`. -/
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h)
+    (budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     OracleComp (PRFScheme.PRFOracleSpec (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
@@ -139,7 +140,7 @@ the public key it hands the adversary is computed from oracle answers. -/
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h)
+    (budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     PRFScheme.PRFAdversary (GXMSS.Interval.PRFDerived.Query PP M h v) Response :=
@@ -156,7 +157,7 @@ theorem prfRealExperiment_prfReduction [DecidableEq H]
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h)
+    (budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     prf.prfRealExperiment (prfReduction hash enc projection budget I adv) =
@@ -181,14 +182,14 @@ theorem prfRealExperiment_prfReduction [DecidableEq H]
 
 /-- If the adversary makes at most `qs` signing queries, `prfReduction` makes at most
 `functionQueryCount I v qs budget` function queries: the setup queries and `budget` for each of
-at most `min qs I.length` signing queries. Only the first signing query at an active epoch makes
-function queries. A signing query at a used or inactive epoch makes none. -/
+at most `min qs (activeEpochCount I)` signing queries. Only the first signing query at an active
+epoch makes function queries. A signing query at a used or inactive epoch makes none. -/
 theorem prfReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
     [DecidableEq (Signature R H h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (qs budget : ℕ) (I : Interval h)
+    (qs budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hbound : SyncSignatureAlg.SigningQueryBound qs adv) :
@@ -201,13 +202,13 @@ theorem prfReduction_functionQuery_bound [DecidableEq H] [DecidableEq M]
     ((isQueryBoundP_map_iff _ _ _).mpr
       (keyMaterialQueries_bound (M := M) I projection).isQueryBoundP)
   intro keys _
-  have hcard : (Finset.Icc I.first I.last).card = I.length := by
-    have hordered := Fin.le_def.mp I.ordered
-    rw [Fin.card_Icc, Interval.length]
+  have hcard : (Finset.Icc I.fst I.snd).card = activeEpochCount I := by
+    have hordered := Fin.le_def.mp I.fst_le_snd
+    rw [Fin.card_Icc, activeEpochCount]
     omega
   have hrun := isQueryBoundP_bind
     (SyncSignatureAlg.PRFSimulation.signingHandler_run_query_bound_min
-      (oracleScheme hash enc projection budget I) keys.2 budget qs (Finset.Icc I.first I.last)
+      (oracleScheme hash enc projection budget I) keys.2 budget qs (Finset.Icc I.fst I.snd)
       (fun ep msg => by
         split_ifs with hactive
         · exact (oracleSign_bound hash enc projection budget I keys.2 ep msg).isQueryBoundP

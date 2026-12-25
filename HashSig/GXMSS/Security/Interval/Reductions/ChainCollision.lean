@@ -124,7 +124,7 @@ private theorem registerEndpoints_run [DecidableEq T] (P : HashInstance PP T X H
     (by simp [TweakFresh, TweakReserved]) (by simpa [SM_DT_TCR_Problem.standalone] using hc)
   simpa [SM_DT_TCR_Problem.standalone, evalWithAnswerFn_endpointsProgram] using h
 
-private structure ChainState (T X H : Type) (h v : ℕ) (I : Interval h) where
+private structure ChainState (T X H : Type) (h v : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) where
   starts : Fin (2 ^ h) → Fin v → H
   endpoints : Fin (2 ^ h) → Fin v → H
   targets : List (T × X)
@@ -132,7 +132,7 @@ private structure ChainState (T X H : Type) (h v : ℕ) (I : Interval h) where
   fillers : Fillers I H
 
 private def chainSetup [SampleableType H]
-    (P : HashInstance PP T X H h w v) (I : Interval h) :
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) :
     OracleComp (unifSpec + (SM_DT_TCR_challengeSpec T X H +
       collectionSpec (chainTCRProblem P).thColl)) (ChainState T X H h v I) := do
   let fallback ← liftComp ($ᵗ H) _
@@ -143,7 +143,7 @@ private def chainSetup [SampleableType H]
   return ⟨starts, ys, targets, fallback, fillers⟩
 
 private theorem chainSetup_run [SampleableType H] [DecidableEq T]
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP) :
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP) :
     (simulateQ (SM_DT_TCR_oracles (chainTCRProblem P) pp) (chainSetup P I)).run ([], []) = (do
       let fallback ← ($ᵗ H : ProbComp H)
       let starts ← GXMSS.sampleStarts H h v
@@ -350,7 +350,8 @@ private theorem secondChain_registeredTarget_wins
 def encodingCollisionExperiment
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : ProbComp Bool :=
   intervalEncodingCollision enc I <$> (intervalScheme P enc K I).interaction A
@@ -360,7 +361,8 @@ The pathwise budget counts failed, repeated and inactive signing requests. -/
 theorem encodingCollisionMass_le_advantage
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (qs K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
     (hbound : SigningQueryBound qs A) :
@@ -373,7 +375,8 @@ theorem encodingCollisionMass_le_advantage
 private def chainCollisionReduction
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
     (candidate : List (T × X) → H → PP → ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
@@ -393,7 +396,8 @@ def sameMessageRandomizerChainTargetCollisionReduction
     [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : SM_DT_TCR_Adversary (chainTCRProblem P) :=
   chainCollisionReduction P enc K I A (firstChainCandidate P enc)
@@ -403,7 +407,8 @@ to find a collision with one of those inputs. -/
 def chainCutTargetCollisionReduction [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : SM_DT_TCR_Adversary (chainTCRProblem P) :=
   chainCollisionReduction P enc K I A (secondChainCandidate P enc)
@@ -412,7 +417,8 @@ private def sameMessageRandomizerChainCollisionEvent
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (sk : IntervalSecretKey PP H h v I)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : Bool :=
@@ -428,7 +434,8 @@ private def chainCutCollisionEvent
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (sk : IntervalSecretKey PP H h v I)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : Bool :=
@@ -452,7 +459,8 @@ def sameMessageRandomizerChainCollisionExperiment
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : ProbComp Bool :=
   (fun p => sameMessageRandomizerChainCollisionEvent P enc K I p.1 p.2) <$>
@@ -463,7 +471,8 @@ def chainCutCollisionExperiment
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : ProbComp Bool :=
   (fun p => chainCutCollisionEvent P enc K I p.1 p.2) <$>
@@ -474,7 +483,8 @@ private theorem sameMessageRandomizerChainCandidate_wins_of_interval_collision
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP)
     (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) (fallback : H)
@@ -545,7 +555,8 @@ private theorem chainCutCandidate_wins_of_interval_collision
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP)
     (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) (fallback : H)
@@ -620,7 +631,8 @@ that supplies its registered target and second input. -/
 private theorem collisionMass_le_advantage
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq X] [DecidableEq T]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
     (candidate : List (T × X) → H → PP → ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
@@ -663,7 +675,8 @@ theorem sameMessageRandomizerChainCollisionMass_le_advantage
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     𝒟[sameMessageRandomizerChainCollisionExperiment P enc K I A] {true} ≤
@@ -677,7 +690,8 @@ theorem chainCutCollisionMass_le_advantage
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     𝒟[chainCutCollisionExperiment P enc K I A] {true} ≤
@@ -719,7 +733,7 @@ private theorem combinedCandidateWins (view : CandidateView PP T X H M R h v) :
   simp only [candidateWins, combinedChainCandidate]
   split <;> simp_all
 
-variable [SampleableType H] [SampleableType R] (K : ℕ) (I : Interval h)
+variable [SampleableType H] [SampleableType R] (K : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
   (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
     (GXMSS.Signature R H h v))
 
@@ -802,7 +816,7 @@ open IncomparableEncoding ENNReal OracleComp OracleSpec TweakableHash
   GXMSS.IntervalMerkle SyncSignatureAlg
 variable {PP T X H M R : Type} {h w v : ℕ}
 
-private def intervalResultFromView {I : Interval h}
+private def intervalResultFromView {I : NonemptyInterval (Fin (2 ^ h))}
     (sk : IntervalSecretKey PP H h v I)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : ChainSpliceResult PP H M R h v :=
@@ -814,7 +828,8 @@ private def intervalResultFromView {I : Interval h}
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : ProbComp Bool :=
   (fun p => intervalChainRemainderObservation P enc K I p.1.fillers
@@ -826,7 +841,8 @@ private theorem activeMatching_partition_at_intervalKeys
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v))
     (pp : PP) (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
@@ -893,7 +909,7 @@ private theorem activeMatching_partition_at_intervalKeys
         cases hf : enc.encode pp message signature.randomizer epoch with
         | none => simp [activeMatchingEvent, intervalKeys, hf] at hactive
         | some forgedWord =>
-          have he : Epoch.IsActive I epoch := by
+          have he : epoch ∈ I := by
             simp only [activeMatchingEvent, intervalKeys, hf,
               Bool.and_eq_true] at hactive
             exact (of_decide_eq_true hactive.2).1
@@ -957,7 +973,8 @@ private theorem activeMatchingPartition_union
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
@@ -994,7 +1011,8 @@ theorem activeMatchingMass_le_encoding_add_chainCollision_add_remainder
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[
@@ -1012,7 +1030,8 @@ theorem activeMatchingMass_le_collision_masses_add_remainder
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
     Pr{let p ← (intervalScheme P enc K I).interactionWithSecretKey A}[

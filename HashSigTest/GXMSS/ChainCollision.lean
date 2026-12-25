@@ -58,7 +58,7 @@ private def encoding {R : Type} : IncomparableEncoding Unit Bool R (Fin 1) 2 4 w
     intro _ msg _ _ word h
     cases msg <;> simp_all [eq_comm]
 
-private def whole : Interval 0 := ⟨0, 0, by decide⟩
+private def whole : NonemptyInterval (Fin (2 ^ 0)) := ⟨(0, 0), by decide⟩
 
 /-- Two independently chosen start cells for the single epoch. -/
 @[expose] def starts (a b : Bool) (_ : Fin 1) (i : Fin 2) : Bool :=
@@ -156,7 +156,7 @@ private theorem actual_source (a b msg changeOTS : Bool) :
     dsimp only [StateT.run, StateT.bind, StateT.pure, signingKernelOracle] <;>
     simp [GXMSS.Interval.intervalScheme, GXMSS.Interval.intervalSign,
       IncomparableEncoding.retry_one, IncomparableEncoding.attempt, encoding, emptyHistory,
-      record, Epoch.IsActive, whole, source, honest, flip,
+      record, NonemptyInterval.mem_def, whole, source, honest, flip,
       GXMSS.Interval.intervalKeys, map_eq_bind_pure_comp, bind_assoc] <;> rfl
 
 /-- Altering the signed OTS vector triggers the same-payload branch on the signed message

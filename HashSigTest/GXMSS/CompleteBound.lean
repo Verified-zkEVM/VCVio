@@ -65,10 +65,10 @@ slots or the paper's 32 slots preserves the experiment with a refused first sign
 private theorem exact_and_paper_capacity :
     TweakableHash.SM_DT_TCR_Experiment
         (Interval.Unforgeability.merkleTargetCollisionAdversaryAtCapacity
-          hash lowEncoding 1 (Interval.full 3) (replay false) 23) =
+          hash lowEncoding 1 ⊤ (replay false) 23) =
       TweakableHash.SM_DT_TCR_Experiment
         (Interval.Unforgeability.merkleTargetCollisionAdversaryAtCapacity
-          hash lowEncoding 1 (Interval.full 3) (replay false) 32) := by
+          hash lowEncoding 1 ⊤ (replay false) 32) := by
   rw [Interval.Unforgeability.merkleTargetCollisionAdversaryAtCapacity_experiment_eq
         _ _ _ _ _ (capacity := 23) (by decide),
       Interval.Unforgeability.merkleTargetCollisionAdversaryAtCapacity_experiment_eq
@@ -96,7 +96,7 @@ private theorem repeated_view (pk : GXMSS.PublicKey Unit Bool) (sk : GXMSS.Secre
 
 /-- The full-range game accepts the fallback after refusal and rejects an exact replay. -/
 private theorem replay_result (firstMsg : Bool) :
-    (GXMSS.Interval.intervalScheme hash lowEncoding 1 (Interval.full 3)).strongUnforgeableExperiment
+    (GXMSS.Interval.intervalScheme hash lowEncoding 1 ⊤).strongUnforgeableExperiment
       (replay firstMsg) = (do
         let _ ← GXMSS.sampleStarts Bool 3 1
         let _ ← ($ᵗ Unit : ProbComp Unit)

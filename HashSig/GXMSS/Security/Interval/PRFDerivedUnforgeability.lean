@@ -34,7 +34,7 @@ theorem ideal_adaptive_strong_correspondence_of_used_frontier [SampleableType H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h)
+    (budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hseed : PublicSeedSamplingLaw hash projection)
@@ -62,7 +62,7 @@ theorem ideal_adaptive_strong_correspondence [SampleableType H]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h)
+    (budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hseed : PublicSeedSamplingLaw hash projection)
@@ -84,7 +84,7 @@ variable
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget : ℕ) (I : Interval h)
+    (budget : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
 
@@ -133,7 +133,7 @@ end
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget qs : ℕ) (I : Interval h) (hv : 0 < v) (hw : 0 < w)
+    (budget qs : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) (hv : 0 < v) (hw : 0 < w)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : ℝ≥0∞ :=
   prf.prfAdvantage (prfReduction hash enc projection budget I adv) +
@@ -150,7 +150,7 @@ variable
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget qs : ℕ) (I : Interval h) (hv : 0 < v) (hw : 0 < w)
+    (budget qs : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) (hv : 0 < v) (hw : 0 < w)
 
 /-- The named PRF advantage adds to the original-domain ten-term interval bound. -/
 theorem strong_unforgeability_reduction_bound_of_used_frontier
@@ -199,7 +199,7 @@ theorem strong_unforgeability_reduction_bound_of_two_codewords
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (prf : PRFScheme Key (GXMSS.Interval.PRFDerived.Query PP M h v) Response)
     (projection : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
-    (budget qs : ℕ) (I : Interval h)
+    (budget qs : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
     (htwo : ∃ x y : Codeword v (2 ^ w), x ∈ enc.code ∧ y ∈ enc.code ∧ x ≠ y)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))

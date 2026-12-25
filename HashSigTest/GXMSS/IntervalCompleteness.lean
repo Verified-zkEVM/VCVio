@@ -22,7 +22,7 @@ namespace GXMSS.IntervalCompletenessTest
 open IncomparableEncoding IntervalMerkle ENNReal OracleComp
 
 /-- The inclusive height-three interval with active boundary epochs three and four. -/
-@[expose] def middle : Interval 3 := ⟨3, 4, by decide⟩
+@[expose] def middle : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 4), by decide⟩
 
 /-- A finite common hash instance preserves separated chain and tree tweak domains. -/
 @[expose] def hash : HashInstance Unit ((Fin 8 × Fin 1 × Fin 1) ⊕ (Fin 4 × Fin 8))
@@ -74,7 +74,7 @@ private theorem quarter_complement : (1 : ℝ≥0∞) - 4⁻¹ = 3 / 4 := by
 /-- The finite construction satisfies the joint active-epoch correctness bound. -/
 theorem active_correctness :
     (Interval.intervalScheme hash enc 2 middle).CompleteOn ProbCompRuntime.probComp
-      (Epoch.IsActive middle) (4 : ℝ≥0∞)⁻¹ := by
+      (· ∈ middle) (4 : ℝ≥0∞)⁻¹ := by
   have h := Interval.complete_isActive hash enc 2 middle 2⁻¹
     ((enc.uniformErrorAtMost_uniformSample_iff _).1 error_half)
   norm_num [← ENNReal.inv_pow] at h ⊢
@@ -83,7 +83,7 @@ theorem active_correctness :
 /-- The same finite construction also satisfies per-generated-key active correctness. -/
 theorem active_correctnessPerKey :
     (Interval.intervalScheme hash enc 2 middle).CompleteOnPerKey ProbCompRuntime.probComp
-      (Epoch.IsActive middle) (4 : ℝ≥0∞)⁻¹ := by
+      (· ∈ middle) (4 : ℝ≥0∞)⁻¹ := by
   have h := Interval.completePerKey_isActive hash enc 2 middle 2⁻¹
     ((enc.uniformErrorAtMost_uniformSample_iff _).1 error_half)
   norm_num [← ENNReal.inv_pow] at h ⊢
@@ -104,9 +104,9 @@ theorem boundary_masses :
   let ks := Interval.intervalKeys hash middle () (fun _ _ => false) (fun _ => false)
   have hc : Interval.IntervalConsistent hash middle ks.1 ks.2 :=
     Interval.intervalConsistent_intervalKeys _ _ _ _ _
-  have h3 : Epoch.IsActive middle 3 := by decide
-  have h4 : Epoch.IsActive middle 4 := by decide
-  have h2 : ¬ Epoch.IsActive middle 2 := by decide
+  have h3 : 3 ∈ middle := by decide
+  have h4 : 4 ∈ middle := by decide
+  have h2 : 2 ∉ middle := by decide
   refine ⟨?_, ?_, Interval.successMass_not_isActive hash enc 2 middle ks 2 h2 (), ?_⟩
   · rw [Interval.successMass_eq_one_sub_pow_isActive hash enc 2 middle ks hc 3 h3,
       failure_half]

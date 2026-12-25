@@ -95,6 +95,7 @@ instances for append-based writer logs still have local consumers. [Layer-cake f
 
 | VCVio | Upstream | At the pin? | Status |
 |---|---|---|---|
+| GXMSS active-epoch intervals: the structure `GXMSS.IntervalMerkle.Interval`, `Interval.full`, `Epoch.IsActive` | `NonemptyInterval`, its `⊤` and its membership (`NonemptyInterval.mem_def`) in `Mathlib/Order/Interval/Basic.lean` | yes | **done** — decidable membership and `NonemptyInterval.mem_top` come from `ToMathlib/Order/Interval/Basic.lean` (Upstream table) |
 | SLH-DSA tuple decompositions in `BlockViews` and `ForsLoadTail` | `Fin.consEquiv` in `Mathlib/Data/Fin/Tuple/Basic.lean` | yes | **done** — use `.bijective` to split a word into its head and tail |
 | SLH-DSA exchange of a finite sum with a `tsum` over `ℝ≥0∞` | `Summable.tsum_finsetSum` in `Mathlib/Topology/Algebra/InfiniteSum/Basic.lean` | yes | **done** — `CompleteLattice.summable` supplies summability for `ℝ≥0∞` |
 | `ToMathlib/Combinatorics/FinPairs.lean` (whole file; `Finset.card_filter_fst_lt_snd` :95) | `Fintype.card_product_filter_lt`, `Mathlib/Data/Fintype/Prod.lean:64`; `Finset.card_product_filter_lt`, `Mathlib/Data/Finset/Prod.lean:370` | yes | **done** (this PR) — one consumer, `VCVio/OracleComp/QueryTracking/Birthday.lean:263`; the whole file goes |
@@ -160,6 +161,7 @@ instances for append-based writer logs still have local consumers. [Layer-cake f
 
 | VCVio | Target | Evidence of absence |
 |---|---|---|
+| `ToMathlib/Order/Interval/Basic.lean` `NonemptyInterval.decidableMem` (`[Preorder α] [DecidableLE α]`), `NonemptyInterval.mem_top` | `Mathlib/Order/Interval/Basic.lean` | at the pin, the `NonemptyInterval` declarations of `Mathlib/Order/Interval/Basic.lean` with `mem`, `Decidable` or `top` in their names are `mem_def`, `mem_mk`, `mem_pure`, `mem_pure_self`, `mem_coe_interval`, `instDecidableEq`, `instDecidableLE`, `instOrderTop`, `coe_top`, `coe_top_interval`, `dual_top`; `Decidable (3 ∈ s)` is not synthesized at `Fin 8` or `ℕ` |
 | `CommApplicative` instances for `Option`, `Except ε` (`[Subsingleton ε]`), `ReaderT` (from the deleted `Commutative.lean`) | `Mathlib/Control/Basic.lean` | absent on Mathlib `master` (2026-10-22); `CommApplicative Id` is upstream (`Mathlib/Control/Applicative.lean:74`) |
 | `ToMathlib/Data/FinEnum.lean:61` `FinEnum Bool`, `Sym.finEnum`, `Equiv.Perm.finEnum`, `Function.Embedding.finEnum` | `Mathlib/Data/FinEnum.lean` | Mathlib has `Fintype (Sym α n)` (`Data/Fintype/Vector.lean:47`) and `Fintype (α ↪ β)` but no `FinEnum` versions |
 | `VCVio/OracleComp/Constructions/SampleableType.lean:300–308` `FinEnum (ZMod n)`, `FinEnum USize`, `FinEnum ISize`; `arrayVectorEquivFin`, `instFintypeVector` | `Mathlib/Data/FinEnum.lean`; `Mathlib/Data/Fintype/Vector.lean` (which covers `List.Vector` only, `:27`) | grep of core/Batteries/Mathlib for `Vector α n ≃ (Fin n → α)` forms empty |

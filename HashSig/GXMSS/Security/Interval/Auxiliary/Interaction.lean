@@ -29,7 +29,7 @@ open GXMSS.IntervalMerkle SyncSignatureAlg OracleComp
 
 variable {PP T X H M R : Type} {h w v : ℕ} [SampleableType H] [SampleableType R] [DecidableEq H]
   (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-  (K : ℕ) (I : Interval h)
+  (K : ℕ) (I : NonemptyInterval (Fin (2 ^ h)))
   (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
     (GXMSS.Signature R H h v))
 

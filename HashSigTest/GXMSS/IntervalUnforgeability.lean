@@ -35,21 +35,30 @@ theorem singleton_endpoint :
 
 /-- Exact positive-position coefficients and their relaxed values remain distinct. -/
 theorem full_coefficients :
-    GXMSS.Interval.activeChainPositionCount (Interval.full 3) 2 2 = 48 ∧
-      GXMSS.Interval.activeChainPositionCount (Interval.full 3) 2 2 * (2 ^ 2 - 1) = 144 ∧
-      (Interval.full 3).length * 2 * 2 ^ 2 = 64 ∧
-      (Interval.full 3).length * 2 * (2 ^ 2) ^ 2 = 256 := by decide
+    GXMSS.Interval.activeChainPositionCount (⊤ : NonemptyInterval (Fin (2 ^ 3))) 2 2 = 48 ∧
+      GXMSS.Interval.activeChainPositionCount (⊤ : NonemptyInterval (Fin (2 ^ 3))) 2 2 *
+        (2 ^ 2 - 1) = 144 ∧
+      activeEpochCount (⊤ : NonemptyInterval (Fin (2 ^ 3))) * 2 * 2 ^ 2 = 64 ∧
+      activeEpochCount (⊤ : NonemptyInterval (Fin (2 ^ 3))) * 2 * (2 ^ 2) ^ 2 = 256 := by decide
+
+/-- `simp` evaluates the full-range count at height three; this fails if
+`activeChainPositionCount_full` stops matching after `simp` normalises the `2 ^ 3` in the type of
+`⊤`. -/
+example :
+    GXMSS.Interval.activeChainPositionCount (⊤ : NonemptyInterval (Fin (2 ^ 3))) 2 2 = 48 := by
+  simp
 
 /-- A proper interval includes both endpoints in the selector factor. -/
-def interior : Interval 3 := ⟨2, 5, by decide⟩
+def interior : NonemptyInterval (Fin (2 ^ 3)) := ⟨(2, 5), by decide⟩
 
 /-- Interior and height-zero intervals retain their exact inclusive lengths. -/
 theorem endpoint_coefficients :
     GXMSS.Interval.activeChainPositionCount interior 2 2 = 24 ∧
       GXMSS.Interval.activeChainPositionCount interior 2 2 * (2 ^ 2 - 1) = 72 ∧
-      interior.length * 2 * 2 ^ 2 = 32 ∧
-      interior.length * 2 * (2 ^ 2) ^ 2 = 128 ∧
-      GXMSS.Interval.activeChainPositionCount (Interval.full 0) 2 2 = 6 := by decide
+      activeEpochCount interior * 2 * 2 ^ 2 = 32 ∧
+      activeEpochCount interior * 2 * (2 ^ 2) ^ 2 = 128 ∧
+      GXMSS.Interval.activeChainPositionCount (⊤ : NonemptyInterval (Fin (2 ^ 0))) 2 2 = 6 := by
+    decide
 
 open OracleComp OracleSpec TweakableHash
 open GXMSS.Interval.Reductions.Chain GXMSS.SplicedViewProbe GXMSS.FilteredViewProbe
@@ -69,7 +78,7 @@ private theorem interior_bound_gap {PP T X H M R : Type}
         56 * SM_DT_UD_Advantage
           (chainUndetectabilityReduction P enc K interior (by decide) (by decide) A) := by
   unfold powerOfTwoStrongUnforgeabilityBound strongUnforgeabilityBound
-  norm_num [GXMSS.Interval.activeChainPositionCount, Interval.length, interior]
+  norm_num [GXMSS.Interval.activeChainPositionCount, activeEpochCount, interior]
   ring
 
 private theorem one_step_ud :
@@ -100,7 +109,7 @@ private theorem two_unit_gap :
         (by decide) (by decide) adversary + 2 := by
   unfold powerOfTwoStrongUnforgeabilityBound strongUnforgeabilityBound
   rw [ChainHybridProbe.fixed_native_win, one_step_ud]
-  norm_num [GXMSS.Interval.activeChainPositionCount, IntervalMerkle.Interval.length, middle]
+  norm_num [GXMSS.Interval.activeChainPositionCount, IntervalMerkle.activeEpochCount, middle]
   ring
 
 private theorem relaxed_bound_strict :
