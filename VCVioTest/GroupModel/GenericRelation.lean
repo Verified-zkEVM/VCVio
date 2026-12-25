@@ -43,14 +43,14 @@ theorem relation_generic_zmod_101 :
   · rw [OracleComp.isQueryBoundP_def]
     exact ⟨by decide, fun _ => trivial⟩
 
-/-- Over `ZMod 3`, among four challenge elements two are equal. Six free equality queries find
-the first equal pair `(i, j)`, and the difference `Pi.single i 1 - Pi.single j 1` of unit vectors
-is a relation, so the adversary wins with probability exactly `1` with no group operation. The
-bound of `DiscreteLogRelation.plainExperiment_ofGeneric_le` is `11 / 3` here. Hence no bound in
-`q` and `|F|` alone that is below `1` at `q = 0` and `|F| = 3` holds at `ι := Fin 4`: the bound
-must depend on `FinEnum.card ι`. This fails if equality queries stop comparing the entries the
-handles read, or if `DiscreteLogRelation.Adversary.ofGeneric` stops placing challenge `i` at
-handle `i`. -/
+/-- Over `ZMod 3`, among four challenge elements two are equal. Five free equality queries compare
+every pair but the last, and the last two elements are equal if no other pair is. The adversary
+returns the difference of the unit vectors of the first equal pair, which is a relation, so it wins
+with probability exactly `1` with no group operation. The bound of
+`DiscreteLogRelation.plainExperiment_ofGeneric_le` is `11 / 3` here. Hence no bound in `q` and
+`|F|` alone that is below `1` at `q = 0` and `|F| = 3` holds at `ι := Fin 4`: the bound must depend
+on `FinEnum.card ι`. This fails if equality queries stop comparing the entries the handles read, or
+if `DiscreteLogRelation.Adversary.ofGeneric` stops placing challenge `i` at handle `i`. -/
 theorem relation_generic_zmod_three :
     let A : OracleComp (genSpec (ZMod 3) groupSig) (Fin 4 → ZMod 3) := do
       let b₀₁ : Bool ← (genSpec (ZMod 3) groupSig).query (.inl (.eq () 0 1))
@@ -58,47 +58,37 @@ theorem relation_generic_zmod_three :
       let b₀₃ : Bool ← (genSpec (ZMod 3) groupSig).query (.inl (.eq () 0 3))
       let b₁₂ : Bool ← (genSpec (ZMod 3) groupSig).query (.inl (.eq () 1 2))
       let b₁₃ : Bool ← (genSpec (ZMod 3) groupSig).query (.inl (.eq () 1 3))
-      let b₂₃ : Bool ← (genSpec (ZMod 3) groupSig).query (.inl (.eq () 2 3))
-      pure (if b₀₁ then Pi.single 0 1 - Pi.single 1 1
-        else if b₀₂ then Pi.single 0 1 - Pi.single 2 1
-        else if b₀₃ then Pi.single 0 1 - Pi.single 3 1
-        else if b₁₂ then Pi.single 1 1 - Pi.single 2 1
-        else if b₁₃ then Pi.single 1 1 - Pi.single 3 1
-        else if b₂₃ then Pi.single 2 1 - Pi.single 3 1 else 0)
+      pure (if b₀₁ then ![1, -1, 0, 0] else if b₀₂ then ![1, 0, -1, 0]
+        else if b₀₃ then ![1, 0, 0, -1] else if b₁₂ then ![0, 1, -1, 0]
+        else if b₁₃ then ![0, 1, 0, -1] else ![0, 0, 1, -1])
     IsQueryBoundP A (fun i => isGroupOp i = true) 0 ∧
       Pr{let b ← (DiscreteLogRelation.plainExperiment (1 : ZMod 3)
         (DiscreteLogRelation.Adversary.ofGeneric A))}[b = true] = 1 := by
   intro A
   refine ⟨?_, ?_⟩
   · rw [OracleComp.isQueryBoundP_def]
-    exact ⟨by decide, fun _ => ⟨by decide, fun _ => ⟨by decide, fun _ => ⟨by decide, fun _ =>
-      ⟨by decide, fun _ => ⟨by decide, fun _ => trivial⟩⟩⟩⟩⟩⟩
-  · have he : ∀ i : Fin 4, FinEnum.equiv.symm (Fin.cast FinEnum.card_fin.symm i) = i := by
-      decide
-    have hrun (x : Fin 4 → ZMod 3) :
+    exact ⟨.inl nofun, fun _ => ⟨.inl nofun, fun _ => ⟨.inl nofun, fun _ => ⟨.inl nofun, fun _ =>
+      ⟨.inl nofun, fun _ => trivial⟩⟩⟩⟩⟩
+  · have hrun (x : Fin 4 → ZMod 3) :
         DiscreteLogRelation.Adversary.ofGeneric (G := ZMod 3) A (fun i => x i • 1) =
-          pure (if decide (x 0 = x 1) then Pi.single 0 1 - Pi.single 1 1
-            else if decide (x 0 = x 2) then Pi.single 0 1 - Pi.single 2 1
-            else if decide (x 0 = x 3) then Pi.single 0 1 - Pi.single 3 1
-            else if decide (x 1 = x 2) then Pi.single 1 1 - Pi.single 2 1
-            else if decide (x 1 = x 3) then Pi.single 1 1 - Pi.single 3 1
-            else if decide (x 2 = x 3) then Pi.single 2 1 - Pi.single 3 1 else 0) := by
+          pure (if decide (x 0 = x 1) then ![1, -1, 0, 0]
+            else if decide (x 0 = x 2) then ![1, 0, -1, 0]
+            else if decide (x 0 = x 3) then ![1, 0, 0, -1]
+            else if decide (x 1 = x 2) then ![0, 1, -1, 0]
+            else if decide (x 1 = x 3) then ![0, 1, 0, -1] else ![0, 0, 1, -1]) := by
       have ht : List.ofFn ((fun i => x i • (1 : ZMod 3)) ∘ FinEnum.equiv.symm) =
           [x 0, x 1, x 2, x 3] := by
-        simp [List.ofFn_succ, he]
+        revert x; decide
       simp only [DiscreteLogRelation.Adversary.ofGeneric, ht]
       rfl
-    have h : DiscreteLogRelation.plainExperiment (1 : ZMod 3)
-        (DiscreteLogRelation.Adversary.ofGeneric A) =
-          (do let _ ← @uniformSample (Fin 4 → ZMod 3) instSampleableTypeFunc; pure true) := by
+    have hwin : ∀ b ∈ support (DiscreteLogRelation.plainExperiment (1 : ZMod 3)
+        (DiscreteLogRelation.Adversary.ofGeneric A)), b = true := by
       simp only [DiscreteLogRelation.plainExperiment, DiscreteLogRelation.experiment,
         DiscreteLogRelation.plainAdversary, StateT.run'_eq, DiscreteLogRelation.map_run_plainImpl,
-        hrun, pure_bind]
-      congr 1
-      funext x
-      congr 1
+        hrun, map_pure, bind_pure_comp, support_map]
+      rintro _ ⟨x, -, rfl⟩
       revert x
       decide
-    simp [h]
+    exact prEvent_eq_one_of_forall_mem_support _ _ hwin
 
 end GroupModel
