@@ -59,6 +59,21 @@ example : Pr{let z ← (simulateQ hash.randomOracle readTwice).run ∅}[CacheHas
     exact (QueryCache.enncard_cacheQuery_le _ _ _).trans (by simp)
   simpa using h
 
+/-- The same address twice, for a client that may also draw private coins. -/
+def readTwiceWithCoins : OracleComp (unifSpec + hash) (Fin 8) := do
+  let _ ← (unifSpec + hash).query (.inr [true])
+  (unifSpec + hash).query (.inr [true])
+
+/-- The polynomial of the repeated read is `X`: every path has one new address. Counting requests
+would give `X ^ 2`. -/
+example : occupiedPolynomial readTwiceWithCoins = Polynomial.X := by
+  ext n
+  rw [← occupiedPolynomialFrom_empty, coeff_occupiedPolynomialFrom, Polynomial.coeff_X,
+    readTwiceWithCoins, randomOracleLoggedRun_bind]
+  by_cases h : n = 1
+  · simp [randomOracleLoggedRun_hashQuery, freshKeysOfLog, h]
+  · simp [randomOracleLoggedRun_hashQuery, freshKeysOfLog, h, Ne.symm h]
+
 /-- Two addresses. -/
 def readBoth : OracleComp hash (Fin 8) := do
   let _ ← hash.query []
