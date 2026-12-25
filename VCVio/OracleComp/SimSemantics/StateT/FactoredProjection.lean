@@ -105,7 +105,7 @@ theorem run'_simulateQ_eq_of_query_map_factor
       Prod.map id proj₂ <$> (impl₂ t).run s = Prod.map id proj₂ <$> (impl₂ t).run (proj₂ s))
     (oa : OracleComp spec α) {s₁ : σ₁} {s₂ : σ₂} (hproj : proj₁ s₁ = proj₂ s₂) :
     (simulateQ impl₁ oa).run' s₁ = (simulateQ impl₂ oa).run' s₂ := by
-  simpa [StateT.run'_eq] using congrArg (Prod.fst <$> ·)
+  simpa [StateT.run'_eq, Functor.map_map, Function.comp_def] using congrArg (Prod.fst <$> ·)
     (map_run_simulateQ_eq_of_query_map_factor impl₁ impl₂ proj₁ proj₂ hstep₁ hstep₂ oa hproj)
 
 end OracleComp

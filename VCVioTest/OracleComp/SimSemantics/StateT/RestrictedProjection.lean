@@ -49,7 +49,7 @@ example {α : Type} (p : OracleComp (Bool →ₒ ℕ) α) (queries : AllQueriesS
   queries.evalDist_map_run source target Prod.fst (fun s => s.2 ≤ s.1)
     (fun t allowed s hs z hz => by
       subst allowed
-      simp only [source, StateT.run_mk, hs, and_self, if_true, support_pure,
+      simp only [source, StateT.run_mk, hs, and_self, ↓reduceIte, support_pure,
         Set.mem_singleton_iff] at hz
       simpa [hz] using hs)
     (fun t allowed s hs => by subst allowed; simp [source, target, StateT.run_mk, hs]) (n, k) h

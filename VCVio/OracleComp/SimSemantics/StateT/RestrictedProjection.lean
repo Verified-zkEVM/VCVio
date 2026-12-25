@@ -17,11 +17,11 @@ This file proves `OracleComp.AllQueriesSatisfy.evalDist_map_run`, a state-projec
 that checks only the queries a computation can make. Let `p` be an oracle computation whose
 queries all satisfy `P` (`OracleComp.AllQueriesSatisfy p P`), and let `source` and `target` be
 handlers in `StateT σ m` and `StateT τ m'`, where `m` and `m'` are monads with a lawful measure
-semantics, such as `ProbComp`. Suppose that, for every query `t` satisfying `P` and every state satisfying
-an invariant `I`, the query of `source` preserves `I`, and its answer and projected final state
-have the distribution of the query of `target` from the projected state. Then the run of `p`
-under `source`, with the final state projected, has the same distribution as the run of `p` under
-`target` from the projected initial state. The result covers both the output of `p` and the
+semantics, such as `ProbComp`. Suppose that, for every query `t` satisfying `P` and every state
+satisfying an invariant `I`, the query of `source` preserves `I`, and its answer and projected
+final state have the distribution of the query of `target` from the projected state. Then the run
+of `p` under `source`, with the final state projected, has the same distribution as the run of `p`
+under `target` from the projected initial state. The result covers both the output of `p` and the
 final state.
 
 `OracleComp.evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq` in
@@ -53,7 +53,8 @@ theorem AllQueriesSatisfy.evalDist_map_run
     {ι : Type*} {spec : OracleSpec ι} {P : ι → Prop} {σ τ α : Type}
     {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     [MonadAttach m] [WeaklyLawfulMonadAttach m] {m' : Type → Type w} [Monad m'] [LawfulMonad m']
-    [EvalDistSemantics m'] [LawfulEvalDistSemantics m'] {p : OracleComp spec α} (queries : AllQueriesSatisfy p P)
+    [EvalDistSemantics m'] [LawfulEvalDistSemantics m']
+    {p : OracleComp spec α} (queries : AllQueriesSatisfy p P)
     (source : QueryImpl spec (StateT σ m)) (target : QueryImpl spec (StateT τ m'))
     (proj : σ → τ) (I : σ → Prop)
     (preserves : ∀ t, P t → ∀ s, I s → ∀ z ∈ support ((source t).run s), I z.2)
