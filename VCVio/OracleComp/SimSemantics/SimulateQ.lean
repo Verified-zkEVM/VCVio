@@ -387,6 +387,18 @@ lemma simulateQ_list_forIn {β : Type u} (xs : List α) (init : β)
     simulateQ impl (forIn xs init f) = forIn xs init (fun a b => simulateQ impl (f a b)) := by
   exact (simulateQ_isMonadHom impl).map_listForIn xs init f
 
+/-- `simulateQ` distributes over `List.anyM`. -/
+@[simp]
+lemma simulateQ_list_anyM {ι : Type*} {spec : OracleSpec ι} {n : Type → Type*} [Monad n]
+    [LawfulMonad n] (impl : QueryImpl spec n) {α : Type*} (f : α → OracleComp spec Bool)
+    (xs : List α) :
+    simulateQ impl (xs.anyM f) = xs.anyM fun a => simulateQ impl (f a) := by
+  induction xs with
+  | nil => simp
+  | cons a xs ih =>
+    simp only [List.anyM_cons, simulateQ_bind]
+    exact congrArg _ (funext fun b => by cases b <;> simp [ih])
+
 end List
 
 section queryAll

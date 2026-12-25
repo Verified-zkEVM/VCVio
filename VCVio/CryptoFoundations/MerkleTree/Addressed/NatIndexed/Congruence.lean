@@ -34,13 +34,9 @@ namespace PerfectMerkleTree
 /-- An ancestor above the leaf occupies a reachable internal node. -/
 theorem ancestor_reachable {h : ℕ} (e : Fin (2 ^ h)) (z : ℕ)
     (hpos : 0 < z) (hz : z ≤ h) : ReachableNode h z (e.val / 2 ^ z) := by
-  refine ⟨hpos, hz, ?_⟩
-  have he : e.val < 2 ^ (h - z) * 2 ^ z := by
-    rw [← Nat.pow_add, Nat.sub_add_cancel hz]
-    exact e.isLt
-  have hdiv := (Nat.div_lt_iff_lt_mul (by positivity : 0 < 2 ^ z)).2 he
-  have hmul := Nat.mul_le_mul_right (2 ^ z) (Nat.succ_le_of_lt hdiv)
-  simpa [← Nat.pow_add, Nat.sub_add_cancel hz] using hmul
+  have hp := Nat.pow_sub_mul_pow 2 hz
+  have hlt := (Nat.div_lt_iff_lt_mul (by positivity)).2 (e.isLt.trans_eq hp.symm)
+  exact ⟨hpos, hz, (Nat.mul_le_mul_right _ hlt).trans_eq hp⟩
 
 /-- The finite parent address used at a given leaf-first verification step. -/
 @[expose] def parentAddress {h : ℕ} (e : Fin (2 ^ h)) (z : Fin h) :
@@ -53,8 +49,8 @@ theorem parentAddress_reachable {h : ℕ} (e : Fin (2 ^ h)) (z : Fin h) :
     let address := parentAddress e z
     let level := address.1
     let index := address.2
-    ReachableNode h level.val index.val := by
-  exact ancestor_reachable e (z.val + 1) (by omega) (by omega)
+    ReachableNode h level.val index.val :=
+  ancestor_reachable e (z.val + 1) (by omega) (by omega)
 
 /-- The left child of a subtree that fits inside the complete tree fits inside it. -/
 theorem left_child_fits {h z t : ℕ} (ht : (t + 1) * 2 ^ (z + 1) ≤ 2 ^ h) :
@@ -69,27 +65,6 @@ theorem right_child_fits {h z t : ℕ} (ht : (t + 1) * 2 ^ (z + 1) ≤ 2 ^ h) :
   rw [pow_succ] at ht
   nlinarith
 
-/-- Agreement on the reachable nodes suffices for every legal subtree root, irrespective
-of either natural-index extension at unreachable addresses, including inside the rectangle. -/
-theorem root_extension_independent {Y : Type*} (leaf₁ leaf₂ : ℕ → Y)
-    (node₁ node₂ : ℕ → ℕ → Y → Y → Y) (h z t : ℕ) (hz : z ≤ h)
-    (ht : (t + 1) * 2 ^ z ≤ 2 ^ h)
-    (hl : ∀ i < 2 ^ h, leaf₁ i = leaf₂ i)
-    (hn : ∀ j, 0 < j → j ≤ h → ∀ i, (i + 1) * 2 ^ j ≤ 2 ^ h →
-      ∀ l r, node₁ j i l r = node₂ j i l r) :
-    PerfectMerkleTree.merkleRoot leaf₁ node₁ z t =
-      PerfectMerkleTree.merkleRoot leaf₂ node₂ z t := by
-  induction z generalizing t with
-  | zero =>
-    simp only [pow_zero, Nat.mul_one] at ht
-    exact hl t (by omega)
-  | succ z ih =>
-    have hleft := left_child_fits ht
-    have hright := right_child_fits ht
-    rw [PerfectMerkleTree.merkleRoot_succ, PerfectMerkleTree.merkleRoot_succ,
-      ih (2 * t) (by omega) hleft, ih (2 * t + 1) (by omega) hright]
-    exact hn (z + 1) (by omega) hz t ht _ _
-
 /-- Full honest tree data depend only on reachable leaf and node calls. -/
 theorem tree_extension_independent {Y : Type*} (leaf₁ leaf₂ : ℕ → Y)
     (node₁ node₂ : ℕ → ℕ → Y → Y → Y) (h z t : ℕ) (hz : z ≤ h)
@@ -99,16 +74,22 @@ theorem tree_extension_independent {Y : Type*} (leaf₁ leaf₂ : ℕ → Y)
       ∀ l r, node₁ j i l r = node₂ j i l r) :
     PerfectMerkleTree.tree leaf₁ node₁ z t = PerfectMerkleTree.tree leaf₂ node₂ z t := by
   induction z generalizing t with
-  | zero =>
-    simp only [pow_zero, Nat.mul_one] at ht
-    simp [hl t (by omega)]
+  | zero => simp [hl t (by simpa using ht)]
   | succ z ih =>
-    have hleft := left_child_fits ht
-    have hright := right_child_fits ht
-    have hr := root_extension_independent leaf₁ leaf₂ node₁ node₂ h (z + 1) t hz ht hl hn
-    rw [PerfectMerkleTree.merkleRoot_succ, PerfectMerkleTree.merkleRoot_succ] at hr
-    rw [PerfectMerkleTree.tree_succ, PerfectMerkleTree.tree_succ, hr,
-      ih (2 * t) (by omega) hleft, ih (2 * t + 1) (by omega) hright]
+    simp only [tree_succ, merkleRoot, ih (2 * t) (by omega) (left_child_fits ht),
+      ih (2 * t + 1) (by omega) (right_child_fits ht), hn (z + 1) (by omega) hz t ht]
+
+/-- Agreement on the reachable nodes suffices for every legal subtree root, irrespective
+of either natural-index extension at unreachable addresses, including inside the rectangle. -/
+theorem root_extension_independent {Y : Type*} (leaf₁ leaf₂ : ℕ → Y)
+    (node₁ node₂ : ℕ → ℕ → Y → Y → Y) (h z t : ℕ) (hz : z ≤ h)
+    (ht : (t + 1) * 2 ^ z ≤ 2 ^ h)
+    (hl : ∀ i < 2 ^ h, leaf₁ i = leaf₂ i)
+    (hn : ∀ j, 0 < j → j ≤ h → ∀ i, (i + 1) * 2 ^ j ≤ 2 ^ h →
+      ∀ l r, node₁ j i l r = node₂ j i l r) :
+    PerfectMerkleTree.merkleRoot leaf₁ node₁ z t =
+      PerfectMerkleTree.merkleRoot leaf₂ node₂ z t :=
+  congrArg (·.getRootValue) (tree_extension_independent leaf₁ leaf₂ node₁ node₂ h z t hz ht hl hn)
 
 /-- Canonical authentication paths are independent of unreachable natural-index extensions. -/
 theorem authPath_extension_independent {Y : Type*} (leaf₁ leaf₂ : ℕ → Y)
@@ -123,18 +104,13 @@ theorem authPath_extension_independent {Y : Type*} (leaf₁ leaf₂ : ℕ → Y)
 
 /-- A reachable subtree index lies in the finite height/index rectangle. -/
 theorem subtree_legal {h z t : ℕ} (hz : z ≤ h) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h) :
-    z < h + 1 ∧ t < 2 ^ h := by
-  have hp : 0 < 2 ^ z := by positivity
-  constructor
-  · omega
-  · nlinarith
+    z < h + 1 ∧ t < 2 ^ h :=
+  ⟨by omega, (Nat.le_mul_of_pos_right _ (by positivity)).trans ht⟩
 
 /-- Every ancestor address lies in the finite height/index rectangle. -/
 theorem ancestor_legal {h : ℕ} (e : Fin (2 ^ h)) (z : ℕ) (hz : z ≤ h) :
-    z < h + 1 ∧ (e : ℕ) / 2 ^ z < 2 ^ h := by
-  constructor
-  · omega
-  · exact lt_of_le_of_lt (Nat.div_le_self _ _) e.isLt
+    z < h + 1 ∧ (e : ℕ) / 2 ^ z < 2 ^ h :=
+  ⟨by omega, (Nat.div_le_self _ _).trans_lt e.isLt⟩
 
 /-- Every internal address of a legal subtree has positive level and lies in the reachable
 subset of the finite height/index rectangle. This covers the address function passed to
@@ -176,12 +152,9 @@ theorem climb_extension_independent {Y : Type*}
     (hn : ∀ j, 0 < j → j ≤ h → ∀ i, (i + 1) * 2 ^ j ≤ 2 ^ h →
       ∀ l r, node₁ j i l r = node₂ j i l r) :
     PerfectMerkleTree.climb node₁ e x (List.ofFn auth) =
-      PerfectMerkleTree.climb node₂ e x (List.ofFn auth) := by
-  apply climb_congr_ancestors
-  intro j hj hlen l r
-  have hjh : j ≤ h := by simpa only [List.length_ofFn] using hlen
-  have hreachable := ancestor_reachable e j hj hjh
-  exact hn j hj hjh (e.val / 2 ^ j) hreachable.2.2 l r
+      PerfectMerkleTree.climb node₂ e x (List.ofFn auth) :=
+  climb_congr_ancestors _ _ _ _ _ fun j hj hlen =>
+    hn j hj (by simpa using hlen) _ (ancestor_reachable e j hj (by simpa using hlen)).2.2
 
 /-- Sibling coordinates are listed in increasing height, starting at the leaf level. -/
 @[expose] def siblingAddresses (idx height : ℕ) : Fin height → ℕ × ℕ :=
@@ -197,12 +170,7 @@ theorem authPath_take {Y : Type*} (leaf : ℕ → Y) (node : ℕ → ℕ → Y �
     (authPath leaf node idx height).take cut = authPath leaf node idx cut := by
   apply List.ext_getElem
   · simp [hcut]
-  · intro i _ hi
-    have hic : i < cut := by simpa only [authPath_length] using hi
-    have hih : i < height := hic.trans_le hcut
-    simp only [List.getElem_take]
-    rw [authPath_getElem_eq_merkleRoot _ _ _ _ _ hih,
-      authPath_getElem_eq_merkleRoot _ _ _ _ _ hic]
+  · grind [authPath_getElem_eq_merkleRoot, authPath_length]
 
 /-- Grouping every height-`z` subtree into a leaf preserves the root, with node levels
 shifted by `z` in the upper tree. -/

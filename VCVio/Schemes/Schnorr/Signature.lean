@@ -150,13 +150,7 @@ private theorem hardRelationExperiment_dlogGenerable_eq_dlogExperiment [Decidabl
     (red : G → ProbComp F) :
     Pr{let x ← hardRelationExperiment (dlogGenerable F g) red}[x = true] =
     Pr{let x ← dlogExperiment g (fun _ pk => red pk)}[x = true] := by
-  rw [show Pr{let x ← hardRelationExperiment (dlogGenerable F g) red}[x = true] =
-      Pr{let y ← (do
-        let x ← $ᵗ F
-        let w ← red (x • g)
-        pure (decide (w • g = x • g)))}[y = true] by
-    simp [hardRelationExperiment, dlogGenerable]]
-  simp [dlogExperiment, prEvent_norm, hg.1.eq_iff]
+  simp [hardRelationExperiment, dlogGenerable, dlogExperiment, prEvent_norm, hg.1.eq_iff]
 
 variable [DecidableEq F] [SampleableType G]
 

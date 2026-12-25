@@ -85,11 +85,8 @@ noncomputable def ofInjective (encode : Payload → X) (hinj : Function.Injectiv
 
 /-- Decoding succeeds exactly at the encoded payload. -/
 theorem decode_eq_some_iff (decoder : RoleDecoder encode) (x : X) (p : Payload) :
-    decoder.decode x = some p ↔ encode p = x := by
-  constructor
-  · exact decoder.encode_decode x p
-  · rintro rfl
-    exact decoder.decode_encode p
+    decoder.decode x = some p ↔ encode p = x :=
+  ⟨decoder.encode_decode x p, fun h => h ▸ decoder.decode_encode p⟩
 
 end RoleDecoder
 

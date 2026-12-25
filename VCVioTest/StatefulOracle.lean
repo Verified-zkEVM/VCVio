@@ -22,6 +22,8 @@ Two distinct queries distinguish state reset, reversed logs, and incorrect outpu
 public section
 
 -- Ordinary imports must not expose a split-projection run-result constructor.
+/-- info: Unknown constant `StatefulOracle.RunResult.mk` -/
+#guard_msgs in
 #check_failure StatefulOracle.RunResult.mk
 
 namespace VCVioTest.StatefulOracle

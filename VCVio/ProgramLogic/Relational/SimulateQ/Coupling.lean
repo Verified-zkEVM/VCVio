@@ -213,14 +213,9 @@ theorem relTriple_simulateQ_run'
     RelTriple
       ((simulateQ impl₁ oa).run' s₁)
       ((simulateQ impl₂ oa).run' s₂)
-      (EqRel α) := by
-  have h := relTriple_simulateQ_run impl₁ impl₂ R_state oa himpl s₁ s₂ hs
-  have h_weak : RelTriple ((simulateQ impl₁ oa).run s₁) ((simulateQ impl₂ oa).run s₂)
-      (fun p₁ p₂ => (EqRel α) (Prod.fst p₁) (Prod.fst p₂)) := by
-    apply relTriple_post_mono h
-    intro p₁ p₂ hp
-    exact hp.1
-  exact relTriple_map h_weak
+      (EqRel α) :=
+  relTriple_map (relTriple_post_mono
+    (relTriple_simulateQ_run impl₁ impl₂ R_state oa himpl s₁ s₂ hs) fun _ _ hp => hp.1)
 
 /-- **Event bound through a relational `simulateQ` run.** If two `StateT` implementations answer
 every query with equal outputs while preserving the state invariant `rState` (hypothesis `himpl`),
@@ -408,23 +403,12 @@ theorem relTriple_simulateQ_run_of_impl_eq_preservesInv
       ((simulateQ impl₁ oa).run s)
       ((simulateQ impl₂ oa).run s)
       (fun p₁ p₂ => p₁ = p₂ ∧ Inv p₁.2) := by
-  have hrel :
-      RelTriple
-        ((simulateQ impl₁ oa).run s)
-        ((simulateQ impl₂ oa).run s)
-        (fun p₁ p₂ => p₁.1 = p₂.1 ∧ p₁.2 = p₂.2 ∧ Inv p₁.2) := by
-    refine relTriple_simulateQ_run (spec := spec) (spec₁ := unifSpec) (spec₂ := unifSpec)
-      impl₁ impl₂ (fun s₁ s₂ => s₁ = s₂ ∧ Inv s₁) oa ?_ s s
-      ⟨rfl, hs⟩
-    intro t s₁ s₂ hs'
-    rcases hs' with ⟨rfl, hs₁⟩
-    rw [himpl_eq t s₁ hs₁]
-    refine relTriple_refl_of_mem_support ((impl₂ t).run s₁) ?_
-    intro a ha
-    exact ⟨rfl, rfl, hpres₂ t s₁ hs₁ a ha⟩
-  refine relTriple_post_mono hrel ?_
-  intro p₁ p₂ hp
-  exact ⟨Prod.ext hp.1 hp.2.1, hp.2.2⟩
+  refine relTriple_post_mono
+    (relTriple_simulateQ_run impl₁ impl₂ (fun s₁ s₂ => s₁ = s₂ ∧ Inv s₁) oa ?_ s s ⟨rfl, hs⟩)
+    fun _ _ hp => ⟨Prod.ext hp.1 hp.2.1, hp.2.2⟩
+  rintro t s₁ _ ⟨rfl, hs₁⟩
+  rw [himpl_eq t s₁ hs₁]
+  exact relTriple_refl_of_mem_support _ fun a ha => ⟨rfl, rfl, hpres₂ t s₁ hs₁ a ha⟩
 
 /-- Exact-equality specialization of `relTriple_simulateQ_run_of_impl_eq_preservesInv`.
 
@@ -442,12 +426,9 @@ theorem relTriple_simulateQ_run_eqRel_of_impl_eq_preservesInv
     RelTriple
       ((simulateQ impl₁ oa).run s)
       ((simulateQ impl₂ oa).run s)
-      (EqRel (α × σ)) := by
-  refine relTriple_post_mono
-    (relTriple_simulateQ_run_of_impl_eq_preservesInv
-      impl₁ impl₂ Inv oa himpl_eq hpres₂ s hs) ?_
-  intro p₁ p₂ hp
-  exact hp.1
+      (EqRel (α × σ)) :=
+  relTriple_post_mono (relTriple_simulateQ_run_of_impl_eq_preservesInv
+    impl₁ impl₂ Inv oa himpl_eq hpres₂ s hs) fun _ _ hp => hp.1
 
 /-- Relational form of `OracleComp.run'_simulateQ_eq_of_query_map_eq`: if every oracle call under
 `impl₁` becomes the corresponding `impl₂` call after mapping the state along `proj`, then running
@@ -501,18 +482,16 @@ theorem evalDistEq_simulateQ_run_of_impl_eq_queryBound
       ∀ z ∈ support ((impl₂ t).run s), Inv z.2 (cost t b))
     (s : σ) (hs : Inv s budget) :
     (simulateQ impl₁ oa).run s =ᵈ (simulateQ impl₂ oa).run s := by
-  refine evalDistEq_iff_evalDist_eq.mpr ?_
-  let : MeasurableSpace (α × σ) := ⊤
   induction oa using OracleComp.inductionOn generalizing s budget with
   | pure x => rfl
   | query_bind t oa ih =>
-      rw [isQueryBound_query_bind_iff] at hbound
-      rcases hbound with ⟨hcan, hcont⟩
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind]
-      rw [himpl_eq t s budget hs hcan]
-      exact evalDist_bind_congr_of_support _ _ _ fun p hp =>
-        ih p.1 (cost t budget) (hcont p.1) p.2 (hpres₂ t s budget hs hcan p hp)
+    rw [isQueryBound_query_bind_iff] at hbound
+    obtain ⟨hcan, hcont⟩ := hbound
+    simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
+      OracleQuery.cont_query, id_map, StateT.run_bind]
+    rw [himpl_eq t s budget hs hcan]
+    exact EvalDistEq.bind_congr_of_support _ fun p hp =>
+      ih p.1 _ (hcont p.1) p.2 (hpres₂ t s budget hs hcan p hp)
 
 /-! ## Stochastic dominance through `simulateQ` -/
 
@@ -560,11 +539,8 @@ theorem prEvent_marginal_simulateQ_mono
   induction oa using OracleComp.inductionOn generalizing s₁ s₂ with
   | pure a =>
     -- both sides are point masses on `(a, s₁)` / `(a, s₂)`; reduce to the base implication.
-    simp only [simulateQ_pure, StateT.run_pure]
-    rw [prEvent_pure, prEvent_pure]
-    by_cases hb : bad₁ s₁
-    · simp [hb, h_base s₁ s₂ hR hb]
-    · simp [hb]
+    simp only [simulateQ_pure, StateT.run_pure, prEvent_pure]
+    by_cases hb : bad₁ s₁ <;> simp [hb, h_base s₁ s₂ hR]
   | query_bind t ob ih =>
     simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
       id_map, StateT.run_bind]

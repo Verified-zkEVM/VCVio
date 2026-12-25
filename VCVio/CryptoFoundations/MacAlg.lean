@@ -231,26 +231,17 @@ theorem unforgeableAdvantage_le_strongUnforgeableAdvantage
     !log.wasQueried msg && v
   let suf : (M × T) × QueryLog (M →ₒ T) × Bool → Bool := fun ⟨(msg, τ), log, v⟩ =>
     !taggingLogContains log msg τ && v
-  have huf : Measurable uf := Measurable.of_discrete
-  have hsuf : Measurable suf := Measurable.of_discrete
-  have hUF : runtime.evalDist (unforgeableExperiment adversary) =
-      (runtime.evalDist (forgeryRun adversary)).map uf := by
-    rw [← runtime.evalDist_bind_pure _ uf huf]
-    simp only [unforgeableExperiment, forgeryRun, uf, monad_norm]
-  have hSUF : runtime.evalDist (strongUnforgeableExperiment adversary) =
-      (runtime.evalDist (forgeryRun adversary)).map suf := by
-    rw [← runtime.evalDist_bind_pure _ suf hsuf]
-    simp only [strongUnforgeableExperiment, forgeryRun, suf, monad_norm]
+  have hUF : unforgeableExperiment adversary = uf <$> forgeryRun adversary := by
+    simp [unforgeableExperiment, forgeryRun, uf, monad_norm]
+  have hSUF : strongUnforgeableExperiment adversary = suf <$> forgeryRun adversary := by
+    simp [strongUnforgeableExperiment, forgeryRun, suf, monad_norm]
   rw [unforgeableAdvantage, strongUnforgeableAdvantage, hUF, hSUF,
-    MeasureTheory.Measure.map_apply huf (measurableSet_singleton true),
-    MeasureTheory.Measure.map_apply hsuf (measurableSet_singleton true)]
+    runtime.evalDist_map _ .of_discrete, runtime.evalDist_map _ .of_discrete,
+    MeasureTheory.Measure.map_apply .of_discrete (measurableSet_singleton true),
+    MeasureTheory.Measure.map_apply .of_discrete (measurableSet_singleton true)]
   refine MeasureTheory.measure_mono fun ⟨(msg, τ), log, v⟩ ht => ?_
-  simp only [Set.mem_preimage, Set.mem_singleton_iff, uf, suf, Bool.and_eq_true,
-    Bool.not_eq_true'] at ht ⊢
-  refine ⟨?_, ht.2⟩
-  cases hc : taggingLogContains log msg τ
-  · rfl
-  · simp [wasQueried_eq_true_of_taggingLogContains_eq_true _ _ _ hc] at ht
+  have hlog := wasQueried_eq_true_of_taggingLogContains_eq_true log msg τ
+  grind
 
 end strongUnforgeable
 

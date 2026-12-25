@@ -240,14 +240,8 @@ lemma mem_support_unifForward_run_iff
     (n : unifSpec.Domain) (st : SimState M Commit Chal)
     (z : unifSpec.Range n × SimState M Commit Chal) :
     z ∈ support ((unifForward M Commit Chal n).run st) ↔ z.2 = st := by
-  rw [unifForward_run, support_bind]
-  simp only [Set.mem_iUnion, support_pure, Set.mem_singleton_iff]
-  constructor
-  · rintro ⟨u, _, hz⟩
-    exact congrArg Prod.snd hz
-  · intro hz
-    refine ⟨z.1, support_wrapped_query_inl n ▸ Set.mem_univ z.1, ?_⟩
-    exact Prod.ext (Eq.refl _) hz
+  rcases z with ⟨u, st'⟩
+  simp [eq_comm]
 
 /-- A forwarded uniform query runs in the wrapped target without changing simulator state. -/
 lemma simulateQ_unifForward_add_roImpl_query_inl_run
@@ -256,9 +250,8 @@ lemma simulateQ_unifForward_add_roImpl_query_inl_run
     (simulateQ (unifForward M Commit Chal + roImpl M Commit Chal)
       (liftM ((unifSpec + (M × Commit →ₒ Chal)).query (Sum.inl n)))).run st =
       wrappedUniformQuery Chal n >>= fun u => pure (u, st) := by
-  rw [simulateQ_spec_query, QueryImpl.add_apply_inl]
-  change (unifForward M Commit Chal n).run st = _
-  exact unifForward_run (M := M) (Commit := Commit) (Chal := Chal) n st
+  rw [simulateQ_spec_query]
+  exact unifForward_run M n st
 
 /-- A cached random-oracle query returns its stored answer without changing simulator state. -/
 lemma simulateQ_unifForward_add_roImpl_query_inr_run_some
@@ -268,9 +261,8 @@ lemma simulateQ_unifForward_add_roImpl_query_inr_run_some
     (simulateQ (unifForward M Commit Chal + roImpl M Commit Chal)
       (liftM ((unifSpec + (M × Commit →ₒ Chal)).query (Sum.inr mc)))).run (cache, log) =
       pure (v, (cache, log)) := by
-  rw [simulateQ_spec_query, QueryImpl.add_apply_inr]
-  change (roImpl M Commit Chal mc).run (cache, log) = _
-  exact roImpl_run_some (M := M) (Commit := Commit) (Chal := Chal) mc cache log v hcache
+  rw [simulateQ_spec_query]
+  exact roImpl_run_some M mc cache log v hcache
 
 /-- An uncached random-oracle query samples a wrapped challenge, caches it, and records its
 input in the simulator log. -/
@@ -282,9 +274,8 @@ lemma simulateQ_unifForward_add_roImpl_query_inr_run_none
       (liftM ((unifSpec + (M × Commit →ₒ Chal)).query (Sum.inr mc)))).run (cache, log) =
       wrappedChallengeQuery Chal >>=
         fun v => pure (v, (cache.cacheQuery mc v, log ++ [mc])) := by
-  rw [simulateQ_spec_query, QueryImpl.add_apply_inr]
-  change (roImpl M Commit Chal mc).run (cache, log) = _
-  exact roImpl_run_none (M := M) (Commit := Commit) (Chal := Chal) mc cache log hcache
+  rw [simulateQ_spec_query]
+  exact roImpl_run_none M mc cache log hcache
 
 /-- A routed cached random-oracle query has the unique cached outcome in its support. -/
 lemma mem_support_simulateQ_unifForward_add_roImpl_query_inr_run_some_iff
@@ -295,12 +286,8 @@ lemma mem_support_simulateQ_unifForward_add_roImpl_query_inr_run_some_iff
     z ∈ support ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal)
       (liftM ((unifSpec + (M × Commit →ₒ Chal)).query (Sum.inr mc)))).run
       (cache, log)) ↔ z = (v, (cache, log)) := by
-  rw [simulateQ_unifForward_add_roImpl_query_inr_run_some
-    (M := M) (Commit := Commit) (Chal := Chal) mc cache log v hcache]
-  change z ∈ support
-    (pure (v, (cache, log)) : OracleComp (wrappedSpec Chal)
-      (Chal × SimState M Commit Chal)) ↔ z = (v, (cache, log))
-  rw [support_pure, Set.mem_singleton_iff]
+  rw [simulateQ_unifForward_add_roImpl_query_inr_run_some M mc cache log v hcache]
+  exact mem_support_pure_iff _ _
 
 /-- A routed uncached random-oracle query has exactly the freshly sampled cache-and-log
 updates in its support. -/
@@ -313,20 +300,9 @@ lemma mem_support_simulateQ_unifForward_add_roImpl_query_inr_run_none_iff
       (liftM ((unifSpec + (M × Commit →ₒ Chal)).query (Sum.inr mc)))).run
         (cache, log)) ↔
       ∃ v : Chal, z = (v, (cache.cacheQuery mc v, log ++ [mc])) := by
-  rw [simulateQ_unifForward_add_roImpl_query_inr_run_none
-    (M := M) (Commit := Commit) (Chal := Chal) mc cache log hcache]
-  change z ∈ support
-    ((Fork.wrappedChallengeQuery Chal >>= fun v =>
-      pure (v, (cache.cacheQuery mc v, log ++ [mc]))) :
-      OracleComp (wrappedSpec Chal) (Chal × SimState M Commit Chal)) ↔
-    ∃ v : Chal, z = (v, (cache.cacheQuery mc v, log ++ [mc]))
-  rw [support_bind]
-  simp only [Set.mem_iUnion, support_pure, Set.mem_singleton_iff]
-  constructor
-  · rintro ⟨v, _, hz⟩
-    exact ⟨v, hz⟩
-  · rintro ⟨v, hz⟩
-    exact ⟨v, support_wrapped_query_inr ▸ Set.mem_univ v, hz⟩
+  rw [simulateQ_unifForward_add_roImpl_query_inr_run_none M mc cache log hcache]
+  refine (mem_support_bind_iff _ _ _).trans ?_
+  simp
 
 /-- Running the inner `unifForward + roImpl` simulator against a source computation with
 an `nmaHashQueryBound Q` can grow the internal `queryLog` by at most `Q`.
@@ -340,55 +316,22 @@ theorem queryLog_length_le_of_nmaHashQueryBound
     (st : SimState M Commit Chal) {z : α × SimState M Commit Chal}
     (hz : z ∈ support ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) oa).run st)) :
     z.2.2.length ≤ st.2.length + Q := by
-  induction oa using OracleComp.inductionOn generalizing Q st z with
-  | pure x =>
-      obtain rfl : z = (x, st) := by
-        simpa [simulateQ_pure, StateT.run_pure, support_pure] using hz
-      simp
-  | query_bind t mx ih =>
-      rw [nmaHashQueryBound_query_bind_iff (M := M) (Commit := Commit) (Chal := Chal)] at hQ
-      rw [simulateQ_query_bind, StateT.run_bind, support_bind] at hz
-      simp only [Set.mem_iUnion] at hz
-      obtain ⟨us, hus, hz'⟩ := hz
-      cases t with
-      | inl n =>
-          change unifSpec.Range n × SimState M Commit Chal at us
-          rcases st with ⟨cache, log⟩
-          rcases us with ⟨u, usState⟩
-          have hstate := (mem_support_unifForward_run_iff
-            (M := M) (Commit := Commit) (Chal := Chal)
-            n (cache, log) (u, usState)).mp hus
-          change usState = (cache, log) at hstate
-          subst usState
-          simpa using ih u (hQ.2 u) (cache, log) hz'
-      | inr mc =>
-          change Chal × SimState M Commit Chal at us
-          rcases st with ⟨cache, log⟩
-          cases hcache : cache mc with
-          | some v =>
-              have hus' : us ∈ ({(v, cache, log)} : Set _) := by
-                change us ∈ support ((roImpl M Commit Chal mc).run (cache, log)) at hus
-                rw [roImpl_run_some (M := M) (Commit := Commit) (Chal := Chal)
-                  mc cache log v hcache] at hus
-                simpa only [support_pure] using hus
-              obtain rfl := Set.mem_singleton_iff.mp hus'
-              have hrec : z.2.2.length ≤ log.length + (Q - 1) := by
-                simpa using ih v (hQ.2 v) (cache, log) hz'
-              exact le_trans hrec (Nat.add_le_add_left (Nat.sub_le _ _) _)
-          | none =>
-              obtain ⟨u, rfl⟩ : us ∈ Set.range (fun u : Chal =>
-                  (u, cache.cacheQuery mc u, log ++ [mc])) := by
-                change us ∈ support ((roImpl M Commit Chal mc).run (cache, log)) at hus
-                rw [roImpl_run_none (M := M) (Commit := Commit) (Chal := Chal)
-                  mc cache log hcache, support_bind, support_wrapped_query_inr] at hus
-                simpa [support_bind] using hus
-              have hrec : z.2.2.length ≤ (log ++ [mc]).length + (Q - 1) := by
-                simpa using
-                  ih u (hQ.2 u)
-                    ((cache.cacheQuery mc u : (M × Commit →ₒ Chal).QueryCache), log ++ [mc]) hz'
-              have hQpos : 0 < Q := hQ.1
-              simp only [List.length_append, List.length_singleton] at hrec ⊢
-              lia
+  refine IsQueryBoundP.cost_le_of_mem_support_run_simulateQ
+    (fun s : SimState M Commit Chal => s.2.length) ?_ ?_ hQ st z hz
+  · rintro (n | mc) hp ⟨cache, log⟩ w hw
+    · simp at hp
+    · change w ∈ support ((roImpl M Commit Chal mc).run (cache, log)) at hw
+      cases hcache : cache mc with
+      | some v =>
+          rw [roImpl_run_some M mc cache log v hcache, mem_support_pure_iff] at hw
+          simp [hw]
+      | none =>
+          rw [roImpl_run_none M mc cache log hcache, mem_support_bind_iff] at hw
+          obtain ⟨v, -, hw⟩ := hw
+          simp [(mem_support_pure_iff _ _).1 hw]
+  · rintro (n | mc) hp s w hw
+    · exact (congrArg (·.2.length) ((mem_support_unifForward_run_iff M n s w).1 hw)).le
+    · simp at hp
 
 /-- Replay a managed-RO NMA adversary against a single counted challenge oracle, keeping both
 the adversary-returned cache and the live query log that the forking lemma can rewind.
@@ -463,10 +406,10 @@ variable [DecidableEq M] [DecidableEq Commit]
 /-! ### Per-step support characterizations
 
 Two thin lemmas that describe the support of a single step of the layered simulation
-`(simulateQ loggingOracle (((unifForward + roImpl) t).run (c₀, l₀))).run`. Used by the
-1-state and 2-state preservation helpers below to do *all* per-step case analysis in
-one place. The `Sum.inl` step always issues a forwarded uniform query and logs it; the
-`Sum.inr` step branches on whether the cache already contains the asked hash point. -/
+`(simulateQ loggingOracle (((unifForward + roImpl) t).run (c₀, l₀))).run`. The inductions
+below take every step apart with them. The `Sum.inl` step always issues a forwarded uniform
+query and logs it; the `Sum.inr` step branches on whether the cache already contains the
+asked hash point. -/
 
 private lemma support_step_inl
     (n : ℕ) (s : SimState M Commit Chal)
@@ -476,20 +419,9 @@ private lemma support_step_inl
       (((unifForward M Commit Chal + roImpl M Commit Chal) (Sum.inl n)).run s)).run) ↔
     ∃ u : (unifSpec + (M × Commit →ₒ Chal)).Range (Sum.inl n),
       z = ((u, s), [wrappedUniformEntry Chal n u]) := by
-  obtain ⟨c₀, l₀⟩ := s
-  have hrun : ((unifForward M Commit Chal + roImpl M Commit Chal) (Sum.inl n)).run (c₀, l₀) =
-      (liftM ((wrappedSpec Chal).query (Sum.inl n)) : OracleComp _ _) >>=
-        fun u => pure (u, (c₀, l₀)) := by
-    simp [QueryImpl.add_apply_inl, unifForward_apply, wrappedUniformQuery]
-  rw [hrun]
-  change z ∈ support (simulateQ loggingOracle
-      ((liftM ((wrappedSpec Chal).query (Sum.inl n)) : OracleComp _ _) >>=
-        fun u => (pure (u, (c₀, l₀)) : OracleComp _ _))).run ↔ _
-  rw [OracleComp.run_simulateQ_loggingOracle_query_bind
-    (spec := wrappedSpec Chal) (Sum.inl n) (fun u => pure (u, (c₀, l₀)))]
-  simp only [support_bind, support_map, support_query, Set.mem_univ, simulateQ_pure,
-    WriterT.run_pure', support_pure, Set.image_singleton, Set.iUnion_const]
-  exact Set.mem_iUnion.trans (exists_congr fun _ => Set.mem_singleton_iff)
+  change z ∈ support (simulateQ loggingOracle ((unifForward M Commit Chal n).run s)).run ↔ _
+  rw [unifForward_run, wrappedUniformQuery, run_simulateQ_loggingOracle_query_bind]
+  simp [wrappedUniformEntry, eq_comm]
 
 private lemma support_step_inr
     (mc : M × Commit) (s : SimState M Commit Chal)
@@ -501,49 +433,20 @@ private lemma support_step_inr
     (s.1 mc = none ∧ ∃ v,
       z = ((v, (s.1.cacheQuery mc v, s.2 ++ [mc])), [wrappedChallengeEntry Chal v])) := by
   obtain ⟨c₀, l₀⟩ := s
-  by_cases hcache : c₀ mc = none
-  · have hrun : ((unifForward M Commit Chal + roImpl M Commit Chal) (Sum.inr mc)).run (c₀, l₀) =
-        (liftM ((wrappedSpec Chal).query (Sum.inr ())) : OracleComp _ _) >>=
-          fun v => pure (v, (c₀.cacheQuery mc v, l₀ ++ [mc])) := by
-      simp [QueryImpl.add_apply_inr, roImpl_apply, wrappedChallengeQuery,
-        StateT.run_bind, StateT.run_get, StateT.run_set, hcache]
-    rw [hrun]
-    change z ∈ support (simulateQ loggingOracle
-        ((liftM ((wrappedSpec Chal).query (Sum.inr ())) : OracleComp _ _) >>=
-          fun v => (pure (v, (c₀.cacheQuery mc v, l₀ ++ [mc])) :
-            OracleComp _ _))).run ↔ _
-    rw [OracleComp.run_simulateQ_loggingOracle_query_bind
-      (spec := wrappedSpec Chal) (Sum.inr ())
-      (fun v => pure (v, (c₀.cacheQuery mc v, l₀ ++ [mc])))]
-    simp only [support_bind, support_map, support_query, Set.mem_univ,
-      simulateQ_pure, WriterT.run_pure', support_pure, Set.image_singleton,
-      Set.iUnion_const]
-    refine ⟨fun ⟨_, ⟨v, rfl⟩, hzeq⟩ => Or.inr ⟨hcache, v, hzeq⟩, ?_⟩
-    rintro (⟨v, hv, _⟩ | ⟨_, v, hzeq⟩)
-    · exact absurd hv.symm (hcache ▸ Option.some_ne_none v)
-    · exact ⟨_, ⟨v, rfl⟩, hzeq⟩
-  · rcases Option.ne_none_iff_exists.mp hcache with ⟨v, hv⟩
-    have hrun : ((unifForward M Commit Chal + roImpl M Commit Chal) (Sum.inr mc)).run (c₀, l₀) =
-        pure (v, (c₀, l₀)) := by
-      simp [QueryImpl.add_apply_inr, roImpl_apply, StateT.run_bind, StateT.run_get, ← hv]
-    rw [hrun]
-    change z ∈ support (simulateQ loggingOracle
-        (pure (v, (c₀, l₀)) : OracleComp _ _)).run ↔ _
-    simp only [simulateQ_pure, WriterT.run_pure', support_pure]
-    refine ⟨fun h => Or.inl ⟨v, hv.symm, h⟩, ?_⟩
-    rintro (⟨v', hv', hzeq⟩ | ⟨h0, _⟩)
-    · obtain rfl : v = v' := Option.some_inj.mp (hv.trans hv')
-      exact hzeq
-    · exact absurd h0 (Option.ne_none_iff_exists.mpr ⟨v, hv⟩)
+  change z ∈ support (simulateQ loggingOracle ((roImpl M Commit Chal mc).run (c₀, l₀))).run ↔ _
+  cases hcache : c₀ mc with
+  | none =>
+      rw [roImpl_run_none M mc c₀ l₀ hcache, wrappedChallengeQuery,
+        run_simulateQ_loggingOracle_query_bind]
+      simp [wrappedChallengeEntry, eq_comm]
+  | some v =>
+      rw [roImpl_run_some M mc c₀ l₀ v hcache]
+      simp
 
-/-! ### Layered preservation helpers
+/-! ### Invariants of the layered simulation -/
 
-Two skeletons that capture the entire structural induction `OracleComp.inductionOn`
-on `Y` for the layered simulation. All five Coupling lemmas below boil down to writing
-the per-step preservation in *three* concrete cases (Sum.inl, Sum.inr cache hit, Sum.inr
-cache miss) using the support characterizations above; the inductive bookkeeping is
-factored out once. -/
-
+/-- An invariant of the simulator state and the outer log written so far that every step of the
+layered simulation preserves holds at the end of the run. -/
 private theorem preservesInv_layered {γ : Type}
     (Inv : SimState M Commit Chal → QueryLog (wrappedSpec Chal) → Prop)
     (hstep : ∀ t (s : SimState M Commit Chal) (w : QueryLog (wrappedSpec Chal)),
@@ -559,7 +462,6 @@ private theorem preservesInv_layered {γ : Type}
       ((simulateQ (wrappedSpec Chal).loggingOracle
         ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run s₀)).run)) :
     Inv z.1.2 (w₀ ++ z.2) := by
-  classical
   induction Y using OracleComp.inductionOn generalizing s₀ w₀ z with
   | pure x =>
       simp only [simulateQ_pure, StateT.run_pure, WriterT.run_pure',
@@ -582,27 +484,15 @@ private theorem queryLog_length_eq_outer_inr_count
         ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run
           (c₀, l₀))).run)) :
     z.2.2.length = l₀.length + outerLog.countQ (· = Sum.inr ()) := by
-  have h := preservesInv_layered (M := M) (Commit := Commit) (Chal := Chal)
-    (Inv := fun s w => s.2.length = l₀.length + w.countQ (· = Sum.inr ()))
-    (hstep := ?_) Y (c₀, l₀) [] (by simp [QueryLog.countQ]) hz
-  · simpa [List.nil_append] using h
-  · intro t s w hI z hz
-    cases t with
-    | inl n =>
-        rw [support_step_inl] at hz
-        obtain ⟨u, rfl⟩ := hz
-        change unifSpec.Range n at u
-        simpa [QueryLog.countQ, QueryLog.getQ, QueryLog.countQ_append] using hI
-    | inr mc =>
-        rw [support_step_inr] at hz
-        rcases hz with ⟨v, _, rfl⟩ | ⟨_, v, rfl⟩
-        · simpa using hI
-        · change Chal at v
-          have h1 : QueryLog.countQ (spec := wrappedSpec Chal)
-              [wrappedChallengeEntry Chal v] (· = Sum.inr ()) = 1 := by
-            simp [QueryLog.countQ, QueryLog.getQ]
-          simp only [List.length_append, List.length_singleton, QueryLog.countQ_append, h1, hI]
-          lia
+  have hnil : QueryLog.countQ (spec := wrappedSpec Chal) [] (· = Sum.inr ()) = 0 := rfl
+  refine preservesInv_layered M
+    (fun s w => s.2.length = l₀.length + w.countQ (· = Sum.inr ())) ?_ Y (c₀, l₀) [] rfl hz
+  rintro (n | mc) s w hI z hz
+  · obtain ⟨u, rfl⟩ := (support_step_inl M n s z).1 hz
+    simpa [hnil] using hI
+  · obtain ⟨v, -, rfl⟩ | ⟨-, v, rfl⟩ := (support_step_inr M mc s z).1 hz
+    · simpa using hI
+    · simp [hnil, hI, add_assoc]
 
 /- Lockstep value invariant for `runTrace`'s inner simulation. Three coupled invariants
 travel together along the simulation:
@@ -748,35 +638,8 @@ private theorem queryLog_extends_l₀
         ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run
           (c₀, l₀))).run)) :
     z.2.2.take l₀.length = l₀ := by
-  classical
-  induction Y using OracleComp.inductionOn generalizing c₀ l₀ z outerLog with
-  | pure x =>
-      simp only [simulateQ_pure, StateT.run_pure, WriterT.run_pure',
-        support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h
-      obtain ⟨hz_eq, _⟩ := h
-      rw [hz_eq]
-      exact List.take_length
-  | query_bind t oa ih =>
-      rw [run_simulateQ_query_bind, simulateQ_bind, WriterT.run_bind', support_bind] at h
-      simp only [Set.mem_iUnion, support_map, Set.mem_image] at h
-      obtain ⟨us_w, hus_w, pw, hpw, hz_eq⟩ := h
-      obtain ⟨hzeq, _⟩ := Prod.mk.inj hz_eq
-      subst hzeq
-      cases t with
-      | inl n =>
-          rw [support_step_inl] at hus_w
-          obtain ⟨u, rfl⟩ := hus_w
-          exact ih u c₀ l₀ hpw
-      | inr mc =>
-          rw [support_step_inr] at hus_w
-          rcases hus_w with ⟨v, _, rfl⟩ | ⟨_, v, rfl⟩
-          · exact ih v c₀ l₀ hpw
-          · calc pw.1.2.2.take l₀.length
-                = (pw.1.2.2.take (l₀ ++ [mc]).length).take l₀.length := by
-                    rw [List.take_take, min_eq_left (by simp [List.length_append])]
-              _ = (l₀ ++ [mc]).take l₀.length := by
-                    rw [ih v (c₀.cacheQuery mc v) (l₀ ++ [mc]) hpw]
-              _ = l₀ := List.take_left
+  obtain ⟨⟨l_new, h⟩, -⟩ := queryLog_cache_outer_lockstep M Y c₀ l₀ h
+  rw [h, List.take_left]
 
 /- Outer-log prefix-determinism for `runTrace`'s inner simulation. If the two outer
 logs share a common prefix `p` (with `#{Sum.inr ()} = j` in `p`), then the first
@@ -1074,11 +937,9 @@ private theorem runTrace_inv [SampleableType Chal]
         (nmaAdv.main pk)).run (∅, []))) ∧
     (x.verified = true → ∃ ω, x.roCache x.target = some ω ∧
       σ.verify pk x.target.2 ω x.forgery.2.2 = true) := by
-  classical
   unfold replayFirstRun withQueryLog runTrace at hx
   simp only [bind_pure_comp, simulateQ_map, WriterT.run_map', support_map] at hx
-  obtain ⟨run, ha, he⟩ := hx
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj he
+  obtain ⟨run, ha, ⟨⟩⟩ := hx
   refine ⟨ha, fun hv => ?_⟩
   simp only [Trace.target] at hv ⊢
   split at hv
@@ -1113,11 +974,9 @@ lemma runTrace_cache_outer_lockstep
     (hx : (x, outerLog) ∈ support (replayFirstRun (runTrace σ hr M nmaAdv pk))) :
     ∀ i, ∀ (h_hi : i < x.queryLog.length),
       ∃ ω, x.roCache (x.queryLog[i]'h_hi) = some ω ∧
-        QueryLog.getQueryValue? outerLog (Sum.inr ()) i = some ω := by
-  intro i hi
-  have h := (queryLog_cache_outer_lockstep M (nmaAdv.main pk) ∅ []
-    (runTrace_inv σ hr M nmaAdv pk hx).1).2.2
-  exact h i (Nat.zero_le _) hi
+        QueryLog.getQueryValue? outerLog (Sum.inr ()) i = some ω :=
+  fun i hi => (queryLog_cache_outer_lockstep M (nmaAdv.main pk) ∅ []
+    (runTrace_inv σ hr M nmaAdv pk hx).1).2.2 i (Nat.zero_le _) hi
 
 /-- Decoding the `verified` flag of a trace produced by `runTrace`. If the trace's
 `verified` field is `true`, then there is a cached challenge `ω` for `x.target` and the
@@ -1132,8 +991,8 @@ lemma exists_cached_verify_of_runTrace_verified
     (hx : (x, outerLog) ∈ support (replayFirstRun (runTrace σ hr M nmaAdv pk)))
     (hv : x.verified = true) :
     ∃ ω, x.roCache x.target = some ω ∧
-      σ.verify pk x.target.2 ω x.forgery.2.2 = true := by
-  exact (runTrace_inv σ hr M nmaAdv pk hx).2 hv
+      σ.verify pk x.target.2 ω x.forgery.2.2 = true :=
+  (runTrace_inv σ hr M nmaAdv pk hx).2 hv
 
 /-- The `forkPoint`-based reachability invariant for `runTrace`: whenever
 `forkPoint qH x = some s`, the outer `QueryLog` of `replayFirstRun (runTrace ...)` has a
@@ -1148,11 +1007,9 @@ theorem runTrace_forkPoint_CfReachable
       (fun j : ℕ ⊕ Unit => match j with | .inl _ => 0 | .inr () => qH) (Sum.inr ())
       (forkPoint Commit Chal Resp M qH) := by
   intro x log hx s hs
-  have hslt : (↑s : ℕ) < log.countQ (· = Sum.inr ()) :=
-    runTrace_queryLog_length_eq σ hr M nmaAdv pk hx ▸
-      (List.getElem?_eq_some_iff.mp (forkPoint_getElem?_eq_some_target
-        (M := M) (Commit := Commit) (Resp := Resp) (Chal := Chal) hs)).1
-  exact QueryLog.getQueryValue?_isSome_of_lt log (Sum.inr ()) ↑s hslt
+  refine QueryLog.getQueryValue?_isSome_of_lt log _ _ (?_ : _ < log.countQ (· = Sum.inr ()))
+  rw [← runTrace_queryLog_length_eq σ hr M nmaAdv pk hx]
+  exact (List.getElem?_eq_some_iff.mp (forkPoint_getElem?_eq_some_target M hs)).1
 
 /-- **Determinism of `runTrace`'s inner `queryLog` from the outer-log prefix.** If the outer
 logs of two runs of `runTrace` share a prefix `p` followed by a `Sum.inr ()` query (whose
@@ -1325,20 +1182,16 @@ theorem replayForkingBound
             P_out x₁ log₁ ∧
             P_out x₂ log₂] := by
   intro wrappedMain cf qb acc
-  classical
   have hH_inv : (Fintype.card ((wrappedSpec Chal).Range (Sum.inr ())) : ENNReal)⁻¹ =
       challengeSpaceInv Chal := rfl
   refine (?_ : _ ≤ Pr{let r ← contextFork wrappedMain qb (Sum.inr ()) cf}[r.isSome]).trans
     (prEvent_mono_of_support _ _ _ fun r hr hisSome => ?_)
   · simpa only [acc, prEvent_isSome_eq_sum, show qb (Sum.inr ()) = qH from rfl, hH_inv,
       Nat.cast_add, Nat.cast_one] using
-      le_prEvent_isSome_contextFork (main := wrappedMain) (qb := qb) (i := Sum.inr ())
-        (cf := cf) hreach.toPathCfReachable
-  · rcases r with _ | ⟨x₁, x₂⟩
-    · simp at hisSome
+      le_prEvent_isSome_contextFork wrappedMain qb (Sum.inr ()) cf hreach.toPathCfReachable
+  · obtain ⟨⟨x₁, x₂⟩, rfl⟩ := Option.isSome_iff_exists.mp hisSome
     obtain ⟨log₁, log₂, s, hcf₁, hcf₂, hP₁, hP₂, hneq⟩ :=
-      contextFork_propertyTransfer (main := wrappedMain) (qb := qb) (i := Sum.inr ())
-        (cf := cf) (P_out := P_out) (hP := hP) hr
+      contextFork_propertyTransfer wrappedMain qb (Sum.inr ()) cf P_out hP hr
     exact ⟨x₁, x₂, s, log₁, log₂, rfl, hcf₁, hcf₂, hneq, hP₁, hP₂⟩
 
 end Fork

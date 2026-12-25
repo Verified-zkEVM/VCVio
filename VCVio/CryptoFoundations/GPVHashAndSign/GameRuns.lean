@@ -202,22 +202,10 @@ theorem fst_map_writerT_run_simulateQ_noLog
   induction oa using OracleComp.inductionOn with
   | pure x => simp [WriterT.run_pure]
   | query_bind t oa ih =>
-    rw [simulateQ_bind, simulateQ_query, WriterT.run_bind, map_bind]
-    have heq : ((OracleSpec.query t).cont <$> so (OracleSpec.query t).input) = so t := by
-      simp only [OracleQuery.cont_query, id_map, OracleQuery.input_query]
-    rw [heq]
-    rw [show simulateQ soNoLog (liftM (OracleSpec.query t) >>= oa)
-          = soNoLog t >>= fun u => simulateQ soNoLog (oa u) by
-        rw [simulateQ_bind, simulateQ_query]
-        simp only [OracleQuery.cont_query, id_map, OracleQuery.input_query]]
-    refine (bind_congr fun x => ?_).trans (by rw [← bind_map_left, hso t])
-    obtain ⟨a, w₁⟩ := x
-    dsimp only []
-    rw [← LawfulFunctor.comp_map]
-    have : Prod.fst ∘ (fun x : α × ω ↦ (x.1, w₁ ++ x.2)) = Prod.fst :=
-      funext fun ⟨_, _⟩ => rfl
-    rw [this]
-    exact ih a
+    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, id_map,
+      OracleQuery.input_query, WriterT.run_bind, map_bind]
+    refine (bind_congr fun ⟨a, w₁⟩ => ?_).trans (by rw [← bind_map_left, hso t])
+    simpa [← LawfulFunctor.comp_map] using ih a
 
 /-- **The unlogged real GPV handler stack.**
 
@@ -267,24 +255,9 @@ theorem realGameRun_writerLog_discard (pk : PK) (sk : SK)
       = simulateQ (realGameRunImplNoLog psf hr M Salt pk sk) (adv.main pk) := by
   refine fst_map_writerT_run_simulateQ_noLog _ _ (fun t => ?_) (adv.main pk)
   rcases t with t | msg
-  · change (Prod.fst <$> ((HasQuery.toQueryImpl (spec := (unifSpec + (Salt × M →ₒ Range)))
-        (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))).liftTarget
-        (WriterT (QueryLog (M →ₒ (Salt × Domain)))
-          (OracleComp (unifSpec + (Salt × M →ₒ Range)))) t).run
-        : OracleComp (unifSpec + (Salt × M →ₒ Range)) _)
-      = realGameRunImplNoLog psf hr M Salt pk sk (Sum.inl t)
-    simp only [QueryImpl.liftTarget_apply, WriterT.run_liftM]
+  · simp only [QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, WriterT.run_liftM]
     rfl
-  · change (Prod.fst <$> ((GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-        psf hr M Salt).signingOracle pk sk msg).run
-        : OracleComp (unifSpec + (Salt × M →ₒ Range)) _)
-      = (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-          psf hr M Salt).sign pk sk msg
-    simp only [SignatureAlg.signingOracle, QueryImpl.withLogging_apply, bind_pure_comp,
-      WriterT.run_bind, WriterT.run_liftM, bind_map_left]
-    simp only [WriterT.run_map, WriterT.run_tell, map_pure]
-    rw [← Functor.map_map]
-    simp
+  · simp [realGameRunImplNoLog, SignatureAlg.signingOracle]
 
 open Classical in
 omit [Fintype Salt] in
@@ -317,27 +290,7 @@ theorem realGameRun_eq_simulateQ_run
               (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
                 psf hr M Salt).signingOracle pk sk))
             (adv.main pk)).run) := by
-  unfold realGameRun
-  rw [show (do
-        let impl : QueryImpl ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain)))
-            (WriterT (QueryLog (M →ₒ (Salt × Domain)))
-              (OracleComp (unifSpec + (Salt × M →ₒ Range)))) :=
-          (HasQuery.toQueryImpl (spec := (unifSpec + (Salt × M →ₒ Range)))
-              (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))).liftTarget
-            (WriterT (QueryLog (M →ₒ (Salt × Domain)))
-              (OracleComp (unifSpec + (Salt × M →ₒ Range)))) +
-            (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-              psf hr M Salt).signingOracle pk sk
-        let (out, _log) ← (simulateQ impl (adv.main pk)).run
-        pure out) = ((simulateQ
-            (((HasQuery.toQueryImpl (spec := (unifSpec + (Salt × M →ₒ Range)))
-                (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))).liftTarget
-                (WriterT (QueryLog (M →ₒ (Salt × Domain)))
-                  (OracleComp (unifSpec + (Salt × M →ₒ Range)))) +
-              (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-                psf hr M Salt).signingOracle pk sk))
-            (adv.main pk)).run >>= fun p => pure p.1) from rfl]
-  rw [← runtimeRun_map, map_eq_bind_pure_comp]
+  rw [realGameRun, ← runtimeRun_map, map_eq_bind_pure_comp]
   rfl
 
 open Classical in
@@ -442,27 +395,15 @@ theorem progGameRun_eq_run'_implNoRec
     progGameRun psf hr M Salt adv domainSample pk =
       (simulateQ (progGameRunImplNoRec psf M Salt domainSample pk)
           (adv.main pk)).run' (∅ : (Salt × M →ₒ Range).QueryCache) := by
-  unfold progGameRun
-  -- LHS is `Prod.fst <$> run = run'`; the record component (initially `fun _ => none`) is the
-  -- passive auxiliary, so the state projection `proj = Prod.fst` commutes with every step.
-  rw [show ((∅ : (Salt × M →ₒ Range).QueryCache)) = Prod.fst
-      (((∅ : (Salt × M →ₒ Range).QueryCache), (fun _ => none : (Salt × M) → Option Domain))) from
-        rfl]
-  rw [← StateT.run']
+  -- The cache update of each query depends only on the cache component of the state, so the
+  -- projection `Prod.fst`, which drops the preimage record, commutes with every step.
   refine run'_simulateQ_eq_of_query_map_eq _
     (progGameRunImplNoRec psf M Salt domainSample pk) Prod.fst ?_ (adv.main pk)
     (∅, fun _ => none)
-  -- For each oracle (uniform / random-oracle / signing) the cache update depends only on the
-  -- cache component, so projecting away the preimage record commutes with the step.
-  rintro ((t | t) | t) ⟨st, rec⟩ <;>
-    simp only [HAdd.hAdd, QueryImpl.add, progGameRunImplNoRec]
-  · -- uniform-sampling query: state untouched by either handler
-    simp [StateT.run_monadLift, Prod.map]
-  · -- random-oracle query: the cache hit/miss is determined by the cache component `st t`
-    rcases h : st t with _ | v <;>
-      simp [StateT.run_bind, StateT.run_get, StateT.run_set, StateT.run_monadLift, Prod.map, h]
-  · -- signing query: cache update depends only on the cache component
-    simp [StateT.run_bind, StateT.run_get, StateT.run_set, StateT.run_monadLift, Prod.map]
+  rintro ((t | t) | t) ⟨st, rec⟩
+  · simp [progGameRunImplNoRec]
+  · rcases h : st t with _ | v <;> simp [progGameRunImplNoRec, h]
+  · simp [progGameRunImplNoRec]
 
 /-- **The composed single-impl real GPV handler stack.**
 
@@ -508,8 +449,8 @@ theorem realGameRun_eq_run'_implReal
     realGameRun psf hr M Salt adv pk sk =
       (simulateQ (gpvRealImpl psf hr M Salt pk sk)
           (adv.main pk)).run' (∅ : (Salt × M →ₒ Range).QueryCache) := by
-  rw [realGameRun_eq_withStateOracle_implNoLog, runtimeRun_eq_run'_simulateQ]
-  rw [← QueryImpl.simulateQ_compose]
+  rw [realGameRun_eq_withStateOracle_implNoLog, runtimeRun_eq_run'_simulateQ,
+    ← QueryImpl.simulateQ_compose]
   rfl
 
 /-! ### GPV tape-consuming impls
@@ -537,7 +478,7 @@ returns `(r, s)` while advancing the tape by one; uniform and random-oracle-read
 exactly as the real handler and leave the tape untouched. The tape is over-provisioned (length
 `qSign`, one salt per signing query); a missing head (empty tape) defaults to the inline draw so the
 handler is total. Its per-query unfoldings are recorded by `gpvRealImplTape_run_unif` / `_read` /
-`_sign` below. -/
+`_sign_cons` below. -/
 @[expose, simps] noncomputable def gpvRealImplTape (pk : PK) (sk : SK) :
     QueryImpl ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain)))
       (StateT ((Salt × M →ₒ Range).QueryCache × List Salt) ProbComp) where
@@ -603,7 +544,7 @@ cache point `(r, msg) ↦ psf.eval pk s`, and returns `(r, s)` while advancing t
 random-oracle handler programs a miss with `psf.eval pk (domainSample pk)` and the uniform handler
 is the bare sample, both leaving the tape untouched. This is the programmed dual of
 `gpvRealImplTape`; its per-query unfoldings are recorded by `progGameRunImplTape_run_unif` /
-`_read` / `_sign` below. -/
+`_read` / `_sign_cons` below. -/
 @[expose, simps]
 noncomputable def progGameRunImplTape (domainSample : PK → ProbComp Domain) (pk : PK) :
     QueryImpl ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain)))
@@ -682,7 +623,7 @@ lemma evalDistEq_gpvRealImplTape_sign_cache_eq_gpvStepReal (pk : PK) (sk : SK) (
   refine EvalDistEq.trans ?_
     (evalDistEq_gpvSignBody_run_eq_gpvStepReal psf M Salt pk sk msgs n cache r hmiss)
   rw [gpvRealImplTape_run_sign_cons]
-  simp [map_bind, EvalDistEq.refl]
+  simp
 
 open Classical in
 omit [Fintype Salt] [DecidableEq Range] [SampleableType Range] in
@@ -702,9 +643,8 @@ lemma evalDistEq_progGameRunImplTape_sign_cache_eq_gpvStepProg (domainSample : P
     ((fun p : (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × List Salt) => p.2.1) <$>
         (progGameRunImplTape psf M Salt domainSample pk (.inr (msgs n))).run (cache, r :: tl)) =ᵈ
           gpvStepProg psf M Salt pk domainSample msgs n cache r := by
-  rw [progGameRunImplTape_run_sign_cons]
-  unfold gpvStepProg
-  simp [map_eq_bind_pure_comp, Function.comp]
+  rw [progGameRunImplTape_run_sign_cons, gpvStepProg]
+  simp
 
 omit [Fintype Salt] [DecidableEq Range] in
 /-- **Off-bad joint agreement of the two tape signing steps on a fresh head salt (the `hreg`
@@ -731,34 +671,13 @@ theorem evalDistEq_gpvImplTape_run_sign_miss_eq (pk : PK) (sk : SK)
             : ProbComp (Range × Domain))) :
     ((gpvRealImplTape psf M Salt pk sk (.inr msg)).run (cache, r :: tl)) =ᵈ
       ((progGameRunImplTape psf M Salt domainSample pk (.inr msg)).run (cache, r :: tl)) := by
-  classical
-  rw [gpvRealImplTape_run_sign_cons, progGameRunImplTape_run_sign_cons]
-  -- The shared post-processing of a `(target, preimage)` pair.
-  set g : Range × Domain → (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × List Salt) :=
-    fun cs => ((r, cs.2), (cache.cacheQuery (r, msg) cs.1, tl)) with hg
-  rw [show (randomOracle (spec := (Salt × M →ₒ Range)) (r, msg)).run cache
+  rw [gpvRealImplTape_run_sign_cons, progGameRunImplTape_run_sign_cons,
+    show (randomOracle (spec := (Salt × M →ₒ Range)) (r, msg)).run cache
         = (fun u => (u, cache.cacheQuery (r, msg) u)) <$> ($ᵗ Range : ProbComp Range)
       from QueryImpl.withCaching_run_none uniformSampleImpl hmiss]
-  -- Both sides reduce to `g <$> (·)` applied to the two `hreg`-equal `(target, preimage)` draws.
-  have hLHS :
-      ((fun rsc : (Salt × Domain) × (Salt × M →ₒ Range).QueryCache => (rsc.1, (rsc.2, tl))) <$>
-          (do
-            let p ← (fun u => (u, cache.cacheQuery (r, msg) u)) <$> ($ᵗ Range : ProbComp Range)
-            let sgn ← psf.trapdoorSample pk sk p.1
-            pure ((r, sgn), p.2))) =ᵈ
-              (g <$> (do let c ← ($ᵗ Range); let sgn ← psf.trapdoorSample pk sk c; pure (c, sgn)
-              : ProbComp (Range × Domain))) := by
-    simp only [hg, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def,
-      EvalDistEq.refl]
-  have hRHS :
-      ((fun sd : Domain => ((r, sd), (cache.cacheQuery (r, msg) (psf.eval pk sd), tl))) <$>
-          (domainSample pk : ProbComp Domain)) =ᵈ
-            (g <$> (do let sd ← domainSample pk; pure (psf.eval pk sd, sd)
-              : ProbComp (Range × Domain))) := by
-    simp only [hg, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def,
-      EvalDistEq.refl]
-  refine hLHS.trans (EvalDistEq.trans ?_ hRHS.symm)
-  exact EvalDistEq.map hreg.symm g
+  -- Both sides post-process one of the two `hreg`-equal `(target, preimage)` draws.
+  simpa using EvalDistEq.map hreg.symm fun cs : Range × Domain =>
+    ((r, cs.2), (cache.cacheQuery (r, msg) cs.1, tl))
 
 /-! ### Flag-instrumented tape handlers (the identical-until-bad collision flag)
 
@@ -853,7 +772,7 @@ lemma progGameRunImplTapeFlag_run_inl (domainSample : PK → ProbComp Domain) (p
 
 omit [Fintype Salt] [DecidableEq Range] in
 /-- **One-step unfolding of `gpvRealImplTapeFlag` on a signing query.** The flag is OR-ed with the
-collision predicate on the head salt (`saltKeyed` if the tape is non-empty, `false` otherwise), then
+collision predicate on the head salt (`saltKeyed` if the tape is non-empty, `true` otherwise), then
 the underlying `gpvRealImplTape` signing step runs on the `(cache, tape)` component. -/
 lemma gpvRealImplTapeFlag_run_inr (pk : PK) (sk : SK) (msg : M)
     (s : ((Salt × M →ₒ Range).QueryCache × List Salt) × Bool) :
@@ -888,13 +807,11 @@ lemma gpvRealImplTapeFlag_proj_fst (pk : PK) (sk : SK)
         (Salt × M →ₒ Range).QueryCache × List Salt) <$>
         (gpvRealImplTapeFlag psf M Salt pk sk t).run s =
       (gpvRealImplTape psf M Salt pk sk t).run s.1 := by
-  cases t with
-  | inl q => rw [gpvRealImplTapeFlag_run_inl]; simp [Functor.map_map, Prod.map]
-  | inr msg =>
-      change Prod.map id Prod.fst <$> ((fun p => (p.1, (p.2,
-          s.2 || (match s.1.2 with | r :: _ => saltKeyed M Salt s.1.1 r | [] => true)))) <$>
-        (gpvRealImplTape psf M Salt pk sk (.inr msg)).run s.1) = _
-      simp [Functor.map_map, Prod.map]
+  rcases t with q | msg
+  · rw [gpvRealImplTapeFlag_run_inl]
+    simp
+  · rw [gpvRealImplTapeFlag_run_inr]
+    simp
 
 omit [Fintype Salt] [DecidableEq Range] [SampleableType Range] in
 /-- **Per-query flag-projection of the programmed flag handler.** The programmed dual of
@@ -906,13 +823,11 @@ lemma progGameRunImplTapeFlag_proj_fst (domainSample : PK → ProbComp Domain) (
         (Salt × M →ₒ Range).QueryCache × List Salt) <$>
         (progGameRunImplTapeFlag psf M Salt domainSample pk t).run s =
       (progGameRunImplTape psf M Salt domainSample pk t).run s.1 := by
-  cases t with
-  | inl q => rw [progGameRunImplTapeFlag_run_inl]; simp [Functor.map_map, Prod.map]
-  | inr msg =>
-      change Prod.map id Prod.fst <$> ((fun p => (p.1, (p.2,
-          s.2 || (match s.1.2 with | r :: _ => saltKeyed M Salt s.1.1 r | [] => true)))) <$>
-        (progGameRunImplTape psf M Salt domainSample pk (.inr msg)).run s.1) = _
-      simp [Functor.map_map, Prod.map]
+  rcases t with q | msg
+  · rw [progGameRunImplTapeFlag_run_inl]
+    simp
+  · rw [progGameRunImplTapeFlag_run_inr]
+    simp
 
 omit [Fintype Salt] [DecidableEq Range] in
 /-- **Run-level flag-projection of the real flag handler.** Dropping the flag from the full
@@ -957,22 +872,13 @@ lemma gpvRealImplTapeFlag_bad_mono (pk : PK) (sk : SK)
     (p : ((Salt × M →ₒ Range).QueryCache × List Salt) × Bool) (hp : p.2 = true) :
     ∀ z ∈ support ((gpvRealImplTapeFlag psf M Salt pk sk t).run p), z.2.2 = true := by
   intro z hz
-  cases t with
-  | inl q =>
-      rw [gpvRealImplTapeFlag_run_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨w, _, hw⟩ := hz
-      simp [← hw, hp]
-  | inr msg =>
-      have : z.2.2 = (p.2 || (match p.1.2 with
-          | r :: _ => saltKeyed M Salt p.1.1 r | [] => true)) := by
-        change z ∈ support ((fun w => (w.1, (w.2,
-            p.2 || (match p.1.2 with | r :: _ => saltKeyed M Salt p.1.1 r | [] => true)))) <$>
-          (gpvRealImplTape psf M Salt pk sk (.inr msg)).run p.1) at hz
-        simp only [support_map, Set.mem_image] at hz
-        obtain ⟨w, _, hw⟩ := hz
-        simp [← hw]
-      simp [this, hp]
+  rcases t with q | msg
+  · rw [gpvRealImplTapeFlag_run_inl, support_map] at hz
+    obtain ⟨w, -, rfl⟩ := hz
+    exact hp
+  · rw [gpvRealImplTapeFlag_run_inr, support_map] at hz
+    obtain ⟨w, -, rfl⟩ := hz
+    simp [hp]
 
 omit [Fintype Salt] [DecidableEq Range] [SampleableType Range] in
 /-- **Bad-monotonicity of the programmed flag handler.** The programmed dual of
@@ -982,22 +888,13 @@ lemma progGameRunImplTapeFlag_bad_mono (domainSample : PK → ProbComp Domain) (
     (p : ((Salt × M →ₒ Range).QueryCache × List Salt) × Bool) (hp : p.2 = true) :
     ∀ z ∈ support ((progGameRunImplTapeFlag psf M Salt domainSample pk t).run p), z.2.2 = true := by
   intro z hz
-  cases t with
-  | inl q =>
-      rw [progGameRunImplTapeFlag_run_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨w, _, hw⟩ := hz
-      simp [← hw, hp]
-  | inr msg =>
-      have : z.2.2 = (p.2 || (match p.1.2 with
-          | r :: _ => saltKeyed M Salt p.1.1 r | [] => true)) := by
-        change z ∈ support ((fun w => (w.1, (w.2,
-            p.2 || (match p.1.2 with | r :: _ => saltKeyed M Salt p.1.1 r | [] => true)))) <$>
-          (progGameRunImplTape psf M Salt domainSample pk (.inr msg)).run p.1) at hz
-        simp only [support_map, Set.mem_image] at hz
-        obtain ⟨w, _, hw⟩ := hz
-        simp [← hw]
-      simp [this, hp]
+  rcases t with q | msg
+  · rw [progGameRunImplTapeFlag_run_inl, support_map] at hz
+    obtain ⟨w, -, rfl⟩ := hz
+    exact hp
+  · rw [progGameRunImplTapeFlag_run_inr, support_map] at hz
+    obtain ⟨w, -, rfl⟩ := hz
+    simp [hp]
 
 omit [Fintype Salt] [DecidableEq Range] [SampleableType Range] [DecidableEq Salt] [DecidableEq M]
   [SampleableType Salt] in
@@ -1008,10 +905,7 @@ forces the random-oracle read at `(r, msg)` to be a miss, where the lazy real or
 programmed oracle agree in distribution by `hreg`. -/
 lemma saltKeyed_eq_false_iff (cache : (Salt × M →ₒ Range).QueryCache) (r : Salt) :
     saltKeyed M Salt cache r = false ↔ ∀ m : M, cache (r, m) = none := by
-  classical
-  unfold saltKeyed
-  rw [decide_eq_false_iff_not, not_exists]
-  exact forall_congr' fun m => by rw [Option.not_isSome_iff_eq_none]
+  simp [saltKeyed]
 
 omit [Fintype Salt] [DecidableEq Range] in
 /-- **(i) Off-bad signing-step agreement of the two flag-instrumented tape handlers.** On a
@@ -1060,11 +954,7 @@ lemma prEvent_flagTag_false {α' σ' : Type}
         x = (u, (s', false))]
       = if F = false then Pr{let x ← m}[x = (u, s')] else 0 := by
   rw [prEvent_map]
-  cases F
-  · rw [ite_eq_left rfl]
-    exact prEvent_congr m _ _ fun x => by simp [Prod.ext_iff]
-  · rw [ite_eq_right (by decide)]
-    exact prEvent_eq_zero_of_forall_not m _ fun x => by simp [Prod.ext_iff]
+  cases F <;> simp [Prod.ext_iff]
 
 /-! ### Per-query tape↔unified-impl bridges
 
@@ -1099,8 +989,7 @@ lemma gpvRealImpl_run_read (pk : PK) (sk : SK) (mc : Salt × M)
     (cache : (Salt × M →ₒ Range).QueryCache) :
     (gpvRealImpl psf hr M Salt pk sk (.inl (.inr mc))).run cache =
       (randomOracle (spec := (Salt × M →ₒ Range)) mc).run cache := by
-  simp [-PFunctor.add_eq_add, gpvRealImpl, QueryImpl.compose, realGameRunImplNoLog,
-    HAdd.hAdd, QueryImpl.add]
+  simp [gpvRealImpl, realGameRunImplNoLog]
 
 omit [Fintype Salt] in
 /-- **One-step unfolding of `gpvRealImpl` on a signing query (the `∘ₛ`/`liftM` unfold).** The
@@ -1160,10 +1049,7 @@ lemma progGameRunImplNoRec_run_read (domainSample : PK → ProbComp Domain) (pk 
         | none =>
             (fun sd : Domain => (psf.eval pk sd, cache.cacheQuery mc (psf.eval pk sd))) <$>
               (domainSample pk : ProbComp Domain)) := by
-  cases h : cache mc <;>
-    simp [-PFunctor.add_eq_add, progGameRunImplNoRec, HAdd.hAdd, QueryImpl.add,
-      StateT.run_bind, StateT.run_get,
-      StateT.run_set, StateT.run_monadLift, h, map_eq_bind_pure_comp, Function.comp]
+  cases h : cache mc <;> simp [progGameRunImplNoRec, h]
 
 open Classical in
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
@@ -1183,10 +1069,7 @@ lemma progGameRunImplNoRec_run_sign (domainSample : PK → ProbComp Domain) (pk 
         let r ← ($ᵗ Salt : ProbComp Salt)
         let s ← (domainSample pk : ProbComp Domain)
         pure ((r, s), cache.cacheQuery (r, msg) (psf.eval pk s))) := by
-  simp [-PFunctor.add_eq_add, progGameRunImplNoRec, HAdd.hAdd, QueryImpl.add,
-    StateT.run_bind, StateT.run_get,
-    StateT.run_set, StateT.run_monadLift, map_eq_bind_pure_comp, Function.comp, bind_assoc,
-    pure_bind]
+  simp [progGameRunImplNoRec]
 
 omit [Fintype Salt] in
 /-- **Tier-1 (uniform) tape↔unified bridge — real side.** One uniform query-step of the tape impl
@@ -1199,7 +1082,8 @@ lemma gpvRealImplTape_run_unif_eq_gpvRealImpl (pk : PK) (sk : SK) (n : unifSpec.
     (gpvRealImplTape psf M Salt pk sk (.inl (.inl n))).run (cache, tape) =
       (fun p => (p.1, (p.2, tape))) <$>
         (gpvRealImpl psf hr M Salt pk sk (.inl (.inl n))).run cache := by
-  rw [gpvRealImplTape_run_unif, gpvRealImpl_run_unif]; rfl
+  rw [gpvRealImplTape_run_unif, gpvRealImpl_run_unif]
+  rfl
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Tier-1 (uniform) tape↔unified bridge — programmed side.** One uniform query-step of the
@@ -1210,7 +1094,8 @@ lemma progGameRunImplTape_run_unif_eq_progGameRunImplNoRec (domainSample : PK �
     (progGameRunImplTape psf M Salt domainSample pk (.inl (.inl n))).run (cache, tape) =
       (fun p => (p.1, (p.2, tape))) <$>
         (progGameRunImplNoRec psf M Salt domainSample pk (.inl (.inl n))).run cache := by
-  rw [progGameRunImplTape_run_unif, progGameRunImplNoRec_run_unif]; rfl
+  rw [progGameRunImplTape_run_unif, progGameRunImplNoRec_run_unif]
+  rfl
 
 omit [Fintype Salt] in
 /-- **Tier-2 (random-oracle read) tape↔unified bridge — real side.** One random-oracle read
@@ -1223,7 +1108,8 @@ lemma gpvRealImplTape_run_read_eq_gpvRealImpl (pk : PK) (sk : SK) (mc : Salt × 
     (gpvRealImplTape psf M Salt pk sk (.inl (.inr mc))).run (cache, tape) =
       (fun p => (p.1, (p.2, tape))) <$>
         (gpvRealImpl psf hr M Salt pk sk (.inl (.inr mc))).run cache := by
-  rw [gpvRealImplTape_run_read, gpvRealImpl_run_read]; rfl
+  rw [gpvRealImplTape_run_read, gpvRealImpl_run_read]
+  rfl
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Tier-2 (random-oracle read) tape↔unified bridge — programmed side.** One random-oracle read
@@ -1237,6 +1123,6 @@ lemma progGameRunImplTape_run_read_eq_progGameRunImplNoRec (domainSample : PK �
       (fun p => (p.1, (p.2, tape))) <$>
         (progGameRunImplNoRec psf M Salt domainSample pk (.inl (.inr mc))).run cache := by
   rw [progGameRunImplTape_run_read, progGameRunImplNoRec_run_read]
-  cases h : cache mc <;> simp [Functor.map_map]
+  cases cache mc <;> simp
 
 end GPVHashAndSign

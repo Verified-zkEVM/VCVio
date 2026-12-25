@@ -33,10 +33,8 @@ private theorem experiment_reduction_evalDistEq {F G₁ G₂ Gₜ M : Type}
           CoCDH.experiment g₁ g₂ (coCDHReductionAt A j.val)) := by
   unfold CoCDH.experiment coCDHReduction
   simp only [bind_assoc]
-  refine EvalDistEq.trans ?_ (OracleComp.EvalDistEq.bind_bind_swap _ _ _)
-  apply EvalDistEq.bind_right
-  intro x
-  exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
+  exact (EvalDistEq.bind_right _ fun x => OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans
+    (OracleComp.EvalDistEq.bind_bind_swap _ _ _)
 
 /-- Multiplying the guessed reduction's success probability by the number of possible slots
 recovers the sum of fixed-slot success probabilities. -/

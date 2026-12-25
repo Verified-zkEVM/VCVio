@@ -58,19 +58,9 @@ private theorem tagState_insert {V M : Type} [DecidableEq M]
     (j : ℕ) (s : OracleState V M) (msg : M) (v : V) :
     tagState j (s.insert (some j) msg v) =
       (tagState j s).insert (some j) msg (if s.count = j then none else some v) := by
-  apply OracleState.ext
-  · apply QueryCache.ext
-    intro n
-    by_cases hn : n = msg
-    · subst n
-      simp [tagState, OracleState.insert]
-    · simp [tagState, OracleState.insert, hn]
-  · rfl
-  · rfl
-  · by_cases hj : s.count = j
-    · simp [tagState, OracleState.insert, hj]
-    · simp [tagState, OracleState.insert, hj, Ne.symm hj]
-  · rfl
+  refine OracleState.ext (QueryCache.ext fun n => ?_) rfl rfl ?_ rfl
+  · obtain rfl | hn := eq_or_ne n msg <;> simp [tagState, OracleState.insert, *]
+  · by_cases hj : j = s.count <;> simp [tagState, OracleState.insert, hj]
 
 private theorem fillChallenge_recordSign {V W M : Type} [SampleableType W]
     (f : V → W) (j : ℕ) (s : OracleState V M) (msg : M) (i : ℕ) :
@@ -84,8 +74,7 @@ private theorem fillChallenge_insert_target {V W M : Type} [SampleableType W]
     (hj : s.count = j) :
     fillChallenge f j (s.insert (some j) msg v) =
       pure ((tagState j s).insert (some j) msg none, f v) := by
-  have hsel : (s.insert (some j) msg v).selected = some v := by
-    simp [OracleState.insert, hj]
+  have hsel : (s.insert (some j) msg v).selected = some v := by simp [OracleState.insert, hj]
   simp only [fillChallenge, hsel, tagState_insert, hj, ↓reduceIte]
 
 private theorem fillChallenge_insert_other {V W M : Type} [SampleableType W]
@@ -93,12 +82,9 @@ private theorem fillChallenge_insert_other {V W M : Type} [SampleableType W]
     (hj : s.count ≠ j) :
     fillChallenge f j (s.insert (some j) msg v) =
       (fun z => (z.1.insert (some j) msg (some v), z.2)) <$> fillChallenge f j s := by
-  have htag := tagState_insert j s msg v
-  simp only [ite_eq_right_iff.mpr (fun h => (hj h).elim)] at htag
   have hsel : (s.insert (some j) msg v).selected = s.selected := by
     simp [OracleState.insert, Ne.symm hj]
-  cases hc : s.selected <;>
-    simp [fillChallenge, hsel, hc, htag, Functor.map_map]
+  cases hc : s.selected <;> simp [fillChallenge, hsel, hc, tagState_insert, hj, Functor.map_map]
 
 /-- An indexed scalar lookup followed by challenge completion agrees in distribution with
 completing the challenge first and using the programmed tag lookup. -/
@@ -114,33 +100,28 @@ private theorem indexedEntry_fillChallenge {V W M γ : Type} [SampleableType V] 
   cases hc : s.cache msg with
   | some vi =>
     obtain ⟨v, i⟩ := vi
-    by_cases hi : i = j
-    · subst i
-      have hsel := hs.selected msg v hc
-      simp [indexedEntry, StateT.run, hc, fillChallenge, hsel, tagState]
+    obtain rfl | hi := eq_or_ne i j
+    · simp [indexedEntry, StateT.run, hc, fillChallenge, hs.selected msg v hc, tagState]
     · cases hsel : s.selected <;>
-        simp [indexedEntry, StateT.run, hc, fillChallenge, hsel, tagState, hi,
-          bind_map_left]
+        simp [indexedEntry, StateT.run, hc, fillChallenge, hsel, tagState, hi]
   | none =>
     have hcache : (tagState j s).cache msg = none := by simp [tagState, hc]
     have hcount : (tagState j s).count = s.count := rfl
     by_cases hj : s.count = j
     · have hsel : s.selected = none := hs.pending.mpr hj.le
-      simp only [indexedEntry, StateT.run, hc, bind_map_left]
-      simp only [fillChallenge_insert_target f j s msg _ hj, pure_bind]
-      simp only [fillChallenge, hsel, bind_map_left, hcache, hcount, tagDraw, hj,
-        ↓reduceIte, map_pure, pure_bind, Option.elim_none]
-      have heq := (SampleableType.map_uniformSample_evalDistEq_of_bijective hf).bind_left
-        (fun h => k h j ((tagState j s).insert (some j) msg none, h))
-      simpa only [bind_map_left, hj] using heq
-    · simp only [indexedEntry, StateT.run, hc, bind_map_left]
-      simp only [fillChallenge_insert_other f j s msg _ hj, bind_map_left]
+      simp only [indexedEntry, StateT.run, hc, bind_map_left,
+        fillChallenge_insert_target f j s msg _ hj, pure_bind]
+      simpa only [fillChallenge, hsel, bind_map_left, hcache, hcount, tagDraw, hj, ↓reduceIte,
+        map_pure, pure_bind, Option.elim_none] using
+        (SampleableType.map_uniformSample_evalDistEq_of_bijective hf).bind_left
+          fun h => k h j ((tagState j s).insert (some j) msg none, h)
+    · simp only [indexedEntry, StateT.run, hc, bind_map_left,
+        fillChallenge_insert_other f j s msg _ hj]
       cases hsel : s.selected with
-      | some v =>
-        simp [fillChallenge, hsel, hcache, hcount, tagDraw, hj, bind_map_left]
+      | some v => simp [fillChallenge, hsel, hcache, hcount, tagDraw, hj]
       | none =>
         simp only [fillChallenge, hsel, bind_map_left, hcache, hcount, tagDraw, hj,
-          ↓reduceIte, Functor.map_map, bind_map_left, Option.elim_some]
+          ↓reduceIte, Functor.map_map, Option.elim_some]
         exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
 
 /-- Challenge completion intertwines the honest scalar handler with the upfront-programmed
@@ -152,23 +133,18 @@ private theorem indexedOracle_fillChallenge_intertwines {V W M : Type}
       (indexedOracle (fun _ => $ᵗ V) f (sign ∘ f) (some j))
       (programmedOracle f sign j) := by
   intro t s hs γ _ k
+  have hp (st : OracleState (Option V) M × W) : (programmedOracle f sign j t).run st =
+      (fun z => (z.1, z.2, st.2)) <$> (indexedOracle (tagDraw j) (fun tag => tag.elim st.2 f)
+        (fun tag => sign (tag.elim st.2 f)) (some j) t).run st.1 := rfl
   rcases t with (t | msg) | msg
-  · change 𝒟[((fun v => (v, s)) <$> (unifSpec.query t : ProbComp _)) >>=
-      fun z => fillChallenge f j z.2 >>= k z.1] = _
-    simp only [bind_map_left, programmedOracle, StateT.run]
-    change 𝒟[(unifSpec.query t : ProbComp _) >>= fun a => fillChallenge f j s >>= k a] =
-      𝒟[fillChallenge f j s >>= fun st =>
-        ((fun z => (z.1, z.2, st.2)) <$>
-          ((fun a => (a, st.1)) <$> (unifSpec.query t : ProbComp _))) >>=
-          fun z => k z.1 z.2]
-    simp only [Functor.map_map, bind_map_left]
+  · simp only [hp, indexedOracle_run_unif, bind_map_left]
     exact evalDist_bind_bind_swap_of_uniform _ _ _
-  · simp only [programmedOracle, indexedOracle, HAdd.hAdd, QueryImpl.add, StateT.run, bind_map_left]
-    exact (indexedEntry_fillChallenge f hf j msg s hs (fun v _ st => k v st)).evalDist_eq
-  · simp only [programmedOracle, indexedOracle, HAdd.hAdd, QueryImpl.add,
-      StateT.run, bind_map_left, fillChallenge_recordSign, Function.comp_apply]
+  · simp only [hp, indexedOracle_run_hash, bind_map_left]
+    exact (indexedEntry_fillChallenge f hf j msg s hs fun v _ st => k v st).evalDist_eq
+  · simp only [hp, indexedOracle_run_sign, bind_map_left, fillChallenge_recordSign,
+      Function.comp_apply]
     exact (indexedEntry_fillChallenge f hf j msg s hs
-      (fun v i st => k (sign v) (st.1.recordSign (some j) msg i, st.2))).evalDist_eq
+      fun v i st => k (sign v) (st.1.recordSign (some j) msg i, st.2)).evalDist_eq
 
 /-- The selected random-oracle answer may be sampled before an arbitrary adaptive execution.
 The final scalar history is completed by its selected challenge on the left. -/
@@ -197,15 +173,11 @@ theorem programmedOracle_run {V W M α : Type} [SampleableType V] [DecidableEq M
       (programmedOracle f sign j) oa).run (s, h) =
       (fun z => (z.1, z.2, h)) <$>
         (simulateQ (indexedOracle (tagDraw j) (fun tag => tag.elim h f)
-          (fun tag => sign (tag.elim h f)) (some j)) oa).run s := by
-  symm
-  exact map_run_simulateQ_eq_of_query_map_eq _ _ (fun st => (st, h))
-    (fun _ _ => rfl) oa s
+          (fun tag => sign (tag.elim h f)) (some j)) oa).run s :=
+  (map_run_simulateQ_eq_of_query_map_eq _ _ (·, h) (fun _ _ => rfl) oa s).symm
 
 /-- Tagging an empty history leaves an empty tag history. -/
 theorem tagState_empty {V M : Type} (j : ℕ) :
-    tagState j (OracleState.empty : OracleState V M) = OracleState.empty := by
-  apply OracleState.ext <;> simp [tagState, OracleState.empty]
-  rfl
+    tagState j (OracleState.empty : OracleState V M) = OracleState.empty := rfl
 
 end BLS

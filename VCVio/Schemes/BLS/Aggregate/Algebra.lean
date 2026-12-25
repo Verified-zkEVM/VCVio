@@ -44,10 +44,8 @@ private theorem pairing_sum_unprogrammed [Field F]
   induction ps with
   | nil => simp
   | cons p ps ih =>
-    simp only [List.map_cons, List.sum_cons, map_add, LinearMap.add_apply]
-    rw [hH p (by simp), map_smul, LinearMap.smul_apply,
-      ih (fun q hq => hH q (by simp [hq])), map_smul, LinearMap.smul_apply,
-      pairing_sourceMap_eq ψ e g₂ hg₂]
+    obtain ⟨hp, hps⟩ := List.forall_mem_cons.mp hH
+    simp [hp, ih hps, pairing_sourceMap_eq ψ e g₂ hg₂]
 
 private theorem pairing_sum_programmed [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -64,26 +62,14 @@ private theorem pairing_sum_programmed [Field F]
   | nil => simp at hm
   | cons p ps ih =>
     obtain ⟨hnot, hd⟩ := List.nodup_cons.mp hd
-    rcases List.mem_cons.mp hm with hp | hm
-    · subst p
-      have hall : ∀ q ∈ ps, H q.2 = r q.2 • ψ g₂ := by
-        intro q hq
-        apply ho q (by simp [hq])
-        intro he
-        exact hnot (List.mem_map.mpr ⟨q, hq, he⟩)
-      simp only [List.map_cons, List.sum_cons, ht, map_add, LinearMap.add_apply]
-      rw [pairing_sum_unprogrammed ψ e g₂ hg₂ H r ps hall]
-      simp only [map_smul, LinearMap.smul_apply]
-      rw [smul_comm x (r msg)]
-      abel
-    · have hne : p.2 ≠ msg := by
-        intro he
-        exact hnot (List.mem_map.mpr ⟨(x • g₂, msg), hm, he.symm⟩)
-      have ih' := ih hd hm (fun q hq => ho q (by simp [hq]))
-      simp only [List.map_cons, List.sum_cons, ho p (by simp) hne, map_add,
-        LinearMap.add_apply, map_smul, LinearMap.smul_apply, ih',
-        pairing_sourceMap_eq ψ e g₂ hg₂]
-      abel
+    obtain ⟨hop, hops⟩ := List.forall_mem_cons.mp ho
+    simp only [List.map_cons, List.sum_cons, map_add, LinearMap.add_apply]
+    rcases List.mem_cons.mp hm with rfl | hm
+    · rw [pairing_sum_unprogrammed ψ e g₂ hg₂ H r ps fun q hq =>
+        hops q hq fun he => hnot (List.mem_map.mpr ⟨q, hq, he⟩)]
+      simp [ht, smul_comm x (r msg), add_assoc]
+    · rw [ih hd hm hops, hop fun he => hnot (List.mem_map.mpr ⟨_, hm, he.symm⟩)]
+      simp [pairing_sourceMap_eq ψ e g₂ hg₂, add_left_comm]
 
 /-- A valid distinct-message aggregate with one challenge-programmed honest position yields
 the co-CDH answer after every scalar contribution is subtracted. The second-source generator
@@ -100,7 +86,7 @@ theorem aggregate_sub_eq [Field F]
     (ho : ∀ p ∈ ps, p.2 ≠ msg → H p.2 = r p.2 • ψ g₂)
     (hv : e σ g₂ = (ps.map fun p => e (H p.2) p.1).sum) :
     σ - (ps.map fun p => r p.2 • ψ p.1).sum = x • h := by
-  apply (BLS.pairing_eq_iff e (ψ g₂) g₂ hg₁ he x h _).mp
+  refine (BLS.pairing_eq_iff e (ψ g₂) g₂ hg₁ he x h _).mp ?_
   rw [map_sub, LinearMap.sub_apply, hv,
     pairing_sum_programmed ψ e g₂ hg₂ H r ps x msg h hd hm ht ho,
     add_sub_cancel_right]

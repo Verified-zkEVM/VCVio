@@ -80,6 +80,12 @@ uniform oracle answer measures. The online-target counterpart is
 `MerkleTreeMultiExtractability.measure_onlineAdaptivePrefixRunFrom_logged_le`; its target set
 is evaluated on the pre-query log.
 
+`OracleComp.runWithLoggedOracle impl oa` runs a program over `spec + spec'` and logs only the
+queries to `spec'`. `LoggingOracle/Run.lean` gives its equations on `pure`, `bind`, `map`, single
+queries and lifted computations of `spec`, for any lawful monad with a lawful lift. The signing and
+tagging runs of the chosen-message games are instances; `SignatureAlg/SigningOracle.lean` states the equations for
+`SignatureAlg.runWithSigningOracle`.
+
 A reduction that guesses which query is the bad one uses
 `OracleComp.prEvent_exists_mem_withQueryLog_le_mul_prEvent_getD` (`LoggingOracle/Guess.lean`): for
 a computation with a total query bound `q`, the probability that some logged query satisfies an
@@ -116,6 +122,15 @@ A count is emitted before the handler, but failure in the base monad can discard
 writer result. `WriterT ω Option` loses the log on `none`; `OptionT (WriterT ω Id)` can retain
 a log together with `none`. `VCVioTest/ModuleAPI/Counting.lean` checks both orders, repeated
 labels, unchanged answers, and the ordinary function monoid.
+
+## Private draws and cached answers
+
+To give every key its own value, drawn on first use, apply `QueryImpl.withCaching` to the
+sampler. `evalDist_simulateQ_withCaching_run'_eq_mPi` identifies this lazy run with one that
+draws a full table of independent values first. The laws can vary by key and need not be uniform.
+A prefilled cache takes precedence over the table. For dependent response types or another sampler
+of the table, `evalDist_simulateQ_withCaching_run'_eq_table` asks that the table's law be unchanged
+when one cell is drawn again. Both compare the output only, after discarding the cache.
 
 ## Runs with fixed answers
 
@@ -275,6 +290,63 @@ the run has no entry for the query. Then
 [`RandomOraclePresampling.prEvent_and_query_of_fresh`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Presampling.lean)
 factors a joint event on the preceding output and the answer. The answer can have any
 predicate on its type, and the initial cache may contain entries for other queries.
+
+## What can a bounded reader observe?
+
+`OracleComp.AgreeOnRestrictions q μ ν` compares two distributions of answer tables on every set of
+at most `q` distinct keys. When `ν` is a uniform table, this is `q`-wise independence of `μ`. The
+type of an answer can depend on its key. `agreeOnRestrictions_iff_prEvent` states the same with the
+probability of given answers.
+
+`OracleComp.ReadsAtMost q p` counts the distinct keys that `p` reads in each supported execution
+from an empty cache, for **every** fixed table. Private draws are free. A repeated request appears
+again in the ordered log and costs no extra key.
+
+| You have | Use |
+|---|---|
+| a bound `IsQueryBoundP p (·.isRight = true) q` | `ReadsAtMost.of_isQueryBoundP` |
+| a program built from returns, draws and queries | `ReadsAtMost.pure`, `.uniformQuery`, `.hashQuery`, `.map`, `.bind` |
+| a continuation that reads a key again, or a budget that depends on the prefix | `ReadsAtMost.bind_of_remaining` |
+| no bound, only a small probability of reading more than `q` keys | `AgreeOnRestrictions.overflow` and `.measureETVDist_le_overflow` |
+
+If the tables agree and `p` reads at most `q` keys, `AgreeOnRestrictions.loggedRun` gives equal
+joint laws of the output, the ordered log and the final cache. `AgreeOnRestrictions.simulateQ`
+gives equal output laws for the program run against the table with no log or cache. The final cache
+records the answers seen so far, and neither theorem describes the law of the unseen entries.
+
+The converse holds too: `readRestriction s` reads all of `s`, so `agreeOnRestrictions_iff_loggedRun`
+characterizes agreement by adaptive programs. Programs that return a `Bool` are enough
+(`agreeOnRestrictions_of_bool`).
+
+The proof fixes one transcript. Its probability depends only on the entries of the table that it
+contains (`AgreeOnRestrictions.transcript`), so every event restricted to runs with at most `q` keys
+has the same probability under both tables, for any program (`AgreeOnRestrictions.withinBudget`).
+Reading more than `q` keys then has the same probability under both (`overflow`), and this
+probability bounds the total variation distance of every view of the run.
+
+To compute with a fixed table, use the head-step equations in
+[`RandomOracle/TableProjection.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/TableProjection.lean).
+`fst_map_fixedTableLoggedRun` drops the final cache, and `fst_fst_map_fixedTableLoggedRun` drops the
+log as well.
+
+[`VCVioTest/ObservationBind.lean`](../../VCVioTest/ObservationBind.lean) has a program that rereads
+a key across a bind, and one that exceeds its budget with probability `1/2` and distinguishes two
+tables by `1/4`.
+
+For a PRF, `PRFScheme.isWiseIndependent_iff_prfAdvantage_eq_zero` states the consequence on any
+input type, finite or not: the advantage is `0` against every distinguisher that reads at most `q`
+distinct inputs exactly when the keyed function is `q`-wise independent. `OracleComp.IsWiseIndependent`
+asks for the probability `|R|⁻¹ ^ s.card` of any given values on a set `s` of at most `q` inputs, and
+`agreeOnRestrictions_uniformSample_iff` relates it to `AgreeOnRestrictions` on a finite domain.
+For a query bound use `ReadsAtMost.of_isQueryBoundP`.
+`PRFScheme.prfAdvantage_eq_zero_of_evalDistEq` covers every distinguisher when the keyed function is
+a uniform function on a finite domain.
+
+These statements need exact equality. A bound on the distance for each fixed set of keys does not
+give the same bound for adaptive programs. In
+[`VCVioTest/BoundedObservation.lean`](../../VCVioTest/BoundedObservation.lean) every fixed pair of
+cells has total variation distance at most `1/4` from uniform, and a program that chooses its second
+cell from the first answer reaches `1/2`.
 
 ## Input Routing and Domain Separation
 

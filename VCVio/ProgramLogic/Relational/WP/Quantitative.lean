@@ -65,18 +65,12 @@ noncomputable scoped instance instRelWP :
       EStack⟨⟩ EStack⟨⟩ where
   trans oa ob post _epost₁ _epost₂ :=
     OracleComp.ProgramLogic.Relational.eRelWP oa ob post
-  trans_pure a b := by
-    intro post _epost₁ _epost₂
-    exact OracleComp.ProgramLogic.Relational.eRelWP_pure_le
-      (spec₁ := spec₁) (spec₂ := spec₂) a b post
-  trans_bind_le {α β γ δ} oa ob f g := by
-    intro post _epost₁ _epost₂
-    exact OracleComp.ProgramLogic.Relational.eRelWP_bind_le
-      (spec₁ := spec₁) (spec₂ := spec₂) oa ob f g post
-  trans_monotone {α β} oa ob post post' _epost₁ _epost₁' _epost₂ _epost₂' := by
-    intro _h₁ _h₂ hpost
-    exact OracleComp.ProgramLogic.Relational.eRelWP_mono
-      (spec₁ := spec₁) (spec₂ := spec₂) hpost
+  trans_pure a b post _epost₁ _epost₂ :=
+    OracleComp.ProgramLogic.Relational.eRelWP_pure_le a b post
+  trans_bind_le oa ob f g post _epost₁ _epost₂ :=
+    OracleComp.ProgramLogic.Relational.eRelWP_bind_le oa ob f g post
+  trans_monotone _oa _ob _post _post' _epost₁ _epost₁' _epost₂ _epost₂' _h₁ _h₂ hpost :=
+    OracleComp.ProgramLogic.Relational.eRelWP_mono hpost
 
 /-! ## Reading a triple as a bound
 

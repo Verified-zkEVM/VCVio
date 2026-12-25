@@ -67,13 +67,10 @@ two values tuples are equal (every component is a `PUnit`). -/
 theorem selectedValues_eq_of_not_anySelected {s : Skeleton} {sel : LeafData Bool s}
     (h : sel.anySelected = false) (v₁ v₂ : SelectedValues α sel) : v₁ = v₂ := by
   induction sel with
-  | leaf b =>
-    cases b with
-    | false => rfl
-    | true => simp [LeafData.anySelected] at h
+  | leaf b => cases b <;> [rfl; cases h]
   | internal l r ihl ihr =>
-    simp only [LeafData.anySelected, Bool.or_eq_false_iff] at h
-    exact Prod.ext (ihl h.1 v₁.1 v₂.1) (ihr h.2 v₁.2 v₂.2)
+    obtain ⟨hl, hr⟩ := Bool.or_eq_false_iff.mp h
+    exact Prod.ext (ihl hl ..) (ihr hr ..)
 
 /-! ## Queried node-hash inputs -/
 
@@ -107,48 +104,9 @@ theorem mem_batchOpeningHashQueries_of_mem_openingHashQueries (hashFn : α → �
     (hq : q ∈ openingHashQueries hashFn idx (selectedValueAt v idx hidx)
       (batchToSingleProof hashFn v p idx hidx)) :
     q ∈ batchOpeningHashQueries hashFn v p := by
-  induction p with
-  | leaf =>
-    cases idx with
-    | ofLeaf => simp [openingHashQueries] at hq
-  | internalBoth pl pr ihl ihr =>
-    cases idx with
-    | ofLeft idxL =>
-      simp only [openingHashQueries, batchToSingleProof, selectedValueAt, List.Vector.head_cons,
-        List.Vector.tail_cons, getPutativeRootWithHash_batchToSingleProof,
-        List.mem_cons] at hq
-      rcases hq with rfl | hq
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (List.mem_append_left _ (ihl v.1 idxL _ hq))
-    | ofRight idxR =>
-      simp only [openingHashQueries, batchToSingleProof, selectedValueAt, List.Vector.head_cons,
-        List.Vector.tail_cons, getPutativeRootWithHash_batchToSingleProof,
-        List.mem_cons] at hq
-      rcases hq with rfl | hq
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (List.mem_append_right _ (ihr v.2 idxR _ hq))
-  | pruneRight hr rightRoot pl ih =>
-    cases idx with
-    | ofLeft idxL =>
-      simp only [openingHashQueries, batchToSingleProof, selectedValueAt, List.Vector.head_cons,
-        List.Vector.tail_cons, getPutativeRootWithHash_batchToSingleProof,
-        List.mem_cons] at hq
-      rcases hq with rfl | hq
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (ih v.1 idxL _ hq)
-    | ofRight idxR =>
-      exact absurd (LeafData.anySelected_of_get idxR (by simpa using hidx)) (by simp [hr])
-  | pruneLeft hl leftRoot pr ih =>
-    cases idx with
-    | ofRight idxR =>
-      simp only [openingHashQueries, batchToSingleProof, selectedValueAt, List.Vector.head_cons,
-        List.Vector.tail_cons, getPutativeRootWithHash_batchToSingleProof,
-        List.mem_cons] at hq
-      rcases hq with rfl | hq
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (ih v.2 idxR _ hq)
-    | ofLeft idxL =>
-      exact absurd (LeafData.anySelected_of_get idxL (by simpa using hidx)) (by simp [hl])
+  fun_induction batchToSingleProof <;>
+    simp_all [openingHashQueries, batchOpeningHashQueries, selectedValueAt,
+      getPutativeRootWithHash_batchToSingleProof] <;> tauto
 
 /-- Every pair queried by a batch opening is queried by the single opening extracted at some
 selected leaf. -/
@@ -158,49 +116,30 @@ theorem exists_mem_openingHashQueries_of_mem_batchOpeningHashQueries (hashFn : �
     ∃ (idx : SkeletonLeafIndex s) (hidx : sel.get idx = true),
       q ∈ openingHashQueries hashFn idx (selectedValueAt v idx hidx)
         (batchToSingleProof hashFn v p idx hidx) := by
+  have hroot := @getPutativeRootWithHash_batchToSingleProof _ hashFn
   induction p with
-  | leaf => simp [batchOpeningHashQueries] at hq
+  | leaf => cases hq
   | internalBoth pl pr ihl ihr =>
-    simp only [batchOpeningHashQueries, List.mem_cons, List.mem_append] at hq
-    rcases hq with rfl | hq | hq
+    rcases List.mem_cons.mp hq with rfl | hq
     · obtain ⟨idx, hidx⟩ := pl.exists_get_eq_true
-      refine ⟨.ofLeft idx, by simpa using hidx, ?_⟩
-      simp [openingHashQueries, batchToSingleProof, selectedValueAt,
-        getPutativeRootWithHash_batchToSingleProof]
-    · obtain ⟨idx, hidx, hq⟩ := ihl v.1 hq
-      refine ⟨.ofLeft idx, by simpa using hidx, ?_⟩
-      simp only [openingHashQueries, batchToSingleProof, selectedValueAt, List.Vector.tail_cons,
-        List.mem_cons]
-      exact Or.inr hq
-    · obtain ⟨idx, hidx, hq⟩ := ihr v.2 hq
-      refine ⟨.ofRight idx, by simpa using hidx, ?_⟩
-      simp only [openingHashQueries, batchToSingleProof, selectedValueAt, List.Vector.tail_cons,
-        List.mem_cons]
-      exact Or.inr hq
-  | pruneRight hr rightRoot pl ih =>
-    simp only [batchOpeningHashQueries, List.mem_cons] at hq
-    rcases hq with rfl | hq
+      exact ⟨.ofLeft idx, hidx, List.mem_cons.mpr (.inl (congrArg (·, _) (hroot ..).symm))⟩
+    · rcases List.mem_append.mp hq with hq | hq
+      · obtain ⟨idx, hidx, hq⟩ := ihl v.1 hq
+        exact ⟨.ofLeft idx, hidx, List.mem_cons_of_mem _ hq⟩
+      · obtain ⟨idx, hidx, hq⟩ := ihr v.2 hq
+        exact ⟨.ofRight idx, hidx, List.mem_cons_of_mem _ hq⟩
+  | pruneRight _ _ pl ih =>
+    rcases List.mem_cons.mp hq with rfl | hq
     · obtain ⟨idx, hidx⟩ := pl.exists_get_eq_true
-      refine ⟨.ofLeft idx, by simpa using hidx, ?_⟩
-      simp [openingHashQueries, batchToSingleProof, selectedValueAt,
-        getPutativeRootWithHash_batchToSingleProof]
+      exact ⟨.ofLeft idx, hidx, List.mem_cons.mpr (.inl (congrArg (·, _) (hroot ..).symm))⟩
     · obtain ⟨idx, hidx, hq⟩ := ih v.1 hq
-      refine ⟨.ofLeft idx, by simpa using hidx, ?_⟩
-      simp only [openingHashQueries, batchToSingleProof, selectedValueAt, List.Vector.tail_cons,
-        List.mem_cons]
-      exact Or.inr hq
-  | pruneLeft hl leftRoot pr ih =>
-    simp only [batchOpeningHashQueries, List.mem_cons] at hq
-    rcases hq with rfl | hq
+      exact ⟨.ofLeft idx, hidx, List.mem_cons_of_mem _ hq⟩
+  | pruneLeft _ _ pr ih =>
+    rcases List.mem_cons.mp hq with rfl | hq
     · obtain ⟨idx, hidx⟩ := pr.exists_get_eq_true
-      refine ⟨.ofRight idx, by simpa using hidx, ?_⟩
-      simp [openingHashQueries, batchToSingleProof, selectedValueAt,
-        getPutativeRootWithHash_batchToSingleProof]
+      exact ⟨.ofRight idx, hidx, List.mem_cons.mpr (.inl (congrArg (_, ·) (hroot ..).symm))⟩
     · obtain ⟨idx, hidx, hq⟩ := ih v.2 hq
-      refine ⟨.ofRight idx, by simpa using hidx, ?_⟩
-      simp only [openingHashQueries, batchToSingleProof, selectedValueAt, List.Vector.tail_cons,
-        List.mem_cons]
-      exact Or.inr hq
+      exact ⟨.ofRight idx, hidx, List.mem_cons_of_mem _ hq⟩
 
 /-- **The batch transcript is the union of the single-opening transcripts.** A pair is queried by
 a batch opening exactly when it is queried by the single opening `batchToSingleProof` extracted at
@@ -225,8 +164,7 @@ theorem batchOpeningHashCovered_iff (hashFn : α → α → α) (log : List (α 
         OpeningHashCovered hashFn log idx (selectedValueAt v idx hidx)
           (batchToSingleProof hashFn v p idx hidx) := by
   simp only [BatchOpeningHashCovered, OpeningHashCovered, mem_batchOpeningHashQueries_iff]
-  exact ⟨fun h idx hidx q hq => h q ⟨idx, hidx, hq⟩,
-    fun h q ⟨idx, hidx, hq⟩ => h idx hidx q hq⟩
+  grind
 
 /-! ## Uniqueness -/
 
@@ -243,53 +181,36 @@ theorem getPutativeBatchRootWithHash_unique_of_queryInjectiveOn
          = getPutativeBatchRootWithHash hashFn v₂ p₂) :
     v₁ = v₂ ∧ p₁ = p₂ := by
   induction p₁ with
-  | leaf =>
-    cases p₂ with
-    | leaf => exact ⟨heq, rfl⟩
+  | leaf => cases p₂; exact ⟨heq, rfl⟩
   | internalBoth pl₁ pr₁ ihl ihr =>
     cases p₂ with
     | internalBoth pl₂ pr₂ =>
-      simp only [BatchOpeningHashCovered, batchOpeningHashQueries, List.mem_cons,
-        List.mem_append, forall_eq_or_imp] at hcovered₁ hcovered₂
-      simp only [getPutativeBatchRootWithHash] at heq
+      simp only [BatchOpeningHashCovered, batchOpeningHashQueries, List.forall_mem_cons,
+        List.forall_mem_append] at hcovered₁ hcovered₂
       obtain ⟨hL, hR⟩ := Prod.mk.inj (hinj _ hcovered₁.1 _ hcovered₂.1 heq)
-      obtain ⟨hvl, hpl⟩ := ihl v₁.1 v₂.1 pl₂ (fun q hq => hcovered₁.2 q (Or.inl hq))
-        (fun q hq => hcovered₂.2 q (Or.inl hq)) hL
-      obtain ⟨hvr, hpr⟩ := ihr v₁.2 v₂.2 pr₂ (fun q hq => hcovered₁.2 q (Or.inr hq))
-        (fun q hq => hcovered₂.2 q (Or.inr hq)) hR
-      exact ⟨Prod.ext hvl hvr, by rw [hpl, hpr]⟩
-    | pruneRight hr₂ rightRoot₂ pl₂ =>
-      exact absurd (BatchProof.anySelected_of_batchProof pr₁) (by simp [hr₂])
-    | pruneLeft hl₂ leftRoot₂ pr₂ =>
-      exact absurd (BatchProof.anySelected_of_batchProof pl₁) (by simp [hl₂])
-  | pruneRight hr₁ rightRoot₁ pl₁ ih =>
+      obtain ⟨hvl, rfl⟩ := ihl _ _ _ hcovered₁.2.1 hcovered₂.2.1 hL
+      obtain ⟨hvr, rfl⟩ := ihr _ _ _ hcovered₁.2.2 hcovered₂.2.2 hR
+      exact ⟨Prod.ext hvl hvr, rfl⟩
+    | pruneRight hr₂ => cases hr₂.symm.trans pr₁.anySelected_of_batchProof
+    | pruneLeft hl₂ => cases hl₂.symm.trans pl₁.anySelected_of_batchProof
+  | pruneRight hr₁ _ pl₁ ih =>
     cases p₂ with
-    | internalBoth pl₂ pr₂ =>
-      exact absurd (BatchProof.anySelected_of_batchProof pr₂) (by simp [hr₁])
-    | pruneRight hr₂ rightRoot₂ pl₂ =>
-      simp only [BatchOpeningHashCovered, batchOpeningHashQueries, List.mem_cons,
-        forall_eq_or_imp] at hcovered₁ hcovered₂
-      simp only [getPutativeBatchRootWithHash] at heq
-      obtain ⟨hL, hRoot⟩ := Prod.mk.inj (hinj _ hcovered₁.1 _ hcovered₂.1 heq)
-      obtain ⟨hvl, hpl⟩ := ih v₁.1 v₂.1 pl₂ hcovered₁.2 hcovered₂.2 hL
-      refine ⟨Prod.ext hvl (selectedValues_eq_of_not_anySelected hr₁ v₁.2 v₂.2), ?_⟩
-      rw [hpl, hRoot]
-    | pruneLeft hl₂ leftRoot₂ pr₂ =>
-      exact absurd (BatchProof.anySelected_of_batchProof pr₂) (by simp [hr₁])
-  | pruneLeft hl₁ leftRoot₁ pr₁ ih =>
+    | pruneRight _ _ pl₂ =>
+      simp only [BatchOpeningHashCovered, batchOpeningHashQueries, List.forall_mem_cons]
+        at hcovered₁ hcovered₂
+      obtain ⟨hL, rfl⟩ := Prod.mk.inj (hinj _ hcovered₁.1 _ hcovered₂.1 heq)
+      obtain ⟨hvl, rfl⟩ := ih _ _ _ hcovered₁.2 hcovered₂.2 hL
+      exact ⟨Prod.ext hvl (selectedValues_eq_of_not_anySelected hr₁ _ _), rfl⟩
+    | internalBoth _ p₂ | pruneLeft _ _ p₂ => cases hr₁.symm.trans p₂.anySelected_of_batchProof
+  | pruneLeft hl₁ _ pr₁ ih =>
     cases p₂ with
-    | internalBoth pl₂ pr₂ =>
-      exact absurd (BatchProof.anySelected_of_batchProof pl₂) (by simp [hl₁])
-    | pruneRight hr₂ rightRoot₂ pl₂ =>
-      exact absurd (BatchProof.anySelected_of_batchProof pl₂) (by simp [hl₁])
-    | pruneLeft hl₂ leftRoot₂ pr₂ =>
-      simp only [BatchOpeningHashCovered, batchOpeningHashQueries, List.mem_cons,
-        forall_eq_or_imp] at hcovered₁ hcovered₂
-      simp only [getPutativeBatchRootWithHash] at heq
-      obtain ⟨hRoot, hR⟩ := Prod.mk.inj (hinj _ hcovered₁.1 _ hcovered₂.1 heq)
-      obtain ⟨hvr, hpr⟩ := ih v₁.2 v₂.2 pr₂ hcovered₁.2 hcovered₂.2 hR
-      refine ⟨Prod.ext (selectedValues_eq_of_not_anySelected hl₁ v₁.1 v₂.1) hvr, ?_⟩
-      rw [hpr, hRoot]
+    | pruneLeft _ _ pr₂ =>
+      simp only [BatchOpeningHashCovered, batchOpeningHashQueries, List.forall_mem_cons]
+        at hcovered₁ hcovered₂
+      obtain ⟨rfl, hR⟩ := Prod.mk.inj (hinj _ hcovered₁.1 _ hcovered₂.1 heq)
+      obtain ⟨hvr, rfl⟩ := ih _ _ _ hcovered₁.2 hcovered₂.2 hR
+      exact ⟨Prod.ext (selectedValues_eq_of_not_anySelected hl₁ _ _) hvr, rfl⟩
+    | internalBoth p₂ | pruneRight _ _ p₂ => cases hl₁.symm.trans p₂.anySelected_of_batchProof
 
 /-- **Batch opening uniqueness under a globally injective hash.** When `hashFn` is injective, two
 batch openings for the same selector that produce the same putative root must agree on both the

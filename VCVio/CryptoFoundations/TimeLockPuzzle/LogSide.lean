@@ -114,23 +114,18 @@ theorem TwoPhaseAdversary.isQueryBound_logSide {τ : Type} {free : OracleSpec.{0
     {Out : Type} {adv : TwoPhaseAdversary free (spec + side) Puzzle Out} {Q : ℕ} {b : ℕ × ℕ}
     (h : adv.IsQueryBound Q b) : adv.logSide.IsQueryBound Q b := by
   refine ⟨h.1.simulateQ_run_StateT_of_step (fun t s => ?_) [], fun σ puzzle => ?_⟩
-  · rw [sideLogPreImpl_run]
-    exact (isQueryBoundP_bind (n := if t.isRight then 1 else 0) (m := 0)
-      ((isQueryBoundP_query_iff _ _ _).2 fun ht => by simp [ht])
-      fun _ _ => isQueryBoundP_pure _ _ _).mono (by simp)
+  · rw [sideLogPreImpl_run, bind_pure_comp, isQueryBoundP_map_iff, isQueryBoundP_query_iff]
+    intro ht
+    simp [ht]
   · refine IsQueryBound.simulateQ_run_of_step (combine := (· + ·)) (mapBudget := id)
       (stepBudget := fun t _ => onlineStep t) (h.2 σ.1 puzzle) isOnlineQueryBound_bind
       (fun t _ s _ => ?_)
       (fun t b hb => by
         rcases t with n | ts
         · simp
-        · simp only [onlineCanQuery_inr] at hb
-          refine Prod.ext ?_ ?_ <;> simp <;> omega) σ.2
-    rw [sideLogOnImpl_run, ← add_zero (onlineStep t)]
-    refine isOnlineQueryBound_bind ?_ fun _ => isOnlineQueryBound_pure _ _
-    rcases t with n | ts
-    · exact (isQueryBound_query_iff _ _ _ _).2 trivial
-    · exact (isQueryBound_query_iff _ _ _ _).2 (by simp)
+        · exact Prod.ext (Nat.add_sub_of_le hb.1) (Nat.add_sub_of_le hb.2)) σ.2
+    rw [sideLogOnImpl_run, bind_pure_comp, isQueryBound_map_iff, isQueryBound_query_iff]
+    rcases t with n | ts <;> simp
 
 /-- **The instrumentation does not change the run.** Forgetting the log, the delay experiment
 against `adv.logSide` is the delay experiment against `adv`. -/
@@ -157,28 +152,12 @@ lemma length_le_of_mem_support_run_simulateQ_sideLogPreImpl {α : Type}
     {oa : OracleComp (unifSpec + (spec + side)) α} {Q : ℕ} (h : IsPreprocessingQueryBound oa Q)
     (s : List ι') {z : α × List ι'} (hz : z ∈ support ((simulateQ sideLogPreImpl oa).run s)) :
     z.2.length ≤ s.length + Q := by
-  induction oa using OracleComp.inductionOn generalizing Q s with
-  | pure x =>
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    simp
-  | query_bind t k ih =>
-    change IsQueryBoundP _ _ _ at h
-    rw [isQueryBoundP_query_bind_iff] at h
-    rw [run_simulateQ_query_bind, mem_support_bind_iff] at hz
-    obtain ⟨y, hy, hz⟩ := hz
-    have hk := ih y.1 (h.2 y.1) y.2 hz
-    rw [sideLogPreImpl_run] at hy
-    simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hy
-    obtain ⟨u, -, rfl⟩ := hy
-    rcases t with n | t | t
-    · simpa using hk
-    · have hQ := h.1
-      simp at hQ hk
-      omega
-    · have hQ := h.1
-      simp at hQ hk
-      omega
+  refine h.cost_le_of_mem_support_run_simulateQ List.length ?_ ?_ s z hz <;>
+  · intro t ht s z hz
+    rw [sideLogPreImpl_run, mem_support_bind_iff] at hz
+    obtain ⟨u, -, hz⟩ := hz
+    cases eq_of_mem_support_pure _ hz
+    rcases t with n | t | t <;> simp_all
 
 /-- An online phase with at most `b.2` points appends at most `b.2` points to the log. -/
 lemma length_le_of_mem_support_run_simulateQ_sideLogOnImpl {τ : Type}
@@ -195,15 +174,15 @@ lemma length_le_of_mem_support_run_simulateQ_sideLogOnImpl {τ : Type}
     rw [IsOnlineQueryBound, isQueryBound_query_bind_iff] at h
     rw [run_simulateQ_query_bind, mem_support_bind_iff] at hz
     obtain ⟨y, hy, hz⟩ := hz
-    have hk := ih y.1 (h.2 y.1) y.2 hz
-    rw [sideLogOnImpl_run] at hy
-    simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hy
-    obtain ⟨u, -, rfl⟩ := hy
+    refine (ih y.1 (h.2 y.1) y.2 hz).trans ?_
+    rw [sideLogOnImpl_run, mem_support_bind_iff] at hy
+    obtain ⟨u, -, hy⟩ := hy
+    cases eq_of_mem_support_pure _ hy
     rcases t with n | ts
-    · simpa using hk
-    · simp only [onlineCanQuery_inr, onlineCost_inr] at h hk
+    · simp
+    · have hts := h.1.2
       have := List.length_filterMap_le Sum.getRight? ts
-      simp at hk
+      simp
       omega
 
 /-- **The log is within the budget.** On every outcome of the delay experiment against
@@ -243,15 +222,12 @@ private lemma isSome_inr_iff_of_mem_support_sideLogPreImpl
   obtain ⟨y, hy, hz⟩ := hz
   simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
   subst hz
-  rcases t with n | t | t
+  rcases t with n | t
   · rw [unifFwdImpl.snd_eq_of_mem_support_run n c hy]
     simpa using hc x
   · rw [OracleSpec.romImpl_apply_inr] at hy
     rw [QueryImpl.withCaching_run_isSome_apply_iff _ hy, hc x]
-    simp
-  · rw [OracleSpec.romImpl_apply_inr] at hy
-    rw [QueryImpl.withCaching_run_isSome_apply_iff _ hy, hc x]
-    simp [or_assoc]
+    rcases t with t | t <;> simp [or_assoc]
 
 /-- An online step in the random oracle model, rounds answered point by point, keeps the cached
 `side` points those of `P` together with the logged ones. -/
@@ -285,22 +261,13 @@ private lemma isSome_inr_iff_of_mem_support_liftComp {α : Type}
   rw [liftComp_def, ← QueryImpl.simulateQ_compose] at hz
   refine simulateQ_run_preservesInv _ (fun c' => ∀ x, (c' (.inr x)).isSome ↔ (c (.inr x)).isSome)
     (fun t c' hc' y hy x => ?_) oa c (fun _ => Iff.rfl) z hz x
-  rw [QueryImpl.apply_compose, QueryImpl.mk_apply] at hy
-  rw [OracleComp.liftM_eq_liftM_liftM, simulateQ_query, StateT.run_map, support_map] at hy
+  rw [QueryImpl.apply_compose, QueryImpl.mk_apply, OracleComp.liftM_eq_liftM_liftM,
+    simulateQ_query, StateT.run_map, support_map] at hy
   obtain ⟨w, hw, rfl⟩ := hy
   rcases t with n | ts
-  · change w ∈ support (((unifFwdImpl (spec + side) + (spec + side).randomOracle.batch)
-      (.inl n)).run c') at hw
-    rw [QueryImpl.add_apply_inl] at hw
-    change (w.2 (.inr x)).isSome ↔ _
-    rw [unifFwdImpl.snd_eq_of_mem_support_run n c' hw]
-    exact hc' x
-  · change w ∈ support (((unifFwdImpl (spec + side) + (spec + side).randomOracle.batch)
-      (.inr (ts.map Sum.inl))).run c') at hw
-    rw [QueryImpl.add_apply_inr] at hw
-    change (w.2 (.inr x)).isSome ↔ _
-    rw [(QueryImpl.withCaching_batch_le_and_isSome_iff _ hw).2, hc' x]
-    simp
+  · simpa [unifFwdImpl.snd_eq_of_mem_support_run n c' hw] using hc' x
+  · simpa [(QueryImpl.withCaching_batch_le_and_isSome_iff (ts := ts.map Sum.inl) _ hw).2]
+      using hc' x
 
 /-- **The log is the cache of side points.** In the random-oracle run from the cache `cache` of
 the delay experiment of the puzzle `tlp` lifted to `spec + side` against `adv.logSide`, a `side`

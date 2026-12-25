@@ -53,21 +53,10 @@ theorem evalDist_boolBias_bind_coin {m : Type → Type v} [Monad m]
       let b ← coin
       let z ← if b then real else rand
       pure (b == z)]).boolBias = (𝒟[real]).boolDist 𝒟[rand] := by
-  have hgame :
-      𝒟[do
-        let b ← coin
-        let z ← if b then real else rand
-        pure (b == z)] =
-        𝒟[coin].bind fun b ↦
-          (if b then 𝒟[real] else 𝒟[rand]).bind fun z ↦ Measure.dirac (b == z) := by
-    rw [evalDist_bind_of_discrete]
-    apply Measure.bind_congr_right
-    filter_upwards [] with b
-    cases b <;> simp only [Bool.false_eq_true, ↓reduceIte, evalDist_bind_of_discrete,
-      evalDist_pure]
-  rw [hgame]
-  exact Measure.boolBias_bind_coin 𝒟[coin] 𝒟[real] 𝒟[rand]
-    htrue hfalse (by simp) (by simp)
+  rw [← Measure.boolBias_bind_coin 𝒟[coin] 𝒟[real] 𝒟[rand] htrue hfalse (by simp) (by simp),
+    evalDist_bind_of_discrete]
+  congr 2 with b : 1
+  cases b <;> simp [evalDist_bind_of_discrete]
 
 /-- The Boolean distance of two computations is the absolute difference of their probabilities of
 returning `true`. -/
@@ -78,23 +67,14 @@ theorem boolDist_evalDist_eq_absDiff {m : Type → Type v} [Monad m] [LawfulMona
   rw [Measure.boolDist, prEvent_eq_evalDist_singleton, prEvent_eq_evalDist_singleton]
 
 /-- If a lossless `mx` is at most as likely as a lossless `my` to return `true`, and also at most
-as likely to return `false`, then `𝒟[mx] = 𝒟[my]`. Under a probability measure the mass of each
-bit is one minus the mass of the other. The two inequalities are therefore equalities. -/
+as likely to return `false`, then `𝒟[mx] = 𝒟[my]`. The two inequalities give `𝒟[mx] ≤ 𝒟[my]`, and
+both measures have total mass one, so they are equal. -/
 theorem evalDist_eq_of_prEvent_le {m : Type → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m] {mx my : m Bool}
     [IsProbabilityMeasure 𝒟[mx]] [IsProbabilityMeasure 𝒟[my]]
     (ht : Pr{let x ← mx}[x = true] ≤ Pr{let x ← my}[x = true])
     (hf : Pr{let x ← mx}[x = false] ≤ Pr{let x ← my}[x = false]) : 𝒟[mx] = 𝒟[my] := by
   rw [prEvent_eq_evalDist_singleton, prEvent_eq_evalDist_singleton] at ht hf
-  have hx := Measure.apply_true_add_apply_false_eq_one 𝒟[mx]
-  have hy := Measure.apply_true_add_apply_false_eq_one 𝒟[my]
-  have htrue : 𝒟[mx] {true} = 𝒟[my] {true} := by
-    refine le_antisymm ht ?_
-    rw [ENNReal.eq_sub_of_add_eq (measure_ne_top _ _) hx,
-      ENNReal.eq_sub_of_add_eq (measure_ne_top _ _) hy]
-    exact tsub_le_tsub_left hf 1
-  have hfalse : 𝒟[mx] {false} = 𝒟[my] {false} := by
-    rw [add_comm] at hx hy
-    rw [ENNReal.eq_sub_of_add_eq (measure_ne_top _ _) hx,
-      ENNReal.eq_sub_of_add_eq (measure_ne_top _ _) hy, htrue]
-  exact Measure.ext_of_singleton fun x => by cases x <;> assumption
+  refine Measure.eq_of_le_of_isProbabilityMeasure (Measure.le_iff.mpr fun s hs ↦ ?_)
+  simp_rw [← Measure.tsum_indicator_apply_singleton _ s hs]
+  exact tsum_le_tsum fun b ↦ by cases b <;> gcongr

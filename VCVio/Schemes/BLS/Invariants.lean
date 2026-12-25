@@ -39,49 +39,15 @@ theorem indexInv_empty {V M : Type} (j : Option ℕ) :
 private theorem indexInv_insert {V M : Type} [DecidableEq M] {j : Option ℕ}
     {s : OracleState V M} (hs : IndexInv j s) (msg : M) (v : V)
     (hc : s.cache msg = none) : IndexInv j (s.insert j msg v) := by
-  constructor
-  · intro n w i hn
-    by_cases h : n = msg
-    · subst n
-      simp only [OracleState.insert, QueryCache.cacheQuery_self, Option.some.injEq,
-        Prod.mk.injEq] at hn
-      obtain ⟨rfl, rfl⟩ := hn
-      exact Nat.lt_succ_self _
-    · simp only [OracleState.insert, QueryCache.cacheQuery_of_ne _ _ h] at hn
-      exact (hs.bounded n w i hn).trans_le (Nat.le_succ _)
-  · intro m n a b i hm hn
-    by_cases hm' : m = msg <;> by_cases hn' : n = msg
-    · exact hm'.trans hn'.symm
-    · subst m
-      simp only [OracleState.insert, QueryCache.cacheQuery_self, Option.some.injEq,
-        Prod.mk.injEq] at hm
-      simp only [OracleState.insert, QueryCache.cacheQuery_of_ne _ _ hn'] at hn
-      have := hs.bounded n b i hn
-      omega
-    · subst n
-      simp only [OracleState.insert, QueryCache.cacheQuery_self, Option.some.injEq,
-        Prod.mk.injEq] at hn
-      simp only [OracleState.insert, QueryCache.cacheQuery_of_ne _ _ hm'] at hm
-      have := hs.bounded m a i hm
-      omega
-    · simp only [OracleState.insert, QueryCache.cacheQuery_of_ne _ _ hm'] at hm
-      simp only [OracleState.insert, QueryCache.cacheQuery_of_ne _ _ hn'] at hn
-      exact hs.unique m n a b i hm hn
-  · intro hb
-    obtain ⟨n, hn, w, i, hi, he⟩ := hs.flagged hb
-    have hne : n ≠ msg := by rintro rfl; simp [hc] at he
-    exact ⟨n, hn, w, i, hi, by simpa [OracleState.insert, hne] using he⟩
+  obtain ⟨hb, hu, hf⟩ := hs
+  constructor <;> grind (splitImp := true) [OracleState.insert]
 
 private theorem indexInv_recordSign {V M : Type} {j : Option ℕ}
     {s : OracleState V M} (hs : IndexInv j s) (msg : M) (v : V) (i : ℕ)
     (hc : s.cache msg = some (v, i)) : IndexInv j (s.recordSign j msg i) := by
   refine ⟨hs.bounded, hs.unique, ?_⟩
-  intro hb
-  simp only [OracleState.recordSign, Bool.or_eq_true, decide_eq_true_eq] at hb
-  rcases hb with hb | hj
-  · obtain ⟨n, hn, w, k, hk, he⟩ := hs.flagged hb
-    exact ⟨n, List.mem_append_left _ hn, w, k, hk, he⟩
-  · exact ⟨msg, List.mem_append_right _ (by simp), v, i, hj, hc⟩
+  obtain ⟨-, -, hf⟩ := hs
+  grind [OracleState.recordSign]
 
 /-- Reading an indexed entry preserves the invariant and leaves that entry in the cache. -/
 theorem indexedEntry_support_inv {V M : Type} [DecidableEq M]
@@ -89,43 +55,28 @@ theorem indexedEntry_support_inv {V M : Type} [DecidableEq M]
     (hs : IndexInv j s) (z : (V × ℕ) × OracleState V M)
     (hz : z ∈ support ((indexedEntry draw j msg).run s)) :
     IndexInv j z.2 ∧ z.2.cache msg = some z.1 := by
-  cases hc : s.cache msg with
-  | some v =>
-    simp only [indexedEntry, StateT.run, hc, support_pure, Set.mem_singleton_iff] at hz
-    subst z
-    exact ⟨hs, hc⟩
-  | none =>
-    simp only [indexedEntry, StateT.run, hc, support_map, Set.mem_image] at hz
-    obtain ⟨v, _, rfl⟩ := hz
-    exact ⟨indexInv_insert hs msg v hc, by simp [OracleState.insert]⟩
+  cases hc : s.cache msg <;>
+    grind [indexedEntry, StateT.run, OracleState.insert, indexInv_insert]
 
 /-- Every combined hash/signing step preserves the cache and abort invariants. -/
 theorem indexedOracle_preserves_indexInv {V M G : Type} [DecidableEq M]
     (draw : ℕ → ProbComp V) (hash sign : V → G) (j : Option ℕ) :
     QueryImpl.PreservesInv (indexedOracle (M := M) draw hash sign j) (IndexInv j) := by
   intro t s hs z hz
-  rcases t with (t | msg) | msg
-  · change z ∈ support ((fun v => (v, s)) <$> (unifSpec.query t : ProbComp _)) at hz
-    obtain ⟨_, _, rfl⟩ := mem_support_map_peel _ _ hz
-    exact hs
-  · rw [indexedOracle_run_hash, support_map, Set.mem_image] at hz
-    obtain ⟨w, hw, rfl⟩ := hz
-    exact (indexedEntry_support_inv draw j msg s hs w hw).1
-  · rw [indexedOracle_run_sign, support_map, Set.mem_image] at hz
-    obtain ⟨w, hw, rfl⟩ := hz
-    obtain ⟨hi, hc⟩ := indexedEntry_support_inv draw j msg s hs w hw
+  rcases t with (t | msg) | msg <;> obtain ⟨w, hw, rfl⟩ := mem_support_map_peel _ _ hz
+  · exact hs
+  · exact (indexedEntry_support_inv draw j msg s hs w hw).1
+  · obtain ⟨hi, hc⟩ := indexedEntry_support_inv draw j msg s hs w hw
     exact indexInv_recordSign hi msg w.1.1 w.1.2 hc
 
 /-- A fresh message at the guessed index implies that no abort has occurred. -/
 theorem IndexInv.not_bad_of_fresh {V M : Type} {j : ℕ} {s : OracleState V M}
     (hs : IndexInv (some j) s) {msg : M} {v : V}
     (hc : s.cache msg = some (v, j)) (hf : msg ∉ s.signed) : s.bad = false := by
-  cases hb : s.bad with
-  | false => rfl
-  | true =>
-    obtain ⟨n, hn, w, i, hi, he⟩ := hs.flagged hb
-    cases Option.some.inj hi
-    exact False.elim (hf ((hs.unique n msg w v j he hc) ▸ hn))
+  by_contra hb
+  obtain ⟨n, hn, w, i, hi, he⟩ := hs.flagged (by simpa using hb)
+  cases hi
+  exact hf (hs.unique n msg w v j he hc ▸ hn)
 
 /-- The selected scalar has not yet been drawn exactly while the counter has not passed
 its index; entries at that index agree with the recorded scalar. -/
@@ -143,25 +94,7 @@ theorem selectionInv_empty {V M : Type} (j : ℕ) :
 private theorem selectionInv_insert {V M : Type} [DecidableEq M] {j : ℕ}
     {s : OracleState V M} (hs : SelectionInv j s) (msg : M) (v : V) :
     SelectionInv j (s.insert (some j) msg v) := by
-  constructor
-  · by_cases hj : j = s.count
-    · simp [OracleState.insert, hj]
-    · simpa [OracleState.insert, hj, hs.pending] using
-        (show s.count ≤ j ↔ s.count + 1 ≤ j by omega)
-  · intro n w hn
-    by_cases h : n = msg
-    · subst n
-      simp only [OracleState.insert, QueryCache.cacheQuery_self, Option.some.injEq,
-        Prod.mk.injEq] at hn
-      obtain ⟨rfl, rfl⟩ := hn
-      simp [OracleState.insert]
-    · simp only [OracleState.insert, QueryCache.cacheQuery_of_ne _ _ h] at hn
-      have he := hs.selected n w hn
-      have hj : j ≠ s.count := by
-        intro hj
-        have := hs.pending.mpr (by omega)
-        simp [he] at this
-      simp [OracleState.insert, hj, he]
+  constructor <;> grind [OracleState.insert, hs.pending, hs.selected]
 
 /-- Every combined hash/signing step preserves the selected-value invariant. -/
 theorem indexedOracle_preserves_selectionInv {V M G : Type} [DecidableEq M]
@@ -170,42 +103,19 @@ theorem indexedOracle_preserves_selectionInv {V M G : Type} [DecidableEq M]
   have hentry (msg : M) (s : OracleState V M) (hs : SelectionInv j s)
       (z : (V × ℕ) × OracleState V M)
       (hz : z ∈ support ((indexedEntry draw (some j) msg).run s)) : SelectionInv j z.2 := by
-    cases hc : s.cache msg with
-    | some v =>
-      simp only [indexedEntry, StateT.run, hc, support_pure, Set.mem_singleton_iff] at hz
-      subst z
-      exact hs
-    | none =>
-      simp only [indexedEntry, StateT.run, hc, support_map, Set.mem_image] at hz
-      obtain ⟨v, _, rfl⟩ := hz
-      exact selectionInv_insert hs msg v
+    cases hc : s.cache msg <;> grind [indexedEntry, StateT.run, selectionInv_insert]
   intro t s hs z hz
-  rcases t with (t | msg) | msg
-  · change z ∈ support ((fun v => (v, s)) <$> (unifSpec.query t : ProbComp _)) at hz
-    obtain ⟨_, _, rfl⟩ := mem_support_map_peel _ _ hz
-    exact hs
-  · rw [indexedOracle_run_hash, support_map, Set.mem_image] at hz
-    obtain ⟨w, hw, rfl⟩ := hz
-    exact hentry msg s hs w hw
-  · rw [indexedOracle_run_sign, support_map, Set.mem_image] at hz
-    obtain ⟨w, hw, rfl⟩ := hz
-    obtain ⟨hp, he⟩ := hentry msg s hs w hw
-    exact ⟨hp, he⟩
+  rcases t with (t | msg) | msg <;> obtain ⟨w, hw, rfl⟩ := mem_support_map_peel _ _ hz
+  · exact hs
+  · exact hentry msg s hs w hw
+  · exact ⟨(hentry msg s hs w hw).pending, (hentry msg s hs w hw).selected⟩
 
 /-- A hash lookup inserts at most one new message. -/
 private theorem indexedEntry_count_le {V M : Type} [DecidableEq M]
     (draw : ℕ → ProbComp V) (j : Option ℕ) (msg : M) (s : OracleState V M)
     (z : (V × ℕ) × OracleState V M)
     (hz : z ∈ support ((indexedEntry draw j msg).run s)) : z.2.count ≤ s.count + 1 := by
-  cases hc : s.cache msg with
-  | some v =>
-    simp only [indexedEntry, StateT.run, hc, support_pure, Set.mem_singleton_iff] at hz
-    subst z
-    exact Nat.le_succ _
-  | none =>
-    simp only [indexedEntry, StateT.run, hc, support_map, Set.mem_image] at hz
-    obtain ⟨v, _, rfl⟩ := hz
-    exact le_rfl
+  cases hc : s.cache msg <;> grind [indexedEntry, StateT.run, OracleState.insert]
 
 /-- The number of distinct inserted messages is bounded by the sum of the direct-hash and
 signing-query budgets, independently of the response distribution. -/
@@ -222,19 +132,13 @@ theorem simulateQ_indexedOracle_count_le {V M G α : Type} [DecidableEq M]
     (fun t ht st w hw => by
       rcases t with (t | msg) | msg
       · simp at ht
-      · rw [indexedOracle_run_hash] at hw
-        obtain ⟨w', hw', rfl⟩ := mem_support_map_peel _ _ hw
-        exact indexedEntry_count_le draw j msg st w' hw'
-      · rw [indexedOracle_run_sign] at hw
+      all_goals
         obtain ⟨w', hw', rfl⟩ := mem_support_map_peel _ _ hw
         exact indexedEntry_count_le draw j msg st w' hw')
     (fun t ht st w hw => by
-      rcases t with (t | msg) | msg
-      · rw [indexedOracle_run_unif] at hw
-        obtain ⟨v, _, rfl⟩ := mem_support_map_peel _ _ hw
-        exact le_rfl
-      · simp at ht
-      · simp at ht) s z hz
+      rcases t with (t | msg) | msg <;> simp at ht
+      obtain ⟨v, _, rfl⟩ := mem_support_map_peel _ _ hw
+      exact le_rfl) s z hz
   omega
 
 end BLS
