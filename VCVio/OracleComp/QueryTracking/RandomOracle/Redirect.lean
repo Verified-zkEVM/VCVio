@@ -62,10 +62,7 @@ elsewhere. -/
 
 /-- The restriction of a cache lies below the cache. -/
 theorem filter_le (p : spec.Domain → Prop) [DecidablePred p] (c : spec.QueryCache) :
-    filter p c ≤ c := fun t u ht => by
-  rw [filter_apply] at ht
-  split_ifs at ht
-  exact ht
+    filter p c ≤ c := fun t u ht => by simp_all
 
 /-- A cache below `c` whose entries all lie at points satisfying `p` is below the restriction of
 `c` to `p`. -/
@@ -88,9 +85,7 @@ theorem simulateQ_toPartialImpl_filter_eq_of_allQueriesSatisfy (c : spec.QueryCa
   | pure x => rfl
   | query_bind t k ih =>
     rw [allQueriesSatisfy_query_bind_iff] at h
-    simp only [simulateQ_bind, simulateQ_spec_query, toPartialImpl_apply, filter_apply, h.1,
-      ↓reduceIte]
-    exact congrArg _ (funext fun u => ih u (h.2 u))
+    simp [h.1, ih _ (h.2 _)]
 
 /-- A replay settled on `c` and settled on the restriction to `p` of a larger cache is settled,
 with the latter value, on the restriction of `c` to `p`. -/
@@ -143,8 +138,7 @@ theorem viewBy_mono {c c' : spec'.QueryCache} (h : c ≤ c')
 /-- At a point that `ρ` passes on unchanged, the view of `c` through `ρ` is the entry of `c`. -/
 theorem viewBy_apply_of_eq_query {ρ : QueryImpl spec (OracleComp spec)} {t : spec.Domain}
     (ht : ρ t = query t) (c : spec.QueryCache) : c.viewBy ρ t = c t := by
-  rw [viewBy_apply, ht]
-  simp
+  simp [ht]
 
 /-- The view of `c` through `ρ` extends the restriction of `c` to points that `ρ` passes on
 unchanged. -/
@@ -179,8 +173,7 @@ theorem forall_of_simulateQ_toPartialImpl_filter_fst_of_mem_support_run_romImpl
   | pure x =>
     rw [simulateQ_pure, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
     subst hz
-    intro t h h'
-    simp [h] at h'
+    simp_all
   | query_bind t k ih =>
     rw [simulateQ_bind, simulateQ_spec_query, simulateQ_bind, StateT.run_bind,
       mem_support_bind_iff] at hz
@@ -202,13 +195,8 @@ theorem forall_of_simulateQ_toPartialImpl_filter_fst_of_mem_support_run_romImpl
     intro t' ht' hz'
     by_cases ht : t' = t
     · exact ht ▸ hp
-    · refine ih _ h₂ hb t' ?_ hz'
-      have hiff := QueryImpl.withCaching_run_isSome_apply_iff
-        (uniformSampleImpl (spec := spec₁ + spec₂)) h₁ (.inl t')
-      cases hc : c₁ (.inl t') with
-      | none => rfl
-      | some v =>
-        have := hiff.1 (by simp [hc])
-        simp [ht', ht] at this
+    · refine ih _ h₂ hb t' (Option.not_isSome_iff_eq_none.1 fun h => ?_) hz'
+      simpa [ht', ht] using (QueryImpl.withCaching_run_isSome_apply_iff
+        (uniformSampleImpl (spec := spec₁ + spec₂)) h₁ (.inl t')).1 h
 
 end OracleComp

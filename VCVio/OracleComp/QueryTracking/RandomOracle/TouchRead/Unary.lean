@@ -26,10 +26,8 @@ variable {ι : Type} {pub : OracleSpec ι} {X K R : Type} (G : CanonicalGraph pu
 
 private theorem childVals_singleton {k : K} {c : X ⊕ K} {v : R}
     {st : RelabelState pub X K R} (hch : G.ch k = [c]) (hv : st.2 c = some v) :
-    G.childVals st k = some [v] := by
-  apply G.childVals_eq_some_iff.mpr
-  rw [hch]
-  exact List.Forall₂.cons hv List.Forall₂.nil
+    G.childVals st k = some [v] :=
+  G.childVals_eq_some_iff.mpr (hch ▸ .cons hv .nil)
 
 variable [DecidableEq ι] [DecidableEq X] [DecidableEq K]
   [SampleableType R] [∀ t, SampleableType (pub.Range t)]

@@ -173,18 +173,9 @@ noncomputable def merge (s : S) (st : SplitCache pub X R) : pub.QueryCache :=
 theorem merge_apply_of_enc_eq (s : S) (st : SplitCache pub X R) {x : X} {t : ι}
     (hx : E.enc s x = t) :
     (E.merge s st) t = (st.2 x).map (cast (E.range_eq_of_enc_eq hx).symm) := by
-  have key : ∀ y (hy : E.enc s y = t),
-      (st.2 y).map (cast (E.range_eq_of_enc_eq hy).symm) =
-        (st.2 x).map (cast (E.range_eq_of_enc_eq hx).symm) := by
-    intro y hy
-    obtain rfl := E.injective s (hy.trans hx.symm)
-    rfl
-  simp only [merge, QueryCache.ofFn_apply]
-  split
-  · rename_i h
-    exact key _ h.choose_spec
-  · rename_i h
-    exact absurd ⟨x, hx⟩ h
+  have h : ∃ y, E.enc s y = t := ⟨x, hx⟩
+  obtain rfl : x = h.choose := E.injective s (hx.trans h.choose_spec.symm)
+  simp only [merge, QueryCache.ofFn_apply, h, ↓reduceDIte]
 
 /-- The merged cache at `E.enc s x` reads the table at `x`. -/
 theorem merge_apply_enc (s : S) (st : SplitCache pub X R) (x : X) :
@@ -203,17 +194,12 @@ theorem le_merge_of_not_exists_isSome {s : S} {C : pub.QueryCache} (D : (X →�
   intro t u ht
   by_cases hx : ∃ x, E.enc s x = t
   · obtain ⟨x, rfl⟩ := hx
-    exact absurd ⟨x, by rw [ht]; rfl⟩ h
-  · rw [E.merge_apply_of_not_exists s _ hx]
-    exact ht
+    exact absurd ⟨x, by simp [ht]⟩ h
+  · rwa [E.merge_apply_of_not_exists s _ hx]
 
 /-- Merging two empty caches gives the empty cache. -/
 @[simp] theorem merge_empty (s : S) : E.merge s ((∅, ∅) : SplitCache pub X R) = ∅ := by
-  refine QueryCache.ext fun t ↦ ?_
-  by_cases ht : ∃ x, E.enc s x = t
-  · obtain ⟨x, rfl⟩ := ht
-    simp only [merge_apply_enc, QueryCache.empty_apply, Option.map_none]
-  · simp only [E.merge_apply_of_not_exists s _ ht, QueryCache.empty_apply]
+  exact QueryCache.ext fun t ↦ by simp [merge]
 
 open Classical in
 /-- Whether a query is a public query at a point `E.enc s x`. -/
@@ -224,10 +210,7 @@ open Classical in
 /-- `E.encodedQuery s` holds exactly at the public queries at the points `E.enc s x`. -/
 theorem encodedQuery_eq_true_iff (s : S) (t : (pub.withDerivations X R).Domain) :
     E.encodedQuery s t = true ↔ ∃ x, .inl (.inr (E.enc s x)) = t := by
-  rcases t with (n | t) | x
-  · simp only [encodedQuery, Bool.false_eq_true, Sum.inl.injEq, reduceCtorEq, exists_false]
-  · simp only [encodedQuery, decide_eq_true_eq, Sum.inl.injEq, Sum.inr.injEq]
-  · simp only [encodedQuery, Bool.false_eq_true, reduceCtorEq, exists_false]
+  rcases t with (n | t) | x <;> simp [encodedQuery]
 
 /-- Answer a derivation query `x` by the public query at `E.enc s x`. -/
 @[expose, simps] def deriveImpl (s : S) :
@@ -265,7 +248,7 @@ theorem merge_cacheQuery_table [DecidableEq X] (s : S) (st : SplitCache pub X R)
     dsimp only
     by_cases hy : y = x
     · subst hy
-      simp only [QueryCache.cacheQuery_self, Option.map_some, cast_cast, cast_eq]
+      simp
     · rw [QueryCache.cacheQuery_of_ne _ _ hy,
         QueryCache.cacheQuery_of_ne _ _ fun h ↦ hy (E.injective s h), merge_apply_enc]
   · rw [E.merge_apply_of_not_exists s _ ht,
@@ -283,7 +266,7 @@ theorem merge_cacheQuery_public (s : S) (st : SplitCache pub X R) {t : ι}
     dsimp only
     by_cases h : t' = t
     · subst h
-      simp only [QueryCache.cacheQuery_self]
+      simp
     · rw [QueryCache.cacheQuery_of_ne _ _ h, QueryCache.cacheQuery_of_ne _ _ h,
         E.merge_apply_of_not_exists s _ ht']
 
@@ -354,15 +337,9 @@ noncomputable def coupledImpl (s : S) :
 theorem coupledImpl_run_of_enc_eq (s : S) {x : X} {t : ι} (hx : E.enc s x = t)
     (st : SplitCache pub X R × Bool) :
     (E.coupledImpl s (.inl (.inr t))).run st = E.encodedStep s x hx st := by
-  simp only [coupledImpl, StateT.run_mk]
-  have key : ∀ y (hy : E.enc s y = t), E.encodedStep s y hy st = E.encodedStep s x hx st := by
-    intro y hy
-    obtain rfl := E.injective s (hy.trans hx.symm)
-    rfl
-  split
-  · exact key _ _
-  · rename_i h
-    exact absurd ⟨x, hx⟩ h
+  have h : ∃ y, E.enc s y = t := ⟨x, hx⟩
+  obtain rfl : x = h.choose := E.injective s (hx.trans h.choose_spec.symm)
+  simp only [coupledImpl, StateT.run_mk, h, ↓reduceDIte]
 
 /-- A public query of the coupled real game at a point that encodes nothing is answered from the
 public cache. -/
@@ -370,11 +347,7 @@ theorem coupledImpl_run_of_not_exists (s : S) {t : ι} (ht : ¬∃ x, E.enc s x 
     (st : SplitCache pub X R × Bool) :
     (E.coupledImpl s (.inl (.inr t))).run st =
       (fun z => (z.1, ((z.2, st.1.2), st.2))) <$> (pub.randomOracle t).run st.1.1 := by
-  simp only [coupledImpl, StateT.run_mk]
-  split
-  · rename_i h
-    exact absurd h ht
-  · rfl
+  simp only [coupledImpl, StateT.run_mk, ht, ↓reduceDIte]
 
 /-- Forgetting the flag and merging the split state turns the coupled game into the real one. -/
 theorem map_run_simulateQ_coupledImpl (s : S) {α : Type}
@@ -383,38 +356,19 @@ theorem map_run_simulateQ_coupledImpl (s : S) {α : Type}
       (simulateQ (E.realImpl s) oa).run (E.merge s st.1) := by
   refine map_run_simulateQ_eq_of_query_map_eq _ _ _ (fun t st ↦ ?_) oa st
   rcases t with (n | t) | x
-  · simp only [coupledImpl, StateT.run_mk, realImpl_run_unif, Functor.map_map, Prod.map_apply,
-      id_eq, Function.comp_apply]
+  · simp only [coupledImpl, StateT.run_mk, realImpl_run_unif, Functor.map_map]
     rfl
   · by_cases ht : ∃ x, E.enc s x = t
     · obtain ⟨x, rfl⟩ := ht
       rw [E.coupledImpl_run_of_enc_eq s rfl, realImpl_run_pub, randomOracle.run_eq,
-        Function.comp_apply, merge_apply_enc]
-      unfold encodedStep
-      cases hT : st.1.2 x with
-      | some v => simp
-      | none =>
-        simp only [Option.map_none, map_bind, map_pure, Prod.map_apply, id_eq]
-        refine bind_congr fun u ↦ ?_
-        rw [← merge_cacheQuery_table]
-        rfl
+        Function.comp_apply, merge_apply_enc, encodedStep]
+      cases hT : st.1.2 x <;> simp [merge_cacheQuery_table]
     · rw [E.coupledImpl_run_of_not_exists s ht, realImpl_run_pub, randomOracle.run_eq,
         randomOracle.run_eq, Function.comp_apply, E.merge_apply_of_not_exists s _ ht]
-      cases hc : st.1.1 t with
-      | some v => simp
-      | none =>
-        simp only [map_bind, map_pure, Prod.map_apply, id_eq, Function.comp_apply]
-        refine bind_congr fun u ↦ ?_
-        rw [← E.merge_cacheQuery_public s _ ht]
+      cases hc : st.1.1 t <;> simp [E.merge_cacheQuery_public s _ ht]
   · rw [realImpl_run_derive, randomOracle.run_eq, Function.comp_apply, merge_apply_enc]
     simp only [coupledImpl, StateT.run_mk]
-    cases hT : st.1.2 x with
-    | some v => simp [cast_cast]
-    | none =>
-      simp only [Option.map_none, map_bind, map_pure, Prod.map_apply, id_eq]
-      refine bind_congr fun u ↦ ?_
-      rw [← merge_cacheQuery_table]
-      rfl
+    cases hT : st.1.2 x <;> simp [merge_cacheQuery_table]
 
 /-! ## The ideal game and its flagged form -/
 
@@ -470,10 +424,7 @@ theorem map_run_simulateQ_flaggedIdealImpl (s : S) {α : Type}
 theorem flaggedIdealImpl_preservesInv (s : S) :
     QueryImpl.PreservesInv (E.flaggedIdealImpl s) fun st ↦ st.2 = true := by
   intro t st hst z hz
-  simp only [flaggedIdealImpl, QueryImpl.extendState_apply, support_bind, support_pure,
-    Set.mem_iUnion, Set.mem_singleton_iff] at hz
-  obtain ⟨_, -, rfl⟩ := hz
-  simp [hst]
+  simp [((QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz).2, hst]
 
 /-- Off the flag, the coupled real game and the flagged ideal game take identically distributed
 steps: they differ only in the samplers of the derivation answers, both uniform on `R`, and on
@@ -481,40 +432,28 @@ public queries at encoded points, which raise the flag in both. -/
 theorem agreeUntilBad_coupledImpl_flaggedIdealImpl (s : S) :
     QueryImpl.AgreeUntilBad (E.coupledImpl s) (E.flaggedIdealImpl s) fun st ↦ st.2 = true := by
   rintro t ⟨⟨c, T⟩, f⟩ hf Q
-  simp only [Bool.not_eq_true] at hf
-  subst hf
-  rcases t with (n | t) | x
-  · have h : (E.coupledImpl s (.inl (.inl n))).run ((c, T), false) =
-        (E.flaggedIdealImpl s (.inl (.inl n))).run ((c, T), false) := by
-      simp [coupledImpl, flaggedIdealImpl, idealImpl, encodedQuery]
+  obtain rfl : f = false := by simpa using hf
+  -- Off the encoded points and the fresh derivations, the two steps are the same computation.
+  have of_run_eq (h : (E.coupledImpl s t).run ((c, T), false) =
+      (E.flaggedIdealImpl s t).run ((c, T), false)) :
+      Pr{let z ← (E.coupledImpl s t).run ((c, T), false)}[Q z ∧ ¬z.2.2 = true] =
+        Pr{let z ← (E.flaggedIdealImpl s t).run ((c, T), false)}[Q z ∧ ¬z.2.2 = true] := by
     rw [h]
+  rcases t with (n | t) | x
+  · exact of_run_eq (by simp [coupledImpl, flaggedIdealImpl, idealImpl, encodedQuery])
   · by_cases ht : ∃ x, E.enc s x = t
     · obtain ⟨x, rfl⟩ := ht
       refine (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' ↦ hz'.2 ?_).trans
         (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' ↦ hz'.2 ?_).symm
-      · rw [E.coupledImpl_run_of_enc_eq s rfl] at hz
-        unfold encodedStep at hz
-        split at hz
-        · simp only [support_pure, Set.mem_singleton_iff] at hz
-          rw [hz]
-        · simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hz
-          obtain ⟨_, -, rfl⟩ := hz
-          rfl
-      · simp only [flaggedIdealImpl, QueryImpl.extendState_apply, support_bind, support_pure,
-          Set.mem_iUnion, Set.mem_singleton_iff] at hz
-        obtain ⟨_, -, rfl⟩ := hz
-        simp [encodedQuery]
-    · have h : (E.coupledImpl s (.inl (.inr t))).run ((c, T), false) =
-          (E.flaggedIdealImpl s (.inl (.inr t))).run ((c, T), false) := by
-        rw [E.coupledImpl_run_of_not_exists s ht]
-        simp [flaggedIdealImpl, idealImpl, encodedQuery, ht]
-      rw [h]
+      · rw [E.coupledImpl_run_of_enc_eq s rfl, encodedStep] at hz
+        cases hT : T x <;> simp [hT] at hz <;> grind
+      · simp [((QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz).2, encodedQuery]
+    · refine of_run_eq ?_
+      rw [E.coupledImpl_run_of_not_exists s ht]
+      simp [flaggedIdealImpl, idealImpl, encodedQuery, ht]
   · cases hT : T x with
     | some v =>
-      have h : (E.coupledImpl s (.inr x)).run ((c, T), false) =
-          (E.flaggedIdealImpl s (.inr x)).run ((c, T), false) := by
-        simp [coupledImpl, flaggedIdealImpl, idealImpl, hT, encodedQuery]
-      rw [h]
+      exact of_run_eq (by simp [coupledImpl, flaggedIdealImpl, idealImpl, hT, encodedQuery])
     | none =>
       have h₁ : (E.coupledImpl s (.inr x)).run ((c, T), false) =
           (fun u ↦ (u, ((c, T.cacheQuery x u), false))) <$>
@@ -562,16 +501,11 @@ theorem isSome_fst_apply_iff_of_mem_support_idealImpl {t : (pub.withDerivations 
     {st : SplitCache pub X R} {w : (pub.withDerivations X R).Range t × SplitCache pub X R}
     (hw : w ∈ support ((idealImpl pub X R t).run st)) (t' : ι) :
     (w.2.1 t').isSome ↔ (st.1 t').isSome ∨ .inl (.inr t') = t := by
-  rcases t with (n | t) | x
-  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
-    obtain ⟨u, -, rfl⟩ := hw
-    simp only [Sum.inl.injEq, reduceCtorEq, or_false]
-  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
+  rcases t with (n | t) | x <;> rw [idealImpl_apply, StateT.run_mk, support_map] at hw <;>
     obtain ⟨y, hy, rfl⟩ := hw
-    rw [QueryImpl.withCaching_run_isSome_apply_iff _ hy, Sum.inl.injEq, Sum.inr.injEq]
-  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
-    obtain ⟨y, -, rfl⟩ := hw
-    simp only [reduceCtorEq, or_false]
+  · simp
+  · simp [QueryImpl.withCaching_run_isSome_apply_iff _ hy]
+  · simp
 
 /-- A step of the ideal game draws a derivation exactly when the derivation was drawn before the
 step or is the step's query. -/
@@ -579,31 +513,20 @@ theorem isSome_snd_apply_iff_of_mem_support_idealImpl {t : (pub.withDerivations 
     {st : SplitCache pub X R} {w : (pub.withDerivations X R).Range t × SplitCache pub X R}
     (hw : w ∈ support ((idealImpl pub X R t).run st)) (x' : X) :
     (w.2.2 x').isSome ↔ (st.2 x').isSome ∨ .inr x' = t := by
-  rcases t with (n | t) | x
-  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
-    obtain ⟨u, -, rfl⟩ := hw
-    simp only [reduceCtorEq, or_false]
-  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
-    obtain ⟨y, -, rfl⟩ := hw
-    simp only [reduceCtorEq, or_false]
-  · simp only [idealImpl_apply, StateT.run_mk, support_map, Set.mem_image] at hw
+  rcases t with (n | t) | x <;> rw [idealImpl_apply, StateT.run_mk, support_map] at hw <;>
     obtain ⟨y, hy, rfl⟩ := hw
-    rw [QueryImpl.withCaching_run_isSome_apply_iff _ hy, Sum.inr.injEq]
+  · simp
+  · simp
+  · simp [QueryImpl.withCaching_run_isSome_apply_iff _ hy]
 
 /-- A probabilistic computation lifted into the derivation world runs in the ideal game as
 itself, leaving the state unchanged. -/
 theorem run_simulateQ_idealImpl_liftM {α : Type} (oa : ProbComp α) (st : SplitCache pub X R) :
     (simulateQ (idealImpl pub X R) (liftM oa : OracleComp (pub.withDerivations X R) α)).run st =
       (·, st) <$> oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind n k ih =>
-    simp only [liftM_bind, simulateQ_bind, StateT.run_bind, map_bind]
-    have h1 : (simulateQ (idealImpl pub X R) (liftM (liftM (OracleSpec.query n) : ProbComp _) :
-        OracleComp (pub.withDerivations X R) _)).run st =
-          (fun u => (u, st)) <$> (liftM (OracleSpec.query n) : ProbComp _) := rfl
-    rw [h1, bind_map_left]
-    exact bind_congr fun u => ih u
+  rw [QueryImpl.simulateQ_liftM_eq_of_query _
+    ((QueryImpl.id' unifSpec).liftTarget (StateT (SplitCache pub X R) ProbComp)) fun _ => rfl,
+    simulateQ_liftTarget, simulateQ_id', StateT.run_liftM, bind_pure_comp]
 
 /-- From empty states, the flag of the flagged ideal game is raised exactly when the final public
 cache holds a point encoded under `s`. -/
@@ -630,8 +553,8 @@ theorem idealImpl_cachesOnlyQueryPoint :
     QueryImpl.CachesOnlyQueryPoint (idealImpl pub X R) (fun st ↦ {t | (st.1 t).isSome})
       (Sum.elim (Sum.elim (fun _ ↦ none) some) fun _ ↦ none) := by
   intro t st w hw t' ht'
-  refine ((isSome_fst_apply_iff_of_mem_support_idealImpl hw t').1 ht').imp id fun h ↦ ?_
-  subst h
+  refine ((isSome_fst_apply_iff_of_mem_support_idealImpl hw t').1 ht').imp_right ?_
+  rintro rfl
   rfl
 
 /-- A step of the ideal game caches at most one new point of a set `D`, and none unless the step is
@@ -659,11 +582,7 @@ theorem lintegral_encard_inter_setOf_isSome_le_expectedSimulatedQueryCount {D : 
     (fun st ↦ ((D ∩ {t | (st.1 t).isSome}).encard : ℝ≥0∞)) (fun t st w hw ↦ ?_) oa
     (∅, ∅)).trans_eq ?_
   · have hle := encard_inter_setOf_isSome_le_add_of_mem_support_idealImpl hp hw
-    by_cases hpt : p t
-    · simp only [hpt, ↓reduceIte] at hle ⊢
-      exact_mod_cast hle
-    · simp only [hpt, ↓reduceIte, add_zero] at hle ⊢
-      exact_mod_cast hle
+    by_cases hpt : p t <;> simp only [hpt, ↓reduceIte, add_zero] at hle ⊢ <;> exact_mod_cast hle
   · simp only [QueryCache.empty_apply, Option.isSome_none, Bool.false_eq_true, Set.ofPred_false,
       Set.inter_empty, Set.encard_empty, ENat.toENNReal_zero, zero_add]
 
@@ -728,32 +647,14 @@ theorem prEvent_flaggedIdealImpl_le_mul_expectedSimulatedQueryCount {ms : ProbCo
     rw [← E.map_run_simulateQ_flaggedIdealImpl s oa (∅, ∅) false, prEvent_map]
     exact prEvent_congr_of_support _ _ _ fun z hz ↦
       E.flag_eq_true_iff_of_mem_support_flaggedIdealImpl s oa hz
-  have hswap : Pr{
-      let s ← ms
-      let z ← (simulateQ (E.flaggedIdealImpl s) oa).run ((∅, ∅), false)}[z.2.2 = true] =
-      Pr{
-        let s ← ms
-        let w ← (simulateQ (idealImpl pub X R) oa).run (∅, ∅)}[
-        ∃ x, (w.2.1 (E.enc s x)).isSome] := by
-    let _ : MeasurableSpace S := ⊤
-    simp only [prEvent_bind_bind_eq_lintegral_of_discrete]
-    exact lintegral_congr hflag
-  rw [hswap, OracleComp.prEvent_bind_map_swap]
-  let run := (simulateQ (idealImpl pub X R) oa).run (∅, ∅)
   let _ : MeasurableSpace (α × SplitCache pub X R) := ⊤
-  calc Pr{let w ← run; let s ← ms}[∃ x, (w.2.1 (E.enc s x)).isSome]
-      = ∫⁻ w, Pr{let s ← ms}[∃ x, (w.2.1 (E.enc s x)).isSome] ∂𝒟[run] :=
-        prEvent_bind_bind_eq_lintegral_of_discrete _ _ _
-    _ ≤ ∫⁻ w, ε * ((D ∩ {t | (w.2.1 t).isSome}).encard : ℝ≥0∞) ∂𝒟[run] :=
-        lintegral_mono fun w ↦ E.prEvent_exists_isSome_apply_enc_le hε hencD w.2.1
-    _ = ε * ∫⁻ w, ((D ∩ {t | (w.2.1 t).isSome}).encard : ℝ≥0∞) ∂𝒟[run] :=
-        lintegral_const_mul _ Measurable.of_discrete
-    _ = ε * ∫⁻ r, r ∂𝒟[(fun w : α × SplitCache pub X R ↦
-          ((D ∩ {t | (w.2.1 t).isSome}).encard : ℝ≥0∞)) <$> run] := by
-        rw [lintegral_id_evalDist_map]
-    _ ≤ ε * expectedSimulatedQueryCount (idealImpl pub X R) p oa (∅, ∅) := by
-        gcongr
-        exact lintegral_encard_inter_setOf_isSome_le_expectedSimulatedQueryCount hD oa
+  rw [prEvent_bind_congr_of_forall ms _ _ _ _ hflag, OracleComp.prEvent_bind_map_swap,
+    prEvent_bind_bind_eq_lintegral_of_discrete]
+  refine (lintegral_mono fun w : α × SplitCache pub X R ↦
+    E.prEvent_exists_isSome_apply_enc_le hε hencD w.2.1).trans ?_
+  rw [lintegral_const_mul _ Measurable.of_discrete, ← lintegral_id_evalDist_map]
+  gcongr
+  exact lintegral_encard_inter_setOf_isSome_le_expectedSimulatedQueryCount hD oa
 
 /-- Under a query budget charging every public query at an encodable point, the flagged ideal
 game run under a secret drawn from `ms` raises its flag with probability at most `q * ε`, where
@@ -871,10 +772,10 @@ theorem isQueryBoundP_liftM_withDerivations {ι : Type} {pub : OracleSpec ι} {X
     (hp : ∀ n, ¬ p (.inl (.inl n))) {α : Type} (oa : ProbComp α) :
     IsQueryBoundP (liftM oa : OracleComp (pub.withDerivations X R) α) p 0 := by
   induction oa using OracleComp.inductionOn with
-  | pure x => simp only [liftM_pure, isQueryBoundP_pure]
+  | pure x => exact isQueryBoundP_pure _ x 0
   | query_bind t k ih =>
-      simp only [liftM_bind]
-      refine isQueryBoundP_bind ?_ fun x _ => ih x
-      exact (isQueryBoundP_query_iff _ _ _).2 fun h => (hp t h).elim
+      rw [liftM_bind]
+      exact isQueryBoundP_bind_zero _ _
+        ((isQueryBoundP_query_iff _ _ _).2 fun h => (hp t h).elim) ih
 
 end OracleComp

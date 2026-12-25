@@ -68,8 +68,9 @@ theorem program_congr (input : Index → State → Input)
   induction nodes generalizing state cache with
   | nil => rfl
   | cons node nodes ih =>
-      simp only [program, hagrees node (by simp)]
-      exact ih (fun other hother => hagrees other (by simp [hother])) _ _
+      rw [List.forall_mem_cons] at hagrees
+      simp only [program, hagrees.1]
+      exact ih hagrees.2 _ _
 
 variable [DecidableEq Index]
 
@@ -80,13 +81,9 @@ theorem program_update_outside (input : Index → State → Input)
     (nodes : List Index) (node : Index) (hnot : node ∉ nodes) (output : Output)
     (state : State) (cache : QueryCache (Input →ₒ Output)) :
     program input step (Function.update outputs node output) nodes state cache =
-      program input step outputs nodes state cache := by
-  apply program_congr
-  intro other hother
-  apply Function.update_of_ne
-  intro h
-  subst other
-  exact hnot hother
+      program input step outputs nodes state cache :=
+  program_congr input step _ _ nodes
+    (fun _ hother => Function.update_of_ne (ne_of_mem_of_not_mem hother hnot) _ _) state cache
 
 end Programming
 
@@ -116,21 +113,12 @@ theorem evaluate_eq_sample (input : Index → State → Input)
   induction nodes generalizing state cache with
   | nil => simp [evaluate, sample]
   | cons node nodes ih =>
-      have hnot : node ∉ nodes := (List.nodup_cons.mp hnodup).1
-      have hnodes : nodes.Nodup := (List.nodup_cons.mp hnodup).2
-      rw [evaluate, simulateQ_bind, StateT.run_bind, simulateQ_spec_query]
-      rw [QueryImpl.withCaching_run_none _ (hfresh node (by simp) state), bind_map_left]
-      change (($ᵗ Output) >>= fun output =>
-        (simulateQ randomOracle
-          (evaluate input step nodes (step node state output))).run
-          (cache.cacheQuery (input node state) output)) = _
-      unfold sample
-      apply congrArg (Bind.bind ($ᵗ Output : ProbComp Output))
-      funext output
-      apply ih hnodes
-      intro other hother otherState
+      obtain ⟨hnot, hnodes⟩ := List.nodup_cons.mp hnodup
+      rw [evaluate, run_simulateQ_query_bind,
+        QueryImpl.withCaching_run_none _ (hfresh node (by simp) state), bind_map_left]
+      refine bind_congr fun output => ih hnodes _ _ fun other hother otherState => ?_
       rw [QueryCache.cacheQuery_of_ne _ _
-        (hseparated other node (by intro h; subst other; exact hnot hother) otherState state)]
+        (hseparated other node (ne_of_mem_of_not_mem hother hnot) otherState state)]
       exact hfresh other (by simp [hother]) otherState
 
 variable [Fintype Index]
@@ -145,11 +133,9 @@ theorem evalDist_sample_eq_uniform_program (input : Index → State → Input)
         ($ᵗ (Index → Output) : ProbComp (Index → Output))) := by
   classical
   induction nodes generalizing state cache with
-  | nil =>
-      exact (OracleComp.EvalDistEq.map_const _ _).symm
+  | nil => exact (OracleComp.EvalDistEq.map_const _ _).symm
   | cons node nodes ih =>
-      have hnot : node ∉ nodes := (List.nodup_cons.mp hnodup).1
-      have hnodes : nodes.Nodup := (List.nodup_cons.mp hnodup).2
+      obtain ⟨hnot, hnodes⟩ := List.nodup_cons.mp hnodup
       have hstep : sample input step (node :: nodes) state cache =ᵈ (do
           let output ← $ᵗ Output
           (fun outputs => program input step outputs nodes (step node state output)

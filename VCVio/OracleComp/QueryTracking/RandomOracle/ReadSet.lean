@@ -156,14 +156,11 @@ theorem cell_eq_of_mem_support_simulateQ_deferredImpl_readCell {c : X ⊕ K}
     (hz : z ∈ support ((simulateQ G.deferredImpl (readCell (some c))).run s)) :
     z.2.1.2 c = some z.1 := by
   rcases c with x | k
-  · simp only [readCell, simulateQ_HasQuery_query] at hz
-    change z ∈ support ((G.deferredImpl (.inl (.inr x))).run s) at hz
-    rw [deferredImpl_run_inl, relabelImpl_apply_inr, support_map] at hz
+  · rw [readCell, simulateQ_HasQuery_query, deferredImpl_run_inl, relabelImpl_apply_inr,
+      support_map] at hz
     obtain ⟨w, hw, rfl⟩ := hz
     exact (RelabelState.le_and_cell_eq_of_mem_support_drawCell hw).2
-  · simp only [readCell, simulateQ_HasQuery_query] at hz
-    change z ∈ support ((G.deferredImpl (.inr (.inr k))).run s) at hz
-    rw [deferredImpl_run_read, support_map] at hz
+  · rw [readCell, simulateQ_HasQuery_query, deferredImpl_run_read, support_map] at hz
     obtain ⟨w, hw, rfl⟩ := hz
     exact (RelabelState.le_and_cell_eq_of_mem_support_drawCell hw).2
 

@@ -77,13 +77,8 @@ theorem newQueryKeys_extendLog [DecidableEq D] (S : Finset D)
     newQueryKeys cache (extendLog S log) =
       (newQueryKeys (restrictCache S cache) log).map
         ⟨Subtype.val, Subtype.val_injective⟩ := by
-  ext t
-  simp only [mem_newQueryKeys, freshKeysOfLog_extendLog, Finset.mem_map]
-  constructor
-  · rintro ⟨⟨smallt, hsmallt, rfl⟩, hc⟩
-    exact ⟨smallt, ⟨hsmallt, by simpa [restrictCache] using hc⟩, rfl⟩
-  · rintro ⟨smallt, ⟨hlog, hc⟩, rfl⟩
-    exact ⟨⟨smallt, hlog, rfl⟩, by simpa [restrictCache] using hc⟩
+  simp only [newQueryKeys, freshKeysOfLog_extendLog, Finset.filter_map]
+  congr 1
 
 /-- Reembedding a finite log preserves its charge for initially uncached keys. -/
 theorem newQueryCharge_extendLog [DecidableEq D] (S : Finset D)
@@ -105,13 +100,10 @@ theorem expectedNewQueryCharge_restrict [DecidableEq D]
   let : MeasurableSpace ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
   let : MeasurableSpace ((α × QueryLog (ofFn (fun t : S => R t.val))) ×
     (ofFn (fun t : S => R t.val)).QueryCache) := ⊤
-  unfold expectedNewQueryCharge
-  have hr := randomOracleLoggedRun_restrictCache S oa h cache
-  rw [← hr, evalDist_map_of_discrete]
-  rw [lintegral_map Measurable.of_discrete Measurable.of_discrete]
-  apply lintegral_congr
-  intro z
-  exact (newQueryCharge_extendLog S cache error z.1.2).symm
+  rw [expectedNewQueryCharge, expectedNewQueryCharge,
+    ← randomOracleLoggedRun_restrictCache S oa h cache, evalDist_map_of_discrete,
+    lintegral_map Measurable.of_discrete Measurable.of_discrete]
+  exact lintegral_congr fun z => (newQueryCharge_extendLog S cache error z.1.2).symm
 
 /-- Completing a restricted cache agrees on the retained keys with completing the original
 cache after extending the fallback table. -/
@@ -131,9 +123,8 @@ private theorem completeTable_extend_restrict [∀ d, Nonempty (R d)]
     completeTable cache (extendTable S (completeTable (restrictCache S cache) g)) =
       completeTable cache (extendTable S g) := by
   funext t
-  by_cases ht : t ∈ S
-  · cases hc : cache t <;> simp [completeTable, extendTable, ht, restrictCache, hc]
-  · simp [completeTable, extendTable, ht]
+  by_cases ht : t ∈ S <;>
+    cases hc : cache t <;> simp [completeTable, extendTable, ht, restrictCache, hc]
 
 theorem completeTable_idempotent
     (cache : (ofFn R).QueryCache) (g : ∀ d, R d) :
@@ -159,67 +150,33 @@ theorem prEvent_interleavedInitialCacheBad_le_expectedCharge
     Pr{let z ← randomOracleLoggedRun oa cache}[event z.1.1] ≤
       expectedNewQueryCharge oa cache error := by
   classical
-  let : Fintype D := Fintype.ofFinite D
+  let : Fintype D := .ofFinite D
   let : MeasurableSpace ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
   let : MeasurableSpace (∀ d, R d) := ⊤
-  let : MeasurableSpace ((∀ d, R d) ×
-    ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache)) := ⊤
-  let mx : ProbComp ((∀ d, R d) ×
-    ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache)) := do
-      let g ← $ᵗ (∀ d, R d)
-      let z ← fixedTableLoggedRun oa (completeTable cache g) cache
-      pure (g, z)
+  let : MeasurableSpace ((∀ d, R d) × ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache)) := ⊤
+  let mx : ProbComp ((∀ d, R d) × ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache)) := do
+    let g ← $ᵗ (∀ d, R d)
+    let z ← fixedTableLoggedRun oa (completeTable cache g) cache
+    pure (g, z)
   have hkey (t : D) :
       Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2 ∧ bad t (completeTable cache p.1)] ≤
-      Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2] * error t := by
+        Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2] * error t := by
     by_cases hc : cache t = none
-    · have hk := prEvent_interleavedKey_bad_le_of_initialCache
-        oa cache t hc bad error (fun g => hbad t g hc)
-      simpa only [mx, prEvent_norm, mem_newQueryKeys, hc, and_true] using hk
-    · have hnone (log : QueryLog (ofFn R)) : t ∉ newQueryKeys cache log := by
-        simp [mem_newQueryKeys, hc]
-      have hleft : Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2 ∧
-          bad t (completeTable cache p.1)] = 0 :=
-        prEvent_eq_zero_of_forall_not mx _ (fun p hp => hnone _ hp.1)
-      have hright : Pr{let p ← mx}[t ∈ newQueryKeys cache p.2.1.2] = 0 :=
-        prEvent_eq_zero_of_forall_not mx _ (fun p hp => hnone _ hp)
-      rw [hleft, hright]
-      simp
-  have hunion := prEvent_bad_in_freshKeys_le_expectedCharge mx
-    (fun p => newQueryKeys cache p.2.1.2)
-    (fun t p => bad t (completeTable cache p.1)) error hkey
-  have htarget :
-      Pr{let p ← mx}[event p.2.1.1] ≤
-      Pr{let p ← mx}[∃ t ∈ newQueryKeys cache p.2.1.2,
-        bad t (completeTable cache p.1)] := by
-    apply prEvent_mono_of_support
-    intro p hp he
-    obtain ⟨g, _, hp'⟩ := mem_support_bind_peel ($ᵗ (∀ d, R d))
-      (fun g => do
-        let z ← fixedTableLoggedRun oa (completeTable cache g) cache
-        pure (g, z)) hp
-    obtain ⟨z, hz, hp''⟩ := mem_support_bind_peel
-      (fixedTableLoggedRun oa (completeTable cache g) cache)
-      (fun z => pure (g, z)) hp'
-    have hp_eq : p = (g, z) := eq_of_mem_support_pure (g, z) hp''
-    subst p
-    simpa only [completeTable_idempotent] using
-      htrace (completeTable cache g) z hz he
+    · simpa only [mx, prEvent_norm, mem_newQueryKeys, hc, and_true] using
+        prEvent_interleavedKey_bad_le_of_initialCache oa cache t hc bad error (hbad t · hc)
+    · simp [mem_newQueryKeys, hc]
   have heager : 𝒟[randomOracleLoggedRun oa cache] = 𝒟[Prod.snd <$> mx] := by
-    rw [evalDist_randomOracleLoggedRun_eq_fixedTable_finite oa cache]
-    simp only [mx, map_bind, map_pure, bind_pure]
-  have hevent :
-      Pr{let z ← randomOracleLoggedRun oa cache}[event z.1.1] =
-      Pr{let p ← mx}[event p.2.1.1] := by
-    rw [(EvalDistEq.of_evalDist_eq heager).prEvent_eq (fun z => event z.1.1), prEvent_map]
-  have hcharge :
-      (∫⁻ p, ∑ t ∈ newQueryKeys cache p.2.1.2, error t ∂𝒟[mx]) =
-      expectedNewQueryCharge oa cache error := by
-    unfold expectedNewQueryCharge newQueryCharge
-    rw [heager, evalDist_map_of_discrete]
-    rw [lintegral_map Measurable.of_discrete Measurable.of_discrete]
-  rw [hevent, ← hcharge]
-  exact htarget.trans hunion
+    simp only [evalDist_randomOracleLoggedRun_eq_fixedTable_finite oa cache, mx, map_bind,
+      map_pure, bind_pure]
+  rw [(EvalDistEq.of_evalDist_eq heager).prEvent_eq (fun z => event z.1.1), prEvent_map,
+    expectedNewQueryCharge, heager, evalDist_map_of_discrete,
+    lintegral_map .of_discrete .of_discrete]
+  refine (prEvent_mono_of_support _ _ _ fun p hp he => ?_).trans
+    (prEvent_bad_in_freshKeys_le_expectedCharge mx (fun p => newQueryKeys cache p.2.1.2)
+      (fun t p => bad t (completeTable cache p.1)) error hkey)
+  simp only [mx, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hp
+  obtain ⟨g, -, z, hz, rfl⟩ := hp
+  simpa only [completeTable_idempotent] using htrace _ z hz he
 
 /-! ## Arbitrary-domain initial-cache bound -/
 
@@ -242,45 +199,22 @@ theorem prEvent_randomOracle_le_expectedNewQueryCharge [DecidableEq D]
   classical
   let S := possibleRandomOracleKeys oa
   let hS := allQueriesSatisfy_possibleRandomOracleKeys oa
-  let small := restrictRandomOracleQueries S oa hS
-  let smallCache := restrictCache S cache
-  have hrun := randomOracleLoggedRun_restrictCache S oa hS cache
-  rw [← hrun, prEvent_map]
-  rw [← expectedNewQueryCharge_restrict S oa hS cache error]
+  rw [← randomOracleLoggedRun_restrictCache S oa hS cache, prEvent_map,
+    ← expectedNewQueryCharge_restrict S oa hS cache error]
   let : ∀ t : S, Fintype (R t.val) := fun t => Fintype.ofFinite (R t.val)
   let : SampleableType (∀ t : S, R t.val) := SampleableType.piOfFintype _
-  let smallBad : S → ((t : S) → R t.val) → Prop :=
-    fun t g => bad t.val (completeTable cache (extendTable S g))
-  apply prEvent_interleavedInitialCacheBad_le_expectedCharge
-    small smallCache event smallBad (fun t : S => error t.val)
-  · intro g z hz hevent
-    let full := extendTable S g
-    have hext : (fun t : S => full t.val) = g := by
-      funext t
-      exact extendTable_subtype S g t
-    have hfixed := fixedTableLoggedRun_restrictCache S full oa hS cache
-    rw [hext] at hfixed
-    have hsource : extendLoggedResult S cache z ∈
-        support (fixedTableLoggedRun oa full cache) := by
-      rw [← hfixed, support_map]
-      exact Set.mem_image_of_mem _ hz
-    obtain ⟨t, ht, hb⟩ := htrace full (extendLoggedResult S cache z) hsource hevent
-    change t ∈ newQueryKeys cache (extendLog S z.1.2) at ht
-    rw [newQueryKeys_extendLog, Finset.mem_map] at ht
-    obtain ⟨smallt, hsmallt, heq⟩ := ht
-    subst t
-    refine ⟨smallt, hsmallt, ?_⟩
-    change bad smallt.val
-      (completeTable cache (extendTable S (completeTable smallCache g)))
-    rw [completeTable_extend_restrict]
-    exact hb
-  · intro t g hc
-    change Pr{let u ← $ᵗ (R t.val)}[bad t.val (completeTable cache
-        (extendTable S (completeTable smallCache (Function.update g t u))))] ≤ error t.val
-    change Pr{let u ← $ᵗ (R t.val)}[bad t.val (completeTable cache
-        (extendTable S (completeTable (restrictCache S cache)
-          (Function.update g t u))))] ≤ error t.val
-    simp_rw [completeTable_extend_restrict, extendTable_update]
-    exact hbad t.val (extendTable S g) (by simpa [smallCache, restrictCache] using hc)
+  refine prEvent_interleavedInitialCacheBad_le_expectedCharge _ (restrictCache S cache) event
+    (fun t g => bad t.val (completeTable cache (extendTable S g))) (fun t : S => error t.val)
+    (fun g z hz hevent => ?_) fun t g hc => ?_
+  · have hsource : extendLoggedResult S cache z ∈
+        support (fixedTableLoggedRun oa (extendTable S g) cache) := by
+      rw [← fixedTableLoggedRun_restrictCache S _ oa hS cache, support_map]
+      exact Set.mem_image_of_mem _ (by simpa using hz)
+    obtain ⟨t, ht, hb⟩ := htrace _ _ hsource hevent
+    rw [extendLoggedResult, newQueryKeys_extendLog, Finset.mem_map] at ht
+    obtain ⟨t, ht, rfl⟩ := ht
+    exact ⟨t, ht, by rwa [completeTable_extend_restrict]⟩
+  · simp_rw [completeTable_extend_restrict, extendTable_update]
+    exact hbad t.val (extendTable S g) (by simpa [restrictCache] using hc)
 
 end OracleComp

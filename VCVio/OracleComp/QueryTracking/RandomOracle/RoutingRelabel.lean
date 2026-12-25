@@ -63,8 +63,7 @@ private theorem comap_intertwinesOn (f : ι → ι') (hf : Function.Injective f)
   · simp only [QueryImpl.comapLens_apply, relabelLens, PFunctor.Lens.sumMap, Sum.map_inr,
       OracleSpec.romImpl, StateT.run_map, pure_bind, bind_pure_comp, QueryImpl.add_apply_inr,
       randomOracle.run_eq]
-    have hrc : (c.comap f (g ·)).toFn t = (c.toFn (f t)).map (g t) := rfl
-    rw [hrc]
+    rw [show (c.comap f (g ·)).toFn t = (c.toFn (f t)).map (g t) from rfl]
     cases hc : c.toFn (f t) with
     | some u =>
       simp only [Option.map_some, map_pure, pure_bind]

@@ -41,25 +41,14 @@ local instance [∀ d, Finite (R d)] : ∀ q, Finite ((unifSpec + ofFn R) q)
 @[simp] theorem mem_possibleRandomOracleKeys [DecidableEq D] [∀ d, Finite (R d)]
     (oa : OracleComp (unifSpec + ofFn R) α) (t : D) :
     t ∈ possibleRandomOracleKeys oa ↔ Sum.inr t ∈ possibleQueryKeys oa := by
-  classical
-  simp only [possibleRandomOracleKeys, Finset.mem_biUnion]
-  constructor
-  · rintro ⟨q, hq, ht⟩
-    cases q with
-    | inl n => simp at ht
-    | inr d =>
-        have htd : t = d := by simpa using ht
-        simpa [htd] using hq
-  · intro h
-    exact ⟨.inr t, h, by simp⟩
+  simp [possibleRandomOracleKeys]
 
 theorem allQueriesSatisfy_possibleRandomOracleKeys [DecidableEq D]
     [∀ d, Finite (R d)] (oa : OracleComp (unifSpec + ofFn R) α) :
     AllQueriesSatisfy oa (Sum.elim (fun _ => True) (· ∈ possibleRandomOracleKeys oa)) := by
-  refine (allQueriesSatisfy_possibleQueryKeys oa).mono fun q hq => ?_
-  cases q with
-  | inl n => trivial
-  | inr t => exact (mem_possibleRandomOracleKeys oa t).mpr hq
+  refine (allQueriesSatisfy_possibleQueryKeys oa).mono ?_
+  rintro (n | t) hq
+  exacts [trivial, (mem_possibleRandomOracleKeys oa t).mpr hq]
 
 /-- Restrict hash keys to a finite set containing every possible query;
 keep private samples unchanged. -/
@@ -122,11 +111,11 @@ theorem extendCache_update [DecidableEq D] (S : Finset D)
   by_cases hq : q = t.val
   · subst q
     simp
-  · by_cases hs : q ∈ S
-    · have hqt : (⟨q, hs⟩ : S) ≠ t := fun h => hq (congrArg Subtype.val h)
-      simp [extendCache, hs, QueryCache.cacheQuery_of_ne _ _ hq,
-        QueryCache.cacheQuery_of_ne _ _ hqt]
-    · simp [extendCache, hs, QueryCache.cacheQuery_of_ne _ _ hq]
+  · rw [QueryCache.cacheQuery_of_ne _ _ hq]
+    simp only [extendCache, QueryCache.ofFn_apply]
+    split_ifs with hs
+    · exact QueryCache.cacheQuery_of_ne _ _ fun h => hq (congrArg Subtype.val h)
+    · rfl
 
 /-- Reembed the ordered hash-query log without changing its answers or multiplicities. -/
 @[expose] noncomputable def extendLog (S : Finset D)
@@ -141,6 +130,51 @@ theorem extendCache_update [DecidableEq D] (S : Finset D)
     (α × QueryLog (ofFn R)) × (ofFn R).QueryCache :=
   ((z.1.1, extendLog S z.1.2), extendCache S outside z.2)
 
+/-- A passed-through uniform query adds nothing to the log and leaves the state unchanged. -/
+private theorem run_simulateQ_passthrough_add_uniformQuery_bind {ι σ β : Type} {spec : OracleSpec ι}
+    (impl : QueryImpl spec (WriterT (QueryLog spec) (StateT σ ProbComp))) (n : ℕ)
+    (k : Fin (n + 1) → OracleComp (unifSpec + spec) β) (s : σ) :
+    ((simulateQ (unifSpec.passthrough + impl)
+      (liftM ((unifSpec + spec).query (.inl n)) >>= k)).run).run s =
+      (liftM (unifSpec.query n) : ProbComp _) >>= fun u =>
+        ((simulateQ (unifSpec.passthrough + impl) (k u)).run).run s := by
+  have hstep : (((unifSpec.passthrough + impl) (.inl n)).run).run s =
+      (fun u => ((u, []), s)) <$> (liftM (unifSpec.query n) : ProbComp _) := rfl
+  rw [simulateQ_bind, simulateQ_spec_query, WriterT.run_bind, StateT.run_bind, hstep,
+    bind_map_left]
+  simp
+
+/-- Restriction preserves the logged run of every caching handler that answers the keys in `S` as
+the restricted handler does. -/
+private theorem loggedRun_restrict [DecidableEq D] (so : QueryImpl (ofFn R) ProbComp)
+    (S : Finset D) (oa : OracleComp (unifSpec + ofFn R) α)
+    (h : AllQueriesSatisfy oa (Sum.elim (fun _ => True) (· ∈ S)))
+    (outside : (ofFn R).QueryCache) (inside : (ofFn (fun t : S => R t.val)).QueryCache) :
+    extendLoggedResult S outside <$> ((simulateQ (unifSpec.passthrough +
+        (QueryImpl.withCaching (spec := ofFn (fun t : S => R t.val))
+          ⟨fun t => so t.val⟩).withLogging)
+        (restrictRandomOracleQueries S oa h)).run).run inside =
+      ((simulateQ (unifSpec.passthrough + so.withCaching.withLogging) oa).run).run
+        (extendCache S outside inside) := by
+  induction oa using OracleComp.inductionOn generalizing inside with
+  | pure a => simp [extendLoggedResult, extendLog]
+  | query_bind q k ih =>
+    have hs := (allQueriesSatisfy_query_bind_iff _ _ _).mp h
+    cases q with
+    | inl n =>
+      rw [restrictRandomOracleQueries_uniformQuery_bind,
+        run_simulateQ_passthrough_add_uniformQuery_bind,
+        run_simulateQ_passthrough_add_uniformQuery_bind, map_bind]
+      exact bind_congr fun u => ih u (hs.2 u) inside
+    | inr t =>
+      have he : extendCache S outside inside t = inside ⟨t, hs.1⟩ :=
+        extendCache_subtype S outside inside ⟨t, hs.1⟩
+      have hu (u : R t) := extendCache_update S outside inside ⟨t, hs.1⟩ u
+      rw [restrictRandomOracleQueries_hashQuery_bind]
+      simp only [QueryImpl.passthrough_add] at ih ⊢
+      cases hc : inside ⟨t, hs.1⟩ <;>
+        simp [he, hc, ← hu, ← ih _ (hs.2 _), extendLoggedResult, extendLog]
+
 /-- Restriction preserves the entire cached execution, including an arbitrary initial cache. -/
 theorem randomOracleLoggedRun_restrict [DecidableEq D]
     [∀ d, SampleableType (R d)] (S : Finset D)
@@ -150,63 +184,8 @@ theorem randomOracleLoggedRun_restrict [DecidableEq D]
     (inside : (ofFn (fun t : S => R t.val)).QueryCache) :
     extendLoggedResult S outside <$> randomOracleLoggedRun
       (restrictRandomOracleQueries S oa h) inside =
-        randomOracleLoggedRun oa (extendCache S outside inside) := by
-  induction oa using OracleComp.inductionOn generalizing inside with
-  | pure a => simp [randomOracleLoggedRun,
-      extendLoggedResult, extendLog]
-  | query_bind q k ih =>
-    have hs := (allQueriesSatisfy_query_bind_iff _ _ _).mp h
-    cases q with
-    | inl n =>
-      rw [restrictRandomOracleQueries_uniformQuery_bind, randomOracleLoggedRun_bind,
-        randomOracleLoggedRun_bind, randomOracleLoggedRun_uniformQuery,
-        randomOracleLoggedRun_uniformQuery]
-      simp only [bind_map_left, map_bind, Functor.map_map, List.nil_append, Prod.mk.eta]
-      apply bind_congr
-      intro u
-      change extendLoggedResult S outside <$> _ = id <$> _
-      rw [id_map]
-      exact ih u (hs.2 u) inside
-    | inr t =>
-      simp only [restrictRandomOracleQueries_hashQuery_bind, randomOracleLoggedRun_bind,
-        randomOracleLoggedRun_hashQuery, randomOracle.run_eq]
-      have he : extendCache S outside inside t = inside ⟨t, hs.1⟩ :=
-        extendCache_subtype S outside inside ⟨t, hs.1⟩
-      rw [he]
-      cases hc : inside ⟨t, hs.1⟩ with
-      | none =>
-        simp only [bind_pure_comp, bind_map_left, map_bind, Functor.map_map]
-        apply bind_congr
-        intro u
-        have step := congrArg
-          (fun m => (fun z : ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) =>
-            ((z.1.1, (⟨t, u⟩ : (d : D) × R d) :: z.1.2), z.2)) <$> m)
-          (ih u (hs.2 u) (inside.cacheQuery ⟨t, hs.1⟩ u))
-        simpa only [Functor.map_map, extendLoggedResult, extendLog, List.map_append,
-          List.map_cons, List.map_nil, List.singleton_append, extendCache_update] using step
-      | some u =>
-        simp only [map_pure, pure_bind, Functor.map_map]
-        have step := congrArg
-          (fun m => (fun z : ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) =>
-            ((z.1.1, (⟨t, u⟩ : (d : D) × R d) :: z.1.2), z.2)) <$> m)
-          (ih u (hs.2 u) inside)
-        simpa only [Functor.map_map, extendLoggedResult, extendLog, List.map_append,
-          List.map_cons, List.map_nil, List.singleton_append, extendCache_update] using step
-
-/-- `QueryImpl.withCaching_run_none` and `QueryImpl.withCaching_run_some` as one `match`, for
-`simp` through a cached handler step. -/
-private theorem fixedHashRun [DecidableEq D] (g : ∀ d, R d)
-    (cache : (ofFn R).QueryCache) (t : D) :
-    ((((QueryImpl.ofFn g).liftTarget ProbComp).withCaching) t).run cache =
-      match cache t with
-      | some u => pure (u, cache)
-      | none => pure (g t, cache.cacheQuery t (g t)) := by
-  cases hc : cache t with
-  | none =>
-      rw [QueryImpl.withCaching_run_none _ hc]
-      change (fun u => (u, cache.cacheQuery t u)) <$> pure (g t) = _
-      simp
-  | some u => exact QueryImpl.withCaching_run_some _ hc
+        randomOracleLoggedRun oa (extendCache S outside inside) :=
+  loggedRun_restrict uniformSampleImpl S oa h outside inside
 
 /-- Restriction also preserves the entire execution against a fixed answer assignment. -/
 theorem fixedTableLoggedRun_restrict [DecidableEq D]
@@ -217,55 +196,15 @@ theorem fixedTableLoggedRun_restrict [DecidableEq D]
     (inside : (ofFn (fun t : S => R t.val)).QueryCache) :
     extendLoggedResult S outside <$> fixedTableLoggedRun
       (restrictRandomOracleQueries S oa h) (fun t => g t.val) inside =
-        fixedTableLoggedRun oa g (extendCache S outside inside) := by
-  induction oa using OracleComp.inductionOn generalizing inside with
-  | pure a => simp [fixedTableLoggedRun,
-      extendLoggedResult, extendLog]
-  | query_bind q k ih =>
-    have hs := (allQueriesSatisfy_query_bind_iff _ _ _).mp h
-    cases q with
-    | inl n =>
-      rw [restrictRandomOracleQueries_uniformQuery_bind, fixedTableLoggedRun_bind,
-        fixedTableLoggedRun_bind, fixedTableLoggedRun_uniformQuery,
-        fixedTableLoggedRun_uniformQuery]
-      simp only [bind_map_left, map_bind, Functor.map_map, List.nil_append, Prod.mk.eta]
-      apply bind_congr
-      intro u
-      change extendLoggedResult S outside <$> _ = id <$> _
-      rw [id_map]
-      exact ih u (hs.2 u) inside
-    | inr t =>
-      simp only [restrictRandomOracleQueries_hashQuery_bind, fixedTableLoggedRun_bind,
-        fixedTableLoggedRun_hashQuery, fixedHashRun]
-      have he : extendCache S outside inside t = inside ⟨t, hs.1⟩ :=
-        extendCache_subtype S outside inside ⟨t, hs.1⟩
-      rw [he]
-      cases hc : inside ⟨t, hs.1⟩ with
-      | none =>
-        simp only [map_pure, pure_bind, Functor.map_map]
-        let u := g t
-        have step := congrArg
-          (fun m => (fun z : ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) =>
-            ((z.1.1, (⟨t, u⟩ : (d : D) × R d) :: z.1.2), z.2)) <$> m)
-          (ih u (hs.2 u) (inside.cacheQuery ⟨t, hs.1⟩ u))
-        simpa only [Functor.map_map, extendLoggedResult, extendLog, List.map_append,
-          List.map_cons, List.map_nil, List.singleton_append, extendCache_update] using step
-      | some u =>
-        simp only [map_pure, pure_bind, Functor.map_map]
-        have step := congrArg
-          (fun m => (fun z : ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) =>
-            ((z.1.1, (⟨t, u⟩ : (d : D) × R d) :: z.1.2), z.2)) <$> m)
-          (ih u (hs.2 u) inside)
-        simpa only [Functor.map_map, extendLoggedResult, extendLog, List.map_append,
-          List.map_cons, List.map_nil, List.singleton_append, extendCache_update] using step
+        fixedTableLoggedRun oa g (extendCache S outside inside) :=
+  loggedRun_restrict ((QueryImpl.ofFn g).liftTarget ProbComp) S oa h outside inside
 
 @[simp] theorem freshKeysOfLog_extendLog [DecidableEq D] (S : Finset D)
     (log : QueryLog (ofFn (fun t : S => R t.val))) :
     freshKeysOfLog (extendLog S log) =
       (freshKeysOfLog log).map ⟨Subtype.val, Subtype.val_injective⟩ := by
   ext t
-  simp [freshKeysOfLog, extendLog, List.map_map, Finset.map_eq_image,
-    List.mem_map, Function.comp_def]
+  simp [freshKeysOfLog, extendLog]
 
 @[simp] theorem freshQueryCharge_extendLog [DecidableEq D] (S : Finset D)
     (error : D → ENNReal) (log : QueryLog (ofFn (fun t : S => R t.val))) :
@@ -315,13 +254,9 @@ theorem expectedFreshQueryCharge_restrict [DecidableEq D]
   let : MeasurableSpace ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
   let : MeasurableSpace ((α × QueryLog (ofFn (fun t : S => R t.val))) ×
     (ofFn (fun t : S => R t.val)).QueryCache) := ⊤
-  unfold expectedFreshQueryCharge
-  have hr := randomOracleLoggedRun_restrictCache S oa h ∅
-  simp only [restrictCache_empty] at hr
-  rw [← hr, evalDist_map_of_discrete]
-  rw [lintegral_map Measurable.of_discrete Measurable.of_discrete]
-  apply lintegral_congr
-  intro z
-  exact (freshQueryCharge_extendLog S error z.1.2).symm
+  rw [expectedFreshQueryCharge, expectedFreshQueryCharge,
+    ← randomOracleLoggedRun_restrictCache S oa h ∅, restrictCache_empty,
+    evalDist_map_of_discrete, lintegral_map Measurable.of_discrete Measurable.of_discrete]
+  exact lintegral_congr fun z => (freshQueryCharge_extendLog S error z.1.2).symm
 
 end OracleComp
