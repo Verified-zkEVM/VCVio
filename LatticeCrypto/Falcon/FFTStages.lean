@@ -386,20 +386,20 @@ private theorem exp_two_pow_mul_rootAngle : ∀ (k c : ℕ),
 /-- **The packed FFT of the specification is the stage transform of the complex slots.** -/
 theorem coord_ofCoeffs_eq_fwdStages (k : ℕ) (f : Fin (2 * 2 ^ k) → ℝ) (j : Fin (2 ^ k)) :
     RealFFTPoly.coord (RealFFTPoly.ofCoeffs k f) j = fwdStages k k (complexify f) j := by
-  rw [RealFFTPoly.coord_ofCoeffs, fwdStages_apply k _ j j.2, evalAngle]
-  set θ := rootAngle k j.1
+  rw [RealFFTPoly.coord_ofCoeffs, fwdStages_apply k _ j j.isLt, evalAngle]
+  set θ := rootAngle k j.val
   set ω := exp ((θ : ℂ) * I) with hω
   have hpow : ∀ m : ℕ, exp ((((m : ℝ) * θ : ℝ) : ℂ) * I) = ω ^ m := by
-    intro m; rw [hω, ← Complex.exp_nat_mul]; congr 1; push_cast; ring
+    intro m; rw [hω, ← Complex.exp_natCast_mul]; congr 1; push_cast; ring
   have hI : ω ^ 2 ^ k = I := by
-    rw [← hpow (2 ^ k)]; exact exp_two_pow_mul_rootAngle k j.1
+    rw [← hpow (2 ^ k)]; exact exp_two_pow_mul_rootAngle k j.val
   have hsum : ∑ m : Fin (2 * 2 ^ k), (f m : ℂ) * exp ((((m : ℕ) : ℝ) * θ : ℝ) * I) =
       ∑ m ∈ Finset.range (2 * 2 ^ k), (extend f m : ℂ) * ω ^ m := by
     rw [← Fin.sum_univ_eq_sum_range (fun m => (extend f m : ℂ) * ω ^ m)]
     apply Finset.sum_congr rfl
     intro m _
     rw [hpow]
-    simp [extend, m.2]
+    simp [extend, m.isLt]
   rw [hsum, two_mul, Finset.sum_range_add, ← Finset.sum_add_distrib]
   apply Finset.sum_congr rfl
   intro r _

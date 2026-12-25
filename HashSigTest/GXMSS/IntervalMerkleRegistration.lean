@@ -24,7 +24,7 @@ open GXMSS.IntervalMerkle GXMSS.Interval.Unforgeability GXMSS.Reductions
 open GXMSS.MerkleWitnessProbe OracleComp OracleSpec TweakableHash
 
 /-- Epochs three and four of eight. -/
-@[expose] def middle : Interval 3 := ⟨3, 4, by decide⟩
+@[expose] def middle : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 4), by decide⟩
 
 /-- A distinct endpoint for each epoch. -/
 @[expose] def ends (e : Fin 8) (_ : Fin 1) : ℕ := e.val + 1

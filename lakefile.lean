@@ -77,7 +77,7 @@ requirement authoritative over their inherited pins and makes
 -/
 require PolyFun from git
   "https://github.com/Verified-zkEVM/PolyFun" @
-  "05cf0ec28aa70a85be779e9991ffc2740ab17ea7"
+  "82cc20d97ede5b8b38d4eaf36a9ce34614d511b1"
 
 /-
 The Mathlib-only quantum foundation (matrix maps, instruments, registers,
@@ -85,9 +85,9 @@ observation, pure states and oracle unitaries), shared with CatCrypt-core.
 -/
 require QuantumFoundations from git
   "https://github.com/lean-crypto-foundations/QuantumFoundations" @
-  "5ecbeec205ce3e9e4a5b7cb900c181884856ba19"
+  "30465c1778273a4f1786dbed05f07006a2ad2a1c"
 
-require "leanprover-community" / "mathlib" @ git "v4.36.0"
+require "leanprover-community" / "mathlib" @ git "v4.37.0"
 
 /-- Main library. -/
 @[default_target] lean_lib VCVio

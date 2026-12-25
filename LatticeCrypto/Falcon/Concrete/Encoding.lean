@@ -447,7 +447,6 @@ private theorem and3fff (a : Nat) : a &&& 0x3FFF = a % 2^14 := by
   have := Nat.and_two_pow_sub_one_eq_mod a 14
   norm_num at this ⊢; exact this
 
-set_option maxHeartbeats 1000000 in
 -- The four bit-packing identities are discharged by a single `omega`/`norm_num` sweep over the
 -- expanded shift/mask arithmetic, which exceeds the default heartbeat budget.
 private theorem group_roundtrip (c0 c1 c2 c3 : Nat)

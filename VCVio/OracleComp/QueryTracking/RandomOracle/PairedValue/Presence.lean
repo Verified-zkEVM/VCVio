@@ -68,20 +68,16 @@ private theorem read_preserves (paired : ∀ st b, Ready G st (.inl b) → Ready
   · have update := off_update G st _ ready hl
     have preserved := (G.le_of_mem_support_deferredImpl hh).1
     intro x present
-    by_cases same : x = b
-    · subst x
-      apply QueryCache.isSome_mono preserved
-      rw [update]
-      simp
+    obtain rfl | other := eq_or_ne x b
+    · exact QueryCache.isSome_mono preserved (by simp [update])
     · have before : (low.2.1.1 (.inr x)).isSome := by
         by_cases hiReady : Ready G low.2.1 (.inr b)
         · rwa [ready_frame G _ _ hiReady hh] at present
-        · rwa [off_update G _ _ hiReady hh, QueryCache.cacheQuery_of_ne _ _ (by simpa using same :
-              (Sum.inr x : L ⊕ L) ≠ .inr b)] at present
-      have orig : (st.1.1 (.inr x)).isSome := by
-        simpa [update, QueryCache.cacheQuery_of_ne] using before
+        · rwa [off_update G _ _ hiReady hh,
+            QueryCache.cacheQuery_of_ne _ _ (Sum.inr_injective.ne other)] at present
+      rw [update, QueryCache.cacheQuery_of_ne _ _ Sum.inr_ne_inl] at before
       exact QueryCache.isSome_mono
-        ((G.le_of_mem_support_deferredImpl hl).1.trans preserved) (old _ orig)
+        ((G.le_of_mem_support_deferredImpl hl).1.trans preserved) (old _ before)
 
 /-- When low readiness implies high readiness, each full query or private draw preserves the
 invariant that an occupied high row has an occupied low row. -/

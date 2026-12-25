@@ -46,7 +46,7 @@ variable {P : Type u} {k : Nat}
 
 /-- View a vector as a `Fin k → P` function. -/
 def toPi (v : PolyVec P k) : Fin k → P :=
-  fun i => v[i.1]
+  fun i => v[i.val]
 
 /-- Build a vector from a `Fin k → P` function. -/
 def ofPi (f : Fin k → P) : PolyVec P k :=
@@ -71,7 +71,7 @@ variable {P : Type u} {rows cols : Nat}
 
 /-- View a row-major matrix as a Mathlib `Matrix`. -/
 def toMatrix (A : PolyMatrix P rows cols) : Matrix (Fin rows) (Fin cols) P :=
-  fun i j => A[i.1][j.1]
+  fun i j => A[i.val][j.val]
 
 /-- Build a row-major matrix from a Mathlib `Matrix`. -/
 def ofMatrix (A : Matrix (Fin rows) (Fin cols) P) : PolyMatrix P rows cols :=
@@ -216,7 +216,7 @@ theorem PolyBackend.toPolynomial_injective {R : Type u} [CommRing R]
   have extract : ∀ x : backend.Poly,
       (backend.toPolynomial x).coeff i.val = backend.coeff x i := fun x => by
     simp only [PolyBackend.toPolynomial, Polynomial.finsetSum_coeff,
-      Polynomial.coeff_monomial_apply, Fin.val_inj, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+      Polynomial.coeff_monomial_apply, Fin.val_inj, Finset.sum_ite_eq, Finset.mem_univ, ite_true]
   rw [← extract p, ← extract q, h]
 
 /-- Coefficients of `toPolynomial x` at indices `≥ backend.degree` are zero. -/
@@ -228,7 +228,7 @@ private theorem PolyBackend.toPolynomial_coeff_high {R : Type u} [CommRing R]
   apply Finset.sum_eq_zero
   intro i _
   simp only [Polynomial.coeff_monomial_apply]
-  exact ite_eq_right (Nat.ne_of_lt (i.isLt.trans_le hj))
+  exact ite_eq_right (Nat.ne_of_gt (i.isLt.trans_le hj))
 
 /-- `ofBackend` is injective: distinct backend carriers map to distinct
 elements of the negacyclic quotient. Holds for any `CommRing` coefficient type. -/

@@ -36,23 +36,10 @@ theorem run'_fin_mOfFn_randomOracle_of_fresh {D R : Type} [DecidableEq D] [Sampl
     simp only [Fin.mOfFn, simulateQ_bind]
     rw [StateT.run'_bind', simulateQ_spec_query, randomOracle.run_eq, hfresh 0]
     simp only [bind_assoc, pure_bind]
-    apply bind_congr
-    intro response
-    have htail : Function.Injective (fun i : Fin n => queries i.succ) :=
-      fun _ _ eq => Fin.succ_injective n (hinj eq)
-    have hfreshTail : ∀ i : Fin n,
-        (cache.cacheQuery (queries 0) response) (queries i.succ) = none := by
-      intro i
-      rw [QueryCache.cacheQuery_of_ne]
-      · exact hfresh i.succ
-      · intro eq
-        exact Fin.succ_ne_zero i (hinj eq)
-    simp only [simulateQ_pure, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
-      map_bind, map_pure]
-    have h := congrArg (fun program =>
-        (Fin.cons (α := fun _ : Fin (n + 1) => R) response) <$> program)
-      (ih (fun i => queries i.succ) htail
-        (cache.cacheQuery (queries 0) response) hfreshTail)
-    simpa [StateT.run'_eq, map_eq_bind_pure_comp, bind_assoc] using h
+    refine bind_congr fun response => ?_
+    rw [← ih (fun i => queries i.succ) (hinj.comp (Fin.succ_injective n))
+      (cache.cacheQuery (queries 0) response) fun i => by
+        rw [QueryCache.cacheQuery_of_ne _ _ (hinj.ne (Fin.succ_ne_zero i)), hfresh]]
+    simp [StateT.run'_eq]
 
 end OracleComp

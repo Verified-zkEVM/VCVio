@@ -43,13 +43,13 @@ example :
       (fun b => Measure.dirac (a + b))) =
       (gaussianReal 1 2).bind (fun b => (gaussianReal 0 1).bind
         (fun a => Measure.dirac (a + b))) := by
-  apply Measure.bind_bind_swap
+  apply Measure.bind_comm
   fun_prop
 
 example (μ ν : Measure ℝ) [SFinite μ] [SFinite ν] :
     μ.bind (fun a => ν.bind (fun b => (1 / 2 : ENNReal) • Measure.dirac (a + b))) =
       ν.bind (fun b => μ.bind (fun a => (1 / 2 : ENNReal) • Measure.dirac (a + b))) := by
-  apply Measure.bind_bind_swap
+  apply Measure.bind_comm
   apply Measure.measurable_of_measurable_coe
   intro s hs
   change Measurable fun p : ℝ × ℝ => (1 / 2 : ENNReal) * Measure.dirac (p.1 + p.2) s

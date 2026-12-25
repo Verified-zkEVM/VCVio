@@ -137,7 +137,7 @@ theorem conflict_of_isSome_merge_fst_thash (hsep : core.KeySeparated) (hfst : st
     {κ : NodeKey core} {c : DeriveQuery core ⊕ NodeKey core}
     (hc : c ∈ (slhGraph core pkSeed).ch κ) (h₀ : st₀.2 c = none) {vs : List core.Y}
     (h : (slhGraph core pkSeed).childVals st κ = some vs)
-    (hq : (𝒞[e, pkSeed, s, st₀] (.thash pkSeed κ.1 vs)).isSome) :
+    (hq : (𝒞[e, pkSeed, s, st₀] (.thash pkSeed κ.val vs)).isSome) :
     (slhGraph core pkSeed).Conflict st := by
   refine ⟨κ, vs, h, QueryCache.isSome_mono hfst ?_⟩
   rwa [merge_fst_thash_of_childVals_ne hsep fun h' ↦ by

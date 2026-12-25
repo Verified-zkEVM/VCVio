@@ -111,8 +111,8 @@ theorem not_loggedDigestAddress_of_canonical {setup : Setup}
   subst oldFrame
   have messageEq : entry.1 = g.message := Message.frame_injective oldFramed framed
   have reply := tracks.2 entry mem
-  rw [signingResult, drawSigningDigest, oldFramed, assembleSignature] at reply
-  simp only [Option.map_some, ← randomizerEq] at reply
+  simp only [signingResult, drawSigningDigest, oldFramed, assembleSignature, Option.map_some,
+    ← randomizerEq] at reply
   have bytesEq := congrArg Signature.toBytes canonical
   rw [Signature.toBytes_fromBytes parsed] at bytesEq
   exact fresh ⟨entry, mem, messageEq, reply.trans (congrArg some bytesEq.symm)⟩

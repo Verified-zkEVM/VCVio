@@ -91,7 +91,7 @@ at every address with key `k`, and the randomizer at `(opt_rand, M)` is the `PRF
 @[expose] def secretEncoding (e : core.SkSeed ≃ core.Y) (pkSeed : core.PkSeed) :
     SecretEncoding (hashSpec core) (core.SkSeed × core.SkPrf) (DeriveQuery core) core.Y where
   enc s x := match x with
-    | .inl k => .inl (.thash pkSeed k.1 [e s.1])
+    | .inl k => .inl (.thash pkSeed k.val [e s.1])
     | .inr (o, msg) => .inr ⟨s.2, o, msg⟩
   range_eq s x := by rcases x with k | ⟨o, msg⟩ <;> rfl
   injective s := by
@@ -106,7 +106,7 @@ at every address with key `k`, and the randomizer at `(opt_rand, M)` is the `PRF
 /-- The secret value at key `k` is encoded at `thash PK.seed k [e SK.seed]`. -/
 @[simp] theorem secretEncoding_enc_inl (e : core.SkSeed ≃ core.Y) (pkSeed : core.PkSeed)
     (s : core.SkSeed × core.SkPrf) (k : PrfKey core) :
-    (secretEncoding core e pkSeed).enc s (.inl k) = .inl (.thash pkSeed k.1 [e s.1]) := rfl
+    (secretEncoding core e pkSeed).enc s (.inl k) = .inl (.thash pkSeed k.val [e s.1]) := rfl
 
 /-- The randomizer at `(opt_rand, M)` is encoded at `PRF_msg(SK.prf, opt_rand, M)`. -/
 @[simp] theorem secretEncoding_enc_inr (e : core.SkSeed ≃ core.Y) (pkSeed : core.PkSeed)

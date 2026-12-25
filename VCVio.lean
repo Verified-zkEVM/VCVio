@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import VCVio.Algorithms.ComplementaryChecksum.Basic
 public import VCVio.Algorithms.Encoding
@@ -96,6 +96,7 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Composed
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Defs
 public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransform
+public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransformBound
 public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransformHop
 public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransformReduction
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform
@@ -159,7 +160,6 @@ public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.IndexedWeighte
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Interaction
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyCover
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyExecution
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyTable
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Masking
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.Probability
 public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.SourceExecution
@@ -371,6 +371,7 @@ public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Realization
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Relabel
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Relabel.RandomOracle
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment.Unforgeability
+public import VCVio.CryptoFoundations.SignatureAlg.Guarded
 public import VCVio.CryptoFoundations.SignatureAlg.Naturality
 public import VCVio.CryptoFoundations.SignatureAlg.RomQueryCount
 public import VCVio.CryptoFoundations.SignatureAlg.RomWork
@@ -514,6 +515,7 @@ public import VCVio.OracleComp.EvalDist.DiscreteTVDistPi
 public import VCVio.OracleComp.EvalDist.List
 public import VCVio.OracleComp.EvalDist.ListSampling
 public import VCVio.OracleComp.EvalDist.Measure
+public import VCVio.OracleComp.EvalDist.PartitionHybrid
 public import VCVio.OracleComp.EvalDist.PiSampling
 public import VCVio.OracleComp.EvalDist.Sum
 public import VCVio.OracleComp.FinRatPMF
@@ -550,6 +552,7 @@ public import VCVio.OracleComp.QueryTracking.DeterminedCost
 public import VCVio.OracleComp.QueryTracking.Enforcement
 public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount
 public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount.Kernel
+public import VCVio.OracleComp.QueryTracking.ExpectedQueryCount.Potential
 public import VCVio.OracleComp.QueryTracking.HandlerSimp
 public import VCVio.OracleComp.QueryTracking.Instability.Basic
 public import VCVio.OracleComp.QueryTracking.Instability.Collision
@@ -685,6 +688,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal.Frame
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal.Programming
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Undisclosed
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Wiring
+public import VCVio.OracleComp.QueryTracking.RandomOracle.WiseIndependence
 public import VCVio.OracleComp.QueryTracking.ResourceProfile
 public import VCVio.OracleComp.QueryTracking.RunLog
 public import VCVio.OracleComp.QueryTracking.SeededOracle

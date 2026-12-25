@@ -342,6 +342,21 @@ log as well.
 a key across a bind, and one that exceeds its budget with probability `1/2` and distinguishes two
 tables by `1/4`.
 
+For a PRF, `PRFScheme.isWiseIndependent_iff_prfAdvantage_eq_zero` states the consequence on any
+input type, finite or not: the advantage is `0` against every distinguisher that reads at most `q`
+distinct inputs exactly when the keyed function is `q`-wise independent. `OracleComp.IsWiseIndependent`
+asks for the probability `|R|⁻¹ ^ s.card` of any given values on a set `s` of at most `q` inputs, and
+`agreeOnRestrictions_uniformSample_iff` relates it to `AgreeOnRestrictions` on a finite domain.
+For a query bound use `ReadsAtMost.of_isQueryBoundP`.
+`PRFScheme.prfAdvantage_eq_zero_of_evalDistEq` covers every distinguisher when the keyed function is
+a uniform function on a finite domain.
+
+These statements need exact equality. A bound on the distance for each fixed set of keys does not
+give the same bound for adaptive programs. In
+[`VCVioTest/BoundedObservation.lean`](../../VCVioTest/BoundedObservation.lean) every fixed pair of
+cells has total variation distance at most `1/4` from uniform, and a program that chooses its second
+cell from the first answer reaches `1/2`.
+
 ## Input Routing and Domain Separation
 
 [`RandomOracle/Routing.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Routing.lean)

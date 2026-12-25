@@ -12,6 +12,7 @@ public import LatticeCrypto.Falcon.Concrete.FPR
 public import Extern.Falcon.FPR.Decode
 public import Extern.Falcon.Expm.Polynomial
 public import Mathlib.Algebra.Order.Floor.Semifield
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # The fixed-point layer of Falcon's `expm_p63`

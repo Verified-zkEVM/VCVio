@@ -527,7 +527,7 @@ theorem fpolyIFFT_int_error (k : ℕ) (h1 : 1 ≤ k) (h8 : k ≤ 8)
     (hV : ∀ j, ‖RealFFTPoly.coord (RealFFTPoly.ofCoeffs k fun i => (w i : ℝ)) j‖ ≤ V)
     (hdev : ifftDeviation k D V < 1 / 2) (i : Fin (2 * 2 ^ k)) :
     |toReal ((fpolyIFFT (k + 1)
-      (Array.ofFn fun j : Fin (2 * 2 ^ k) => encode (v.get j))).getD i.1 0) - w i| ≤
+      (Array.ofFn fun j : Fin (2 * 2 ^ k) => encode (v.get j))).getD i.val 0) - w i| ≤
       ifftDeviation k D V := by
   have h2 : 2 ≤ k + 1 := by omega
   have hD0 : 0 ≤ D := (norm_nonneg _).trans (hD ⟨0, by positivity⟩)
@@ -559,15 +559,15 @@ theorem fpolyIFFT_int_error (k : ℕ) (h1 : 1 ≤ k) (h8 : k ≤ 8)
     exact le_of_mul_le_mul_left h (by positivity)
   have hW : ∀ i : Fin (2 * 2 ^ k), |(w i : ℝ)| ≤ V := by
     intro i
-    by_cases hi : i.1 < 2 ^ k
-    · have := (Complex.abs_re_le_norm _).trans (hwcV i.1 hi)
-      rw [hwcq i.1 hi] at this
+    by_cases hi : i.val < 2 ^ k
+    · have := (Complex.abs_re_le_norm _).trans (hwcV i.val hi)
+      rw [hwcq i.val hi] at this
       simpa using this
-    · have hq : i.1 - 2 ^ k < 2 ^ k := by have := i.2; omega
+    · have hq : i.val - 2 ^ k < 2 ^ k := by have := i.isLt; omega
       have := (Complex.abs_im_le_norm _).trans (hwcV _ hq)
       rw [hwcq _ hq] at this
-      have hi' : (⟨i.1 - 2 ^ k + 2 ^ k, by omega⟩ : Fin (2 * 2 ^ k)) = i :=
-        Fin.ext (show i.1 - 2 ^ k + 2 ^ k = i.1 by omega)
+      have hi' : (⟨i.val - 2 ^ k + 2 ^ k, by omega⟩ : Fin (2 * 2 ^ k)) = i :=
+        Fin.ext (show i.val - 2 ^ k + 2 ^ k = i.val by omega)
       simpa [hi'] using this
   set Ain := V + D with hAin
   have hAin0 : 0 ≤ Ain := by positivity
@@ -682,34 +682,34 @@ theorem fpolyIFFT_int_error (k : ℕ) (h1 : 1 ≤ k) (h8 : k ≤ 8)
   rw [hmeq]
   have hW' : ∀ i, |((w i : ℤ) : ℝ)| ≤ V := hW
   have h2k : (2 : ℂ) ^ k = ((2 ^ k : ℝ) : ℂ) := by push_cast; rfl
-  by_cases hi : i.1 < 2 ^ k
-  · have hci := congrArg Prod.fst (hcvout i.1 hi)
+  by_cases hi : i.val < 2 ^ k
+  · have hci := congrArg Prod.fst (hcvout i.val hi)
     rw [cv_eq_getD _ _ _ (by omega)] at hci
-    have hci' : (fpolyIFFT (k + 1) arr).getD i.1 0 = FPR.mul (Y i.1).1 sc := hci
+    have hci' : (fpolyIFFT (k + 1) arr).getD i.val 0 = FPR.mul (Y i.val).1 sc := hci
     rw [hci']
-    have hre : |toReal (Y i.1).1 - 2 ^ k * (w i : ℝ)| ≤ E1 := by
-      have h := (Complex.abs_re_le_norm _).trans (hYw i.1 hi)
-      rw [hwcq i.1 hi, h2k] at h
-      have e : (cplx (Y i.1) - ((2 ^ k : ℝ) : ℂ) * ((w ⟨i.1, by omega⟩ : ℂ) +
-          I * (w ⟨i.1 + 2 ^ k, by omega⟩ : ℂ))).re = toReal (Y i.1).1 - 2 ^ k * (w i : ℝ) := by
+    have hre : |toReal (Y i.val).1 - 2 ^ k * (w i : ℝ)| ≤ E1 := by
+      have h := (Complex.abs_re_le_norm _).trans (hYw i.val hi)
+      rw [hwcq i.val hi, h2k] at h
+      have e : (cplx (Y i.val) - ((2 ^ k : ℝ) : ℂ) * ((w ⟨i.val, by omega⟩ : ℂ) +
+          I * (w ⟨i.val + 2 ^ k, by omega⟩ : ℂ))).re = toReal (Y i.val).1 - 2 ^ k * (w i : ℝ) := by
         simp only [Complex.sub_re, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
           Complex.add_re, Complex.add_im, Complex.intCast_re, Complex.I_re, Complex.I_im,
           Complex.intCast_im, cplx_re, Fin.eta]
         ring
       rwa [e] at h
-    exact final_dev hre (hW' i) (hout _ (hGY i.1 hi).1)
-  · set q := i.1 - 2 ^ k with hqdef
-    have hq : q < 2 ^ k := by have := i.2; omega
+    exact final_dev hre (hW' i) (hout _ (hGY i.val hi).1)
+  · set q := i.val - 2 ^ k with hqdef
+    have hq : q < 2 ^ k := by have := i.isLt; omega
     have hci := congrArg Prod.snd (hcvout q hq)
     rw [cv_eq_getD _ _ _ (by omega)] at hci
-    have hci' : (fpolyIFFT (k + 1) arr).getD i.1 0 = FPR.mul (Y q).2 sc := by
-      rw [show i.1 = q + 2 ^ k by omega]; exact hci
+    have hci' : (fpolyIFFT (k + 1) arr).getD i.val 0 = FPR.mul (Y q).2 sc := by
+      rw [show i.val = q + 2 ^ k by omega]; exact hci
     rw [hci']
     have him : |toReal (Y q).2 - 2 ^ k * (w i : ℝ)| ≤ E1 := by
       have h := (Complex.abs_im_le_norm _).trans (hYw q hq)
       rw [hwcq q hq, h2k] at h
       have hi' : (⟨q + 2 ^ k, by omega⟩ : Fin (2 * 2 ^ k)) = i :=
-        Fin.ext (show q + 2 ^ k = i.1 by omega)
+        Fin.ext (show q + 2 ^ k = i.val by omega)
       have e : (cplx (Y q) - ((2 ^ k : ℝ) : ℂ) * ((w ⟨q, by omega⟩ : ℂ) +
           I * (w ⟨q + 2 ^ k, by omega⟩ : ℂ))).im = toReal (Y q).2 - 2 ^ k * (w i : ℝ) := by
         simp only [Complex.sub_im, Complex.mul_im, Complex.ofReal_re, Complex.ofReal_im,
@@ -730,7 +730,7 @@ theorem fpolyIFFT_round (k : ℕ) (h1 : 1 ≤ k) (h8 : k ≤ 8)
     (hV : ∀ j, ‖RealFFTPoly.coord (RealFFTPoly.ofCoeffs k fun i => (w i : ℝ)) j‖ ≤ V)
     (hdev : ifftDeviation k D V < 1 / 2) (i : Fin (2 * 2 ^ k)) :
     round (toReal ((fpolyIFFT (k + 1)
-      (Array.ofFn fun j : Fin (2 * 2 ^ k) => encode (v.get j))).getD i.1 0)) = w i :=
+      (Array.ofFn fun j : Fin (2 * 2 ^ k) => encode (v.get j))).getD i.val 0)) = w i :=
   round_eq_of_abs_lt ((fpolyIFFT_int_error k h1 h8 v w D V hD hV hdev i).trans_lt hdev)
 
 end Falcon.Concrete.Binary64

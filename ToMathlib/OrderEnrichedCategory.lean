@@ -26,14 +26,14 @@ namespace Preord
 /-- The category of preorders is monoidal. -/
 instance : MonoidalCategory (Preord.{u}) where
   tensorObj X Y := ⟨X.carrier × Y.carrier⟩
-  whiskerLeft X Y := fun f => ofHom ⟨fun x => (x.1, f.1 x.2),
+  whiskerLeft X Y := fun f => ofHom ⟨fun x => (x.1, f.hom' x.2),
       by
         intro a b hab
-        exact ⟨hab.1, f.hom.2 hab.2⟩⟩
+        exact ⟨hab.1, f.hom.monotone' hab.2⟩⟩
   whiskerRight f Y := ofHom ⟨fun y => (f.hom y.1, y.2),
       by
         intro a b hab
-        exact ⟨f.hom.2 hab.1, hab.2⟩⟩
+        exact ⟨f.hom.monotone' hab.1, hab.2⟩⟩
   tensorUnit := ⟨PUnit⟩
   associator X Y Z := {
     hom := ofHom ⟨fun ⟨⟨x, y⟩, z⟩ => ⟨x, ⟨y, z⟩⟩, by

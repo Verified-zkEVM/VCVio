@@ -72,10 +72,7 @@ theorem relabel_step_run {ι : Type} {R S : OracleSpec ι} {σ : Type}
     (input : ι) (state : σ) :
     (simulateQ impl (QueryImpl.relabel e input)).run state =
       (fun output => ((e input).symm output.1, output.2)) <$> (impl input).run state := by
-  rw [QueryImpl.relabel_apply, simulateQ_map, simulateQ_spec_query]
-  change ((impl input).run state >>= fun output =>
-    pure ((e input).symm output.1, output.2)) = _
-  rw [bind_pure_comp]
+  rw [QueryImpl.relabel_apply, simulateQ_map, simulateQ_spec_query, StateT.run_map]
 
 /-- Relabelling world answers transports a program along the relabelling lens that fixes every
 input. -/
@@ -138,8 +135,7 @@ theorem cache_step {ι : Type} [DecidableEq ι] {R S : OracleSpec ι}
       Prod.map id (QueryCache.mapAnswers (fun input => e input)) <$>
         (R.randomOracle input).run cache := by
   have h := world_step e (.inr input) cache
-  rw [relabel_step_run] at h
-  rw [relabel_step_run]
+  rw [relabel_step_run] at h ⊢
   exact h
 
 /-- **Relabelling answers preserves the lazy random oracle.** Running `program` through
@@ -199,17 +195,7 @@ theorem loggedWorldStep {ι : Type} [DecidableEq ι] {R S : OracleSpec ι}
   | inl input =>
     simp [QueryImpl.relabel_apply, worldAnswers,
       unifFwdImpl, StateT.run_map, Functor.map_map]
-  | inr input =>
-    simp only [QueryImpl.relabel_apply, simulateQ_map, simulateQ_spec_query,
-      worldAnswers, QueryImpl.add_apply_inr]
-    change (((e input).symm <$> S.randomOracle.withLogging input).run.run
-        (QueryCache.mapAnswers (fun input => e input) cache)) =ᵈ
-      (fun output : (R input × QueryLog R) × R.QueryCache =>
-        ((output.1.1, QueryLog.mapAnswers e output.1.2),
-          QueryCache.mapAnswers (fun input => e input) output.2)) <$>
-        (R.randomOracle.withLogging input).run.run cache
-    simpa only [QueryImpl.relabel_apply, simulateQ_map, simulateQ_spec_query] using
-      loggedPublicStep e input cache
+  | inr input => exact loggedPublicStep e input cache
 
 /-- With uniform-sampling queries forwarded on both sides and the queries to the lazy random
 oracle logged, running the relabelled `program` for `S` from the image of `cache` has the joint

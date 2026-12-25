@@ -34,18 +34,18 @@ theorem expanded {PP T X H M R : Type} {h w v : ℕ}
     (hqueries : SigningQueryBound qs adv) :
     strongUnforgeableAdvantage
         (GXMSS.scheme hash enc K) ProbCompRuntime.probComp adv ≤
-      SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K (Interval.full h)
+      SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K ⊤
           adv (2 * 2 ^ h * v * 2 ^ w)) +
         TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-            hash enc qs K (Interval.full h) adv) +
+            hash enc qs K ⊤ adv) +
         SM_DT_TCR_Advantage
-          (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv) +
-        SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv) +
+          (sameMessageRandomizerChainTargetCollisionReduction hash enc K ⊤ adv) +
+        SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K ⊤ adv) +
         (↑((2 ^ h) * v * (2 ^ w - 1)) : ℝ≥0∞) *
-          SM_DT_PRE_Advantage (chainPreimageReduction hash enc K (Interval.full h) hv hw adv) +
+          SM_DT_PRE_Advantage (chainPreimageReduction hash enc K ⊤ hv hw adv) +
         (((2 ^ h) * v * (2 ^ w - 1) ^ 2 : ℕ) : ℝ≥0∞) *
           SM_DT_UD_Advantage
-            (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv) :=
+            (chainUndetectabilityReduction hash enc K ⊤ hv hw adv) :=
   (GXMSS.Unforgeability.strong_unforgeability_reduction_bound_paper_cap
     hash enc K qs hv hw hnonmax adv) hqueries

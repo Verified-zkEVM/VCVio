@@ -65,7 +65,7 @@ theorem killed_adaptive_program (response : Bool) :
     dsimp only [StateT.run, StateT.bind, StateT.pure,
       contextFilteredSplicedSigningOracle, intervalChainContext] <;>
     simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, lowEncoding,
-      emptyHistory, Function.update, Epoch.IsActive,
+      emptyHistory, Function.update, NonemptyInterval.mem_def,
       middle, guess, Guess.epoch, Guess.chain, Guess.position,
       map_eq_bind_pure_comp, bind_assoc]
 
@@ -104,7 +104,7 @@ theorem good_adaptive_program (response : Bool) :
     dsimp only [StateT.run, StateT.bind, StateT.pure,
       contextFilteredSplicedSigningOracle, intervalChainContext] <;>
     simp [IncomparableEncoding.retry_one, IncomparableEncoding.attempt, enc,
-      emptyHistory, Function.update, Epoch.IsActive,
+      emptyHistory, Function.update, NonemptyInterval.mem_def,
       middle, guess, signature, intervalSplicedSignatureOfWord,
       contextSplicedSignatureOfWord, splicedChainValue, Guess.epoch, Guess.chain,
       Guess.position, expected, expectedHistory, map_eq_bind_pure_comp, bind_assoc] <;>

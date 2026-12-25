@@ -9,6 +9,7 @@ warning: building from source; failed to fetch GitHub release
 
 # Aeneas's own proofs trip core's unused-tactic linter. The fix belongs in the Aeneas fork.
 warning: Aeneas/Std/Array/Array.lean:
+warning: Aeneas/Std/Scalar/Core.lean:
 warning: Aeneas/Std/Scalar/OverflowingOps/Div.lean:
 warning: Aeneas/Std/Scalar/Ops/Div.lean:
 warning: Aeneas/Std/Scalar/Ops/Mul.lean:

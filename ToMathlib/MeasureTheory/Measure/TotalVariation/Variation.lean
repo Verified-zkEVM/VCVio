@@ -56,8 +56,8 @@ theorem statEDist_eq_max_of_isHahnDecomposition [IsFiniteMeasure μ] [IsFiniteMe
   refine le_antisymm (iSup_le fun t => ?_) (max_le ?_ ?_)
   · rw [ENNReal.absDiff_eq_max]
     refine max_le (le_max_of_le_right ?_) (le_max_of_le_left ?_)
-    · exact tsub_le_tsub_compl_of_isHahnDecomposition h t.2
-    · simpa using tsub_le_tsub_compl_of_isHahnDecomposition h.compl t.2
+    · exact tsub_le_tsub_compl_of_isHahnDecomposition h t.property
+    · simpa using tsub_le_tsub_compl_of_isHahnDecomposition h.compl t.property
   · exact le_add_self.trans (absDiff_apply_le_statEDist μ ν h.measurableSet)
   · exact le_self_add.trans (absDiff_apply_le_statEDist μ ν h.measurableSet.compl)
 

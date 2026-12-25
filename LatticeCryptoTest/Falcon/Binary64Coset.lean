@@ -46,10 +46,10 @@ noncomputable def unitTree : (k : ℕ) → FalconTree k
 /-- A key whose coefficients reach `±127`. Only the coefficient bound is used; the key relations
 are not. -/
 noncomputable def cornerKey : SecretKey falcon512 where
-  f := Vector.ofFn fun i => ((i.1 % 255 : ℕ) : ℤ) - 127
-  g := Vector.ofFn fun i => 127 - ((i.1 % 255 : ℕ) : ℤ)
-  capF := Vector.ofFn fun i => ((i.1 % 254 : ℕ) : ℤ) - 127
-  capG := Vector.ofFn fun i => 127 - ((i.1 % 254 : ℕ) : ℤ)
+  f := Vector.ofFn fun i => ((i.val % 255 : ℕ) : ℤ) - 127
+  g := Vector.ofFn fun i => 127 - ((i.val % 255 : ℕ) : ℤ)
+  capF := Vector.ofFn fun i => ((i.val % 254 : ℕ) : ℤ) - 127
+  capG := Vector.ofFn fun i => 127 - ((i.val % 254 : ℕ) : ℤ)
   tree := unitTree _
 
 theorem cornerKey_coeffs : KeyCoeffsLe127 cornerKey := by
@@ -58,10 +58,10 @@ theorem cornerKey_coeffs : KeyCoeffsLe127 cornerKey := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> rw [abs_le] <;> constructor <;> omega
 
 /-- The coefficients of the first sampled polynomial: `2^16` at `0`, then values in `[-2, 2]`. -/
-def zA (i : Fin (2 * 2 ^ 8)) : ℤ := if i.1 = 0 then 65536 else ((i.1 % 5 : ℕ) : ℤ) - 2
+def zA (i : Fin (2 * 2 ^ 8)) : ℤ := if i.val = 0 then 65536 else ((i.val % 5 : ℕ) : ℤ) - 2
 
 /-- The coefficients of the second sampled polynomial: `-2^16` at `1`, then values in `[-1, 1]`. -/
-def zB (i : Fin (2 * 2 ^ 8)) : ℤ := if i.1 = 1 then -65536 else ((i.1 % 3 : ℕ) : ℤ) - 1
+def zB (i : Fin (2 * 2 ^ 8)) : ℤ := if i.val = 1 then -65536 else ((i.val % 3 : ℕ) : ℤ) - 1
 
 theorem abs_zA_le (i : Fin (2 * 2 ^ 8)) : |(zA i : ℝ)| ≤ 2 ^ 16 := by
   have : |zA i| ≤ 65536 := by unfold zA; split_ifs <;> rw [abs_le] <;> constructor <;> omega
@@ -85,14 +85,14 @@ theorem landsOnLattice_witness :
 /-! ## A sampler bounded independently of the centre -/
 
 /-- A uniform draw from `{0, 1, 2, 3}`. -/
-def quarterDraw : ProbComp ℤ := (fun x : Fin 4 => (x.1 : ℤ)) <$> ($ᵗ Fin 4)
+def quarterDraw : ProbComp ℤ := (fun x : Fin 4 => (x.val : ℤ)) <$> ($ᵗ Fin 4)
 
 theorem abs_le_of_mem_support_quarterDraw {x : ℤ} (hx : x ∈ support quarterDraw) :
     |(x : ℝ)| ≤ 3 := by
   rw [quarterDraw, support_map] at hx
   obtain ⟨y, -, rfl⟩ := hx
-  have : |(y.1 : ℤ)| ≤ 3 := by rw [abs_le]; have := y.2; constructor <;> omega
-  change |((y.1 : ℤ) : ℝ)| ≤ 3
+  have : |(y.val : ℤ)| ≤ 3 := by rw [abs_le]; have := y.isLt; constructor <;> omega
+  change |((y.val : ℤ) : ℝ)| ≤ 3
   exact_mod_cast this
 
 /-- The binary64 FFT fields with the sampler `quarterDraw`. -/
@@ -109,10 +109,10 @@ theorem quarterBinary64_sampledCoeffsLe (sk : SecretKey falcon512) {Z : ℝ} (hZ
 /-! ## A key satisfying the key relations -/
 
 /-- The constant polynomial `1`. -/
-noncomputable def unitF : IntPoly falcon512.n := Vector.ofFn fun i => if i.1 = 0 then 1 else 0
+noncomputable def unitF : IntPoly falcon512.n := Vector.ofFn fun i => if i.val = 0 then 1 else 0
 
 /-- A nonzero polynomial with coefficients in `[-63, 63]`. -/
-noncomputable def unitG : IntPoly falcon512.n := Vector.ofFn fun i => 63 - ((i.1 % 127 : ℕ) : ℤ)
+noncomputable def unitG : IntPoly falcon512.n := Vector.ofFn fun i => 63 - ((i.val % 127 : ℕ) : ℤ)
 
 /-- The public key `h = g`. -/
 noncomputable def unitPk : PublicKey falcon512 := ⟨IntPoly.toRq unitG⟩

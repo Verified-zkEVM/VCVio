@@ -50,6 +50,45 @@ absent from a release tag must not be assigned to a future release without check
 instance-providing module can be load-bearing with zero textual references, so "unused"
 needs an instance-synthesis check, not a grep.
 
+## Lean and Mathlib v4.37.0
+
+Checked 2026-12-16 from the port to Lean 4.37. As for v4.36.0, the tagged commit ranges are the
+changelogs of Mathlib and CSLib, and the comparisons of the other packages use the resolved
+revisions in the two manifests. [Lean release notes](https://lean-lang.org/doc/reference/latest/releases/v4.37.0/)
+· [Mathlib](https://github.com/leanprover-community/mathlib4/compare/v4.36.0...v4.37.0)
+· [CSLib](https://github.com/leanprover/cslib/compare/v4.36.0...v4.37.0)
+
+| Pin or release | Consequence for VCVio |
+|---|---|
+| Lean / Std v4.37.0: weakest preconditions | `Lean.Order.PredTrans` bundles a predicate transformer with its monotonicity, so `wp` no longer unfolds by definition across modules. VCVio proves its `wp` equations from the value lemmas of its readings and from core’s `Std.WP.StateT.wp_apply_eq` family. [Bundled transformers](https://github.com/leanprover/lean4/pull/16487) |
+| Lean / Std v4.37.0: `vcgen` | `vcgen +jp` proves the code after a conditional once. The support route of `pvcgen` uses it, so `n` conditionals in sequence leave one condition instead of `2ⁿ`. `@[vcgen_simp]` and `vcgen [...] simp [...]` rewrite the verification conditions while they are generated; VCVio does not register its `wp` equations there. [Join points](https://github.com/leanprover/lean4/pull/14398) · [Simplification set](https://github.com/leanprover/lean4/pull/15955) |
+| Lean v4.37.0: elaboration and axioms | Equation lemmas keep `have` and `let`. `List.getD`, `l[i]?` and proofs by `omega` now depend on `Classical.choice`, which the axiom sweep allows. The frozen axiom list of one test changes. [Equation lemmas](https://github.com/leanprover/lean4/pull/16208) |
+| Mathlib `fc4f59e5` → `b19a33db` | The linter set adds `numericProjections` and `longDeclaration` (200 lines). VCVio names its subtype projections and splits 17 declarations. `MeasureTheory.Measure.bind_comm`, `Measurable.measurable_bind_left` and `Mathlib.Data.LawfulXor.Basic`, all present before this release, replace three local lemmas. `PMF.bernoulli`, deprecated before, is removed, and VCVio does not use it. The `dyadic_interval` tactic proves real inequalities by interval arithmetic. Falcon’s `expm_p63` bound depends on cancellation that intervals lose, and keeps its Chebyshev certificates. [Interval tactic](https://github.com/leanprover-community/mathlib4/blob/b19a33db/Mathlib/Tactic/Inclusion/Extension/IntervalDyadicReal/Tactic.lean) |
+| Batteries `b4b25a38` → `18769424` | The linter framework moves from `Batteries.Tactic.Lint.Basic` to `Batteries.Linter.Basic`, which VCVio’s own environment linters import. [Batteries comparison](https://github.com/leanprover-community/batteries/compare/b4b25a38...18769424) |
+| CSLib `22b39634` → `563b555c` | New encodings for multi-tape machines, circuits, residuated orders and linear Shamir sharing. VCVio uses none of them directly. [CSLib comparison](https://github.com/leanprover/cslib/compare/22b39634...563b555c) |
+| PolyFun `3004f89b` → `82cc20d9` | The pin takes 56 commits of PolyFun’s main branch and its port to v4.37.0. The order on its `DiscreteOrder` is Mathlib’s `⊥` order, with the `IsDiscreteOrder` instance. Its `ToCslib` provides `tsum_option`, which VCVio re-exports. [PolyFun comparison](https://github.com/Verified-zkEVM/PolyFun/compare/3004f89b...82cc20d9) |
+| QuantumFoundations `5ecbeec2` → `30465c17` | The port to v4.37.0, on one commit that adds facts about completely positive maps, spectra and the trace distance. [QuantumFoundations comparison](https://github.com/lean-crypto-foundations/QuantumFoundations/compare/5ecbeec2...30465c17) |
+| Remaining root packages | Cli, LeanSearchClient and Plausible change only `lean-toolchain`, and Aesop its pins. Qq’s `assertInstancesCommute` runs in any monad that `MetaM` lifts to. ProofWidgets adapts its HTML display component. ImportGraph adds `import_diff`, which compares the statistics of two import states. [ImportGraph](https://github.com/leanprover-community/import-graph/compare/8370c640...f0ec96a5) |
+| VCVioFrontier: cslib-frontier `860fbef2` → `893a69d8` | The nested package moves to Lean v4.37.0-rc2. cslib-frontier renames `encPair` to `encProd`, `WordOracleComp` to `FunctionOracleComp` and `dropFrame` to `dropDelimited`, and its `ChoiceOut` is now a structure. VCVio is also compiled on this package’s Mathlib, which names the ordered-monoid lemma `pow_le_pow_left'` where v4.37.0 has `pow_le_pow_left`, so VCVio’s proofs use neither name. [cslib-frontier comparison](https://github.com/cslib-community/cslib-frontier/compare/860fbef2...893a69d8) |
+| Interop | Aeneas, its Cryspen fork and hax are still on v4.36.0. Interop pins a port of the hax backend to v4.37.0 at `6a3733ed`. [Upstream port, closed unmerged](https://github.com/AeneasVerif/aeneas/pull/1655) |
+
+### Bounds of the current program-logic integration
+
+`Std.WP` exports `vcgen`. Lean’s solver understands unary predicates, lattice connectives and
+program specifications. VCVio’s lower-expectation rules can produce weighted sums or integrals as
+verification conditions. Its unary driver retains evaluation rules there. Relational game hops
+require a coupling between two executions, so they use PolyFun’s coupling algebra and VCVio’s
+relational driver. `vcgen +jp` proves the code after a conditional once, but only for a goal whose
+precondition is the lattice’s `⊤`. A support goal has that precondition. A probability goal has
+the precondition `1` or a smaller bound in `ℝ≥0∞`, whose `⊤` is `∞`, so there `vcgen` still steps
+every branch to the end. [Join points](https://github.com/leanprover/lean4/blob/v4.37.0/src/Lean/Elab/Tactic/VCGen/JoinPoint.lean)
+· [VCVio driver and supported readings](../agents/program-logic.md)
+
+The generic ENNReal layer-cake formula now takes measurable nonnegative extended-real functions.
+VCVio’s TV contraction proof needs a *strict* threshold and integration over the unit interval.
+Its bounded-observation lemma supplies both. The sum rule registered for `finiteness` and the
+instances for append-based writer logs still have local consumers. [Layer-cake formulas](https://github.com/leanprover-community/mathlib4/blob/fc4f59e5/Mathlib/MeasureTheory/Integral/Layercake.lean)
+
 ## Lean and Mathlib v4.36.0
 
 Checked 2026-11-17 from the v4.35 probability migration in VCVio #1085. The release page covers
@@ -74,27 +113,13 @@ locations and measurements. [Lean release notes](https://lean-lang.org/doc/refer
 | Remaining root packages | The Git trees for Cli, Qq, LeanSearchClient and Plausible change only `lean-toolchain`. Aesop changes its compile-time import for the unreachable-tactic linter. ImportGraph adds module-aware `#min_imports` and `#show_imports for`, useful when narrowing public imports. [Aesop](https://github.com/leanprover-community/aesop/compare/4a174c49...66ff77cf) · [ImportGraph](https://github.com/leanprover-community/import-graph/compare/a41f0e9a...8370c640) |
 | Interop | hax `a045d15a` uses its own Aeneas `RustM` for the extracted programs and contracts. Its backend at `2b9e3ea4` needs the upstream enum-name and scalar membership fixes on Lean 4.36. Interop pins the backport at `1e414a54` until hax picks up a compatible backend. The generated contracts still use `Std.Do`, and the Rust bridge exposes them as `Std.WP` triples. [Upstream port](https://github.com/AeneasVerif/aeneas/pull/1547) · [Backport diff](https://github.com/dtumad/aeneas/compare/2b9e3ea4...1e414a54) |
 
-### Bounds of the current program-logic integration
-
-`Std.WP` exports `vcgen`. Lean’s solver understands unary predicates, lattice connectives and
-program specifications. VCVio’s lower-expectation rules can produce weighted sums or integrals as
-verification conditions. Its unary driver retains evaluation rules there. Relational game hops
-require a coupling between two executions, so they use PolyFun’s coupling algebra and VCVio’s
-relational driver. The shared-continuation branch of core’s `vcgen` still raises an error when
-explicitly enabled on a join point in this release. [Core solver](https://github.com/leanprover/lean4/blob/v4.36.0/src/Lean/Elab/Tactic/VCGen/Solve.lean)
-· [VCVio driver and supported readings](../agents/program-logic.md)
-
-The generic ENNReal layer-cake formula now takes measurable nonnegative extended-real functions.
-VCVio’s TV contraction proof needs a *strict* threshold and integration over the unit interval.
-Its bounded-observation lemma supplies both. The sum rule registered for `finiteness` and the
-instances for append-based writer logs still have local consumers. [Layer-cake formulas](https://github.com/leanprover-community/mathlib4/blob/fc4f59e5/Mathlib/MeasureTheory/Integral/Layercake.lean)
-
 ## Ledger
 
 ### Adopt — upstream owns it, VCVio duplicates it
 
 | VCVio | Upstream | At the pin? | Status |
 |---|---|---|---|
+| GXMSS active-epoch intervals: the structure `GXMSS.IntervalMerkle.Interval`, `Interval.full`, `Epoch.IsActive` | `NonemptyInterval`, its `⊤` and its membership (`NonemptyInterval.mem_def`) in `Mathlib/Order/Interval/Basic.lean` | yes | **done** — decidable membership and `NonemptyInterval.mem_top` come from `ToMathlib/Order/Interval/Basic.lean` (Upstream table) |
 | SLH-DSA tuple decompositions in `BlockViews` and `ForsLoadTail` | `Fin.consEquiv` in `Mathlib/Data/Fin/Tuple/Basic.lean` | yes | **done** — use `.bijective` to split a word into its head and tail |
 | SLH-DSA exchange of a finite sum with a `tsum` over `ℝ≥0∞` | `Summable.tsum_finsetSum` in `Mathlib/Topology/Algebra/InfiniteSum/Basic.lean` | yes | **done** — `CompleteLattice.summable` supplies summability for `ℝ≥0∞` |
 | `ToMathlib/Combinatorics/FinPairs.lean` (whole file; `Finset.card_filter_fst_lt_snd` :95) | `Fintype.card_product_filter_lt`, `Mathlib/Data/Fintype/Prod.lean:64`; `Finset.card_product_filter_lt`, `Mathlib/Data/Finset/Prod.lean:370` | yes | **done** (this PR) — one consumer, `VCVio/OracleComp/QueryTracking/Birthday.lean:263`; the whole file goes |
@@ -143,7 +168,6 @@ instances for append-based writer logs still have local consumers. [Layer-cake f
 | VCVio | Why |
 |---|---|
 | `ToMathlib/General.lean:441` `card_bitVec` | Upstream `FinEnum.card_bitVec` (`FinEnum.lean:311`) is about `FinEnum.card`, not `Fintype.card`. Restate as `Fintype.card_bitVec := FinEnum.card_eq_fintypeCard.symm` once the instance above is gone. |
-| `ToMathlib/General.lean` `BitVec.xor_self_xor` | Core has `xor_assoc`, `xor_self`, `zero_xor` (`Init/Data/BitVec/Lemmas.lean:1602,1614,1625`) but no `x ^^^ (x ^^^ y) = y` simp lemma; the local `@[simp]` is load-bearing by simp at `VCVio/EvalDist/BitVec.lean`. Upstream-to-core candidate. |
 | `ToMathlib/General.lean:400` `Finset.sum_boole'` | `Finset.sum_boole` (`Mathlib/Algebra/BigOperators/Ring/Finset.lean:44`) is the `r = 1` case only; searched `sum_boole_nsmul`, `sum_ite_const`, `sum_boole_mul` — none is the `#filter • r` form. Re-prove via `sum_ite`, `sum_const_zero`, `sum_const`. |
 | `ToMathlib/Control/WriterT.lean:126–147` `run_monadLift'`, `liftM_def'`, `run_pure'`, `run_bind'`, `run_map'` | Mathlib's `WriterT.run_pure/run_map/run_bind/run_liftM` (`Mathlib/Control/Monad/Writer.lean:93–121`) are generic in `empty append` under `letI := monad empty append`; the primed forms are their instance-specialised simp shapes (`Prod.map f id` vs `fun (a, w) ↦ (f a, w)`), with 25 call sites in `CryptoFoundations/FiatShamir/Sigma/Fork.lean` and `MacFromPRF.lean` that chain `support_bind`/`Set.image_singleton` after them. Keep the statements; prove them by the upstream lemmas. The "7 sorries" once attributed to this file are comment text (the zero-debt axiom sweep passes). |
 | `ToMathlib/Data/Set/Functor.lean:36–45` `SetM.run_pure/run_bind/run_map` | Upstream `Mathlib/Data/Set/Functor.lean` ends at `SetM.run` (line 190 of 190) with no `run_*` equations; the local lemmas are wrapper-boundary statements whose proofs already are `Set.pure_def`/`bind_def`/`fmap_eq_image`. Consumers in `VCVio/OracleComp/EvalDist.lean`. Upstream candidate. |
@@ -160,6 +184,7 @@ instances for append-based writer logs still have local consumers. [Layer-cake f
 
 | VCVio | Target | Evidence of absence |
 |---|---|---|
+| `ToMathlib/Order/Interval/Basic.lean` `NonemptyInterval.decidableMem` (`[Preorder α] [DecidableLE α]`), `NonemptyInterval.mem_top` | `Mathlib/Order/Interval/Basic.lean` | at the pin, the `NonemptyInterval` declarations of `Mathlib/Order/Interval/Basic.lean` with `mem`, `Decidable` or `top` in their names are `mem_def`, `mem_mk`, `mem_pure`, `mem_pure_self`, `mem_coe_interval`, `instDecidableEq`, `instDecidableLE`, `instOrderTop`, `coe_top`, `coe_top_interval`, `dual_top`; `Decidable (3 ∈ s)` is not synthesized at `Fin 8` or `ℕ` |
 | `CommApplicative` instances for `Option`, `Except ε` (`[Subsingleton ε]`), `ReaderT` (from the deleted `Commutative.lean`) | `Mathlib/Control/Basic.lean` | absent on Mathlib `master` (2026-10-22); `CommApplicative Id` is upstream (`Mathlib/Control/Applicative.lean:74`) |
 | `ToMathlib/Data/FinEnum.lean:61` `FinEnum Bool`, `Sym.finEnum`, `Equiv.Perm.finEnum`, `Function.Embedding.finEnum` | `Mathlib/Data/FinEnum.lean` | Mathlib has `Fintype (Sym α n)` (`Data/Fintype/Vector.lean:47`) and `Fintype (α ↪ β)` but no `FinEnum` versions |
 | `VCVio/OracleComp/Constructions/SampleableType.lean:300–308` `FinEnum (ZMod n)`, `FinEnum USize`, `FinEnum ISize`; `arrayVectorEquivFin`, `instFintypeVector` | `Mathlib/Data/FinEnum.lean`; `Mathlib/Data/Fintype/Vector.lean` (which covers `List.Vector` only, `:27`) | grep of core/Batteries/Mathlib for `Vector α n ≃ (Fin n → α)` forms empty |
@@ -167,7 +192,7 @@ instances for append-based writer logs still have local consumers. [Layer-cake f
 | `ToMathlib/Control/WriterT.lean:30` `LawfulAppend` | core (or just use `Monoid`) | no `LawfulAppend` in core/Batteries/Mathlib |
 | `LawfulMonadFunctor(T)`, `LawfulMonadControl(T)`, now in PolyFun's `PolyFun/Control/Lawful/MonadFunctor.lean` and `MonadControl.lean` | core `Init/Control/Lawful/` next to `LawfulMonadLift(T)` (`Init/Control/Lawful/MonadLift/Basic.lean:29,44`, the exact template) | class-keyword grep across five trees |
 | `ToMathlib/Data/List/Forall2.lean` `List.Forall₂.eq_of_sum_eq` | `Mathlib/Data/List/Forall2.lean` | no statement of this shape upstream |
-| `ToMathlib/Data/Set/Functor.lean` `SetM.run_*`; `BitVec.xor_self_xor` | Mathlib / core | see Keep |
+| `ToMathlib/Data/Set/Functor.lean` `SetM.run_*` | Mathlib | see Keep |
 
 ### Track — heading into core, or blocked on a design decision
 
@@ -775,7 +800,7 @@ the "name is a hypothesis" trap, in the direction of false absence.
 **Gaps confirmed** (`M:`/`C:`/`B:` grep): `List.cons_injective2`, `Prod.mk.injective2`, `tsum_option`,
 `PMF.uniformOfFintype_map_of_bijective`, `FinEnum Bool/ZMod/USize/ISize`, `Sym/Perm/Embedding.finEnum`,
 `List.mem_sym` converse, `Fin.mOfFn` (core has `List/Array/Vector.ofFnM` only), `List.countP_eraseIdx_*`,
-`BitVec.xor_self_xor`, the `ℝ≥0∞`-cast Gauss sum, `Finset.sum_boole` with a general weight.
+`BitVec.xor_self_xor` (now Mathlib's `xor_cancel_left`), the `ℝ≥0∞`-cast Gauss sum, `Finset.sum_boole` with a general weight.
 
 ### Ring, polynomial, and lattice algebra
 
@@ -1239,7 +1264,7 @@ reading leave the expectation of the rest of the program in the verification con
 
 **Unchanged upstream.**
 - Core: `LawfulMonadFunctor`/`LawfulMonadControl`, core-`Vector` `cases`/`induction`/`cons`,
-  `BitVec.xor_self_xor`, a replacement for `LawfulAppend`.
+  a replacement for `LawfulAppend`.
 - Mathlib: a subprobability-measure class, `SetM.run_*`, `Forall₂.eq_of_sum_eq`, a
   `PseudoEMetricSpace ℝ≥0∞` instance.
 - cslib: `PFunctor.add` stays implicit-reducible, so the coproduct answer-type workarounds of the

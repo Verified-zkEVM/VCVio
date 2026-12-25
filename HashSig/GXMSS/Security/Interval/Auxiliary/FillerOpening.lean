@@ -30,8 +30,8 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 /-- The frontier node of an inactive epoch as a target of family `f`, with a preimage of the kind
 that family hashes; `none` when the node or the preimage belongs to the other family. -/
-@[expose] def familyOpening (f : Family) (I : Interval h) (e : Fin (2 ^ h))
-    (he : ¬ Epoch.IsActive I e) (raw : (Fin v → H) ⊕ (H × H)) :
+@[expose] def familyOpening (f : Family) (I : NonemptyInterval (Fin (2 ^ h))) (e : Fin (2 ^ h))
+    (he : e ∉ I) (raw : (Fin v → H) ⊕ (H × H)) :
     Option (Target f I × Input f H v) :=
   match f, raw with
   | .endpointVector, .inl vector =>
@@ -44,8 +44,9 @@ that family hashes; `none` when the node or the preimage belongs to the other fa
 
 /-- A preimage of the filler packaged by `familyOpening` hashes to the filler under the target's
 tweak and the family's embedding. -/
-theorem familyOpening_sound (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
-    (fillers : Fillers I H) (f : Family) (e : Fin (2 ^ h)) (he : ¬ Epoch.IsActive I e)
+theorem familyOpening_sound (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h)))
+    (pp : PP)
+    (fillers : Fillers I H) (f : Family) (e : Fin (2 ^ h)) (he : e ∉ I)
     (raw : (Fin v → H) ⊕ (H × H)) (n : Target f I) (input : Input f H v)
     (hp : IsFrontierPreimage P I pp fillers e he raw)
     (hr : familyOpening f I e he raw = some (n, input)) :
@@ -63,7 +64,7 @@ theorem familyOpening_sound (P : HashInstance PP T X H h w v) (I : Interval h) (
 variable [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M]
   [DecidableEq (GXMSS.Signature R H h v)]
   (P : HashInstance PP T X H h w v) (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-  (K : ℕ) (I : Interval h) (f : Family) (pp : PP) (fillers : Fillers I H)
+  (K : ℕ) (I : NonemptyInterval (Fin (2 ^ h))) (f : Family) (pp : PP) (fillers : Fillers I H)
 
 /-- From a strongly valid forgery at an inactive epoch whose opening reaches the filler at the
 frontier node: that node as a target of family `f`, and the family's input that the opening
@@ -72,8 +73,8 @@ hashes there. -/
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     Option (Target f I × Input f H v) :=
   let (_, (e, msg, sig), _) := out
-  if strongValid (scheme P enc K I) out then
-    if he : ¬ Epoch.IsActive I e then
+  if strongValid (intervalScheme P enc K I) out then
+    if he : e ∉ I then
       match enc.encode pp msg sig.randomizer e with
       | none => none
       | some word =>
@@ -109,14 +110,14 @@ theorem extractFillerOpening_sound
   (extractFillerOpening P enc K I f pp fillers out).isSome
 
 /-- The full interval has no target, so nothing is extracted. -/
-@[simp] theorem extractFillerOpening_full (fillers : Fillers (Interval.full h) H)
+@[simp] theorem extractFillerOpening_full (fillers : Fillers ⊤ H)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
-    extractFillerOpening P enc K (Interval.full h) f pp fillers out = none :=
+    extractFillerOpening P enc K (no_index ⊤) f pp fillers out = none :=
   Option.eq_none_iff_forall_ne_some.mpr fun result _ => isEmptyElim result.1
 
-@[simp] theorem openingEvent_full (fillers : Fillers (Interval.full h) H)
+@[simp] theorem openingEvent_full (fillers : Fillers ⊤ H)
     (out : ExperimentResult (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
-    openingEvent P enc K (Interval.full h) f pp fillers out = false := by
+    openingEvent P enc K (no_index ⊤) f pp fillers out = false := by
   simp [openingEvent]
 
 end GXMSS.Interval.Filler

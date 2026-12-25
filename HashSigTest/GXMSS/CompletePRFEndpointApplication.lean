@@ -47,20 +47,20 @@ theorem expanded :
     SyncSignatureAlg.strongUnforgeableAdvantage
         (GXMSS.PRFDerived.scheme hash enc prf p K) ProbCompRuntime.probComp adv ≤
       prf.prfAdvantage (GXMSS.PRFDerived.Unforgeability.randgenPRFReduction hash enc p K adv) +
-      (SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K (Interval.full h)
+      (SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K ⊤
           adv (2 * 2 ^ h * v * 2 ^ w)) +
         TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-            hash enc qs K (Interval.full h) adv) +
+            hash enc qs K ⊤ adv) +
         SM_DT_TCR_Advantage
-          (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv) +
-        SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv) +
+          (sameMessageRandomizerChainTargetCollisionReduction hash enc K ⊤ adv) +
+        SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K ⊤ adv) +
         (↑((2 ^ h) * v * (2 ^ w - 1)) : ℝ≥0∞) *
-          SM_DT_PRE_Advantage (chainPreimageReduction hash enc K (Interval.full h) hv hw adv) +
+          SM_DT_PRE_Advantage (chainPreimageReduction hash enc K ⊤ hv hw adv) +
         (((2 ^ h) * v * (2 ^ w - 1) ^ 2 : ℕ) : ℝ≥0∞) *
           SM_DT_UD_Advantage
-            (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv)) := by
-  have hcap := merkleTargetCollisionAdversaryAtCapacity_experiment_eq hash enc K (Interval.full h)
+            (chainUndetectabilityReduction hash enc K ⊤ hv hw adv)) := by
+  have hcap := merkleTargetCollisionAdversaryAtCapacity_experiment_eq hash enc K ⊤
     adv (GXMSS.Reductions.merkleTcrProblem_numTargets_le hash hv)
   simpa only [GXMSS.PRFDerived.Unforgeability.strongUnforgeabilityBound, SM_DT_TCR_Advantage, hcap,
     GXMSS.Interval.Unforgeability.strongUnforgeabilityBound_full, Nat.cast_pow, Nat.cast_ofNat]
@@ -72,19 +72,19 @@ private theorem combined :
     SyncSignatureAlg.strongUnforgeableAdvantage
         (GXMSS.PRFDerived.scheme hash enc prf p K) ProbCompRuntime.probComp adv ≤
       prf.prfAdvantage (GXMSS.PRFDerived.Unforgeability.randgenPRFReduction hash enc p K adv) +
-      (SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K (Interval.full h)
+      (SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K ⊤
           adv (2 * 2 ^ h * v * 2 ^ w)) +
         TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-            hash enc qs K (Interval.full h) adv) +
+            hash enc qs K ⊤ adv) +
         SM_DT_TCR_Advantage
-          (combinedChainTargetCollisionReduction hash enc K (Interval.full h) adv) +
+          (combinedChainTargetCollisionReduction hash enc K ⊤ adv) +
         (↑((2 ^ h) * v * (2 ^ w - 1)) : ℝ≥0∞) *
-          SM_DT_PRE_Advantage (chainPreimageReduction hash enc K (Interval.full h) hv hw adv) +
+          SM_DT_PRE_Advantage (chainPreimageReduction hash enc K ⊤ hv hw adv) +
         (((2 ^ h) * v * (2 ^ w - 1) ^ 2 : ℕ) : ℝ≥0∞) *
           SM_DT_UD_Advantage
-            (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv)) := by
-  have hcap := merkleTargetCollisionAdversaryAtCapacity_experiment_eq hash enc K (Interval.full h)
+            (chainUndetectabilityReduction hash enc K ⊤ hv hw adv)) := by
+  have hcap := merkleTargetCollisionAdversaryAtCapacity_experiment_eq hash enc K ⊤
     adv (GXMSS.Reductions.merkleTcrProblem_numTargets_le hash hv)
   simpa only [SM_DT_TCR_Advantage, hcap,
     GXMSS.Interval.Unforgeability.combinedChainStrongUnforgeabilityBound_full,

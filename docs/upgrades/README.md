@@ -1,5 +1,15 @@
 # Upgrading a downstream project
 
+## From v4.36.0 to v4.37.0
+
+Move the Lean toolchain and VCVio pin to v4.37.0 together. Align any direct Mathlib, PolyFun and Verso pins with that toolchain, refresh the Lake manifest and build the first failing proof module. The [v4.37.0 notes](v4.37.0.md) list every import and declaration change. Most proofs that break do so for one of these reasons:
+
+- `Std.WP.wp` no longer unfolds by definition. Rewrite with its value equations. [Lean, Mathlib and PolyFun](v4.37.0.md#lean-mathlib-and-polyfun)
+- The body of `prEvent` is hidden. Rewrite with `prEvent_def`. [Event probabilities](v4.37.0.md#the-body-of-prevent-is-hidden)
+- `vcstep` applies one core `@[spec]` rule, so a goal may take several. [Program-logic steps](v4.37.0.md#vcstep-as-one-step-of-core-vcgen)
+- Facts about membership in `support` follow from its public lemmas, because the underlying return predicate is inductive. [PolyFun repin](https://github.com/Verified-zkEVM/VCVio/pull/1204)
+- Polynomial time is stated through PolyFun's polynomial runs. [Replacements](v4.37.0.md#polynomial-runs-for-computational-complexity)
+
 ## From v4.35.0 to v4.36.0
 
 Move the Lean toolchain and VCVio pin to v4.36.0 together. Align any direct Mathlib and Verso pins with that toolchain, refresh the Lake manifest and build the first failing proof module.
@@ -7,10 +17,6 @@ Move the Lean toolchain and VCVio pin to v4.36.0 together. Align any direct Math
 - Replace uses of VCVio’s exhaustive `vcgen` tactic with `pvcgen`. Lean core supplies its own `vcgen`.
 - Review statistical-distance lemmas by their definition. VCVio's supremum over events has different normalization from Mathlib's total variation. A blanket text replacement can change a theorem. [Probability migration guide](../agents/probability-migration.md)
 - Replace removed measure-semantics forwarding imports with the PolyFun, ToCslib and Mathlib modules in the migration guide. Clients of the retired Std.Do bridges should use the native WP interface. [v4.36.0 import and declaration lookup](v4.36.0.md)
-
-## After v4.36.0
-
-On development commits containing #1204, prove facts about membership in `support` using its public lemmas. The underlying return predicate is inductive. [PolyFun repin](https://github.com/Verified-zkEVM/VCVio/pull/1204)
 
 ## Earlier upgrades
 
@@ -39,3 +45,4 @@ The first tagged snapshot is v4.18.0. Each row compares the two named Git trees,
 | v4.33.1 | [v4.34.0](v4.34.0.md) | 20 | 344 |
 | v4.34.0 | [v4.35.0](v4.35.0.md) | 55 | 1522 |
 | v4.35.0 | [v4.36.0](v4.36.0.md) | 97 | 1381 |
+| v4.36.0 | [v4.37.0](v4.37.0.md) | 148 | 1431 |

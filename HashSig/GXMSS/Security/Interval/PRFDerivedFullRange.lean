@@ -31,7 +31,7 @@ theorem fullRangeRealCorrespondence [DecidableEq H] [DecidableEq M]
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
-    prf.prfRealExperiment (prfReduction hash enc p budget (Interval.full h) adv) =
+    prf.prfRealExperiment (prfReduction hash enc p budget ⊤ adv) =
       (pullback prf GXMSS.Interval.PRFDerived.Query.complete).prfRealExperiment
         (GXMSS.PRFDerived.Unforgeability.randgenPRFReduction hash enc p.toComplete budget adv) := by
   rw [← randgenPRFReduction_fullRange_projection]
@@ -47,7 +47,7 @@ theorem fullRangeIdealCorrespondence [DecidableEq H] [DecidableEq M]
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (budget : ℕ)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
-    PRFScheme.prfIdealExperiment (prfReduction hash enc p budget (Interval.full h) adv) =
+    PRFScheme.prfIdealExperiment (prfReduction hash enc p budget ⊤ adv) =
       PRFScheme.prfIdealExperiment
         (GXMSS.PRFDerived.Unforgeability.randgenPRFReduction hash enc p.toComplete budget adv) := by
   rw [← randgenPRFReduction_fullRange_projection]
@@ -64,7 +64,7 @@ theorem fullRangeStrongExperiment [DecidableEq H] [DecidableEq M]
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
     runtime.evalDist ((GXMSS.Interval.PRFDerived.scheme hash enc prf p budget
-        (Interval.full h)).strongUnforgeableExperiment adv) =
+        ⊤).strongUnforgeableExperiment adv) =
       runtime.evalDist (SyncSignatureAlg.strongUnforgeableExperiment
         (GXMSS.PRFDerived.scheme hash enc (pullback prf GXMSS.Interval.PRFDerived.Query.complete)
           p.toComplete budget) adv) := by
@@ -84,7 +84,7 @@ theorem fullRangeStrongExperiment [DecidableEq H] [DecidableEq M]
     (hv : 0 < v) (hw : 0 < w)
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : ℝ≥0∞ :=
-  strongUnforgeabilityBound hash enc prf p budget qs (Interval.full h) hv hw adv
+  strongUnforgeabilityBound hash enc prf p budget qs ⊤ hv hw adv
 
 /-- The sharp displayed bound is identical on the two native domains. -/
 theorem fullRangeDisplayedBound
@@ -125,11 +125,11 @@ theorem fullRangeStrongReductionBound
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
     (hretry : RetrySamplingLaw p) :
     SyncSignatureAlg.strongUnforgeableAdvantage
-      (GXMSS.Interval.PRFDerived.scheme hash enc prf p budget (Interval.full h))
+      (GXMSS.Interval.PRFDerived.scheme hash enc prf p budget ⊤)
       ProbCompRuntime.probComp adv ≤
       fullRangeStrongUnforgeabilityBound hash enc prf p budget qs hv hw adv := by
   exact strong_unforgeability_reduction_bound_of_used_frontier hash enc prf p budget qs
-    (Interval.full h) hv hw hnonmax adv hqueries hseed hstart hretry (usedFillerSamplingLaw_full p)
+    ⊤ hv hw hnonmax adv hqueries hseed hstart hretry (usedFillerSamplingLaw_full p)
 
 /-- Two global codewords derive all full-range interval encoding premises. -/
 theorem fullRangeStrongReductionBound_of_two_codewords
@@ -153,7 +153,7 @@ theorem fullRangeStrongReductionBound_of_two_codewords
       simpa [hz] using enc.two_le_radix_of_two_codewords htwo
     SyncSignatureAlg.strongUnforgeableAdvantage
       (GXMSS.Interval.PRFDerived.scheme hash enc prf projection budget
-        (Interval.full h))
+        ⊤)
       ProbCompRuntime.probComp adv ≤
       fullRangeStrongUnforgeabilityBound hash enc prf projection budget qs hv hw adv := by
   intro hv hw

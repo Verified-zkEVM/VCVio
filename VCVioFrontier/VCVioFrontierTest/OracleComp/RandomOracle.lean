@@ -51,7 +51,7 @@ open Cslib.Probability PFunctor OracleComp OracleSpec VCVioFrontier
     StateT (List (List Bool × List Bool)) ProbComp (List Bool)) (x : List Bool) : ProbComp Bool :=
   Prod.fst <$> (Cslib.ProbOracleComp.runState
     (((askTwice x).mapLens (probOracleLens _ _)).mapLens
-      (Lens.ofCodec bitCodec (fun _ => 1) readBit) : WordOracleComp Unit Bool) O :
+      (Lens.ofCodec bitCodec (fun _ => 1) readBit) : FunctionOracleComp Unit Bool) O :
         StateT (List (List Bool × List Bool)) ProbComp Bool).run []
 
 /-- The cached sampler that accepts every request word and draws a fresh reply with `sampleBit`. -/

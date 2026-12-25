@@ -109,17 +109,17 @@ theorem strong_unforgeability_reduction_bound
     (adv : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H)
       (Fin (2 ^ h)) M (GXMSS.Signature R H h v)) :
     StrongUnforgeabilityReductionBound hash enc K qs adv
-      (merkleTargetCollisionAdversary hash enc K (Interval.full h) adv)
+      (merkleTargetCollisionAdversary hash enc K ⊤ adv)
       (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-        hash enc qs K (Interval.full h) adv)
-      (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv)
-      (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv)
-      (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv)
-      (chainPreimageReduction hash enc K (Interval.full h) hv hw adv) := by
+        hash enc qs K ⊤ adv)
+      (sameMessageRandomizerChainTargetCollisionReduction hash enc K ⊤ adv)
+      (chainCutTargetCollisionReduction hash enc K ⊤ adv)
+      (chainUndetectabilityReduction hash enc K ⊤ hv hw adv)
+      (chainPreimageReduction hash enc K ⊤ hv hw adv) := by
   intro hqueries
   unfold reductionBound
   have hbound := GXMSS.Interval.Unforgeability.strong_unforgeability_reduction_bound
-      hash enc K qs (GXMSS.IntervalMerkle.Interval.full h) hv hw hnonmax adv hqueries
+      hash enc K qs ⊤ hv hw hnonmax adv hqueries
   rw [GXMSS.Interval.Unforgeability.strongUnforgeabilityBound_full] at hbound
   simpa only [strongUnforgeableAdvantage,
     GXMSS.Interval.strongUnforgeableExperiment_full,
@@ -140,10 +140,10 @@ theorem strong_unforgeability_combined_chain_bound
       (GXMSS.Signature R H h v)) (hq : SigningQueryBound qs A) :
     strongUnforgeableAdvantage (GXMSS.scheme P enc K) ProbCompRuntime.probComp A ≤
       GXMSS.Interval.Unforgeability.combinedChainStrongUnforgeabilityBound
-        P enc K qs (Interval.full h) hv hw A := by
+        P enc K qs ⊤ hv hw A := by
   simpa only [strongUnforgeableAdvantage, GXMSS.Interval.strongUnforgeableExperiment_full] using
     GXMSS.Interval.Unforgeability.strong_unforgeability_combined_chain_bound P enc K qs
-      (Interval.full h) hv hw hnonmax A hq
+      ⊤ hv hw hnonmax A hq
 
 /-- The complete strong-unforgeability theorem with relaxed power-of-two coefficients. -/
 theorem strong_unforgeability_power_of_two_reduction_bound
@@ -160,15 +160,15 @@ theorem strong_unforgeability_power_of_two_reduction_bound
     strongUnforgeableAdvantage (GXMSS.scheme hash enc K)
       ProbCompRuntime.probComp adv ≤
       powerOfTwoReductionBound h w v
-        (SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K (Interval.full h) adv))
+        (SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K ⊤ adv))
         (IncomparableEncoding.TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-            hash enc qs K (Interval.full h) adv))
+            hash enc qs K ⊤ adv))
         (SM_DT_TCR_Advantage
-          (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv))
-        (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv))
-        (SM_DT_UD_Advantage (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv))
-        (SM_DT_PRE_Advantage (chainPreimageReduction hash enc K (Interval.full h) hv hw adv)) := by
+          (sameMessageRandomizerChainTargetCollisionReduction hash enc K ⊤ adv))
+        (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K ⊤ adv))
+        (SM_DT_UD_Advantage (chainUndetectabilityReduction hash enc K ⊤ hv hw adv))
+        (SM_DT_PRE_Advantage (chainPreimageReduction hash enc K ⊤ hv hw adv)) := by
   exact (strong_unforgeability_reduction_bound hash enc K qs hv hw hnonmax adv hqueries).trans
     (reductionBound_le_powerOfTwo h w v _ _ _ _ _ _)
 
@@ -186,13 +186,13 @@ theorem strong_unforgeability_reduction_bound_of_two_codewords
     let hw : 0 < w := Nat.pos_of_ne_zero fun hz => by
       simpa [hz] using enc.two_le_radix_of_two_codewords htwo
     StrongUnforgeabilityReductionBound hash enc K qs adv
-      (merkleTargetCollisionAdversary hash enc K (Interval.full h) adv)
+      (merkleTargetCollisionAdversary hash enc K ⊤ adv)
       (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-        hash enc qs K (Interval.full h) adv)
-      (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv)
-      (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv)
-      (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv)
-      (chainPreimageReduction hash enc K (Interval.full h) hv hw adv) := by
+        hash enc qs K ⊤ adv)
+      (sameMessageRandomizerChainTargetCollisionReduction hash enc K ⊤ adv)
+      (chainCutTargetCollisionReduction hash enc K ⊤ adv)
+      (chainUndetectabilityReduction hash enc K ⊤ hv hw adv)
+      (chainPreimageReduction hash enc K ⊤ hv hw adv) := by
   intro hv hw
   exact strong_unforgeability_reduction_bound hash enc K qs hv hw
     (enc.noMaximumOutput_of_two_codewords htwo) adv
@@ -214,15 +214,15 @@ theorem strong_unforgeability_power_of_two_reduction_bound_of_two_codewords
     strongUnforgeableAdvantage (GXMSS.scheme hash enc K)
       ProbCompRuntime.probComp adv ≤
       powerOfTwoReductionBound h w v
-        (SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K (Interval.full h) adv))
+        (SM_DT_TCR_Advantage (merkleTargetCollisionAdversary hash enc K ⊤ adv))
         (IncomparableEncoding.TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-            hash enc qs K (Interval.full h) adv))
+            hash enc qs K ⊤ adv))
         (SM_DT_TCR_Advantage
-          (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv))
-        (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv))
-        (SM_DT_UD_Advantage (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv))
-        (SM_DT_PRE_Advantage (chainPreimageReduction hash enc K (Interval.full h) hv hw adv)) := by
+          (sameMessageRandomizerChainTargetCollisionReduction hash enc K ⊤ adv))
+        (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K ⊤ adv))
+        (SM_DT_UD_Advantage (chainUndetectabilityReduction hash enc K ⊤ hv hw adv))
+        (SM_DT_PRE_Advantage (chainPreimageReduction hash enc K ⊤ hv hw adv)) := by
   intro hv hw
   exact strong_unforgeability_power_of_two_reduction_bound hash enc K qs hv hw
     (enc.noMaximumOutput_of_two_codewords htwo) adv hqueries
@@ -246,16 +246,16 @@ include hnonmax
 DKKW25, Theorem 1. -/
 theorem strong_unforgeability_reduction_bound_paper_cap :
     StrongUnforgeabilityReductionBound hash enc K qs adv
-      (merkleTargetCollisionAdversaryAtCapacity hash enc K (Interval.full h) adv
+      (merkleTargetCollisionAdversaryAtCapacity hash enc K ⊤ adv
         (2 * 2 ^ h * v * 2 ^ w))
       (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-        hash enc qs K (Interval.full h) adv)
-      (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv)
-      (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv)
-      (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv)
-      (chainPreimageReduction hash enc K (Interval.full h) hv hw adv) := by
+        hash enc qs K ⊤ adv)
+      (sameMessageRandomizerChainTargetCollisionReduction hash enc K ⊤ adv)
+      (chainCutTargetCollisionReduction hash enc K ⊤ adv)
+      (chainUndetectabilityReduction hash enc K ⊤ hv hw adv)
+      (chainPreimageReduction hash enc K ⊤ hv hw adv) := by
   intro hqueries
-  have heq := merkleTargetCollisionAdversaryAtCapacity_experiment_eq hash enc K (Interval.full h)
+  have heq := merkleTargetCollisionAdversaryAtCapacity_experiment_eq hash enc K ⊤
     adv (merkleTcrProblem_numTargets_le hash hv)
   simpa only [SM_DT_TCR_Advantage, heq] using
     strong_unforgeability_reduction_bound hash enc K qs hv hw hnonmax adv hqueries
@@ -268,15 +268,15 @@ theorem strong_unforgeability_power_of_two_reduction_bound_paper_cap
       ProbCompRuntime.probComp adv ≤
       powerOfTwoReductionBound h w v
         (SM_DT_TCR_Advantage (merkleTargetCollisionAdversaryAtCapacity hash enc K
-          (Interval.full h) adv (2 * 2 ^ h * v * 2 ^ w)))
+          ⊤ adv (2 * 2 ^ h * v * 2 ^ w)))
         (IncomparableEncoding.TargetCollisionResistance.advantage
           (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-            hash enc qs K (Interval.full h) adv))
+            hash enc qs K ⊤ adv))
         (SM_DT_TCR_Advantage
-          (sameMessageRandomizerChainTargetCollisionReduction hash enc K (Interval.full h) adv))
-        (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K (Interval.full h) adv))
-        (SM_DT_UD_Advantage (chainUndetectabilityReduction hash enc K (Interval.full h) hv hw adv))
-        (SM_DT_PRE_Advantage (chainPreimageReduction hash enc K (Interval.full h) hv hw adv)) := by
+          (sameMessageRandomizerChainTargetCollisionReduction hash enc K ⊤ adv))
+        (SM_DT_TCR_Advantage (chainCutTargetCollisionReduction hash enc K ⊤ adv))
+        (SM_DT_UD_Advantage (chainUndetectabilityReduction hash enc K ⊤ hv hw adv))
+        (SM_DT_PRE_Advantage (chainPreimageReduction hash enc K ⊤ hv hw adv)) := by
   exact (strong_unforgeability_reduction_bound_paper_cap hash enc K qs hv hw hnonmax adv
     hqueries).trans (reductionBound_le_powerOfTwo h w v _ _ _ _ _ _)
 

@@ -146,7 +146,7 @@ theorem projHazard_of_virtualHit_fill (hd : (shakeCore vp).KeyDiscipline vp)
     simp only [linkedNode]
     split_ifs with hc
     · exact congrArg some (Subtype.ext hk.symm)
-    · exact absurd ⟨rfl, rfl, hk ▸ κ.2⟩ hc
+    · exact absurd ⟨rfl, rfl, hk ▸ κ.property⟩ hc
   refine ⟨.inl (linkedHmsg vp pkSeed r rest), κ, prefixBytes vp.params.n u, u, hnode, ?_, ?_, rfl⟩
   · exact (merge_fst_thash_of_childVals_eq_some hd.keySeparated hκ).symm.trans hx
   · exact (merge_fst_hmsg _ _ _ _).symm.trans hu
@@ -171,7 +171,7 @@ otherwise the first secret seed equal to the root cell, charged `1 / |Y|`. -/
 noncomputable def rootCharge (hd : (shakeCore vp).KeyDiscipline vp) :
     DeferredCharge (shakeCore vp) pkSeed :=
   if h : ∃ κ : NodeKey (shakeCore vp),
-      κ.1 = adrsKeyOfList vp (Vector.toList (pkSeed : Bytes vp.params.n)) then
+      κ.val = adrsKeyOfList vp (Vector.toList (pkSeed : Bytes vp.params.n)) then
     match hch : (slhGraph (shakeCore vp) pkSeed).ch h.choose with
     | [] => .ofSeed (fun _ _ ↦ False) 0 fun _ ↦ by simp
     | c₁ :: _ => .ofCharged _ _ (CanonicalGraph.isCharged_pairHazard (c₁ := c₁)

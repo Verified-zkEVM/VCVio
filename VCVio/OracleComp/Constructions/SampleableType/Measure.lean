@@ -737,10 +737,10 @@ theorem uniformSample_bind_evalDistEq_of_cover {α β γ : Type} [SampleableType
     (do let a ← $ᵗ α; k (f₁ a)) =ᵈ (do let a ← $ᵗ α; k (f₂ a)) := by
   classical
   let e : ∀ f : α → β, Function.Injective f → S ⊆ Set.range f → {a // f a ∈ S} ≃ S :=
-    fun f hf hS => Equiv.ofBijective (fun a => ⟨f a.1, a.2⟩)
+    fun f hf hS => Equiv.ofBijective (fun a => ⟨f a.val, a.property⟩)
       ⟨fun a b h => Subtype.ext (hf (congrArg Subtype.val h)), fun b => by
-        obtain ⟨a, ha⟩ := hS b.2
-        exact ⟨⟨a, ha ▸ b.2⟩, Subtype.ext ha⟩⟩
+        obtain ⟨a, ha⟩ := hS b.property
+        exact ⟨⟨a, ha ▸ b.property⟩, Subtype.ext ha⟩⟩
   let e' : {a // f₁ a ∈ S} ≃ {a // f₂ a ∈ S} := (e f₁ hf₁ hS₁).trans (e f₂ hf₂ hS₂).symm
   have hσ : ∀ a, k (f₁ a) = k (f₂ (e'.extendSubtype a)) := fun a => by
     by_cases ha : f₁ a ∈ S

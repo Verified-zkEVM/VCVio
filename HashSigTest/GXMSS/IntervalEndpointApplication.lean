@@ -23,12 +23,14 @@ example {PP T X H M R : Type} {h w v : ℕ}
     [SampleableType H] [SampleableType R]
     [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (htwo : ∃ x y : Codeword v (2 ^ w), x ∈ enc.code ∧ y ∈ enc.code ∧ x ≠ y)
     (A : UnforgeableAdversary unifSpec (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hqueries : SigningQueryBound qs A) :
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (GXMSS.Interval.intervalScheme P enc K I)
+        ProbCompRuntime.probComp A ≤
       SM_DT_TCR_Advantage
         (merkleTargetCollisionAdversaryAtCapacity P enc K I A (2 * 2 ^ h * v * 2 ^ w)) +
       TargetCollisionResistance.advantage

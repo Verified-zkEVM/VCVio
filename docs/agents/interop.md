@@ -13,7 +13,7 @@ rules for agents:
   ArkLib, CatCrypt and every other dependent.
 - **Pins move with the root.** A sub-project that shares the root's dependency cache keeps its
   Lean, Mathlib and transitive pins equal to the root's. In `Interop/Aeneas`, the hax pin
-  (`a045d15a`) uses the package’s Lean 4.36 Aeneas override (`1e414a54`). Update the explicit
+  (`a045d15a`) uses the package’s Lean 4.37 Aeneas override (`6a3733ed`). Update the explicit
   pins together with `lake update hax aeneas mathlib`
   from `Interop/Aeneas/`, never a bare `lake update`.
 - **Isolation.** Core libraries never import `Interop.…`, `Hax.…` or `Aeneas.…`, and `Interop/**`

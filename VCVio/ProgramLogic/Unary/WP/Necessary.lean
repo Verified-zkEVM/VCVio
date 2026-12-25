@@ -60,7 +60,7 @@ noncomputable scoped instance (priority := 1100) instWP :
 output of `oa`. -/
 theorem wp_iff_forall_support (oa : OracleComp spec α) (post : α → Prop) :
     Std.WP.wp oa post Lean.Order.bot ↔ ∀ a ∈ support oa, post a :=
-  Iff.rfl
+  iff_of_eq (MonadAttach.toWPMonadDemonic_wp oa post _)
 
 /-- A lifted primitive query may return any answer. This is the form `vcgen` reaches from
 `liftM (OracleSpec.query t)` once it unfolds the `MonadLiftT` chain. -/
@@ -69,12 +69,12 @@ theorem Spec.monadLift_query (t : spec.Domain) (post : spec.Range t → Prop)
     {epost : EStack⟨⟩} :
     Triple (MonadLift.monadLift (liftM (OracleSpec.query t) : OracleQuery spec (spec.Range t)) :
       OracleComp spec (spec.Range t)) (∀ u, post u) post epost :=
-  ⟨fun h u _ => h u⟩
+  (MonadAttach.toWPMonadDemonic_triple_iff _ _ post epost).mpr fun h u _ => h u
 
 /-- A query issued through `HasQuery` may return any answer. -/
 @[spec]
 theorem Spec.query (t : spec.Domain) (post : spec.Range t → Prop) {epost : EStack⟨⟩} :
     Triple (HasQuery.query t : OracleComp spec (spec.Range t)) (∀ u, post u) post epost :=
-  ⟨fun h u _ => h u⟩
+  (MonadAttach.toWPMonadDemonic_triple_iff _ _ post epost).mpr fun h u _ => h u
 
 end OracleComp.Necessary

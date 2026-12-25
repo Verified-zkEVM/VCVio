@@ -103,16 +103,9 @@ theorem evalDist_simulateQ_run'_empty {α : Type} [MeasurableSpace α] (oa : Ora
   | pure a => simp
   | query_bind t f ih =>
     let : MeasurableSpace (spec₀.Range t) := ⊤
-    rw [simulateQ_bind,
-      show simulateQ eagerRandomOracle (liftM (query t)) = eagerRandomOracle t by
-        rw [simulateQ_query]; simp [OracleQuery.cont_query, OracleQuery.input_query, id_map]]
-    have hsimp : (eagerRandomOracle t >>= fun u =>
-        simulateQ eagerRandomOracle (f u)).run' (∅ : QuerySeed spec₀) =
+    have hsimp : (simulateQ eagerRandomOracle (liftM (query t) >>= f)).run' ∅ =
         $ᵗ spec₀.Range t >>= fun u => (simulateQ eagerRandomOracle (f u)).run' ∅ := by
-      change Prod.fst <$> ((eagerRandomOracle t).run ∅ >>= fun p =>
-          (simulateQ eagerRandomOracle (f p.1)).run p.2) =
-        $ᵗ spec₀.Range t >>= fun u => Prod.fst <$> (simulateQ eagerRandomOracle (f u)).run ∅
-      simp [eagerRandomOracle_apply]
+      simp [StateT.run'_eq, eagerRandomOracle_apply]
     rw [hsimp]
     exact evalDist_bind_eq_query_bind_of_uniform t _ SampleableType.evalDist_uniformSample _ f ih
 
@@ -126,12 +119,8 @@ private lemma eagerRandomOracle_run'_nil {ι₀ : Type} [DecidableEq ι₀]
     (seed : QuerySeed spec₀) (ht : seed t = []) :
     (eagerRandomOracle t >>= fun u => simulateQ eagerRandomOracle (f u)).run' seed =
     ($ᵗ spec₀.Range t) >>= fun u => (simulateQ eagerRandomOracle (f u)).run' seed := by
-  change Prod.fst <$> ((eagerRandomOracle t).run seed >>= fun p =>
-      (simulateQ eagerRandomOracle (f p.1)).run p.2) = _
-  have h : (eagerRandomOracle (spec := spec₀) t).run seed =
-      (fun u => (u, seed)) <$> ($ᵗ spec₀.Range t) := by
-    exact eagerRandomOracle.run_nil ht
-  rw [h]; simp
+  simp only [StateT.run'_eq, StateT.run_bind, eagerRandomOracle.run_nil ht, bind_map_left,
+    map_bind]
 
 /-- Helper: the `run'` of the eager oracle bind consumes the head
 when `seed t = u :: us`. -/
@@ -142,13 +131,7 @@ private lemma eagerRandomOracle_run'_cons {ι₀ : Type} [DecidableEq ι₀]
     (ht : seed t = u :: us) :
     (eagerRandomOracle t >>= fun v => simulateQ eagerRandomOracle (f v)).run' seed =
     (simulateQ eagerRandomOracle (f u)).run' (seed.update t us) := by
-  change Prod.fst <$> ((eagerRandomOracle t).run seed >>= fun p =>
-      (simulateQ eagerRandomOracle (f p.1)).run p.2) = _
-  have h : (eagerRandomOracle (spec := spec₀) t).run seed =
-      pure (u, seed.update t us) := by
-    exact eagerRandomOracle.run_cons ht
-  rw [h, pure_bind]
-  exact (StateT.run'_eq (simulateQ eagerRandomOracle (f u)) (seed.update t us)).symm
+  simp only [StateT.run'_eq, StateT.run_bind, eagerRandomOracle.run_cons ht, pure_bind]
 
 /-- Sampling a seed with `generateSeed spec₀ qc js` and running `oa` against the eager random
 oracle from it gives the output distribution `𝒟[oa]` of `oa` itself, in which each query gets an
@@ -164,18 +147,11 @@ theorem eagerRandomOracle_evalDist_generateSeed_bind {ι₀ : Type} [DecidableEq
     𝒟[do
       let seed ← generateSeed spec₀ qc js
       (simulateQ (eagerRandomOracle (spec := spec₀)) oa).run' seed] = 𝒟[oa] := by
-  classical
-  revert qc js
-  induction oa using OracleComp.inductionOn with
-  | pure a => intro qc js; simp
+  induction oa using OracleComp.inductionOn generalizing qc js with
+  | pure a => simp
   | query_bind t f ih =>
     let : MeasurableSpace (spec₀.Range t) := ⊤
-    intro qc js
-    have hsimQ : ∀ seed : QuerySeed spec₀,
-        (simulateQ eagerRandomOracle (liftM (query t) >>= f)).run' seed =
-        (eagerRandomOracle t >>= fun u => simulateQ eagerRandomOracle (f u)).run' seed :=
-      fun _ => by congr 1
-    simp_rw [hsimQ]
+    simp only [simulateQ_bind, simulateQ_spec_query]
     by_cases hcount : qc t * js.count t = 0
     · -- Every generated seed is empty at `t`, so the query falls through to a fresh draw.
       rw [evalDist_bind_congr_of_support _ _

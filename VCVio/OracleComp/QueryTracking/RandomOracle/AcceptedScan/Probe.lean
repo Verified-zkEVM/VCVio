@@ -33,22 +33,14 @@ theorem prEvent_eq_average_cacheQuery {α : Type} (oa : OracleComp spec α)
     Pr{let z ← (simulateQ spec.randomOracle oa).run cache}[event z.1] =
       ∑' y, Pr{let w ← $ᵗ (spec.Range t)}[w = y] *
         Pr{let z ← (simulateQ spec.randomOracle oa).run (cache.cacheQuery t y)}[event z.1] := by
-  let f (_ : spec.Range t) (x : α) (_ : spec.QueryCache) : ProbComp Prop := pure (event x)
-  have swap := evalDist_run_bind_simulateQ_run_swap t oa cache f
-  have eqn := congrArg (fun μ : Measure Prop => μ {True}) swap
-  rw [QueryImpl.withCaching_run_none _ cold] at eqn
-  simp only [uniformSampleImpl, bind_map_left] at eqn
-  simp only [evalDist_singleton_true] at eqn
-  simp only [f, bind_pure_comp] at eqn
-  rw [← prEvent_bind_eq_tsum]
-  change prEvent _ = prEvent _
-  simp only [prEvent_norm]
-  rw [eqn]
-  conv_lhs => rw [← bind_pure_comp]
-  apply prEvent_bind_congr_of_support
-  intro z _
-  rw [← bind_pure_comp]
-  exact (OracleComp.prEvent_bind_const _ _).symm
+  have swap := congrArg (· {True}) (evalDist_run_bind_simulateQ_run_swap t oa cache
+    fun _ x _ => (pure (event x) : ProbComp Prop))
+  simp only [QueryImpl.withCaching_run_none _ cold, uniformSampleImpl_apply, bind_map_left,
+    evalDist_singleton_true] at swap
+  rw [← prEvent_bind_eq_tsum, map_bind]
+  simp only [← bind_pure_comp]
+  rw [swap]
+  exact prEvent_bind_congr_of_support _ _ _ fun z _ => (OracleComp.prEvent_bind_const _ _).symm
 
 /-- A probe that enlarges an event adds exactly the mean mass of its new outcomes. -/
 theorem average_growing_event {α : Type} (oa : OracleComp spec α)
@@ -62,16 +54,10 @@ theorem average_growing_event {α : Type} (oa : OracleComp spec α)
           Pr{let z ← (simulateQ spec.randomOracle oa).run (cache.cacheQuery t w)}[
             after w z.1 ∧ ¬before z.1] := by
   rw [prEvent_eq_average_cacheQuery oa cache t cold before, ← tsum_add]
-  congr 1
-  funext w
-  rw [← mul_add]
-  congr 1
-  have both : (fun z : α × spec.QueryCache => after w z.1 ∧ before z.1) =
-      (fun z => before z.1) := by
-    ext z
-    exact ⟨And.right, fun h => ⟨grows w _ h, h⟩⟩
-  exact (prEvent_eq_prEvent_and_add_prEvent_and_not
+  refine tsum_congr fun w => ?_
+  rw [← mul_add, prEvent_eq_prEvent_and_add_prEvent_and_not
     ((simulateQ spec.randomOracle oa).run (cache.cacheQuery t w))
-    (fun z => after w z.1) (fun z => before z.1)).trans (by rw [both])
+    (fun z => after w z.1) (fun z => before z.1)]
+  simp only [and_iff_right_of_imp (grows w _)]
 
 end randomOracle
