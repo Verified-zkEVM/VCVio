@@ -17,6 +17,7 @@ public import LatticeCryptoTest.MLDSA.CommitGuessing
 public import LatticeCryptoTest.MLDSA.ExpandARO
 public import LatticeCryptoTest.MLDSA.ExpandAROFullKey
 public import LatticeCryptoTest.MLDSA.Helpers
+public import LatticeCryptoTest.MLDSA.PureVerify
 public import LatticeCryptoTest.MLDSA.SecurityCMA
 public import LatticeCryptoTest.MLDSA.SecurityCMABounded
 public import LatticeCryptoTest.MLDSA.SecurityMatrix
