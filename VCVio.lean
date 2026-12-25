@@ -460,6 +460,7 @@ public import VCVio.Foundations
 public import VCVio.Interaction.UC.AsyncRuntime
 public import VCVio.Interaction.UC.AsyncSecurity
 public import VCVio.Interaction.UC.Computational
+public import VCVio.Interaction.UC.ComputationalIndist
 public import VCVio.Interaction.UC.OracleNetwork
 public import VCVio.Interaction.UC.OracleNetwork.Serial
 public import VCVio.Interaction.UC.OracleNetwork.Transport

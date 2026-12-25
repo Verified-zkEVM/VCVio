@@ -30,6 +30,7 @@ VCVio provides the computational and runtime interpretation of PolyFun's generic
 | File | Purpose |
 |------|---------|
 | `VCVio/Interaction/UC/Computational.lean` | Computational observation layer for UC-style emulation using subprobability measures and total variation distance. |
+| `VCVio/Interaction/UC/ComputationalIndist.lean` | Computational emulation as PolyFun's graded `Indist`, with its closure instances, and the observation of closed systems through oracle computations, where emulation is a family of eRHL triples. |
 | `VCVio/Interaction/UC/ProportionalScheduler.lean` | Mass-aware `ProbComp` scheduler whose output distribution is invariant under swap and reassociation. |
 | `VCVio/Interaction/UC/Runtime.lean` | Synchronous runtime semantics for closed open processes, including `processSemantics`, `processSemanticsProbComp`, and `processSemanticsOracle`. |
 | `VCVio/Interaction/UC/AsyncRuntime.lean` | Asynchronous runtime semantics with process ticks and environment events. |
@@ -115,6 +116,13 @@ Important definitions:
 - `AsympObservedCompEmulates` requires the advantage sequence itself to be `negligible`.
 - `ObservedCompUCSecure` is the simulator-based security wrapper.
 - `Execution T` is the distributional experiment consumed by paper-level `Standard.UCSecure`.
+- `ObservedCompEmulates.indist sem` (in `ComputationalIndist.lean`) is `ObservedCompEmulates sem`
+  as PolyFun's `Interaction.Open.Indist T ℝ≥0∞`, graded by the advantage bound. It is closed under
+  boundary maps given `OpenTheory.IsLawfulPlug`, and under `par` and `wire` given
+  `OpenTheory.HasPlugFactorization`, so the generic `Indist` theorems apply.
+- `Semantics.ofOracleComp run` observes closed systems through `run : T.Closed → OracleComp spec
+  Result`. With finite answer types, `ObservedCompEmulates.ofOracleComp_iff_approxRelTriple` says
+  that emulation up to `ε` is an `ApproxRelTriple ε` for equality for every environment.
 
 The generic equivalence-style UC judgments live in PolyFun.
 The VCVio layer gives them a crypto-facing distributional interpretation.

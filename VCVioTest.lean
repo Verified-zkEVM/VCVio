@@ -130,6 +130,7 @@ public import VCVioTest.IncomparableEncoding.Retry
 public import VCVioTest.IncomparableEncoding.TargetCollisionReduction
 public import VCVioTest.IncomparableEncoding.TargetCollisionResistance
 public import VCVioTest.IndexedChain
+public import VCVioTest.Interaction.UC.ComputationalIndist
 public import VCVioTest.KernelSemantics
 public import VCVioTest.ListCache
 public import VCVioTest.ListFirstWrite
