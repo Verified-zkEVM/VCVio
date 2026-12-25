@@ -89,9 +89,9 @@ itself, the generator `1` and the identity encoding: the encoding of the challen
 challenge `x • 1 = x` itself. A handle adversary with one encoding query and no group operation,
 read as a discrete-logarithm adversary, therefore wins with probability `1` over every such field.
 On the same group, `GroupModel.dlogExperiment_ofGeneric_le` bounds every generic adversary with `q`
-group operations by `((q + 3).choose 2 + 1) / |F|`, so at deployed sizes every such adversary
-succeeds with probability below `2 ^ (-126)` (`GroupModel.dlog_generic_lt_inv_two_pow_126`). This
-fails if `GroupModel.HandleAdversary.run` stops placing the challenge at handle `1`, or if
+group operations by `((q + 3).choose 2 + 1) / |F|`, which is below `2 ^ (-126)` for `q ≤ 2 ^ 64`
+and `|F| ≥ 2 ^ 254` (`GroupModel.dlog_generic_lt_inv_two_pow_126`). This fails if
+`GroupModel.HandleAdversary.run` stops starting from the table it is given, or if
 `GroupModel.encImpl` stops encoding the entry the handle reads. -/
 theorem dlog_encoding_query {F : Type} [Field F] [DecidableEq F] [SampleableType F] :
     let Ω := spec F groupSig + (encSpec (fun _ : Unit => F) +
@@ -107,7 +107,7 @@ theorem dlog_encoding_query {F : Type} [Field F] [DecidableEq F] [SampleableType
   intro Ω A B
   refine ⟨fun _ => ?_, ?_⟩
   · rw [OracleComp.isQueryBoundP_def]
-    exact ⟨by simp [isGroupOp]; rfl, fun _ => trivial⟩
+    exact ⟨.inl nofun, fun _ => trivial⟩
   · have hB (g X : F) : B g X = pure X := rfl
     simp [DiffieHellman.dlogExperiment, hB]
 
@@ -140,16 +140,11 @@ theorem dlog_generic_lt_inv_two_pow_126 {F G : Type} [Field F] [Fintype F] [Deci
     Pr{let b ← DiffieHellman.dlogExperiment g (DLogAdversary.ofGeneric (G := G) A)}[b = true] <
       (2 ^ 126 : ℝ≥0∞)⁻¹ := by
   have hN : (q + 3).choose 2 + 1 < 2 ^ 128 :=
-    (Nat.add_le_add_right (Nat.choose_le_choose 2 (Nat.add_le_add_right hq 3)) 1).trans_lt
+    (Nat.succ_le_succ (Nat.choose_le_choose 2 (Nat.add_le_add_right hq 3))).trans_lt
       (by norm_num [Nat.choose_two_right])
-  refine (dlogExperiment_ofGeneric_le g hg A q hA).trans_lt (ENNReal.div_lt_of_lt_mul ?_)
-  calc ((((q + 3).choose 2 + 1 : ℕ)) : ℝ≥0∞) < 2 ^ 128 := by exact_mod_cast hN
-    _ = (2 ^ 126)⁻¹ * 2 ^ 254 := by
-      rw [show (2 : ℝ≥0∞) ^ 254 = 2 ^ 126 * 2 ^ 128 by rw [← pow_add], ← mul_assoc,
-        ENNReal.inv_mul_cancel (by simp) (by simp), one_mul]
-    _ ≤ (2 ^ 126)⁻¹ * Fintype.card F := by
-      gcongr
-      exact_mod_cast hF
+  refine (dlogExperiment_ofGeneric_le g hg A q hA).trans_lt (ENNReal.div_lt_of_lt_mul' ?_)
+  rw [← div_eq_mul_inv, ENNReal.lt_div_iff_mul_lt (by simp) (by simp)]
+  exact_mod_cast (by omega : ((q + 3).choose 2 + 1) * 2 ^ 126 < Fintype.card F)
 
 /-- The boundary of `GroupModel.dlog_generic_lt_inv_two_pow_126`: once `(q + 3).choose 2`
 reaches `|F|`, the expression `((q + 3).choose 2 + 1) / |F|` bounding
@@ -158,7 +153,7 @@ checks this boundary case of the bound on its expression. -/
 theorem one_le_dlog_generic_bound {F : Type} [Fintype F] (q : ℕ)
     (h : Fintype.card F ≤ (q + 3).choose 2) :
     1 ≤ (((q + 3).choose 2 + 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
-  rw [ENNReal.le_div_iff_mul_le (Or.inr (by simp)) (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
+  rw [ENNReal.le_div_iff_mul_le (by simp) (by simp), one_mul]
   exact_mod_cast h.trans (Nat.le_succ _)
 
 end GroupModel
