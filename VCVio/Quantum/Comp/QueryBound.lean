@@ -181,9 +181,8 @@ theorem IsQueryBound.of_queryBind {i : spec.Port} {E : QReg} {ℓ : A ≃ spec.I
     (h : (queryBind i E ℓ k).IsQueryBound b) : 0 < b i ∧ ∀ r, (k r).IsQueryBound b := by
   have h' := fun j ↦ (isQueryBoundAt_queryBind_iff i E ℓ k j (b j)).mp (h j)
   refine ⟨((h' i).1 rfl).1, fun r j ↦ ?_⟩
-  by_cases hij : i = j
-  · subst hij
-    exact (((h' i).1 rfl).2 r).mono (Nat.sub_le _ 1)
+  obtain rfl | hij := eq_or_ne i j
+  · exact (((h' i).1 rfl).2 r).mono (Nat.sub_le _ 1)
   · exact (h' j).2 hij r
 
 /-- A call of port `i` followed by continuations is within the budget `b` exactly when the
@@ -193,21 +192,16 @@ theorem isQueryBound_queryBind_iff [DecidableEq spec.Port] (i : spec.Port) (E : 
     (k : spec.Result i → QuantumComp L spec X (QReg.of (spec.Out i × E))) (b : spec.Port → ℕ) :
     (queryBind i E ℓ k).IsQueryBound b ↔
       0 < b i ∧ ∀ r, (k r).IsQueryBound (Function.update b i (b i - 1)) := by
+  simp only [IsQueryBound, isQueryBoundAt_queryBind_iff]
   constructor
-  · intro h
-    have h' := fun j ↦ (isQueryBoundAt_queryBind_iff i E ℓ k j (b j)).mp (h j)
-    refine ⟨((h' i).1 rfl).1, fun r j ↦ ?_⟩
-    by_cases hij : j = i
-    · subst hij
-      rw [Function.update_self]
-      exact ((h' j).1 rfl).2 r
-    · rw [Function.update_of_ne hij]
-      exact (h' j).2 (Ne.symm hij) r
+  · refine fun h ↦ ⟨((h i).1 rfl).1, fun r j ↦ ?_⟩
+    obtain rfl | hij := eq_or_ne i j
+    · simpa using ((h i).1 rfl).2 r
+    · simpa [hij.symm] using (h j).2 hij r
   · rintro ⟨hb, hk⟩ j
-    refine (isQueryBoundAt_queryBind_iff i E ℓ k j (b j)).mpr ⟨fun hij ↦ ?_, fun hij r ↦ ?_⟩
-    · subst hij
-      exact ⟨hb, fun r ↦ by simpa using hk r i⟩
-    · simpa [Function.update_of_ne (Ne.symm hij)] using hk r j
+    refine ⟨?_, fun hij r ↦ by simpa [hij.symm] using hk r j⟩
+    rintro rfl
+    exact ⟨hb, fun r ↦ by simpa using hk r i⟩
 
 /-! ## Costs of local operations -/
 
@@ -302,9 +296,7 @@ theorem isQueryBound_query_iff (i : spec.Port) (E : QReg) (ℓ : A ≃ spec.In i
 theorem isQueryBoundAt_bind {x : QuantumComp₂ L spec A B α} {k : α → QuantumComp₂ L spec B C β}
     {i : spec.Port} {n m : ℕ} (hx : x.IsQueryBoundAt i n) (hk : ∀ a, (k a).IsQueryBoundAt i m) :
     (x.bind k).IsQueryBoundAt i (n + m) :=
-  QuantumComp.IsQueryBoundAt.bind hx fun _ ⟨h, a⟩ ↦ by
-    subst h
-    exact hk a
+  FreeM₂.isChargeBound_bind hx hk
 
 /-- Budgets add under sequencing of fixed-register programs. -/
 theorem isQueryBound_bind {x : QuantumComp₂ L spec A B α} {k : α → QuantumComp₂ L spec B C β}
@@ -316,9 +308,7 @@ theorem isQueryBound_bind {x : QuantumComp₂ L spec A B α} {k : α → Quantum
 theorem isCostBound_bind {c : ∀ ⦃A : QReg⦄, L.Op A → ℕ} {x : QuantumComp₂ L spec A B α}
     {k : α → QuantumComp₂ L spec B C β} {n m : ℕ} (hx : x.IsCostBound c n)
     (hk : ∀ a, (k a).IsCostBound c m) : (x.bind k).IsCostBound c (n + m) :=
-  QuantumComp.IsCostBound.bind hx fun _ ⟨h, a⟩ ↦ by
-    subst h
-    exact hk a
+  FreeM₂.isChargeBound_bind hx hk
 
 end QuantumComp₂
 
@@ -376,11 +366,7 @@ theorem run_congr_of_isQueryBound {D : QReg} {σ₁ σ₂ : SubState D}
     exact congrArg _ (funext fun c ↦ ih c (hx c))
   | queryBind _ i E ℓ k ih =>
     obtain ⟨hb, hk⟩ := hx.of_queryBind
-    rw [run_queryBind, run_queryBind]
-    have hstep : (QuantumRuntime.mk D σ₁ s₁).queryStep i E ℓ =
-        (QuantumRuntime.mk D σ₂ s₂).queryStep i E ℓ := by
-      simp only [queryStep, hs i hb.ne']
-    rw [hstep]
+    simp only [run_queryBind, queryStep, hs i hb.ne']
     exact congrArg _ (funext fun r ↦ ih r (hk r))
 
 /-- **Unused ports do not matter**, for fixed-register programs: the two runtimes run the program

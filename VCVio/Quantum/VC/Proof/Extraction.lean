@@ -92,17 +92,11 @@ theorem branch_run₂_toQuantumAt_foldlM_recheckStep [Finite Y]
     rw [hprog, QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply_univ,
       Finset.sum_eq_single p.2]
     · rw [ih, hcall]
-      simp only [decide_true, Bool.and_true]
       cases acc
       · simp
-      · simp only [↓reduceIte]
-        rw [MatrixMap.conj_one_kronecker_comp_conj_one_kronecker hCC]
-        congr 4
-        funext d
-        simp only [List.forall_mem_cons]
+      · simp [MatrixMap.conj_one_kronecker_comp_conj_one_kronecker hCC]
     · intro y _ hy
-      rw [ih]
-      simp [hy]
+      simp [ih, hy]
     · simp
 
 /-- **A conjunction of checks against a conjugated table oracle.** If every check `f i`, `i ∈ W`,
@@ -144,21 +138,9 @@ theorem branch_run₂_allIn {k : ℕ} (W : Finset (Fin k)) (f : Fin k → QComp 
           Fintype.sum_bool, ih, ih]
         cases acc
         · simp
-        · simp only [Bool.true_and, ↓reduceIte, Bool.false_eq_true, LinearMap.zero_comp,
-            add_zero]
-          rw [hf i hi, MatrixMap.conj_one_kronecker_comp_conj_one_kronecker hCC]
-          congr 4
-          funext d
-          simp only [List.forall_mem_cons, hi, true_imp_iff]
-      · simp only [hi, ↓reduceIte, pure_bind]
-        rw [ih]
-        congr 5
-        funext d
-        simp only [List.forall_mem_cons, hi, false_imp_iff, true_and]
-  rw [QComp.allIn, key, ite_eq_left rfl]
-  congr 4
-  funext d
-  simp only [List.mem_finRange, true_imp_iff]
+        · simp [hf i hi, MatrixMap.conj_one_kronecker_comp_conj_one_kronecker hCC, hi]
+      · simp only [hi, ↓reduceIte, pure_bind, ih, List.forall_mem_cons, false_imp_iff, true_and]
+  simp only [QComp.allIn, key, ↓reduceIte, List.mem_finRange, true_imp_iff]
 
 /-! ### Coins -/
 
@@ -184,33 +166,25 @@ theorem exists_branch_run₂_pi_eq_smul : {k : ℕ} → {β : Fin k → Type w} 
       ((∃ i, v i ∉ S i) → c = 0)
   | 0, _, f, S, _, v => by
     have hv : v = fun i ↦ i.elim0 := funext fun i ↦ i.elim0
-    refine ⟨1, ?_, fun ⟨i, _⟩ ↦ i.elim0⟩
-    rw [QComp.pi_zero, QuantumRuntime.run₂_pure, hv, SubInstrument.branch_pure_self, one_smul]
+    exact ⟨1, by rw [QComp.pi_zero, QuantumRuntime.run₂_pure, hv, SubInstrument.branch_pure_self,
+      one_smul], fun ⟨i, _⟩ ↦ i.elim0⟩
   | k + 1, β, f, S, hf, v => by
     obtain ⟨c₀, hc₀, hs₀⟩ := hf 0 (v 0)
     obtain ⟨c₁, hc₁, hs₁⟩ := exists_branch_run₂_pi_eq_smul (fun i ↦ f i.succ)
       (fun i ↦ S i.succ) (fun i b ↦ hf i.succ b) (Fin.tail v)
-    refine ⟨c₁ * c₀, ?_, fun ⟨i, hi⟩ ↦ ?_⟩
+    refine ⟨c₀ * c₁, ?_, fun ⟨i, hi⟩ ↦ ?_⟩
     · refine LinearMap.ext fun ρ ↦ ?_
-      rw [QComp.pi_succ, QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply,
-        tsum_eq_single (v 0)]
-      · rw [QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply,
-          tsum_eq_single (Fin.tail v)]
-        · rw [QuantumRuntime.run₂_pure, Fin.cons_self_tail, SubInstrument.branch_pure_self,
-            LinearMap.id_apply, hc₁, hc₀]
-          simp only [LinearMap.smul_apply, LinearMap.id_apply, smul_smul]
-        · intro bs hbs
-          rw [QuantumRuntime.run₂_pure, SubInstrument.branch_pure_of_ne, LinearMap.zero_apply]
-          intro h
-          exact hbs (by rw [h, Fin.tail_cons])
-      · intro b hb
-        rw [QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply]
-        refine (tsum_congr fun bs ↦ ?_).trans tsum_zero
-        rw [QuantumRuntime.run₂_pure, SubInstrument.branch_pure_of_ne, LinearMap.zero_apply]
-        intro h
-        exact hb (by rw [h, Fin.cons_zero])
-    · refine Fin.cases (fun h ↦ by rw [hs₀ h, mul_zero]) (fun j h ↦ ?_) i hi
-      rw [hs₁ ⟨j, h⟩, zero_mul]
+      simp only [QComp.pi_succ, QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply,
+        QuantumRuntime.run₂_pure]
+      rw [tsum_eq_single (v 0) fun b hb ↦ (tsum_congr fun bs ↦ by
+          rw [SubInstrument.branch_pure_of_ne fun h ↦ hb (by rw [h, Fin.cons_zero]),
+            LinearMap.zero_apply]).trans tsum_zero,
+        tsum_eq_single (Fin.tail v) fun bs hbs ↦ by
+          rw [SubInstrument.branch_pure_of_ne fun h ↦ hbs (by rw [h, Fin.tail_cons]),
+            LinearMap.zero_apply]]
+      simp [hc₁, hc₀, smul_smul]
+    · exact i.cases (fun h ↦ by rw [hs₀ h, zero_mul])
+        (fun j h ↦ by rw [hs₁ ⟨j, h⟩, mul_zero]) hi
 
 end runs
 
@@ -327,18 +301,9 @@ theorem outcomeLawWith_experiment_true_le {spec : QuantumOracleSpec.{u₁, v₁}
       (R.run₂ .instruments (chal u y)).outcomeMeasure σ {true} ≤
         ε * ENNReal.ofReal σ.matrix.trace.re) :
     R.evalDistMap .instruments (experiment x chal) ρ Sigma.snd {true} ≤ ε := by
-  let _ : MeasurableSpace (Σ u, W u) := ⊤
   rw [evalDistMap_experiment_true_eq_tsum]
-  calc ∑' p, (R.run₂ .instruments (chal p.1 p.2)).outcomeMeasure
-          ((R.run .instruments x).post (ρ.prod R.init) p) {true}
-      ≤ ∑' p : Σ u, W u, ε * ENNReal.ofReal
-          ((R.run .instruments x).post (ρ.prod R.init) p).matrix.trace.re :=
-        tsum_le_tsum fun p ↦ h p.1 p.2 _
-    _ = ε * (R.run .instruments x).outcomeMeasure (ρ.prod R.init) Set.univ := by
-        rw [ENNReal.tsum_mul_left, DSubInstrument.outcomeMeasure_apply _ _ MeasurableSet.univ]
-        simp [DSubInstrument.matrix_post]
-    _ ≤ ε * 1 := by gcongr; exact DSubInstrument.outcomeMeasure_apply_univ_le_one _ _
-    _ = ε := mul_one ε
+  refine le_trans ?_ (tsum_weighted_trace_le _ (R.tsum_jointPost_trace_le_one .instruments x ρ) ε)
+  exact tsum_le_tsum fun p ↦ h p.1 p.2 _
 
 end experiment
 
@@ -515,15 +480,12 @@ theorem extractError_le_two_mul (n : ℕ) :
   · simp [extractError, h0]
   have hN : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr hpos
   have hN1 : (1 : ℝ) ≤ Fintype.card Y := Nat.one_le_cast.mpr hpos
-  calc extractError chk n
-      ≤ ENNReal.ofReal (((2 * n * q2 chk : ℕ) : ℝ) / Fintype.card Y) := by
-        refine ENNReal.ofReal_le_ofReal ?_
-        rw [div_eq_mul_inv]
-        exact one_sub_one_sub_pow_le _ ((inv_le_one_of_one_le₀ hN1).trans one_le_two)
-    _ = (2 * n * q2 chk : ℝ≥0∞) / Fintype.card Y := by
-        rw [ENNReal.ofReal_div_of_pos hN, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
-        push_cast
-        rfl
+  refine (ENNReal.ofReal_le_ofReal
+    (one_sub_one_sub_pow_le _ ((inv_le_one_of_one_le₀ hN1).trans one_le_two))).trans_eq ?_
+  rw [← div_eq_mul_inv, ENNReal.ofReal_div_of_pos hN, ENNReal.ofReal_natCast,
+    ENNReal.ofReal_natCast]
+  push_cast
+  rfl
 
 end extractError
 
@@ -545,8 +507,8 @@ theorem branch_run₂_filledBatch_compressedVCOracle (B : QReg) (W : Finset (Fin
     (c : OpeningClaim k Cm Msg ℓ Pf) :
     (((compressedVCOracle k X Y).mixedExtractRuntime ME code).run₂ .instruments
       (QComp.allIn W fun i ↦ checkAt VC B i (c.idx i) (c.cm i) (c.ans i) (c.pf i))).branch true =
-      MatrixMap.conj ((1 : Matrix B B ℂ) ⊗ₖ filledBatch chk W c) := by
-  exact branch_run₂_allIn ((compressedVCOracle k X Y).mixedExtractRuntime ME code) W
+      MatrixMap.conj ((1 : Matrix B B ℂ) ⊗ₖ filledBatch chk W c) :=
+  branch_run₂_allIn ((compressedVCOracle k X Y).mixedExtractRuntime ME code) W
     (fun i ↦ checkAt VC B i (c.idx i) (c.cm i) (c.ans i) (c.pf i))
     (compressDatabases_mul_self k X Y)
     (fun i (D : Fin k → Database X Y) ↦
@@ -743,15 +705,9 @@ theorem outcomeMeasure_run₂_extractChallenger_le_of_openingQueryBound
       rfl
     rw [DSubInstrument.matrix_post, hlift,
       run₂_extractQuery_branch (compressedVCOracle k X Y) ME code B]
-    have hK := (mul_kronecker_mul (1 : Matrix B B ℂ) (1 : Matrix B B ℂ)
-      (extractProj ME (TpIC.full hk c.idx c.cm) tdm)
-      (extractProj ME (TpIC.full hk c.idx c.cm) tdm)).symm.trans
-      (congrArg₂ (· ⊗ₖ ·) (Matrix.one_mul 1) (extractProj_mul_self ME _ tdm))
-    have hconj := LinearMap.congr_fun
-      (MatrixMap.conj_mul
-        ((1 : Matrix B B ℂ) ⊗ₖ extractProj ME (TpIC.full hk c.idx c.cm) tdm)
-        ((1 : Matrix B B ℂ) ⊗ₖ extractProj ME (TpIC.full hk c.idx c.cm) tdm)) σ.matrix
-    exact hconj.symm.trans (congrArg (fun M ↦ MatrixMap.conj M σ.matrix) hK)
+    exact (LinearMap.congr_fun (MatrixMap.conj_mul _ _) σ.matrix).symm.trans
+      (congrArg (MatrixMap.conj · σ.matrix) ((mul_kronecker_mul ..).symm.trans
+        (congrArg₂ (· ⊗ₖ ·) (Matrix.one_mul 1) (extractProj_mul_self ME _ tdm))))
 
 /-- **The P3 challenger against the compressed oracles, leaf by leaf** (ePrint 2025/2166,
 pp. 59–61). From every joint substate of the adversary's register and the databases, the P3
@@ -777,9 +733,8 @@ theorem extractionCorrect_compressedVCOracle_of_openingQueryBound
     ExtractionCorrect.{v, w} VC (compressedVCOracle k X Y) ME code
       fun _ _ _ n ↦ ENNReal.ofReal (1 - (1 - (Fintype.card Y : ℝ)⁻¹) ^ (2 * n * q)) := by
   intro hk t n wVC wME A W x claim ρ _ _ _ _
-  exact outcomeLawWith_experiment_true_le _ (QuantumComp.liftOrdinary x) _ ρ fun u y σ ↦
-    outcomeMeasure_run₂_extractChallenger_le_of_openingQueryBound
-      chk ME code q hq hC hk n (claim u y) σ
+  exact outcomeLawWith_experiment_true_le _ x.liftOrdinary _ ρ fun u y ↦
+    outcomeMeasure_run₂_extractChallenger_le_of_openingQueryBound chk ME code q hq hC hk n _
 
 /-- **Lemma 9.3 of ePrint 2025/2166, exact form** (pp. 59–61): `EO^(Ext)` for the `k`
 compressed oracles is multi-extraction correct (P3, `Quantum.ExtractionCorrect`) under the

@@ -53,8 +53,8 @@ namespace Quantum
 theorem QuantumRuntime.tsum_jointPost_trace_le_one {spec : QuantumOracleSpec.{u, v}}
     (R : QuantumRuntime spec) {L : LocalSig.{u₁, v₁}} (I : L.Interp)
     {A : QReg} {W : QReg → Type w} (x : QuantumComp L spec W A) (ρ : SubState A) :
-    ∑' p, ENNReal.ofReal (R.jointPost I x ρ p).matrix.trace.re ≤ 1 := by
-  exact ((R.run I x).isCPTNIFamily.tsum_ofReal_trace_re_le (ρ.prod R.init).posSemidef).trans
+    ∑' p, ENNReal.ofReal (R.jointPost I x ρ p).matrix.trace.re ≤ 1 :=
+  ((R.run I x).isCPTNIFamily.tsum_ofReal_trace_re_le (ρ.prod R.init).posSemidef).trans
     (ENNReal.ofReal_le_one.mpr (ρ.prod R.init).trace_re_le_one)
 
 /-- Every measurable runtime event has probability at most one. -/
@@ -62,27 +62,22 @@ theorem QuantumRuntime.outcomeLawWith_le_one {spec : QuantumOracleSpec.{u, v}}
     (R : QuantumRuntime spec) {L : LocalSig.{u₁, v₁}} (I : L.Interp)
     {A : QReg} {W : QReg → Type w} (x : QuantumComp L spec W A) (ρ : SubState A)
     {γ : Type*} [MeasurableSpace γ] (f : (Σ B, W B) → γ) (s : Set γ) :
-    R.evalDistMap I x ρ f s ≤ 1 := by
-  apply (measure_mono (Set.subset_univ s)).trans
-  rw [R.evalDistMap_apply_univ I x ρ f, ← R.tsum_jointPost_trace I x ρ]
-  exact R.tsum_jointPost_trace_le_one I x ρ
+    R.evalDistMap I x ρ f s ≤ 1 :=
+  measure_le_one _ s
 
 /-- A trace-weighted constant has total weight at most that constant. -/
 theorem tsum_weighted_trace_le {P : Type*} (m : P → ℝ≥0∞) (hm : ∑' p, m p ≤ 1)
     (c : ℝ≥0∞) : ∑' p, c * m p ≤ c := by
   rw [ENNReal.tsum_mul_left]
-  exact (mul_le_mul_right hm c).trans_eq (mul_one c)
+  exact mul_le_of_le_one_right' hm
 
 /-- The total weight of the outcomes of a run is at most one. -/
 theorem QuantumRuntime.tsum_jointPost₂_trace_le_one {spec : QuantumOracleSpec.{u₁, v₁}}
     (R : QuantumRuntime spec) {L : LocalSig.{u, v}} (I : L.Interp) {A B : QReg} {α : Type w}
     (x : QuantumComp₂ L spec A B α) (ρ : SubState A) :
-    ∑' a, ENNReal.ofReal (R.jointPost₂ I x ρ a).matrix.trace.re ≤ 1 := by
-  let _ : MeasurableSpace α := ⊤
-  have h := (R.run₂ I x).outcomeMeasure_apply_univ_le_one (ρ.prod R.init)
-  rw [DSubInstrument.outcomeMeasure_apply _ _ MeasurableSet.univ] at h
-  simp only [Set.indicator_univ, Pi.one_apply, mul_one] at h
-  exact h
+    ∑' a, ENNReal.ofReal (R.jointPost₂ I x ρ a).matrix.trace.re ≤ 1 :=
+  ((R.run₂ I x).isCPTNIFamily.tsum_ofReal_trace_re_le (ρ.prod R.init).posSemidef).trans
+    (ENNReal.ofReal_le_one.mpr (ρ.prod R.init).trace_re_le_one)
 
 section extractionMeasurement
 
@@ -102,28 +97,8 @@ theorem extractProj_isCPTNIFamily {S : Type*} [Fintype S] [DecidableEq S]
     [∀ i, DecidableEq (Dm i)] (ME : MultiExtractor k Cm Dm S) (tic : TpIC k Cm) (B : QReg) :
     MatrixMap.IsCPTNIFamily (fun tdm ↦
       MatrixMap.conj ((1 : Matrix B B ℂ) ⊗ₖ extractProj ME tic tdm)) := by
-  classical
-  let K := fun tdm ↦ (1 : Matrix B B ℂ) ⊗ₖ extractProj ME tic tdm
-  have he (tdm) : K tdm = diagonal (fun b : B × S ↦
-      if ME.extract tic b.2 = tdm then (1 : ℂ) else 0) := by
-    simp only [K, extractProj, ← diagonal_one, diagonal_kronecker_diagonal, one_mul]
-  refine ⟨fun _ ↦ MatrixMap.isCP_conj _, fun fs ρ hρ ↦ ?_⟩
-  have hg : ∑ tdm ∈ fs, (K tdm)ᴴ * K tdm =
-      diagonal (fun b : B × S ↦ if ME.extract tic b.2 ∈ fs then (1 : ℂ) else 0) := by
-    ext a b
-    by_cases hab : a = b
-    · subst b
-      simp [he, Matrix.sum_apply, diagonal_conjTranspose, diagonal_mul_diagonal]
-    · simp [he, Matrix.sum_apply, diagonal_conjTranspose, diagonal_mul_diagonal, hab]
-  have ht : (1 - ∑ tdm ∈ fs, (K tdm)ᴴ * K tdm).PosSemidef := by
-    rw [hg, ← diagonal_one, diagonal_sub]
-    apply PosSemidef.diagonal
-    intro b
-    by_cases hb : ME.extract tic b.2 ∈ fs <;> simp [hb]
-  have hh := ht.trace_mul_re_nonneg hρ
-  simp only [Matrix.sub_mul, Matrix.one_mul, Matrix.trace_sub, Complex.sub_re,
-    Finset.sum_mul, Matrix.trace_sum, Complex.re_sum, ← MatrixMap.trace_conj_apply] at hh
-  exact sub_nonneg.mp hh
+  simpa only [extractProj, ← diagonal_one, diagonal_kronecker_diagonal, one_mul, true_and] using
+    MatrixMap.accepted_label_isCPTNIFamily (fun _ : B × S ↦ True) fun b ↦ ME.extract tic b.2
 
 end extractionMeasurement
 
@@ -208,11 +183,9 @@ theorem read_instrument_replay (c : Fin k × X) (a b : Option Y) :
 theorem read_kraus_complete (B : QReg) (c : Fin k × X) :
     ∑ a, ((1 : Matrix B B ℂ) ⊗ₖ E.classicalRead.A c a)ᴴ *
       (1 ⊗ₖ E.classicalRead.A c a) = 1 := by
-  classical
-  simp only [conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul, mul_one,
-    E.classicalRead.hermitian, E.classicalRead.orthogonal, ite_true]
-  change ∑ a, (kroneckerBilinear (R := ℂ) (1 : Matrix B B ℂ)) (E.classicalRead.A c a) = 1
-  rw [← map_sum, E.classicalRead.complete]
+  simp only [conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul, mul_one]
+  refine (map_sum (kroneckerBilinear (R := ℂ) (1 : Matrix B B ℂ)) _ _).symm.trans ?_
+  rw [E.classicalRead.kraus_complete]
   exact one_kronecker_one
 
 /-! ## Extraction -/

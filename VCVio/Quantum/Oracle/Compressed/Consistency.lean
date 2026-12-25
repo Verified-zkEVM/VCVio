@@ -93,28 +93,19 @@ noncomputable def compressedCheckProjector (log : QueryLog (ι →ₒ Y)) :
 prescribed output, `0` elsewhere. -/
 theorem checkProjector_apply (log : QueryLog (ι →ₒ Y)) (D D' : Database ι Y) :
     checkProjector Y log D D' = if D = D' ∧ ∀ p ∈ log, D p.1 = some p.2 then 1 else 0 := by
-  rw [checkProjector, diagonal_apply]
-  by_cases hD : D = D'
-  · subst hD
-    simp only [true_and, ↓reduceIte]
-  · simp only [hD, false_and, ↓reduceIte]
+  rw [checkProjector, diagonal_apply, ite_and]
 
 /-- The consistency projector is Hermitian. -/
 theorem conjTranspose_checkProjector (log : QueryLog (ι →ₒ Y)) :
     (checkProjector Y log)ᴴ = checkProjector Y log := by
   rw [checkProjector, diagonal_conjTranspose]
-  congr 1
-  funext D
-  simp only [Pi.star_apply]
-  split_ifs <;> simp only [star_one, star_zero]
+  exact congrArg diagonal (funext fun D ↦ by simp [apply_ite star])
 
 /-- The consistency projector is idempotent. -/
 theorem checkProjector_mul_self (log : QueryLog (ι →ₒ Y)) :
     checkProjector Y log * checkProjector Y log = checkProjector Y log := by
   rw [checkProjector, diagonal_mul_diagonal]
-  congr 1
-  funext D
-  split_ifs <;> simp only [mul_one, mul_zero]
+  exact congrArg diagonal (funext fun D ↦ by simp)
 
 /-- The empty prescription is satisfied by every database. -/
 @[simp]
@@ -127,14 +118,8 @@ theorem checkProjector_eq_zero_of_not_consistent {log : QueryLog (ι →ₒ Y)}
   simp only [QueryLog.consistent_iff, not_forall] at h
   obtain ⟨p, hp, q, hq, hpq, hne⟩ := h
   rw [checkProjector, diagonal_eq_zero]
-  funext D
-  rw [ite_eq_right]
-  · rfl
-  · intro hD
-    have h₁ := hD p hp
-    have h₂ := hD q hq
-    rw [hpq, h₂] at h₁
-    exact hne (Option.some_injective _ h₁).symm
+  refine funext fun D ↦ ite_eq_right fun hD ↦ hne (Option.some_injective _ ?_)
+  rw [← hD p hp, hpq, hD q hq]
 
 /-- A consistent prescription is satisfied by some database, so its projector is not zero. -/
 theorem checkProjector_ne_zero {log : QueryLog (ι →ₒ Y)} (h : log.Consistent) :
@@ -164,12 +149,9 @@ theorem conjTranspose_compressedCheckProjector (log : QueryLog (ι →ₒ Y)) :
 /-- The compressed consistency projector is idempotent. -/
 theorem compressedCheckProjector_mul_self [Nonempty Y] (log : QueryLog (ι →ₒ Y)) :
     compressedCheckProjector log * compressedCheckProjector log = compressedCheckProjector log := by
-  simp only [compressedCheckProjector]
-  rw [show compressAll ι Y * checkProjector Y log * compressAll ι Y *
-      (compressAll ι Y * checkProjector Y log * compressAll ι Y) =
-      compressAll ι Y * checkProjector Y log * (compressAll ι Y * compressAll ι Y) *
-        checkProjector Y log * compressAll ι Y by simp only [Matrix.mul_assoc],
-    compressAll_mul_self, Matrix.mul_one, Matrix.mul_assoc (compressAll ι Y),
+  simp only [compressedCheckProjector, Matrix.mul_assoc]
+  rw [← Matrix.mul_assoc (compressAll ι Y) (compressAll ι Y), compressAll_mul_self,
+    Matrix.one_mul, ← Matrix.mul_assoc (checkProjector Y log) (checkProjector Y log),
     checkProjector_mul_self]
 
 /-- The empty prescription has compressed projector the identity. -/
@@ -208,7 +190,7 @@ theorem checkProjector_eq_piKron (log : QueryLog (ι →ₒ Y)) :
     rw [Fintype.prod_boole]
     congr 1
     exact propext ⟨fun h i p hp hpi ↦ hpi ▸ h p hp, fun h p hp ↦ h p.1 p hp rfl⟩
-  · rw [ite_eq_right_iff.mpr (fun h ↦ absurd h.1 hD)]
+  · rw [ite_eq_right fun h ↦ hD h.1]
     obtain ⟨i, hi⟩ := Function.ne_iff.mp hD
     exact (Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])).symm
 
@@ -243,10 +225,9 @@ theorem cellCheckProjector_mul_cellCompress_mul_self {log : QueryLog (ι →ₒ 
 theorem cellCheckProjector_of_notMem {log : QueryLog (ι →ₒ Y)} {i : ι}
     (hi : i ∉ loggedCells log) :
     cellCheckProjector Y log i = 1 := by
-  have h : ∀ u : Option Y, ∀ p ∈ log, p.1 = i → u = some p.2 :=
-    fun u p hp hpi ↦ absurd (mem_loggedCells.mpr ⟨p, hp, hpi⟩) hi
   rw [cellCheckProjector, ← diagonal_one]
-  exact congrArg diagonal (funext fun u ↦ ite_eq_left (h u))
+  exact congrArg diagonal (funext fun u ↦ ite_eq_left fun p hp hpi ↦
+    absurd (mem_loggedCells.mpr ⟨p, hp, hpi⟩) hi)
 
 /-- The scalar `q F q F q = s q` of one cell: `(1 - 1/N)²` on a prescribed cell, `1` elsewhere. -/
 theorem cellCheckProjector_conj_eq [Nonempty Y] (log : QueryLog (ι →ₒ Y)) (i : ι) :
@@ -359,7 +340,7 @@ theorem l2_opNorm_compressedCheckProjector_sub_of_not_consistent {log : QueryLog
 theorem one_sub_one_sub_pow_le (m : ℕ) {u : ℝ} (hu : u ≤ 2) :
     1 - (1 - u) ^ m ≤ m * u := by
   have h := one_add_mul_le_pow (a := -u) (by linarith) m
-  rw [← sub_eq_add_neg, mul_neg, ← sub_eq_add_neg] at h
+  rw [← sub_eq_add_neg] at h
   linarith
 
 /-- **Consistency projectors, leading order.** For every prescription on `d` distinct inputs,
@@ -385,14 +366,8 @@ theorem l2_opNorm_compressedCheckProjector_sub_le_two_mul_sqrt (log : QueryLog (
       2 * Real.sqrt ((loggedCells log).card / Fintype.card Y) := by
   have h := l2_opNorm_compressedCheckProjector_sub_sq_le log
   have hd : (0 : ℝ) ≤ (loggedCells log).card / Fintype.card Y := by positivity
-  rw [← Real.sqrt_sq (norm_nonneg _)]
-  calc Real.sqrt (‖compressedCheckProjector log - checkProjector Y log‖ ^ 2)
-      ≤ Real.sqrt (4 * ((loggedCells log).card / Fintype.card Y)) := by
-        refine Real.sqrt_le_sqrt (h.trans ?_)
-        rw [mul_div_assoc]
-        linarith
-    _ = 2 * Real.sqrt ((loggedCells log).card / Fintype.card Y) := by
-        rw [Real.sqrt_mul (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num,
-          Real.sqrt_sq (by norm_num)]
+  rw [mul_div_assoc] at h
+  rw [← sq_le_sq₀ (norm_nonneg _) (by positivity), mul_pow, Real.sq_sqrt hd]
+  linarith
 
 end Quantum

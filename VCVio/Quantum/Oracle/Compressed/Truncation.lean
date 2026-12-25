@@ -40,8 +40,8 @@ random-oracle model. The proof is the size invariant (`Quantum.forallQueries_com
 every call receives an operator supported on databases with at most `q - 1 < t` cells, on which
 `P_size^(t)` acts as the identity before and after the compressed oracle.
 
-The phase form of equation (4) of ePrint 2025/2166, `O^(t)_ph = H_Y O^(t)_std H_Y`, needs the
-Fourier transform on `Y`, which this development does not set up; it is not stated here.
+The phase form of equation (4) of ePrint 2025/2166, `O^(t)_ph = H_Y O^(t)_std H_Y`, is
+`Quantum.truncatedPhaseOracle_eq` in `VCVio.Quantum.Oracle.Compressed.Phase`.
 -/
 
 public section
@@ -85,10 +85,7 @@ noncomputable def sizeProjector (t : ℕ) :
 variable {X Y}
 
 theorem conjTranspose_sizeProjector (t : ℕ) : (sizeProjector X Y t)ᴴ = sizeProjector X Y t := by
-  rw [sizeProjector, diagonal_conjTranspose]
-  congr 1
-  funext m
-  split_ifs <;> simp [*]
+  simp [sizeProjector, diagonal_conjTranspose, apply_ite]
 
 theorem posSemidef_one_sub_sizeProjector (t : ℕ) : (1 - sizeProjector X Y t).PosSemidef := by
   rw [sizeProjector, ← diagonal_one, diagonal_sub, posSemidef_diagonal_iff]
@@ -103,10 +100,7 @@ variable {X Y : Type*} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
 
 theorem sizeProjector_mul_self (t : ℕ) :
     sizeProjector X Y t * sizeProjector X Y t = sizeProjector X Y t := by
-  rw [sizeProjector, diagonal_mul_diagonal]
-  congr 1
-  funext m
-  split_ifs <;> simp
+  simp [sizeProjector]
 
 variable [AddCommGroup Y]
 
@@ -146,8 +140,7 @@ theorem amplify_conj_truncatedOracle_eq {E : Type*} {n t : ℕ} (hnt : n < t)
     (MatrixMap.conj (truncatedOracle X Y t)).amplify E σ =
       (MatrixMap.conj (compressedOracle X Y)).amplify E σ := by
   have hd (m : (X × Y) × Database X Y) (hm : m.2.size ∈ Set.Iic t) :
-      (fun m : (X × Y) × Database X Y ↦ if m.2.size ≤ t then (1 : ℂ) else 0) m = 1 := by
-    simp [Set.mem_Iic.mp hm]
+      (if m.2.size ≤ t then (1 : ℂ) else 0) = 1 := ite_eq_left hm
   have h₁ := QuerySupportedOn.amplify_conj_diagonal_eq_self hd
     (hσ.mono (Set.Iic_subset_Iic.mpr hnt.le))
   have h₂ := QuerySupportedOn.amplify_conj_diagonal_eq_self hd
@@ -185,19 +178,15 @@ truncated runtime as against the compressed runtime. -/
 theorem jointPost_truncatedRuntime (I : L.Interp) {x : QuantumComp L (qromSpec X Y) W A}
     {q t : ℕ} (hx : x.IsQueryBound fun _ ↦ q) (hqt : q ≤ t) (ρ : SubState A) (p : Σ u, W u) :
     (truncatedRuntime X Y t).jointPost I x ρ p = (compressedRuntime X Y).jointPost I x ρ p := by
+  have key := fun P h ↦ QuantumRuntime.jointPost_eq_of_forallQueries
+    (D := (compressedRuntime X Y).D) (σ := (compressedRuntime X Y).init)
+    (s₁ := (compressedRuntime X Y).step) (s₂ := (truncatedRuntime X Y t).step)
+    (x := x) (ρ := ρ) (P := P) I h
   rcases Nat.eq_zero_or_pos q with rfl | hq
-  · exact (QuantumRuntime.jointPost_eq_of_forallQueries (D := (compressedRuntime X Y).D)
-      (σ := (compressedRuntime X Y).init) (s₁ := (compressedRuntime X Y).step)
-      (s₂ := (truncatedRuntime X Y t).step) (P := fun _ _ _ ↦ False) I
-      (fun _ _ _ h ↦ h.elim)
+  · exact (key (fun _ _ _ ↦ False) (fun _ _ _ h ↦ h.elim)
       ((compressedRuntime X Y).forallQueries_of_isQueryBound_zero I hx _) p).symm
-  · exact (QuantumRuntime.jointPost_eq_of_forallQueries (D := (compressedRuntime X Y).D)
-      (σ := (compressedRuntime X Y).init) (s₁ := (compressedRuntime X Y).step)
-      (s₂ := (truncatedRuntime X Y t).step)
-      (P := fun _ E σ ↦ QuerySupportedOn (fun m : ((X × Y) × Database X Y) × E ↦ m.1.2.size)
-        (Set.Iic (q - 1)) σ) I
-      (fun _ _ _ hσ _ ↦
-        (amplify_conj_truncatedOracle_eq (n := q - 1) (t := t) (by omega) hσ).symm)
+  · exact (key _ (fun _ _ _ hσ _ ↦
+      (amplify_conj_truncatedOracle_eq (n := q - 1) (t := t) (by omega) hσ).symm)
       (forallQueries_compressedRuntime_prod_init I hx ρ) p).symm
 
 /-- **Truncation is invisible**, for observed laws: for a program that makes at most `q`
@@ -208,9 +197,7 @@ theorem outcomeLawWith_truncatedRuntime {γ : Type*} [MeasurableSpace γ] (I : L
     (hqt : q ≤ t) (ρ : SubState A) (f : (Σ u, W u) → γ) :
     (truncatedRuntime X Y t).evalDistMap I x ρ f =
       (compressedRuntime X Y).evalDistMap I x ρ f := by
-  simp only [QuantumRuntime.evalDistMap]
-  refine congrArg Measure.sum (funext fun p ↦ ?_)
-  rw [jointPost_truncatedRuntime I hx hqt]
+  simp only [QuantumRuntime.evalDistMap, jointPost_truncatedRuntime I hx hqt]
 
 /-- For a program that makes at most `q ≤ t` calls on every path, every observed law against the
 truncated runtime is the law of the quantum random-oracle model. -/

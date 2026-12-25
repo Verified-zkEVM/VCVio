@@ -87,13 +87,8 @@ def inj (D : Type*) [DecidableEq D] (b : Bool) : Matrix (D × Bool) D ℂ :=
 theorem conjTranspose_inj_mul_inj (b c : Bool) :
     (inj D b)ᴴ * inj D c = if b = c then 1 else 0 := by
   ext d d'
-  by_cases hbc : b = c
-  · subst hbc
-    by_cases hd : d = d'
-    · subst hd
-      simp [inj, Matrix.mul_apply]
-    · simp [inj, Matrix.mul_apply, hd, Ne.symm hd]
-  · simp [inj, Matrix.mul_apply, hbc, Ne.symm hbc]
+  by_cases hbc : b = c <;> by_cases hd : d = d' <;>
+    simp [inj, Matrix.mul_apply, Matrix.one_apply, hbc, hd, Ne.symm]
 
 /-- The two branch isometries cover `D × Bool`. -/
 theorem inj_mul_conjTranspose_add :
@@ -153,13 +148,11 @@ def ctrl (K₀ K₁ : Matrix (O × D) (J × D) ℂ) : Matrix (O × (D × Bool)) 
 
 theorem sel_false_mul_ctrl (K₀ K₁ : Matrix (O × D) (J × D) ℂ) :
     sel O false * ctrl K₀ K₁ = K₀ * sel J false := by
-  simp only [ctrl, Matrix.mul_add, ← Matrix.mul_assoc, sel_mul_conjTranspose_sel]
-  simp
+  simp [ctrl, Matrix.mul_add, ← Matrix.mul_assoc, sel_mul_conjTranspose_sel]
 
 theorem sel_true_mul_ctrl (K₀ K₁ : Matrix (O × D) (J × D) ℂ) :
     sel O true * ctrl K₀ K₁ = K₁ * sel J true := by
-  simp only [ctrl, Matrix.mul_add, ← Matrix.mul_assoc, sel_mul_conjTranspose_sel]
-  simp
+  simp [ctrl, Matrix.mul_add, ← Matrix.mul_assoc, sel_mul_conjTranspose_sel]
 
 theorem conjTranspose_ctrl_mul_ctrl (K₀ K₁ : Matrix (O × D) (J × D) ℂ) :
     (ctrl K₀ K₁)ᴴ * ctrl K₀ K₁ =
@@ -218,9 +211,7 @@ theorem branchDist_zero :
 theorem branchDist_tsum {ι : Type*} {f : ι → Matrix (Y × (D × Bool)) (Y × (D × Bool)) ℂ}
     (hf : Summable f) (hpos : ∀ b, (f b).PosSemidef) :
     branchDist (∑' b, f b) = ∑' b, branchDist (f b) := by
-  rw [branchDist, MatrixMap.map_tsum _ hf]
-  exact Matrix.ofReal_trace_re_tsum (MatrixMap.summable_comp _ hf)
-    fun b ↦ (hpos b).mul_mul_conjTranspose_same _
+  exact (MatrixMap.isCP_conj _).ofReal_trace_re_tsum hf hpos
 
 end Hybrid
 
@@ -272,30 +263,22 @@ theorem ofReal_trace_conj_sel_false_rpow_le :
     ENNReal.ofReal (MatrixMap.conj K (MatrixMap.conj (sel Y false) Γ)).trace.re ^ (2⁻¹ : ℝ) ≤
       ENNReal.ofReal (MatrixMap.conj K (MatrixMap.conj (sel Y true) Γ)).trace.re ^ (2⁻¹ : ℝ) +
         branchDist Γ ^ (2⁻¹ : ℝ) := by
-  rw [← LinearMap.comp_apply (MatrixMap.conj K), ← MatrixMap.conj_mul,
-    ← LinearMap.comp_apply (MatrixMap.conj K), ← MatrixMap.conj_mul]
-  have he : K * sel Y false = K * sel Y true + K * seld Y := by
-    rw [seld_eq, Matrix.mul_sub]
-    abel
-  rw [he]
-  refine (MatrixMap.ofReal_trace_conj_add_rpow_le hΓ _ _).trans (add_le_add le_rfl ?_)
-  exact ENNReal.rpow_le_rpow (ENNReal.ofReal_le_ofReal (re_trace_conj_mul_seld_le K hK hΓ))
-    (by norm_num)
+  have he : K * sel Y false = K * sel Y true + K * seld Y := by simp [seld_eq, Matrix.mul_sub]
+  simp only [← LinearMap.comp_apply, ← MatrixMap.conj_mul, he]
+  exact (MatrixMap.ofReal_trace_conj_add_rpow_le hΓ _ _).trans <| add_le_add le_rfl <|
+    ENNReal.rpow_le_rpow (ENNReal.ofReal_le_ofReal (re_trace_conj_mul_seld_le K hK hΓ))
+      (by norm_num)
 
 /-- **At a leaf**, the converse bound. -/
 theorem ofReal_trace_conj_sel_true_rpow_le :
     ENNReal.ofReal (MatrixMap.conj K (MatrixMap.conj (sel Y true) Γ)).trace.re ^ (2⁻¹ : ℝ) ≤
       ENNReal.ofReal (MatrixMap.conj K (MatrixMap.conj (sel Y false) Γ)).trace.re ^ (2⁻¹ : ℝ) +
         branchDist Γ ^ (2⁻¹ : ℝ) := by
-  rw [← LinearMap.comp_apply (MatrixMap.conj K), ← MatrixMap.conj_mul,
-    ← LinearMap.comp_apply (MatrixMap.conj K), ← MatrixMap.conj_mul]
-  have he : K * sel Y true = K * sel Y false - K * seld Y := by
-    rw [seld_eq, Matrix.mul_sub]
-    abel
-  rw [he]
-  refine (MatrixMap.ofReal_trace_conj_sub_rpow_le hΓ _ _).trans (add_le_add le_rfl ?_)
-  exact ENNReal.rpow_le_rpow (ENNReal.ofReal_le_ofReal (re_trace_conj_mul_seld_le K hK hΓ))
-    (by norm_num)
+  have he : K * sel Y true = K * sel Y false - K * seld Y := by simp [seld_eq, Matrix.mul_sub]
+  simp only [← LinearMap.comp_apply, ← MatrixMap.conj_mul, he]
+  exact (MatrixMap.ofReal_trace_conj_sub_rpow_le hΓ _ _).trans <| add_le_add le_rfl <|
+    ENNReal.rpow_le_rpow (ENNReal.ofReal_le_ofReal (re_trace_conj_mul_seld_le K hK hΓ))
+      (by norm_num)
 
 end Hybrid
 
@@ -346,22 +329,15 @@ theorem tsum_rpow_inv_two_queryWeight_le_of_isQueryBound (R : QuantumRuntime spe
     (t : Finset spec.Port) (ht : ∀ i ∉ t, b i = 0) (ρ : Matrix (A × R.D) (A × R.D) ℂ) :
     ∑' j, R.queryWeight I w x ρ j ^ (2⁻¹ : ℝ) ≤
       (((∑ i ∈ t, b i : ℕ) : ℝ≥0∞) * ∑' j, R.queryWeight I w x ρ j) ^ (2⁻¹ : ℝ) := by
-  have hz : ∀ j ∉ Finset.range (∑ i ∈ t, b i), R.queryWeight I w x ρ j ^ (2⁻¹ : ℝ) = 0 :=
-    fun j hj ↦ by
+  rw [tsum_eq_sum (s := Finset.range (∑ i ∈ t, b i)) fun j hj ↦ by
       rw [R.queryWeight_eq_zero_of_isQueryBound I hx t ht (by simpa using hj) ρ,
-        ENNReal.zero_rpow_of_pos (by norm_num)]
-  rw [tsum_eq_sum hz, ENNReal.le_rpow_inv_iff (by norm_num)]
-  calc (∑ j ∈ Finset.range (∑ i ∈ t, b i), R.queryWeight I w x ρ j ^ (2⁻¹ : ℝ)) ^ (2 : ℝ)
-      ≤ ((Finset.range (∑ i ∈ t, b i)).card : ℝ≥0∞) ^ ((2 : ℝ) - 1) *
-          ∑ j ∈ Finset.range (∑ i ∈ t, b i), (R.queryWeight I w x ρ j ^ (2⁻¹ : ℝ)) ^ (2 : ℝ) :=
-        ENNReal.rpow_sum_le_const_mul_sum_rpow _ _ (by norm_num)
-    _ = ((∑ i ∈ t, b i : ℕ) : ℝ≥0∞) *
-          ∑ j ∈ Finset.range (∑ i ∈ t, b i), R.queryWeight I w x ρ j := by
-        simp only [Finset.card_range, rpow_inv_two_rpow_two]
-        norm_num
-    _ ≤ _ := by
-        gcongr
-        exact sum_le_tsum _
+        ENNReal.zero_rpow_of_pos (by norm_num)],
+    ENNReal.le_rpow_inv_iff (by norm_num)]
+  refine (ENNReal.rpow_sum_le_const_mul_sum_rpow _ _ (by norm_num)).trans ?_
+  simp only [rpow_inv_two_rpow_two, Finset.card_range, show (2 : ℝ) - 1 = 1 by norm_num,
+    ENNReal.rpow_one]
+  gcongr
+  exact sum_le_tsum _
 
 /-! ## The controlled runtime -/
 
@@ -598,6 +574,18 @@ private theorem run_branch_eq_conj_sel_ctrl (x : QuantumComp L spec X A)
   simp only [LinearMap.comp_apply, ← conj_sel, conj_sel_conj_add] at h₀ h₁
   exact ⟨h₀, h₁⟩
 
+/-- The hybrid induction from `T ρ Tᴴ`, whose two branches are both `ρ`. -/
+private theorem rpow_inv_two_tsum_dist_run_conj_add_le (x : QuantumComp L spec X A)
+    {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef) :
+    (∑' p, branchDist (((ctrlRuntime (zeroState _) hU hW).run I x).branch p
+        (MatrixMap.conj ((sel A false)ᴴ + (sel A true)ᴴ) ρ))) ^ (2⁻¹ : ℝ) ≤
+      ∑' j, (QuantumRuntime.mk D σ₀ s₀).queryWeight I (krausWeight fun i r ↦ U i r - W i r) x
+        ρ j ^ (2⁻¹ : ℝ) := by
+  refine (rpow_inv_two_tsum_dist_run_le I (zeroState _) σ₀ hU hW x (Γ := MatrixMap.conj _ ρ)
+    (hρ.mul_mul_conjTranspose_same _)).trans_eq ?_
+  rw [branchDist, conj_seld_conj_add, conj_sel_conj_add]
+  simp
+
 /-- **The square-root hybrid bound** (ePrint 2025/2166, Lemma 5.7, for general programs). Let the
 steps of two runtimes on the same register `D` be the Kraus maps of `U i r` and `W i r`, and let
 `O p` be a contraction on the joint register at every leaf `p`. Then the square root of the
@@ -617,16 +605,11 @@ theorem rpow_inv_two_tsum_trace_conj_run_le (x : QuantumComp L spec X A)
           (((QuantumRuntime.mk D σ₁ s₁).run I x).branch p ρ)).trace.re) ^ (2⁻¹ : ℝ) +
         ∑' j, (QuantumRuntime.mk D σ₀ s₀).queryWeight I (krausWeight fun i r ↦ U i r - W i r) x
           ρ j ^ (2⁻¹ : ℝ) := by
-  have hΓ : (MatrixMap.conj ((sel (D := D) A false)ᴴ + (sel A true)ᴴ) ρ).PosSemidef :=
-    hρ.mul_mul_conjTranspose_same _
-  simp only [fun p ↦ (run_branch_eq_conj_sel_ctrl I σ₀ σ₁ hU hW x ρ p).1,
-    fun p ↦ (run_branch_eq_conj_sel_ctrl I σ₀ σ₁ hU hW x ρ p).2]
-  refine (rpow_inv_two_tsum_le_of_le_add fun p ↦ ofReal_trace_conj_sel_false_rpow_le (O p) (hO p)
-    (((ctrlRuntime (zeroState _) hU hW).run I x).posSemidef_branch_apply p hΓ)).trans
-    (add_le_add le_rfl ?_)
-  refine (rpow_inv_two_tsum_dist_run_le I (zeroState _) σ₀ hU hW x hΓ).trans_eq ?_
-  rw [branchDist, conj_seld_conj_add, conj_sel_conj_add]
-  simp
+  simp only [run_branch_eq_conj_sel_ctrl I σ₀ σ₁ hU hW x ρ]
+  exact (rpow_inv_two_tsum_le_of_le_add fun p ↦ ofReal_trace_conj_sel_false_rpow_le (O p) (hO p)
+    (((ctrlRuntime (zeroState _) hU hW).run I x).posSemidef_branch_apply p
+      (hρ.mul_mul_conjTranspose_same _))).trans
+    (add_le_add le_rfl (rpow_inv_two_tsum_dist_run_conj_add_le I σ₀ hU hW x hρ))
 
 /-- **The square-root hybrid bound**, converse direction: the weights of the second runtime are
 bounded by those of the first plus the same sum over the calls of the first runtime. -/
@@ -640,16 +623,11 @@ theorem rpow_inv_two_tsum_trace_conj_run_le' (x : QuantumComp L spec X A)
           (((QuantumRuntime.mk D σ₀ s₀).run I x).branch p ρ)).trace.re) ^ (2⁻¹ : ℝ) +
         ∑' j, (QuantumRuntime.mk D σ₀ s₀).queryWeight I (krausWeight fun i r ↦ U i r - W i r) x
           ρ j ^ (2⁻¹ : ℝ) := by
-  have hΓ : (MatrixMap.conj ((sel (D := D) A false)ᴴ + (sel A true)ᴴ) ρ).PosSemidef :=
-    hρ.mul_mul_conjTranspose_same _
-  simp only [fun p ↦ (run_branch_eq_conj_sel_ctrl I σ₀ σ₁ hU hW x ρ p).1,
-    fun p ↦ (run_branch_eq_conj_sel_ctrl I σ₀ σ₁ hU hW x ρ p).2]
-  refine (rpow_inv_two_tsum_le_of_le_add fun p ↦ ofReal_trace_conj_sel_true_rpow_le (O p) (hO p)
-    (((ctrlRuntime (zeroState _) hU hW).run I x).posSemidef_branch_apply p hΓ)).trans
-    (add_le_add le_rfl ?_)
-  refine (rpow_inv_two_tsum_dist_run_le I (zeroState _) σ₀ hU hW x hΓ).trans_eq ?_
-  rw [branchDist, conj_seld_conj_add, conj_sel_conj_add]
-  simp
+  simp only [run_branch_eq_conj_sel_ctrl I σ₀ σ₁ hU hW x ρ]
+  exact (rpow_inv_two_tsum_le_of_le_add fun p ↦ ofReal_trace_conj_sel_true_rpow_le (O p) (hO p)
+    (((ctrlRuntime (zeroState _) hU hW).run I x).posSemidef_branch_apply p
+      (hρ.mul_mul_conjTranspose_same _))).trans
+    (add_le_add le_rfl (rpow_inv_two_tsum_dist_run_conj_add_le I σ₀ hU hW x hρ))
 
 /-- **The square-root hybrid bound by query masses**: the Kraus weight of the `j`-th call is at
 most the masses of the `j`-th call weighted by `∑ᵣ ‖U i r - W i r‖²`, for the `ℓ²` operator

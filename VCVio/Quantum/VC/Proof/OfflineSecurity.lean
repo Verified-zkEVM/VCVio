@@ -111,7 +111,6 @@ theorem offlineChallenger_amplitude_le (hC : Conditions VC chk ME tdBot Pgood)
   · rw [offlineChallenger_over_budget VC code R hk qs c B ρ hq]
     simp
 
-
 /-- The capped bad-database bound for an ordinary/extraction prefix. -/
 @[expose]
 noncomputable def offlineBadError [UniformAnswerMeasure (X →ₒ Y)]
@@ -166,24 +165,20 @@ theorem offlineExtractable_compressedVCOracle_of_badEvent
     simp only [R, VCOracle.mixedExtractRuntime, EmulatedOracle.coherent]
     rfl
   have ha : ∑' p, a p ≤ bound t wVC := by
-    have h := hbad t wVC x ρ hx hw
     simp only [a, σ, QuantumRuntime.matrix_jointPost, hrun, hinit]
-    unfold QuantumRuntime.eventWeight at h
-    convert h using 1
-    rfl
+    exact hbad t wVC x ρ hx hw
   have hb : ∑' p, b p ≤ 4 * ((q1 chk qs : ℝ≥0∞) / Fintype.card Y) :=
     tsum_weighted_trace_le _ (R.tsum_jointPost_trace_le_one .instruments x.liftOrdinary ρ) _
   have hr : (4 : ℝ≥0∞) ^ (2⁻¹ : ℝ) = 2 := by
-    rw [show (4 : ℝ≥0∞) = ENNReal.ofReal (2 ^ 2 : ℝ) by norm_num,
-      ENNReal.ofReal_rpow_inv_two, Real.sqrt_sq (by norm_num)]
-    norm_num
+    rw [show (4 : ℝ≥0∞) = 2 ^ 2 by norm_num]
+    exact ENNReal.pow_rpow_inv_natCast two_ne_zero 2
   apply le_min (R.outcomeLawWith_le_one .instruments (experiment x.liftOrdinary chal)
     ρ Sigma.snd {true})
   rw [evalDistMap_experiment_true_eq_tsum, ← ENNReal.rpow_natCast]
   apply (ENNReal.rpow_inv_le_iff (by norm_num : (0 : ℝ) < 2)).mp
-  refine hh.trans (add_le_add (ENNReal.rpow_le_rpow ha (by norm_num)) ?_)
-  exact (ENNReal.rpow_le_rpow hb (by norm_num)).trans_eq (by
-    rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), hr])
+  rw [← hr, ← ENNReal.mul_rpow_of_nonneg _ _ (by norm_num)]
+  refine hh.trans ?_
+  gcongr
 
 /-- Offline extractability for checked challenger reads and arbitrary ordinary/extraction
 adversaries, under the three vector-commitment conditions. -/
@@ -202,10 +197,8 @@ theorem offlineExtractable_compressedVCOracle [UniformAnswerMeasure (X →ₒ Y)
     exact (QuantumRuntime.eventWeight_le_trace .instruments E.coherent.toRuntime
       hQ.isSelfAdjoint hQ.isIdempotentElem x (ρ.prod E.init).posSemidef).trans
         (ENNReal.ofReal_le_one.mpr (ρ.prod E.init).trace_re_le_one)
-  · exact (badEvent_compressedWithExtract_le ME code Pgood hC.empty_mem
-      .instruments x hx ρ).trans (by
-        gcongr
-        convert hw using 1
-        rfl)
+  · refine (badEvent_compressedWithExtract_le ME code Pgood hC.empty_mem _ x hx ρ).trans ?_
+    gcongr
+    exact hw
 
 end Quantum

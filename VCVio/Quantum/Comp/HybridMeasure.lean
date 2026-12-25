@@ -128,12 +128,11 @@ theorem purifiedMeas_mul_inj_false (Q : Matrix D D ℂ) :
 /-- The purified measurement of an orthogonal projector is unitary. -/
 theorem purifiedMeas_isometry {Q : Matrix D D ℂ} (hQ : Qᴴ = Q) (hQQ : Q * Q = Q) :
     (purifiedMeas Q)ᴴ * purifiedMeas Q = 1 := by
-  have h₁ : Q * (1 - Q) = 0 := by rw [Matrix.mul_sub, Matrix.mul_one, hQQ, sub_self]
-  have h₂ : (1 - Q) * Q = 0 := by rw [Matrix.sub_mul, Matrix.one_mul, hQQ, sub_self]
-  have h₃ : (1 - Q) * (1 - Q) = 1 - Q := by rw [Matrix.sub_mul, Matrix.one_mul, h₁, sub_zero]
+  have hQ' : IsIdempotentElem Q := hQQ
   rw [conjTranspose_purifiedMeas hQ]
   simp only [purifiedMeas, Matrix.add_mul, Matrix.mul_add, ← mul_kronecker_mul, Matrix.mul_one,
-    bitFlip_mul_bitFlip, hQQ, h₁, h₂, h₃, zero_kronecker, add_zero, zero_add]
+    bitFlip_mul_bitFlip, hQQ, hQ'.mul_one_sub_self, hQ'.one_sub_mul_self, hQ'.one_sub.eq,
+    zero_kronecker, add_zero, zero_add]
   rw [← add_kronecker, add_sub_cancel, one_kronecker_one]
 
 /-- The bit `1` after the purified measurement from the bit `0` is the complement of `Q`. -/
@@ -146,8 +145,7 @@ theorem conjTranspose_inj_true_mul_purifiedMeas_mul_inj_false {Q : Matrix D D �
 theorem ctrl_mul_conjTranspose_sel_false {O J : Type*} [Fintype O] [DecidableEq O] [Fintype J]
     [DecidableEq J] (K : Matrix (O × D) (J × D) ℂ) :
     ctrl K K * (sel J false)ᴴ = (sel O false)ᴴ * K := by
-  simp only [ctrl, Matrix.add_mul, Matrix.mul_assoc, sel_mul_conjTranspose_sel]
-  simp
+  simp [ctrl, Matrix.add_mul, Matrix.mul_assoc, sel_mul_conjTranspose_sel]
 
 /-- Lifting by `|0⟩` on the bit `B` commutes with the condition of lying in the image of `P`. -/
 theorem conj_lift_eq_of_conj_eq {J E : Type*} [Fintype J] [DecidableEq J] [Fintype E]
@@ -231,23 +229,20 @@ theorem ForallQueries.of_simulation {R₁ R₂ : QuantumRuntime spec} {V : Matri
   | pure _ _ => trivial
   | primBind B o k ih =>
     intro b
-    have e : ((I o).frame R₂.D).branch b (V.amplifyLeft B ρ) =
-        V.amplifyLeft _ (((I o).frame R₁.D).branch b ρ) :=
-      LinearMap.congr_fun (MatrixMap.amplify_comp_amplifyLeft ((I o).branch b) V) ρ
-    rw [e]
+    rw [show ((I o).frame R₂.D).branch b (V.amplifyLeft B ρ) =
+        V.amplifyLeft _ (((I o).frame R₁.D).branch b ρ) from
+      LinearMap.congr_fun (MatrixMap.amplify_comp_amplifyLeft ((I o).branch b) V) ρ]
     exact ih b (hx b)
   | queryBind B i E ℓ k ih =>
     refine ⟨?_, fun r ↦ ?_⟩
-    · have e : (SubInstrument.relabel (queryEquivIn ℓ R₂.D)).branch () (V.amplifyLeft B ρ) =
+    · rw [show (SubInstrument.relabel (queryEquivIn ℓ R₂.D)).branch () (V.amplifyLeft B ρ) =
           (V.amplifyLeft (spec.In i)).amplify E
-            ((SubInstrument.relabel (queryEquivIn ℓ R₁.D)).branch () ρ) :=
-        LinearMap.congr_fun (intertwines_relabel_queryEquivIn V ℓ ()) ρ
-      rw [e]
+            ((SubInstrument.relabel (queryEquivIn ℓ R₁.D)).branch () ρ) from
+        LinearMap.congr_fun (intertwines_relabel_queryEquivIn V ℓ ()) ρ]
       exact hP i E _ hx.1
-    · have e : (R₂.queryStep i E ℓ).branch r (V.amplifyLeft B ρ) =
-          V.amplifyLeft _ ((R₁.queryStep i E ℓ).branch r ρ) :=
-        LinearMap.congr_fun (intertwines_queryStep (fun r ↦ h i r) E ℓ r) ρ
-      rw [e]
+    · rw [show (R₂.queryStep i E ℓ).branch r (V.amplifyLeft B ρ) =
+          V.amplifyLeft _ ((R₁.queryStep i E ℓ).branch r ρ) from
+        LinearMap.congr_fun (intertwines_queryStep (h i) E ℓ r) ρ]
       exact ih r (hx.2 r)
 
 /-! ## The runtime extended by a bit -/
@@ -263,14 +258,23 @@ used, since the extended runtime is run from a given joint operator. -/
 private noncomputable def zeroInit (B : QReg) : SubState B :=
   ⟨0, Matrix.PosSemidef.zero, by simp⟩
 
+private theorem trace_conj_one_kronecker_inj {J : Type*} [Fintype J] [DecidableEq J]
+    (τ : Matrix (J × D) (J × D) ℂ) :
+    (MatrixMap.conj ((1 : Matrix J J ℂ) ⊗ₖ inj D false) τ).trace = τ.trace :=
+  MatrixMap.isTP_conj (Matrix.conjTranspose_one_kronecker_mul_self <| by
+    simpa using conjTranspose_inj_mul_inj (D := D) false false) τ
+
 private theorem trace_amplifyLeft_conj_inj {J : Type*} [Fintype J]
     (τ : Matrix (J × D) (J × D) ℂ) :
     ((MatrixMap.conj (inj D false)).amplifyLeft J τ).trace = τ.trace := by
   classical
-  have h : (inj D false)ᴴ * inj D false = 1 := by
-    simpa using conjTranspose_inj_mul_inj (D := D) false false
-  rw [MatrixMap.amplifyLeft_conj,
-    MatrixMap.isTP_conj (Matrix.conjTranspose_one_kronecker_mul_self h) _]
+  rw [MatrixMap.amplifyLeft_conj, trace_conj_one_kronecker_inj]
+
+/-- The lifted initial operator is positive semidefinite. -/
+private theorem posSemidef_lift (ρ : SubState A) :
+    ((MatrixMap.conj (inj D false)).amplifyLeft A (ρ.matrix ⊗ₖ σ.matrix)).PosSemidef := by
+  rw [MatrixMap.amplifyLeft_conj]
+  exact (ρ.prod σ).posSemidef.mul_mul_conjTranspose_same _
 
 /-- Condition 2 for the purified measurement: the lifted initial operator is invariant. -/
 private theorem conj_purifiedMeas_lift {Q : Matrix D D ℂ} (ρ : SubState A)
@@ -278,18 +282,13 @@ private theorem conj_purifiedMeas_lift {Q : Matrix D D ℂ} (ρ : SubState A)
     MatrixMap.conj ((1 : Matrix A A ℂ) ⊗ₖ purifiedMeas Q)
         ((MatrixMap.conj (inj D false)).amplifyLeft A (ρ.matrix ⊗ₖ σ.matrix)) =
       (MatrixMap.conj (inj D false)).amplifyLeft A (ρ.matrix ⊗ₖ σ.matrix) := by
-  have hσH : σ.matrixᴴ = σ.matrix := σ.posSemidef.isHermitian.eq
   set K := inj D false * Q + inj D true * (1 - Q) with hK
   have hKσ : K * σ.matrix = inj D false * σ.matrix := by
-    rw [hK, Matrix.add_mul, Matrix.mul_assoc, hQσ, Matrix.mul_assoc, Matrix.sub_mul,
-      Matrix.one_mul, hQσ, sub_self, Matrix.mul_zero, add_zero]
+    simp [hK, Matrix.add_mul, Matrix.mul_assoc, Matrix.sub_mul, hQσ]
+  have hσK : σ.matrix * Kᴴ = σ.matrix * (inj D false)ᴴ := by
+    simpa only [conjTranspose_mul, σ.posSemidef.isHermitian.eq] using congrArg conjTranspose hKσ
   have hm : K * σ.matrix * Kᴴ = inj D false * σ.matrix * (inj D false)ᴴ := by
-    calc K * σ.matrix * Kᴴ = inj D false * σ.matrix * Kᴴ := by rw [hKσ]
-      _ = inj D false * (K * σ.matrixᴴ)ᴴ := by
-        rw [conjTranspose_mul, conjTranspose_conjTranspose, Matrix.mul_assoc]
-      _ = inj D false * (inj D false * σ.matrix)ᴴ := by rw [hσH, hKσ]
-      _ = inj D false * σ.matrix * (inj D false)ᴴ := by
-        rw [conjTranspose_mul, hσH, Matrix.mul_assoc]
+    rw [hKσ, Matrix.mul_assoc, hσK, Matrix.mul_assoc]
   rw [MatrixMap.amplifyLeft_conj, ← LinearMap.comp_apply (MatrixMap.conj _),
     ← MatrixMap.conj_mul, ← mul_kronecker_mul, Matrix.one_mul, purifiedMeas_mul_inj_false, ← hK]
   simp only [MatrixMap.conj_apply, conjTranspose_kronecker, conjTranspose_one,
@@ -347,11 +346,9 @@ private theorem trace_conj_kronecker_one_amplifyLeft {J : Type*} [Fintype J]
         ((MatrixMap.conj (inj D false)).amplifyLeft J τ)).trace =
       (MatrixMap.conj (M ⊗ₖ (1 : Matrix D D ℂ)) τ).trace := by
   classical
-  have h : (inj D false)ᴴ * inj D false = 1 := by
-    simpa using conjTranspose_inj_mul_inj (D := D) false false
   rw [MatrixMap.amplifyLeft_conj, ← LinearMap.comp_apply (MatrixMap.conj _),
     ← MatrixMap.conj_mul, Matrix.kronecker_one_mul_one_kronecker, MatrixMap.conj_mul,
-    LinearMap.comp_apply, MatrixMap.isTP_conj (Matrix.conjTranspose_one_kronecker_mul_self h) _]
+    LinearMap.comp_apply, trace_conj_one_kronecker_inj]
 
 private theorem respectsIndex_lemmaKraus_ext {κ : spec.Port → Type*}
     {B : ∀ i, κ i → Matrix (spec.In i) (spec.In i) ℂ}
@@ -385,13 +382,11 @@ private theorem queryMassAt_ext (x : QuantumComp L spec X A) (ρ : Matrix (A × 
     (QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU)).queryMassAt I x
         ((MatrixMap.conj (inj D false)).amplifyLeft A ρ) i j =
       (QuantumRuntime.mk D σ s).queryMassAt I x ρ i j := by
-  simp only [queryMassAt]
-  rw [queryWeight_simulation I (R₁ := QuantumRuntime.mk D σ s)
+  rw [queryMassAt, queryWeight_simulation I (R₁ := QuantumRuntime.mk D σ s)
     (R₂ := QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU))
     (V := MatrixMap.conj (inj D false)) (extSteps_simulation hU)]
-  refine congrArg (fun w ↦ (QuantumRuntime.mk D σ s).queryWeight I w x ρ j)
-    (funext fun i' ↦ funext fun τ ↦ ?_)
-  rw [trace_amplifyLeft_conj_inj]
+  simp only [trace_amplifyLeft_conj_inj]
+  rfl
 
 /-- Condition 1 for the extended runtime and `P ⊗ 1_B`, on a lifted operator. -/
 private theorem inImageAt_ext {P : Matrix D D ℂ} {i : spec.Port} {E : QReg}
@@ -424,9 +419,6 @@ private theorem rpow_inv_two_tsum_trace_conj_one_sub_le (x : QuantumComp L spec 
           (purifiedMeas Q) (fun i r ↦ ctrl (U i r) (U i r)) (fun i r ↦ ctrl (U i r) (U i r))))
         x ((MatrixMap.conj (inj D false)).amplifyLeft A (ρ.matrix ⊗ₖ σ.matrix)) j ^
           (2⁻¹ : ℝ) := by
-  have hΓ : ((MatrixMap.conj (inj D false)).amplifyLeft A (ρ.matrix ⊗ₖ σ.matrix)).PosSemidef := by
-    rw [MatrixMap.amplifyLeft_conj]
-    exact (ρ.prod σ).posSemidef.mul_mul_conjTranspose_same _
   have h' := ForallQueries.of_simulation I (R₁ := QuantumRuntime.mk D σ s)
     (R₂ := QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU))
     (V := MatrixMap.conj (inj D false)) (extSteps_simulation hU)
@@ -437,7 +429,7 @@ private theorem rpow_inv_two_tsum_trace_conj_one_sub_le (x : QuantumComp L spec 
     (U := fun i r ↦ ctrl (U i r) (U i r)) (W := fun i r ↦ ctrl (U i r) (U i r))
     (fun _ _ ↦ rfl) (fun _ _ ↦ rfl) (Matrix.posSemidef_one_sub_kronecker_one hP)
     (purifiedMeas_isometry hQ hQQ) x (Z := fun p ↦ p.1 × D) (fun p ↦ sel p.1 true)
-    posSemidef_one_sub_sel_true hΓ (conj_purifiedMeas_lift ρ hQσ) h' h'
+    posSemidef_one_sub_sel_true (posSemidef_lift ρ) (conj_purifiedMeas_lift ρ hQσ) h' h'
   have hbr : ∀ p, ((QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU)).run I
       x).branch p ((MatrixMap.conj (inj D false)).amplifyLeft A (ρ.matrix ⊗ₖ σ.matrix)) =
       (MatrixMap.conj (inj D false)).amplifyLeft p.1
@@ -460,17 +452,11 @@ private theorem queryWeight_ext_le (x : QuantumComp L spec X A) (ρ : SubState A
         x ((MatrixMap.conj (inj D false)).amplifyLeft A (ρ.matrix ⊗ₖ σ.matrix)) j ≤
       ∑' i, (∑' r, ENNReal.ofReal (‖measComm P Q U i r‖ ^ 2)) *
         (QuantumRuntime.mk D σ s).queryMassAt I x (ρ.matrix ⊗ₖ σ.matrix) i j := by
-  have hΓ : (((MatrixMap.conj (inj D false)).amplifyLeft A (ρ.matrix ⊗ₖ σ.matrix) :
-      Matrix (A × (QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU)).D)
-        (A × (QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU)).D) ℂ)).PosSemidef
-      := by
-    convert (ρ.prod σ).posSemidef.mul_mul_conjTranspose_same ((1 : Matrix A A ℂ) ⊗ₖ inj D false)
-      using 1
-    exact LinearMap.congr_fun (MatrixMap.amplifyLeft_conj _) _
   refine (queryWeight_le_tsum_mul_queryMassAt
     (QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU)) I
     (fun i ↦ ∑' r, ENNReal.ofReal (‖measComm P Q U i r‖ ^ 2))
-    (fun i _ hτ ↦ (krausWeight_le _ i hτ).trans_eq (C_eq P Q i _)) x hΓ j).trans_eq ?_
+    (fun i _ hτ ↦ (krausWeight_le _ i hτ).trans_eq (C_eq P Q i _)) x (posSemidef_lift ρ)
+    j).trans_eq ?_
   exact tsum_congr fun i ↦ congrArg (_ * ·) (queryMassAt_ext (σ := σ) I hU x _ i j)
 
 /-- The total Kraus weight of the commutators over the run against the extended runtime is at
@@ -512,10 +498,7 @@ theorem tsum_trace_conj_one_sub_le_of_inImage (x : QuantumComp L spec X A) (ρ :
     tsum_le_tsum fun j ↦
       ENNReal.rpow_le_rpow (queryWeight_ext_le I hU x ρ P Q j) (by norm_num)
   rw [← ENNReal.rpow_two]
-  calc _ = ((∑' p, ENNReal.ofReal (MatrixMap.conj ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ (1 - Q))
-        ((QuantumRuntime.mk D σ s).jointPost I x ρ p).matrix).trace.re) ^ (2⁻¹ : ℝ)) ^
-          (2 : ℝ) := (rpow_inv_two_rpow_two _).symm
-    _ ≤ _ := ENNReal.rpow_le_rpow hw (by norm_num)
+  exact (ENNReal.rpow_inv_le_iff two_pos).mp hw
 
 /-- **ePrint 2025/2166, Cor 5.8**, for general programs within a query budget: under the
 hypotheses of `Quantum.QuantumRuntime.tsum_trace_conj_one_sub_le_of_inImage`, with at most
@@ -544,15 +527,12 @@ private theorem indexMassAt_ext {κ : spec.Port → Type*}
     (QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU)).indexMassAt I B x
         ((MatrixMap.conj (inj D false)).amplifyLeft A ρ) c j =
       (QuantumRuntime.mk D σ s).indexMassAt I B x ρ c j := by
-  simp only [indexMassAt]
-  rw [queryWeight_simulation I (R₁ := QuantumRuntime.mk D σ s)
+  rw [indexMassAt, queryWeight_simulation I (R₁ := QuantumRuntime.mk D σ s)
     (R₂ := QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU))
     (V := MatrixMap.conj (inj D false)) (extSteps_simulation hU)]
   refine congrArg (fun w ↦ (QuantumRuntime.mk D σ s).queryWeight I w x ρ j)
     (funext fun i' ↦ funext fun τ ↦ tsum_congr fun k ↦ ?_)
-  split_ifs
-  · rw [trace_conj_kronecker_one_amplifyLeft]
-  · rfl
+  rw [trace_conj_kronecker_one_amplifyLeft]
 
 /-- The Kraus weight of the commutators at the `j`-th call of the run against the extended
 runtime is at most the index masses of the `j`-th call of the run against the runtime. -/
@@ -568,16 +548,9 @@ private theorem queryWeight_ext_le_indexMassAt {κ : spec.Port → Type*} [∀ i
       ∑' c, (∑' r, ENNReal.ofReal (‖measComm P Q U c.1 r *
           (B c.1 c.2 ⊗ₖ (1 : Matrix (D × Bool) (D × Bool) ℂ))‖ ^ 2)) *
         (QuantumRuntime.mk D σ s).indexMassAt I B x (ρ.matrix ⊗ₖ σ.matrix) c j := by
-  have hΓ : (((MatrixMap.conj (inj D false)).amplifyLeft A (ρ.matrix ⊗ₖ σ.matrix) :
-      Matrix (A × (QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU)).D)
-        (A × (QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _) (extSteps hU)).D) ℂ)).PosSemidef
-      := by
-    convert (ρ.prod σ).posSemidef.mul_mul_conjTranspose_same ((1 : Matrix A A ℂ) ⊗ₖ inj D false)
-      using 1
-    exact LinearMap.congr_fun (MatrixMap.amplifyLeft_conj _) _
   refine ((QuantumRuntime.mk (QReg.of (D × Bool)) (zeroInit _)
     (extSteps hU)).queryWeight_krausWeight_le_tsum_mul_indexMassAt I hB
-    (respectsIndex_lemmaKraus_ext hUB P Q) x hΓ j).trans_eq ?_
+    (respectsIndex_lemmaKraus_ext hUB P Q) x (posSemidef_lift ρ) j).trans_eq ?_
   simp only [indexMassAt_ext (σ := σ) I hU]
   refine tsum_congr fun c ↦ congrArg (· * _) (tsum_congr fun r ↦ ?_)
   rw [lemmaKraus_ext_eq_neg, Matrix.neg_mul, norm_neg]
@@ -606,10 +579,7 @@ theorem tsum_trace_conj_one_sub_le_of_inImage_indexMass {κ : spec.Port → Type
     tsum_le_tsum fun j ↦
       ENNReal.rpow_le_rpow (queryWeight_ext_le_indexMassAt I hU hB hUB x ρ P Q j) (by norm_num)
   rw [← ENNReal.rpow_two]
-  calc _ = ((∑' p, ENNReal.ofReal (MatrixMap.conj ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ (1 - Q))
-        ((QuantumRuntime.mk D σ s).jointPost I x ρ p).matrix).trace.re) ^ (2⁻¹ : ℝ)) ^
-          (2 : ℝ) := (rpow_inv_two_rpow_two _).symm
-    _ ≤ _ := ENNReal.rpow_le_rpow hw (by norm_num)
+  exact (ENNReal.rpow_inv_le_iff two_pos).mp hw
 
 /-- **ePrint 2025/2166, Cor 5.8, with the masses of a coherent index**, for general programs
 within a query budget: with at most `q = ∑ i ∈ t, b i` calls, the probability that `D` has left

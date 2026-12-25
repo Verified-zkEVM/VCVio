@@ -56,9 +56,7 @@ private theorem intertwines_lift_piWithMemory {ι : Type} [Fintype ι] [Decidabl
     DSubInstrument.Intertwines (V.amplifyLeft (ι → A)) (fun _ ↦ V.amplifyLeft (ι → A))
       (p.lift (Subsystem.piWithMemory i A D))
       (q.lift (Subsystem.piWithMemory i A D')) := by
-  intro r
-  apply LinearMap.ext
-  intro ρ
+  refine fun r ↦ LinearMap.ext fun ρ ↦ ?_
   let E := QReg.of ({j : ι // j ≠ i} → A)
   let ℓ := Equiv.funSplitAt i A
   have hin := LinearMap.congr_fun (intertwines_relabel_queryEquivIn V ℓ ()) ρ

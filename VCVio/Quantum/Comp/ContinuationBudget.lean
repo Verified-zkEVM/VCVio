@@ -64,8 +64,7 @@ theorem Step.tsum_rpow_le {β : Type*} {b : ContinuationBudget}
   let c : ℝ≥0∞ := (n - spent : ℕ) * rate + 1
   have hscale (x : ℝ≥0∞) :
       (c ^ (2 : ℝ) * x) ^ (2⁻¹ : ℝ) = c * x ^ (2⁻¹ : ℝ) := by
-    rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), ← ENNReal.rpow_mul,
-      show (2 : ℝ) * 2⁻¹ = 1 by norm_num, ENNReal.rpow_one]
+    rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), ENNReal.rpow_rpow_inv two_ne_zero]
   have hchild i : value i ^ (2⁻¹ : ℝ) ≤ (next i).primary ^ (2⁻¹ : ℝ) +
       (c ^ (2 : ℝ) * (next i).auxiliary) ^ (2⁻¹ : ℝ) := by
     simpa only [bound, c, hscale] using h i

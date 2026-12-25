@@ -40,13 +40,10 @@ private theorem sum_mul_indicator_mem_le (weights : Ω → ℝ) (hw : ∀ ω, 0 
   classical
   have hn (ω : Ω) : 0 ≤ (S ω).indicator (fun _ ↦ weights ω) z := by
     by_cases hz : z ∈ S ω <;> simp [hz, hw]
-  calc
-    _ = ENNReal.ofReal (∑ ω, (S ω).indicator (fun _ ↦ weights ω) z) := by
-      rw [ENNReal.ofReal_sum_of_nonneg (fun ω _ ↦ hn ω)]
-      apply Finset.sum_congr rfl
-      intro ω _
-      by_cases hz : z ∈ S ω <;> simp [hz]
-    _ ≤ _ := ENNReal.ofReal_le_ofReal (hS z)
+  refine le_of_eq_of_le ?_ (ENNReal.ofReal_le_ofReal (hS z))
+  rw [ENNReal.ofReal_sum_of_nonneg fun ω _ ↦ hn ω]
+  refine Finset.sum_congr rfl fun ω _ ↦ ?_
+  by_cases hz : z ∈ S ω <;> simp [hz]
 
 variable [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
   {L : LocalSig.{u, v}} {W : QReg → Type w} {A : QReg}
@@ -61,24 +58,15 @@ theorem sum_mul_evalDistMap_mem_le (R : QuantumRuntime (qromBatchSpec X Y))
     (guess : (Σ B, W B) → X) :
     ∑ ω, ENNReal.ofReal (weights ω) *
       R.evalDistMap I x ρ (fun leaf ↦ guess leaf ∈ S ω) {True} ≤ ENNReal.ofReal δ := by
-  classical
   simp only [QuantumRuntime.evalDistMap_apply _ _ _ _ _ (MeasurableSet.singleton True),
     ← ENNReal.tsum_mul_left]
-  rw [← Summable.tsum_finsetSum (fun _ _ ↦ CompleteLattice.summable)]
+  rw [← Summable.tsum_finsetSum fun _ _ ↦ CompleteLattice.summable]
   calc
     _ ≤ ∑' leaf, ENNReal.ofReal (R.jointPost I x ρ leaf).matrix.trace.re * ENNReal.ofReal δ := by
-      apply tsum_le_tsum
-      intro leaf
-      calc
-        _ = ENNReal.ofReal (R.jointPost I x ρ leaf).matrix.trace.re *
-            ∑ ω, ENNReal.ofReal (weights ω) *
-              Set.indicator {True} (1 : Prop → ℝ≥0∞) (guess leaf ∈ S ω) := by
-          rw [Finset.mul_sum]
-          apply Finset.sum_congr rfl
-          intro ω _
-          ring
-        _ ≤ _ := mul_le_mul le_rfl
-          (sum_mul_indicator_mem_le weights hw S δ hS (guess leaf)) bot_le bot_le
+      refine tsum_le_tsum fun leaf ↦ ?_
+      simp only [mul_left_comm (ENNReal.ofReal (weights _)), ← Finset.mul_sum]
+      gcongr
+      exact sum_mul_indicator_mem_le weights hw S δ hS (guess leaf)
     _ = (∑' leaf, ENNReal.ofReal (R.jointPost I x ρ leaf).matrix.trace.re) * ENNReal.ofReal δ :=
       ENNReal.tsum_mul_right
     _ ≤ _ := mul_le_of_le_one_left (by positivity) (by
@@ -106,47 +94,30 @@ theorem tsum_sum_mul_queryWeight_parallelInputWeight_le_of_isPointBound
       (∑ ω, ENNReal.ofReal (weights ω) * R.queryWeight I
         (parallelInputWeight (D := R.D) (S ω)) x ρ.matrix j) =
         R.queryWeight I avgWeight x ρ.matrix j := by
-    simp only [← QuantumRuntime.queryWeight_const_mul]
-    simpa only [tsum_fintype] using R.tsum_queryWeight I
+    simpa only [← QuantumRuntime.queryWeight_const_mul, tsum_fintype] using R.tsum_queryWeight I
       (fun ω i σ ↦ ENNReal.ofReal (weights ω) * parallelInputWeight (D := R.D) (S ω) i σ)
       x ρ.matrix j
   calc
     _ = R.totalWeight I avgWeight x ρ.matrix := by simp only [QuantumRuntime.totalWeight, he]
     _ ≤ ∑' j, R.queryWeight I
         (fun i σ ↦ ENNReal.ofReal δ * (i.2 * ENNReal.ofReal σ.trace.re)) x ρ.matrix j := by
-      apply tsum_le_tsum
-      intro j
-      apply R.queryWeight_mono I _ x ρ.posSemidef j
-      intro i σ hσ
+      refine tsum_le_tsum fun j ↦ R.queryWeight_mono I (fun i σ hσ ↦ ?_) x ρ.posSemidef j
       exact (sum_mul_parallelInputWeight_le weights hw S δ hδ hS i hσ).trans_eq (by ring)
     _ = ENNReal.ofReal δ * R.totalWeight I
         (fun i σ ↦ i.2 * ENNReal.ofReal σ.trace.re) x ρ.matrix := by
       simp only [QuantumRuntime.totalWeight, QuantumRuntime.queryWeight_const_mul,
         ENNReal.tsum_mul_left]
     _ ≤ ENNReal.ofReal δ * (Q * ENNReal.ofReal ρ.matrix.trace.re) := by
-      apply mul_le_mul le_rfl _ bot_le bot_le
+      gcongr
       exact R.totalWeight_le_of_isPointBound I (fun _ _ _ ↦ le_rfl) hQ ρ.posSemidef
     _ ≤ _ := by
-      rw [← mul_assoc]
-      exact mul_le_of_le_one_right (by positivity)
-        (ENNReal.ofReal_le_one.mpr ρ.trace_re_le_one)
+      gcongr
+      exact mul_le_of_le_one_right' (ENNReal.ofReal_le_one.mpr ρ.trace_re_le_one)
 
 variable [AddCommGroup Y]
 
 private theorem four_rpow_inv_two : (4 : ℝ≥0∞) ^ (2⁻¹ : ℝ) = 2 := by
-  rw [show (4 : ℝ≥0∞) = (2 : ℝ≥0∞) ^ (2 : ℕ) by norm_num,
-    ← ENNReal.rpow_natCast, ← ENNReal.rpow_mul]
-  norm_num
-
-private theorem one_add_query_root_eq (q Q : ℕ) :
-    (1 : ℝ≥0∞) + ((q : ℝ≥0∞) * (4 * Q)) ^ (2⁻¹ : ℝ) =
-      ENNReal.ofReal (1 + 2 * Real.sqrt ((q : ℝ) * Q)) := by
-  rw [show (q : ℝ≥0∞) * (4 * Q) = 4 * ((q : ℝ≥0∞) * Q) by ring,
-    ENNReal.mul_rpow_of_nonneg _ _ (by norm_num)]
-  rw [four_rpow_inv_two, ENNReal.ofReal_add (by norm_num) (by positivity),
-    ENNReal.ofReal_mul (by norm_num), ← ENNReal.ofReal_rpow_inv_two,
-    ENNReal.ofReal_mul (Nat.cast_nonneg _)]
-  simp
+  rw [show (4 : ℝ≥0∞) = 2 ^ (2 : ℝ) by norm_num, ENNReal.rpow_rpow_inv two_ne_zero]
 
 /-- Weighted root hybrid for arbitrary challenge-dependent events and programs whose
 reference query weights agree on every input operator with one fixed query-bounded program.
@@ -273,33 +244,16 @@ theorem sum_mul_evalDistMap_mem_parallel_le_of_isPointBound
   have hroot := rpow_inv_two_sum_mul_evalDistMap_parallel_le_of_isPointBound
     I reference oracles weights hw S hsupport δ hδ hS hq hQ ρ
     (fun ω leaf ↦ guess leaf ∈ S ω) (MeasurableSet.singleton True)
-  have ha := sum_mul_evalDistMap_mem_le (parallelOracleRuntime reference)
-    I weights hw S δ hS x ρ guess
-  have hamp :
-      (∑ ω, ENNReal.ofReal (weights ω) *
-        (parallelOracleRuntime (oracles ω)).evalDistMap I x ρ
-          (fun leaf ↦ guess leaf ∈ S ω) {True}) ^ (2⁻¹ : ℝ) ≤
-        ENNReal.ofReal δ ^ (2⁻¹ : ℝ) *
-          (1 + ((q : ℝ≥0∞) * (4 * Q)) ^ (2⁻¹ : ℝ)) := by
-    refine hroot.trans ((add_le_add
-      (ENNReal.rpow_le_rpow ha (by norm_num : (0 : ℝ) ≤ 2⁻¹)) le_rfl).trans_eq ?_)
-    rw [show (q : ℝ≥0∞) * Q * ENNReal.ofReal δ =
-        ENNReal.ofReal δ * ((q : ℝ≥0∞) * Q) by ring,
-      show (q : ℝ≥0∞) * (4 * Q) = 4 * ((q : ℝ≥0∞) * Q) by ring,
-      ENNReal.mul_rpow_of_nonneg _ _ (by norm_num)]
-    simp only [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹),
-      four_rpow_inv_two]
-    ring
-  have hsquare := ENNReal.rpow_le_rpow hamp (by norm_num : (0 : ℝ) ≤ 2)
-  calc
-    _ = ((∑ ω, ENNReal.ofReal (weights ω) *
-        (parallelOracleRuntime (oracles ω)).evalDistMap I x ρ
-          (fun leaf ↦ guess leaf ∈ S ω) {True}) ^ (2⁻¹ : ℝ)) ^ (2 : ℝ) := by
-      rw [rpow_inv_two_rpow_two]
-    _ ≤ (ENNReal.ofReal δ ^ (2⁻¹ : ℝ) *
-        (1 + ((q : ℝ≥0∞) * (4 * Q)) ^ (2⁻¹ : ℝ))) ^ (2 : ℝ) := hsquare
-    _ = _ := by
-      rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), rpow_inv_two_rpow_two,
-        one_add_query_root_eq, ENNReal.rpow_two, ← ENNReal.ofReal_pow (by positivity)]
+  grw [sum_mul_evalDistMap_mem_le (parallelOracleRuntime reference) I weights hw S δ hS x ρ
+    guess] at hroot
+  refine (ENNReal.rpow_le_rpow_iff (z := 2⁻¹) (by norm_num)).mp (hroot.trans_eq ?_)
+  simp only [ENNReal.ofReal_pow (show (0 : ℝ) ≤ 1 + 2 * √(q * Q) by positivity),
+    ← ENNReal.rpow_two, ENNReal.mul_rpow_of_nonneg _ _ (show (0 : ℝ) ≤ 2⁻¹ by norm_num),
+    ENNReal.rpow_rpow_inv two_ne_zero]
+  rw [ENNReal.ofReal_add zero_le_one (by positivity), ENNReal.ofReal_mul zero_le_two,
+    ← ENNReal.ofReal_rpow_inv_two, ENNReal.ofReal_mul (Nat.cast_nonneg _),
+    ENNReal.mul_rpow_of_nonneg _ _ (by norm_num)]
+  simp only [ENNReal.ofReal_one, ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast]
+  ring
 
 end Quantum

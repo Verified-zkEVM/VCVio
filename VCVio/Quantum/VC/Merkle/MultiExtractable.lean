@@ -40,12 +40,10 @@ theorem merkleErrors_monotone (N dmax : ℕ) : (merkleErrors N dmax).Monotone :=
   · intro a b hab
     simp only [merkleErrors, comErrorBound, Fintype.card_fin]
     gcongr
-  · intro a b hab
-    rcases hab with ⟨ht, hw, _, hq⟩
+  · rintro a b ⟨ht, hw, _, hq⟩
     simp only [merkleErrors, merkleOfflineError]
     gcongr
-  · intro a b hab
-    rcases hab with ⟨ht, hw, _, _⟩
+  · rintro a b ⟨ht, hw, _, _⟩
     simp only [merkleErrors, merkleOnlineError]
     gcongr
 
@@ -75,22 +73,11 @@ theorem isMultiExtractableWith
            extract := ?_
            offline := merkle_offline enc d code dmax hd
            online := ?_ }
-  · have he : comErrorBound (Y := Fin (Fintype.card Y)) = comErrorBound (Y := Y) := by
-      funext t
-      simp only [comErrorBound, Fintype.card_fin]
-    change ComBound _ _ _ (comErrorBound (Y := Fin (Fintype.card Y)))
-    rw [he]
-    exact comBound enc d code
-  · have he : extractErrorBound (Y := Fin (Fintype.card Y)) =
-        extractErrorBound (Y := Y) := by
-      funext L n
-      simp only [extractErrorBound, Fintype.card_fin]
-    change ExtractionCorrect _ _ _ _ (fun _ _ _ n ↦
-      extractErrorBound (Y := Fin (Fintype.card Y)) (2 ^ dmax) n)
-    rw [he]
-    exact extractionCorrect enc d code (2 ^ dmax)
-      (fun i ↦ Nat.pow_le_pow_right (by omega) (hd i))
-  · dsimp only [merkleErrors]
-    convert merkle_online enc d code using 1
+  · exact (comBound enc d code).mono fun t ↦ by
+      simp only [merkleErrors, comErrorBound, Fintype.card_fin, le_refl]
+  · exact (extractionCorrect enc d code (2 ^ dmax)
+      fun i ↦ Nat.pow_le_pow_right (by omega) (hd i)).mono fun t wVC wME n ↦ by
+        simp only [merkleErrors, extractErrorBound, Fintype.card_fin, le_refl]
+  · exact merkle_online enc d code
 
 end SaltedMerkle

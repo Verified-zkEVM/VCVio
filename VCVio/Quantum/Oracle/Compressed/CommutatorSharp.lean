@@ -144,7 +144,6 @@ namespace Quantum
 
 /-! ## The row identity -/
 
-
 section cell
 
 variable {Y : Type*} [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
@@ -155,13 +154,9 @@ content `u`, with the phase `χ u` removed from its diagonal entry, has squared 
 theorem sum_norm_phaseCell_sub_sq {χ : AddChar Y ℂ} (hχ : χ ≠ 0) (u : Y) :
     ∑ a, ‖phaseCell Y χ (some u) a - if a = some u then χ u else 0‖ ^ 2 =
       (4 - 2 * (χ u).re) / Fintype.card Y := by
-  have hN : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr Fintype.card_pos
   have hw : ∀ w : Y, phaseCell Y χ (some u) (some w) - (if some w = some u then χ u else 0) =
       (Fintype.card Y : ℂ)⁻¹ * ((1 - χ u) - χ w) := fun w ↦ by
-    rw [phaseCell_some_some hχ]
-    by_cases h : u = w
-    · subst h; simp
-    · simp [h, Ne.symm h]
+    simp [phaseCell_some_some hχ, eq_comm (a := w)]
   rw [Fintype.sum_option]
   simp only [hw, reduceCtorEq, ite_false, sub_zero, phaseCell_some_none hχ, norm_mul,
     AddChar.norm_apply, mul_one, norm_cellAmp_sq, mul_pow, ← Finset.mul_sum,
@@ -170,7 +165,7 @@ theorem sum_norm_phaseCell_sub_sq {χ : AddChar Y ℂ} (hχ : χ ≠ 0) (u : Y) 
   simp only [one_mul] at hs
   rw [hs]
   have h1 : ‖(1 : ℂ) - χ u‖ ^ 2 = 2 - 2 * (χ u).re := by
-    rw [Complex.sq_norm, Complex.normSq_sub, ← Complex.sq_norm (χ u), AddChar.norm_apply]
+    rw [norm_sub_sq (𝕜 := ℂ)]
     simp
     ring
   rw [h1]
@@ -182,16 +177,12 @@ theorem sum_norm_phaseCell_sub_sq_le {χ : AddChar Y ℂ} (hχ : χ ≠ 0) (u : 
     ∑ a, ‖phaseCell Y χ (some u) a - if a = some u then χ u else 0‖ ^ 2 ≤
       6 / Fintype.card Y := by
   rw [sum_norm_phaseCell_sub_sq hχ u]
-  have hN : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr Fintype.card_pos
-  have : -1 ≤ (χ u).re := by
-    have := Complex.abs_re_le_norm (χ u)
-    rw [AddChar.norm_apply] at this
-    linarith [neg_abs_le (χ u).re]
+  have : -1 ≤ (χ u).re :=
+    neg_le_of_abs_le ((Complex.abs_re_le_norm _).trans_eq (AddChar.norm_apply χ u))
   gcongr
   linarith
 
 end cell
-
 
 /-! ## A label-preserving approximation -/
 
@@ -202,10 +193,8 @@ variable {X Y : Type*} [Fintype X] [DecidableEq X]
 /-- A database with a filled cell `x` has one more nonempty cell than after emptying `x`. -/
 theorem Database.size_eq_size_update_none_add_one {D : Database X Y} {x : X} {u : Y}
     (h : D x = some u) : D.size = Database.size (Function.update D x none) + 1 := by
-  have e : Function.update (Function.update D x none) x (some u) = D := by
-    rw [Function.update_idem, ← h, Function.update_eq_self]
-  conv_lhs => rw [← e]
-  exact Database.size_update_some_of_eq_none (Function.update_self x none D) u
+  have hs := Database.size_update_some_of_eq_none (Function.update_self x none D) u
+  rwa [Function.update_idem, ← h, Function.update_eq_self] at hs
 
 variable [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
 
@@ -217,19 +206,9 @@ theorem truncatedPhaseOracle_sub_phaseDiagonal_apply {t : ℕ} (x : X) (χ : Add
       phaseCell Y χ a' a - if a' = a then χ (a.getD 0) else 0 := by
   have hmask : ∀ a, Database.size (Function.update r x a) ≤ t := fun a ↦
     (Database.size_update_le r x a).trans hsize
-  have hinj : (((x, χ), Function.update r x a') : (X × AddChar Y ℂ) × Database X Y) =
-      ((x, χ), Function.update r x a) ↔ a' = a := by
-    constructor
-    · intro h
-      simpa using congrFun (congrArg Prod.snd h) x
-    · rintro rfl; rfl
-  have hcond : (x, χ) = (x, χ) ∧
-      ∀ j ≠ x, Function.update r x a' j = Function.update r x a j :=
-    ⟨rfl, fun j hj ↦ by rw [Function.update_of_ne hj, Function.update_of_ne hj]⟩
-  rw [Matrix.sub_apply, truncatedPhaseOracle_apply, phaseOracle_apply, ite_eq_left hcond,
-    phaseDiagonal, diagonal_apply]
-  simp only [hmask, ite_true, one_mul, mul_one, Function.update_self, hinj,
-    Database.lookup_apply]
+  rw [Matrix.sub_apply, truncatedPhaseOracle_apply_update, phaseDiagonal, diagonal_apply]
+  simp only [hmask, ite_true, one_mul, mul_one, Function.update_self, Prod.mk.injEq, true_and,
+    (Function.update_injective r x).eq_iff, Database.lookup_apply]
   split_ifs with h
   · rw [h]
   · rfl
@@ -239,12 +218,9 @@ theorem phaseBlock_eq_of_truncatedPhaseOracle_sub_phaseDiagonal_ne_zero {t : ℕ
     {m' m : (X × AddChar Y ℂ) × Database X Y}
     (h : (truncatedPhaseOracle X Y t - phaseDiagonal X Y) m' m ≠ 0) :
     (m'.1, Function.update m'.2 m'.1.1 none) = (m.1, Function.update m.2 m.1.1 none) := by
-  by_cases hA : truncatedPhaseOracle X Y t m' m = 0
-  · rw [Matrix.sub_apply, hA, phaseDiagonal, diagonal_apply] at h
-    by_cases hm : m' = m
-    · rw [hm]
-    · simp [hm] at h
-  · exact phaseBlock_eq_of_truncatedPhaseOracle_ne_zero hA
+  rcases eq_or_ne m' m with rfl | hm
+  · rfl
+  · exact phaseBlock_eq_of_truncatedPhaseOracle_ne_zero (by simpa [phaseDiagonal, hm] using h)
 
 omit [DecidableEq Y] in
 /-- A sum over the basis that only sees one phase block is a sum over the contents of the queried
@@ -258,8 +234,7 @@ theorem sum_eq_sum_phaseBlock {f : (X × AddChar Y ℂ) × Database X Y → ℝ}
   refine Finset.sum_congr rfl fun m _ ↦ ?_
   split_ifs with h
   · rfl
-  · by_contra hne
-    exact h (hf m hne)
+  · exact not_imp_comm.mp (hf m) h
 
 /-- **The bad rows.** In a block of size below `t` with a nontrivial character, the row of
 `O_ph^(t)` minus the phase diagonal at a filled content has squared norm at most `6 / N`; so does
@@ -271,78 +246,49 @@ theorem sum_norm_truncatedPhaseOracle_sub_phaseDiagonal_sq_le {t : ℕ} {x : X}
         m‖ ^ 2 ≤ 6 / Fintype.card Y ∧
     ∑ m, ‖(truncatedPhaseOracle X Y t - phaseDiagonal X Y) m
         ((x, χ), Function.update r x (some u))‖ ^ 2 ≤ 6 / Fintype.card Y := by
-  have hblk : ∀ a, Function.update (Function.update r x a) x none = r := fun a ↦ by
-    rw [Function.update_idem, Database.update_none_of_eq_none hr]
-  have hcell : ∀ a, ‖phaseCell Y χ (some u) a - if a = some u then χ u else 0‖ ^ 2 =
-      ‖phaseCell Y χ (some u) a - if some u = a then χ (a.getD 0) else 0‖ ^ 2 := fun a ↦ by
-    by_cases h : a = some u
-    · subst h; simp
-    · simp [h, Ne.symm h]
-  constructor
-  · rw [sum_eq_sum_phaseBlock x χ hr fun m hm ↦ by
-      have := phaseBlock_eq_of_truncatedPhaseOracle_sub_phaseDiagonal_ne_zero
-        (fun h ↦ hm (by rw [h, norm_zero, zero_pow two_ne_zero]))
-      rw [← this]; simp only [hblk]]
-    simp only [truncatedPhaseOracle_sub_phaseDiagonal_apply x χ hsize]
-    simp only [← hcell]
-    exact sum_norm_phaseCell_sub_sq_le hχ u
-  · rw [sum_eq_sum_phaseBlock x χ hr fun m hm ↦ by
-      have := phaseBlock_eq_of_truncatedPhaseOracle_sub_phaseDiagonal_ne_zero
-        (fun h ↦ hm (by rw [h, norm_zero, zero_pow two_ne_zero]))
-      rw [this]; simp only [hblk]]
-    simp only [truncatedPhaseOracle_sub_phaseDiagonal_apply x χ hsize]
+  have hrow : ∑ m, ‖(truncatedPhaseOracle X Y t - phaseDiagonal X Y)
+      ((x, χ), Function.update r x (some u)) m‖ ^ 2 ≤ 6 / Fintype.card Y := by
+    rw [sum_eq_sum_phaseBlock x χ hr fun m hm ↦ by
+      rw [← phaseBlock_eq_of_truncatedPhaseOracle_sub_phaseDiagonal_ne_zero
+        fun h ↦ hm (by rw [h, norm_zero, zero_pow two_ne_zero])]
+      simp [Function.update_idem, Database.update_none_of_eq_none hr]]
     refine le_of_eq_of_le (Finset.sum_congr rfl fun a _ ↦ ?_) (sum_norm_phaseCell_sub_sq_le hχ u)
-    rw [hcell, phaseCell_apply_comm]
+    rw [truncatedPhaseOracle_sub_phaseDiagonal_apply x χ hsize]
     by_cases h : a = some u
-    · subst h; simp
+    · simp [h]
     · simp [h, Ne.symm h]
+  refine ⟨hrow, le_of_eq_of_le (Finset.sum_congr rfl fun m _ ↦ ?_) hrow⟩
+  rw [Matrix.sub_apply, Matrix.sub_apply, truncatedPhaseOracle_apply_comm, phaseDiagonal,
+    (isSymm_diagonal _).apply]
 
 /-- Outside the blocks with a nontrivial character and size below `t`, the truncated phase
 oracle is diagonal. -/
 theorem eq_of_truncatedPhaseOracle_ne_zero {t : ℕ} {m' m : (X × AddChar Y ℂ) × Database X Y}
     (h : truncatedPhaseOracle X Y t m' m ≠ 0)
     (hm : ¬(m.1.2 ≠ 0 ∧ Database.size (Function.update m.2 m.1.1 none) < t)) : m' = m := by
+  have hb := phaseBlock_eq_of_truncatedPhaseOracle_ne_zero h
   obtain ⟨⟨x', χ'⟩, D'⟩ := m'
   obtain ⟨⟨x, χ⟩, D⟩ := m
-  rw [truncatedPhaseOracle_apply, phaseOracle_apply] at h
-  by_cases hc : (x', χ') = (x, χ) ∧ ∀ j ≠ x, D' j = D j
-  swap
-  · rw [ite_eq_right hc] at h
-    simp at h
-  rw [ite_eq_left hc] at h
-  obtain ⟨hq, hj⟩ := hc
+  obtain ⟨hq, hupd⟩ := Prod.mk.inj hb
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hq
+  dsimp only at hm hupd
   suffices hx : D' x' = D x' by
-    have : D' = D := funext fun j ↦ by
-      by_cases hjx : j = x'
-      · rw [hjx, hx]
-      · exact hj j hjx
-    rw [this]
-  dsimp only at hm
+    rw [(by simpa using congrArg (Function.update · x' (D' x')) hupd :
+      D' = Function.update D x' (D' x')), hx, Function.update_eq_self]
+  rw [truncatedPhaseOracle_apply] at h
   by_cases hχ : χ' = 0
   · subst hχ
     by_contra hne
-    simp [phaseCell_zero, one_apply_ne hne] at h
-  have hsize : t ≤ Database.size (Function.update D x' none) := by
-    by_contra hlt
-    exact hm ⟨hχ, not_le.mp hlt⟩
-  have hupd : Function.update D' x' none = Function.update D x' none := funext fun j ↦ by
-    by_cases hjx : j = x'
-    · subst hjx; simp
-    · simp [Function.update_of_ne hjx, hj j hjx]
+    simp [phaseOracle_apply, phaseCell_zero, one_apply_ne hne] at h
+  have hsize : t ≤ Database.size (Function.update D x' none) := not_lt.mp fun hlt ↦ hm ⟨hχ, hlt⟩
   have hnone : ∀ D₁ : Database X Y, Function.update D₁ x' none = Function.update D x' none →
-      Database.size D₁ ≤ t → D₁ x' = none := fun D₁ h₁ h₂ ↦ by
-    by_contra hne
-    obtain ⟨u, hu⟩ := Option.ne_none_iff_exists'.mp hne
-    have := Database.size_eq_size_update_none_add_one hu
-    rw [h₁] at this
-    omega
-  have hD' : Database.size D' ≤ t := by
-    by_contra hlt
-    exact h (by simp [hlt])
-  have hD : Database.size D ≤ t := by
-    by_contra hlt
-    exact h (by simp [hlt])
+      Database.size D₁ ≤ t → D₁ x' = none := fun D₁ h₁ h₂ ↦
+    Option.eq_none_iff_forall_ne_some.mpr fun u hu ↦ by
+      have := Database.size_eq_size_update_none_add_one hu
+      rw [h₁] at this
+      omega
+  have hD' := (ite_ne_right_iff.mp (left_ne_zero_of_mul (left_ne_zero_of_mul h))).1
+  have hD := (ite_ne_right_iff.mp (right_ne_zero_of_mul h)).1
   rw [hnone D' hupd hD', hnone D rfl hD]
 
 variable {ι : Type*}
@@ -362,16 +308,8 @@ private noncomputable def badProjector (π : Database X Y → ι) (t : ℕ) :
   diagonal fun m ↦ if IsBad π t m then 1 else 0
 
 private theorem isStarProjection_badProjector (π : Database X Y → ι) (t : ℕ) :
-    IsStarProjection (badProjector π t) := by
-  refine ⟨?_, ?_⟩
-  · rw [IsIdempotentElem, badProjector, diagonal_mul_diagonal]
-    congr 1
-    funext m
-    by_cases h : IsBad π t m <;> simp [h]
-  · rw [IsSelfAdjoint, badProjector, star_eq_conjTranspose, diagonal_conjTranspose]
-    congr 1
-    funext m
-    by_cases h : IsBad π t m <;> simp [h]
+    IsStarProjection (badProjector π t) :=
+  ⟨diagonal_ite_mul_self _, conjTranspose_diagonal_ite _⟩
 
 private theorem badProjector_mul_apply (π : Database X Y → ι) (t : ℕ)
     (A : Matrix ((X × AddChar Y ℂ) × Database X Y) ((X × AddChar Y ℂ) × Database X Y) ℂ)
@@ -469,7 +407,6 @@ theorem l2_opNorm_labelChangingRows_le [OracleSpec.UniformAnswerMeasure (X →�
     simp only [hz, ite_false, Finset.sum_const_zero]
     exact mul_nonneg hc ENNReal.toReal_nonneg
 
-
 end labelChangingRows
 
 section approxInstability
@@ -490,15 +427,9 @@ private theorem l2_opNorm_badProjector_mul_le [UniformAnswerMeasure (X →ₒ Y)
     ‖badProjector π t * A‖ ≤ √(6 * (Database.instability π t).toReal) := by
   classical
   convert l2_opNorm_labelChangingRows_le π t (fun _ χ ↦ χ ≠ 0)
-    (by norm_num : (0 : ℝ) ≤ 6) hA (fun x χ r hr hs hχ u ↦ hrow x χ hχ r hr hs u) using 1
-  congr 2
-  unfold badProjector
-  congr 1
-  funext m
-  simp only [IsBad]
-  split_ifs with h
-  · exact ite_eq_left h
-  · exact ite_eq_right h
+    (by norm_num : (0 : ℝ) ≤ 6) hA (fun x χ r hr hs hχ u ↦ hrow x χ hχ r hr hs u) using 3
+  rw [badProjector]
+  congr!
 
 /-- **The label-preserving approximation, phase basis.** There is an operator `S` that preserves
 the label `π D` of the database with `‖O_ph^(t) - S‖² ≤ 6 I(π, t)`. -/
@@ -582,10 +513,8 @@ theorem exists_pinch_eq_truncatedOracle_sub_sq_le [DecidableEq ι]
       (fun m : (X × Y) × Database X Y ↦ π m.2) a =
         (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2) b := by
     rintro ⟨⟨x, y⟩, D⟩ ⟨⟨x', χ⟩, D'⟩ h
-    rw [conjTranspose_apply, queryFourier_apply] at h
-    by_cases hc : x' = x ∧ D' = D
-    · simp [hc.2]
-    · simp only [hc, ↓reduceIte, star_zero, ne_eq, not_true_eq_false] at h
+    rw [conjTranspose_apply, star_ne_zero, queryFourier_apply] at h
+    exact congrArg π (ite_ne_right_iff.mp h).1.2.symm
   have e := mul_pinch_mul_conjTranspose (fun m : (X × Y) × Database X Y ↦ π m.2)
     (fun m : (X × AddChar Y ℂ) × Database X Y ↦ π m.2) hU S
   rw [conjTranspose_conjTranspose, hS] at e
@@ -620,11 +549,8 @@ theorem l2_opNorm_commutator_truncatedPhaseOracle_sq_le_twentyFour_mul (π : Dat
       ≤ 24 * (Database.instability π t).toReal := by
   classical
   obtain ⟨S, hS, hdist⟩ := exists_pinch_eq_truncatedPhaseOracle_sub_sq_le π t
-  have h := l2_opNorm_commutator_labelControlled_kronecker_one_le hS hW hU hA
-  calc _ ≤ (2 * ‖truncatedPhaseOracle X Y t - S‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h 2
-    _ = 4 * ‖truncatedPhaseOracle X Y t - S‖ ^ 2 := by ring
-    _ ≤ 4 * (6 * (Database.instability π t).toReal) := by gcongr
-    _ = 24 * (Database.instability π t).toReal := by ring
+  linarith [pow_le_pow_left₀ (norm_nonneg _)
+    (l2_opNorm_commutator_labelControlled_kronecker_one_le hS hW hU hA) 2]
 
 /-- **Theorem 5.4 of ePrint 2025/2166 with the constant `24`.** Let `W i` be unitaries on the joint
 register `((X × Y) × Database X Y) × E` that preserve the label `π D` of the database and commute
@@ -642,11 +568,8 @@ theorem l2_opNorm_commutator_truncatedOracle_sq_le_twentyFour_mul (π : Database
       ≤ 24 * (Database.instability π t).toReal := by
   classical
   obtain ⟨S, hS, hdist⟩ := exists_pinch_eq_truncatedOracle_sub_sq_le π t
-  have h := l2_opNorm_commutator_labelControlled_kronecker_one_le hS hW hU hA
-  calc _ ≤ (2 * ‖truncatedOracle X Y t - S‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h 2
-    _ = 4 * ‖truncatedOracle X Y t - S‖ ^ 2 := by ring
-    _ ≤ 4 * (6 * (Database.instability π t).toReal) := by gcongr
-    _ = 24 * (Database.instability π t).toReal := by ring
+  linarith [pow_le_pow_left₀ (norm_nonneg _)
+    (l2_opNorm_commutator_labelControlled_kronecker_one_le hS hW hU hA) 2]
 
 /-- **Corollary 5.6 of ePrint 2025/2166 with the constant `24`, phase basis.** The purified
 measurement `V = ∑ i, P^(i) ⊗ U i`, with any unitaries `U i` on a register `B`, satisfies
@@ -664,12 +587,8 @@ theorem l2_opNorm_commutator_truncatedPhaseOracle_purifiedMeasurement_sq_le_twen
       ≤ 24 * (Database.instability π t).toReal := by
   classical
   obtain ⟨S, hS, hdist⟩ := exists_pinch_eq_truncatedPhaseOracle_sub_sq_le π t
-  have h := l2_opNorm_commutator_labelControlled_one_kronecker_le
-    (A := truncatedPhaseOracle X Y t) hS hU
-  calc _ ≤ (2 * ‖truncatedPhaseOracle X Y t - S‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h 2
-    _ = 4 * ‖truncatedPhaseOracle X Y t - S‖ ^ 2 := by ring
-    _ ≤ 4 * (6 * (Database.instability π t).toReal) := by gcongr
-    _ = 24 * (Database.instability π t).toReal := by ring
+  linarith [pow_le_pow_left₀ (norm_nonneg _) (l2_opNorm_commutator_labelControlled_one_kronecker_le
+    (A := truncatedPhaseOracle X Y t) hS hU) 2]
 
 /-- **Corollary 5.6 of ePrint 2025/2166 with the constant `24`.** The purified measurement of the
 label of the database into a register `B`, `V = ∑ i, P^(i) ⊗ U i` with any unitaries `U i` on
@@ -685,12 +604,8 @@ theorem l2_opNorm_commutator_purifiedMeasurement_sq_le_twentyFour_mul (π : Data
       ≤ 24 * (Database.instability π t).toReal := by
   classical
   obtain ⟨S, hS, hdist⟩ := exists_pinch_eq_truncatedOracle_sub_sq_le π t
-  have h := l2_opNorm_commutator_labelControlled_one_kronecker_le
-    (A := truncatedOracle X Y t) hS hU
-  calc _ ≤ (2 * ‖truncatedOracle X Y t - S‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h 2
-    _ = 4 * ‖truncatedOracle X Y t - S‖ ^ 2 := by ring
-    _ ≤ 4 * (6 * (Database.instability π t).toReal) := by gcongr
-    _ = 24 * (Database.instability π t).toReal := by ring
+  linarith [pow_le_pow_left₀ (norm_nonneg _) (l2_opNorm_commutator_labelControlled_one_kronecker_le
+    (A := truncatedOracle X Y t) hS hU) 2]
 
 /-- **Theorem 5.4 of ePrint 2025/2166**, with the paper's constant `80`:
 `‖[V, O^(t) ⊗ 1_E]‖² ≤ 80 I(π, t)`. A corollary of
@@ -741,18 +656,8 @@ omit [Fintype B] in
 theorem xorShift_apply (i b' b : B) : xorShift B i b' b = if b' = b + i then 1 else 0 :=
   rfl
 
-theorem xorShift_mem_unitaryGroup (i : B) : xorShift B i ∈ unitaryGroup B ℂ := by
-  rw [mem_unitaryGroup_iff]
-  ext b' b''
-  rw [Matrix.mul_apply, Finset.sum_eq_single (b' - i)]
-  · by_cases h : b' = b''
-    · subst h
-      simp [star_apply]
-    · simp [star_apply, one_apply_ne h, Ne.symm h]
-  · intro b _ hb
-    have : b' ≠ b + i := fun h ↦ hb (by rw [h, add_sub_cancel_right])
-    simp [this]
-  · simp
+theorem xorShift_mem_unitaryGroup (i : B) : xorShift B i ∈ unitaryGroup B ℂ :=
+  basisMatrix_perm_mem_unitaryGroup (Equiv.addRight i)
 
 variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
   [UniformAnswerMeasure (X →ₒ Y)]
@@ -789,7 +694,6 @@ end xor
 
 /-! ## Optimality -/
 
-
 section sharpness
 
 variable {X Y : Type*} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
@@ -802,11 +706,7 @@ theorem truncatedPhaseOracle_apply_update_of_size_lt {t : ℕ} (x : X) (χ : Add
       phaseCell Y χ a' a := by
   have hmask : ∀ a, Database.size (Function.update r x a) ≤ t := fun a ↦
     (Database.size_update_le r x a).trans hsize
-  have hcond : (x, χ) = (x, χ) ∧
-      ∀ j ≠ x, Function.update r x a' j = Function.update r x a j :=
-    ⟨rfl, fun j hj ↦ by rw [Function.update_of_ne hj, Function.update_of_ne hj]⟩
-  rw [truncatedPhaseOracle_apply, phaseOracle_apply, ite_eq_left hcond]
-  simp only [hmask, ite_true, one_mul, mul_one, Function.update_self]
+  simp only [truncatedPhaseOracle_apply_update, hmask, ite_true, one_mul, mul_one]
 
 /-- **Sharpness of the constant `24`, the commutator.** Let `χ y₀ = -1`, `t ≥ 1`, and label the
 databases by whether `D x₀ = y₀`. For the scalar control `V = P_A - P_B`,
@@ -932,19 +832,14 @@ theorem instability_decide_eq_some_le [Finite X] [Nonempty Y] [UniformAnswerMeas
     gcongr
     suffices hc : (Finset.univ.filter fun u : Y ↦
         decide (Function.update D x (some u) x₀ = some y₀) ≠ i).card ≤ 1 by exact_mod_cast hc
-    refine (Finset.card_le_card fun u hu ↦ ?_).trans (Finset.card_singleton y₀).le
+    refine Finset.card_le_one_iff_subset_singleton.mpr ⟨y₀, fun u hu ↦ ?_⟩
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu
-    rw [Finset.mem_singleton]
+    subst hi
     by_cases hxx : x = x₀
     · subst hxx
-      subst hi
-      simp only [hx, Function.update_self, Option.some.injEq, reduceCtorEq, decide_false,
-        ne_eq, decide_eq_false_iff_not, not_not] at hu
-      exact hu
-    · subst hi
-      exact absurd (by rw [Function.update_of_ne (Ne.symm hxx)]) hu
-  have h' := ENNReal.toReal_mono (by simp) h
-  simpa using h'
+      simpa [hx] using hu
+    · exact absurd (by rw [Function.update_of_ne (Ne.symm hxx)]) hu
+  simpa using ENNReal.toReal_mono (by simp) h
 
 /-- **The constant `24` is optimal up to `36 / N`.** For `χ y₀ = -1` and `t ≥ 1`, the scalar
 control `V = P_A - P_B` of the labelling by whether `D x₀ = y₀` satisfies
@@ -961,12 +856,9 @@ theorem mul_instability_le_l2_opNorm_commutator_truncatedOracle_sq
               (fun b ↦ (if b then -1 else 1 : ℂ) • (1 : Matrix _ _ ℂ))‖ ^ 2 := by
   have hN : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.mpr Fintype.card_pos
   have h2 : (2 : ℝ) ≤ Fintype.card Y := by
-    have : 1 < Fintype.card Y := by
-      by_contra h
-      have hsub : Subsingleton Y := Fintype.card_le_one_iff_subsingleton.mp (not_lt.mp h)
-      have : χ y₀ = 1 := by rw [Subsingleton.elim y₀ 0, AddChar.map_zero_eq_one]
-      rw [this] at hχ
-      norm_num at hχ
+    have : 1 < Fintype.card Y := Fintype.one_lt_card_iff.mpr ⟨y₀, 0, by
+      rintro rfl
+      norm_num [AddChar.map_zero_eq_one] at hχ⟩
     exact_mod_cast this
   refine le_trans ?_ (le_l2_opNorm_commutator_truncatedOracle_sq x₀ hχ ht)
   have hc : 0 ≤ 24 - 36 / (Fintype.card Y : ℝ) := by

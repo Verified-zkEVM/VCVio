@@ -183,8 +183,25 @@ theorem totalWeight_tsum_state (hΦ : ∀ i, (Φ i).IsCP) (x : QuantumComp L spe
       ∑' b, R.totalWeight I (fun i σ ↦ ENNReal.ofReal (Φ i σ).trace.re) x (f b) := by
   refine (tsum_congr fun j ↦ R.queryWeight_tsum_state I
     (w := fun i σ ↦ ENNReal.ofReal (Φ i σ).trace.re)
-    (fun i _g hg hgpos ↦ (hΦ i).ofReal_trace_re_tsum hg hgpos) x hf hpos j).trans ?_
-  exact tsum_comm
+    (fun i _ hg hgpos ↦ (hΦ i).ofReal_trace_re_tsum hg hgpos) x hf hpos j).trans tsum_comm
+
+/-- The weights of continuations run after `S.bind T`, summed over the leaves, split over the
+branches of `S`. -/
+private theorem tsum_totalWeight_branch_bind (hΦ : ∀ i, (Φ i).IsCP) {B : Type*} {C : B → QReg}
+    (S : DSubInstrument (A × R.D) B fun b ↦ C b × R.D)
+    (T : ∀ b, DSubInstrument (C b × R.D) (Σ u, X u) fun p ↦ p.1 × R.D)
+    (k : ∀ u, X u → QuantumComp L spec Y u) {ρ : Matrix (A × R.D) (A × R.D) ℂ}
+    (hρ : ρ.PosSemidef) :
+    ∑' p, R.totalWeight I (fun i σ ↦ ENNReal.ofReal (Φ i σ).trace.re) (k p.1 p.2)
+        ((S.bind T).branch p ρ) =
+      ∑' b, ∑' p, R.totalWeight I (fun i σ ↦ ENNReal.ofReal (Φ i σ).trace.re) (k p.1 p.2)
+        ((T b).branch p (S.branch b ρ)) := by
+  rw [tsum_comm]
+  refine tsum_congr fun p ↦ ?_
+  rw [DSubInstrument.branch_bind_apply]
+  exact R.totalWeight_tsum_state I hΦ _
+    ((S.isCPTNIFamily.comp_eval (fun b ↦ (T b).isCPTNIFamily) p).summable_apply ρ)
+    fun b ↦ (T b).posSemidef_branch_apply p (S.posSemidef_branch_apply b hρ)
 
 /-- **Summed weights add under sequencing.** For a weight given by the trace of completely
 positive maps, the summed weight of `x.bind k` is the summed weight of `x` plus, for every leaf
@@ -201,40 +218,19 @@ theorem totalWeight_bind (hΦ : ∀ i, (Φ i).IsCP) (x : QuantumComp L spec X A)
   | pure _ y =>
     rw [QuantumComp.pure_bind, totalWeight_pure, zero_add, run_pure,
       tsum_eq_single (⟨_, y⟩ : Σ u, X u) fun p hp ↦ by
-        rw [DSubInstrument.branch_ret_of_ne _ hp, LinearMap.zero_apply, totalWeight,
-          tsum_eq_zero_iff]
-        exact fun j ↦ R.queryWeight_zero I (fun i ↦ by simp) _ j,
+        rw [DSubInstrument.branch_ret_of_ne _ hp, LinearMap.zero_apply]
+        exact tsum_eq_zero_iff.mpr fun j ↦ R.queryWeight_zero I (fun i ↦ by simp) _ j,
       DSubInstrument.branch_ret_self, LinearMap.id_apply]
   | primBind _ o k' ih =>
-    have hb := fun b ↦ ((I o).frame R.D).posSemidef_branch_apply b hρ
-    rw [QuantumComp.primBind_bind, totalWeight_primBind, totalWeight_primBind, run_primBind]
-    simp only [fun b ↦ ih b (hb b), DSubInstrument.branch_bind_apply]
-    rw [tsum_add]
-    congr 1
-    rw [tsum_comm]
-    refine tsum_congr fun p ↦ (R.totalWeight_tsum_state I hΦ _
-      ((((I o).frame R.D).isCPTNIFamily.comp_eval
-        (fun b ↦ (R.run I (k' b)).isCPTNIFamily) p).summable_apply ρ)
-      (fun b ↦ (R.run I (k' b)).posSemidef_branch_apply p (hb b))).symm
+    rw [QuantumComp.primBind_bind, totalWeight_primBind, totalWeight_primBind, run_primBind,
+      R.tsum_totalWeight_branch_bind I hΦ _ _ k hρ, ← tsum_add]
+    exact tsum_congr fun b ↦ ih b (((I o).frame R.D).posSemidef_branch_apply b hρ)
   | queryBind _ i' E ℓ k' ih =>
-    have hb := fun r ↦ (R.queryStep i' E ℓ).posSemidef_branch_apply r hρ
-    have hrun : ∀ p, (R.run I (QuantumComp.queryBind i' E ℓ k')).branch p ρ =
-        ∑' r, (R.run I (k' r)).branch p ((R.queryStep i' E ℓ).branch r ρ) := fun p ↦ by
-      rw [run_queryBind, DSubInstrument.branch_bind_apply]
-    have htail : ∑' p, R.totalWeight I (fun i σ ↦ ENNReal.ofReal (Φ i σ).trace.re) (k p.1 p.2)
-          ((R.run I (QuantumComp.queryBind i' E ℓ k')).branch p ρ) =
-        ∑' r, ∑' p, R.totalWeight I (fun i σ ↦ ENNReal.ofReal (Φ i σ).trace.re) (k p.1 p.2)
-          ((R.run I (k' r)).branch p ((R.queryStep i' E ℓ).branch r ρ)) := by
-      rw [tsum_comm]
-      refine tsum_congr fun p ↦ ?_
-      rw [hrun p]
-      exact R.totalWeight_tsum_state I hΦ _
-        ((((R.queryStep i' E ℓ)).isCPTNIFamily.comp_eval
-          (fun r ↦ (R.run I (k' r)).isCPTNIFamily) p).summable_apply ρ)
-        (fun r ↦ (R.run I (k' r)).posSemidef_branch_apply p (hb r))
-    rw [QuantumComp.queryBind_bind, htail, totalWeight_queryBind, totalWeight_queryBind, add_assoc,
-      ← tsum_add]
-    simp only [fun r ↦ ih r (hb r)]
+    rw [QuantumComp.queryBind_bind, totalWeight_queryBind, totalWeight_queryBind, run_queryBind,
+      R.tsum_totalWeight_branch_bind I hΦ (C := fun _ ↦ QReg.of (spec.Out i' × E)) _ _ k hρ,
+      add_assoc, ← tsum_add]
+    exact congrArg _
+      (tsum_congr fun r ↦ ih r ((R.queryStep i' E ℓ).posSemidef_branch_apply r hρ))
 
 end cp
 
@@ -443,17 +439,14 @@ theorem trace_conj_indexProj (i : P) (σ : Matrix (cohIn In × E.S) (cohIn In ×
     (MatrixMap.conj (E.indexProj i) σ).trace = ∑ a, if a.1.1 = i then σ a a else 0 := by
   simp only [MatrixMap.conj_apply, indexProj, Matrix.diagonal_conjTranspose, Matrix.trace,
     Matrix.diag_apply, Matrix.diagonal_mul, Matrix.mul_diagonal]
-  refine Finset.sum_congr rfl fun a _ ↦ ?_
-  by_cases h : a.1.1 = i <;> simp [h]
+  exact Finset.sum_congr rfl fun a _ ↦ by by_cases h : a.1.1 = i <;> simp [h]
 
 /-- The weights of the index components add up to the trace. -/
 theorem sum_trace_conj_indexProj (σ : Matrix (cohIn In × E.S) (cohIn In × E.S) ℂ) :
     ∑ i, (MatrixMap.conj (E.indexProj i) σ).trace = σ.trace := by
-  calc ∑ i, (MatrixMap.conj (E.indexProj i) σ).trace
-      = ∑ i, ∑ a, if a.1.1 = i then σ a a else 0 :=
-        Finset.sum_congr rfl fun i _ ↦ E.trace_conj_indexProj i σ
-    _ = ∑ a, ∑ i, if a.1.1 = i then σ a a else 0 := Finset.sum_comm
-    _ = σ.trace := Finset.sum_congr rfl fun a _ ↦ by simp
+  refine (Finset.sum_congr rfl fun i _ ↦ E.trace_conj_indexProj i σ).trans ?_
+  rw [Finset.sum_comm]
+  simp [Matrix.trace]
 
 /-- **Total query mass** (ePrint 2025/2166, Definitions 4.1 and 4.3, pp. 28–29): the weight of
 the index-`i` component of the input of every call of `x` to the coherent oracle, summed over
@@ -548,7 +541,6 @@ theorem QuantumRuntime.queryStep_branch_eq_conj {spec : QuantumOracleSpec.{u₁,
     MatrixMap.amplify_conj, SubInstrument.branch_relabel, SubInstrument.branch_relabel,
     MatrixMap.conj_mul, MatrixMap.conj_mul]
   rfl
-
 
 /-! ## Calls through a basis embedding
 
@@ -720,22 +712,11 @@ theorem QuantumRuntime.sum_ite_callInput_apply {A J E : Type*} [Fintype A] [Fint
     [Fintype D] [DecidableEq D] (c : J → Prop) [DecidablePred c] (ρ : Matrix (A × D) (A × D) ℂ) :
     (∑ a : J × D, if c a.1 then QuantumRuntime.callInput ℓ D ρ a a else 0) =
       ∑ a : A × D, if c (ℓ a.1).1 then ρ a a else 0 := by
-  have hc : ∀ b : (J × D) × E, b.1.1 = (ℓ ((QuantumRuntime.queryEquivIn ℓ D).symm b).1).1 :=
-    fun b ↦ by
-      conv_lhs => rw [← (QuantumRuntime.queryEquivIn ℓ D).apply_symm_apply b]
-      rfl
-  conv_rhs => rw [← (QuantumRuntime.queryEquivIn ℓ D).symm.sum_comp
-    (fun a : A × D ↦ if c (ℓ a.1).1 then ρ a a else 0), Fintype.sum_prod_type]
+  conv_rhs => rw [← (QuantumRuntime.queryEquivIn ℓ D).symm.sum_comp, Fintype.sum_prod_type]
   refine Fintype.sum_congr _ _ fun a ↦ ?_
-  simp only [QuantumRuntime.callInput, LinearMap.comp_apply, MatrixMap.traceRight_apply,
-    SubInstrument.relabel_branch_apply, Matrix.submatrix_apply]
-  split_ifs with h
-  · refine Finset.sum_congr rfl fun f _ ↦ ?_
-    rw [← hc (a, f)]
-    simp [h]
-  · refine (Finset.sum_eq_zero fun f _ ↦ ?_).symm
-    rw [← hc (a, f)]
-    simp [h]
+  split_ifs with h <;>
+    simp [QuantumRuntime.callInput, MatrixMap.traceRight_apply,
+      SubInstrument.relabel_branch_apply, QuantumRuntime.queryEquivIn, h]
 
 namespace EmulatedOracle
 
@@ -767,13 +748,9 @@ theorem embedCall_matrix
     conjTranspose_basisMatrix_mul_mul_basisMatrix, conjTranspose_basisMatrix_mul_mul_basisMatrix,
     conjTranspose_basisMatrix_mul_mul_basisMatrix, ← hcomp q]
   ext ⟨⟨y, f⟩, d⟩ ⟨a, d'⟩
-  simp only [Matrix.submatrix_apply, Function.comp_apply, Prod.map, id, Matrix.kroneckerMap_apply,
-    Matrix.one_apply, PortEmbedding.call, PortEmbedding.withPrivate,
-    QuantumRuntime.queryEquivOut, QuantumRuntime.queryEquivIn, Equiv.symm_trans_apply,
-    Equiv.prodAssoc_symm_apply, Equiv.prodAssoc_apply, Equiv.prodCongr_apply,
-    Equiv.prodComm_apply, Equiv.refl_apply, Prod.swap, Equiv.trans_apply, Equiv.symm_symm]
-  by_cases hg : (ι.toFun q y).2 = (ι.toFun q (ℓ a).1).2 <;>
-    by_cases hf : f = (ℓ a).2 <;> simp [hg, hf]
+  by_cases hg : (ι.toFun q y).2 = (ι.toFun q (ℓ a).1).2 <;> by_cases hf : f = (ℓ a).2 <;>
+    simp [PortEmbedding.call, PortEmbedding.withPrivate, QuantumRuntime.queryEquivOut,
+      QuantumRuntime.queryEquivIn, hg, hf]
 
 /-- **One call through an embedding.** Embedding the input of a call of the port `q`, calling
 the port on `T`, and projecting back is the call of `q`. -/
@@ -823,8 +800,7 @@ theorem outcomeLawWith_embedCalls
     [MeasurableSpace γ] (ρ : SubState A) (f : (Σ u, W u) → γ) :
     (E.onePort U hU).toRuntime.evalDistMap .instruments (x.embedCalls ι) ρ f =
       E.toRuntime.evalDistMap .instruments x ρ f := by
-  simp only [QuantumRuntime.evalDistMap, QuantumRuntime.jointPost,
-    E.run_embedCalls ι hU hcomp x]
+  simp only [QuantumRuntime.evalDistMap, QuantumRuntime.jointPost, E.run_embedCalls ι hU hcomp x]
 
 /-- **Calls through an embedding run losslessly** when the original program is lossless. The
 translation itself is not syntactically lossless: the read-back after each call is a
@@ -849,28 +825,22 @@ theorem _root_.Quantum.PortEmbedding.sum_ite_callInput_embed (c : T → Prop) [D
       ∑ a : J q × D, if c (ι.toFun q a.1).1 then QuantumRuntime.callInput ℓ D ρ a a else 0 := by
   refine (QuantumRuntime.sum_ite_callInput_apply (Equiv.refl _) c _).trans (Eq.trans ?_
     (QuantumRuntime.sum_ite_callInput_apply ℓ (fun y ↦ c (ι.toFun q y).1) ρ).symm)
-  set g : A × D → (T × QReg.of (ι.G q × F)) × D := Prod.map (ι.call q F ∘ ℓ) id
-  have hg : Function.Injective g :=
+  have hg : Function.Injective (Prod.map (ι.call q F ∘ ℓ) (id : D → D)) :=
     ((ι.call_injective q F).comp ℓ.injective).prodMap Function.injective_id
-  have h2 : ((ι.embed.{u, v} q F ℓ).frame D).branch PUnit.unit ρ =
-      MatrixMap.conj (basisMatrix g) ρ := by
-    rw [DSubInstrument.branch_frame_apply]
-    change (MatrixMap.conj _).amplify D ρ = _
-    rw [MatrixMap.amplify_conj, basisMatrix_kronecker_one]
-  set w : (T × QReg.of (ι.G q × F)) × D → ℂ := fun b ↦ if c b.1.1 then 1 else 0
-  have h3 : ∀ σ : Matrix ((T × QReg.of (ι.G q × F)) × D) ((T × QReg.of (ι.G q × F)) × D) ℂ,
-      (∑ b : (T × QReg.of (ι.G q × F)) × D, if c ((Equiv.refl _) b.1).1 then σ b b else 0) =
-        (Matrix.diagonal w * σ).trace := fun σ ↦ by
-    simp only [Matrix.trace, Matrix.diag_apply, Matrix.diagonal_mul, w, ite_mul, one_mul,
-      zero_mul, Equiv.refl_apply]
+  have h : ((ι.embed.{u, v} q F ℓ).frame D).branch PUnit.unit ρ =
+      MatrixMap.conj (basisMatrix (Prod.map (ι.call q F ∘ ℓ) id)) ρ := by
+    rw [DSubInstrument.branch_frame_apply, ← basisMatrix_kronecker_one, ← MatrixMap.amplify_conj]
     rfl
-  rw [h3, h2, MatrixMap.conj_apply, ← Matrix.mul_assoc, ← Matrix.mul_assoc,
-    Matrix.trace_mul_comm, ← Matrix.mul_assoc, ← Matrix.mul_assoc,
-    conjTranspose_basisMatrix_mul_mul_basisMatrix, Matrix.submatrix_diagonal _ _ hg]
-  simp only [Matrix.trace, Matrix.diag_apply, Matrix.diagonal_mul]
-  refine Fintype.sum_congr _ _ fun a ↦ ?_
-  change (if c (ι.toFun q (ℓ a.1).1).1 then (1 : ℂ) else 0) * ρ a a = _
-  split_ifs <;> simp
+  rw [h]
+  calc _ = (Matrix.diagonal (fun b : (T × QReg.of (ι.G q × F)) × D ↦ if c b.1.1 then 1 else 0) *
+        MatrixMap.conj (basisMatrix (Prod.map (ι.call q F ∘ ℓ) id)) ρ).trace :=
+        (Fintype.sum_congr _ _ fun _ ↦
+          (Matrix.diagonal_mul _ _ _ _).trans (boole_mul _ _)).symm
+    _ = _ := by
+        rw [MatrixMap.conj_apply, ← Matrix.mul_assoc, ← Matrix.mul_assoc, Matrix.trace_mul_comm,
+          ← Matrix.mul_assoc, ← Matrix.mul_assoc, conjTranspose_basisMatrix_mul_mul_basisMatrix,
+          Matrix.submatrix_diagonal _ _ hg]
+        exact Fintype.sum_congr _ _ fun _ ↦ (Matrix.diagonal_mul _ _ _ _).trans (boole_mul _ _)
 
 /-- **Query weights of calls through an embedding, call by call.** For weights of the diagonal
 form selected by `c` on `T`, and by `c` after the basis maps on the ports, the weight of the
@@ -892,23 +862,13 @@ theorem queryWeight_embedCalls
   | queryBind _ q F ℓ k ih =>
     cases j with
     | zero =>
-      change ∑' b : PUnit.{v + 1}, w₂ (QuantumRuntime.callInput
-          (Equiv.refl (T × QReg.of (ι.G q × F))) E.S
-            (((ι.embed.{u, v} q F ℓ).frame E.S).branch b ρ)) =
-        w₁ q (QuantumRuntime.callInput ℓ E.S ρ)
-      rw [tsum_fintype, Fintype.sum_unique, hw₂, hw₁]
+      simp only [QuantumComp.embedCalls_queryBind, QuantumRuntime.queryWeight_primBind,
+        QuantumRuntime.queryWeight_queryBind_zero, tsum_fintype, Fintype.sum_unique, hw₂, hw₁]
       exact congrArg (fun z : ℂ ↦ ENNReal.ofReal z.re)
         (PortEmbedding.sum_ite_callInput_embed.{u, v} ι c q F ℓ ρ)
     | succ j =>
-      change ∑' b : PUnit.{v + 1}, ∑' r : Unit, ∑' b' : PUnit.{v + 1},
-          (E.onePort U hU).toRuntime.queryWeight .instruments (fun _ ↦ w₂)
-            ((k ()).embedCalls ι) (((ι.project.{u, v} q F).frame E.S).branch b'
-              (((E.onePort U hU).toRuntime.queryStep
-                (A := QReg.of (T × QReg.of (ι.G q × F))) () (QReg.of (ι.G q × F))
-                (Equiv.refl _)).branch r (((ι.embed.{u, v} q F ℓ).frame E.S).branch b ρ))) j =
-        ∑' r : Unit, E.toRuntime.queryWeight .instruments w₁ (k r)
-          ((E.toRuntime.queryStep q F ℓ).branch r ρ) j
-      simp only [tsum_fintype, Fintype.sum_unique]
+      simp only [QuantumComp.embedCalls_queryBind, QuantumRuntime.queryWeight_primBind,
+        QuantumRuntime.queryWeight_queryBind_succ, tsum_fintype, Fintype.sum_unique]
       exact (congrArg (fun σ ↦ (E.onePort U hU).toRuntime.queryWeight .instruments
           (fun _ ↦ w₂) ((k ()).embedCalls ι) σ j)
         (LinearMap.congr_fun
@@ -948,24 +908,21 @@ def sigmaEmbedding (In : P → QReg) : PortEmbedding In (cohIn In) where
   G _ := QReg.of Unit
   toFun i x := (⟨i, x⟩, ())
   injective i := by
-    rintro x x' h
-    simp only [Prod.mk.injEq, Sigma.mk.inj_iff, heq_eq_eq, true_and, and_true] at h
-    exact h
+    intro x x' h
+    simpa using h
 
 variable {In : P → QReg} (E : EmulatedOracle P In)
 
 /-- The entries of the coherent unitary on a summand are the entries of the unitary of the
 port. -/
 theorem coherent_U_apply_self (i : P) (a a' : In i) (d d' : E.S) :
-    E.coherent.U () (⟨i, a⟩, d) (⟨i, a'⟩, d') = E.U i (a, d) (a', d') := by
-  change Matrix.blockDiagonal' E.U ⟨i, (a, d)⟩ ⟨i, (a', d')⟩ = _
-  exact Matrix.blockDiagonal'_apply_eq _ _ _ _
+    E.coherent.U () (⟨i, a⟩, d) (⟨i, a'⟩, d') = E.U i (a, d) (a', d') :=
+  Matrix.blockDiagonal'_apply_eq E.U i (a, d) (a', d')
 
 /-- The coherent unitary does not mix different summands. -/
 theorem coherent_U_apply_of_ne {i i' : P} (h : i ≠ i') (a : In i) (a' : In i') (d d' : E.S) :
-    E.coherent.U () (⟨i, a⟩, d) (⟨i', a'⟩, d') = 0 := by
-  change Matrix.blockDiagonal' E.U ⟨i, (a, d)⟩ ⟨i', (a', d')⟩ = _
-  exact Matrix.blockDiagonal'_apply_ne _ _ _ h
+    E.coherent.U () (⟨i, a⟩, d) (⟨i', a'⟩, d') = 0 :=
+  Matrix.blockDiagonal'_apply_ne E.U (a, d) (a', d') h
 
 /-- **The coherent unitary respects the index**: it sends the block of each index into itself,
 `(Pᵢ ⊗ 1) U (Pᵢ ⊗ 1) = U (Pᵢ ⊗ 1)` for the projectors `Quantum.EmulatedOracle.cohIndexProj`. By
@@ -978,11 +935,9 @@ theorem respectsIndex_coherent_U :
   rw [← indexProj_eq_kronecker]
   ext ⟨⟨k, a⟩, d⟩ ⟨⟨k', a'⟩, d'⟩
   rw [indexProj, Matrix.mul_diagonal, Matrix.mul_diagonal, Matrix.diagonal_mul]
-  by_cases h : k = k'
-  · subst h
-    by_cases hk : k = i <;> simp [hk]
-  · rw [E.coherent_U_apply_of_ne h]
-    simp
+  obtain rfl | h := eq_or_ne k k'
+  · by_cases hk : k = i <;> simp [hk]
+  · simp [Matrix.blockDiagonal'_apply_ne _ _ _ h]
 
 /-- The coherent unitary compressed on the summand `i` is the unitary of the port `i`. -/
 theorem coherent_compress_sigmaEmbedding (i : P) :
@@ -991,8 +946,7 @@ theorem coherent_compress_sigmaEmbedding (i : P) :
         ((sigmaEmbedding In).withPrivate i E.S) = E.U i := by
   ext ⟨y, d⟩ ⟨y', d'⟩
   change E.coherent.U () (⟨i, y⟩, d) (⟨i, y'⟩, d') * (1 : Matrix Unit Unit ℂ) () () = _
-  rw [Matrix.one_apply_eq, mul_one]
-  exact E.coherent_U_apply_self i y y' d d'
+  rw [Matrix.one_apply_eq, mul_one, E.coherent_U_apply_self]
 
 end EmulatedOracle
 
@@ -1079,8 +1033,7 @@ theorem totalMass_toCoherent {A : QReg}
     (ρ : Matrix (A × E.S) (A × E.S) ℂ) (i : P) :
     E.totalMass .instruments x.toCoherent ρ i = E.toRuntime.queryMass .instruments x ρ i := by
   rw [QuantumRuntime.queryMass_eq_totalWeight]
-  exact tsum_congr fun j ↦ E.queryWeight_toCoherent i
-    (fun i' σ ↦ by by_cases h : i' = i <;> simp [h]) x ρ j
+  exact tsum_congr fun j ↦ E.queryWeight_toCoherent i (fun _ _ ↦ by congr) x ρ j
 
 end bridge
 

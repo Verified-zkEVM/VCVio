@@ -56,14 +56,10 @@ theorem queryStep_of_step
       ((R.queryStep i E ℓ).branch r ρ) := by
   rw [QuantumRuntime.queryStep_branch_apply, DSubInstrument.branch_frame_apply]
   have h₁ := (h.branch_relabel (QuantumRuntime.queryEquivIn ℓ R.D)).imp
-    (q' := fun m : (spec.In i × R.D) × E ↦ g m.1.2) (S' := Set.Iic t) fun m hm ↦ by
-      obtain ⟨y, rfl⟩ := (QuantumRuntime.queryEquivIn ℓ R.D).surjective m
-      rwa [Function.comp_apply, Equiv.symm_apply_apply] at hm
+    (q' := fun m : (spec.In i × R.D) × E ↦ g m.1.2) (S' := Set.Iic t) fun _ hm ↦ hm
   have h₂ := QuerySupportedOn.amplify_fst (q := fun m : spec.In i × R.D ↦ g m.2)
     (q' := fun m : spec.Out i × R.D ↦ g m.2) (fun σ hσ ↦ hR i r t σ hσ) h₁
-  refine (h₂.branch_relabel (QuantumRuntime.queryEquivOut _ R.D E)).imp fun m hm ↦ ?_
-  obtain ⟨y, rfl⟩ := (QuantumRuntime.queryEquivOut _ R.D E).surjective m
-  rwa [Function.comp_apply, Equiv.symm_apply_apply] at hm
+  exact (h₂.branch_relabel (QuantumRuntime.queryEquivOut _ R.D E)).imp fun _ hm ↦ hm
 
 /-- Spending one call of a nonzero budget lowers its total by one. -/
 theorem sum_update_sub_one_add_one {P : Type*} [Fintype P] [DecidableEq P] {b : P → ℕ} {i : P}
@@ -73,40 +69,6 @@ theorem sum_update_sub_one_add_one {P : Type*} [Fintype P] [DecidableEq P] {b : 
   omega
 
 variable {L : LocalSig.{uL, vL}} {W : QReg → Type w} {A : QReg}
-
-/-- **The grade after a program.** If every step of `R` raises the grade of the support by at most
-one, a program within the budget `b` takes support on grades at most `t` to support on grades at
-most `t + ∑ i, b i` on every branch. -/
-theorem run_of_step [Fintype spec.Port]
-    (hR : ∀ i r t (σ : Matrix (spec.In i × R.D) (spec.In i × R.D) ℂ),
-      QuerySupportedOn (fun m : spec.In i × R.D ↦ g m.2) (Set.Iic t) σ →
-        QuerySupportedOn (fun m : spec.Out i × R.D ↦ g m.2) (Set.Iic (t + 1))
-          ((R.step i).branch r σ))
-    (I : L.Interp) {x : QuantumComp L spec W A} {b : spec.Port → ℕ} (hx : x.IsQueryBound b)
-    {t : ℕ} {ρ : Matrix (A × R.D) (A × R.D) ℂ}
-    (hρ : QuerySupportedOn (fun m : A × R.D ↦ g m.2) (Set.Iic t) ρ) (p : Σ u, W u) :
-    QuerySupportedOn (fun m : p.1 × R.D ↦ g m.2) (Set.Iic (t + ∑ i, b i))
-      ((R.run I x).branch p ρ) := by
-  classical
-  induction x using QuantumComp.inductionOn generalizing b t with
-  | pure _ y =>
-    rw [QuantumRuntime.run_pure]
-    by_cases hp : p = ⟨_, y⟩
-    · subst hp
-      rw [DSubInstrument.branch_ret_self]
-      exact hρ.mono (Set.Iic_subset_Iic.mpr (Nat.le_add_right t _))
-    · rw [DSubInstrument.branch_ret_of_ne _ hp]
-      exact querySupportedOn_zero _ _
-  | primBind _ o k ih =>
-    rw [QuantumRuntime.run_primBind, DSubInstrument.branch_bind_apply]
-    exact QuerySupportedOn.tsum fun c ↦ ih c ((QuantumComp.isQueryBound_primBind_iff o k b).mp
-      hx c) (QuerySupportedOn.amplify_snd (q := g) hρ _)
-  | queryBind _ i E ℓ k ih =>
-    obtain ⟨hq, hk⟩ := (QuantumComp.isQueryBound_queryBind_iff i E ℓ k b).mp hx
-    rw [QuantumRuntime.run_queryBind, DSubInstrument.branch_bind_apply]
-    refine QuerySupportedOn.tsum fun r ↦ ?_
-    have h := ih r (hk r) (queryStep_of_step R g hR i E ℓ r hρ)
-    rwa [Nat.add_assoc, Nat.add_comm 1, sum_update_sub_one_add_one hq] at h
 
 /-- A total call budget bounds the grade independently of the number of ports. -/
 theorem run_of_total_step
@@ -119,7 +81,6 @@ theorem run_of_total_step
     (hρ : QuerySupportedOn (fun m : A × R.D ↦ g m.2) (Set.Iic t) ρ) (p : Σ u, W u) :
     QuerySupportedOn (fun m : p.1 × R.D ↦ g m.2) (Set.Iic (t + n))
       ((R.run I x).branch p ρ) := by
-  classical
   induction x using QuantumComp.inductionOn generalizing n t with
   | pure _ y =>
     rw [QuantumRuntime.run_pure]
@@ -138,9 +99,37 @@ theorem run_of_total_step
     rw [QuantumRuntime.run_queryBind, DSubInstrument.branch_bind_apply]
     refine QuerySupportedOn.tsum fun r ↦ ?_
     have h := ih r (hk r) (queryStep_of_step R g hR i E ℓ r hρ)
-    convert h using 1
-    congr 1
-    omega
+    rwa [show t + 1 + (n - 1) = t + n by omega] at h
+
+/-- A program within the budget `b` makes at most `∑ i, b i` calls in total. -/
+private theorem isTotalQueryBound_sum [Fintype spec.Port] {x : QuantumComp L spec W A}
+    {b : spec.Port → ℕ} (hx : x.IsQueryBound b) : x.IsTotalQueryBound (∑ i, b i) := by
+  classical
+  induction x using QuantumComp.inductionOn generalizing b with
+  | pure _ y => exact QuantumComp.isTotalQueryBound_pure y _
+  | primBind _ o k ih =>
+    exact (QuantumComp.isTotalQueryBound_primBind_iff o k _).mpr fun c ↦
+      ih c ((QuantumComp.isQueryBound_primBind_iff o k b).mp hx c)
+  | queryBind _ i E ℓ k ih =>
+    obtain ⟨hq, hk⟩ := (QuantumComp.isQueryBound_queryBind_iff i E ℓ k b).mp hx
+    rw [← sum_update_sub_one_add_one hq]
+    exact (QuantumComp.isTotalQueryBound_queryBind_iff i E ℓ k _).mpr
+      ⟨Nat.succ_pos _, fun r ↦ ih r (hk r)⟩
+
+/-- **The grade after a program.** If every step of `R` raises the grade of the support by at most
+one, a program within the budget `b` takes support on grades at most `t` to support on grades at
+most `t + ∑ i, b i` on every branch. -/
+theorem run_of_step [Fintype spec.Port]
+    (hR : ∀ i r t (σ : Matrix (spec.In i × R.D) (spec.In i × R.D) ℂ),
+      QuerySupportedOn (fun m : spec.In i × R.D ↦ g m.2) (Set.Iic t) σ →
+        QuerySupportedOn (fun m : spec.Out i × R.D ↦ g m.2) (Set.Iic (t + 1))
+          ((R.step i).branch r σ))
+    (I : L.Interp) {x : QuantumComp L spec W A} {b : spec.Port → ℕ} (hx : x.IsQueryBound b)
+    {t : ℕ} {ρ : Matrix (A × R.D) (A × R.D) ℂ}
+    (hρ : QuerySupportedOn (fun m : A × R.D ↦ g m.2) (Set.Iic t) ρ) (p : Σ u, W u) :
+    QuerySupportedOn (fun m : p.1 × R.D ↦ g m.2) (Set.Iic (t + ∑ i, b i))
+      ((R.run I x).branch p ρ) :=
+  run_of_total_step R g hR I (isTotalQueryBound_sum hx) hρ p
 
 end QuerySupportedOn
 

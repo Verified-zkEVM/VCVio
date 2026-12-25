@@ -113,10 +113,9 @@ theorem lossless_pi : {k : ℕ} → {β : Fin k → Type w} →
 /-- The sequence of the programs `f i` is within the sum of their budgets. -/
 theorem isQueryBound_pi : {k : ℕ} → {β : Fin k → Type w} →
     {f : (i : Fin k) → QComp spec B B (β i)} → {b : Fin k → spec.Port → ℕ} →
-    (∀ i, (f i).IsQueryBound (b i)) → (pi f).IsQueryBound (∑ i, b i) := by
-  intro k β f b hf p
+    (∀ i, (f i).IsQueryBound (b i)) → (pi f).IsQueryBound (∑ i, b i) := fun hf p ↦ by
   rw [Finset.sum_apply]
-  exact IPFunctor.FreeM₂.isChargeBound_seqPi (fun i ↦ b i p) (fun i ↦ hf i p)
+  exact IPFunctor.FreeM₂.isChargeBound_seqPi _ fun i ↦ hf i p
 
 end QComp
 
@@ -133,17 +132,16 @@ theorem branch_run₂_toQuantumAt_coinImpl {α : Type} (oa : ProbComp α) (a : �
   induction oa using OracleComp.inductionOn with
   | pure x =>
     rw [toQuantumAt_pure, QuantumRuntime.run₂_pure, prEvent_pure]
-    by_cases h : a = x
-    · subst h
-      simp
-    · simp [Ne.symm h, SubInstrument.branch_pure_of_ne h]
+    obtain rfl | h := eq_or_ne a x
+    · simp
+    · simp [h, h.symm]
   | query_bind t k ih =>
     have hcoin (y : Fin (t + 1)) :
         (R.run₂ .instruments (QComp.coinImpl spec B t)).branch y =
           ((Fintype.card (Fin (t + 1)) : ℂ)⁻¹) • LinearMap.id := by
       rw [QComp.coinImpl, QuantumRuntime.run₂_act, SubInstrument.bind_pure,
         DSubInstrument.branch_frame_apply]
-      refine LinearMap.ext fun ρ ↦ ?_
+      ext1 ρ
       ext x x'
       simp [SubInstrument.branch_uniform_apply]
     have hp (y : Fin (t + 1)) :
@@ -152,14 +150,12 @@ theorem branch_run₂_toQuantumAt_coinImpl {α : Type} (oa : ProbComp α) (a : �
       simpa [Finset.filter_eq'] using
         (prEvent_liftM_query_eq_card_div (spec := unifSpec) t (fun x ↦ x = y))
     rw [toQuantumAt_query_bind, QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply_univ,
-      prEvent_bind_eq_sum_fintype]
-    simp only [hp]
-    rw [ENNReal.toReal_sum (fun y _ ↦ ENNReal.mul_ne_top (by simp) (prEvent_ne_top _))]
-    simp only [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-      Complex.ofReal_sum, Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_natCast]
-    refine LinearMap.ext fun ρ ↦ ?_
-    simp only [LinearMap.sum_apply, LinearMap.comp_apply, ih, hcoin, LinearMap.smul_apply,
-      LinearMap.id_apply, smul_smul, Finset.sum_smul, mul_comm]
+      prEvent_bind_eq_sum_fintype,
+      ENNReal.toReal_sum fun y _ ↦ ENNReal.mul_ne_top (prEvent_ne_top _) (prEvent_ne_top _),
+      Complex.ofReal_sum, Finset.sum_smul]
+    refine Finset.sum_congr rfl fun y _ ↦ ?_
+    rw [ih, hcoin, hp, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast]
+    simp [LinearMap.comp_smul, smul_smul]
 
 /-- The complete outcome measure of a classical sampler is its classical output measure scaled
 by the trace of the joint input substate. -/
@@ -169,20 +165,15 @@ theorem outcomeMeasure_run₂_toQuantumAt_coinImpl {α : Type} [MeasurableSpace 
       ENNReal.ofReal ρ.matrix.trace.re • 𝒟[oa] := by
   classical
   ext s hs
-  rw [DSubInstrument.outcomeMeasure_apply _ _ hs, smul_apply, smul_eq_mul]
-  simp_rw [branch_run₂_toQuantumAt_coinImpl, LinearMap.smul_apply, LinearMap.id_apply,
+  have h : 𝒟[oa] s = ∑' a, if a ∈ s then Pr{let x ← oa}[x = a] else 0 :=
+    (prEvent_eq_evalDist oa (· ∈ s) hs.mem).symm.trans (OracleComp.prEvent_eq_tsum_ite _ _)
+  rw [DSubInstrument.outcomeMeasure_apply _ _ hs, smul_apply, smul_eq_mul, h,
+    ← ENNReal.tsum_mul_left]
+  refine tsum_congr fun a ↦ ?_
+  rw [branch_run₂_toQuantumAt_coinImpl, LinearMap.smul_apply, LinearMap.id_apply,
     Matrix.trace_smul, smul_eq_mul, Complex.re_ofReal_mul,
     ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (prEvent_ne_top _)]
-  calc
-    _ = ENNReal.ofReal ρ.matrix.trace.re *
-        ∑' a, if a ∈ s then Pr{let x ← oa}[x = a] else 0 := by
-      rw [← ENNReal.tsum_mul_left]
-      refine tsum_congr fun a ↦ ?_
-      by_cases ha : a ∈ s <;> simp [ha, mul_comm]
-    _ = _ := by
-      congr 1
-      rw [← OracleComp.prEvent_eq_tsum_ite]
-      exact prEvent_eq_evalDist oa (· ∈ s) hs.mem
+  by_cases ha : a ∈ s <;> simp [ha, mul_comm]
 
 /-- Every outcome of a classical sampler has its classical probability times the trace of the
 joint input substate as its weight, including inputs correlated with the runtime register. -/
@@ -271,12 +262,10 @@ theorem run_liftInstruments (R : QuantumRuntime spec) {A : QReg}
   induction x using QuantumComp.inductionOn with
   | pure _ _ => rfl
   | primBind _ o k ih =>
-    rw [liftInstruments_primBind, QuantumRuntime.run_primBind, QuantumRuntime.run_primBind]
-    simp only [ih]
+    simp only [liftInstruments_primBind, QuantumRuntime.run_primBind, ih]
     exact DSubInstrument.comap_down_bind ((o.2.2).frame R.D) fun b ↦ R.run .instruments (k b)
   | queryBind _ i E ℓ k ih =>
-    rw [liftInstruments_queryBind, QuantumRuntime.run_queryBind, QuantumRuntime.run_queryBind]
-    simp only [ih]
+    simp only [liftInstruments_queryBind, QuantumRuntime.run_queryBind, ih]
 
 /-- Lifting keeps every query budget. -/
 theorem isQueryBound_liftInstruments_iff {A : QReg}
@@ -285,13 +274,12 @@ theorem isQueryBound_liftInstruments_iff {A : QReg}
       x.IsQueryBound b := by
   classical
   induction x using QuantumComp.inductionOn generalizing b with
-  | pure _ _ => exact iff_of_true (isQueryBound_pure _ _) (isQueryBound_pure _ _)
+  | pure _ _ => simp
   | primBind _ o k ih =>
-    rw [liftInstruments_primBind, isQueryBound_primBind_iff, isQueryBound_primBind_iff]
-    exact ⟨fun h c ↦ ih c |>.mp (h ⟨c⟩), fun h c ↦ ih c.down |>.mpr (h c.down)⟩
+    simp only [liftInstruments_primBind, isQueryBound_primBind_iff, ih]
+    exact ULift.forall
   | queryBind _ i E ℓ k ih =>
-    rw [liftInstruments_queryBind, isQueryBound_queryBind_iff, isQueryBound_queryBind_iff]
-    exact and_congr_right fun _ ↦ forall_congr' fun r ↦ ih r
+    simp only [liftInstruments_queryBind, isQueryBound_queryBind_iff, ih]
 
 /-- Lifting keeps losslessness. -/
 theorem lossless_liftInstruments_iff {A : QReg}
@@ -301,13 +289,11 @@ theorem lossless_liftInstruments_iff {A : QReg}
   induction x using QuantumComp.inductionOn with
   | pure _ _ => exact Iff.rfl
   | primBind _ o k ih =>
-    rw [liftInstruments_primBind, lossless_primBind_iff, lossless_primBind_iff]
+    simp only [liftInstruments_primBind, lossless_primBind_iff, ih]
     exact and_congr ⟨fun h ↦ h.comap (f := ULift.up.{w}) ULift.up_bijective,
-      fun h ↦ h.comap ULift.down_bijective⟩
-      ⟨fun h c ↦ ih c |>.mp (h ⟨c⟩), fun h c ↦ ih c.down |>.mpr (h c.down)⟩
+      fun h ↦ h.comap ULift.down_bijective⟩ ULift.forall
   | queryBind _ i E ℓ k ih =>
-    rw [liftInstruments_queryBind, lossless_queryBind_iff, lossless_queryBind_iff]
-    exact forall_congr' fun r ↦ ih r
+    simp only [liftInstruments_queryBind, lossless_queryBind_iff, ih]
 
 end QuantumComp
 
@@ -351,9 +337,9 @@ theorem branch_run₂_callBasis {β : Type} [DecidableEq β] (p : P) (B : QReg) 
   refine Finset.sum_congr rfl fun o _ ↦ ?_
   simp only [← LinearMap.comp_apply, ← MatrixMap.conj_mul]
   refine congrArg (MatrixMap.conj · ρ) ?_
-  have hR : ((single a () (1 : ℂ) ⊗ₖ (1 : Matrix B B ℂ)) *
+  have hR (i : In p) : ((single i () (1 : ℂ) ⊗ₖ (1 : Matrix B B ℂ)) *
       basisMatrix (Equiv.uniqueProd B Unit).symm) ⊗ₖ (1 : Matrix E.S E.S ℂ) =
-      basisMatrix fun x : B × E.S ↦ ((a, x.1), x.2) := by
+      basisMatrix fun x : B × E.S ↦ ((i, x.1), x.2) := by
     ext ⟨⟨i, b⟩, d⟩ ⟨b', d'⟩
     simp only [kroneckerMap_apply, Matrix.mul_apply, Matrix.single_apply, Matrix.one_apply,
       Fintype.sum_prod_type, basisMatrix_apply]
@@ -361,17 +347,8 @@ theorem branch_run₂_callBasis {β : Type} [DecidableEq β] (p : P) (B : QReg) 
   have hL : (basisMatrix (Equiv.uniqueProd B Unit) ⊗ₖ (1 : Matrix E.S E.S ℂ)) *
       ((single () o (1 : ℂ) ⊗ₖ (1 : Matrix B B ℂ)) ⊗ₖ (1 : Matrix E.S E.S ℂ)) =
       (basisMatrix fun x : B × E.S ↦ ((o, x.1), x.2))ᴴ := by
-    ext ⟨b, d⟩ ⟨⟨i, b'⟩, d'⟩
-    simp only [kroneckerMap_apply, Matrix.mul_apply, Matrix.single_apply, Matrix.one_apply,
-      Fintype.sum_prod_type, basisMatrix_apply, conjTranspose_apply]
-    split_ifs <;>
-      simp_all only [Finset.mem_filter, Finset.mem_univ, true_and, Prod.mk.injEq, not_and,
-        and_imp, Finset.univ_unique, PUnit.default_eq_unit, Equiv.coe_uniqueProd, mul_ite,
-        mul_one, mul_zero, ↓reduceIte, Finset.sum_ite_eq', Finset.sum_ite_irrel,
-        Finset.sum_const, Finset.card_singleton, one_smul, smul_zero,
-        star_zero, star_one, ite_eq_right_iff, one_ne_zero, imp_false, ite_self,
-        not_true_eq_false]
-    tauto
+    rw [← hR, basisMatrix_equiv_eq_conjTranspose (Equiv.uniqueProd B Unit), ← mul_kronecker_mul]
+    simp [conjTranspose_kronecker, conjTranspose_mul, conjTranspose_single]
   rw [hR, ← Matrix.mul_assoc, hL]
   simp only [Matrix.mul_assoc]
   rw [← basisMatrix_comp, basisMatrix_equiv_eq_conjTranspose (QuantumRuntime.queryEquivOut _ _ _),

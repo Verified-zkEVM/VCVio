@@ -52,17 +52,11 @@ theorem partialAccepted_mismatch_good_zero (hC : Conditions VC chk ME tdBot Pgoo
     congr 1
     funext D
     split_ifs with hb he ha hg <;> simp only [zero_mul, mul_zero, one_mul]
-    have hall : ∀ i, (chk i).checkOn (D (c.idx i))
-        (c.cm i) (c.ans i) (c.pf i) = true := by
-      intro i
-      by_cases hi : i ∈ c.W
-      · exact ha i hi
-      · exact hb i (Finset.mem_compl.mpr hi)
-    have hbind := hC.binding hk c.idx hm.1 c.cm c.ans c.pf D hg hall
+    have hbind := hC.binding hk c.idx hm.1 c.cm c.ans c.pf D hg fun i ↦
+      if hi : i ∈ c.W then ha i hi else hb i (Finset.mem_compl.mpr hi)
     rw [he] at hbind
     obtain ⟨i, hi | hi⟩ := hm.2
-    · exact (hi (hbind i).1).elim
-    · exact (hi ((hbind i).2 _ (hpf i))).elim
+    exacts [(hi (hbind i).1).elim, (hi ((hbind i).2 _ (hpf i))).elim]
   · simp
 
 variable [AddCommGroup Y] [Fintype Cm] [DecidableEq Cm] [Fintype Z] [DecidableEq Z]
@@ -100,7 +94,7 @@ theorem run₂_offlineFinish_partial_good_zero (hC : Conditions VC chk ME tdBot 
     · rw [he, SubInstrument.branch_pure_self, LinearMap.id_apply]
       simp only [Bool.and_eq_true, decide_eq_true_eq] at he
       have hh := partialAccepted_mismatch_good_zero chk ME tdBot Pgood hC hk c tdm pf'
-        (fun i ↦ by by_contra hh; exact hs ⟨i, hh⟩)
+        (fun i ↦ not_not.mp fun h ↦ hs ⟨i, h⟩)
       rw [ite_eq_left ⟨he.2, he.1.1⟩] at hh
       rw [hh]
       erw [Matrix.kronecker_zero, MatrixMap.conj_zero, LinearMap.zero_apply, smul_zero]
