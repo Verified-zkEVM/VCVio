@@ -138,9 +138,10 @@ def zero : QueryImpl (Unit →ₒ ℕ) (StateT (ℕ × ℕ) ProbComp) where
 
 example :
     (∀ t s, Prod.map id proj <$> (zero t).run s = Prod.map id proj <$> (reader t).run (proj s)) ∧
+      proj (3, 5) = proj (3, 9) ∧
       (simulateQ zero (liftM ((Unit →ₒ ℕ).query ()))).run' (3, 5) ≠
         (simulateQ reader (liftM ((Unit →ₒ ℕ).query ()))).run' (3, 9) := by
-  refine ⟨fun _ _ => by simp [zero, reader, proj, StateT.run_mk], ?_⟩
+  refine ⟨fun _ _ => by simp [zero, reader, proj, StateT.run_mk], rfl, ?_⟩
   simp [zero, reader, StateT.run_mk]
 
 end VCVioTest.FactoredProjection

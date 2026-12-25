@@ -9,6 +9,7 @@ module
 public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
+import PolyFun.PFunctor.Handler.Stateful.Projection
 
 /-!
 # Projecting the state of a `StateT` simulation
@@ -128,15 +129,9 @@ theorem map_run_simulateQ_eq_of_query_map_eq_inv'
       Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
     (oa : OracleComp spec α) (s : σ₁) (hs : inv s) :
     Prod.map id proj <$> (simulateQ impl₁ oa).run s =
-      (simulateQ impl₂ oa).run (proj s) := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x => simp
-  | query_bind t oa ih =>
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind, map_bind]
-      rw [← hproj t s hs, bind_map_left]
-      exact MonadAttach.bind_congr_of_forall_mem_support _ fun x hx => by
-        simpa using ih x.1 x.2 (hinv t s hs x hx)
+      (simulateQ impl₂ oa).run (proj s) :=
+  PFunctor.Handler.Stateful.IsProjection.run_eq (decorated := impl₁.toHandler)
+    (base := impl₂.toHandler) ⟨hinv, hproj⟩ oa s hs
 
 /-- If every query of `impl` preserves `inv`, the run of every oracle computation from a state
 satisfying `inv` ends only in states satisfying `inv`. This is the invariant part of

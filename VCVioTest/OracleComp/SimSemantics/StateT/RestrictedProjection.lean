@@ -13,7 +13,7 @@ public import VCVio.OracleComp.SimSemantics.StateT.RestrictedProjection
 
 Checks of `OracleComp.AllQueriesSatisfy.evalDist_map_run` in
 `VCVio/OracleComp/SimSemantics/StateT/RestrictedProjection.lean` with handlers in monads other
-than `ProbComp`. No declaration of the libraries uses the theorem.
+than `ProbComp`.
 -/
 
 public section
@@ -54,17 +54,25 @@ example {α : Type} (p : OracleComp (Bool →ₒ ℕ) α) (queries : AllQueriesS
       simpa [hz] using hs)
     (fun t allowed s hs => by subst allowed; simp [source, target, StateT.run_mk, hs]) (n, k) h
 
+/-- One query of `false` separates the handlers: `source` fails and `target` answers. So the
+hypothesis on the queries of the computation cannot be dropped. -/
+example : ¬ (Prod.map id Prod.fst <$>
+      (simulateQ source (liftM ((Bool →ₒ ℕ).query false))).run (0, 0) =ᵈ
+    (simulateQ target (liftM ((Bool →ₒ ℕ).query false))).run 0) := by
+  intro h
+  simpa [source, target, StateT.run_mk] using h.prEvent_eq fun _ => True
+
 /-! ## Oracle computations with answer measures
 
-The theorem with handlers in `OracleComp spec'`, whose queries have answer measures
-(`OracleSpec.AnswerMeasure spec'`). This is the generality that the docstring states. The check
-stops building if the instances that the theorem needs are not found for `OracleComp spec'`
-through an ordinary import. -/
+The theorem with `source` in `OracleComp spec'`, whose queries have answer measures
+(`OracleSpec.AnswerMeasure spec'`), and `target` in `ProbComp`. The check stops building if the
+instances that the theorem needs are not found for `OracleComp spec'` through an ordinary import,
+or if both handlers have to take values in one monad. -/
 
 example {ι ι' σ τ α : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
     [OracleSpec.AnswerMeasure spec'] {P : ι → Prop} {p : OracleComp spec α}
     (queries : AllQueriesSatisfy p P) (source : QueryImpl spec (StateT σ (OracleComp spec')))
-    (target : QueryImpl spec (StateT τ (OracleComp spec'))) (proj : σ → τ) (I : σ → Prop)
+    (target : QueryImpl spec (StateT τ ProbComp)) (proj : σ → τ) (I : σ → Prop)
     (preserves : ∀ t, P t → ∀ s, I s → ∀ z ∈ support ((source t).run s), I z.2)
     (same : ∀ t, P t → ∀ s, I s →
       (Prod.map id proj <$> (source t).run s) =ᵈ (target t).run (proj s))
