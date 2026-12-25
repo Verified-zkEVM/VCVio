@@ -18,6 +18,7 @@ The lifting and logging handlers shared by the G2 game `hashedG2Trace` and its i
 
 * `g2Lazy`: lifts a lazily sampled table action on ciphertexts into the logged G2 state.
 * `g2Log`: records a hash-queried message in the logged G2 state.
+* `owTableRun`: the real OW-PCVA game of `owPcaReduction` against the eager table `g`.
 
 The handler step: the G2 run of `ccaExp` over `ProbComp` is the image of the `owPcaReduction` run
 under the morphism `owHom`, which answers the OW-PCVA oracle by the table `g`. The final
@@ -244,35 +245,32 @@ lemma simulateQ_owPca [SampleableType M] [SampleableType R] [SampleableType K]
     x.2.2 = o
   cases o <;> simp [simulateQ_owImpl_liftM]
 
-/-- The table game is the `owImpl` run of `owPcaReduction`, with the unit state appended. -/
-lemma realTableRun_eq_owImpl [SampleableType M] [SampleableType R] [SampleableType K]
-    (adv : IND_CCA_Adversary (uKEM pke prf)) (ks : PK × SK) (g : M → R)
-    (m : M) :
-    TTransform.realTableRun pke (owPcaReduction adv) g ks m =
-      (fun a => (a, ())) <$> simulateQ (owImpl (pke := pke) g ks.1 ks.2 (pke.encrypt ks.1 m (g m)))
-        (owPcaReduction adv ks.1 (pke.encrypt ks.1 m (g m))) := by
-  unfold TTransform.realTableRun
-  rw [TTransform.run_simulateQ_realTableImpl]
-  congr 1
-  exact QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => rfl) _
+/-- The real OW-PCVA game of `owPcaReduction` against the eager table `g`, on the challenge
+whose coins are `g m`. -/
+@[expose]
+noncomputable def owTableRun [SampleableType M] [SampleableType R] [SampleableType K]
+    (adv : IND_CCA_Adversary (uKEM pke prf)) (g : M → R) (ks : PK × SK) (m : M) :
+    ProbComp M :=
+  simulateQ (owImpl (pke := pke) g ks.1 ks.2 (pke.encrypt ks.1 m (g m)))
+    (owPcaReduction adv ks.1 (pke.encrypt ks.1 m (g m)))
 
 /-- The pointwise handler step: the G2 guess is at most the table-game output. -/
 theorem prEvent_g2Guess_le [SampleableType M] [SampleableType R] [SampleableType K]
     (adv : IND_CCA_Adversary (uKEM pke prf)) (ks : PK × SK) (g : M → R)
     (m : M) :
     Pr{let x ← g2Guess adv ks.1 ks.2 g (pke.encrypt ks.1 m (g m))}[x = some m] ≤
-      Pr{let z ← TTransform.realTableRun pke (owPcaReduction adv) g ks m}[z.1 = m] := by
-  unfold g2Guess
-  rw [realTableRun_eq_owImpl, simulateQ_owPca]
+      Pr{let z ← owTableRun adv g ks m}[z = m] := by
+  unfold g2Guess owTableRun
+  rw [simulateQ_owPca]
   refine (prEvent_bind_mono_of_forall_le (m := ProbComp)
     ((g2Exp adv ks.1 g (pke.encrypt ks.1 m (g m))).run (∅, []))
     (fun a => pure (List.find? (fun msg => decide (TTransform.tableDecrypt pke ks.1 ks.2 g
       (pke.encrypt ks.1 m (g m)) = some msg)) a.2.2))
-    (fun a => (fun z => (z, ())) <$> match List.find? (fun msg => decide
+    (fun a => match List.find? (fun msg => decide
       (TTransform.tableDecrypt pke ks.1 ks.2 g (pke.encrypt ks.1 m (g m)) = some msg)) a.2.2 with
       | some msg => pure msg
       | none => liftM ($ᵗ M))
-    (fun y => y = some m) (fun z => z.1 = m) fun a => ?_).trans_eq ?_
+    (fun y => y = some m) (fun z => z = m) fun a => ?_).trans_eq ?_
   · generalize List.find? (fun msg => decide (TTransform.tableDecrypt pke ks.1 ks.2 g
       (pke.encrypt ks.1 m (g m)) = some msg)) a.2.2 = o
     cases o <;> simp [prEvent_norm]

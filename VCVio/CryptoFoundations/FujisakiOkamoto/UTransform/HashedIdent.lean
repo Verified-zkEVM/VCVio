@@ -148,7 +148,7 @@ lemma hashedG2Trace_guess_le_realRun [Fintype M] (adv : IND_CCA_Adversary (uKEM 
       Pr{let ks ← pke.keygen; let msg ← $ᵗ M;
           let z ← TTransform.realRun pke (owPcaReduction (pke := pke) (prf := prf) adv) ks msg}[
           z = msg] := by
-  rw [realRun_guess_eq_realTableRun]
+  rw [realRun_guess_eq_owTableRun]
   unfold hashedG2Trace
   calc _ = Pr{let b ← (do
                 let ks ← pke.keygen
@@ -161,8 +161,7 @@ lemma hashedG2Trace_guess_le_realRun [Fintype M] (adv : IND_CCA_Adversary (uKEM 
                 let ks ← pke.keygen
                 let msg ← $ᵗ M
                 let g ← $ᵗ (M → R)
-                (fun z => decide (Prod.fst z = msg)) <$>
-                  TTransform.realTableRun pke (owPcaReduction adv) g ks msg)}[b = true] := by
+                (fun z => decide (z = msg)) <$> owTableRun adv g ks msg)}[b = true] := by
         refine prEvent_bind_mono_of_forall_le (m := ProbComp) pke.keygen _ _ _ _ fun ks => ?_
         refine prEvent_bind_mono_of_forall_le (m := ProbComp) ($ᵗ M) _ _ _ _ fun msg => ?_
         refine prEvent_bind_mono_of_forall_le (m := ProbComp) ($ᵗ (M → R)) _ _ _ _ fun g => ?_

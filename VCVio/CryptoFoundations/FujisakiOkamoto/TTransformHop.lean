@@ -26,12 +26,17 @@ plaintext was not recorded before the query.
 
 ## Main definitions
 
+* `TTransform.tableImpl`: the random oracle answered from an eager table `g`.
+* `TTransform.tableDecrypt`: decryption of the T transform with the random oracle fixed to the
+  table `g`.
 * `TTransform.realRun`: the real game for a fixed key pair and challenge message.
 * `TTransform.badRun`: the simulated game followed by `TTransform.badCheck`. That check reads the
   random oracle to decide the last two of the three events.
 
 ## Main statements
 
+* `TTransform.prEvent_run'_romImpl_hash_bind_eq_table`: a program that first reads `G(msg)` has
+  the same output law in the lazy random oracle model as against a uniform table.
 * `TTransform.OW_PCVA_Advantage_eq_realRun`: the OW-PCVA advantage as a probability over the key
   pair, the challenge message and `realRun`.
 * `TTransform.OW_PCVA_Advantage_le_programmedRun_add_badRun`: the game hop.
@@ -56,11 +61,11 @@ variable {M PK SK R C : Type} (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK 
 section table
 
 /-- The random oracle answered from the eager table `g`, with uniform queries forwarded. -/
-private def tableImpl (g : M → R) : QueryImpl (oracleSpec M R) ProbComp :=
+@[expose] def tableImpl (g : M → R) : QueryImpl (oracleSpec M R) ProbComp :=
   unifFwdAnswerImpl (QueryImpl.ofFn (spec := M →ₒ R) g)
 
 /-- A hash query against `tableImpl g` returns the table entry. -/
-private lemma simulateQ_tableImpl_hash (g : M → R) (m : M) :
+lemma simulateQ_tableImpl_hash (g : M → R) (m : M) :
     simulateQ (tableImpl g)
       (liftM ((oracleSpec M R).query (.inr m)) : OracleComp (oracleSpec M R) R) = pure (g m) := by
   simp [tableImpl, unifFwdAnswerImpl]
@@ -105,7 +110,7 @@ private lemma simulateQ_tableImpl_validTest (g : M → R) (pk : PK) (c : C) (L :
 
 /-- Decryption of the T transform with the random oracle fixed to the table `g`: decrypt, then
 accept only if re-encrypting with the table coins gives back the ciphertext. -/
-private def tableDecrypt (pk : PK) (sk : SK) (g : M → R) (c : C) : Option M :=
+@[expose] def tableDecrypt (pk : PK) (sk : SK) (g : M → R) (c : C) : Option M :=
   (pke.decrypt sk c).filter fun m => pke.encrypt pk m (g m) = c
 
 private lemma tableDecrypt_eq_some_iff {pk : PK} {sk : SK} {g : M → R} {c : C} {m : M} :
@@ -121,7 +126,7 @@ private lemma tableDecrypt_isSome_iff {pk : PK} {sk : SK} {g : M → R} {c : C} 
 variable [DecidableEq M]
 
 /-- Against `tableImpl g`, the real plaintext-checking oracle compares with `tableDecrypt`. -/
-private lemma simulateQ_tableImpl_real_check (g : M → R) (pk : PK) (sk : SK) (cStar c : C) (m : M) :
+lemma simulateQ_tableImpl_real_check (g : M → R) (pk : PK) (sk : SK) (cStar c : C) (m : M) :
     simulateQ (tableImpl g) (OW_PCVA_queryImpl (TTransform (m := OracleComp (oracleSpec M R)) pke)
       (pk, sk) cStar (.inr (.inl (c, m)))) =
         pure (decide (tableDecrypt pke pk sk g c = some m)) := by
@@ -329,7 +334,7 @@ and challenge message `msg`. -/
 
 /-- A program that first reads `G(msg)`, in the random oracle model from the empty cache, has the
 output law of the same program against a uniform table. -/
-private lemma prEvent_run'_romImpl_hash_bind_eq_table [Fintype M] {α : Type} (msg : M)
+lemma prEvent_run'_romImpl_hash_bind_eq_table [Fintype M] {α : Type} (msg : M)
     (k : R → OracleComp (oracleSpec M R) α) (p : α → Prop) :
     Pr{let z ← (simulateQ (M →ₒ R).romImpl (do
         let r ← (liftM ((oracleSpec M R).query (.inr msg)) : OracleComp (oracleSpec M R) R)
