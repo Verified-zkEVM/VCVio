@@ -46,7 +46,6 @@ a `Multiset`.
 
 public section
 
-
 open OracleComp ENNReal
 
 universe u v w
@@ -133,11 +132,7 @@ lemma support_uniformRange (n m : ℕ) (h : n < m) :
   rw [uniformRange, MonadAttach.support_map, support_uniformFin,
     Set.mem_Icc, Fin.ofNat_Icc_iff h]
   simp only [Set.mem_image, Set.mem_univ, true_and]
-  constructor
-  · rintro ⟨i, rfl⟩; dsimp; omega
-  · intro hk
-    exact ⟨⟨k - n, by omega⟩, Fin.ext (by simp; omega)⟩
-
+  exact ⟨by grind, fun hk ↦ ⟨⟨k - n, by omega⟩, Fin.ext (by simp; omega)⟩⟩
 
 end uniformRange
 

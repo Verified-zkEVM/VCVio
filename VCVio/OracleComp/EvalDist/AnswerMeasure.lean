@@ -196,10 +196,9 @@ theorem toMeasure_singleton_pos (t : spec.Domain) (u : spec.Range t) :
     0 < AnswerMeasure.toMeasure (spec := spec) t {u} := by
   let : MeasurableSpace (spec.Range t) := ⊤
   have := finite_range t
-  rw [AnswerMeasure.toMeasure_eq_uniformOn t]
-  refine pos_iff_ne_zero.mpr fun h => ?_
-  rw [uniformOn_eq_zero_iff Set.finite_univ] at h
-  simp at h
+  rw [AnswerMeasure.toMeasure_eq_uniformOn t, pos_iff_ne_zero, ne_eq,
+    uniformOn_eq_zero_iff Set.finite_univ]
+  simp
 
 /-- On a finite answer type, each answer has probability the inverse cardinality. -/
 theorem toMeasure_singleton (t : spec.Domain) [Fintype (spec.Range t)] (u : spec.Range t) :
@@ -279,8 +278,8 @@ the measurable structure on the answers. -/
 theorem evalDist_liftM_query [OracleSpec.AnswerMeasure spec] (t : spec.Domain)
     {_ : MeasurableSpace (spec.Range t)} :
     𝒟[(liftM (OracleSpec.query t) : OracleComp spec (spec.Range t))] =
-      @Measure.trim _ _ ⊤ (OracleSpec.AnswerMeasure.toMeasure t) le_top := by
-  exact @PFunctor.FreeM.evalDist_lift_of_le spec.toPFunctor (fun _ ↦ ⊤) _ t _ le_top
+      @Measure.trim _ _ ⊤ (OracleSpec.AnswerMeasure.toMeasure t) le_top :=
+  @PFunctor.FreeM.evalDist_lift_of_le spec.toPFunctor (fun _ ↦ ⊤) _ t _ le_top
 
 /-- The output measure of `query t` is the answer measure of `t`. The answer measure lives on
 the discrete σ-algebra `⊤`; the lemma holds for any measurable structure on `spec.Range t` and
@@ -347,13 +346,8 @@ theorem evalDist_bind_const
     [OracleSpec.AnswerMeasure spec] {α β : Type v} [MeasurableSpace β]
     (mx : OracleComp spec α) (my : OracleComp spec β) :
     𝒟[mx >>= fun _ => my] = 𝒟[my] := by
-  induction mx using OracleComp.inductionOn with
-  | pure a => simp
-  | query_bind t next ih =>
-    let : MeasurableSpace (spec.Range t) := ⊤
-    rw [bind_assoc, evalDist_bind_of_discrete]
-    simp_rw [ih]
-    rw [Measure.bind_const, evalDist_apply_univ_eq_one, one_smul]
+  let : MeasurableSpace α := ⊤
+  rw [_root_.evalDist_bind_const, evalDist_apply_univ_eq_one, one_smul]
 
 /-- Mapping an oracle computation to the constant `b` gives the Dirac measure at `b`, since
 the computation has total mass one. The discarded result type needs no measurable-space
@@ -363,7 +357,6 @@ theorem evalDist_map_const
     [OracleSpec.AnswerMeasure spec] {α β : Type v} [MeasurableSpace β]
     (mx : OracleComp spec α) (b : β) :
     𝒟[(fun _ : α ↦ b) <$> mx] = Measure.dirac b := by
-  rw [map_eq_bind_pure_comp]
-  simp only [Function.comp_def, evalDist_bind_const, evalDist_pure]
+  simp only [map_eq_bind_pure_comp, Function.comp_def, evalDist_bind_const, evalDist_pure]
 
 end OracleComp

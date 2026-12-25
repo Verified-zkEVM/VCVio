@@ -60,9 +60,7 @@ variable {α : Type} (xs : List α)
 lemma finSupport_uniformSelectList [DecidableEq α] (xs : List α) :
     finSupport ($ xs) = xs.toFinset := match xs with
   | [] => by simp
-  | x :: xs => by
-      apply finSupport_eq_of_support_eq_coe
-      simp [Set.ext_iff]
+  | x :: xs => finSupport_eq_of_support_eq_coe (by simp [Set.ext_iff])
 
 end uniformSelectList
 
@@ -112,10 +110,8 @@ variable {α : Type} (s : Multiset α)
 
 @[simp, grind =]
 lemma finSupport_uniformSelectMultiset [DecidableEq α] :
-    finSupport ($ s) = s.toFinset := by
-  apply finSupport_eq_of_support_eq_coe
-  ext x
-  simp [Multiset.mem_toFinset]
+    finSupport ($ s) = s.toFinset :=
+  finSupport_eq_of_support_eq_coe (by ext x; simp)
 
 end uniformSelectMultiset
 

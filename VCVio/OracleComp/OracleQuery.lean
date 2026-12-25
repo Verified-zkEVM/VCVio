@@ -108,8 +108,6 @@ def input {α} (q : OracleQuery spec α) : spec.Domain := PFunctor.Obj.fst q
 @[simp] lemma input_mk {α} (t : spec.Domain) (f : spec.Range t → α) :
     input (OracleQuery.mk t f) = t := rfl
 
-alias input_apply := input_mk
-
 @[simp] lemma input_map {α β} (q : OracleQuery spec α) (f : α → β) :
     (f <$> q).input = q.input := rfl
 
@@ -122,8 +120,6 @@ def cont {α} (q : OracleQuery spec α) : spec.Range q.input → α := PFunctor.
 
 @[simp] lemma cont_mk {α} (t : spec.Domain) (f : spec.Range t → α) :
     cont (OracleQuery.mk t f) = f := rfl
-
-alias cont_apply := cont_mk
 
 @[simp] lemma cont_map {α β} (q : OracleQuery spec α) (f : α → β) :
     (f <$> q).cont = f ∘ q.cont := rfl
@@ -145,8 +141,8 @@ heterogeneously equal. -/
 
 /-- Version of `OracleQuery.ext` that avoids using `HEq` when the inputs are the same. -/
 lemma ext' {α} (t : spec.Domain) {cont cont' : spec.Range t → α}
-    (h : cont = cont') : (OracleQuery.mk t cont : OracleQuery spec α) = OracleQuery.mk t cont' := by
-  exact congrArg (OracleQuery.mk t) h
+    (h : cont = cont') : (OracleQuery.mk t cont : OracleQuery spec α) = OracleQuery.mk t cont' :=
+  congrArg (OracleQuery.mk t) h
 
 /-- When the input type `ι` and the result type `α` are inhabited, so is the type of queries. -/
 instance {α} [Inhabited ι] [Inhabited α] : Inhabited (OracleQuery spec α) :=

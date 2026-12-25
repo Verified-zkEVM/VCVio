@@ -38,11 +38,8 @@ section guard
 
 lemma support_guard {p : Prop} [Decidable p] :
     support (guard p : OptionT (OracleComp spec) Unit) = if p then {()} else ∅ := by
-  by_cases hp : p
-  · simp [OracleComp.guard_eq, hp]
-  · simp only [OracleComp.guard_eq, hp, ↓reduceIte, OptionT.support_def]
-    ext x
-    simp
+  ext x
+  by_cases hp : p <;> simp [OracleComp.guard_eq, hp]
 
 end guard
 

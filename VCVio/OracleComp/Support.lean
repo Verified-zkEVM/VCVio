@@ -42,8 +42,8 @@ namespace OracleComp
 variable {ι : Type u} {spec : OracleSpec.{u, v} ι} {α β : Type w}
 
 @[simp, grind =] lemma support_liftM (q : OracleQuery spec α) :
-    support (liftM q : OracleComp spec α) = Set.range q.cont := by
-  exact PFunctor.FreeM.support_liftObj (P := spec.toPFunctor) q
+    support (liftM q : OracleComp spec α) = Set.range q.cont :=
+  PFunctor.FreeM.support_liftObj (P := spec.toPFunctor) q
 
 @[grind =] lemma support_query (t : spec.Domain) :
     support (query t : OracleComp spec _) = Set.univ := by
@@ -51,8 +51,8 @@ variable {ι : Type u} {spec : OracleSpec.{u, v} ι} {α β : Type w}
 
 /-- Mapping a free oracle tree maps its reachable outputs. -/
 lemma support_freeM_map (f : α → β) (mx : OracleComp spec α) :
-    support (PFunctor.FreeM.map f mx) = f '' support mx := by
-  exact PFunctor.FreeM.support_map f mx
+    support (PFunctor.FreeM.map f mx) = f '' support mx :=
+  PFunctor.FreeM.support_map f mx
 
 lemma mem_support_liftM_iff (q : OracleQuery spec α) (u : α) :
     u ∈ support (liftM q : OracleComp spec α) ↔ ∃ t, q.cont t = u := by
@@ -78,7 +78,6 @@ theorem bind_congr_of_forall_mem_support (mx : OracleComp spec α) {f g : α →
 @[grind .]
 lemma support_finite [∀ t, Finite (spec.Range t)] (mx : OracleComp spec α) : (support mx).Finite :=
   PFunctor.FreeM.support_finite mx
-
 
 section finSupport
 
@@ -128,9 +127,7 @@ and the equation `y = g a`. -/
 lemma mem_support_map_peel (g : α → β) (mx : OracleComp spec α) {y : β}
     (hy : y ∈ support (g <$> mx)) :
     ∃ a, a ∈ support mx ∧ y = g a := by
-  rw [support_map, Set.mem_image] at hy
-  obtain ⟨a, ha, hy⟩ := hy
-  exact ⟨a, ha, hy.symm⟩
+  simpa [eq_comm] using hy
 
 end supportPeel
 
