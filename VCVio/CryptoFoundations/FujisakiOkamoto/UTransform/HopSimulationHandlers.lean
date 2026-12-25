@@ -410,12 +410,12 @@ section keyHoms
 
 variable {σ : Type}
 
-@[simp] lemma eagerHom_liftKS (h : M → K) {α : Type} (x : StateT σ ProbComp α) :
+lemma eagerHom_liftKS (h : M → K) {α : Type} (x : StateT σ ProbComp α) :
     eagerHom h (liftKS x) = x := by
   ext s
   simp [eagerHom, liftKS, simulateQ_unifFwdAnswerImpl_liftM]
 
-@[simp] lemma eagerHom_keyQ (h : M → K) (msg : M) :
+lemma eagerHom_keyQ (h : M → K) (msg : M) :
     eagerHom (σ := σ) h (keyQ msg) = pure (h msg) := by
   ext s
   simp [eagerHom, keyQ, unifFwdAnswerImpl]
