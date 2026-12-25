@@ -25,25 +25,34 @@ namespace VCVioTest.RestrictedProjection
 /-! ## Handlers that can fail
 
 The handlers take values in `OptionT ProbComp`, whose computations can fail. `source` keeps a
-counter and the number of answered queries, answers the query `true` with the counter, and fails
-at the query `false`. `target` keeps only the counter and never fails. The projection forgets the
-number of answered queries. The two handlers agree only at the query `true`, and a computation that
-asks only `true` has the same run under both. The check stops building if the theorem is
-restricted to `ProbComp` or gains a hypothesis. -/
+counter and the number of answered queries, and answers the query `true` with the counter. It fails
+at the query `false`, and from a state with more answered queries than the counter shows. `target`
+keeps only the counter and never fails. The projection forgets the number of answered queries. The
+two handlers agree only at the query `true` and only on the states of the invariant, and a
+computation that asks only `true` has the same run under both from such a state. The check stops
+building if the theorem is restricted to `ProbComp`, or if either condition is no longer available
+when the two steps are compared. -/
 
-/-- A counter with a count of answered queries that fails at the query `false`. -/
+/-- A counter with a count of answered queries. It fails at the query `false`, and when the count
+of answered queries exceeds the counter. -/
 def source : QueryImpl (Bool →ₒ ℕ) (StateT (ℕ × ℕ) (OptionT ProbComp)) where
-  toFun t := StateT.mk fun s => if t then pure (s.1, (s.1 + 1, s.2 + 1)) else failure
+  toFun t := StateT.mk fun s =>
+    if t ∧ s.2 ≤ s.1 then pure (s.1, (s.1 + 1, s.2 + 1)) else failure
 
 /-- A counter that answers every query with its value. -/
 def target : QueryImpl (Bool →ₒ ℕ) (StateT ℕ (OptionT ProbComp)) where
   toFun _ := StateT.mk fun n => pure (n, n + 1)
 
 example {α : Type} (p : OracleComp (Bool →ₒ ℕ) α) (queries : AllQueriesSatisfy p (· = true))
-    (n k : ℕ) :
+    {n k : ℕ} (h : k ≤ n) :
     Prod.map id Prod.fst <$> (simulateQ source p).run (n, k) =ᵈ (simulateQ target p).run n :=
-  queries.evalDist_map_run source target Prod.fst (fun _ => True) (fun _ _ _ _ _ _ => trivial)
-    (fun t allowed s _ => by subst allowed; simp [source, target, StateT.run_mk]) (n, k) trivial
+  queries.evalDist_map_run source target Prod.fst (fun s => s.2 ≤ s.1)
+    (fun t allowed s hs z hz => by
+      subst allowed
+      simp only [source, StateT.run_mk, hs, and_self, if_true, support_pure,
+        Set.mem_singleton_iff] at hz
+      simpa [hz] using hs)
+    (fun t allowed s hs => by subst allowed; simp [source, target, StateT.run_mk, hs]) (n, k) h
 
 /-! ## Oracle computations with answer measures
 

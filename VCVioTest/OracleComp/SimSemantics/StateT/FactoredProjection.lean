@@ -46,14 +46,29 @@ def reset : QueryImpl (Unit →ₒ ℕ) (StateT (ℕ × ℕ) ProbComp) where
 example {α : Type} (oa : OracleComp (Unit →ₒ ℕ) α) :
     Prod.map id proj <$> (simulateQ reset oa).run (3, 5) =
       Prod.map id proj <$> (simulateQ counter oa).run (3, 9) :=
-  map_run_simulateQ_eq_of_query_map_factor reset counter proj
+  map_run_simulateQ_eq_of_query_map_factor reset counter proj proj
     (fun _ _ => by simp [reset, counter, proj, StateT.run_mk])
     (fun _ _ => by simp [counter, proj, StateT.run_mk]) oa rfl
 
 example {α : Type} (oa : OracleComp (Unit →ₒ ℕ) α) :
     (simulateQ reset oa).run' (3, 5) = (simulateQ counter oa).run' (3, 9) :=
-  run'_simulateQ_eq_of_query_map_factor reset counter proj
+  run'_simulateQ_eq_of_query_map_factor reset counter proj proj
     (fun _ _ => by simp [reset, counter, proj, StateT.run_mk])
+    (fun _ _ => by simp [counter, proj, StateT.run_mk]) oa rfl
+
+/-! ## Handlers on different state types
+
+`tally` acts like `counter` on the first component alone, so its state is one number. The check
+stops building if the two handlers have to share a state type. -/
+
+/-- Answer with the state and increment it. -/
+def tally : QueryImpl (Unit →ₒ ℕ) (StateT ℕ ProbComp) where
+  toFun _ := StateT.mk fun n => pure (n, n + 1)
+
+example {α : Type} (oa : OracleComp (Unit →ₒ ℕ) α) :
+    (simulateQ tally oa).run' 3 = (simulateQ counter oa).run' (3, 9) :=
+  run'_simulateQ_eq_of_query_map_factor tally counter (fun n => (n, 0)) proj
+    (fun _ _ => by simp [tally, counter, proj, StateT.run_mk])
     (fun _ _ => by simp [counter, proj, StateT.run_mk]) oa rfl
 
 /-! ## A monad other than `OracleComp`
@@ -72,17 +87,18 @@ def boundedReset : QueryImpl (Unit →ₒ ℕ) (StateT (ℕ × ℕ) Option) wher
 
 example {α : Type} (oa : OracleComp (Unit →ₒ ℕ) α) :
     (simulateQ boundedReset oa).run' (3, 5) = (simulateQ bounded oa).run' (3, 9) :=
-  run'_simulateQ_eq_of_query_map_factor boundedReset bounded proj
+  run'_simulateQ_eq_of_query_map_factor boundedReset bounded proj proj
     (fun _ _ => by simp [boundedReset, bounded, proj, StateT.run_mk])
     (fun _ _ => by simp [bounded, proj, StateT.run_mk]) oa rfl
 
 /-! ## Under an invariant
 
 `parity` answers with the first component plus the parity of the second, increments the first
-component and adds `2` to the second. On states whose second component is even, which both
-`parity` and `counter` preserve, `parity` agrees with `counter` after projection. From the odd
-state `(3, 1)` it answers `4` and `counter` answers `3`, so the form without an invariant does
-not apply. The check stops building if the invariant form loses its invariant. -/
+component and adds `2` to the second. On states whose second component is even, which `parity`
+preserves, it agrees with `counter` after projection. From the odd state `(3, 1)` it answers `4`
+and `counter` answers `3`, so the form without an invariant does not apply. `counter` needs no
+invariant, and starts from an odd state here. The check stops building if the condition on `parity`
+is required on every state, or if both handlers have to satisfy the same invariant. -/
 
 /-- Answer with the first component plus the parity of the second, increment the first component,
 and add `2` to the second. -/
@@ -91,20 +107,17 @@ def parity : QueryImpl (Unit →ₒ ℕ) (StateT (ℕ × ℕ) ProbComp) where
 
 example {α : Type} (oa : OracleComp (Unit →ₒ ℕ) α) :
     Prod.map id proj <$> (simulateQ parity oa).run (3, 4) =
-      Prod.map id proj <$> (simulateQ counter oa).run (3, 8) :=
-  map_run_simulateQ_eq_of_query_map_factor_inv parity counter (fun s => s.2 % 2 = 0) proj
+      Prod.map id proj <$> (simulateQ counter oa).run (3, 9) :=
+  map_run_simulateQ_eq_of_query_map_factor_inv parity counter (fun s => s.2 % 2 = 0)
+    (fun _ => True) proj proj
     (fun _ s hs z hz => by
       simp only [parity, StateT.run_mk, support_pure, Set.mem_singleton_iff] at hz
       subst hz
       dsimp only
       omega)
-    (fun _ s hs z hz => by
-      simp only [counter, StateT.run_mk, support_pure, Set.mem_singleton_iff] at hz
-      subst hz
-      dsimp only
-      omega)
+    (fun _ _ _ _ _ => trivial)
     (fun _ s hs => by simp [parity, counter, proj, StateT.run_mk, hs])
-    (fun _ _ _ => by simp [counter, proj, StateT.run_mk]) oa rfl rfl rfl
+    (fun _ _ _ => by simp [counter, proj, StateT.run_mk]) oa rfl trivial rfl
 
 /-! ## The hypothesis on the second handler
 

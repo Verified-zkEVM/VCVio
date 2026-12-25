@@ -50,7 +50,7 @@ code-verification repository at `808b4b7` (`Computational/Proofs/GameHop/StateSi
 hypothesis that `p` makes no query in `dis` is `AllQueriesSatisfy p (¬ dis ·)` here, by
 `OracleComp.isQueryBoundP_zero_iff` and double negation. -/
 theorem AllQueriesSatisfy.evalDist_map_run
-    {ι σ τ α : Type} {spec : OracleSpec ι} {P : ι → Prop}
+    {ι : Type*} {spec : OracleSpec ι} {P : ι → Prop} {σ τ α : Type}
     {m : Type → Type v} [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
     [MonadAttach m] [WeaklyLawfulMonadAttach m]
     {p : OracleComp spec α} (queries : AllQueriesSatisfy p P)
@@ -66,15 +66,8 @@ theorem AllQueriesSatisfy.evalDist_map_run
   | query_bind t k ih =>
     obtain ⟨allowed, next⟩ := (allQueriesSatisfy_query_bind_iff t k P).mp queries
     simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind]
-    let : MeasurableSpace (spec.Range t × σ) := ⊤
-    have congr :
-        ((source t).run s >>= fun z => Prod.map id proj <$> (simulateQ source (k z.1)).run z.2) =ᵈ
-          ((source t).run s >>= fun z => (simulateQ target (k z.1)).run (proj z.2)) := by
-      let : MeasurableSpace (α × τ) := ⊤
-      exact EvalDistEq.of_evalDist_eq (evalDist_bind_congr_ae _ _ _ Measurable.of_discrete
-        Measurable.of_discrete (evalDist.ae_of_forall_mem_support _ _ MeasurableSet.of_discrete
-          fun z hz => (ih z.1 (next z.1) z.2 (preserves t allowed s initial z hz)).evalDist_eq))
-    refine congr.trans ?_
+    refine (_root_.EvalDistEq.bind_congr_of_support ((source t).run s) fun z hz =>
+      ih z.1 (next z.1) z.2 (preserves t allowed s initial z hz)).trans ?_
     have eq := (same t allowed s initial).bind_left
       (fun z => (simulateQ target (k z.1)).run z.2)
     simpa only [bind_map_left, Prod.map, id_eq] using eq

@@ -5,6 +5,7 @@ Authors: Devon Tuma
 -/
 
 module
+public import PolyFun.Control.Monad.Measure.EvalDistEq
 public import VCVio.EvalDist.Defs.Measure.Core
 public import VCVio.EvalDist.ProbabilityNotation
 public import VCVio.EvalDist.Monad.Support
@@ -53,6 +54,8 @@ assume a uniform one. No law requires a continuation to be lossless.
   likely than after `mx >>= g`.
 * `evalDist.ae_of_forall_mem_support`: a measurable property of every possible output holds
   almost everywhere under `𝒟[mx]`.
+* `EvalDistEq.bind_congr_of_support`: continuations that are equal in distribution at every possible
+  output of `mx` give binds that are equal in distribution.
 * `prEvent_le_lintegral_id_evalDist_map`: Markov's inequality for an `ENNReal`-valued
   observation.
 -/
@@ -239,6 +242,18 @@ theorem apply_eq_zero_of_disjoint_support (mx : m α) {event : Set α}
     ae_of_forall_mem_support mx (fun x ↦ x ∉ event) hevent.compl h
 
 end evalDist
+
+/-- Continuations that are equal in distribution at every possible output of `mx` give binds that
+are equal in distribution. -/
+theorem EvalDistEq.bind_congr_of_support {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [MonadAttach m] [WeaklyLawfulMonadAttach m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
+    {α β : Type} (mx : m α) {f g : α → m β} (h : ∀ a ∈ support mx, EvalDistEq (f a) (g a)) :
+    EvalDistEq (mx >>= f) (mx >>= g) := by
+  let : MeasurableSpace α := ⊤
+  let : MeasurableSpace β := ⊤
+  exact EvalDistEq.of_evalDist_eq <| evalDist_bind_congr_ae _ _ _ Measurable.of_discrete
+    Measurable.of_discrete <| evalDist.ae_of_forall_mem_support _ _ MeasurableSet.of_discrete
+      fun a ha ↦ (h a ha).evalDist_eq
 
 /-! ## Expectations bounded on the support, and Markov's inequality -/
 
