@@ -64,8 +64,7 @@ private theorem cacheOfFixedTrace_query_bind (table : QueryImpl spec Id) (input 
       cacheOfFixedTrace table (next (table input).run)
         (cache.cacheQuery input (table input).run) := by
   classical
-  apply QueryCache.ext
-  intro key
+  refine QueryCache.ext fun key => ?_
   simp only [cacheOfFixedTrace, QueryCache.ofFn_apply, run_withLogging_query_bind, List.mem_cons]
   by_cases k : key = input
   · subst key
@@ -82,39 +81,31 @@ theorem mem_support_cacheOfFixedTrace [∀ t : spec.Domain, SampleableType (spec
   classical
   induction p using OracleComp.inductionOn generalizing initial with
   | pure value =>
-    have hfinal : cacheOfFixedTrace table (pure value) initial = initial := by
-      apply QueryCache.ext
-      intro input
-      simp [cacheOfFixedTrace]
+    have hfinal : cacheOfFixedTrace table (pure value) initial = initial :=
+      QueryCache.ext fun input => by simp [cacheOfFixedTrace]
     simp [hfinal]
   | query_bind input next ih =>
     change ((simulateQ table.withLogging (query (spec := spec) input >>= next)).run.run.1,
         cacheOfFixedTrace table (query (spec := spec) input >>= next) initial) ∈ _
     simp only [run_withLogging_query_bind, cacheOfFixedTrace_query_bind]
     rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff]
-    let answer := (table input).run
-    let cache := initial.cacheQuery input answer
-    refine ⟨(answer, cache), ?_, ?_⟩
+    refine ⟨((table input).run, initial.cacheQuery input (table input).run), ?_, ih _ _ ?_⟩
     · rw [randomOracle.run_eq]
       cases h : initial input with
-      | none =>
-        rw [mem_support_bind_iff]
-        exact ⟨answer, by simp [support_uniformSample], by simp [cache]⟩
+      | none => simp [support_uniformSample]
       | some value =>
-        have hanswer : answer = value := agree h
-        have hcache : cache = initial := by
-          apply QueryCache.ext
-          intro t
-          by_cases ht : t = input
-          · subst t
-            simp [cache, h, hanswer]
-          · simp [cache, ht]
-        simp [hcache, hanswer]
-    · refine ih answer cache ?_
-      intro key value h
+        obtain rfl : (table input).run = value := agree h
+        have hcache : initial.cacheQuery input (table input).run = initial :=
+          QueryCache.ext fun t => by
+            by_cases ht : t = input
+            · subst t
+              simp [h]
+            · simp [ht]
+        simp [hcache]
+    · intro key value h
       by_cases hi : key = input
       · subst key
-        exact Option.some.inj ((QueryCache.cacheQuery_self initial input answer).symm.trans h)
-      · exact agree (by simpa [cache, hi] using h)
+        exact Option.some.inj ((QueryCache.cacheQuery_self initial _ _).symm.trans h)
+      · exact agree (by simpa [hi] using h)
 
 end OracleComp

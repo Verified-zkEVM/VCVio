@@ -36,9 +36,7 @@ variable {ι R : Type} (pub : OracleSpec ι)
 /-- The first fill of an empty Unit table produces the constant replay table. -/
 @[simp] theorem empty_cacheQuery_unit (r : R) :
     (∅ : (Unit →ₒ R).QueryCache).cacheQuery () r = unitCache r := by
-  apply QueryCache.ext
-  rintro ⟨⟩
-  simp
+  exact QueryCache.ext fun ⟨⟩ => by simp
 
 /-- The auxiliary oracle records each private read as one Unit-returning query. -/
 abbrev UnitTick := Unit →ₒ Unit
@@ -104,8 +102,7 @@ theorem idealImpl_run_presample_first_derive {X α : Type} [DecidableEq X]
   -- Expose the reached cold query and its single canonical sampler.
   rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
     idealImpl_run_derive_none missing, bind_map_left]
-  apply bind_congr
-  intro value
+  refine bind_congr fun value => ?_
   -- The same head query now replays that sampled cell before the same continuation.
   rw [StateT.run_bind, idealImpl_run_derive_some (v := value) (by simp), pure_bind]
 
@@ -118,11 +115,9 @@ private theorem paidUnit_tick_step (r : R) (raw : pub.QueryCache)
       (pure (r, (raw, unitCache r)) : ProbComp (R × SplitCache pub Unit R)) := by
   rw [randomOracle.run_eq, QueryCache.addEquiv_apply_inr]
   cases ht : ticks () with
-  | some value =>
-    simp [paidUnitReadback_addEquiv]
+  | some value => simp
   | none =>
-    simp only [map_bind, map_pure,
-      ← QueryCache.addEquiv_cacheQuery_inr, paidUnitReadback_addEquiv]
+    simp only [map_bind, map_pure, ← QueryCache.addEquiv_cacheQuery_inr, paidUnitReadback_addEquiv]
     -- Use the actual lossless sampler; no equality of singleton sampler implementations is needed.
     exact OracleComp.EvalDistEq.bind_const _ _
 
@@ -134,25 +129,13 @@ theorem map_run_paidInlineUnitDerivations (r : R)
       (idealImpl pub Unit R q).run (paidUnitReadback pub r cache) := by
   obtain ⟨⟨raw, ticks⟩, rfl⟩ := (QueryCache.addEquiv pub UnitTick).surjective cache
   rcases q with (n | t) | u
-  · simp [paidInlineUnitDerivations, idealImpl, unifFwdImpl,
-      paidUnitReadback_addEquiv, Functor.map_map, Prod.map]
+  · simp [paidInlineUnitDerivations, idealImpl, unifFwdImpl, Prod.map]
   · cases ht : raw t <;>
-      simp [paidInlineUnitDerivations, idealImpl,
-        ht, paidUnitReadback_addEquiv,
-        ← QueryCache.addEquiv_cacheQuery_inl, Functor.map_map, Prod.map]
+      simp [paidInlineUnitDerivations, idealImpl, ht, ← QueryCache.addEquiv_cacheQuery_inl,
+        Prod.map]
   · cases u
-    simpa [QueryImpl.apply_compose, paidInlineUnitDerivations, idealImpl,
-      paidUnitReadback_addEquiv, Functor.map_map, Prod.map] using
+    simpa [paidInlineUnitDerivations, idealImpl, Prod.map] using
       paidUnit_tick_step pub r raw ticks
-
-private theorem paidUnit_intertwines (r : R) :
-    QueryImpl.Intertwines (fun cache => pure (paidUnitReadback pub r cache))
-      ((pub + UnitTick).romImpl ∘ₛ paidInlineUnitDerivations pub r)
-      (idealImpl pub Unit R) := by
-  intro q cache γ _ f
-  have h := (map_run_paidInlineUnitDerivations pub r q cache).bind_left
-    (fun z => f z.1 z.2)
-  simpa only [pure_bind, bind_map_left, Prod.map_fst, Prod.map_snd, id_eq] using h.evalDist_eq
 
 /-- Paid Unit inlining preserves the complete original result and public/private state jointly.
 
@@ -168,12 +151,8 @@ theorem map_run_simulateQ_paidInlineUnitDerivations {α : Type}
           (simulateQ (paidInlineUnitDerivations pub r) body)).run cache =ᵈ
       (simulateQ (idealImpl pub Unit R) body).run (paidUnitReadback pub r cache) := by
   rw [← QueryImpl.simulateQ_compose]
-  let : MeasurableSpace (α × SplitCache pub Unit R) := ⊤
-  apply _root_.EvalDistEq.of_evalDist_eq
-  have h := (paidUnit_intertwines pub r).evalDist_simulateQ_run body cache
-    (fun value state => pure (value, state))
-  simpa only [pure_bind, Prod.mk.eta, bind_pure, map_eq_bind_pure_comp,
-    Function.comp_def, Prod.map_apply', id_eq] using h
+  exact evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq _ _ _
+    (map_run_paidInlineUnitDerivations pub r) body cache
 
 end Interpretation
 

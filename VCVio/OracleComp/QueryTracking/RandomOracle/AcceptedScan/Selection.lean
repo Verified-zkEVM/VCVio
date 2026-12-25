@@ -40,20 +40,16 @@ theorem select_le_of_probe_accepted (accepted : Finset Y) (encode : X → A) (xs
   | nil => exact le_rfl
   | cons x xs ih =>
     simp only [List.foldr_cons]
-    by_cases probe : encode x = a
-    · have ne : x ≠ target := fun eq => other (probe.symm.trans (congrArg encode eq))
-      rw [show (cache.cacheQuery a v) (encode x) = some v by rw [probe, QueryCache.cacheQuery_self]]
-      simp only [valid, ne, ite_true, ite_false]
-      exact zero_le
+    rcases eq_or_ne (encode x) a with rfl | probe
+    · have ne : x ≠ target := fun eq => other (congrArg encode eq)
+      simp [valid, ne]
     · rw [QueryCache.cacheQuery_of_ne _ _ probe]
       cases cache (encode x) with
       | some w =>
         by_cases found : w ∈ accepted
         · simp only [found, ite_true, le_refl]
         · simpa only [found, ite_false] using ih
-      | none =>
-        dsimp only
-        gcongr
+      | none => dsimp only; gcongr
 
 /-- A fixed target has the same selection probability under any two accepted words at one probe. -/
 theorem select_eq_of_probe_accepted (accepted : Finset Y) (encode : X → A) (xs : List X)
@@ -71,10 +67,8 @@ theorem select_eq_of_probe_accepted (accepted : Finset Y) (encode : X → A) (xs
   | cons x xs ih =>
     simp only [List.foldr_cons]
     rw [ih]
-    by_cases probe : encode x = a
-    · rw [show (cache.cacheQuery a v) (encode x) = some v by rw [probe, QueryCache.cacheQuery_self],
-        show (cache.cacheQuery a w) (encode x) = some w by rw [probe, QueryCache.cacheQuery_self]]
-      simp only [hv, hw, ite_true]
+    rcases eq_or_ne (encode x) a with rfl | probe
+    · simp [hv, hw]
     · rw [QueryCache.cacheQuery_of_ne _ _ probe, QueryCache.cacheQuery_of_ne _ _ probe]
 
 end OracleComp.AcceptedScan

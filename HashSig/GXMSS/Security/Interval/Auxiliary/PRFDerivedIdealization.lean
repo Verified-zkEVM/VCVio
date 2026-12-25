@@ -27,13 +27,14 @@ variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- The filler projection law is required at each frontier coordinate actually queried. -/
 @[expose] def UsedFillerSamplingLaw [SampleableType Response] [SampleableType H]
-    (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) : Prop :=
+    (I : NonemptyInterval (Fin (2 ^ h)))
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) : Prop :=
   ∀ _ : Subtree.FrontierNode I, FillerSamplingLaw p
 
 /-- Full range has no queried filler coordinate and imposes no filler projection law. -/
 theorem usedFillerSamplingLaw_full [SampleableType Response] [SampleableType H]
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) :
-    UsedFillerSamplingLaw (Interval.full h) p := by
+    UsedFillerSamplingLaw (⊤ : NonemptyInterval (Fin (2 ^ h))) p := by
   intro node
   exact isEmptyElim node
 
@@ -44,7 +45,8 @@ and first-request history, including signing requests answered with failure. -/
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ) (I : Interval h)
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) : Prop :=
   letI : MeasurableSpace (SyncSignatureAlg.ExperimentResult
@@ -52,20 +54,20 @@ and first-request history, including signing requests answered with failure. -/
   𝒟[(simulateQ (PRFScheme.prfIdealQueryImpl
     (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
     (oracleInteraction hash enc p K I adv)).run' ∅] =
-    𝒟[SyncSignatureAlg.interaction (GXMSS.Interval.scheme hash enc K I) adv]
+    𝒟[SyncSignatureAlg.interaction (intervalScheme hash enc K I) adv]
 
 /-- Restricting uniform complete starts to the interval gives independent uniform active rows. -/
-theorem active_starts_sampling [SampleableType H] (I : Interval h) :
+theorem active_starts_sampling [SampleableType H] (I : NonemptyInterval (Fin (2 ^ h))) :
     let : MeasurableSpace H := ⊤
     𝒟[GXMSS.Interval.restrictStarts I <$> GXMSS.sampleStarts H h v] =
-      𝒟[Fin.mOfFn I.length
+      𝒟[Fin.mOfFn (activeEpochCount I)
         (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))] := by
   dsimp only
   let : MeasurableSpace H := ⊤
   let row : ProbComp (Fin v → H) := Fin.mOfFn v (fun _ => ($ᵗ H))
   have hr : 𝒟[row] = ProbabilityTheory.uniformOn Set.univ :=
     evalDist_mOfFn_const_uniform v ($ᵗ H) SampleableType.evalDist_uniformSample
-  have hs : 𝒟[Fin.mOfFn I.length (fun _ => row)] =
+  have hs : 𝒟[Fin.mOfFn (activeEpochCount I) (fun _ => row)] =
       ProbabilityTheory.uniformOn Set.univ :=
     evalDist_mOfFn_const_uniform _ row hr
   have hl : 𝒟[GXMSS.sampleStarts H h v] = ProbabilityTheory.uniformOn Set.univ :=
@@ -79,20 +81,21 @@ private def flatToMatrix {H : Type} (m n : ℕ) :
   (Equiv.arrowCongr finProdFinEquiv.symm (Equiv.refl H)).trans
     (Equiv.curry (Fin m) (Fin n) H)
 
-private def projectedActiveStarts [SampleableType Response] (I : Interval h)
+private def projectedActiveStarts [SampleableType Response] (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) :
     ProbComp (Fin (2 ^ h) → Fin v → H) :=
   (fun flat => GXMSS.Interval.extendStarts I
-    (flatToMatrix I.length v flat)) <$>
-      Fin.mOfFn ((I.length) * v)
+    (flatToMatrix (activeEpochCount I) v flat)) <$>
+      Fin.mOfFn ((activeEpochCount I) * v)
         (fun _ => p.chainStart <$> ($ᵗ Response))
 
-private def projectedFillers [SampleableType Response] (I : Interval h)
+private def projectedFillers [SampleableType Response] (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) : ProbComp (Fillers I H) :=
   @FinEnum.mPi _ _ _ _ (Subtree.FrontierNode.finEnum I) fun _ => p.fillerDigest <$> ($ᵗ Response)
 
-private theorem startInput_injective (I : Interval h) (pp : PP) : Function.Injective
-    (fun index : Fin I.length × Fin v =>
+private theorem startInput_injective (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP) :
+    Function.Injective
+    (fun index : Fin (activeEpochCount I) × Fin v =>
       (GXMSS.Interval.PRFDerived.Query.start pp
         (GXMSS.Interval.activeEpoch I index.1) index.2 :
           GXMSS.Interval.PRFDerived.Query PP M h v)) := by
@@ -101,7 +104,8 @@ private theorem startInput_injective (I : Interval h) (pp : PP) : Function.Injec
       (GXMSS.Interval.PRFDerived.Query.complete.inj hij)
   exact Prod.ext (GXMSS.Interval.activeEpoch_injective I hepoch) hchain
 
-private theorem fillerInput_injective (I : Interval h) (pp : PP) : Function.Injective
+private theorem fillerInput_injective (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP) :
+    Function.Injective
     (fun node : Subtree.FrontierNode I =>
       (GXMSS.Interval.PRFDerived.Query.filler pp node.val.1 node.val.2 :
         GXMSS.Interval.PRFDerived.Query PP M h v)) := by
@@ -110,10 +114,10 @@ private theorem fillerInput_injective (I : Interval h) (pp : PP) : Function.Inje
   exact Subtype.ext (Prod.ext hlevel hindex)
 
 private theorem startQueries_ideal_fresh [SampleableType Response]
-    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : Interval h)
+    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP)
     (cache : ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache)
-    (hfresh : ∀ index : Fin I.length × Fin v,
+    (hfresh : ∀ index : Fin (activeEpochCount I) × Fin v,
       cache (.start pp (GXMSS.Interval.activeEpoch I index.1) index.2) = none) :
     (simulateQ (PRFScheme.prfIdealQueryImpl
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
@@ -125,7 +129,7 @@ private theorem startQueries_ideal_fresh [SampleableType Response]
   rfl
 
 private theorem fillerQueries_ideal_fresh [SampleableType Response]
-    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : Interval h)
+    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp : PP)
     (cache : ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache)
     (hfresh : ∀ node : Subtree.FrontierNode I, cache (.filler pp node.val.1 node.val.2) = none) :
@@ -135,7 +139,7 @@ private theorem fillerQueries_ideal_fresh [SampleableType Response]
   run'_simulateQ_prfIdealQueryImpl_responseQueriesOfEquiv_of_fresh _ _ _
     (fillerInput_injective I pp) cache hfresh
 
-private theorem startQueries_avoids_filler (I : Interval h)
+private theorem startQueries_avoids_filler (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (pp seed : PP)
     (level : Fin (h + 1)) (index : Fin (2 ^ h)) :
     AllQueriesSatisfy (startQueries (M := M) (v := v) I p pp)
@@ -145,36 +149,38 @@ private theorem startQueries_avoids_filler (I : Interval h)
   exact allQueriesSatisfy_responseQueriesOfEquiv _ _ _ _ (fun _ heq => by cases heq)
 
 private theorem projectedActiveStarts_sampling [SampleableType H] [SampleableType Response]
-    (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
+    (I : NonemptyInterval (Fin (2 ^ h)))
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (hstart : ChainStartSamplingLaw p) :
     letI : MeasurableSpace H := ⊤
     𝒟[projectedActiveStarts (v := v) I p] =
       𝒟[GXMSS.Interval.extendStarts I <$>
-        Fin.mOfFn I.length
+        Fin.mOfFn (activeEpochCount I)
           (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))] := by
   let : MeasurableSpace H := ⊤
   have hbase : 𝒟[p.chainStart <$> ($ᵗ Response)] = uniformOn Set.univ :=
     (EvalDistEq.evalDist_eq hstart).trans SampleableType.evalDist_uniformSample
-  have hflat : 𝒟[Fin.mOfFn ((I.length) * v)
+  have hflat : 𝒟[Fin.mOfFn ((activeEpochCount I) * v)
       (fun _ => p.chainStart <$> ($ᵗ Response))] = uniformOn Set.univ :=
     evalDist_mOfFn_const_uniform _ _ hbase
   have hinner : 𝒟[Fin.mOfFn v (fun _ => ($ᵗ H))] = uniformOn Set.univ :=
     evalDist_mOfFn_const_uniform v ($ᵗ H) SampleableType.evalDist_uniformSample
-  have hnested : 𝒟[Fin.mOfFn I.length
+  have hnested : 𝒟[Fin.mOfFn (activeEpochCount I)
       (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))] = uniformOn Set.univ :=
     evalDist_mOfFn_const_uniform _ _ hinner
   unfold projectedActiveStarts
   rw [evalDist_map_of_discrete, evalDist_map_of_discrete, hnested]
-  have hmatrix : (uniformOn Set.univ : Measure (Fin ((I.length) * v) → H)).map
-      (flatToMatrix I.length v) = uniformOn Set.univ :=
+  have hmatrix : (uniformOn Set.univ : Measure (Fin ((activeEpochCount I) * v) → H)).map
+      (flatToMatrix (activeEpochCount I) v) = uniformOn Set.univ :=
     map_uniformOn_univ_of_bijective Measurable.of_discrete
-      (flatToMatrix I.length v).bijective
+      (flatToMatrix (activeEpochCount I) v).bijective
   rw [hflat]
   rw [← hmatrix, Measure.map_map (Measurable.of_discrete) (Measurable.of_discrete)]
   rfl
 
 private theorem projectedFillers_sampling [SampleableType H] [SampleableType Response]
-    (I : Interval h) (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
+    (I : NonemptyInterval (Fin (2 ^ h)))
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (hfiller : UsedFillerSamplingLaw I p) :
     letI : MeasurableSpace H := ⊤
     𝒟[projectedFillers I p] = 𝒟[sampleFillers I H] := by
@@ -184,7 +190,7 @@ private theorem projectedFillers_sampling [SampleableType H] [SampleableType Res
   exact congrArg Measure.pi (funext fun node => (hfiller node).evalDist_eq)
 
 private theorem keyMaterial_ideal_projected [SampleableType Response]
-    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : Interval h)
+    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) :
     (simulateQ (PRFScheme.prfIdealQueryImpl
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
@@ -207,7 +213,7 @@ private theorem keyMaterial_ideal_projected [SampleableType Response]
   let seedCache : ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache :=
     (∅ : ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache).cacheQuery
       .publicSeed response
-  have hstarts (index : Fin I.length × Fin v) :
+  have hstarts (index : Fin (activeEpochCount I) × Fin v) :
       seedCache (.start pp (GXMSS.Interval.activeEpoch I index.1) index.2) = none := by
     simp [seedCache, QueryCache.cacheQuery_of_ne]
   have hfillers (result : (Fin (2 ^ h) → Fin v → H) ×
@@ -255,7 +261,7 @@ private theorem keyMaterial_ideal_projected [SampleableType Response]
 
 private theorem keyMaterial_ideal_sampling [SampleableType H] [SampleableType Response]
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
-    (hash : HashInstance PP T X H h w v) (I : Interval h)
+    (hash : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
     (hfiller : UsedFillerSamplingLaw I p) :
@@ -263,7 +269,7 @@ private theorem keyMaterial_ideal_sampling [SampleableType H] [SampleableType Re
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
       (keyMaterialQueries I p)).run' ∅ =ᵈ (do
         let pp ← hash.thf.seedGen
-        let active ← Fin.mOfFn I.length
+        let active ← Fin.mOfFn (activeEpochCount I)
           (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))
         let fillers ← sampleFillers I H
         pure (pp, GXMSS.Interval.extendStarts I active, fillers)) := by
@@ -300,7 +306,7 @@ private theorem functionQuery_avoids {D S : Type} (input target : D) (hne : inpu
   rw [allQueriesSatisfy_query_iff]
   exact hne
 
-private theorem keyMaterial_avoids_retry (I : Interval h)
+private theorem keyMaterial_avoids_retry (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (seed : PP) (ep : Fin (2 ^ h)) (msg : M) (attempt : ℕ) :
     AllQueriesSatisfy (keyMaterialQueries (h := h) (v := v) I p)
@@ -323,7 +329,7 @@ private theorem keyMaterial_avoids_retry (I : Interval h)
         exact allQueriesSatisfy_pure _ _
 
 private theorem keyMaterial_ideal_cache [SampleableType Response]
-    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : Interval h)
+    [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)] (I : NonemptyInterval (Fin (2 ^ h)))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response)
     (result : (PP × (Fin (2 ^ h) → Fin v → H) × Fillers I H) ×
       ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache)
@@ -364,15 +370,15 @@ private theorem retry_sampling_sign
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ)
-    (hretry : RetrySamplingLaw p) (I : Interval h)
-    (sk : GXMSS.Interval.SecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
-    (he : Epoch.IsActive I ep) :
+    (hretry : RetrySamplingLaw p) (I : NonemptyInterval (Fin (2 ^ h)))
+    (sk : IntervalSecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
+    (he : ep ∈ I) :
     (fun rs => (GXMSS.Interval.PRFDerived.signResult hash enc I sk ep msg rs).output) <$>
-        projectedRetries p K =ᵈ GXMSS.Interval.sign hash enc K I sk ep msg := by
+        projectedRetries p K =ᵈ intervalSign hash enc K I sk ep msg := by
   have h := FirstSuccess.findSome?_eager_evalDistEq_runWith hretry
     (enc.attempt sk.complete.seed msg ep) K
   simpa only [GXMSS.Interval.PRFDerived.signResult, GXMSS.PRFDerived.retryResult,
-    FirstSuccess.Result.output_map, list_output, GXMSS.Interval.sign, ite_eq_left he,
+    FirstSuccess.Result.output_map, list_output, intervalSign, ite_eq_left he,
     projectedRetries, IncomparableEncoding.retry, Functor.map_map, Function.comp_def] using
     h.map (Option.map (GXMSS.Interval.signatureOfWord hash I sk ep))
 
@@ -381,8 +387,8 @@ private theorem oracleSign_ideal_output [SampleableType Response] [SampleableTyp
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ)
-    (hretry : RetrySamplingLaw p) (I : Interval h)
-    (sk : GXMSS.Interval.SecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
+    (hretry : RetrySamplingLaw p) (I : NonemptyInterval (Fin (2 ^ h)))
+    (sk : IntervalSecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
     (history : SyncSignatureAlg.History (Fin (2 ^ h)) M (Signature R H h v))
     (cache : ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache)
     (hfresh : let complete := sk.complete; RetryFresh complete.seed history cache)
@@ -390,9 +396,9 @@ private theorem oracleSign_ideal_output [SampleableType Response] [SampleableTyp
     (simulateQ (PRFScheme.prfIdealQueryImpl
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
       (oracleSign hash enc p K I sk ep msg)).run' cache =ᵈ
-      GXMSS.Interval.sign hash enc K I sk ep msg := by
+      intervalSign hash enc K I sk ep msg := by
   let complete := sk.complete
-  by_cases he : Epoch.IsActive I ep
+  by_cases he : ep ∈ I
   · unfold oracleSign
     rw [ite_eq_left he, simulateQ_bind, StateT.run'_bind']
     simp only [simulateQ_pure, StateT.run'_eq, StateT.run_pure,
@@ -419,14 +425,15 @@ private theorem oracleSign_ideal_output [SampleableType Response] [SampleableTyp
       (retryQueries p K complete.seed ep msg)).run' cache = _ at heager
     rw [heager]
     exact retry_sampling_sign hash enc p K hretry I sk ep msg he
-  · simp [oracleSign, he, GXMSS.Interval.sign]
+  · simp [oracleSign, he, intervalSign]
 
 private theorem oracleSign_ideal_preserves [SampleableType Response]
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ) (I : Interval h)
-    (sk : GXMSS.Interval.SecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
+    (sk : IntervalSecretKey PP H h v I) (ep : Fin (2 ^ h)) (msg : M)
     (history : SyncSignatureAlg.History (Fin (2 ^ h)) M (Signature R H h v))
     (cache : ((GXMSS.Interval.PRFDerived.Query PP M h v) →ₒ Response).QueryCache)
     (hfresh : let complete := sk.complete; RetryFresh complete.seed history cache)
@@ -476,8 +483,8 @@ theorem ideal_fixed_interaction_correspondence {A : Type}
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ)
-    (hretry : RetrySamplingLaw p) (I : Interval h)
-    (sk : GXMSS.Interval.SecretKey PP H h v I)
+    (hretry : RetrySamplingLaw p) (I : NonemptyInterval (Fin (2 ^ h)))
+    (sk : IntervalSecretKey PP H h v I)
     (program : OracleComp (unifSpec + SyncSignatureAlg.signingSpec
       (Fin (2 ^ h)) M (Signature R H h v)) A)
     (history : SyncSignatureAlg.History (Fin (2 ^ h)) M (Signature R H h v))
@@ -489,9 +496,9 @@ theorem ideal_fixed_interaction_correspondence {A : Type}
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
       ((simulateQ (signingHandler (oracleScheme hash enc p K I) sk) program).run history)).run'
         cache =ᵈ
-      (GXMSS.Interval.scheme hash enc K I).runWithSigningOracle sk program history := by
+      (intervalScheme hash enc K I).runWithSigningOracle sk program history := by
   apply simulateQ_prfIdeal_signingHandler_run'_evalDistEq (oracleScheme hash enc p K I)
-    (GXMSS.Interval.scheme hash enc K I) sk sk (RetryFresh sk.complete.seed)
+    (intervalScheme hash enc K I) sk sk (RetryFresh sk.complete.seed)
     ?_ ?_ program history cache hfresh
   · exact oracleSign_ideal_output hash enc p K hretry I sk
   · intro ep msg hist table hf _ result hresult
@@ -499,28 +506,30 @@ theorem ideal_fixed_interaction_correspondence {A : Type}
 
 private def fixedMaterialInteraction [SampleableType H] [SampleableType R]
     [DecidableEq H] (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (material : PP × (Fin (2 ^ h) → Fin v → H) × Fillers I H) :
     ProbComp (SyncSignatureAlg.ExperimentResult
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :=
   let (pp, starts, fillers) := material
-  let pair := GXMSS.Interval.keys hash I pp starts fillers
+  let pair := intervalKeys hash I pp starts fillers
   (fun outcome => (pair.1, outcome.1, outcome.2)) <$>
-    SyncSignatureAlg.runWithSigningOracle (GXMSS.Interval.scheme hash enc K I) pair.2
+    SyncSignatureAlg.runWithSigningOracle (intervalScheme hash enc K I) pair.2
       (adv.forge pair.1) SyncSignatureAlg.emptyHistory
 
 private theorem directSign_eq_of_active_starts_eq [SampleableType R]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (pp : PP) (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep)
+    (hactive : ∀ ep, ep ∈ I → xs ep = ys ep)
     (ep : Fin (2 ^ h)) (msg : M) :
-    GXMSS.Interval.sign hash enc K I (GXMSS.Interval.keys hash I pp xs fillers).2 ep msg =
-      GXMSS.Interval.sign hash enc K I (GXMSS.Interval.keys hash I pp ys fillers).2 ep msg := by
-  unfold GXMSS.Interval.sign
-  by_cases he : Epoch.IsActive I ep
+    intervalSign hash enc K I (intervalKeys hash I pp xs fillers).2 ep msg =
+      intervalSign hash enc K I (intervalKeys hash I pp ys fillers).2 ep msg := by
+  unfold intervalSign
+  by_cases he : ep ∈ I
   · rw [ite_eq_left he, ite_eq_left he]
     congr 1
     funext value
@@ -534,33 +543,34 @@ private theorem directSign_eq_of_active_starts_eq [SampleableType R]
 private theorem fixedMaterialInteraction_eq_of_active_starts_eq
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (pp : PP) (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (hactive : ∀ ep, Epoch.IsActive I ep → xs ep = ys ep) :
+    (hactive : ∀ ep, ep ∈ I → xs ep = ys ep) :
     fixedMaterialInteraction hash enc K I adv (pp, xs, fillers) =
       fixedMaterialInteraction hash enc K I adv (pp, ys, fillers) := by
   have hpk := GXMSS.Interval.publicKey_eq_of_active_starts_eq
     hash I pp xs ys fillers hactive
-  have hsign : GXMSS.Interval.sign hash enc K I
-      (GXMSS.Interval.keys hash I pp xs fillers).2 =
-      GXMSS.Interval.sign hash enc K I (GXMSS.Interval.keys hash I pp ys fillers).2 := by
+  have hsign : intervalSign hash enc K I
+      (intervalKeys hash I pp xs fillers).2 =
+      intervalSign hash enc K I (intervalKeys hash I pp ys fillers).2 := by
     funext ep msg
     exact directSign_eq_of_active_starts_eq hash enc K I pp xs ys fillers hactive ep msg
   unfold fixedMaterialInteraction SyncSignatureAlg.runWithSigningOracle
   dsimp only
   rw [hpk]
-  change _ <$> SyncSignatureAlg.runWithSigningKernel (GXMSS.Interval.sign hash enc K I _) _ _ = _
+  change _ <$> SyncSignatureAlg.runWithSigningKernel (intervalSign hash enc K I _) _ _ = _
   rw [hsign]
   rfl
 
 private theorem activeStarts_follow_sampling {A : Type}
-    [SampleableType H] (I : Interval h)
+    [SampleableType H] (I : NonemptyInterval (Fin (2 ^ h)))
     (follow : (Fin (2 ^ h) → Fin v → H) → ProbComp A)
-    (hinvariant : ∀ xs ys, (∀ ep, Epoch.IsActive I ep → xs ep = ys ep) → follow xs = follow ys) :
+    (hinvariant : ∀ xs ys, (∀ ep, ep ∈ I → xs ep = ys ep) → follow xs = follow ys) :
     (GXMSS.sampleStarts H h v >>= follow) =ᵈ
-      (Fin.mOfFn I.length
+      (Fin.mOfFn (activeEpochCount I)
         (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H))) >>= fun active =>
         follow (GXMSS.Interval.extendStarts I active)) := by
   let : MeasurableSpace H := ⊤
@@ -584,7 +594,8 @@ private theorem ideal_interaction_active_extension [SampleableType H] [Sampleabl
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ) (I : Interval h)
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
@@ -593,7 +604,7 @@ private theorem ideal_interaction_active_extension [SampleableType H] [Sampleabl
       (D := GXMSS.Interval.PRFDerived.Query PP M h v) (R := Response))
       (oracleInteraction hash enc p K I adv)).run' ∅ =ᵈ (do
         let pp ← hash.thf.seedGen
-        let active ← Fin.mOfFn I.length
+        let active ← Fin.mOfFn (activeEpochCount I)
           (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))
         let fillers ← sampleFillers I H
         fixedMaterialInteraction hash enc K I adv
@@ -608,7 +619,7 @@ private theorem ideal_interaction_active_extension [SampleableType H] [Sampleabl
     intro result hresult
     rcases result with ⟨⟨pp, starts, fillers⟩, table⟩
     dsimp only
-    let pair := GXMSS.Interval.keys hash I pp starts fillers
+    let pair := intervalKeys hash I pp starts fillers
     have hfresh := keyMaterial_ideal_cache I p ((pp, starts, fillers), table) hresult
     have hfixed := ideal_fixed_interaction_correspondence hash enc p K hretry I pair.2
       (adv.forge pair.1) SyncSignatureAlg.emptyHistory table hfresh
@@ -659,25 +670,26 @@ private theorem ideal_interaction_active_extension [SampleableType H] [Sampleabl
 
 private theorem direct_interaction_active_extension [SampleableType H] [SampleableType R]
     [DecidableEq H] (hash : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v)) :
-    SyncSignatureAlg.interaction (GXMSS.Interval.scheme hash enc K I) adv =ᵈ (do
+    SyncSignatureAlg.interaction (intervalScheme hash enc K I) adv =ᵈ (do
       let pp ← hash.thf.seedGen
-      let active ← Fin.mOfFn I.length
+      let active ← Fin.mOfFn (activeEpochCount I)
         (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))
       let fillers ← sampleFillers I H
       fixedMaterialInteraction hash enc K I adv
         (pp, GXMSS.Interval.extendStarts I active, fillers)) := by
   have hnormalize : SyncSignatureAlg.interaction
-      (GXMSS.Interval.scheme hash enc K I) adv = (do
+      (intervalScheme hash enc K I) adv = (do
         let pp ← hash.thf.seedGen
         let starts ← GXMSS.sampleStarts H h v
         let fillers ← sampleFillers I H
         fixedMaterialInteraction hash enc K I adv (pp, starts, fillers)) := by
     rw [SyncSignatureAlg.interaction_eq_keygen_bind]
-    change GXMSS.Interval.keygen hash I >>= _ = _
-    simp only [GXMSS.Interval.keygen, bind_assoc, pure_bind]
+    change intervalKeygen hash I >>= _ = _
+    simp only [intervalKeygen, bind_assoc, pure_bind]
     apply bind_congr
     intro pp
     apply bind_congr
@@ -694,7 +706,7 @@ private theorem direct_interaction_active_extension [SampleableType H] [Sampleab
   have hfull := EvalDistEq.bind_bind_swap (GXMSS.sampleStarts H h v) (sampleFillers I H)
     (fun starts fillers => fixedMaterialInteraction hash enc K I adv (pp, starts, fillers))
   have hactive := EvalDistEq.bind_bind_swap
-    (Fin.mOfFn I.length
+    (Fin.mOfFn (activeEpochCount I)
       (fun _ => Fin.mOfFn v (fun _ => ($ᵗ H)))) (sampleFillers I H)
     (fun active fillers => fixedMaterialInteraction hash enc K I adv
       (pp, GXMSS.Interval.extendStarts I active, fillers))
@@ -712,7 +724,8 @@ theorem ideal_interaction_correspondence_of_used_frontier [SampleableType H] [Sa
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ) (I : Interval h)
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)
@@ -732,7 +745,8 @@ theorem ideal_interaction_correspondence [SampleableType H] [SampleableType R]
     [DecidableEq (GXMSS.Interval.PRFDerived.Query PP M h v)]
     (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
-    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ) (I : Interval h)
+    (p : GXMSS.Interval.PRFDerived.Interpretation PP H R Response) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (adv : SyncSignatureAlg.UnforgeableAdversary unifSpec
       (PublicKey PP H) (Fin (2 ^ h)) M (Signature R H h v))
     (hseed : PublicSeedSamplingLaw hash p) (hstart : ChainStartSamplingLaw p)

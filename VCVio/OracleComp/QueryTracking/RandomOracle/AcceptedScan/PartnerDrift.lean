@@ -55,15 +55,12 @@ theorem storedDigest_rate_le (key : A → K) (decode : Y → Option D) (c : (A �
   have each (r : A) : Pr{let v ← $ᵗ Y}[hit r v] ≤ ε := by
     by_cases old : ∃ w d, c r = some w ∧ decode w = some d
     · obtain ⟨w, d, hw, hd⟩ := old
-      refine (prEvent_mono _ _ _ fun v h => ?_).trans (rate d)
-      obtain ⟨u, e, hu, he, hv⟩ := h
-      have eq := Option.some.inj (hu.symm.trans hw)
-      exact hv.trans ((eq ▸ he).symm.trans hd)
-    · have none : Pr{let v ← $ᵗ Y}[hit r v] = 0 := by
-        apply prEvent_eq_zero_of_forall_mem_support
-        rintro _ _ ⟨w, d, hw, hd, _⟩
-        exact old ⟨w, d, hw, hd⟩
-      simp [none]
+      refine (prEvent_mono _ _ _ ?_).trans (rate d)
+      rintro v ⟨u, e, hu, he, hv⟩
+      obtain rfl := Option.some.inj (hu.symm.trans hw)
+      exact hv.trans (he.symm.trans hd)
+    · exact (prEvent_eq_zero_of_forall_not _ (hit r) fun _ ⟨w, d, hw, hd, _⟩ =>
+        old ⟨w, d, hw, hd⟩).trans_le zero_le
   calc
     _ ≤ Pr{let v ← $ᵗ Y}[∃ r ∈ rows, hit r v] := by
       apply prEvent_mono
@@ -122,11 +119,8 @@ private theorem paired_gain (key : A → K) (decode : Y → Option D) (accepted 
       exact Or.inl ⟨r, Finset.mem_filter.mpr ⟨mem, noPair, w, d, hw, hd⟩, pick, pair⟩
   have oldBound : freshMean old ≤ ε * cachedMass accepted encode xs c := by
     refine (selection_gain_set_le accepted encode xs distinct c a cold key decode s ε
-      (fun _ hr => (Finset.mem_filter.mp hr).2) valid rate).trans ?_
-    apply mul_le_mul_right
-    apply prEvent_mono
-    rintro z ⟨r, hr, eq⟩
-    exact ⟨r, (Finset.mem_filter.mp hr).1, eq⟩
+      (fun _ hr => (Finset.mem_filter.mp hr).2) valid rate).trans (mul_le_mul_right ?_ _)
+    exact prEvent_mono _ _ _ fun z ⟨r, hr, eq⟩ => ⟨r, (Finset.mem_filter.mp hr).1, eq⟩
   calc
     _ = partneredMass key decode accepted encode xs c +
         freshMean (fun v => Pr{let z ← run (update v)}[hit (update v) z.1 ∧ ¬hit c z.1]) := gain
@@ -153,8 +147,8 @@ theorem partnered_mass_drift (key : A → K) (decode : Y → Option D) (accepted
   let update := fun v => c.cacheQuery a v
   let run (v : Y) := (simulateQ randomOracle (scan accepted encode xs)).run (update v)
   let new (v : Y) := Pr{let z ← run v}[z.1 = some target ∧ Partner key decode (update v) a]
-  have selected (o : Option X) : (∃ r, o = some r ∧ encode r = a) ↔ o = some target := by
-    exact ⟨fun ⟨r, eq, addr⟩ => inj addr ▸ eq, fun eq => ⟨target, eq, rfl⟩⟩
+  have selected (o : Option X) : (∃ r, o = some r ∧ encode r = a) ↔ o = some target :=
+    ⟨fun ⟨r, eq, addr⟩ => inj addr ▸ eq, fun eq => ⟨target, eq, rfl⟩⟩
   have gain := paired_gain key decode accepted encode xs distinct c a cold ε valid rate
   dsimp only at gain
   simp_rw [selected] at gain

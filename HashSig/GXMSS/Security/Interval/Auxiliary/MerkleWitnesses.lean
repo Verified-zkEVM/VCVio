@@ -29,8 +29,8 @@ namespace GXMSS.Interval.MerkleWitnesses
 
 open GXMSS.IntervalMerkle PerfectMerkleTree
 
-variable {PP T X H : Type} {h w v : ℕ} (P : HashInstance PP T X H h w v) (I : Interval h)
-  (pp : PP)
+variable {PP T X H : Type} {h w v : ℕ} (P : HashInstance PP T X H h w v)
+  (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
 
 /-! ## The digest an opening reaches at the frontier node -/
 
@@ -43,7 +43,7 @@ the climb from the hashed leaf along the first `frontierLevel I e` entries of th
 /-- If an opening at an inactive epoch recovers the root, then the climb from its digest at the
 frontier node, along the rest of the path through the tree with fillers, gives the root. -/
 private theorem climb_above_frontier (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (e : Fin (2 ^ h)) (he : ¬ Epoch.IsActive I e) (ys : Fin v → H) (auth : Fin h → H)
+    (e : Fin (2 ^ h)) (he : e ∉ I) (ys : Fin v → H) (auth : Fin h → H)
     (hroot : P.recoverRoot pp e ys auth = root P I pp xs fillers) :
     climb (fun j i => node P I pp fillers (frontierLevel I e + j) i)
       (e.val / 2 ^ frontierLevel I e) (openingFrontierDigest P I pp e ys auth)
@@ -82,7 +82,7 @@ frontier node. `findAboveFrontier` returns a height `q > 0`, the two child diges
 the node of height `frontierLevel I e + q` on the path of `e`, and a different pair with the same
 hash at that node. -/
 theorem findAboveFrontier_oriented_sound [DecidableEq H] (xs : Fin (2 ^ h) → Fin v → H)
-    (fillers : Fillers I H) (e : Fin (2 ^ h)) (he : ¬ Epoch.IsActive I e) (ys : Fin v → H)
+    (fillers : Fillers I H) (e : Fin (2 ^ h)) (he : e ∉ I) (ys : Fin v → H)
     (auth : Fin h → H) (hroot : P.recoverRoot pp e ys auth = root P I pp xs fillers)
     (hne : openingFrontierDigest P I pp e ys auth ≠ fillers (frontierOf I e he)) :
     ∃ (q : ℕ) (second : H × H) (_ : 0 < q) (hle : frontierLevel I e + q ≤ h),
@@ -144,7 +144,7 @@ it, and the value has no meaning. -/
 
 /-- At an inactive epoch whose frontier node is above the leaves, the digest an opening reaches at
 the frontier node is the pair hash of `openingFrontierPair` at that node. -/
-theorem openingFrontierDigest_eq_nodeHash (e : Fin (2 ^ h)) (he : ¬ Epoch.IsActive I e)
+theorem openingFrontierDigest_eq_nodeHash (e : Fin (2 ^ h)) (he : e ∉ I)
     (hz : 0 < frontierLevel I e) (ys : Fin v → H) (auth : Fin h → H) :
     openingFrontierDigest P I pp e ys auth =
       P.nodeHash pp (frontierOf I e he).val.1 (frontierOf I e he).val.2
@@ -165,7 +165,7 @@ theorem openingFrontierDigest_eq_nodeHash (e : Fin (2 ^ h)) (he : ¬ Epoch.IsAct
 epoch `e`: an endpoint vector whose leaf hash is the filler when the node is a leaf, and a pair
 whose hash at the node is the filler when it is above the leaves. -/
 @[expose] def IsFrontierPreimage (fillers : Fillers I H) (e : Fin (2 ^ h))
-    (he : ¬ Epoch.IsActive I e) : (Fin v → H) ⊕ (H × H) → Prop
+    (he : e ∉ I) : (Fin v → H) ⊕ (H × H) → Prop
   | .inl vector =>
     frontierLevel I e = 0 ∧ P.leafHash pp e vector = fillers (frontierOf I e he)
   | .inr pair =>
@@ -177,7 +177,7 @@ whose hash at the node is the filler when it is above the leaves. -/
 at the frontier node equals the filler: the endpoint vector when the node is a leaf, and
 `openingFrontierPair` otherwise. The result is `none` when the digest differs from the filler. -/
 @[expose] def openingFrontierPreimage [DecidableEq H] (fillers : Fillers I H) (e : Fin (2 ^ h))
-    (he : ¬ Epoch.IsActive I e) (ys : Fin v → H) (auth : Fin h → H) :
+    (he : e ∉ I) (ys : Fin v → H) (auth : Fin h → H) :
     Option ((Fin v → H) ⊕ (H × H)) :=
   if openingFrontierDigest P I pp e ys auth = fillers (frontierOf I e he) then
     some (if frontierLevel I e = 0 then .inl ys else .inr (openingFrontierPair P I pp e ys auth))
@@ -185,7 +185,7 @@ at the frontier node equals the filler: the endpoint vector when the node is a l
 
 /-- Every input that `openingFrontierPreimage` returns is a preimage of the filler. -/
 theorem openingFrontierPreimage_sound [DecidableEq H] (fillers : Fillers I H) (e : Fin (2 ^ h))
-    (he : ¬ Epoch.IsActive I e) (ys : Fin v → H) (auth : Fin h → H)
+    (he : e ∉ I) (ys : Fin v → H) (auth : Fin h → H)
     (raw : (Fin v → H) ⊕ (H × H))
     (hraw : openingFrontierPreimage P I pp fillers e he ys auth = some raw) :
     IsFrontierPreimage P I pp fillers e he raw := by

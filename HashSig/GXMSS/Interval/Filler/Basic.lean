@@ -52,49 +52,53 @@ instance (f : Family) [SampleableType H] : SampleableType (Input f H v) := by
 
 /-- A frontier node belongs to the endpoint-vector family at height zero and to the child-pair
 family above it. -/
-@[expose] def HasFamily (f : Family) {I : Interval h} (node : Subtree.FrontierNode I) : Prop :=
+@[expose] def HasFamily (f : Family) {I : NonemptyInterval (Fin (2 ^ h))}
+    (node : Subtree.FrontierNode I) : Prop :=
   match f with
   | .endpointVector => node.val.1.val = 0
   | .childPair => 0 < node.val.1.val
 
-instance (f : Family) (I : Interval h) (node : Subtree.FrontierNode I) :
+instance (f : Family) (I : NonemptyInterval (Fin (2 ^ h))) (node : Subtree.FrontierNode I) :
     Decidable (HasFamily f node) := by
   cases f <;> unfold HasFamily <;> infer_instance
 
 /-- A frontier node belongs to exactly one family. -/
-@[simp] theorem hasFamily_other_iff (f : Family) {I : Interval h} (node : Subtree.FrontierNode I) :
+@[simp] theorem hasFamily_other_iff (f : Family) {I : NonemptyInterval (Fin (2 ^ h))}
+    (node : Subtree.FrontierNode I) :
     HasFamily f.other node ↔ ¬ HasFamily f node := by
   cases f <;> simp [HasFamily, Family.other, Nat.pos_iff_ne_zero]
 
 /-- The frontier nodes of one family. -/
-@[expose] def Target (f : Family) (I : Interval h) :=
+@[expose] def Target (f : Family) (I : NonemptyInterval (Fin (2 ^ h))) :=
   { node : Subtree.FrontierNode I // HasFamily f node }
 
-instance (f : Family) (I : Interval h) : Fintype (Target f I) :=
+instance (f : Family) (I : NonemptyInterval (Fin (2 ^ h))) : Fintype (Target f I) :=
   inferInstanceAs (Fintype { node : Subtree.FrontierNode I // HasFamily f node })
 
-instance (f : Family) (I : Interval h) : DecidableEq (Target f I) :=
+instance (f : Family) (I : NonemptyInterval (Fin (2 ^ h))) : DecidableEq (Target f I) :=
   inferInstanceAs (DecidableEq { node : Subtree.FrontierNode I // HasFamily f node })
 
-instance (f : Family) (h : ℕ) : IsEmpty (Target f (Interval.full h)) where
+instance (f : Family) (h : ℕ) : IsEmpty (Target f (⊤ : NonemptyInterval (Fin (2 ^ h)))) where
   false n := isEmptyElim n.val
 
 /-- The Merkle address of a target: its height and its index at that height. -/
-@[expose] def address {f : Family} {I : Interval h} (n : Target f I) :
+@[expose] def address {f : Family} {I : NonemptyInterval (Fin (2 ^ h))} (n : Target f I) :
     Fin (h + 1) × Fin (2 ^ h) :=
   n.val.val
 
 /-- Distinct targets have distinct addresses. -/
-theorem address_injective (f : Family) (I : Interval h) :
+theorem address_injective (f : Family) (I : NonemptyInterval (Fin (2 ^ h))) :
     Function.Injective (address (f := f) (I := I)) :=
   fun _ _ hab => Subtype.ext (Subtype.ext hab)
 
 /-- The tree tweak at a target's address. -/
-@[expose] def tweak (P : HashInstance PP T X H h w v) {f : Family} {I : Interval h}
+@[expose] def tweak (P : HashInstance PP T X H h w v) {f : Family}
+    {I : NonemptyInterval (Fin (2 ^ h))}
     (n : Target f I) : T := P.treeTweak (address n)
 
 /-- Distinct targets have distinct tree tweaks. -/
-theorem tweak_injective (P : HashInstance PP T X H h w v) (f : Family) (I : Interval h) :
+theorem tweak_injective (P : HashInstance PP T X H h w v) (f : Family)
+    (I : NonemptyInterval (Fin (2 ^ h))) :
     Function.Injective (tweak P (f := f) (I := I)) :=
   P.treeTweak.injective.comp (address_injective f I)
 
@@ -105,14 +109,15 @@ theorem tweak_injective (P : HashInstance PP T X H h w v) (f : Family) (I : Inte
   | .childPair => P.pairInput
 
 /-- The number of frontier nodes of one family. -/
-@[expose] def targetCapacity (f : Family) (I : Interval h) : ℕ := Fintype.card (Target f I)
+@[expose] def targetCapacity (f : Family) (I : NonemptyInterval (Fin (2 ^ h))) : ℕ := Fintype.card
+    (Target f I)
 
 /-- The full interval has no target of either family. -/
 @[simp] theorem targetCapacity_full (f : Family) (h : ℕ) :
-    targetCapacity f (Interval.full h) = 0 := Fintype.card_eq_zero
+    targetCapacity f (no_index (⊤ : NonemptyInterval (Fin (2 ^ h)))) = 0 := Fintype.card_eq_zero
 
 /-- The two families partition the inactive frontier. -/
-theorem targetCapacity_endpointVector_add_childPair (I : Interval h) :
+theorem targetCapacity_endpointVector_add_childPair (I : NonemptyInterval (Fin (2 ^ h))) :
     targetCapacity .endpointVector I + targetCapacity .childPair I =
       Fintype.card (Subtree.FrontierNode I) := by
   rw [targetCapacity, targetCapacity, ← Fintype.card_sum]
@@ -120,13 +125,14 @@ theorem targetCapacity_endpointVector_add_childPair (I : Interval h) :
     (Equiv.subtypeEquivRight (hasFamily_other_iff .endpointVector))).trans (Equiv.sumCompl _)
 
 /-- The two families together have at most one target for each inactive epoch. -/
-theorem targetCapacity_endpointVector_add_childPair_le (I : Interval h) :
-    targetCapacity .endpointVector I + targetCapacity .childPair I ≤ 2 ^ h - I.length :=
+theorem targetCapacity_endpointVector_add_childPair_le (I : NonemptyInterval (Fin (2 ^ h))) :
+    targetCapacity .endpointVector I + targetCapacity .childPair I ≤ 2 ^ h - activeEpochCount I :=
   (targetCapacity_endpointVector_add_childPair I).trans_le (frontier_card_le_inactive I)
 
 /-- The two families together have at most `2 * h` targets, at most two at each height below the
 root. -/
-theorem targetCapacity_endpointVector_add_childPair_le_two_mul (I : Interval h) :
+theorem targetCapacity_endpointVector_add_childPair_le_two_mul
+    (I : NonemptyInterval (Fin (2 ^ h))) :
     targetCapacity .endpointVector I + targetCapacity .childPair I ≤ 2 * h :=
   (targetCapacity_endpointVector_add_childPair I).trans_le (frontier_card_le_two_mul I)
 
