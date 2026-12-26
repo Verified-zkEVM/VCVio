@@ -37,6 +37,12 @@ oracle at `2c*` and `2c* + 1` distinguishes the challenge key. Every OW-PCVA adv
 probability at most `1/2`.
 
 The main theorem `IND_CCA_Advantage_le` is assembled from these hops by the triangle inequality.
+
+## References
+
+* [HHK17] D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki-Okamoto
+  Transformation*, TCC 2017, [ePrint 2017/604](https://eprint.iacr.org/2017/604), November 2, 2021
+  revision: Section 3.2.3, Theorem 3.4 and Theorem 3.6.
 -/
 
 public section
