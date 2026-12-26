@@ -38,6 +38,7 @@ public import LatticeCrypto.MLDSA.Concrete.Sampling
 public import LatticeCrypto.MLDSA.Concrete.VerifyBytes
 public import LatticeCrypto.MLDSA.Encoding
 public import LatticeCrypto.MLDSA.LowPartBound
+public import LatticeCrypto.MLDSA.MaskUnit
 public import LatticeCrypto.MLDSA.Params
 public import LatticeCrypto.MLDSA.Primitives
 public import LatticeCrypto.MLDSA.Scheme

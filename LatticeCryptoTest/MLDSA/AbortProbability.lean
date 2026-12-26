@@ -8,6 +8,7 @@ module
 public import LatticeCrypto.MLDSA.AbortProbability
 public import LatticeCrypto.MLDSA.LowPartBound
 public import LatticeCrypto.MLDSA.UniformMaskProduct
+public import LatticeCrypto.MLDSA.MaskUnit
 public import Extern.MLDSA.Laws
 
 /-!
@@ -18,7 +19,8 @@ every valid ML-DSA-65 or ML-DSA-87 key. Integer comparisons enclose the response
 passing probability at all three parameter sets to ten decimal places. For ML-DSA-65,
 estimates for LowBits and hint weight alone bound the remaining rejection probability.
 At the concrete NTT, the uniform-matrix LowBits failure bound applies to a fixed mask with a
-unit coordinate with no extra term.
+unit coordinate with no extra term. For the mask that the scheme samples at ML-DSA-44, the extra
+term is at most `2^-40`.
 -/
 
 public section
@@ -148,6 +150,21 @@ theorem uniformMatrix_lowBits_failure_le_of_unit (prims : Primitives mldsa65)
   have h0 : Pr{let y' ← (pure y : ProbComp (RqVec mldsa65.l))}[¬ ∃ j, IsUnit (y'.get j)] = 0 := by
     simpa using ⟨j₀, hy⟩
   rwa [h0, add_zero] at h
+
+/-- At ML-DSA-44 and the concrete NTT, the mask that the identification scheme samples fails the
+LowBits gate over a uniform matrix with at most the failure probability on a uniform vector plus
+`2^-40`. The bound and the parameter-set evaluation compose through ordinary imports. -/
+example (prims : Primitives mldsa44) (b : RqVec mldsa44.k) :
+    Pr{let y ← sampleMaskVec mldsa44.l mldsa44.gamma1;
+        let A ← $ᵗ (TqMatrix mldsa44.k mldsa44.l)}[
+      mldsa44.gamma2 - mldsa44.beta ≤
+        polyVecNorm (prims.lowBitsVec (concreteNTTRingOps.coeffMatVecMul A y - b))] ≤
+    Pr{let w ← $ᵗ (RqVec mldsa44.k)}[
+      mldsa44.gamma2 - mldsa44.beta ≤ polyVecNorm (prims.lowBitsVec w)] + ((2 : ℝ≥0∞) ^ 40)⁻¹ := by
+  let : NTTRingLaws concreteNTTRingOps := concreteNTTRingLaws
+  have h := prEvent_uniformMatrix_sampleMaskVec_lowBits_failure_le prims concreteNTTRingOps
+    (by norm_num [mldsa44, ParameterSet.params, modulus]) b
+  rwa [maskNoUnit_mldsa44_eq] at h
 
 end UniformMatrixLowBits
 

@@ -136,6 +136,13 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   For an independent random mask, `prEvent_uniformMatrix_lowBits_failure_le` adds the probability
   that the mask has no unit coordinate to the failure probability on a uniform output vector.
   A fixed public key need not give uniform LowBits.
+- [MaskUnit.lean](../../LatticeCrypto/MLDSA/MaskUnit.lean) bounds that term for the mask the
+  scheme samples. When `2γ₁ < q`, no component of `y ← sampleMaskVec ℓ γ₁` is a unit of R_q
+  with probability at most `(256/(2γ₁))^ℓ` (`prEvent_sampleMaskVec_not_exists_isUnit_le`): a
+  non-unit has a zero NTT coordinate, and each coordinate vanishes for at most one constant
+  coefficient once the others are fixed. The bound is `2^-40`, `2^-60` and `2^-84` at ML-DSA-44,
+  65 and 87. `prEvent_uniformMatrix_sampleMaskVec_lowBits_failure_le` puts it into the LowBits
+  estimate.
 - [LowPartBound.lean](../../LatticeCrypto/MLDSA/LowPartBound.lean) proves that the
   `‖c·t₀‖∞ < γ₂` gate always passes at valid ML-DSA-65 and ML-DSA-87 keys for challenges
   with `‖c‖₁ ≤ τ`, as guaranteed by the concrete sampler. The low-bits and hint-weight
