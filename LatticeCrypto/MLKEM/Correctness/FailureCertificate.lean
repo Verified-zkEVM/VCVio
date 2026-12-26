@@ -12,21 +12,27 @@ public import LatticeCrypto.MLKEM.Correctness.CoefficientModel
 
 This file holds the counting definitions shared by the three parameter-set certificates
 (`FailureCertificate/MLKEM512.lean`, `MLKEM768.lean`, `MLKEM1024.lean`), together with the
-exact-arithmetic lemma that turns a natural-number inequality into the FIPS 203 failure bound.
+exact-arithmetic lemma that turns a natural-number inequality into a bound by
+`2 · fips203FailureBound E`.
 
-The counts are for one coefficient of the K-PKE decryption noise. The noise coefficient is a
-sum of `2·k·n + 1` independent terms (see `CoefficientModel`); its distribution is packed into one
-natural number by `packedNoise`. `failBitMass w b P` is the packed mass of the residues that make
-the one-bit decoder return the wrong bit `b`, and `failMass w P` adds the two bit values.
+The counts are for one coefficient of the K-PKE decryption noise. The model takes this coefficient
+as a sum of `2·k·n + 1` independent terms (see `CoefficientModel`), and `packedNoise` computes the
+packed distribution of the sum as one natural number. `failBitMass w b P` applies `rangeMass` to the
+residues for which the one-bit decoder returns the wrong bit when the message bit is `b`.
+`failMass w P` adds the results for the two bit values.
 
 `noiseTotal` is the total mass of the noise. The certificate for a parameter set states
 `(256 · failMass w P) ^ 5 · 2 ^ E ≤ (2 · noiseTotal) ^ 5`. Each parameter-set module checks it
-by kernel evaluation, together with the consistency checks `noiseTotal < 2 ^ w - 1`,
-`P % (2 ^ w - 1) = noiseTotal` and `failMass w P ≤ noiseTotal`. The lemma
+by kernel evaluation, together with the no-carry condition `noiseTotal < 2 ^ w - 1` and the
+consistency checks `P % (2 ^ w - 1) = noiseTotal` and `failMass w P ≤ noiseTotal`. The lemma
 `div_le_two_mul_fips203FailureBound` turns the certificate into
 `256 · failMass / noiseTotal ≤ 2 · fips203FailureBound E`, where `fips203FailureBound E = 2^(-E/5)`.
-The consistency checks are not a proof that `P` encodes the noise distribution; see
-`CoefficientModel`.
+By the argument in `CoefficientModel`, the no-carry condition makes the digits of `P` the counts of
+the model's noise distribution and the extraction of the failing mass exact. That argument is not
+formalized in Lean.
+
+`fips203FailureBound E` is a numerical threshold. FIPS 203, Table 1, lists these values as
+decapsulation failure rates of ML-KEM. The certificates do not prove a decapsulation failure rate.
 -/
 
 public section
@@ -41,7 +47,8 @@ open MLKEM.Concrete MLKEM.Correctness.CoefficientModel
 
 /-! ## Failure exponent -/
 
-/-- The FIPS 203 failure bound `2^(-E/5)` for exponent `E`, as an extended nonnegative real. -/
+/-- The number `2^(-E/5)` as an extended nonnegative real. At `E = 694`, `824` and `874` it is the
+numerical value in FIPS 203, Table 1, for ML-KEM-512, ML-KEM-768 and ML-KEM-1024. -/
 @[expose] noncomputable def fips203FailureBound (E : ℕ) : ℝ≥0∞ := (2 : ℝ≥0∞) ^ (-(E : ℝ) / 5)
 
 /-- Certificate inequality to failure bound: if `(n · F)^5 · 2^E ≤ (2 · D)^5` in `ℕ`, then
@@ -93,11 +100,11 @@ the wrong bit when the message bit is `b`. The decoder is `compress 1 (decompres
 `[failStart b, failStart b + failLen b)`, as `failInterval_bit0` and `failInterval_bit1` check. -/
 @[expose] def failLen (b : ℕ) : ℕ := if b = 0 then 1664 else 1665
 
-/-- Failing mass for message bit `b` in a packed distribution `P` with digit width `w`: the mass
-of the failing interval, computed by `rangeMass`. -/
+/-- Failing mass for message bit `b` in a packed distribution `P` with digit width `w`, computed by
+`rangeMass`: the digit sum of the failing interval modulo `2^w − 1`. -/
 @[expose] def failBitMass (w b P : ℕ) : ℕ := rangeMass w (failStart b) (failLen b) P
 
-/-- Failing mass summed over both message bit values. -/
+/-- Sum of the failing masses `failBitMass` for the two message bit values. -/
 @[expose] def failMass (w P : ℕ) : ℕ := failBitMass w 0 P + failBitMass w 1 P
 
 /-- The failing residues for message bit `0` are exactly `[833, 2497)`, for every `r < q`. -/

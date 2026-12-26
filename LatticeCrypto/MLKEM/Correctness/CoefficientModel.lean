@@ -17,27 +17,37 @@ For one coefficient `i`, the decryption noise of `NoiseIdentity` is
 
 `N_i = (eᵀy)_i + e₂,i + ε_v,i − (sᵀe₁)_i − (sᵀε_u)_i`,
 
-which the model treats as a sum over `Z_q` of `2·k·n + 1` independent product or sum terms, where
-`n = 256`:
+which the model treats as a sum over `Z_q` of `2·k·n + 1` independent terms, where `n = 256`:
 
-* `e_j · y_j` (negacyclic products of two CBD polynomials, `k·n` of them);
-* `s_j · (−(e₁,j + ε_u,j))` (`k·n` of them, the minus sign of `−sᵀe₁ − sᵀε_u` carried by the
-  negated second factor);
-* `e₂ + ε_v` (one term, coefficientwise).
+* `k·n` scalar products of two CBD samples, from `eᵀy`. This is a sum of `k` negacyclic polynomial
+  products, and each contributes `n` scalar products to coefficient `i`.
+* `k·n` scalar products of a CBD sample with a sample of `−(e₁ + ε_u)`, from `−sᵀe₁ − sᵀε_u`. The
+  second factor carries the minus sign.
+* One term `e₂ + ε_v`.
 
-Each term is a distribution on `Z_q`, stored as a sparse list of `(residue, count)` pairs.
-Products of independent `Z_q`-valued terms are convolutions on the additive group `Z_q`, and the
-count of `N_i = r` is the coefficient of `X^r` in the product of all these convolutions. The
-count is computed by packing a distribution into one natural number, `P = Σ_r c_r · 2^{w·r}` with
-digit width `w`. Multiplication of packed numbers, reduced modulo `2^{w·q} − 1`, is then cyclic
-convolution on `Z_q`.
+The model omits the signs that negacyclic reduction gives to the scalar products, because the CBD
+factor of each product is symmetric.
 
-Exact digit extraction requires a no-carry condition: every digit of every intermediate packed
-number stays below `2^w`. That condition is not proved here. The parameter-set certificates
-(`FailureCertificate/MLKEM*.lean`) instead check three facts by `decide +kernel` on the computed
-packed value `P`. The total mass `D` is below `2^w - 1`, `P % (2^w - 1) = D`, and the failing
-mass is at most `D`. These are checks on the computed numbers; the link between `rangeMass` and
-the naive count is not established in Lean.
+Each term is a distribution on `Z_q`, stored as a sparse list of `(residue, count)` pairs. Two
+operations combine independent samples. `mulDist` gives the distribution of a product of two samples
+by multiplying residues. A sum of samples has the additive convolution of their distributions. The
+count of `N_i = r` is therefore the coefficient of `X^r` in the product, modulo `X^q − 1`, of the
+generating polynomials of the terms. This count is computed by packing a distribution into one
+natural number, `P = Σ_r c_r · B^r` with `B = 2^w` for a digit width `w`. Multiplication of packed
+numbers modulo `B^q − 1` represents additive convolution on `Z_q`.
+
+The packed result has the convolution counts as its digits when their total is below `B − 1` (see
+`cycMul`). `rangeMass` returns the sum of a range of digits modulo `B − 1`, which is the ordinary
+digit sum only when that sum is below `B − 1`.
+
+The parameter-set certificates (`FailureCertificate/MLKEM*.lean`) check three facts about the
+computed packed value `P` by `decide +kernel`. The total mass `D` is below `B − 1`,
+`P % (B − 1) = D`, and the failing mass computed by `rangeMass` is at most `D`. The first is the
+no-carry condition. Every term has mass at least `1`, so every partial product that `P` depends on
+has mass at most `D`, and the exponents `k·n` are below `2^64`. Every `cycMul` and `cycPow` step is
+then exact, and the digits of `P` are the convolution counts of the model. Every range of digits
+sums to at most `D`, so `rangeMass` returns it exactly. This induction is not formalized in Lean.
+The other two facts are consistency checks that follow from the first.
 
 The packed definitions are checked against naive list convolution on toy sizes in this file.
 The full-size packed counts are computed by kernel evaluation, not proved equal to the naive
@@ -66,8 +76,10 @@ abbrev SparseDist := List (Nat × Nat)
 @[expose] def SparseDist.mass (A : SparseDist) : Nat :=
   A.foldl (fun s p => s + p.2) 0
 
-/-- The centred binomial distribution CBD_η: the value `v ∈ [-η, η]` has count
-`C(2η, η + v)`, stored at residue `v mod q`. -/
+/-- The centred binomial distribution CBD_η, for `η ≤ q`: the value `v ∈ [-η, η]` has count
+`C(2η, η + v)`, stored at residue `v mod q`. The condition `η ≤ q` keeps the natural-number
+subtraction in `j + q - η` from truncating, where `j = η + v`. The approved parameter sets satisfy
+it, with `η ≤ 3` and `q = 3329`. -/
 @[expose] def cbdDist (q η : Nat) : SparseDist :=
   (List.range (2 * η + 1)).map fun j => ((j + q - η) % q, Nat.choose (2 * η) j)
 
@@ -122,12 +134,16 @@ digit width `histWidth`, and then unpacked to nonzero digits. -/
 @[expose] def packList (w : Nat) (l : List Nat) : Nat :=
   l.foldr (fun c acc => c + Nat.shiftLeft acc w) 0
 
-/-- Cyclic convolution of two packed distributions on `Z_q`: multiplication modulo
-`2^{w·q} − 1`. This is exact whenever every digit of the true product stays below `2^w`. -/
+/-- Cyclic convolution of two packed distributions on `Z_q`: multiplication modulo `B^q − 1`, where
+`B = 2^w`. The result is the packed convolution, with the convolution counts as its digits, when
+every count is below `B` and the counts are not all `B − 1`. If all `q` counts are `B − 1`, their
+packing is `B^q − 1`, which reduces to `0`. For `q > 0`, it is sufficient that the total mass of the
+convolution, which is the product of the two input masses, is below `B − 1`. -/
 @[expose] def cycMul (w q x y : Nat) : Nat :=
   (x * y) % (Nat.shiftLeft 1 (w * q) - 1)
 
-/-- Fuel-bounded binary exponentiation for `cycMul`. -/
+/-- Fuel-bounded binary exponentiation for `cycMul`. The recursion reads one bit of the exponent per
+unit of fuel, so the exponent must be below `2^fuel`. -/
 @[expose] def cycPowAux (w q : Nat) : Nat → Nat → Nat → Nat
   | 0, _, _ => 1
   | fuel + 1, a, e =>
@@ -136,8 +152,8 @@ digit width `histWidth`, and then unpacked to nonzero digits. -/
         let h := cycPowAux w q fuel (cycMul w q a a) (e / 2)
         if e % 2 = 1 then cycMul w q a h else h
 
-/-- `a^e` under `cycMul`, that is the `e`-fold cyclic convolution power. The fuel `64` bounds
-the bit length of `e`. -/
+/-- `a^e` under `cycMul`, that is the `e`-fold cyclic convolution power, for `e < 2^64`. The fuel is
+`64`, so the recursion reads only the low 64 bits of `e` and ignores any higher bits. -/
 @[expose] def cycPow (w q a e : Nat) : Nat :=
   cycPowAux w q 64 a e
 
@@ -150,9 +166,10 @@ checks; the certificate never builds this list. -/
 @[expose] def digitList (w q P : Nat) : List Nat :=
   (List.range q).map fun r => digitAt w r P
 
-/-- Mass of the digit range `[lo, lo + len)` of a packed distribution with digit width `w`, read
-as one number modulo `2^w − 1`. Because `2^w ≡ 1`, this is the digit sum of the range whenever that
-sum is below `2^w − 1`, which is the no-carry condition checked per parameter set. -/
+/-- The sum of the digits of `P` at positions `[lo, lo + len)`, modulo `B − 1`, where `B = 2^w` is
+the digit base. The digit range is read as one number and reduced modulo `B − 1`, where `B ≡ 1`. The
+result equals the ordinary digit sum only when that sum is below `B − 1`. This definition does not
+check that condition. -/
 @[expose] def rangeMass (w lo len P : Nat) : Nat :=
   (Nat.shiftRight P (w * lo) % Nat.shiftLeft 1 (w * len)) % (Nat.shiftLeft 1 w - 1)
 

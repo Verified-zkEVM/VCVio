@@ -12,14 +12,20 @@ public import LatticeCrypto.MLKEM.Correctness.FailureCertificate
 
 The packed noise distribution of one coefficient of the ML-KEM-1024 K-PKE decryption noise
 (`k = 4`, `η1 = 2`, `η2 = 2`, `d_u = 11`, `d_v = 5`) has digit width `w = 28400`, which exceeds
-`log₂ D ≈ 28381`. Three facts make the range extraction exact:
+`log₂ D ≈ 28381`. The certificate checks three facts:
 
-* `noiseTotal1024_lt`: the total mass `D` is below `2^w − 1`, so the digit sums do not carry.
-* `packed1024_mod`: the packed distribution reduces modulo `2^w − 1` to `D`, its total mass.
-* `failMass1024_le`: the failing mass is at most `D`.
+* `noiseTotal1024_lt`: the total mass `D` is below `2^w − 1`. This is the no-carry condition.
+* `packed1024_mod`: the packed value is congruent to `D` modulo `2^w − 1`.
+* `failMass1024_le`: the failing mass computed by `rangeMass` is at most `D`.
+
+By the argument in `CoefficientModel`, the first fact makes the digits of `packed1024` the counts
+of the model and the range extraction of `rangeMass` exact. That argument is not formalized in
+Lean. The other two facts are consistency checks that follow from the first.
 
 `certificate1024` is the exact `ℕ` inequality `(256 · F)^5 · 2^874 ≤ (2 · D)^5` for the failing mass
-`F = failMass 28400 packed1024`. `failureRatio1024` converts it into the FIPS 203 bound.
+`F = failMass 28400 packed1024`. `failureRatio1024` converts it into
+`256 · F / D ≤ 2 · 2^(-874/5)`, which is twice the numerical threshold for ML-KEM-1024 in FIPS 203,
+Table 1.
 
 All four `ℕ` facts are proved by one kernel evaluation, `checks1024`, so the packed distribution is
 computed once. The named theorems are its projections.
@@ -47,8 +53,9 @@ theorem checks1024 :
       (256 * failMass 28400 packed1024) ^ 5 * 2 ^ 874 ≤ (2 * noiseTotal 4 2 2 11 5) ^ 5 := by
   decide +kernel
 
-/-- The total mass `D` of the ML-KEM-1024 noise is below `2^28400 − 1`, so the packed digit sums
-do not carry and range masses are exact. -/
+/-- The total mass `D` of the ML-KEM-1024 noise is below `2^28400 − 1`. This is the no-carry
+condition for `packed1024`; `CoefficientModel` gives the argument, not formalized in Lean, that it
+makes the range extraction exact. -/
 theorem noiseTotal1024_lt : noiseTotal 4 2 2 11 5 < 2 ^ 28400 - 1 :=
   checks1024.1
 
@@ -56,7 +63,7 @@ theorem noiseTotal1024_lt : noiseTotal 4 2 2 11 5 < 2 ^ 28400 - 1 :=
 theorem packed1024_mod : packed1024 % (2 ^ 28400 - 1) = noiseTotal 4 2 2 11 5 :=
   checks1024.2.1
 
-/-- The failing mass of the packed ML-KEM-1024 distribution is at most the total mass `D`. -/
+/-- The failing mass that `failMass` computes from `packed1024` is at most the total mass `D`. -/
 theorem failMass1024_le : failMass 28400 packed1024 ≤ noiseTotal 4 2 2 11 5 :=
   checks1024.2.2.1
 
@@ -65,7 +72,8 @@ theorem certificate1024 :
     (256 * failMass 28400 packed1024) ^ 5 * 2 ^ 874 ≤ (2 * noiseTotal 4 2 2 11 5) ^ 5 :=
   checks1024.2.2.2
 
-/-- Per-coefficient decryption-failure ratio for ML-KEM-1024: `256 · F / D ≤ 2 · 2^(-874/5)`. -/
+/-- Failure ratio for ML-KEM-1024, `256 · F / D ≤ 2 · 2^(-874/5)`. The factor `256` accounts for the
+union over all coefficients, and `F` adds the failing masses of both bit values. -/
 theorem failureRatio1024 :
     ((256 : ℕ) : ℝ≥0∞) * (failMass 28400 packed1024 : ℝ≥0∞) / (noiseTotal 4 2 2 11 5 : ℝ≥0∞)
       ≤ 2 * fips203FailureBound 874 :=

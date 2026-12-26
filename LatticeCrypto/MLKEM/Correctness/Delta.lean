@@ -19,17 +19,18 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.Defs
 
 This module bounds the expected-maximum decryption-failure probability `δ` of the concrete ML-KEM
 K-PKE `KPKE.asExplicitCoins` by a per-coefficient premise, `KPKE.CoefficientFailureBound`. Here
-`δ` is the one in the `deltaCorrect` predicate of `AsymmEncAlg.ExplicitCoins`. The module then
-instantiates the premise with the numerical certificates of `FailureCertificate` at the three
-ML-KEM parameter sets.
+`δ` is the one in the `deltaCorrect` predicate of `AsymmEncAlg.ExplicitCoins`: the expectation over
+the key pair of the failure probability of the worst message under fresh uniform coins. The module
+then takes the premise at the counts computed in `FailureCertificate` for the three ML-KEM
+parameter sets.
 
 ## Main definitions
 
 * `KPKE.noiseOf`: the decryption noise polynomial for a key seed, coins, and an additive term.
 * `KPKE.coeffFails`: the event that one coefficient of one message bit decodes wrongly.
 * `KPKE.coeffFailProb`: the probability of `KPKE.coeffFails` over the coins for a fixed seed.
-* `KPKE.CoefficientFailureBound`: the premise, bounding the joint seed-and-coins probability of
-  a coefficient failure by the certificate counts divided by the total noise mass.
+* `KPKE.CoefficientFailureBound`: the premise, bounding the two bit-specific failure probabilities
+  of each coefficient over uniform seed and coins by given fractions `F₀/D` and `F₁/D`.
 
 ## Main statements
 
@@ -41,11 +42,22 @@ ML-KEM parameter sets.
 
 ## Status of the premise
 
-`KPKE.CoefficientFailureBound` is an **unproved** premise. It is not the uniform-independent
-compression heuristic of ML-KEM failure estimates. It directly bounds the per-coefficient failure
-probability of the honest experiment by the counts of the independent-sum noise model (see
-`FailureCertificate`). It does not follow from the ML-KEM definitions in Lean. The
-approach (decryption-failure bounds from the coefficient distributions of the noise) follows
+`KPKE.CoefficientFailureBound` is an **unproved** premise about the given `prims`. It bounds, for
+each coefficient, the two bit-specific failure probabilities over uniform seed and coins by the
+computed fractions. It asserts no independence and no equality of distributions. The comparison with
+the computed fractions is not derived here from a noise model, a compression heuristic, or the
+ML-KEM definitions.
+
+## Comparison with FIPS 203
+
+The bounds `2 · fips203FailureBound E` are twice the numerical thresholds in FIPS 203, Table 1. The
+factor two comes from adding the failure probabilities of both bit values, which gives a bound for
+every message. Table 1 gives decapsulation failure rates of ML-KEM. The results here concern
+decryption failure of K-PKE and do not prove a decapsulation failure rate.
+
+## References
+
+The approach (decryption-failure bounds from the coefficient distributions of the noise) follows
 Barbosa et al. and the BAIF `secure-messaging` development (`Beneficial-AI-Foundation/
 secure-messaging` at `ce61ea080e33`); the code here is written independently.
 -/
@@ -329,16 +341,16 @@ theorem prEvent_decryptBits_ne_le (ring : NTTRingOps)
 /-! ## Failure premise -/
 
 /-- Per-coefficient decryption-failure premise for the concrete K-PKE at the ring `ring` and
-primitives `prims`, with certificate counts `D` (total noise mass) and `F₀`, `F₁` (failing
-residue counts for bit `0` and bit `1`).
+primitives `prims`, with counts `D` (total noise mass) and `F₀`, `F₁` (failing masses for bit `0`
+and bit `1`).
 
-For every coefficient `i`, the probability over a uniform seed `d` and uniform coins `r` that
-coefficient `i` decodes wrongly is at most `F_b / D` for bit `b`.
+Fix a coefficient `i` and a bit `b`. The probability over a uniform seed `d` and uniform coins `r`
+that coefficient `i` decodes wrongly at bit `b` is at most `F_b / D`.
 
-This premise is **unproved**. It is not the uniform-independent compression heuristic used in
-ML-KEM failure estimates. It asserts the failure bound for the honest experiment directly, with
-the counts taken from the independent-sum noise model. It is not derived from the ML-KEM
-definitions in Lean, and the numerical certificates do not establish it. -/
+This premise is **unproved** at the computed counts. It bounds only these failure probabilities, for
+the given `prims`. It asserts no independence and no equality of distributions. The comparison is
+not derived from a noise model, a compression heuristic, or the ML-KEM definitions in Lean, and the
+numerical certificates do not establish it. -/
 @[expose] def CoefficientFailureBound (ring : NTTRingOps)
     (prims : Primitives params (concreteEncoding params)) (D F0 F1 : ℕ) : Prop :=
   ∀ i : Fin ringDegree,
@@ -368,8 +380,10 @@ theorem iSup_decrypt_fail_le (ring : NTTRingOps) [NTTRingLaws ring]
     decrypt_encrypt_eq_decryptBits ring hL prims]
   exact prEvent_decryptBits_ne_le ring hL prims d msg
 
-/-- Under the per-coefficient premise, the decryption-failure expectation over the key pair is at
-most `256 · (F₀ / D + F₁ / D)`, so `deltaCorrect` holds for every bound at least that large. -/
+/-- Under the per-coefficient premise, the expectation over the key pair of the worst-message K-PKE
+decryption-failure probability, with fresh uniform coins, is at most `256 · (F₀ / D + F₁ / D)`. So
+`deltaCorrect` holds for every bound at least that large. The factor `256` is the union over the
+coefficients, and the sum of the two fractions covers both bit values. -/
 theorem deltaCorrect_of_coefficientFailureBound (ring : NTTRingOps) [NTTRingLaws ring]
     (hL : (concreteEncoding params).Laws)
     (prims : Primitives params (concreteEncoding params)) (D F0 F1 : ℕ)
@@ -422,7 +436,9 @@ theorem mul_add_div_eq_of_add (k a b D : ℝ≥0∞) : k * (a / D + b / D) = k *
   ring
 
 /-- ML-KEM-512 K-PKE δ-correctness: `deltaCorrect` with `δ = 2 · 2^(-694/5)`, given the
-per-coefficient premise at the ML-KEM-512 noise counts. -/
+per-coefficient premise at the ML-KEM-512 noise counts. The bound is twice the numerical threshold
+in FIPS 203, Table 1. It concerns K-PKE decryption with fresh uniform coins, not the decapsulation
+failure rate of ML-KEM. -/
 theorem deltaCorrect_mlkem512
     (prims : Primitives mlkem512 (concreteEncoding mlkem512))
     (hModel : CoefficientFailureBound concreteNTTRingOps prims (noiseTotal 2 3 2 10 4)
@@ -441,7 +457,9 @@ theorem deltaCorrect_mlkem512
   rw [hrd, mul_add_div_eq_of_add, hF]
 
 /-- ML-KEM-768 K-PKE δ-correctness: `deltaCorrect` with `δ = 2 · 2^(-824/5)`, given the
-per-coefficient premise at the ML-KEM-768 noise counts. -/
+per-coefficient premise at the ML-KEM-768 noise counts. The bound is twice the numerical threshold
+in FIPS 203, Table 1. It concerns K-PKE decryption with fresh uniform coins, not the decapsulation
+failure rate of ML-KEM. -/
 theorem deltaCorrect_mlkem768
     (prims : Primitives mlkem768 (concreteEncoding mlkem768))
     (hModel : CoefficientFailureBound concreteNTTRingOps prims (noiseTotal 3 2 2 10 4)
@@ -460,7 +478,9 @@ theorem deltaCorrect_mlkem768
   rw [hrd, mul_add_div_eq_of_add, hF]
 
 /-- ML-KEM-1024 K-PKE δ-correctness: `deltaCorrect` with `δ = 2 · 2^(-874/5)`, given the
-per-coefficient premise at the ML-KEM-1024 noise counts. -/
+per-coefficient premise at the ML-KEM-1024 noise counts. The bound is twice the numerical threshold
+in FIPS 203, Table 1. It concerns K-PKE decryption with fresh uniform coins, not the decapsulation
+failure rate of ML-KEM. -/
 theorem deltaCorrect_mlkem1024
     (prims : Primitives mlkem1024 (concreteEncoding mlkem1024))
     (hModel : CoefficientFailureBound concreteNTTRingOps prims (noiseTotal 4 2 2 11 5)
