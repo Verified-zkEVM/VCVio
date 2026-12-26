@@ -18,9 +18,18 @@ fresh uniform coins from the output of a simulator `sim : ProbComp C`. The simul
 the public key nor the message. The distinguisher receives the public key, the message and the
 ciphertext.
 
-A small advantage says that the ciphertexts carry no information about the public key. This is
-the step used to prove that a KEM built from the scheme hides which public key a ciphertext was
-made for.
+The advantage belongs to one distinguisher. When it is small, that distinguisher accepts an honest
+encryption and a key- and message-independent simulation with nearly the same probability. A
+constant distinguisher has advantage zero for every scheme and simulator. Bounds for a class of
+distinguishers can be used in a separate key-hiding argument. This file proves no statement about
+the anonymity of a KEM.
+
+The game is a uniform-message, message-revealing PR-CPA game with a key-independent simulator. The
+experiment draws the message, and the distinguisher sees it. In the PKE game of Xagawa's
+Definition 2.4 and Figure 1, the adversary chooses the message after seeing the public key. In the
+`ds-ind` game of Definitions 2.5 and 2.6, the scheme is deterministic, the message comes from a
+distribution `D_M`, and the distinguisher does not receive it. Definition 2.5 also requires
+statistical disjointness, which is not part of the notion defined here.
 
 ## Main definitions
 
@@ -32,6 +41,11 @@ made for.
   by the simulator.
 * `AsymmEncAlg.ExplicitCoins.PR_CPA_Advantage`: the Boolean distance (`Measure.boolDist`) of the
   two experiments.
+
+## References
+
+* Keita Xagawa, *Anonymity of NIST PQC Round 3 KEMs*, EUROCRYPT 2022, IACR ePrint 2021/1323,
+  Definitions 2.4 to 2.6 and Figure 1.
 -/
 
 public section

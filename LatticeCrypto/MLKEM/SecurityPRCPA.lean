@@ -49,8 +49,8 @@ is easy.
 
 ## Main statement
 
-* `MLKEM.KPKE.PR_CPA_Advantage_le`: the PR-CPA advantage of every distinguisher is at most
-  `prCpaBound`.
+* `MLKEM.KPKE.PR_CPA_Advantage_le`: the PR-CPA advantage of each distinguisher `D` is at most
+  `prCpaBound ring prims D`.
 
 ## References
 
@@ -73,7 +73,11 @@ variable {params : Params} (ring : NTTRingOps) {encoding : Encoding params}
 variable (encoding) in
 /-- **The PR-CPA simulator of K-PKE.** Draw a uniform pair `(u, v)` over `R_q^k × R_q`, and
 compress and serialize it as K-PKE encryption does (FIPS 203 Algorithm 14, lines 22-23). It sees
-neither the public key nor the message. -/
+neither the public key nor the message.
+
+The pair is uniform before compression. The output is not claimed to be uniform over ciphertext
+byte strings. The proof of `PR_CPA_Advantage_le` shifts `v` by `μ = Decompress_1(ByteDecode_1(m))`
+before compression, so it needs only the uniform pair. -/
 @[expose]
 def uniformCiphertext : ProbComp (Ciphertext params encoding) := do
   let uv ← $ᵗ (RqVec params.k × Rq)
@@ -304,11 +308,16 @@ private theorem boolDist_le_add_six (μ₀ μ₁ μ₂ μ₃ μ₄ μ₅ μ₆ :
 /-- **PR-CPA security of the seed-expanded K-PKE.** No hypothesis on the parameter record, the
 transform operations `ring`, the encoding or the primitive bundle `prims` is needed. The PR-CPA
 advantage of every distinguisher `D` against the concrete K-PKE for the simulator
-`uniformCiphertext` is at most `prCpaBound`. That bound adds the advantages of
+`uniformCiphertext` is at most `prCpaBound ring prims D`. That bound adds the advantages of
 `prKeygenExpansionReduction` and `prKeygenRestoreReduction` against `keygenExpansion`, of
 `prEncExpansionReduction` against `encExpansion`, of `prKeysReduction` and
 `prKeysRestoreReduction` against `mlkemMLWEKeysSeeded`, and of `prEncReduction` against
-`mlkemMLWEEncSeeded`. -/
+`mlkemMLWEEncSeeded`.
+
+The bound depends on `D`, because each of the six reductions runs `D`. When it is small, `D` accepts
+an honest encryption and a key- and message-independent simulation with nearly the same probability.
+Bounds for a class of distinguishers can be used in a separate key-hiding argument. The theorem is
+not an anonymity statement for ML-KEM. -/
 theorem PR_CPA_Advantage_le :
     (asExplicitCoins params ring encoding prims).PR_CPA_Advantage (uniformCiphertext encoding) D ≤
       prCpaBound ring prims D := by
