@@ -42,6 +42,8 @@ All declarations below are in the namespace `OracleComp.ProgramLogic.Relational`
   plus the probability that the first run ends in a bad state.
 * `measureETVDist_simulateQ_run'_le_prEvent_bad_of_relTriple`: the outputs of the two runs are
   within the probability that the first run ends in a bad state in total variation.
+* `prEvent_and_not_le_of_relTriple`, `measureETVDist_map_le_prEvent_of_relTriple`: the event
+  transfer and the distance bound for any coupling up to a bad event of the first computation.
 -/
 
 public section
@@ -137,6 +139,15 @@ theorem prEvent_simulateQ_run_right_le_add_prEvent_bad {σ₁ σ₂ : Type}
     (fun t s hb => (ae_mem_support ((impl₁ t).run s)).mono fun z hz => h_mono t s hb z hz)
     (fun _ _ => prFail_eq_zero _) E oa s₁ s₂ hs
 
+/-- **Event transfer outside a bad event.** Suppose `oa` and `ob` are coupled so that `bad a`
+holds or `E a` implies `E' b`. Then the probability of `E` outside the bad event in `oa` is at
+most the probability of `E'` in `ob`. -/
+theorem prEvent_and_not_le_of_relTriple {β : Type}
+    (oa : OracleComp spec₁ α) (ob : OracleComp spec₂ β) (bad E : α → Prop) (E' : β → Prop)
+    (h : RelTriple oa ob (fun a b => bad a ∨ (E a → E' b))) :
+    Pr{let a ← oa}[E a ∧ ¬bad a] ≤ Pr{let b ← ob}[E' b] :=
+  prEvent_le_of_relTriple h fun _ _ hR hE => hR.resolve_left hE.2 hE.1
+
 end coupling
 
 section distance
@@ -173,6 +184,36 @@ theorem measureETVDist_simulateQ_run'_le_prEvent_bad_of_relTriple [MeasurableSpa
       (· ∈ A.val),
     prEvent_simulateQ_run_right_le_add_prEvent_bad impl₁ impl₂ R_state bad oa himpl h_mono s₁ s₂
       hs (· ∈ A.val)⟩
+
+/-- **Total variation up to a bad event, from a coupling.** If `oa` and `ob` are coupled so that
+`bad a` holds or `f a = g b`, then `f <$> oa` and `g <$> ob` are within the probability of `bad`
+in `oa` in total variation. -/
+theorem measureETVDist_map_le_prEvent_of_relTriple {β γ : Type} [MeasurableSpace γ]
+    (oa : OracleComp spec' α) (ob : OracleComp spec' β) (f : α → γ) (g : β → γ)
+    (bad : α → Prop) (h : RelTriple oa ob (fun a b => bad a ∨ f a = g b)) :
+    measureETVDist (f <$> oa) (g <$> ob) ≤ Pr{let a ← oa}[bad a] := by
+  refine iSup_le fun A => ?_
+  have hA {δ : Type} (mz : OracleComp spec' δ) (k : δ → γ) :
+      𝒟[k <$> mz] A.val = Pr{let z ← mz}[k z ∈ A.val] := by
+    have h := prEvent_eq_evalDist (k <$> mz) (· ∈ A.val) A.property.mem
+    rw [Set.ofPred_mem_eq] at h
+    rw [← h, prEvent_map]
+  rw [hA, hA]
+  refine ENNReal.absDiff_le_iff.2 ⟨?_, ?_⟩
+  · calc Pr{let a ← oa}[f a ∈ A.val]
+        ≤ Pr{let a ← oa}[(f a ∈ A.val ∧ ¬bad a) ∨ bad a] :=
+          prEvent_mono _ _ _ fun a ha => (em (bad a)).elim Or.inr fun hb => Or.inl ⟨ha, hb⟩
+      _ ≤ Pr{let a ← oa}[f a ∈ A.val ∧ ¬bad a] + Pr{let a ← oa}[bad a] := prEvent_or_le _ _ _
+      _ ≤ Pr{let b ← ob}[g b ∈ A.val] + Pr{let a ← oa}[bad a] := by
+          gcongr
+          exact prEvent_and_not_le_of_relTriple oa ob bad (f · ∈ A.val) (g · ∈ A.val)
+            (relTriple_post_mono h fun a b hR =>
+              hR.imp_right fun (he : f a = g b) (hf : f a ∈ A.val) => he ▸ hf)
+  · calc Pr{let b ← ob}[g b ∈ A.val]
+        ≤ Pr{let a ← oa}[f a ∈ A.val ∨ bad a] :=
+          prEvent_le_of_relTriple (relTriple_symm h) fun _ _ hR hg =>
+            hR.elim Or.inr fun he => Or.inl (he ▸ hg)
+      _ ≤ Pr{let a ← oa}[f a ∈ A.val] + Pr{let a ← oa}[bad a] := prEvent_or_le _ _ _
 
 end distance
 
