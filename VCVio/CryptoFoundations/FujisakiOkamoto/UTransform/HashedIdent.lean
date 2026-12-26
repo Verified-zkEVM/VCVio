@@ -85,10 +85,8 @@ lemma find?_tableDecrypt_eq_of_mem (pk : PK) (sk : SK) (g : M → R) (m : M) (L 
     (hdec : pke.decrypt sk (pke.encrypt pk m (g m)) = some m) (hm : m ∈ L) :
     L.find? (fun msg => decide (TTransform.tableDecrypt pke pk sk g
       (pke.encrypt pk m (g m)) = some msg)) = some m := by
-  have hp : TTransform.tableDecrypt pke pk sk g (pke.encrypt pk m (g m)) = some m := by
-    unfold TTransform.tableDecrypt
-    rw [hdec]
-    simp
+  have hp : TTransform.tableDecrypt pke pk sk g (pke.encrypt pk m (g m)) = some m :=
+    (TTransform.tableDecrypt_eq_some_iff pke).2 ⟨hdec, rfl⟩
   have hpred : ∀ x : M, decide (TTransform.tableDecrypt pke pk sk g
       (pke.encrypt pk m (g m)) = some x) = decide (x = m) := by
     intro x

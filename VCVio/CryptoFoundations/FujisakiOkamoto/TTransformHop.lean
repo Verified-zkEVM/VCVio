@@ -110,10 +110,12 @@ private lemma simulateQ_tableImpl_validTest (g : M → R) (pk : PK) (c : C) (L :
 
 /-- Decryption of the T transform with the random oracle fixed to the table `g`: decrypt, then
 accept only if re-encrypting with the table coins gives back the ciphertext. -/
-@[expose] def tableDecrypt (pk : PK) (sk : SK) (g : M → R) (c : C) : Option M :=
+def tableDecrypt (pk : PK) (sk : SK) (g : M → R) (c : C) : Option M :=
   (pke.decrypt sk c).filter fun m => pke.encrypt pk m (g m) = c
 
-private lemma tableDecrypt_eq_some_iff {pk : PK} {sk : SK} {g : M → R} {c : C} {m : M} :
+/-- `tableDecrypt` returns `m` exactly when `m` is the decryption of `c` and re-encrypting `m` with
+the table coins `g m` gives back `c`. -/
+lemma tableDecrypt_eq_some_iff {pk : PK} {sk : SK} {g : M → R} {c : C} {m : M} :
     tableDecrypt pke pk sk g c = some m ↔
       pke.decrypt sk c = some m ∧ pke.encrypt pk m (g m) = c := by
   simp [tableDecrypt]
