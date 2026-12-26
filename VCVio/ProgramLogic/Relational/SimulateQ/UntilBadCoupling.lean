@@ -194,26 +194,26 @@ theorem measureETVDist_map_le_prEvent_of_relTriple {β γ : Type} [MeasurableSpa
     measureETVDist (f <$> oa) (g <$> ob) ≤ Pr{let a ← oa}[bad a] := by
   refine iSup_le fun A => ?_
   have hA {δ : Type} (mz : OracleComp spec' δ) (k : δ → γ) :
-      𝒟[k <$> mz] A.1 = Pr{let z ← mz}[k z ∈ A.1] := by
-    have h := prEvent_eq_evalDist (k <$> mz) (· ∈ A.1) A.2.mem
+      𝒟[k <$> mz] A.val = Pr{let z ← mz}[k z ∈ A.val] := by
+    have h := prEvent_eq_evalDist (k <$> mz) (· ∈ A.val) A.property.mem
     rw [Set.ofPred_mem_eq] at h
     rw [← h, prEvent_map]
   rw [hA, hA]
   refine ENNReal.absDiff_le_iff.2 ⟨?_, ?_⟩
-  · calc Pr{let a ← oa}[f a ∈ A.1]
-        ≤ Pr{let a ← oa}[(f a ∈ A.1 ∧ ¬bad a) ∨ bad a] :=
+  · calc Pr{let a ← oa}[f a ∈ A.val]
+        ≤ Pr{let a ← oa}[(f a ∈ A.val ∧ ¬bad a) ∨ bad a] :=
           prEvent_mono _ _ _ fun a ha => (em (bad a)).elim Or.inr fun hb => Or.inl ⟨ha, hb⟩
-      _ ≤ Pr{let a ← oa}[f a ∈ A.1 ∧ ¬bad a] + Pr{let a ← oa}[bad a] := prEvent_or_le _ _ _
-      _ ≤ Pr{let b ← ob}[g b ∈ A.1] + Pr{let a ← oa}[bad a] := by
+      _ ≤ Pr{let a ← oa}[f a ∈ A.val ∧ ¬bad a] + Pr{let a ← oa}[bad a] := prEvent_or_le _ _ _
+      _ ≤ Pr{let b ← ob}[g b ∈ A.val] + Pr{let a ← oa}[bad a] := by
           gcongr
-          exact prEvent_and_not_le_of_relTriple oa ob bad (f · ∈ A.1) (g · ∈ A.1)
+          exact prEvent_and_not_le_of_relTriple oa ob bad (f · ∈ A.val) (g · ∈ A.val)
             (relTriple_post_mono h fun a b hR =>
-              hR.imp_right fun (he : f a = g b) (hf : f a ∈ A.1) => he ▸ hf)
-  · calc Pr{let b ← ob}[g b ∈ A.1]
-        ≤ Pr{let a ← oa}[f a ∈ A.1 ∨ bad a] :=
+              hR.imp_right fun (he : f a = g b) (hf : f a ∈ A.val) => he ▸ hf)
+  · calc Pr{let b ← ob}[g b ∈ A.val]
+        ≤ Pr{let a ← oa}[f a ∈ A.val ∨ bad a] :=
           prEvent_le_of_relTriple (relTriple_symm h) fun _ _ hR hg =>
             hR.elim Or.inr fun he => Or.inl (he ▸ hg)
-      _ ≤ Pr{let a ← oa}[f a ∈ A.1] + Pr{let a ← oa}[bad a] := prEvent_or_le _ _ _
+      _ ≤ Pr{let a ← oa}[f a ∈ A.val] + Pr{let a ← oa}[bad a] := prEvent_or_le _ _ _
 
 end distance
 
