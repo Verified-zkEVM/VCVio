@@ -14,11 +14,20 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.Composed
 This file packages the implicit-rejection primitive `J` as a PRF scheme and presents ML-KEM
 through the generic Fujisaki–Okamoto construction.
 
-A complete IND-CCA theorem additionally requires a concrete K-PKE correctness bound, a step from
-the seed-expanded K-PKE to the ideal K-PKE of `MLKEM/SecurityINDCPA.lean` (whose one-time and
-`q`-query IND-CPA advantages are bounded by the Module-LWE problems of `MLKEM/SecurityMLWE.lean`
-through named reductions), and a Fujisaki–Okamoto bound whose error terms use nonnegative types.
-Those ingredients are not consequences of the interface packaging provided here.
+A complete IND-CCA theorem additionally requires a concrete K-PKE correctness bound and a
+Fujisaki–Okamoto bound whose error terms use nonnegative types. The IND-CPA ingredients on the
+K-PKE side are separate modules, neither of which follows from the interface packaging provided
+here:
+
+* `MLKEM/SecurityINDCPA.lean` bounds the one-time and `q`-query IND-CPA advantages of
+  `sourcedKPKE` by the Module-LWE problems `mlkemMLWEKeysOf` and `mlkemMLWEEncOf` of
+  `MLKEM/SecurityMLWE.lean`, through named reductions. This K-PKE takes any public matrix source
+  and samples its noise directly from CBD, also at the matrix source `prims.publicMatrix`. The
+  ideal K-PKE `idealKPKE` is its uniform-matrix case.
+* `MLKEM/SecurityExpansion.lean` bounds the one-time IND-CPA advantage of the seed-expanded K-PKE,
+  whose matrix and noise are both derived from seeds (`KPKE.IND_CPA_OneTime_Advantage_le`). The
+  bound uses the seeded Module-LWE problems `mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded` and the
+  seed-expansion problems `keygenExpansion` and `encExpansion`.
 
 ## References
 

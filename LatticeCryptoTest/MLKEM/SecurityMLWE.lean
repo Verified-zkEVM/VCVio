@@ -41,7 +41,7 @@ example (eta1 eta2 du dv : ℕ) (ring : NTTRingOps)
       𝒟[NoisyLearning.randomExperiment
       (mlkemMLWEKeys { k := 0, eta1 := eta1, eta2 := eta2, du := du, dv := dv } ring) adv] := by
     simp only [NoisyLearning.realExperiment, NoisyLearning.randomExperiment, NoisyLearning.distr,
-      NoisyLearning.uniformDistr, mlkemMLWEKeys, bind_assoc, pure_bind]
+      NoisyLearning.uniformDistr, mlkemMLWEKeys, mlkemMLWEKeysOf, id_eq, bind_assoc, pure_bind]
     refine evalDist_bind_congr _ _ _ fun aHat => ?_
     have hl : ∀ s : RqVec 0, ∀ e : TqVec 0,
         adv (aHat, ring.matVecMul aHat (ring.nttVec s) + e) = adv (aHat, #v[]) :=
