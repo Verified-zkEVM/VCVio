@@ -19,10 +19,15 @@ Fujisaki–Okamoto bound whose error terms use nonnegative types. The IND-CPA in
 K-PKE side are separate modules, neither of which follows from the interface packaging provided
 here:
 
-* `MLKEM/SecurityINDCPA.lean` and `MLKEM/SecurityMLWE.lean` bound the one-time and `q`-query
-  IND-CPA advantages of the ideal K-PKE by Module-LWE problems through named reductions;
-* `MLKEM/SecurityExpansion.lean` bounds the IND-CPA advantage of the seed-expanded K-PKE by those
-  reductions and by two seed-expansion problems (`KPKE.IND_CPA_OneTime_Advantage_le`).
+* `MLKEM/SecurityINDCPA.lean` bounds the one-time and `q`-query IND-CPA advantages of
+  `sourcedKPKE` by the Module-LWE problems `mlkemMLWEKeysOf` and `mlkemMLWEEncOf` of
+  `MLKEM/SecurityMLWE.lean`, through named reductions. This K-PKE takes any public matrix source
+  and samples its noise directly from CBD, also at the matrix source `prims.publicMatrix`. The
+  ideal K-PKE `idealKPKE` is its uniform-matrix case.
+* `MLKEM/SecurityExpansion.lean` bounds the one-time IND-CPA advantage of the seed-expanded K-PKE,
+  whose matrix and noise are both derived from seeds (`KPKE.IND_CPA_OneTime_Advantage_le`). The
+  bound uses the seeded Module-LWE problems `mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded` and the
+  seed-expansion problems `keygenExpansion` and `encExpansion`.
 
 ## References
 

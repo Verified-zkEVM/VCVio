@@ -17,8 +17,9 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Exact
 This file defines the K-PKE `sourcedKPKE`, a variant of the public-key encryption component of
 ML-KEM (FIPS 203 Algorithms 13 and 14). Its public matrix `Â` is `matrix p` for a public value `p`
 drawn uniformly from a type `Pub`, and its secret and noise vectors are drawn from CBD_η
-directly. FIPS 203 expands the matrix from a seed with SampleNTT and derives the noise from seeds
-with PRF_η. The ideal K-PKE `idealKPKE` is the case `Pub = TqMatrix` with `matrix = id`: the
+directly. FIPS 203 expands each matrix entry from a seed and its indices with SampleNTT, and
+computes each noise polynomial from a seed and a counter with PRF_η followed by SamplePolyCBD_η.
+The ideal K-PKE `idealKPKE` is the case `Pub = TqMatrix` with `matrix = id`: the
 matrix is uniform and part of the public key. The scheme calls the key relation `KPKE.keygenCore`
 and the ciphertext computation `KPKE.encryptCore` that `KPKE.keygenFromSeed` and `KPKE.encrypt`
 use.
@@ -36,14 +37,15 @@ has three games:
    `sourcedKPKE.encReduction`. There the second component `v + μ` is uniform whatever the message,
    so the hidden bit is guessed with probability one half.
 
-The advantages are Boolean biases (twice the textbook advantage), so the bound is
-`2 * Adv(keys) + 2 * Adv(enc)`: in textbook terms the distance of the success probability from
+The advantages are Boolean biases, twice the textbook advantage, so the bound is
+`2 * Adv(keys) + 2 * Adv(enc)`. In textbook terms, the distance of the success probability from
 one half is at most the sum of the two Module-LWE advantages. No law of the transform operations
 `ring` and no law of `encoding` beyond its field `Encoding.byteDecode12Vec_byteEncode12Vec` is
 used. The bound holds for every parameter record, so it applies at ML-KEM-768 with the FIPS 203
 NTT and encoding (`Concrete.concreteNTTRingOps`, `Concrete.concreteEncoding`) with no further
-hypothesis; it says nothing when the Module-LWE problems are easy, for example at `η = 0`.
-Nothing here is proved about the seed-expanded K-PKE of FIPS 203.
+hypothesis. The inequality alone does not make the right-hand side small: a numerical conclusion
+needs bounds on the advantages of the two named reductions. Nothing here is proved about the
+seed-expanded K-PKE of FIPS 203.
 
 Against an adversary making at most `q` challenge queries, the hybrid lift
 `AsymmEncAlg.IND_CPA_Advantage_le_sum_oneTime_stepAdversary` bounds the IND-CPA advantage by the

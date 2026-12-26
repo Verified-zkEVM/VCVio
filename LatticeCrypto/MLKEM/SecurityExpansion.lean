@@ -10,12 +10,22 @@ public import LatticeCrypto.MLKEM.SecurityINDCPA
 /-!
 # IND-CPA security of the seed-expanded K-PKE
 
-`MLKEM.KPKE.asExplicitCoins` is the K-PKE of FIPS 203 Algorithms 13 and 14. Key generation expands
-a uniform seed `d` into the matrix seed `ρ` and the noise seed `σ` with `G`. The matrix is
-`SampleNTT(ρ)`, and the secret and error vectors are `PRF_η₁(σ, ·)` outputs. Encryption derives
-the ephemeral secret and the errors from its coins with PRF_η₁ and PRF_η₂. This file bounds
-its one-time IND-CPA advantage by the advantages of two Module-LWE reductions and of two
-distinguishers against the seed expansion.
+`MLKEM.KPKE.asExplicitCoins` is the K-PKE of FIPS 203 Algorithms 13 and 14 over a primitive bundle
+`prims`. Its key generation expands a uniform seed `d` into the matrix seed `ρ` and the noise seed
+`σ` with `prims.gKeygen`. The matrix is `prims.publicMatrix ρ`, and the polynomials of the secret
+and error vectors are values `prims.prfEta1 σ N` at successive counters `N`. Encryption derives the
+ephemeral secret from its coins with `prims.prfEta1` and the errors with `prims.prfEta2`.
+
+In FIPS 203 these operations are the following, where `k` is the module rank as one byte:
+
+* `prims.gKeygen d` is `G(d ‖ k)`.
+* `prims.publicMatrix ρ` is the matrix whose entry in row `i` and column `j` is
+  `SampleNTT(ρ ‖ j ‖ i)`.
+* `prims.prfEta1 seed N` and `prims.prfEta2 seed N` are `SamplePolyCBD_η(PRF_η(seed, N))` for
+  `η = η₁` and `η = η₂`. PRF_η returns bytes, and SamplePolyCBD_η turns them into a polynomial.
+
+This file bounds the one-time IND-CPA advantage of the scheme by the advantages of two Module-LWE
+reductions and of two distinguishers against the seed expansion.
 
 Seed expansion is the difference between that scheme and `MLKEM.sourcedKPKE` at the matrix source
 `Primitives.publicMatrix`, whose secrets, errors and encryption noise are drawn directly from
@@ -29,13 +39,18 @@ CBD_η. Each of the two places where FIPS 203 derives noise from a seed is one
 
 The proof replaces the key generation noise and then the encryption noise by their ideal
 counterparts, and then applies `sourcedKPKE.IND_CPA_OneTime_Advantage_le` to the relabelled
-adversary `KPKE.relabelAdversary`. The three hops are one-time IND-CPA advantages, which are
-Boolean biases, so the bound is `2 * (...)` over the advantages of the four problems.
+adversary `KPKE.relabelAdversary`.
 
-No property of `ring`, `encoding` or `prims` is assumed. The bound says nothing when a problem is
-easy. For instance, if `prims.prfEta1` is constant, the real `s` and `e` of `keygenExpansion` are
-constant while the ideal ones are drawn from CBD. That problem is then easy to distinguish, and
-its advantage absorbs the whole bound.
+Each game is measured by its Boolean bias, and adjacent games are compared by Boolean distance. By
+`MeasureTheory.Measure.boolBias_le_add_two_mul_boolDist`, the bias of a game is at most the bias of
+a game at distance `d` plus `2 * d`. This gives each term its factor of two, whatever the number of
+games. The two expansion steps contribute two distances, and the bound for `sourcedKPKE`
+contributes the two Module-LWE terms.
+
+No property of `ring`, `encoding` or `prims` is assumed. The four terms are the advantages of the
+named reductions of the given adversary, not suprema over all distinguishers. The inequality alone
+does not make the right-hand side small: a numerical conclusion needs bounds on those four
+advantages.
 
 ## Main definitions
 
@@ -89,9 +104,11 @@ section Problems
 variable {params : Params} {encoding : Encoding params} (prims : Primitives params encoding)
 
 /-- **The key generation expansion problem.** The real sample is the matrix seed and the secret
-and error vectors that FIPS 203 Algorithm 13 computes from a uniform seed `d`: `(ρ, σ) = G(d)`,
-`s = PRF_η₁(σ, 0..k-1)` and `e = PRF_η₁(σ, k..2k-1)`. The ideal sample is a uniform `ρ` with `s`
-and `e` drawn from `cbdVec params.eta1`. -/
+and error vectors that key generation computes from a uniform seed `d`. With
+`(ρ, σ) = prims.gKeygen d`, the entries for `i < k` are `s[i] = prims.prfEta1 σ i` and
+`e[i] = prims.prfEta1 σ (k + i)`. In FIPS 203 Algorithm 13 these are `(ρ, σ) = G(d ‖ k)` and
+`SamplePolyCBD_η₁(PRF_η₁(σ, N))` at the counters `N = i` and `N = k + i`. The ideal sample is a
+uniform `ρ` with `s` and `e` drawn from `cbdVec params.eta1`. -/
 @[expose] def keygenExpansion : ExpansionProblem (Seed32 × RqVec params.k × RqVec params.k) where
   real := do
     let d ← $ᵗ Seed32
@@ -104,8 +121,10 @@ and `e` drawn from `cbdVec params.eta1`. -/
     return (rho, s, e)
 
 /-- **The encryption expansion problem.** The real sample is the ephemeral secret and the errors
-that FIPS 203 Algorithm 14 derives from uniform coins `r`: `y = PRF_η₁(r, 0..k-1)`,
-`e₁ = PRF_η₂(r, k..2k-1)` and `e₂ = PRF_η₂(r, 2k)`. The ideal sample is `idealKPKE.encryptNoise`. -/
+that encryption derives from uniform coins `r`. The entries for `i < k` are
+`y[i] = prims.prfEta1 r i` and `e₁[i] = prims.prfEta2 r (k + i)`, and `e₂ = prims.prfEta2 r (2k)`.
+In FIPS 203 Algorithm 14 these are `SamplePolyCBD_η(PRF_η(r, N))` at the same counters `N`, with
+`η = η₁` for `y` and `η = η₂` for the errors. The ideal sample is `idealKPKE.encryptNoise`. -/
 @[expose] def encExpansion : ExpansionProblem (RqVec params.k × RqVec params.k × Rq) where
   real := do
     let r ← $ᵗ Coins
@@ -250,7 +269,9 @@ encoding and `prims`, the one-time IND-CPA advantage of every adversary against 
 is at most twice the sum of four advantages. Two are the `mlkemMLWEKeysSeeded` and
 `mlkemMLWEEncSeeded` advantages of the two reductions of `sourcedKPKE` applied to the relabelled
 adversary. The other two are the advantages of `keygenExpansionReduction` and
-`encExpansionReduction` against the two expansion problems. -/
+`encExpansionReduction` against the two expansion problems. The factor two converts a Boolean
+distance between games into a change of Boolean bias
+(`MeasureTheory.Measure.boolBias_le_add_two_mul_boolDist`). -/
 theorem IND_CPA_OneTime_Advantage_le :
     AsymmEncAlg.IND_CPA_OneTime_Advantage (concreteKPKE ring prims) ProbCompRuntime.probComp adv ≤
       2 * LearningWithErrors.advantage (mlkemMLWEKeysSeeded ring prims)

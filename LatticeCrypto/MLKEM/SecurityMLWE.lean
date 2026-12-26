@@ -117,19 +117,19 @@ It is the hardness assumption for replacing `(u, v)` by uniform values once `t̂
   mlkemMLWEEncOf params ring (Pub := TqMatrix params.k params.k) id
 
 /-- **The seeded key generation Module-LWE problem of ML-KEM.** As `mlkemMLWEKeys`, but the
-public challenge is the seed `ρ`, drawn uniformly, and the matrix is `Â = SampleNTT(ρ)`, the
-matrix FIPS 203 Algorithm 13 uses. A distinguisher receives the seed and may recompute `Â`
-itself. No theorem relates it to the uniform-matrix form `mlkemMLWEKeys`. Replacing the
-challenge matrix by one expanded from a fresh seed preserves the uniform branch but not the
-real branch, which depends on the matrix the secret was multiplied with. The same caveat holds
-for `mldsaMLWEShort`. -/
+public challenge is the seed `ρ`, drawn uniformly, and the matrix is `Â = prims.publicMatrix ρ`.
+This is the matrix FIPS 203 Algorithm 13 uses, with entry `SampleNTT(ρ ‖ j ‖ i)` in row `i` and
+column `j`. A distinguisher receives the seed and may recompute `Â` itself. No theorem relates it
+to the uniform-matrix form `mlkemMLWEKeys`. Replacing the challenge matrix by one expanded from a
+fresh seed preserves the uniform branch but not the real branch, which depends on the matrix the
+secret was multiplied with. The same caveat holds for `mldsaMLWEShort`. -/
 @[expose] def mlkemMLWEKeysSeeded {params : Params} {encoding : Encoding params}
     (ring : NTTRingOps) (prims : Primitives params encoding) :
     LearningWithErrors.Problem Seed32 (RqVec params.k) (TqVec params.k) :=
   mlkemMLWEKeysOf params ring (Pub := Seed32) prims.publicMatrix
 
 /-- **The seeded encryption Module-LWE problem of ML-KEM.** As `mlkemMLWEEnc`, but the matrix is
-`Â = SampleNTT(ρ)` for a uniform public seed `ρ`; the public challenge is `(ρ, t̂)`. The
+`Â = prims.publicMatrix ρ` for a uniform public seed `ρ`; the public challenge is `(ρ, t̂)`. The
 docstring of `mlkemMLWEKeysSeeded` states why no reduction to `mlkemMLWEEnc` is claimed. -/
 @[expose] def mlkemMLWEEncSeeded {params : Params} {encoding : Encoding params}
     (ring : NTTRingOps) (prims : Primitives params encoding) :

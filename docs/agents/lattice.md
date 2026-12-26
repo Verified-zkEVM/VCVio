@@ -160,9 +160,10 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   seed-expanded cases are `mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded`. The file also defines the
   sampler `cbdVec`. The supports are contained in the reference supports by
   `NoisyLearning.support_distr_subset_support_uniformDistr`; no hardness is proved.
-- `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the K-PKE `sourcedKPKE` for any public matrix source
-  and the ideal K-PKE `idealKPKE` (uniform public matrix, CBD noise, built on the `KPKE` cores).
-  It proves their one-time IND-CPA bounds (`sourcedKPKE.IND_CPA_OneTime_Advantage_le`,
+- `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the K-PKE `sourcedKPKE` for any public matrix source,
+  with noise sampled directly from CBD, and its uniform-matrix case, the ideal K-PKE `idealKPKE`.
+  Both are built on the `KPKE` cores. The file proves their one-time IND-CPA bounds
+  (`sourcedKPKE.IND_CPA_OneTime_Advantage_le`,
   `idealKPKE.IND_CPA_OneTime_Advantage_le`) by the Module-LWE advantages of two named reductions,
   and their `q`-query bounds over the step adversaries. Each complete path of
   `idealKPKE.keysReductionOpen` makes four queries and each complete path of
@@ -170,8 +171,10 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   an empty adversary state type both stop at the second query because `chooseMessages` has no
   possible answer.
 - `LatticeCrypto/MLKEM/SecurityExpansion.lean`: `KPKE.IND_CPA_OneTime_Advantage_le`, the one-time
-  IND-CPA bound of the seed-expanded FIPS 203 K-PKE by the seeded Module-LWE advantages and the
-  advantages of the two `ExpansionProblem` distinguishers (`keygenExpansion`, `encExpansion`).
+  IND-CPA bound of the seed-expanded FIPS 203 K-PKE, whose noise is also derived from seeds. The
+  bound is twice the sum of four advantages of named reductions of the adversary: two against
+  `mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded`, and two against the `ExpansionProblem`s
+  `keygenExpansion` and `encExpansion`.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /
