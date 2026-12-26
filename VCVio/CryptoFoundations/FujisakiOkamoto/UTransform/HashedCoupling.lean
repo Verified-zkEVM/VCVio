@@ -9,9 +9,10 @@ public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.HashedIdent
 /-!
 # Transfer of the hashed event from `jointRun` to game G2
 
-Piece (2) of the joint coupling for `prEvent_jointRun_hashed_le`. The event
-`touched = false ∧ hashed = true` under `jointRun` is bounded by the probability of the G2 event
-`hashedG2Run` (`HashedIdent`), where the challenge message `m*` is drawn ahead.
+This file bounds the `hashed` event of the joint coupling, for `prEvent_jointRun_hashed_le` in
+`HopChallenge`. The event `touched = false ∧ hashed = true` under `jointRun` is bounded by the
+probability of the G2 event `hashedG2Run` (`HashedIdent`), where the challenge message `m*` is
+drawn ahead.
 
 The proof has two steps:
 
@@ -20,8 +21,6 @@ The proof has two steps:
   reordering of independent draws (`relTriple_bind_bind_swap_eqRel`).
 * `jointRunOrd_relTriple`: the coupling of `jointRunOrd` with `hashedG2Trace`, with the joint bad
   event `touched` on the left. Outside it, `hashed` on the left gives the G2 event on the right.
-
-The development contains no `sorry`.
 -/
 public section
 open OracleComp OracleSpec ENNReal
