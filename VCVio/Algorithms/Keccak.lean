@@ -276,18 +276,16 @@ private theorem foldl_xorByte (g : ℕ → UInt8) (r : ℕ) (s : Array UInt64) :
 
 private theorem foldl_xorLanes (f : ℕ → UInt64) {r : ℕ} (hr : r ≤ 25) (A : State) :
     (List.range r).foldl (fun s i => s.set! i (s[i]! ^^^ f i)) A.toArray =
-      (A.xorLanes r f).toArray := by
+      (A.xorLanes r fun i => f i).toArray := by
   interval_cases r <;> simp [List.range_succ, State.toArray, State.xorLanes]
 
 /-- One block of `absorb`, whose bytes are `g`, is a block of the lanes of those bytes. -/
-private theorem absorb_block {g : ℕ → UInt8} {f : ℕ → UInt64} {r : ℕ} (hr : r ≤ 25)
-    (hf : ∀ i < r, State.laneOf g (8 * i) = f i) (A : State) :
+private theorem absorb_block {g : ℕ → UInt8} {r : ℕ} {f : Fin r → UInt64} (hr : r ≤ 25)
+    (hf : ∀ i : Fin r, State.laneOf g (8 * i) = f i) (A : State) :
     f1600 ((List.range (8 * r)).foldl (xorByte g) A.toArray) =
       (A.xorLanes r f).keccakF.toArray := by
-  have : (List.range r).foldl (fun s i => s.set! i (s[i]! ^^^ State.laneOf g (8 * i))) A.toArray =
-      (List.range r).foldl (fun s i => s.set! i (s[i]! ^^^ f i)) A.toArray :=
-    List.foldl_ext _ _ _ fun s i hi => by rw [hf i (List.mem_range.mp hi)]
-  rw [foldl_xorByte, this, foldl_xorLanes f hr, f1600_eq_toArray_keccakF, ofArray_toArray]
+  rw [foldl_xorByte, foldl_xorLanes (fun i => State.laneOf g (8 * i)) hr,
+    f1600_eq_toArray_keccakF, ofArray_toArray, funext hf]
 
 private theorem laneOf_congr {g h : ℕ → UInt8} {o o' : ℕ} (hgh : ∀ k < 8, g (o + k) = h (o' + k)) :
     State.laneOf g o = State.laneOf h o' := by
@@ -295,20 +293,46 @@ private theorem laneOf_congr {g h : ℕ → UInt8} {o o' : ℕ} (hgh : ∀ k < 8
     hgh 4 (by decide), hgh 5 (by decide), hgh 6 (by decide), hgh 7 (by decide),
     show g o = h o' from hgh 0 (by decide)]
 
+private theorem uget_add {b : ByteArray} {i k : USize}
+    (h : i.toNat + 8 ≤ b.size ∧ b.size < 4294967296) (hk : k.toNat < 8)
+    (h' : (i + k).toNat < b.size) : b.uget (i + k) h' = State.byteAt b (i.toNat + k.toNat) := by
+  rw [← State.toNat_add_of_lt h hk, State.byteAt, dite_eq_left h']
+  rfl
+
+private theorem laneU_eq (b : ByteArray) (i : USize)
+    (h : i.toNat + 8 ≤ b.size ∧ b.size < 4294967296) :
+    State.laneU b i h = State.laneOf (State.byteAt b) i.toNat := by
+  have h0 : b.uget i (by omega) = State.byteAt b i.toNat := by
+    rw [State.byteAt, dite_eq_left]
+    rfl
+  simp only [State.laneU, State.laneOf, h0]
+  rw [uget_add h (by simp), uget_add h (by simp), uget_add h (by simp), uget_add h (by simp),
+    uget_add h (by simp), uget_add h (by simp), uget_add h (by simp)]
+  simp
+
 private theorem laneAt_eq (b : ByteArray) (o : ℕ) :
     State.laneAt b o = State.laneOf (State.byteAt b) o := by
   rw [State.laneAt]
   split
-  · simp only [State.laneOf, State.byteAt]
-    simp only [show o < b.size by omega, show o + 1 < b.size by omega, show o + 2 < b.size by omega,
-      show o + 3 < b.size by omega, show o + 4 < b.size by omega, show o + 5 < b.size by omega,
-      show o + 6 < b.size by omega, show o + 7 < b.size by omega, dite_true]
+  · rw [laneU_eq, USize.toNat_ofNat_of_lt' (Nat.lt_of_lt_of_le (by omega) USize.le_size)]
+  · rfl
+
+private theorem xorBlock_eq (r : ℕ) (b : ByteArray) (off : ℕ) (A : State) :
+    A.xorBlock r b off = A.xorLanes r fun i => State.laneAt b (off + 8 * i) := by
+  rw [State.xorBlock]
+  split
+  · refine congrArg (A.xorLanes r) (funext fun i => ?_)
+    have hs := USize.le_size
+    have hi := i.isLt
+    rw [laneU_eq, laneAt_eq, USize.toNat_add, USize.toNat_ofNat_of_lt' (by omega),
+      USize.toNat_ofNat_of_lt' (by omega), Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (by omega) hs)]
   · rfl
 
 /-- `State.padLane` is the lane of the bytes `State.padByte`, when `b` ends in the block. -/
-private theorem padLane_eq (b : ByteArray) (pad : UInt8) {r base i : ℕ}
+private theorem padLane_eq (b : ByteArray) (pad : UInt8) {r base : ℕ} (i : Fin r)
     (hb : b.size < base + 8 * r) :
     State.padLane r pad b base i = State.laneOf (State.padByte r pad b base) (8 * i) := by
+  have hi := i.isLt
   simp only [State.padLane]
   split
   · have hz (k : ℕ) (hk : k < 8) : State.padByte r pad b base (8 * i + k) =
@@ -325,7 +349,7 @@ private theorem padLane_eq (b : ByteArray) (pad : UInt8) {r base i : ℕ}
       show ¬8 * i + 2 + 1 = 8 * r by omega, show ¬8 * i + 3 + 1 = 8 * r by omega,
       show ¬8 * i + 4 + 1 = 8 * r by omega, show ¬8 * i + 5 + 1 = 8 * r by omega,
       show ¬8 * i + 6 + 1 = 8 * r by omega, ite_false]
-    by_cases h : i + 1 = r
+    by_cases h : (i : ℕ) + 1 = r
     · rw [ite_eq_left h, ite_eq_left (show 8 * i + 7 + 1 = 8 * r by omega)]
       rfl
     · rw [ite_eq_right h, ite_eq_right (show ¬8 * i + 7 + 1 = 8 * r by omega)]
@@ -436,11 +460,11 @@ private theorem absorb_blocks (input P : ByteArray) {r : ℕ} (hr : r ≤ 25) (m
     intro k A hP
     rw [List.range'_succ, List.foldl_cons, absorb_block hr
       (f := fun i => State.laneAt input (k * (8 * r) + 8 * i)), ih (k + 1)]
-    · rw [Nat.add_mul k 1, Nat.one_mul]
-      rfl
+    · rw [Nat.add_mul k 1, Nat.one_mul, State.absorbBlocks, xorBlock_eq]
     · intro i hi
       exact hP i (by rwa [Nat.add_right_comm, Nat.add_assoc] at hi)
-    · intro i hi
+    · intro i
+      have hi := i.isLt
       rw [laneAt_eq]
       have hk : (k + 1) * (8 * r) ≤ (k + (m + 1)) * (8 * r) := Nat.mul_le_mul_right _ (by omega)
       rw [Nat.add_mul, Nat.one_mul] at hk
@@ -464,9 +488,10 @@ private theorem absorb_eq_toArray_absorb (input : ByteArray) (pad : UInt8) {r : 
     List.range_eq_range' (n := input.size / (8 * r)),
     absorb_blocks input _ hr (input.size / (8 * r)) 0 State.zero fun i hi => ?_,
     absorb_block hr (f := State.padLane r pad input (input.size / (8 * r) * (8 * r)))
-      fun i hi => ?_, Nat.zero_mul]
+      fun i => ?_, Nat.zero_mul]
   · rfl
-  · rw [padLane_eq input pad (by omega)]
+  · have hi := i.isLt
+    rw [padLane_eq input pad i (by omega)]
     exact laneOf_congr fun j hj => padded_last input pad (by omega)
   · rw [Nat.zero_add] at hi
     rw [getElem!_append_mk, ite_eq_left (by omega)]
@@ -506,40 +531,95 @@ private theorem shiftRight_shiftRight (x : UInt64) {a b : UInt64}
   have hab : (a.toNat + b.toNat) % 64 = a.toNat + b.toNat := Nat.mod_eq_of_lt h
   simp [ha, hb, hab, BitVec.shiftRight_add]
 
-private theorem pushLane_toList (A : State) (i : ℕ) (out : ByteArray) :
-    (State.pushLane (A.lane i) out).data.toList =
-      out.data.toList ++ (List.range 8).map fun j => laneByte A (8 * i + j) := by
-  simp [List.range_succ, laneByte_eq, laneByte_zero, State.pushLane]
+/-- `out` has `n` bytes, and the first `m` of them are those of the lanes of `A`. -/
+private def Filled (A : State) (n m : ℕ) (out : ByteArray) : Prop :=
+  out.size = n ∧ ∀ k (h : k < out.size), k < m → out[k] = laneByte A k
 
-private theorem pushBytes_toList (A : State) (i : ℕ) (out : ByteArray) {n : ℕ} (hn : n < 8) :
-    (State.pushBytes n (A.lane i) out).data.toList =
-      out.data.toList ++ (List.range n).map fun j => laneByte A (8 * i + j) := by
-  interval_cases n <;> simp [List.range_succ, laneByte_eq, laneByte_zero,
-    State.pushBytes, shiftRight_shiftRight]
+private theorem Filled.set {A : State} {n m : ℕ} {out : ByteArray} (hf : Filled A n m out)
+    (h : m < out.size) {v : UInt8} (hv : v = laneByte A m) :
+    Filled A n (m + 1) (out.set m v h) := by
+  have hsize : (out.set m v h).size = out.size := Array.size_set ..
+  refine ⟨hsize.trans hf.1, fun k hk hkm => ?_⟩
+  have : (out.set m v h)[k] = if m = k then v else out[k] := Array.getElem_set ..
+  rw [this]
+  split
+  · rename_i he
+    rw [hv, he]
+  · exact hf.2 k (by omega) (by omega)
 
-private theorem squeezeFrom_toList (A : State) (n : ℕ) : ∀ (i : ℕ) (out : ByteArray),
-    (State.squeezeFrom A i n out).data.toList =
-      out.data.toList ++ (List.range n).map fun j => laneByte A (8 * i + j) := by
-  induction n using Nat.strong_induction_on with
-  | _ n ih =>
-    intro i out
-    rw [State.squeezeFrom]
-    split
-    · rename_i h
-      obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le h
-      rw [ih _ (by omega), pushLane_toList, List.append_assoc, List.range_add, List.map_append,
-        List.map_map, Nat.add_sub_cancel_left]
-      simp only [Nat.mul_succ, Nat.add_assoc, Function.comp_def]
-    · rename_i h
-      exact pushBytes_toList A i out (Nat.lt_of_not_le h)
+private theorem Filled.uset {A : State} {n m : ℕ} {out : ByteArray} (hf : Filled A n m out)
+    {i : USize} (h : i.toNat < out.size) (hi : i.toNat = m) {v : UInt8} (hv : v = laneByte A m) :
+    Filled A n (m + 1) (out.uset i v h) := by
+  subst hi
+  exact hf.set h hv
 
-/-- `State.squeezeFrom` from the first lane on appends what `squeeze` returns. -/
-private theorem squeezeFrom_zero (A : State) (n : ℕ) (out : ByteArray) :
-    State.squeezeFrom A 0 n out = out ++ squeeze A.toArray n := by
+private theorem Filled.putLane {A : State} {n i : ℕ} {out : ByteArray}
+    (hf : Filled A n (8 * i) out) {o : USize} (ho : o.toNat = 8 * i)
+    (h : o.toNat + 8 ≤ out.size ∧ out.size < 4294967296) :
+    Filled A n (8 * (i + 1)) (State.putLane o (A.lane i) out h) := by
+  have step (j : ℕ) {c : UInt64} {o' : USize} {out' : ByteArray} (hj : j < 8)
+      (hf : Filled A n (8 * i + j) out') (h' : o'.toNat < out'.size) (hk : o'.toNat = 8 * i + j)
+      (hc : c = (j * 8).toUInt64) :
+      Filled A n (8 * i + (j + 1)) (out'.uset o' (A.lane i >>> c).toUInt8 h') :=
+    hf.uset h' hk (by rw [hc, laneByte_eq A i hj])
+  have hk {k : USize} (hk : k.toNat < 8) : (o + k).toNat = 8 * i + k.toNat := by
+    rw [State.toNat_add_of_lt h hk, ho]
+  exact step 7 (by decide) (step 6 (by decide) (step 5 (by decide) (step 4 (by decide)
+    (step 3 (by decide) (step 2 (by decide) (step 1 (by decide)
+      (hf.uset _ ho (laneByte_zero A i).symm)
+      _ (hk (by simp) |>.trans (by simp)) rfl) _ (hk (by simp) |>.trans (by simp)) rfl)
+      _ (hk (by simp) |>.trans (by simp)) rfl) _ (hk (by simp) |>.trans (by simp)) rfl)
+      _ (hk (by simp) |>.trans (by simp)) rfl) _ (hk (by simp) |>.trans (by simp)) rfl)
+      _ (hk (by simp) |>.trans (by simp)) rfl
+
+private theorem Filled.putLanes {A : State} {n : ℕ} (hn : n < 4294967296) (m : ℕ) :
+    ∀ (i : ℕ) (out : ByteArray), 8 * (i + m) ≤ n → Filled A n (8 * i) out →
+      Filled A n (8 * (i + m)) (A.putLanes m i out) := by
+  induction m with
+  | zero => intro i out _ hf; exact hf
+  | succ m ih =>
+    intro i out hm hf
+    have hs := hf.1
+    rw [State.putLanes, dite_eq_left (by omega), ← Nat.add_assoc, Nat.add_right_comm]
+    exact ih (i + 1) _ (by omega) (hf.putLane
+      (USize.toNat_ofNat_of_lt' (Nat.lt_of_lt_of_le (by omega) USize.le_size)) _)
+
+private theorem Filled.putBytes {A : State} {n i : ℕ} (m : ℕ) :
+    ∀ (j : ℕ) (out : ByteArray), j + m < 8 → 8 * i + (j + m) ≤ n → Filled A n (8 * i + j) out →
+      Filled A n (8 * i + (j + m))
+        (State.putBytes m (8 * i + j) (A.lane i >>> (j * 8).toUInt64) out) := by
+  induction m with
+  | zero => intro j out _ _ hf; exact hf
+  | succ m ih =>
+    intro j out hj hm hf
+    have hs := hf.1
+    have hshift : A.lane i >>> (j * 8).toUInt64 >>> 8 = A.lane i >>> ((j + 1) * 8).toUInt64 := by
+      have hj' : (j * 8).toUInt64.toNat = j * 8 :=
+        UInt64.toNat_ofNat'.trans (Nat.mod_eq_of_lt (by omega))
+      rw [shiftRight_shiftRight _ (by rw [hj', show (8 : UInt64).toNat = 8 from rfl]; omega),
+        Nat.add_mul]
+      exact congrArg _ (UInt64.ofNat_add ..).symm
+    rw [State.putBytes, dite_eq_left (by omega), hshift, show j + (m + 1) = j + 1 + m by omega]
+    exact ih (j + 1) _ (by omega) (by omega) (hf.set _ (laneByte_eq A i (by omega)).symm)
+
+/-- `State.bytes` is `squeeze` on the lanes of a state, up to the 200 bytes of the state. -/
+private theorem bytes_eq (A : State) {n : ℕ} (hn : n ≤ 200) : A.bytes n = squeeze A.toArray n := by
+  have hz : (State.zeros.extract 0 n).size = n := by
+    rw [ByteArray.size_extract, show State.zeros.size = 200 by simp [State.zeros, ByteArray.size]]
+    omega
+  have h0 : Filled A n (8 * 0) (State.zeros.extract 0 n) :=
+    ⟨hz, fun k _ hk => absurd hk (by omega)⟩
+  have h := (h0.putLanes (by omega) (n / 8) 0 _ (by omega)).putBytes (i := 0 + n / 8) (n % 8) 0 _
+    (by omega) (by omega)
+  simp only [Nat.zero_add, Nat.add_zero, Nat.div_add_mod, Nat.zero_mul] at h
+  rw [show A.lane (n / 8) >>> Nat.toUInt64 0 = A.lane (n / 8) by simp] at h
+  change Filled A n n (A.bytes n) at h
   apply ByteArray.ext
   apply Array.toList_inj.mp
-  rw [squeezeFrom_toList, ByteArray.data_append, Array.toList_append, squeeze_toList]
-  simp
+  rw [squeeze_toList]
+  refine List.ext_getElem (by simpa using h.1) fun k hk _ => ?_
+  have hk' : k < (A.bytes n).size := by simpa using hk
+  simpa [ByteArray.getElem_eq_getElem_data] using h.2 k hk' (h.1 ▸ hk')
 
 /-- `squeezeFullBlocks` from its first block on. -/
 private theorem squeezeFullBlocks_succ (s : Array UInt64) (rate n : ℕ) :
@@ -552,21 +632,23 @@ private theorem squeezeFullBlocks_succ (s : Array UInt64) (rate n : ℕ) :
     rw [squeezeFullBlocks, ih, squeezeFullBlocks]
     simp [ByteArray.append_assoc]
 
-private theorem squeezeBlocks_eq (r rest n : ℕ) : ∀ (A : State) (out : ByteArray),
+private theorem squeezeBlocks_eq {r rest : ℕ} (hr : r ≤ 25) (hrest : rest ≤ 200) (n : ℕ) :
+    ∀ (A : State) (out : ByteArray),
     State.squeezeBlocks r rest n A out =
       out ++ ((squeezeFullBlocks A.toArray (8 * r) n).2 ++
         squeeze (squeezeFullBlocks A.toArray (8 * r) n).1 rest) := by
   induction n with
-  | zero => intro A out; simp [State.squeezeBlocks, squeezeFullBlocks, squeezeFrom_zero]
+  | zero => intro A out; simp [State.squeezeBlocks, squeezeFullBlocks, bytes_eq A hrest]
   | succ n ih =>
     intro A out
     simp only [State.squeezeBlocks]
     split
     · rename_i h
-      rw [h.1, h.2, squeezeFrom_zero]
+      rw [h.1, h.2, bytes_eq A (by omega)]
       have hempty (s : Array UInt64) : squeeze s 0 = ByteArray.empty := rfl
       simp [squeezeFullBlocks, hempty]
-    · rw [ih, squeezeFrom_zero, squeezeFullBlocks_succ, f1600_eq_toArray_keccakF, ofArray_toArray]
+    · rw [ih, bytes_eq A (by omega), squeezeFullBlocks_succ, f1600_eq_toArray_keccakF,
+        ofArray_toArray]
       simp only [ByteArray.append_assoc]
 
 /-- `State.sponge` at a rate of `r` lanes is `absorb` and then `squeezeXof` at a rate of `8 * r`
@@ -574,9 +656,15 @@ bytes. -/
 theorem squeezeXof_absorb_eq_sponge (input : ByteArray) (pad : UInt8) {r : ℕ} (outLen : ℕ)
     (h0 : 0 < r) (hr : r ≤ 25) :
     squeezeXof (absorb input (8 * r) pad) (8 * r) outLen = State.sponge r pad input outLen := by
-  rw [squeezeXof, ite_eq_right (by omega), absorb_eq_toArray_absorb input pad h0 hr, State.sponge,
-    squeezeBlocks_eq]
-  exact ByteArray.empty_append.symm
+  have hmod := Nat.mod_lt outLen (show 0 < 8 * r by omega)
+  rw [squeezeXof, ite_eq_right (by omega), absorb_eq_toArray_absorb input pad h0 hr]
+  simp only [State.sponge]
+  split
+  · rename_i h
+    rw [bytes_eq _ (by omega), Nat.div_eq_of_lt h, Nat.mod_eq_of_lt h]
+    exact ByteArray.empty_append
+  · rw [squeezeBlocks_eq hr (by omega)]
+    exact ByteArray.empty_append.symm
 
 /-- `State.sponge` at a rate of `r` lanes is `absorb` and then one `squeeze`, for an output shorter
 than the rate. -/
