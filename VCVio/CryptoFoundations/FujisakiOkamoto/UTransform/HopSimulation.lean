@@ -33,9 +33,10 @@ Until one of them occurs, `h x` for a touched message `x ≠ m*` is coupled with
 with the fresh key of G3 (`measureETVDist_jointRun_freshKeyRun`).
 
 A single coupling pays the decryption-error term once. Two hops, G1 → G2 bounded by the touched
-event and G2 → G3 by the event that `T(c*)` is read, would pay it twice. The second event
-contains the decryption failure of `m*` and of any hashed `m'` with `encrypt pk m' (g m') = c*`,
-and both are already in the touched event.
+event and G2 → G3 by the event that `T(c*)` is read, would charge decryption failures in both.
+Besides a key query at `m*`, a key query at some `m' ≠ m*` with `encrypt pk m' (g m') = c*` reads
+`T(c*)`. That needs a decryption failure of `m'` or of `m*`, which the touched event already
+charges.
 -/
 
 public section

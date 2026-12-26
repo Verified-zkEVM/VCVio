@@ -389,8 +389,9 @@ lemma prfIdealExperiment_prfReduction_eq
 end PrfSide
 
 /-- PRF hop. Replacing the implicit-rejection fallback by a lazy random function costs at most
-twice the PRF advantage of `prfReduction`, because the IND-CCA bias is twice the textbook
-distinguishing advantage. -/
+twice the PRF advantage of `prfReduction`. That advantage is the gap between the success
+probabilities of the real game and game G1, and `boolBias_le_add_two_mul_boolDist` bounds the
+real bias by the G1 bias plus twice that gap. -/
 theorem hop_prf [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
     [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
     IND_CCA_Advantage UTransform.runtime adv ≤

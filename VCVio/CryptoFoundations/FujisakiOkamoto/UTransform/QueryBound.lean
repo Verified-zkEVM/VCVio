@@ -12,8 +12,9 @@ public import VCVio.OracleComp.QueryTracking.SubSpec
 /-!
 # Query budget of the OW-PCVA reduction for the U-transform
 
-`owPcaReduction` makes one coin-oracle query and one plaintext-checking query per hash query of the
-IND-CCA adversary and no validity queries, so its OW-PCVA budget is `(qH₁ + qH₂, qH₁ + qH₂, 0)`.
+`owPcaReduction` makes one coin-oracle query per coin or key query of the IND-CCA adversary, at
+most one plaintext-checking query per such query, and no validity queries. Its OW-PCVA budget is
+therefore `(qH₁ + qH₂, qH₁ + qH₂, 0)`.
 -/
 
 public section
@@ -402,8 +403,8 @@ theorem owPcaBody_bounds [DecidableEq M] [SampleableType M] [SampleableType R] [
           (.inr (.inl (cStar, msg))) 0).2 fun h => by simp at h)
       s.2).mono (show 0 * s.2.length ≤ 0 by simp)
 
-/-- The OW-PCVA reduction uses one coin-oracle query per hash query of the IND-CCA adversary, and
-one plaintext-checking query per hash query, with no validity queries. -/
+/-- The OW-PCVA reduction uses one coin-oracle query per coin or key query of the IND-CCA
+adversary, at most one plaintext-checking query per such query, and no validity queries. -/
 theorem owPcaReduction_makesAtMostQueries
     [DecidableEq M] [SampleableType M] [SampleableType R] [SampleableType K]
     {qH₁ qD₁ qH₂ qD₂ : ℕ}

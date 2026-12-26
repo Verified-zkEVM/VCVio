@@ -19,8 +19,8 @@ of `jointRun` (`measureETVDist_jointRun_freshKeyRun`). This file bounds that eve
 the hop `hop_joint`:
 
 * the touched event costs `(qH₁ + qH₂ + qD₁ + qD₂ + 1) * δ` (`prEvent_jointRun_touched_le`);
-* a valid pre-challenge decapsulation of the challenge ciphertext costs `qD₁ / |M|`
-  (`prEvent_jointRun_decapsed_le`);
+* a valid decapsulation that returns the key of the challenge message, which only a pre-challenge
+  query can do, costs `qD₁ / |M|` (`prEvent_jointRun_decapsed_le`);
 * a key query at the challenge message, with no touched failure, is paid by the OW-PCVA advantage
   of `owPcaReduction` (`prEvent_jointRun_hashed_le`).
 

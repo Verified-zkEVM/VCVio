@@ -678,7 +678,10 @@ theorem jointRunOrd_relTriple
         exact hh
       exact ⟨hR.log mStar hm, decide_eq_true
         ((touchedBad_eq_false_iff pke pk sk g s₁.2.touched).1 htb' mStar (hR.hashed mStar hm))⟩
-/-- The transfer bound: the hashed event of `jointRun` is at most the G2 event. -/
+
+/-- The transfer bound. Consider the event of `jointRun` that no touched message decrypts
+incorrectly and the challenge message is key-queried. It is at most the G2 event `hashedG2Run`:
+the challenge message is hash-queried and decrypts correctly. -/
 theorem hashed_transfer
     [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
     [Fintype M] (adv : IND_CCA_Adversary (uKEM pke prf)) :
