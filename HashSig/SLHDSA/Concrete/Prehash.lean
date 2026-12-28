@@ -8,7 +8,7 @@ module
 public import HashSig.SLHDSA.External
 public import VCVio.Algorithms.Sha2
 public import VCVio.Algorithms.Keccak
-public import HashSig.SLHDSA.Concrete.FIPS
+public import HashSig.SLHDSA.Concrete.Approved
 
 /-!
 # Checked FIPS 205 pre-hash adapter
@@ -137,8 +137,24 @@ def Algorithm.digestRaw (algorithm : Algorithm) (message : List Byte) : ByteArra
   | .sha3_256 => Keccak.sha3Digest256 input
   | .sha3_384 => Keccak.sha3Digest384 input
   | .sha3_512 => Keccak.sha3Digest512 input
-  | .shake128 => Keccak.squeeze (Keccak.absorb input 168 0x1f) 32
-  | .shake256 => Keccak.squeeze (Keccak.absorb input 136 0x1f) 64
+  | .shake128 => Keccak.shake128 input 32
+  | .shake256 => Keccak.shake256 input 64
+
+/-- SHAKE128 prehashing takes the first 32 bytes of the absorbed state. -/
+theorem Algorithm.digestRaw_shake128 (message : List Byte) :
+    Algorithm.shake128.digestRaw message =
+      Keccak.squeeze (Keccak.absorb ⟨message.toArray⟩ 168 0x1f) 32 := by
+  exact (Keccak.squeezeXof_absorb_eq_sponge ⟨message.toArray⟩ 0x1f (r := 21) 32
+    (by decide) (by decide)).trans (Keccak.squeeze_absorb_eq_sponge _ _ (r := 21)
+      (by decide) (by decide)).symm
+
+/-- SHAKE256 prehashing takes the first 64 bytes of the absorbed state. -/
+theorem Algorithm.digestRaw_shake256 (message : List Byte) :
+    Algorithm.shake256.digestRaw message =
+      Keccak.squeeze (Keccak.absorb ⟨message.toArray⟩ 136 0x1f) 64 := by
+  exact (Keccak.squeezeXof_absorb_eq_sponge ⟨message.toArray⟩ 0x1f (r := 17) 64
+    (by decide) (by decide)).trans (Keccak.squeeze_absorb_eq_sponge _ _ (r := 17)
+      (by decide) (by decide)).symm
 
 @[simp] theorem Algorithm.digestRaw_size (algorithm : Algorithm) (message : List Byte) :
     (algorithm.digestRaw message).size = algorithm.outputLength := by
@@ -272,6 +288,36 @@ theorem verify_eq_false_of_contextTooLong (vp : ValidatedParams)
 
 /-! ## FIPS-pinned deterministic entry point -/
 
+/-- Algorithm 23 with caller-supplied randomness at an approved parameter set. -/
+def signWithRandomizerApproved (set : FipsParameterSet) (algorithm : Algorithm)
+    (message context : List Byte) (sk : SecretKeyCore (approvedPrimitives set).core)
+    (addrnd : (approvedPrimitives set).Y) :
+    Except Error
+      (GeneralScheme.SignatureCore set.validatedParams (approvedPrimitives set).core) := do
+  requireContext context
+  requireStrength set.params algorithm
+  let encoded ← encodePrehashMessageWithDescriptor algorithm.descriptor context message
+  return (approvedAlgorithms set).sign encoded sk addrnd
+
+theorem signWithRandomizerApproved_eq (set : FipsParameterSet) :
+    signWithRandomizerApproved set =
+      signWithRandomizer set.validatedParams (approvedPrimitives set) := rfl
+
+/-- Algorithm 25 with the same context, digest and strength checks as `verify`. -/
+def verifyApproved (set : FipsParameterSet) (algorithm : Algorithm) (message : List Byte)
+    (signature : GeneralScheme.SignatureCore set.validatedParams (approvedPrimitives set).core)
+    (context : List Byte) (pk : PublicKeyCore (approvedPrimitives set).core) : Bool :=
+  match encodeMessage set.params algorithm context message with
+  | .error _ => false
+  | .ok encoded => (approvedAlgorithms set).verify encoded signature pk
+
+theorem verifyApproved_eq (set : FipsParameterSet) :
+    verifyApproved set = verify set.validatedParams (approvedPrimitives set) := by
+  funext algorithm message signature context pk
+  simp only [verifyApproved, encodeMessage, verify, verifyPrehashWithDescriptor,
+    FipsParameterSet.validatedParams]
+  cases requireContext context <;> cases requireStrength set.params algorithm <;> rfl
+
 /-- Checked deterministic Algorithm 23 pinned to FIPS 205 Algorithm 19 line 2: `opt_rand` is
 `PK.seed` under `approvedRandomizerOfPkSeed`, in the exact approved primitive family selected
 by `approvedPrimitives`. FIPS-conforming deterministic pre-hash signing must use this entry
@@ -280,8 +326,13 @@ def signDeterministicApproved (set : FipsParameterSet) (algorithm : Algorithm)
     (message context : List Byte) (sk : SecretKeyCore (approvedPrimitives set).core) :
     Except Error
       (GeneralScheme.SignatureCore set.validatedParams (approvedPrimitives set).core) :=
-  signDeterministic set.validatedParams (approvedPrimitives set)
-    (approvedRandomizerOfPkSeed set) algorithm message context sk
+  signWithRandomizerApproved set algorithm message context sk
+    (approvedRandomizerOfPkSeed set sk.pkSeed)
+
+theorem signDeterministicApproved_eq (set : FipsParameterSet) :
+    signDeterministicApproved set =
+      signDeterministic set.validatedParams (approvedPrimitives set)
+        (approvedRandomizerOfPkSeed set) := rfl
 
 /-- Completeness of the pinned deterministic checked entry point: the honest key pair produced
 by Algorithm 21 round-trips through `signDeterministicApproved` and `verify`. -/
@@ -310,6 +361,41 @@ namespace SLHDSA.Concrete
 
 /-! ## FIPS-pinned deterministic pure-mode entry point -/
 
+/-- Algorithm 21 at an approved parameter set, returning the secret key first. -/
+def keygenWithSeedsApproved (set : FipsParameterSet) (skSeed : (approvedPrimitives set).SkSeed)
+    (skPrf : (approvedPrimitives set).SkPrf) (pkSeed : (approvedPrimitives set).PkSeed) :
+    SecretKeyCore (approvedPrimitives set).core × PublicKeyCore (approvedPrimitives set).core :=
+  let (pk, sk) := (approvedAlgorithms set).keygen skSeed skPrf pkSeed
+  (sk, pk)
+
+theorem keygenWithSeedsApproved_eq (set : FipsParameterSet) :
+    keygenWithSeedsApproved set =
+      External.keygenWithSeeds set.validatedParams (approvedPrimitives set) := rfl
+
+/-- Algorithm 22 with caller-supplied randomness at an approved parameter set. -/
+def signPureWithRandomizerApproved (set : FipsParameterSet) (message context : List Byte)
+    (sk : SecretKeyCore (approvedPrimitives set).core) (addrnd : (approvedPrimitives set).Y) :
+    Except External.Error
+      (GeneralScheme.SignatureCore set.validatedParams (approvedPrimitives set).core) := do
+  let encoded ← External.encodePureMessage context message
+  return (approvedAlgorithms set).sign encoded sk addrnd
+
+theorem signPureWithRandomizerApproved_eq (set : FipsParameterSet) :
+    signPureWithRandomizerApproved set =
+      External.signPureWithRandomizer set.validatedParams (approvedPrimitives set) := rfl
+
+/-- Algorithm 24 at an approved parameter set. A framing error rejects the signature. -/
+def verifyPureApproved (set : FipsParameterSet) (message : List Byte)
+    (signature : GeneralScheme.SignatureCore set.validatedParams (approvedPrimitives set).core)
+    (context : List Byte) (pk : PublicKeyCore (approvedPrimitives set).core) : Bool :=
+  match External.encodePureMessage context message with
+  | .error _ => false
+  | .ok encoded => (approvedAlgorithms set).verify encoded signature pk
+
+theorem verifyPureApproved_eq (set : FipsParameterSet) :
+    verifyPureApproved set = External.verifyPure set.validatedParams (approvedPrimitives set) :=
+  rfl
+
 /-- Deterministic Algorithm 22 pinned to FIPS 205 Algorithm 19 line 2: `opt_rand` is `PK.seed`
 under `approvedRandomizerOfPkSeed`, in the exact approved primitive family selected by
 `approvedPrimitives`. FIPS-conforming deterministic pure-mode signing must use this entry
@@ -318,8 +404,12 @@ def signPureDeterministicApproved (set : FipsParameterSet) (message context : Li
     (sk : SecretKeyCore (approvedPrimitives set).core) :
     Except External.Error
       (GeneralScheme.SignatureCore set.validatedParams (approvedPrimitives set).core) :=
-  External.signPureDeterministic set.validatedParams (approvedPrimitives set)
-    (approvedRandomizerOfPkSeed set) message context sk
+  signPureWithRandomizerApproved set message context sk (approvedRandomizerOfPkSeed set sk.pkSeed)
+
+theorem signPureDeterministicApproved_eq (set : FipsParameterSet) :
+    signPureDeterministicApproved set =
+      External.signPureDeterministic set.validatedParams (approvedPrimitives set)
+        (approvedRandomizerOfPkSeed set) := rfl
 
 /-- Completeness of the pinned deterministic pure-mode entry point: the honest key pair
 produced by Algorithm 21 round-trips through `signPureDeterministicApproved` and

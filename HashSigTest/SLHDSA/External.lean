@@ -8,6 +8,9 @@ module
 public import HashSig.SLHDSA.Concrete.Codec
 public import HashSig.SLHDSA.Concrete.Prehash
 public import HashSig.SLHDSA.External.Wire
+meta import HashSig.SLHDSA.Concrete.Prehash
+meta import Lean.Compiler.IR.EmitUtil
+meta import Lean.Elab.Command
 
 /-!
 # SLH-DSA external-interface canaries
@@ -28,6 +31,43 @@ namespace SLHDSA.ExternalTest
 
 open SLHDSA.External
 open SLHDSA.Concrete.Prehash
+
+/-! ## Compiler substitutions
+
+Check the compiled callers as well as their results. A missed substitution preserves every
+test vector. The traversal follows direct calls and partial applications in Lean IR, as in
+HashSigTools.Runner.CompiledCalls. It makes no claim about the generated machine code. -/
+
+open Lean in
+private meta def compiledCalls (env : Environment) (root : Name) : NameSet := Id.run do
+  let mut seen : NameSet := {}
+  let mut pending := [root]
+  while let f :: rest := pending do
+    pending := rest
+    unless seen.contains f do
+      seen := seen.insert f
+      if let some decl := IR.findEnvDecl env f then
+        pending := (IR.collectUsedDecls env [decl]).toList ++ pending
+  return seen
+
+open Lean Concrete VCVio.Algorithms.Keccak in
+run_cmd
+  let env ← getEnv
+  for root in [``keygenWithSeedsApproved, ``signPureDeterministicApproved,
+      ``signPureWithRandomizerApproved, ``verifyPureApproved, ``signDeterministicApproved,
+      ``signWithRandomizerApproved, ``verifyApproved] do
+    let calls := compiledCalls env root
+    unless calls.contains ``approvedAlgorithmsLanes do
+      throwError "compiled {root} bypasses the approved lane implementation"
+    if calls.contains ``approvedAlgorithms then
+      throwError "compiled {root} still calls approvedAlgorithms"
+  let hashes := compiledCalls env ``Algorithm.digestRaw
+  for f in [``shake128Lanes, ``shake256Lanes, ``VCVio.Algorithms.Keccak.State.roundsComplement] do
+    unless hashes.contains f do throwError "compiled prehashes do not reach {f}"
+  for f in [``absorb, ``squeeze, ``shake128, ``shake256] do
+    if hashes.contains f then throwError "compiled prehashes still call {f}"
+
+/-! ## External message and digest checks -/
 
 def failingDescriptor : PrehashDescriptor where
   oidDer := [0x06, 0x01, 0x2a]
@@ -204,12 +244,16 @@ private def roundTrip (label : String) (set : FipsParameterSet)
   let wrongMessage : List Byte := [0x4d, 0x53, 0x58]
   let context : List Byte := [0xc0, 0xff]
   let longContext : List Byte := List.replicate 256 0x00
-  let (sk, pk) := keygenWithSeeds vp prims skSeed skPrf pkSeed
+  let (sk, pk) := Concrete.keygenWithSeedsApproved set skSeed skPrf pkSeed
   let pureSig ← match SLHDSA.Concrete.signPureDeterministicApproved set message context sk with
     | .error error => throw (IO.userError s!"{label}: pure pinned signing failed: {repr error}")
     | .ok signature => pure signature
   ensure s!"{label}: pure pinned sign/verify round trip"
     (@verifyPure vp prims inst message pureSig context pk)
+  ensure s!"{label}: approved pure verification"
+    (Concrete.verifyPureApproved set message pureSig context pk &&
+      !Concrete.verifyPureApproved set message (tamper pureSig) context pk &&
+      !Concrete.verifyPureApproved set message pureSig longContext pk)
   ensure s!"{label}: pure tampered-signature reject"
     (!(@verifyPure vp prims inst message (tamper pureSig) context pk))
   ensure s!"{label}: pure wrong-message reject"
@@ -232,6 +276,11 @@ private def roundTrip (label : String) (set : FipsParameterSet)
     | .ok signature => pure signature
   ensure s!"{label}: prehash pinned sign/verify round trip"
     (@SLHDSA.Concrete.Prehash.verify vp prims inst algorithm message preSig context pk)
+  ensure s!"{label}: approved prehash verification"
+    (verifyApproved set algorithm message preSig context pk &&
+      !verifyApproved set algorithm message (tamper preSig) context pk &&
+      !verifyApproved set algorithm message preSig longContext pk &&
+      !verifyApproved set .sha2_224 message preSig context pk)
   ensure s!"{label}: prehash tampered-signature reject"
     (!(@SLHDSA.Concrete.Prehash.verify vp prims inst algorithm message
       (tamper preSig) context pk))
