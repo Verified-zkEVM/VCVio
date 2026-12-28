@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
+import VCVio.Quantum.Oracle.UniformSample
 import all HashSig.SLHDSA.SHAKE128s.Quantum.Runtime
 import all HashSig.SLHDSA.SHAKE128s.Quantum.WeightedRun
 
@@ -201,5 +202,37 @@ theorem experiment_eq_runtime (scheme : Game.ExternalScheme FIPS205.Answer PK SK
   apply lintegral_congr
   intro table
   exact (observe_compile scheme adv table f).symm
+
+/-- The joint law of the forgery and caller counts agrees with the reference QROM
+evaluator on the analysis domain, tested against any nonnegative statistic. -/
+theorem experiment_eq_lintegral_qromEvalDist₂ (scheme : Game.ExternalScheme FIPS205.Answer PK SK)
+    (adv : Adversary B E PK) (f : Result → ℝ≥0∞) :
+    letI : MeasurableSpace Result := ⊤
+    experiment scheme adv f =
+      ∫⁻ z, f z ∂qromEvalDist₂ .instruments (compile scheme adv) adv.initial := by
+  classical
+  let : MeasurableSpace Result := ⊤
+  let : MeasurableSpace (analysisDomain scheme adv → FIPS205.Answer) := ⊤
+  rw [experiment_eq_runtime, qromEvalDist₂, sampledEvalDist₂_eq_bind_uniformSample]
+  rw [Measure.lintegral_bind Measurable.of_discrete.aemeasurable
+    Measurable.of_discrete.aemeasurable]
+  apply lintegral_congr
+  intro table
+  rw [QuantumRuntime.evalDist₂, DSubInstrument.outcomeMeasure, lintegral_sum_measure]
+  simp only [lintegral_smul_measure, lintegral_dirac, smul_eq_mul, observeResult]
+
+/-- The advantage in the byte-level game is the winning mass of the compiled program. -/
+theorem advantage_eq_qromEvalDist₂ (adv : Adversary B E (SLHDSA.PublicKeyCore FIPS205.core)) :
+    letI : MeasurableSpace Result := ⊤
+    advantage adv = qromEvalDist₂ .instruments (compile FIPS205.scheme adv) adv.initial
+      {z | Game.Wins z.1} := by
+  classical
+  let : MeasurableSpace Result := ⊤
+  rw [advantage_eq_experiment, experiment_eq_lintegral_qromEvalDist₂,
+    ← lintegral_indicator_one (show MeasurableSet {z : Result | Game.Wins z.1} from
+      MeasurableSet.of_discrete)]
+  apply lintegral_congr
+  intro z
+  by_cases h : Game.Wins z.1 <;> simp [Set.indicator, h]
 
 end SLHDSA.SHAKE128s.QuantumGame.Runtime
