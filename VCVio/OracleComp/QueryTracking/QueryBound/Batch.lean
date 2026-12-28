@@ -250,6 +250,19 @@ theorem IsOnlineQueryBound.isQueryBoundP_simulateQ_unbatch
 
 /-! ## Handlers sending rounds to rounds -/
 
+/-- Stateful simulation preserves both round and point budgets when each step respects
+its allowance from every state. An empty batch still spends one round. -/
+theorem IsOnlineQueryBound.simulateQ_run_of_step {τ' ι' σ : Type} {free' : OracleSpec.{0, 0} τ'}
+    {spec' : OracleSpec.{0, 0} ι'}
+    {impl : QueryImpl (free + spec.batch) (StateT σ (OracleComp (free' + spec'.batch)))}
+    {oa : OracleComp (free + spec.batch) α} {b : ℕ × ℕ}
+    (h : IsOnlineQueryBound oa b)
+    (hstep : ∀ t s, IsOnlineQueryBound ((impl t).run s) (onlineStep t)) (s : σ) :
+    IsOnlineQueryBound ((simulateQ impl oa).run s) b := by
+  rw [isOnlineQueryBound_iff_isChargeBound] at h ⊢
+  exact h.run_liftM impl.toHandler
+    (fun t s => (isOnlineQueryBound_iff_isChargeBound _ _).1 (hstep t s)) s
+
 /-- A handler that sends each query to the free summand to a program with no rounds, and each
 round `ts` to a program with at most one round of at most `ts.length` points, preserves the online
 budget. The free summands `free` and `free'` of the two sides may differ. -/
