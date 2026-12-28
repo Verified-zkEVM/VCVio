@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import PolyFunFrontier.Realizability.Adequacy.Derivation
-public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Extraction
+public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Induction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import PolyFunFrontier.Realizability.Adequacy.Sigma
 
@@ -356,6 +356,32 @@ theorem onlineExtract_isPPTOn
       PFunctor.FreeM.liftM_lift, PFunctor.FreeM.liftM_pure]
     rw [map_eq_bind_pure_comp]
     rfl
+
+/-- The strict machine sees the prover log used by the knowledge experiment.
+The same machine serves every repetition count and hash length. -/
+theorem onlineExtract_isPPTOn_and_knowledgeSoundness
+    [DecidableEq Resp] [FinEnum Chal] [Inhabited Chal] [Inhabited Resp] [DecidableEq M]
+    (σ : SigmaProtocol _root_.ProbComp Stmt Wit Commit PrvState Chal Resp rel)
+    (hr : GenerableRelation Stmt Wit rel) {eW : Wit ↪ List Bool}
+    (hverify : ComputableInPolyTime (fun q : Stmt × Commit × Chal × Resp =>
+      σ.verify q.1 q.2.1 q.2.2.1 q.2.2.2) (encProd eS (encProd eC (encProd eCh eR))) encBool)
+    (hextract : IsPPTOn (encProd eCh (encProd eR (encProd eCh eR))) eW fun q =>
+      σ.extract q.1 q.2.1 q.2.2.1 q.2.2.2)
+    (ρ b S : ℕ) (hss : σ.SpeciallySound) (hur : σ.UniqueResponses)
+    (adv : KnowledgeSoundnessAdversary (Stmt := Stmt) (Commit := Commit)
+      (Chal := Chal) (Resp := Resp) ρ b M)
+    (Q : ℕ) (hρ : 0 < ρ)
+    (hQ : ∀ x msg, ROQueryBound ρ b M (adv.run x msg) Q)
+    (x : Stmt) (msg : M) :
+    let extract := fun r bits => onlineExtract σ r bits M
+    (IsPPTOn (encExtractorInput eS eC eCh eR eM) (encOption eW)
+      fun z => extract z.1.1 z.1.2 z.2.1 z.2.2.1 z.2.2.2) ∧
+    knowledgeSoundnessExperiment σ hr ρ b S M adv.run x msg =
+      knowledgeSoundnessExperimentWith σ hr ρ b S M (extract ρ b) adv.run x msg ∧
+    𝒟[knowledgeSoundnessExperiment σ hr ρ b S M adv.run x msg] {true}
+      ≤ knowledgeSoundnessError Q ρ b S :=
+  ⟨onlineExtract_isPPTOn σ hverify hextract, rfl,
+    knowledgeSoundness σ hr ρ b S M hss hur adv Q hρ hQ x msg⟩
 
 end Certificate
 
