@@ -13,8 +13,9 @@ import HashSig.SLHDSA.Concrete.Codec
 
 `lake exe slhdsa_bench SET...` times key generation, signing and verification at the named
 approved parameter sets, and `lake exe slhdsa_bench` at the three fast SHAKE sets. Both first time
-SHAKE256. Each line gives the least time of the runs that fit in one second, and of one run at
-least. The names are those of `openssl speed`:
+SHAKE256. Times are elapsed means over at least one second and one run. Add `--compare`
+before the set names to compare the oracle interpreter, direct execution on bytes and the
+approved algorithms on identical inputs. The names are those of `openssl speed`
 
 ```
 openssl speed SLH-DSA-SHAKE-128f
@@ -23,21 +24,18 @@ openssl speed SLH-DSA-SHAKE-128f
 
 open SLHDSA SLHDSA.Concrete VCVio.Algorithms.Keccak
 
-/-- Runs `run` on the inputs `0, 1, …` for a second, and at least once. Returns the last result
-and the least time of a run, in nanoseconds. -/
-@[noinline] def leastTime {α : Type} (run : ℕ → IO α) : IO (α × ℕ) := do
+/-- Runs `run` on the inputs `0, 1, …` for a second, and at least once. Returns the first result
+for a reproducible input to the next stage, and the mean elapsed nanoseconds per run. -/
+@[noinline] def meanTime {α : Type} (run : ℕ → IO α) : IO (α × ℕ) := do
   let start ← IO.monoNanosNow
-  let mut result ← run 0
+  let result ← run 0
   let mut stop ← IO.monoNanosNow
-  let mut least := stop - start
   let mut i := 1
   while stop - start < 1000000000 do
-    let before ← IO.monoNanosNow
-    result ← run i
+    discard (run i)
     stop ← IO.monoNanosNow
-    least := min least (stop - before)
     i := i + 1
-  return (result, least)
+  return (result, (stop - start) / i)
 
 /-- `ns` nanoseconds in milliseconds, to the microsecond. -/
 def milliseconds (ns : ℕ) : String :=
@@ -46,7 +44,7 @@ def milliseconds (ns : ℕ) : String :=
 
 /-- Times SHAKE256 with 32 bytes of output, on 1000 inputs of `size` bytes per run. -/
 def timeShake256 (size : ℕ) : IO Unit := do
-  let (_, ns) ← leastTime fun i => do
+  let (_, ns) ← meanTime fun i => do
     let mut input := ByteArray.mk (Array.replicate size i.toUInt8)
     for _ in [0:1000] do
       let output := shake256 input 32
@@ -54,25 +52,44 @@ def timeShake256 (size : ℕ) : IO Unit := do
     return input
   IO.println s!"SHAKE256, {size} bytes to 32: {ns / 1000} ns"
 
-/-- Times the internal algorithms of `set` on fixed seeds and a message of 32 bytes. -/
-def timeScheme (set : FipsParameterSet) : IO Unit := do
+/-- Explicit interpretation keeps the oracle program in this baseline even with the
+compiler substitutions for `keygenInternal`, `signInternal` and `verifyInternal` in scope. -/
+def interpreted (vp : ValidatedParams) (prims : Primitives vp.params) [DecidableEq prims.Y] :
+    GeneralScheme.InternalAlgorithms vp prims where
+  keygen seed prf pk := simulateQ (PublicHash.impl prims)
+    (GeneralScheme.keygenInternalM vp prims.core seed prf pk)
+  sign msg sk rnd := simulateQ (PublicHash.impl prims)
+    (GeneralScheme.signInternalM vp prims.core msg sk rnd)
+  verify msg sig pk := simulateQ (PublicHash.impl prims)
+    (GeneralScheme.verifyInternalM vp prims.core msg sig pk)
+
+example (vp : ValidatedParams) (prims : Primitives vp.params) [DecidableEq prims.Y] :
+    interpreted vp prims = GeneralScheme.internalAlgorithms vp prims := rfl
+
+/-- Return the first key pair and signature in wire format for out-of-timer comparisons. -/
+def timeScheme (set : FipsParameterSet) (label : String)
+    (algorithms : GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set)) :
+    IO (List Byte × List Byte × List Byte) := do
   let codec := approvedWireCodec set
-  let algorithms := approvedAlgorithms set
   let bytes (i : ℕ) : Bytes set.params.n := Vector.ofFn fun j => (i + j).toUInt8
-  let ((pk, sk), keygen) ← leastTime fun i =>
+  let ((pk, sk), keygen) ← meanTime fun i =>
     return algorithms.keygen (codec.skSeed.equiv.symm (bytes i))
       (codec.skPrf.equiv.symm (bytes (i + 1))) (codec.pkSeed.equiv.symm (bytes (i + 2)))
   let message (i : ℕ) := List.replicate 32 i.toUInt8
-  let ((signed, signature), sign) ← leastTime fun i =>
+  let ((signed, signature), sign) ← meanTime fun i =>
     return (message i,
       algorithms.sign (message i) sk (approvedRandomizerOfPkSeed set sk.pkSeed))
-  let (accepted, verify) ← leastTime fun _ => do
+  let (accepted, verify) ← meanTime fun _ => do
     return algorithms.verify signed signature pk
   unless accepted do throw (IO.userError s!"{set.name}: the signature does not verify")
-  IO.println s!"{set.name}: keygen {milliseconds keygen}, sign {milliseconds sign}, \
+  IO.println s!"{set.name} {label}: keygen {milliseconds keygen}, sign {milliseconds sign}, \
     verify {milliseconds verify}"
+  return (encodeApprovedPublicKey set pk, encodeApprovedSecretKey set sk,
+    encodeApprovedSignature set signature)
 
 public def main (args : List String) : IO Unit := do
+  let comparePaths := args.head? == some "--compare"
+  let args := if comparePaths then args.drop 1 else args
   let names := if args.isEmpty then
     ["SLH-DSA-SHAKE-128f", "SLH-DSA-SHAKE-192f", "SLH-DSA-SHAKE-256f"] else args
   let sets ← names.mapM fun name =>
@@ -81,4 +98,10 @@ public def main (args : List String) : IO Unit := do
     | none => throw (IO.userError s!"unknown parameter set {name}")
   timeShake256 64
   timeShake256 1024
-  sets.forM timeScheme
+  for set in sets do
+    let reference ← timeScheme set "approved" (approvedAlgorithms set)
+    if comparePaths then
+      let direct ← timeScheme set "bytes" (GeneralScheme.internalAlgorithms _ _)
+      let oracle ← timeScheme set "simulateQ" (interpreted _ _)
+      unless reference == direct && direct == oracle do
+        throw (IO.userError s!"{set.name} implementations disagree on keys or signature")
