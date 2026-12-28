@@ -187,6 +187,54 @@ def verifyInternal (vp : ValidatedParams) (prims : Primitives vp.params)
   simulateQ (PublicHash.impl prims)
     (verifyInternalM vp prims.core msg sig pk : OracleComp (publicHashSpec prims.core) Bool)
 
+/-! ### Direct evaluation
+
+The three interpretations above build a tree of queries and then answer it. The compiled ones run
+the same programs in `Id`, where the functions in `prims` answer each query as it is made. The
+`@[csimp]` lemmas prove them equal by naturality. -/
+
+/-- `keygenInternal` run in `Id`. -/
+def keygenInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
+    (skSeed : prims.SkSeed) (skPrf : prims.SkPrf) (pkSeed : prims.PkSeed) :
+    PublicKeyCore prims.core × SecretKeyCore prims.core :=
+  letI := (PublicHash.impl prims).toHasQuery
+  keygenInternalM vp prims.core (m := Id) skSeed skPrf pkSeed
+
+/-- Calls of `keygenInternal` compile as calls of `keygenInternalId`. -/
+@[csimp] theorem keygenInternal_eq_keygenInternalId : @keygenInternal = @keygenInternalId := by
+  funext vp prims skSeed skPrf pkSeed
+  let := (PublicHash.impl prims).toHasQuery
+  exact keygenInternalM_natural vp prims.core
+    (HasQuery.QueryHom.ofSimulateQ (m := Id)) skSeed skPrf pkSeed
+
+/-- `signInternal` run in `Id`. -/
+def signInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
+    (msg : List Byte) (sk : SecretKeyCore prims.core) (addrnd : prims.Y) :
+    SignatureCore vp prims.core :=
+  letI := (PublicHash.impl prims).toHasQuery
+  signInternalM vp prims.core (m := Id) msg sk addrnd
+
+/-- Calls of `signInternal` compile as calls of `signInternalId`. -/
+@[csimp] theorem signInternal_eq_signInternalId : @signInternal = @signInternalId := by
+  funext vp prims msg sk addrnd
+  let := (PublicHash.impl prims).toHasQuery
+  exact signInternalM_natural vp prims.core
+    (HasQuery.QueryHom.ofSimulateQ (m := Id)) msg sk addrnd
+
+/-- `verifyInternal` run in `Id`. -/
+def verifyInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
+    [DecidableEq prims.Y]
+    (msg : List Byte) (sig : SignatureCore vp prims.core) (pk : PublicKeyCore prims.core) : Bool :=
+  letI := (PublicHash.impl prims).toHasQuery
+  verifyInternalM vp prims.core (m := Id) msg sig pk
+
+/-- Calls of `verifyInternal` compile as calls of `verifyInternalId`. -/
+@[csimp] theorem verifyInternal_eq_verifyInternalId : @verifyInternal = @verifyInternalId := by
+  funext vp prims _ msg sig pk
+  let := (PublicHash.impl prims).toHasQuery
+  exact verifyInternalM_natural vp prims.core
+    (HasQuery.QueryHom.ofSimulateQ (m := Id)) msg sig pk
+
 /-- Interpreting the public-hash queries with the concrete primitives gives the same key pair as
 internal key generation on the supplied seeds. -/
 @[simp]
