@@ -23,6 +23,8 @@ on:
       - ".github/workflows/slh-dsa-vectors.yml"
   pull_request:
     paths: *provenance-paths
+  schedule:
+    - cron: "17 4 * * 0"
   workflow_dispatch:
 
 concurrency:
@@ -36,7 +38,7 @@ jobs:
   provenance:
     name: Check SLH-DSA Vectors Against the NIST Corpus
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,3 +55,19 @@ jobs:
 
       - name: Check the fixtures against the corpus
         run: uv run --no-project --python 3.12 python scripts/check-slh-dsa-byte-vectors.py "$RUNNER_TEMP/acvp"
+
+      - name: Set up Lean for full replay
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: true
+
+      - name: Run every pinned SLH-DSA case through compiled Lean
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          lake build slhdsa_byte_model_tests
+          uv run --no-project --python 3.12 python scripts/run-slh-dsa-acvp.py "$RUNNER_TEMP/acvp" --jobs 4

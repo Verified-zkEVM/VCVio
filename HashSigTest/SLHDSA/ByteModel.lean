@@ -7,7 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.Security.ByteConformance
-public import HashSig.SLHDSA.Concrete.Approved
+public import HashSig.SLHDSA.Concrete.Prehash
 public import HashSig.SLHDSA.Concrete.Codec
 public import HashSig.SLHDSA.External.Wire
 public import Lean.Data.Json.Parser
@@ -19,7 +19,8 @@ public import Lean.Data.Json.Parser
 `HashSig.SLHDSA.Security.ByteConformance` identifies it, with the oracle answered by SHAKE256,
 with FIPS 205's SHAKE internal algorithms. This file checks both at concrete parameter sets. Its
 executable also runs NIST ACVP internal-interface records against the approved SHAKE and SHA-2
-primitive bundles.
+primitive bundles. `scripts/run-slh-dsa-acvp.py` supplies all three interfaces from the
+digest-checked NIST corpus to `--corpus SET COUNT`, one JSON record per line.
 
 * **Conformance at the shipped sets, both signing modes.** At SLH-DSA-SHAKE-128s with
   deterministic signing (`opt_rand = PK.seed`) and at SLH-DSA-SHAKE-256f with hedged signing
@@ -332,11 +333,36 @@ def checkKeyGen (set : FipsParameterSet)
   ensure s!"{label}: perturbed SK.seed is rejected"
     (encodeApprovedPublicKey set pk' != expectedPk)
 
-/-- ACVP sigGen, internal interface: `slh_sign_internal` gives the record's signature, with
-`addrnd = PK.seed` for a deterministic record and the record's additional randomness otherwise. -/
+/-- The ACVP groups distinguish three message interfaces. -/
+inductive Interface where
+  | internal
+  | pureMode (context : List Byte)
+  | preHash (context : List Byte) (algorithm : Prehash.Algorithm)
+
+private def readInterface (label : String) (record : Lean.Json) : IO Interface := do
+  match ← field String label record "interface" with
+  | "internal" => return .internal
+  | "pure" => return .pureMode (← hexField label record "context")
+  | "preHash" =>
+    let name ← field String label record "hashAlg"
+    let some alg := Prehash.Algorithm.ofName? name
+      | throw (IO.userError s!"{label}: unknown prehash {name}")
+    return .preHash (← hexField label record "context") alg
+  | other => throw (IO.userError s!"{label}: unknown interface {other}")
+
+/-- The corpus also tests combinations below the registry's strength threshold. For those
+records, check rejection at the approved boundary and compare the NIST result separately
+using descriptor framing. This exception is local to the test driver. -/
+private def descriptorMessage (label : String) (alg : Prehash.Algorithm)
+    (context message : List Byte) : IO (List Byte) := do
+  match External.encodePrehashMessageWithDescriptor alg.descriptor context message with
+  | .ok bytes => return bytes
+  | .error e => throw (IO.userError s!"{label}: {repr e}")
+
+/-- ACVP sigGen checks the full signature, with `PK.seed` or the supplied randomizer. -/
 def checkSigGen (set : FipsParameterSet)
     (algorithms : GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set))
-    (file : String) (record : Lean.Json) : IO Unit := do
+    (file : String) (interface : Interface) (record : Lean.Json) : IO Unit := do
   let tcId ← field ℕ s!"{file} sigGen" record "tcId"
   let label := s!"{file} sigGen tcId {tcId}"
   let sk ← match decodeApprovedSecretKey set (← hexField label record "sk") with
@@ -348,28 +374,70 @@ def checkSigGen (set : FipsParameterSet)
       let bytes ← hexField label record "additionalRandomness"
       ensure s!"{label}: randomness width" (bytes.length == set.params.n)
       pure ((approvedWireCodec set).y.equiv.symm (bytesOfList set.params.n bytes))
-  let sig := algorithms.sign (← hexField label record "message") sk addrnd
+  let msg ← hexField label record "message"
+  let result ← match interface with
+    | .internal => pure (.ok (algorithms.sign msg sk addrnd))
+    | .pureMode ctx => pure (signPureWithRandomizerApproved set msg ctx sk addrnd)
+    | .preHash ctx alg => do
+      let checked := Prehash.signWithRandomizerApproved set alg msg ctx sk addrnd
+      if alg.validFor set.params then pure checked
+      else
+        unless checked matches .error (.prehashTooWeak ..) do
+          throw (IO.userError s!"{label}: expected rejection of weak prehash")
+        pure (.ok (algorithms.sign (← descriptorMessage label alg ctx msg) sk addrnd))
+  let .ok sig := result | throw (IO.userError s!"{label}: signing failed")
   ensure s!"{label}: signature"
     (encodeApprovedSignature set sig == (← hexField label record "signature"))
 
-/-- ACVP sigVer, internal interface: `External.verifyInternalWire` returns the record's verdict on
-the record's bytes, and so does verification of the key and signature they decode to. -/
+/-- ACVP sigVer includes both short and long signatures as well as full-width cases. -/
 def checkSigVer (set : FipsParameterSet)
     (algorithms : GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set))
-    (file : String) (record : Lean.Json) : IO Unit := do
+    (file : String) (interface : Interface) (record : Lean.Json) : IO Unit := do
   let tcId ← field ℕ s!"{file} sigVer" record "tcId"
   let label := s!"{file} sigVer tcId {tcId}"
   let pk ← hexField label record "pk"
   let message ← hexField label record "message"
   let signature ← hexField label record "signature"
   let testPassed ← field Bool label record "testPassed"
-  ensure s!"{label}: verdict on the bytes"
-    (External.verifyInternalWire set.validatedParams (approvedPrimitives set)
-      (approvedWireCodec set) pk message signature == testPassed)
-  match decodeApprovedPublicKey set pk, decodeApprovedSignature set signature with
-  | .ok pk, .ok sig =>
-    ensure s!"{label}: verdict" (algorithms.verify message sig pk == testPassed)
-  | _, _ => throw (IO.userError s!"{label}: public key or signature does not decode")
+  if let .internal := interface then
+    ensure s!"{label}: verdict on the bytes"
+      (External.verifyInternalWire set.validatedParams (approvedPrimitives set)
+        (approvedWireCodec set) pk message signature == testPassed)
+  let .ok key := decodeApprovedPublicKey set pk
+    | throw (IO.userError s!"{label}: public key does not decode")
+  let .ok sig := decodeApprovedSignature set signature
+    | return ← ensure s!"{label}: malformed signature"
+        (!testPassed && signature.length != set.params.signatureBytes)
+  let actual ← match interface with
+    | .internal => pure (algorithms.verify message sig key)
+    | .pureMode ctx => pure (verifyPureApproved set message sig ctx key)
+    | .preHash ctx alg => do
+      let checked := Prehash.verifyApproved set alg message sig ctx key
+      if alg.validFor set.params then pure checked
+      else
+        ensure s!"{label}: weak prehash rejected" (!checked)
+        pure (algorithms.verify (← descriptorMessage label alg ctx message) sig key)
+  ensure s!"{label}: verdict" (actual == testPassed)
+
+/-- Stream one parameter set, so the full upstream signature corpus need not reside in Lean. -/
+def checkCorpus (name : String) (expected : ℕ) : IO Unit := do
+  let some set := FipsParameterSet.all.find? (·.name == name)
+    | throw (IO.userError s!"unknown parameter set {name}")
+  let algorithms := approvedAlgorithms set
+  let input ← IO.getStdin
+  let mut count := 0
+  repeat
+    let line ← input.getLine
+    if line.isEmpty then break
+    let .ok record := Lean.Json.parse line | throw (IO.userError s!"{name}: invalid JSON")
+    let interface ← readInterface name record
+    match ← field String name record "mode" with
+    | "keyGen" => checkKeyGen set algorithms name record
+    | "sigGen" => checkSigGen set algorithms name interface record
+    | "sigVer" => checkSigVer set algorithms name interface record
+    | other => throw (IO.userError s!"{name}: unknown mode {other}")
+    count := count + 1
+  ensure s!"{name}: expected {expected} records, got {count}" (count > 0 && count == expected)
 
 /-- The directory of the pinned ACVP fixtures, relative to the repository root. -/
 def acvpFixtureDir : System.FilePath := "HashSigTest/SLHDSA/ByteModelVectors"
@@ -414,8 +482,8 @@ def checkAcvp (set : FipsParameterSet) (filename : String)
   for (form, algorithms) in compiledForms set do
     let label := s!"{filename} ({form})"
     keyGen.forM (checkKeyGen set algorithms label)
-    sigGen.forM (checkSigGen set algorithms label)
-    sigVer.forM (checkSigVer set algorithms label)
+    sigGen.forM (checkSigGen set algorithms label .internal)
+    sigVer.forM (checkSigVer set algorithms label .internal)
   let count := keyGen.size + sigGen.size + sigVer.size
   IO.println s!"{set.name}: {count} ACVP records PASS"
   pure count
@@ -477,4 +545,7 @@ def main : IO Unit := do
 
 end SLHDSA.ByteModelTest
 
-def main : IO Unit := SLHDSA.ByteModelTest.main
+def main : List String → IO Unit
+  | [] => SLHDSA.ByteModelTest.main
+  | ["--corpus", name, count] => SLHDSA.ByteModelTest.checkCorpus name (count.toNat?.getD 0)
+  | _ => throw (IO.userError "usage: slhdsa_byte_model_tests [--corpus SET COUNT]")
