@@ -8,6 +8,7 @@ module
 public import HashSig.SLHDSA.Primitives
 public import VCVio.Algorithms.Sha2
 public import VCVio.Algorithms.Keccak
+import ToMathlib.Data.ByteArray
 
 /-!
 # FIPS 205 SHA2 and SHAKE primitive instantiations
@@ -49,6 +50,24 @@ def bytesToByteArray {n : ℕ} (bytes : Bytes n) : ByteArray := ByteArray.mk byt
 /-- Take the first `n` bytes and reject a source that is too short. -/
 def byteArrayPrefixChecked (bytes : ByteArray) (n : ℕ) : Except CodecError (Bytes n) :=
   decodeExact n (bytes.extract 0 n).toList
+
+/-- `byteArrayPrefixChecked` without the intermediate list, and without a copy when `bytes` has
+exactly `n` bytes. -/
+def byteArrayPrefixCheckedArray (bytes : ByteArray) (n : ℕ) : Except CodecError (Bytes n) :=
+  let bytes := if bytes.size = n then bytes else bytes.extract 0 n
+  if h : bytes.size = n then .ok ⟨bytes.data, h⟩ else .error (.invalidLength n bytes.size)
+
+/-- Calls of `byteArrayPrefixChecked` compile as calls of `byteArrayPrefixCheckedArray`. -/
+@[csimp] theorem byteArrayPrefixChecked_eq_byteArrayPrefixCheckedArray :
+    @byteArrayPrefixChecked = @byteArrayPrefixCheckedArray := by
+  funext bytes n
+  have h : (if bytes.size = n then bytes else bytes.extract 0 n) = bytes.extract 0 n := by
+    split
+    · simp [← ‹bytes.size = n›]
+    · rfl
+  simp only [byteArrayPrefixChecked, byteArrayPrefixCheckedArray, decodeExact, h,
+    ByteArray.toList_eq_toList_data, Array.length_toList, Array.toArray_toList]
+  rfl
 
 /-- The all-zero fixed-width byte vector. -/
 def zeroBytes (n : ℕ) : Bytes n := Vector.replicate n 0
