@@ -212,19 +212,13 @@ private theorem rotl_not (v : UInt64) {n : UInt64} (hn : n.toNat < 64) :
     rotl (~~~v) n = ~~~rotl v n := by
   apply UInt64.toBitVec_inj.mp
   ext i hi
-  rcases Nat.eq_zero_or_pos n.toNat with h0 | h0
-  · simp [rotl, h0]
-  · have h : (18446744073709551616 - n.toNat) % 64 = 64 - n.toNat := by omega
-    by_cases hi' : i < n.toNat
-    · simp [rotl, h, Nat.mod_eq_of_lt hn, hi', show 64 - n.toNat + i < 64 by omega]
-    · simp [rotl, h, Nat.mod_eq_of_lt hn, hi', BitVec.getLsbD_of_ge,
-        show 64 ≤ 64 - n.toNat + i by omega]
+  simp [rotl]
+  grind
 
 private theorem or_eq_not_and_not (a b : UInt64) : a ||| b = ~~~(~~~a &&& ~~~b) := by
-  apply UInt64.toBitVec_inj.mp
-  ext i hi
-  simp
+  simp [← UInt64.toBitVec_inj, BitVec.not_and]
 
+/-- `roundComplement` on a complemented state is `round`, complemented again. -/
 private theorem roundComplement_complement (rc : UInt64) (A : State) :
     roundComplement rc A.complement = (round rc A).complement := by
   simp (discharger := decide) only [roundComplement, round, complement, theta, rho, pi, rotl_not,
@@ -233,6 +227,7 @@ private theorem roundComplement_complement (rc : UInt64) (A : State) :
 private theorem complement_complement (A : State) : A.complement.complement = A := by
   simp [complement]
 
+/-- `roundsFrom` on a complemented state runs four rounds, then the remaining ones. -/
 private theorem roundsFrom_cons (c0 c1 c2 c3 : UInt64) (cs : List UInt64) (A : State) :
     roundsFrom (c0 :: c1 :: c2 :: c3 :: cs) A.complement =
       roundsFrom cs (round c3 (round c2 (round c1 (round c0 A)))).complement := by
