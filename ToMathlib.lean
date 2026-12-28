@@ -51,6 +51,7 @@ public import ToMathlib.Data.Vector
 public import ToMathlib.Data.Vector.Count
 public import ToMathlib.Data.Vector.Induction
 public import ToMathlib.Data.Vector.ListVector
+public import ToMathlib.Data.Vector.Map
 public import ToMathlib.Lint.UsesPMF
 public import ToMathlib.Logic.Basic
 public import ToMathlib.MeasureTheory.Integral.AbsDiff
