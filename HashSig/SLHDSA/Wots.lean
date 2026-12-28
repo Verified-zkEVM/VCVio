@@ -393,6 +393,22 @@ def wotsSignWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (fun i start steps value => chainWith hash (wotsChainAdrs adrs i.val) value start steps)
     (p.w - 1) (.sign (fun i => chainStepsCore core msg i.val))
 
+/-- `wotsSignWith` with the step counts computed once for all chains. -/
+def wotsSignWithSteps (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+    (hash : Adrs → core.Y → m core.Y)
+    (msg : core.Y) (sk : core.SkSeed) (pk : core.PkSeed)
+    (adrs : Adrs) : m (WotsSig p core) :=
+  let steps := (chainLengthsCore core msg).toArray
+  Wots.Program.runTops (I := Fin p.len) Vector.ofFnM
+    (fun i k => k (core.PRF pk sk (wotsSkAdrs adrs i.val)))
+    (fun i start steps value => chainWith hash (wotsChainAdrs adrs i.val) value start steps)
+    (p.w - 1) (.sign (fun i => steps.getD i.val 0))
+
+/-- Calls of `wotsSignWith` compile as calls of `wotsSignWithSteps`. -/
+@[csimp] theorem wotsSignWith_eq_wotsSignWithSteps : @wotsSignWith = @wotsSignWithSteps := by
+  funext p core m _ hash msg sk pk adrs
+  simp [wotsSignWith, wotsSignWithSteps, chainStepsCore]
+
 /-- Signing collects the native message-selected chain intervals. -/
 theorem wotsSignWith_eq {m : Type → Type*} [Monad m]
     (core : CorePrimitives p) (hash : Adrs → core.Y → m core.Y)
@@ -445,6 +461,24 @@ def wotsPkFromSigWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (fun i start steps value => chainWith hash (wotsChainAdrs adrs i.val) value start steps)
     (fun tops => compress (wotsPkAdrs adrs) tops.toList) (p.w - 1)
     (.recover (fun i => sig[i.val]) (fun i => chainStepsCore core msg i.val))
+
+/-- `wotsPkFromSigWith` with the step counts computed once for all chains. -/
+def wotsPkFromSigWithSteps (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+    (hash : Adrs → core.Y → m core.Y)
+    (compress : Adrs → List core.Y → m core.Y)
+    (sig : WotsSig p core) (msg : core.Y) (adrs : Adrs) : m core.Y :=
+  let steps := (chainLengthsCore core msg).toArray
+  Wots.Program.run (I := Fin p.len) Vector.ofFnM
+    (fun i k => k sig[i.val])
+    (fun i start steps value => chainWith hash (wotsChainAdrs adrs i.val) value start steps)
+    (fun tops => compress (wotsPkAdrs adrs) tops.toList) (p.w - 1)
+    (.recover (fun i => sig[i.val]) (fun i => steps.getD i.val 0))
+
+/-- Calls of `wotsPkFromSigWith` compile as calls of `wotsPkFromSigWithSteps`. -/
+@[csimp] theorem wotsPkFromSigWith_eq_wotsPkFromSigWithSteps :
+    @wotsPkFromSigWith = @wotsPkFromSigWithSteps := by
+  funext p core m _ hash compress sig msg adrs
+  simp [wotsPkFromSigWith, wotsPkFromSigWithSteps, chainStepsCore]
 
 /-- Recovery compression follows the collected native suffix tops. -/
 theorem wotsPkFromSigWith_eq {m : Type → Type*} [Monad m]
