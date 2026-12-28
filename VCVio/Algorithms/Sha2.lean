@@ -7,6 +7,7 @@ Authors: Nicolas Consigny, Alexander Hicks
 module
 
 public import VCVio.Algorithms.Encoding
+import Mathlib.Tactic.IntervalCases
 
 /-!
 # Pure-Lean SHA-2 with MGF1 and HMAC
@@ -18,6 +19,10 @@ functions exactly as prescribed by FIPS 205 Sections 11.2.1 and 11.2.2.
 
 Arithmetic is `UInt32`, `UInt64`, and `UInt8`, with the required wrapping semantics; words and
 length fields are big-endian.
+
+Compiled SHA-256 runs eight rounds at a time. The compiler also reads digest bytes
+directly from the state words in both families. The three `@[csimp]` equations below
+relate these operations to the round loop and big-endian byte arrays.
 
 ## References
 
@@ -51,22 +56,22 @@ namespace VCVio.Algorithms.Sha2
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]
 
 /-- Right rotation of a 32-bit word. -/
-@[expose] def rotr (x : UInt32) (n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
+@[expose, inline] def rotr (x : UInt32) (n : UInt32) : UInt32 := (x >>> n) ||| (x <<< (32 - n))
 
 /-- `Ch(x,y,z) = (x∧y) ⊕ (¬x∧z)`. -/
-@[expose] def ch (x y z : UInt32) : UInt32 := (x &&& y) ^^^ (~~~x &&& z)
+@[expose, inline] def ch (x y z : UInt32) : UInt32 := (x &&& y) ^^^ (~~~x &&& z)
 
 /-- `Maj(x,y,z) = (x∧y) ⊕ (x∧z) ⊕ (y∧z)`. -/
-@[expose] def maj (x y z : UInt32) : UInt32 := (x &&& y) ^^^ (x &&& z) ^^^ (y &&& z)
+@[expose, inline] def maj (x y z : UInt32) : UInt32 := (x &&& y) ^^^ (x &&& z) ^^^ (y &&& z)
 
 /-- `Σ₀(x)`. -/
-@[expose] def bsig0 (x : UInt32) : UInt32 := rotr x 2 ^^^ rotr x 13 ^^^ rotr x 22
+@[expose, inline] def bsig0 (x : UInt32) : UInt32 := rotr x 2 ^^^ rotr x 13 ^^^ rotr x 22
 /-- `Σ₁(x)`. -/
-@[expose] def bsig1 (x : UInt32) : UInt32 := rotr x 6 ^^^ rotr x 11 ^^^ rotr x 25
+@[expose, inline] def bsig1 (x : UInt32) : UInt32 := rotr x 6 ^^^ rotr x 11 ^^^ rotr x 25
 /-- `σ₀(x)`. -/
-@[expose] def ssig0 (x : UInt32) : UInt32 := rotr x 7 ^^^ rotr x 18 ^^^ (x >>> 3)
+@[expose, inline] def ssig0 (x : UInt32) : UInt32 := rotr x 7 ^^^ rotr x 18 ^^^ (x >>> 3)
 /-- `σ₁(x)`. -/
-@[expose] def ssig1 (x : UInt32) : UInt32 := rotr x 17 ^^^ rotr x 19 ^^^ (x >>> 10)
+@[expose, inline] def ssig1 (x : UInt32) : UInt32 := rotr x 17 ^^^ rotr x 19 ^^^ (x >>> 10)
 
 /-- Eight working registers of one SHA-256 compression round. -/
 structure RoundState where
@@ -89,7 +94,7 @@ structure RoundState where
   deriving DecidableEq, Repr
 
 /-- One SHA-256 round, parameterized by its constant and schedule word. -/
-@[expose] def round256 (s : RoundState) (kt wt : UInt32) : RoundState :=
+@[expose, inline] def round256 (s : RoundState) (kt wt : UInt32) : RoundState :=
   let t1 := s.h + bsig1 s.e + ch s.e s.f s.g + kt + wt
   let t2 := bsig0 s.a + maj s.a s.b s.c
   ⟨t1 + t2, s.a, s.b, s.c, s.d + t1, s.e, s.f, s.g⟩
@@ -141,6 +146,30 @@ bit length, to a multiple of 64 bytes. -/
     s := round256 s k[t]! w[t]!
   return s
 
+/-- Eight rounds with constant offsets, exposing the working registers to the compiler. -/
+@[inline] def runEight256 (w : Array UInt32) (i : Nat) (s : RoundState) : RoundState :=
+  let s := round256 s k[i]! w[i]!
+  let s := round256 s k[i + 1]! w[i + 1]!
+  let s := round256 s k[i + 2]! w[i + 2]!
+  let s := round256 s k[i + 3]! w[i + 3]!
+  let s := round256 s k[i + 4]! w[i + 4]!
+  let s := round256 s k[i + 5]! w[i + 5]!
+  let s := round256 s k[i + 6]! w[i + 6]!
+  let s := round256 s k[i + 7]! w[i + 7]!
+  s
+
+/-- The full SHA-256 round schedule in groups of eight. -/
+def runRounds256Fast (st w : Array UInt32) : RoundState :=
+  let s : RoundState := ⟨st[0]!, st[1]!, st[2]!, st[3]!, st[4]!, st[5]!, st[6]!, st[7]!⟩
+  runEight256 w 56 <| runEight256 w 48 <| runEight256 w 40 <| runEight256 w 32 <|
+    runEight256 w 24 <| runEight256 w 16 <| runEight256 w 8 <| runEight256 w 0 s
+
+set_option maxRecDepth 4096 in
+@[csimp] theorem runRounds256_eq_runRounds256Fast : @runRounds256 = @runRounds256Fast := by
+  funext st w
+  simp only [runRounds256, Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl]
+  rfl
+
 /-- Add the final working registers to the incoming chaining state. -/
 @[expose] def feedForward256 (st : Array UInt32) (s : RoundState) : Array UInt32 :=
   #[st[0]! + s.a, st[1]! + s.b, st[2]! + s.c, st[3]! + s.d,
@@ -157,6 +186,21 @@ bit length, to a multiple of 64 bytes. -/
 @[simp] theorem stateBytes32_size (st : Array UInt32) : (stateBytes32 st).size = 32 := by
   change (Array.ofFn fun i : Fin 32 => (u32be st[i.val / 4]!)[i.val % 4]!).size = 32
   exact Array.size_ofFn
+
+/-- Extract each big-endian byte directly from its word, without allocating a byte
+array for each index. -/
+def stateBytes32Direct (st : Array UInt32) : ByteArray :=
+  ByteArray.mk (Array.ofFn fun i : Fin 32 =>
+    (st[i.val / 4]! >>> (8 * (3 - i.val % 4)).toUInt32).toUInt8)
+
+@[csimp] theorem stateBytes32_eq_stateBytes32Direct : @stateBytes32 = @stateBytes32Direct := by
+  funext st
+  unfold stateBytes32 stateBytes32Direct
+  congr 2
+  funext i
+  have h := Nat.mod_lt i.val (by decide : 0 < 4)
+  generalize i.val % 4 = j at *
+  interval_cases j <;> rfl
 
 /-- Run the SHA-256 compression function from a selected initial state and serialize `outLen`
 digest bytes. This is the common FIPS 180-4 engine for SHA-224 and SHA-256. -/
@@ -254,25 +298,29 @@ digest bytes. This is the common FIPS 180-4 engine for SHA-224 and SHA-256. -/
     0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817]
 
 /-- Right rotation of a 64-bit word. -/
-@[expose] def rotr64 (x : UInt64) (n : UInt64) : UInt64 := (x >>> n) ||| (x <<< (64 - n))
+@[expose, inline] def rotr64 (x : UInt64) (n : UInt64) : UInt64 := (x >>> n) ||| (x <<< (64 - n))
 
 /-- SHA-512 `Ch`. -/
-@[expose] def ch64 (x y z : UInt64) : UInt64 := (x &&& y) ^^^ (~~~x &&& z)
+@[expose, inline] def ch64 (x y z : UInt64) : UInt64 := (x &&& y) ^^^ (~~~x &&& z)
 
 /-- SHA-512 `Maj`. -/
-@[expose] def maj64 (x y z : UInt64) : UInt64 := (x &&& y) ^^^ (x &&& z) ^^^ (y &&& z)
+@[expose, inline] def maj64 (x y z : UInt64) : UInt64 := (x &&& y) ^^^ (x &&& z) ^^^ (y &&& z)
 
 /-- SHA-512 `Σ₀`. -/
-@[expose] def bsig0Sha512 (x : UInt64) : UInt64 := rotr64 x 28 ^^^ rotr64 x 34 ^^^ rotr64 x 39
+@[expose, inline] def bsig0Sha512 (x : UInt64) : UInt64 :=
+  rotr64 x 28 ^^^ rotr64 x 34 ^^^ rotr64 x 39
 
 /-- SHA-512 `Σ₁`. -/
-@[expose] def bsig1Sha512 (x : UInt64) : UInt64 := rotr64 x 14 ^^^ rotr64 x 18 ^^^ rotr64 x 41
+@[expose, inline] def bsig1Sha512 (x : UInt64) : UInt64 :=
+  rotr64 x 14 ^^^ rotr64 x 18 ^^^ rotr64 x 41
 
 /-- SHA-512 `σ₀`. -/
-@[expose] def ssig0Sha512 (x : UInt64) : UInt64 := rotr64 x 1 ^^^ rotr64 x 8 ^^^ (x >>> 7)
+@[expose, inline] def ssig0Sha512 (x : UInt64) : UInt64 :=
+  rotr64 x 1 ^^^ rotr64 x 8 ^^^ (x >>> 7)
 
 /-- SHA-512 `σ₁`. -/
-@[expose] def ssig1Sha512 (x : UInt64) : UInt64 := rotr64 x 19 ^^^ rotr64 x 61 ^^^ (x >>> 6)
+@[expose, inline] def ssig1Sha512 (x : UInt64) : UInt64 :=
+  rotr64 x 19 ^^^ rotr64 x 61 ^^^ (x >>> 6)
 
 /-- SHA-512 padding: `1`, zeroes, and a 128-bit big-endian bit length. -/
 @[expose] def pad512 (msg : ByteArray) : ByteArray := Id.run do
@@ -319,6 +367,21 @@ digest bytes. This is the common FIPS 180-4 engine for SHA-224 and SHA-256. -/
 @[simp] theorem stateBytes64_size (st : Array UInt64) : (stateBytes64 st).size = 64 := by
   change (Array.ofFn fun i : Fin 64 => (u64be st[i.val / 8]!)[i.val % 8]!).size = 64
   exact Array.size_ofFn
+
+/-- Extract each big-endian byte directly from its word, without allocating a byte
+array for each index. -/
+def stateBytes64Direct (st : Array UInt64) : ByteArray :=
+  ByteArray.mk (Array.ofFn fun i : Fin 64 =>
+    (st[i.val / 8]! >>> (8 * (7 - i.val % 8)).toUInt64).toUInt8)
+
+@[csimp] theorem stateBytes64_eq_stateBytes64Direct : @stateBytes64 = @stateBytes64Direct := by
+  funext st
+  unfold stateBytes64 stateBytes64Direct
+  congr 2
+  funext i
+  have h := Nat.mod_lt i.val (by decide : 0 < 8)
+  generalize i.val % 8 = j at *
+  interval_cases j <;> rfl
 
 /-- Run the SHA-512 compression function from a selected initial state and serialize `outLen`
 digest bytes. This is the common FIPS 180-4 engine for the SHA-384 and SHA-512 variants. -/

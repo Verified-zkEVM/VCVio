@@ -486,6 +486,26 @@ theorem toWire_value (a : Adrs) (h : a.isCanonical = true) :
     (toWire a h).value = a := by
   exact fromVector_toVector_of_isCanonical a h
 
+/-- SHA-2 address bytes, with one byte each for the layer and type and two tree words. -/
+def compressedWordBytes (a : Adrs) : Array Byte :=
+  let tree := a.tree.toUInt64
+  let out := (Array.mkEmpty 22).push a.layer.toUInt8
+  let out := pushWord out (tree >>> 32).toUInt32
+  let out := (pushWord out tree.toUInt32).push a.type.toUInt8
+  let out := pushWord out a.word1.toUInt32
+  let out := pushWord out a.word2.toUInt32
+  pushWord out a.word3.toUInt32
+
+theorem toArray_compressSha2 (a : Adrs) : a.compressSha2.toArray = a.compressedWordBytes := by
+  have eight (x : ℕ) : toBytesBE x 8 = toBytesBE (x >>> 32) 4 ++ toBytesBE x 4 := by
+    simp [toBytesBE, toByte, natToBytesBE_succ, natToBytesBE_zero, Nat.shiftRight_eq_div_pow,
+      Nat.div_div_eq_div_mul]
+  have one (x : ℕ) : toBytesBE x 1 = [x.toUInt8] := by
+    simp [toBytesBE, toByte, natToBytesBE_succ, natToBytesBE_zero]
+  apply Array.toList_inj.mp
+  simp [compressSha2, compressedWordBytes, toUInt32_toUInt64_shiftRight, pushWord_toUInt32,
+    eight, one]
+
 /-- SHA-2 compression additionally requires that layer and tree fit the narrower ADRSc fields. -/
 def compressSha2Checked (a : Adrs) : Except CodecError (Bytes 22) :=
   if !a.isCanonical then
@@ -496,6 +516,22 @@ def compressSha2Checked (a : Adrs) : Except CodecError (Bytes 22) :=
     .error (.outOfRange 8 a.tree)
   else
     .ok ⟨a.compressSha2.toArray, by simp⟩
+
+/-- Checked compression with the same error order and a single output array. -/
+def compressSha2CheckedWords (a : Adrs) : Except CodecError (Bytes 22) :=
+  if !a.isCanonical then
+    .error .noncanonicalAddress
+  else if !Fits 1 a.layer then
+    .error (.outOfRange 1 a.layer)
+  else if !Fits 8 a.tree then
+    .error (.outOfRange 8 a.tree)
+  else
+    .ok ⟨a.compressedWordBytes, by simp [← toArray_compressSha2]⟩
+
+@[csimp] theorem compressSha2Checked_eq_compressSha2CheckedWords :
+    @compressSha2Checked = @compressSha2CheckedWords := by
+  funext a
+  simp [compressSha2Checked, compressSha2CheckedWords, toArray_compressSha2]
 
 end Adrs
 
