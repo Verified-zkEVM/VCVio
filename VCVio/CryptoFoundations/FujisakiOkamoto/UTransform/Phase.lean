@@ -17,13 +17,13 @@ distance between two runs of a phase:
 
 * `phaseRealExperiment oa`: the real run, with key generation of `uKEM pke prf`, the lazy random
   oracles of `UTransform.runtime`, and decapsulation with the secret key and the PRF fallback;
-* `phaseSimRun oa`: the secret-key-free run, with an eager coin table `g` and a lazy table `T` on
-  ciphertexts that answers a key query on `m` by `T (encrypt pk m (g m))` and a decapsulation
+* `phaseSimRun oa`: the secret-key-free run. It uses an eager coin table `g` and a lazy table `T`
+  on ciphertexts. `T` answers a key query on `m` by `T (encrypt pk m (g m))` and a decapsulation
   query on `c` by `T c`.
 
-`phase_boolDist_le` bounds the distance by the PRF advantage of `prfPhaseReduction oa` plus
-`(qH + qD + 1) * δ`, for a phase with at most `qH` hash queries, to the coin oracle or the key
-oracle, and `qD` decapsulation queries.
+`phase_boolDist_le` bounds the distance for a phase with at most `qH` hash queries, to the coin
+oracle or the key oracle, and `qD` decapsulation queries. The bound is the PRF advantage of
+`prfPhaseReduction oa` plus `(qH + qD + 1) * δ`.
 
 The proof follows the whole-game hops of `UTransform/HopPrf.lean` and
 `UTransform/HopSimulation.lean` with the IND-CCA experiment replaced by the phase:
@@ -101,8 +101,8 @@ noncomputable def phaseRealExperiment (oa : Phase pke prf Bool) :
   let (pk, sk) ← (uKEM pke prf).keygen
   simulateQ ((uKEM pke prf).IND_CCA_preChallengeImpl sk) (oa pk)
 
-/-- The secret-key-free run of a phase: an eager coin table `g`, and a lazy table `T` on
-ciphertexts that answers a key query on `m` by `T (encrypt pk m (g m))` and a decapsulation query
+/-- The secret-key-free run of a phase. It uses an eager coin table `g` and a lazy table `T` on
+ciphertexts. `T` answers a key query on `m` by `T (encrypt pk m (g m))` and a decapsulation query
 on `c` by `T c`. -/
 @[expose]
 noncomputable def phaseSimRun [Fintype M] (oa : Phase pke prf Bool) : ProbComp Bool := do
@@ -111,7 +111,7 @@ noncomputable def phaseSimRun [Fintype M] (oa : Phase pke prf Bool) : ProbComp B
   (simulateQ (ccaHandler (pke := pke) (prf := prf) (fun x => pure (g x)) (fKey pke pk g) fDec)
     (oa pk)).run' ∅
 
-/-- PRF reduction for a phase. It samples eager coin and key tables and the keys of `pke`, and runs
+/-- PRF reduction for a phase. It samples eager coin and key tables and the keys of `pke`. It runs
 the phase with decapsulation answered by `decapsOf`, whose implicit-rejection fallback is a query
 to the PRF oracle. -/
 @[expose]
