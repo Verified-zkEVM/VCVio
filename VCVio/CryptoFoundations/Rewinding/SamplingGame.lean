@@ -168,7 +168,7 @@ private theorem columnHits_eq_countP (M : (R → C) → Bool × R) (j : R → C)
     ← List.toFinset_card_of_nodup ((nodup_challengePool C).filter _), columnHits]
   congr 1
   ext c
-  simp [colHit, mem_challengePool]
+  simp [colHit]
 
 /-- On a table with verdict `true`, the pool left after the first entry has `N - 1` entries,
 `aᵢ - 1` of which are hits. -/
