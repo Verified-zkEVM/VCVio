@@ -37,7 +37,7 @@ abbrev SignatureCore (vp : ValidatedParams) (core : CorePrimitives vp.params) :=
 
 /-- FIPS Algorithm 18: derive the public root from layer `d - 1`, tree zero. The pair is
 returned as `(PK, SK)`, the repository-wide keygen convention; FIPS 205 lists `(SK, PK)`. -/
-def keygenInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def keygenInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (skSeed : core.SkSeed) (skPrf : core.SkPrf) (pkSeed : core.PkSeed) :
     m (PublicKeyCore core × SecretKeyCore core) :=
@@ -47,7 +47,7 @@ def keygenInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
 /-- FIPS Algorithm 19 with the message randomizer supplied rather than derived.  `SK.prf` is
 absent from the signature: the randomizer `R` is the only value `PRF_msg` contributes, so a
 caller holding `R` signs from the secret seed and the public material alone. -/
-def signInternalWithRandomizerM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def signInternalWithRandomizerM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (msg : List Byte) (skSeed : core.SkSeed) (pkSeed : core.PkSeed) (pkRoot : core.Y)
     (R : core.Y) : m (SignatureCore vp core) :=
@@ -58,7 +58,7 @@ def signInternalWithRandomizerM (vp : ValidatedParams) (core : CorePrimitives vp
     (fun forsSignature hypertreeSignature => ⟨R, forsSignature, hypertreeSignature⟩)
 
 /-- FIPS Algorithm 19: randomized internal signing for every validated parameter set. -/
-def signInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def signInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (msg : List Byte) (sk : SecretKeyCore core) (addrnd : core.Y) :
     m (SignatureCore vp core) :=
@@ -79,7 +79,7 @@ theorem signInternalM_eq_signInternalWithRandomizerM (vp : ValidatedParams)
 
 /-- FIPS Algorithm 20: recover the FORS and hypertree roots along the same typed position
 trajectory used by signing. -/
-def verifyInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def verifyInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m] [DecidableEq core.Y]
     (msg : List Byte) (sig : SignatureCore vp core) (pk : PublicKeyCore core) : m Bool :=
   Scheme.Program.verify
@@ -194,7 +194,7 @@ the same programs in `Id`, where the functions in `prims` answer each query as i
 `@[csimp]` lemmas prove them equal by naturality. -/
 
 /-- `keygenInternal` run in `Id`. -/
-def keygenInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
+@[inline] def keygenInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
     (skSeed : prims.SkSeed) (skPrf : prims.SkPrf) (pkSeed : prims.PkSeed) :
     PublicKeyCore prims.core × SecretKeyCore prims.core :=
   letI := (PublicHash.impl prims).toHasQuery
@@ -208,7 +208,7 @@ def keygenInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
     (HasQuery.QueryHom.ofSimulateQ (m := Id)) skSeed skPrf pkSeed
 
 /-- `signInternal` run in `Id`. -/
-def signInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
+@[inline] def signInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
     (msg : List Byte) (sk : SecretKeyCore prims.core) (addrnd : prims.Y) :
     SignatureCore vp prims.core :=
   letI := (PublicHash.impl prims).toHasQuery
@@ -222,7 +222,7 @@ def signInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
     (HasQuery.QueryHom.ofSimulateQ (m := Id)) msg sk addrnd
 
 /-- `verifyInternal` run in `Id`. -/
-def verifyInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
+@[inline] def verifyInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
     [DecidableEq prims.Y]
     (msg : List Byte) (sig : SignatureCore vp prims.core) (pk : PublicKeyCore prims.core) : Bool :=
   letI := (PublicHash.impl prims).toHasQuery

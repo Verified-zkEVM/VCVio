@@ -49,7 +49,7 @@ variable {p : Params}
 /-! ### The hash chain (FIPS 205 Algorithm 5) -/
 
 /-- Low-level callback-parametric implementation of the WOTS+ chain. -/
-def chainWith {Y : Type} {m : Type → Type*} [Monad m]
+@[inline] def chainWith {Y : Type} {m : Type → Type*} [Monad m]
     (hash : Adrs → Y → m Y) (adrs : Adrs) (x : Y) (i s : ℕ) : m Y :=
   VCVio.Algorithms.IndexedChain.chainM (fun j => hash (adrs.setHashAddress j)) i s x
 
@@ -338,7 +338,7 @@ theorem wotsPkGenTopsWith_eq {m : Type → Type*} [Monad m]
     Wots.Program.runChains_eq]
 
 /-- Low-level callback-parametric implementation of WOTS+ public-key generation. -/
-def wotsPkGenWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+@[inline] def wotsPkGenWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
     (sk : core.SkSeed) (pk : core.PkSeed) (adrs : Adrs) : m core.Y :=
@@ -463,7 +463,7 @@ def wotsPkFromSigWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (.recover (fun i => sig[i.val]) (fun i => chainStepsCore core msg i.val))
 
 /-- `wotsPkFromSigWith` with the step counts computed once for all chains. -/
-def wotsPkFromSigWithSteps (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+@[inline] def wotsPkFromSigWithSteps (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
     (sig : WotsSig p core) (msg : core.Y) (adrs : Adrs) : m core.Y :=

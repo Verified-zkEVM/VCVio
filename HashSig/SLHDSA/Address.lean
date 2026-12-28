@@ -135,7 +135,7 @@ def setChainAddress (a : Adrs) (i : ℕ) : Adrs := { a with word2 := i }
 def setTreeHeight (a : Adrs) (z : ℕ) : Adrs := { a with word2 := z }
 
 /-- `ADRS.setHashAddress(i)` (word 3); aliases `setTreeIndex`. -/
-def setHashAddress (a : Adrs) (i : ℕ) : Adrs := { a with word3 := i }
+@[inline] def setHashAddress (a : Adrs) (i : ℕ) : Adrs := { a with word3 := i }
 
 /-- `ADRS.setTreeIndex(i)` (word 3); aliases `setHashAddress`. -/
 def setTreeIndex (a : Adrs) (i : ℕ) : Adrs := { a with word3 := i }

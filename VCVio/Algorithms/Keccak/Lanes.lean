@@ -205,7 +205,7 @@ def roundConstantList : List UInt64 := roundConstants.toList
     A.a17 A.a18 A.a19 A.a20 A.a21 A.a22 A.a23 A.a24
 
 /-- Keccak-f[1600] on complemented lanes. -/
-def keccakFComplement (A : State) : State :=
+@[inline] def keccakFComplement (A : State) : State :=
   roundsFrom roundConstantList A.complement
 
 private theorem rotl_not (v : UInt64) {n : UInt64} (hn : n.toNat < 64) :
