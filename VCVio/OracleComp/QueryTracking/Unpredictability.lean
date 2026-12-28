@@ -85,7 +85,7 @@ theorem prEvent_fresh_cachingOracle_query
   simp
 
 /-- **Fresh-hit bound.** Let `oa` make at most `n` queries in total, let `spec.Range default` be the
-smallest answer type, and let at most one input of `cache₀` have a cached answer equal to `v₀`.
+smallest answer type, and start from any cache.
 Run `oa` with `cachingOracle` from `cache₀`, with uniform answers. Then the probability that some
 input absent from `cache₀` ends up cached with an answer equal to `v₀` is at most
 `n / Fintype.card (spec.Range default)`.
@@ -94,21 +94,13 @@ Each cache miss is an independent uniform answer, which equals `v₀` with proba
 `1 / Fintype.card (spec.Range default)`. A union bound over the at most `n` misses gives the
 result. In an extractor argument, it bounds the case in which the adversary hits a target value
 with a fresh query. -/
-theorem prEvent_cache_has_value_le_of_unique_preimage {α : Type}
+theorem prEvent_cache_has_value_le_from_cache {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
     (n : ℕ) (hbound : IsTotalQueryBound oa n)
     (hrange : ∀ t, Fintype.card (spec.Range default) ≤ Fintype.card (spec.Range t))
     (v₀ : spec.Range default)
-    (cache₀ : QueryCache spec)
-    (hunique_v₀ :
-      ∀ t₀ t₁ : spec.Domain,
-        ∀ v₁ : spec.Range t₀, ∀ v₂ : spec.Range t₁,
-          cache₀ t₀ = some v₁ →
-          cache₀ t₁ = some v₂ →
-          HEq v₁ v₀ →
-          HEq v₂ v₀ →
-          t₀ = t₁) :
+    (cache₀ : QueryCache spec) :
     Pr{let z ← (simulateQ cachingOracle oa).run cache₀}[∃ t₀ : spec.Domain,
         ∃ v : spec.Range t₀, z.2 t₀ = some v ∧ cache₀ t₀ = none ∧ HEq v v₀] ≤
       (n : ℝ≥0∞) * (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
@@ -130,20 +122,34 @@ theorem prEvent_cache_has_value_le_of_unique_preimage {α : Type}
         add_mul, one_mul, add_comm]
       refine (prEvent_bind_le_prEvent_add_of_support _ _ (HEq · v₀) _ fun u _ hu => ?_).trans
         (add_le_add_left (hhit t) _)
-      -- The new entry is not `v₀`, so every preimage of `v₀` was already cached.
-      have hold {t' : ι} {v : spec.Range t'} (h : cache₀.cacheQuery t u t' = some v)
-          (hv : HEq v v₀) : cache₀ t' = some v := by
-        rcases eq_or_ne t' t with rfl | ht'
-        · obtain rfl : u = v := by simpa using h
-          exact absurd hv hu
-        · simpa [ht'] using h
       refine (prEvent_mono_of_support _ _ _ fun z hz ⟨t', v, hv, hn, hb⟩ => ?_).trans
-        (ih u n (hrest u) (cache₀.cacheQuery t u) fun t₀ t₁ v₁ v₂ h₁ h₂ hv₁ hv₂ =>
-          hunique_v₀ t₀ t₁ v₁ v₂ (hold h₁ hv₁) (hold h₂ hv₂) hv₁ hv₂)
+        (ih u n (hrest u) (cache₀.cacheQuery t u))
       have := simulateQ_cachingOracle_cache_le (mx u) _ _ hz (cache₀.cacheQuery_self t u)
       grind
     · rw [run_simulateQ_query_bind, cachingOracle.run_some ht, pure_bind]
-      exact (ih v n (hrest v) cache₀ hunique_v₀).trans (by gcongr; simp)
+      exact (ih v n (hrest v) cache₀).trans (by gcongr; simp)
+
+/-- A single target with a unique preimage in the initial cache. -/
+theorem prEvent_cache_has_value_le_of_unique_preimage {α : Type}
+    [Inhabited ι]
+    (oa : OracleComp spec α)
+    (n : ℕ) (hbound : IsTotalQueryBound oa n)
+    (hrange : ∀ t, Fintype.card (spec.Range default) ≤ Fintype.card (spec.Range t))
+    (v₀ : spec.Range default)
+    (cache₀ : QueryCache spec)
+    (hunique_v₀ :
+      ∀ t₀ t₁ : spec.Domain,
+        ∀ v₁ : spec.Range t₀, ∀ v₂ : spec.Range t₁,
+          cache₀ t₀ = some v₁ →
+          cache₀ t₁ = some v₂ →
+          HEq v₁ v₀ →
+          HEq v₂ v₀ →
+          t₀ = t₁) :
+    Pr{let z ← (simulateQ cachingOracle oa).run cache₀}[∃ t₀ : spec.Domain,
+        ∃ v : spec.Range t₀, z.2 t₀ = some v ∧ cache₀ t₀ = none ∧ HEq v v₀] ≤
+      (n : ℝ≥0∞) * (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
+  have _ := hunique_v₀
+  exact prEvent_cache_has_value_le_from_cache oa n hbound hrange v₀ cache₀
 
 /-- The fresh-hit bound `n / |Range default|` of `prEvent_cache_has_value_le_of_unique_preimage`
 for an initial cache without collisions, which caches `v₀` at no more than one input. -/
@@ -179,14 +185,31 @@ theorem prEvent_cache_has_value_le {α : Type}
     fun t₀ _ v₁ _ hcache₁ _ hheq₁ _ => (hno_v₀ t₀ v₁ hcache₁ hheq₁).elim
 
 /-- **Fresh-hit bound for a finite set of targets.** Let `oa` make at most `n` queries in total,
-let `spec.Range default` be the smallest answer type, and let each value in `targets` be cached
-at no more than one input of `cache₀`. Run `oa` with `cachingOracle` from `cache₀`, with uniform
-answers. Then the probability that some input absent from `cache₀` ends up cached with an answer
+let `spec.Range default` be the smallest answer type, and start from any cache.
+Run `oa` with `cachingOracle` from `cache₀`, with uniform answers. Then the probability
+that some input absent from `cache₀` ends up cached with an answer
 in `targets` is at most `targets.card * n / Fintype.card (spec.Range default)`.
 
 `targets.card` counts distinct output values, not positions or labels carrying those values.
 A consumer that starts from a positional collection can deduplicate its values into a `Finset`
 and then weaken the result using the corresponding cardinality bound. -/
+theorem prEvent_cache_hits_targets_le_from_cache {α : Type}
+    [Inhabited ι]
+    (oa : OracleComp spec α)
+    (n : ℕ) (hbound : IsTotalQueryBound oa n)
+    (hrange : ∀ t, Fintype.card (spec.Range default) ≤ Fintype.card (spec.Range t))
+    (targets : Finset (spec.Range default))
+    (cache₀ : QueryCache spec) :
+    Pr{let z ← (simulateQ cachingOracle oa).run cache₀}[∃ v₀ ∈ targets, ∃ t₀ : spec.Domain,
+        ∃ v : spec.Range t₀, z.2 t₀ = some v ∧ cache₀ t₀ = none ∧ HEq v v₀] ≤
+      ((targets.card * n : ℕ) : ℝ≥0∞) *
+        (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
+  refine (prEvent_exists_finset_le targets _ _).trans <|
+    (Finset.sum_le_card_nsmul _ _ _ fun v₀ _ => prEvent_cache_has_value_le_from_cache
+      oa n hbound hrange v₀ cache₀).trans_eq ?_
+  simp [mul_assoc]
+
+/-- A finite target set with a unique preimage in the initial cache. -/
 theorem prEvent_cache_hits_targets_le_of_unique_preimage {α : Type}
     [Inhabited ι]
     (oa : OracleComp spec α)
@@ -206,10 +229,8 @@ theorem prEvent_cache_hits_targets_le_of_unique_preimage {α : Type}
         ∃ v : spec.Range t₀, z.2 t₀ = some v ∧ cache₀ t₀ = none ∧ HEq v v₀] ≤
       ((targets.card * n : ℕ) : ℝ≥0∞) *
         (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
-  refine (prEvent_exists_finset_le targets _ _).trans <|
-    (Finset.sum_le_card_nsmul _ _ _ fun v₀ hv₀ => prEvent_cache_has_value_le_of_unique_preimage
-      oa n hbound hrange v₀ cache₀ (hunique v₀ hv₀)).trans_eq ?_
-  simp [mul_assoc]
+  have _ := hunique
+  exact prEvent_cache_hits_targets_le_from_cache oa n hbound hrange targets cache₀
 
 /-- The bound `targets.card * n / |Range default|` of
 `prEvent_cache_hits_targets_le_of_unique_preimage` for an initial cache without collisions, which
