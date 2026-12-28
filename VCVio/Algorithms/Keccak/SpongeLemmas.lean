@@ -29,7 +29,8 @@ namespace VCVio.Algorithms.Keccak.State
 
 /-! ## Reading -/
 
-private theorem byteAt_eq_getD (b : ByteArray) (i : ℕ) : byteAt b i = b.data[i]?.getD 0 := by
+/-- `byteAt` as an array access with a default. -/
+theorem byteAt_eq_getD (b : ByteArray) (i : ℕ) : byteAt b i = b.data[i]?.getD 0 := by
   simp only [byteAt, Array.getD_getElem?]
   rfl
 
@@ -195,5 +196,88 @@ theorem bytes_eq_ofFn (A : State) {n : ℕ} (hn : n ≤ 200) :
         fun j hj => laneByte_lane A _ (by omega)
   refine ByteArray.ext_getElem (h.1.trans Array.size_ofFn.symm) fun k hk _ => ?_
   simpa [byteAt, hk, ByteArray.getElem_eq_getElem_data] using h.2 k (h.1 ▸ hk)
+
+/-! ## Lanes and bytes -/
+
+theorem size_bytes (A : State) {n : ℕ} (hn : n ≤ 200) : (A.bytes n).size = n := by
+  rw [bytes_eq_ofFn A hn]
+  exact Array.size_ofFn
+
+/-- The lane of the 8 bytes of `x` is `x`. -/
+theorem laneOf_laneByte (x : UInt64) : laneOf (laneByte x) 0 = x := by
+  apply UInt64.toBitVec_inj.mp
+  ext i hi
+  simp [laneOf, ofBytes, laneByte, -UInt64.toUInt64_toUInt8]
+  grind
+
+/-- Byte `j < 8` of the lane of `g o, …, g (o + 7)` is `g (o + j)`. -/
+theorem laneByte_laneOf (g : ℕ → UInt8) (o : ℕ) {j : ℕ} (hj : j < 8) :
+    laneByte (laneOf g o) j = g (o + j) := by
+  apply UInt8.toBitVec_inj.mp
+  ext i hi
+  match j with
+  | 0 => simp [laneOf, ofBytes, laneByte]
+  | 1 | 2 | 3 | 4 | 5 | 6 | 7 => simp [laneOf, ofBytes, laneByte]; grind
+
+/-- Lane `i` of the first `n` bytes of a state is lane `i` of the state. -/
+theorem laneOf_byteAt_bytes (A : State) {n i : ℕ} (h : 8 * i + 8 ≤ n) (hn : n ≤ 200) :
+    laneOf (byteAt (A.bytes n)) (8 * i) = A.lane i := by
+  rw [← laneOf_laneByte (A.lane i)]
+  refine laneOf_congr fun k hk => ?_
+  rw [laneByte_lane A i (by omega), bytes_eq_ofFn A hn, byteAt_eq_getD]
+  simp [show 8 * i + k < n by omega]
+
+/-- The first `n` bytes of a state are the `n` bytes of `b` if their lanes agree. -/
+theorem bytes_eq_of_lane_eq {A : State} {b : ByteArray} {n : ℕ} (hb : b.size = n) (hn : n ≤ 200)
+    (h : ∀ i, 8 * i < n → A.lane i = laneOf (byteAt b) (8 * i)) : A.bytes n = b := by
+  subst hb
+  rw [bytes_eq_ofFn A hn]
+  refine ByteArray.ext_getElem Array.size_ofFn fun k _ hk => ?_
+  simp [byte, h (k / 8) (by omega), laneByte_laneOf _ _ (Nat.mod_lt k (by omega)),
+    Nat.div_add_mod, ByteArray.getElem_eq_getElem_data, byteAt, hk]
+
+/-- Lanes of two byte strings, the first of `m` whole lanes. -/
+theorem laneOf_byteAt_append {a b : ByteArray} {m : ℕ} (ha : a.size = 8 * m) (i : ℕ) :
+    laneOf (byteAt (a ++ b)) (8 * i) =
+      if i < m then laneOf (byteAt a) (8 * i) else laneOf (byteAt b) (8 * (i - m)) := by
+  have hb (j : ℕ) :
+      byteAt (a ++ b) j = if j < a.size then byteAt a j else byteAt b (j - a.size) := by
+    simp only [byteAt_eq_getD, ByteArray.data_append, Array.getElem?_append]
+    split <;> simp_all
+  split <;> exact laneOf_congr fun k hk => by grind
+
+/-- The bytes past the end of a buffer read as zeros. -/
+theorem laneOf_byteAt_of_size_le {b : ByteArray} {o : ℕ} (h : b.size ≤ o) :
+    laneOf (byteAt b) o = 0 :=
+  laneOf_congr (g' := fun _ => 0) (o' := 0) fun k _ => dite_eq_right (by omega)
+
+/-- Lane `i` of the final block after `m < r` whole lanes: the lanes, then `pad`, then zeros, with
+the last bit of the block set. -/
+theorem laneOf_padByte (b : ByteArray) (pad : UInt8) {r m i : ℕ} (hb : b.size = 8 * m)
+    (hm : m < r) (hi : i < r) :
+    laneOf (padByte r pad b 0) (8 * i) =
+      (if i < m then laneOf (byteAt b) (8 * i) else if i = m then pad.toUInt64 else 0) ^^^
+        if i + 1 = r then 0x8000000000000000 else 0 := by
+  rcases lt_trichotomy i m with h | rfl | h
+  · rw [ite_eq_left h, ite_eq_right (by omega), UInt64.xor_zero]
+    exact laneOf_congr fun k hk => by grind [padByte]
+  · rw [laneOf_congr (g' := fun k => if k = 0 then pad else if k = 7 ∧ i + 1 = r then 0x80 else 0)
+      (o' := 0) (by grind [padByte, byteAt])]
+    by_cases h : i + 1 = r <;> simp [laneOf, ofBytes, h]
+  · rw [laneOf_congr (g' := fun k => if k = 7 ∧ i + 1 = r then 0x80 else 0) (o' := 0)
+      (by grind [padByte, byteAt])]
+    by_cases h' : i + 1 = r <;> simp [laneOf, ofBytes, h', h.not_gt, h.ne']
+
+/-- The absorbed state of `m < r` whole lanes, which fit in one block with their padding. -/
+theorem absorb_of_size_eq (b : ByteArray) (pad : UInt8) {r m : ℕ} (hb : b.size = 8 * m)
+    (hm : m < r) :
+    absorb r pad b = (zero.xorLanes r fun i =>
+      (if i < m then laneOf (byteAt b) (8 * i) else if i = m then pad.toUInt64 else 0) ^^^
+        if i + 1 = r then 0x8000000000000000 else 0).keccakF := by
+  have h0 : b.size / (8 * r) = 0 := Nat.div_eq_of_lt (by omega)
+  simp only [absorb, h0, absorbBlocks, Nat.zero_mul]
+  congr 2
+  funext i
+  rw [padLane_eq_laneOf b pad i (by omega), laneOf_padByte b pad hb hm i.isLt]
 
 end VCVio.Algorithms.Keccak.State

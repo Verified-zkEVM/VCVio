@@ -446,6 +446,9 @@ def approvedPrimitives (set : FipsParameterSet) : Primitives set.params :=
   | .sha2 => sha2Primitives set.params
   | .shake => shakePrimitives set.params
 
+instance (set : FipsParameterSet) : DecidableEq (approvedPrimitives set).Y := by
+  cases set <;> exact inferInstanceAs (DecidableEq (Bytes _))
+
 /-- Fixed-width byte nodes satisfy the abstract representation-coherence boundary. -/
 theorem sha2Primitives_byteLaws (p : Params) : (sha2Primitives p).core.ByteLaws :=
   ⟨fun _ _ h => h⟩

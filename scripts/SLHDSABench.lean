@@ -5,8 +5,8 @@ Authors: Nicolas Consigny
 -/
 
 module
+import HashSig.SLHDSA.Concrete.Approved
 import HashSig.SLHDSA.Concrete.Codec
-import HashSig.SLHDSA.GeneralScheme
 
 /-!
 # SLH-DSA and SHAKE256 timings
@@ -57,19 +57,17 @@ def timeShake256 (size : ℕ) : IO Unit := do
 /-- Times the internal algorithms of `set` on fixed seeds and a message of 32 bytes. -/
 def timeScheme (set : FipsParameterSet) : IO Unit := do
   let codec := approvedWireCodec set
-  let _ : DecidableEq (approvedPrimitives set).Y := codec.y.equiv.decidableEq
+  let algorithms := approvedAlgorithms set
   let bytes (i : ℕ) : Bytes set.params.n := Vector.ofFn fun j => (i + j).toUInt8
   let ((pk, sk), keygen) ← leastTime fun i =>
-    return GeneralScheme.keygenInternal set.validatedParams (approvedPrimitives set)
-      (codec.skSeed.equiv.symm (bytes i)) (codec.skPrf.equiv.symm (bytes (i + 1)))
-      (codec.pkSeed.equiv.symm (bytes (i + 2)))
+    return algorithms.keygen (codec.skSeed.equiv.symm (bytes i))
+      (codec.skPrf.equiv.symm (bytes (i + 1))) (codec.pkSeed.equiv.symm (bytes (i + 2)))
   let message (i : ℕ) := List.replicate 32 i.toUInt8
   let ((signed, signature), sign) ← leastTime fun i =>
-    return (message i, GeneralScheme.signInternal set.validatedParams (approvedPrimitives set)
-      (message i) sk (approvedRandomizerOfPkSeed set sk.pkSeed))
+    return (message i,
+      algorithms.sign (message i) sk (approvedRandomizerOfPkSeed set sk.pkSeed))
   let (accepted, verify) ← leastTime fun _ => do
-    return GeneralScheme.verifyInternal set.validatedParams (approvedPrimitives set)
-      signed signature pk
+    return algorithms.verify signed signature pk
   unless accepted do throw (IO.userError s!"{set.name}: the signature does not verify")
   IO.println s!"{set.name}: keygen {milliseconds keygen}, sign {milliseconds sign}, \
     verify {milliseconds verify}"
