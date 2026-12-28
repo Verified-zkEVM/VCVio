@@ -6,7 +6,7 @@ Authors: Nicolas Consigny, Bolton Bailey
 
 module
 public import HashSig.SLHDSA.Wots
-public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Monadic
+public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Climb
 import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.QueryBound
 
 /-!
