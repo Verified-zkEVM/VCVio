@@ -138,6 +138,17 @@ class AnswerMeasure.IsUniformAt (spec : OracleSpec.{u, v} ι) [AnswerMeasure spe
   /-- The answer measure of query `t` is uniform. -/
   toMeasure_eq_uniformOn : AnswerMeasure.toMeasure t = @uniformOn (spec.Range t) ⊤ Set.univ
 
+/-- A uniform answer measure on a finite type gives each answer the inverse cardinality. -/
+theorem AnswerMeasure.IsUniformAt.toMeasure_singleton
+    [AnswerMeasure spec] (i : spec.Domain)
+    [AnswerMeasure.IsUniformAt spec i] [Fintype (spec.Range i)] (b : spec.Range i) :
+    AnswerMeasure.toMeasure (spec := spec) i {b} =
+      (Fintype.card (spec.Range i) : ℝ≥0∞)⁻¹ := by
+  let : MeasurableSpace (spec.Range i) := ⊤
+  have : Nonempty (spec.Range i) := ⟨b⟩
+  rw [AnswerMeasure.IsUniformAt.toMeasure_eq_uniformOn,
+    ProbabilityTheory.uniformOn_univ_apply_singleton]
+
 /-- A uniform specification is uniform at each query. -/
 instance UniformAnswerMeasure.isUniformAt [UniformAnswerMeasure spec] (t : spec.Domain) :
     AnswerMeasure.IsUniformAt spec t :=
@@ -203,10 +214,8 @@ theorem toMeasure_singleton_pos (t : spec.Domain) (u : spec.Range t) :
 
 /-- On a finite answer type, each answer has probability the inverse cardinality. -/
 theorem toMeasure_singleton (t : spec.Domain) [Fintype (spec.Range t)] (u : spec.Range t) :
-    AnswerMeasure.toMeasure (spec := spec) t {u} = (Fintype.card (spec.Range t) : ℝ≥0∞)⁻¹ := by
-  let : MeasurableSpace (spec.Range t) := ⊤
-  have := nonempty_range t
-  rw [AnswerMeasure.toMeasure_eq_uniformOn t, uniformOn_univ_apply_singleton]
+    AnswerMeasure.toMeasure (spec := spec) t {u} = (Fintype.card (spec.Range t) : ℝ≥0∞)⁻¹ :=
+  AnswerMeasure.IsUniformAt.toMeasure_singleton t u
 
 /-- A uniform answer measure, restricted to any measurable structure on the answers, is the
 uniform measure of that structure. -/

@@ -6,6 +6,8 @@ Authors: Devon Tuma, Quang Dao
 
 module
 public import PolyFun.PFunctor.Free.Cursor.Fork
+public import PolyFun.PFunctor.Free.Measure.Fork
+import VCVio.ProgramLogic.Unary.HoareTriple
 public import ToCslib.Probability.UniformOn
 public import VCVio.EvalDist.ProbabilityBounds
 public import VCVio.OracleComp.EvalDist.AnswerMeasure
@@ -64,6 +66,113 @@ public section
 
 open OracleSpec ENNReal MeasureTheory
 open scoped PFunctor
+
+universe u
+
+namespace PFunctor.FreeM.Cursor
+
+variable {P : PFunctor.{0, u}} {α : Type} {target : P.A} {program : FreeM P α} {n : ℕ}
+
+namespace Occurrence
+
+/-- A typed occurrence stops the corresponding numbered rule. -/
+@[simp]
+theorem atCall_toCursor [DecidableEq P.A] (occ : Occurrence target program n) :
+    atCall target n occ.toCursor = true :=
+  decide_eq_true ⟨rfl, occ.occurrences_before⟩
+
+/-- Cutting a completed occurrence retains the answer and the entire suffix. -/
+private theorem cut_plug [DecidableEq P.A] (occ : Occurrence target program n) (b : P.B target)
+    (p : Path (occ.resume b)) :
+    Path.cut program (atCall target n) (occ.plug b p) =
+      ⟨occ.toCursor, (⟨b, p⟩ : Path (FreeM.liftBind target occ.resume))⟩ := by
+  induction occ with
+  | here next => exact Path.cut_of_stop (atCall_root_self target next) ⟨b, p⟩
+  | stepSame a tail ih =>
+    change Path (tail.resume b) at p
+    rw [plug_stepSame, Path.cut_of_not_stop (atCall_root_self_succ _ _ _)]
+    simp only [atCall_down_self, ih]
+    rfl
+  | stepOther h a tail ih =>
+    change Path (tail.resume b) at p
+    rw [plug_stepOther, Path.cut_of_not_stop (atCall_root_of_ne h _ _)]
+    simp only [atCall_down_of_ne h, ih]
+    rfl
+
+end Occurrence
+
+/-- Forget the call number while retaining both paths and the shared cursor. -/
+@[expose] def ForkView.toForked (view : ForkView target program n) : Path.Forked program :=
+  ⟨view.occurrence.toCursor,
+    (⟨view.first.answer, view.first.suffix⟩ : Path (FreeM.liftBind target view.occurrence.resume)),
+    (⟨view.second.answer, view.second.suffix⟩ :
+      Path (FreeM.liftBind target view.occurrence.resume))⟩
+
+@[simp, grind =]
+theorem ForkView.fst_toForked (v : ForkView target program n) :
+    v.toForked.fst = v.firstPath := rfl
+
+@[simp, grind =]
+theorem ForkView.snd_toForked (v : ForkView target program n) :
+    v.toForked.snd = v.secondPath := rfl
+
+@[simp, grind =]
+theorem ForkView.diverges_toForked (v : ForkView target program n) :
+    v.toForked.Diverges ↔ v.firstAnswer ≠ v.secondAnswer := Iff.rfl
+
+/-- Rerunning at a located call agrees as a program with completing the occurrence again. -/
+theorem Located.rerun_cut [DecidableEq P.A] {path : Path program}
+    (loc : Located target program path n) :
+    (Path.cut program (atCall target n) path).rerun =
+      FreeM.map ForkView.toForked loc.fork := by
+  conv => lhs; rw [← loc.path_eq, Occurrence.Completion.path, Occurrence.cut_plug]
+  unfold Path.Pointed.rerun Located.fork
+  simp only [Occurrence.residual_toCursor, withPath_liftBind, map_liftBind, ← FreeM.comp_map]
+  rfl
+
+/-- If the path misses the numbered call, its cut is terminal. -/
+theorem head?_cut_eq_none_of_locateAt?_eq_none [DecidableEq P.A] {path : Path program}
+    (h : locateAt? target program path n = none) :
+    head? (Path.cut program (atCall target n) path).1.residual = none := by
+  grind [locateAt?_isSome_iff_lt_occurrences, Path.head?_residual_cut_atCall_ne_none_iff]
+
+/-- Observe a rerun at a numbered call. On paths that miss the call the two paths
+coincide, so only the value of the observation there matters. -/
+theorem map_rerun_cut_atCall [DecidableEq P.A] {β : Type} (i : P.A) (t : FreeM P α)
+    (k : ℕ) (path : Path t) (f : Path.Forked t → β) (b : β)
+    (miss : locateAt? i t path k = none →
+      ∀ r : Path.Forked t, r.fst = path → ¬ r.Diverges → f r = b) :
+    FreeM.map f (Path.cut t (atCall i k) path).rerun =
+      match locateAt? i t path k with
+      | none => pure b
+      | some loc => FreeM.map (fun v => f v.toForked) loc.fork := by
+  cases hl : locateAt? i t path k with
+  | some loc => simp only [loc.rerun_cut, ← FreeM.comp_map]; rfl
+  | none =>
+    have hend := head?_cut_eq_none_of_locateAt?_eq_none hl
+    have hpath := Path.toPath_cut t (atCall i k) path
+    generalize Path.cut t (atCall i k) path = p at *
+    rcases p with ⟨⟨r, spine⟩, suffix⟩
+    cases r using FreeM.rec with
+    | pure x =>
+      exact congrArg FreeM.pure (miss hl ⟨⟨.pure x, spine⟩, suffix, suffix⟩ hpath id)
+    | liftBind => contradiction
+
+/-- A fixed fork can be observed through the stopping rule whenever a missing call
+gives the default result. -/
+theorem map_locateAndForkAt_eq_forkUntil [DecidableEq P.A] {β : Type}
+    (i : P.A) (t : FreeM P α) (k : ℕ) (f : Path.Forked t → β) (b : β)
+    (miss : ∀ path, locateAt? i t path k = none →
+      ∀ r : Path.Forked t, r.fst = path → ¬ r.Diverges → f r = b) :
+    FreeM.map (fun v => v.elim b fun w => f w.toForked) (locateAndForkAt i t k) =
+      FreeM.map f (forkUntil t (atCall i k)) := by
+  rw [map_locateAndForkAt, ← withPath_bind_rerun_cut, FreeM.map_bind]
+  apply congrArg (FreeM.bind (withPath t))
+  funext path
+  rw [map_rerun_cut_atCall i t k path f b (miss path)]
+  cases locateAt? i t path k <;> rfl
+
+end PFunctor.FreeM.Cursor
 
 namespace OracleComp
 
@@ -206,11 +315,8 @@ theorem prEvent_focusCollision_fork_le_of_uniform {main : OracleComp spec α} {i
     Pr{let view ← ofFreeM located.fork}[view.firstAnswer = view.secondAnswer ∧
       accept (PFunctor.FreeM.output main view.firstPath)] ≤
       (Fintype.card (spec.Range i) : ℝ≥0∞)⁻¹ := by
-  let : MeasurableSpace (spec.Range i) := ⊤
-  have : Nonempty (spec.Range i) := ⟨located.completion.answer⟩
-  refine (prEvent_focusCollision_fork_le located accept).trans_eq ?_
-  rw [AnswerMeasure.IsUniformAt.toMeasure_eq_uniformOn,
-    ProbabilityTheory.uniformOn_univ_apply_singleton]
+  exact (prEvent_focusCollision_fork_le located accept).trans_eq
+    (AnswerMeasure.IsUniformAt.toMeasure_singleton i _)
 
 end answer
 
@@ -237,28 +343,6 @@ is `none` when the first run makes at most `n` queries with input `i`. -/
     observe (PFunctor.FreeM.output main path) = some value →
       (PFunctor.FreeM.Cursor.locateAt? (P := spec.toPFunctor) i main path n).isSome
 
-private theorem splitAtValid_bind_complete_oracleComp [DecidableEq ι]
-    (main : OracleComp spec α) (i : ι) (n : Nat) :
-    (Cursor.splitAtValid main i n >>= fun certified => Cursor.complete certified.val) =
-      Cursor.withPath main :=
-  PFunctor.FreeM.Cursor.splitAtValid_bind_complete i main n
-
-private theorem splitAtValid_bind_completeFork_oracleComp [DecidableEq ι]
-    (main : OracleComp spec α) (i : ι) (n : Nat) :
-    (Cursor.splitAtValid main i n >>= fun certified => Cursor.completeFork certified.val) =
-      PFunctor.FreeM.Cursor.locateAndForkAt (P := spec.toPFunctor) i main n :=
-  (PFunctor.FreeM.Cursor.splitAtValid_bind_completeFork i main n).trans
-    (PFunctor.FreeM.Cursor.forkAt_eq_locateAndForkAt i main n)
-
-private theorem map_completeFork_found_oracleComp {main : OracleComp spec α} {i : ι} {n : Nat}
-    (occurrence : PFunctor.FreeM.Cursor.Occurrence i main n) {γ : Type}
-    (observe : PFunctor.FreeM.Cursor.ForkView i main n → γ) :
-    Option.map observe <$> Cursor.completeFork (PFunctor.FreeM.Cursor.Split.found occurrence) =
-      (Cursor.completeOccurrence occurrence >>= fun first =>
-        (fun second => some (observe { occurrence, first, second })) <$>
-          Cursor.completeOccurrence occurrence) :=
-  PFunctor.FreeM.Cursor.Split.map_completeFork_found occurrence observe
-
 /-- Under `OutputSelectsOccurrence`, a valid `missing` split (a run that makes at most `n`
 queries with input `i`) has an output that `observe` does not map to `some value`. -/
 lemma ne_some_of_valid_missing [DecidableEq ι]
@@ -273,66 +357,66 @@ lemma ne_some_of_valid_missing [DecidableEq ι]
     ((PFunctor.FreeM.Cursor.locateAt?_isSome_iff_lt_occurrences _ _ _ _).mp
       (hselect path hvalue))
 
+/-- The probability of an event is the fold of the integration spec at its indicator. -/
+theorem prEvent_eq_wpFold_lintegral [OracleSpec.AnswerMeasure spec] {β : Type}
+    (oa : OracleComp spec β) (p : β → Prop) [DecidablePred p] :
+    Pr{let x ← oa}[p x] =
+      PFunctor.FreeM.wpFold
+        (@PFunctor.OpSpec.lintegral spec.toPFunctor (fun _ => ⊤)
+          OracleSpec.AnswerMeasure.toMeasure)
+        oa (fun x => if p x then 1 else 0) := by
+  rw [ProgramLogic.prEvent_eq_wp_indicator, ProgramLogic.wp_eq_wpFold]
+
+open PFunctor.FreeM in
+/-- Evaluate an event on a located fork using the stopping rule. On paths where the
+numbered query is missing, the event must reject the coincident pair. -/
+theorem prEvent_locateAndForkAt [DecidableEq ι] [AnswerMeasure spec]
+    (main : OracleComp spec α) (i : ι) (n : ℕ) (p : Path.Forked main → Prop)
+    (miss : ∀ path, Cursor.locateAt? (P := spec.toPFunctor) i main path n = none →
+      ∀ r : Path.Forked main, r.fst = path → ¬r.Diverges → ¬p r) :
+    Pr{let v ← ofFreeM (Cursor.locateAndForkAt (P := spec.toPFunctor) i main n)}[
+      v.elim False fun w => p w.toForked] =
+    Pr{let r ← ofFreeM (forkUntil main (Cursor.atCall (P := spec.toPFunctor) i n))}[p r] := by
+  classical
+  have heq := Cursor.map_locateAndForkAt_eq_forkUntil (P := spec.toPFunctor) i main n
+    (fun r => decide (p r)) false (fun path h r hr hd => decide_eq_false (miss path h r hr hd))
+  rw [← prEvent_map _ (fun r => decide (p r)) (· = true) |>.trans
+    (prEvent_congr _ _ p fun _ => decide_eq_true_iff), ← ofFreeM_map (fun r => decide (p r)),
+    ← heq, ofFreeM_map, prEvent_map]
+  apply prEvent_congr
+  rintro (_ | v) <;> simp
+
+open PFunctor.FreeM in
 /-- **Forking lemma** at a fixed index. Let `acc` be the probability that `observe` maps the
 output of `main` to `some value`. If every such run makes the `n`-th query with input `i`
 (`OutputSelectsOccurrence`), then both runs of `observedForkPair main i n observe` map to
 `some value` with probability at least `acc ^ 2`. The answer distributions need not be uniform.
-The proof splits `main` at the forked query and applies `prEvent_bind_sq_le_bind_pair` to the
-two independent runs after the common prefix. -/
+The proof applies the stopping-rule inequality at the selected query. -/
 theorem prEvent_sq_le_observedForkPair [DecidableEq ι]
     [AnswerMeasure spec]
     (main : OracleComp spec α) (i : ι) (n : Nat) (observe : α → Option β) (value : β)
     (hselect : OutputSelectsOccurrence main i n observe value) :
     Pr{let output ← main}[observe output = some value] ^ 2 ≤
       Pr{let pair ← observedForkPair main i n observe}[pair = some (some value, some value)] := by
-  let source := Cursor.splitAtValid main i n
-  let kernel := fun certified : {split : PFunctor.FreeM.Cursor.Split i main n // split.Valid} ↦
-    (observe ∘ PFunctor.FreeM.output main) <$> Cursor.complete certified.val
-  have hprogram : observe <$> main = source >>= kernel := by
-    simp only [source, kernel, ← map_bind, splitAtValid_bind_complete_oracleComp]
-    calc
-      _ = observe <$> (PFunctor.FreeM.output main <$> Cursor.withPath main) := by
-        rw [Cursor.map_output_withPath]
-      _ = _ := by simp only [Functor.map_map, Function.comp_def]
-  have hsuccess : Pr{let output ← main}[observe output = some value] =
-      Pr{let output ← source >>= kernel}[output = some value] := by
-    rw [← hprogram, prEvent_map]
-  rw [hsuccess]
-  refine (prEvent_bind_sq_le_bind_pair source kernel (· = some value)).trans_eq ?_
-  let observeView := fun view : PFunctor.FreeM.Cursor.ForkView i main n ↦
-    (observe (PFunctor.FreeM.output main view.firstPath),
-      observe (PFunctor.FreeM.output main view.secondPath))
-  have hfork : observedForkPair main i n observe =
-      source >>= fun certified ↦ Option.map observeView <$> Cursor.completeFork certified.val := by
-    unfold observedForkPair
-    rw [← splitAtValid_bind_completeFork_oracleComp, map_bind]
-  rw [hfork]
-  let pairKernel := fun certified ↦ (do
-    let a ← kernel certified
-    let b ← kernel certified
-    return (a, b))
-  have hpair :
-      Pr{let x ← source; let a ← kernel x; let b ← kernel x}[a = some value ∧ b = some value] =
-        Pr{let pair ← source >>= pairKernel}[pair.1 = some value ∧ pair.2 = some value] := by
-    simp only [pairKernel, map_bind, bind_pure_comp, Functor.map_map]
-  rw [hpair]
-  refine prEvent_bind_congr source pairKernel _ _ _ ?_
-  rintro ⟨split, hvalid⟩
-  cases split with
-  | missing path =>
-      have hne := ne_some_of_valid_missing hselect path hvalid
-      simp [pairKernel, kernel, Cursor.complete, Cursor.completeFork,
-        PFunctor.FreeM.Cursor.Split.complete_missing,
-        PFunctor.FreeM.Cursor.Split.completeFork_missing, hne]
-  | found occurrence =>
-      rw [map_completeFork_found_oracleComp]
-      simp only [pairKernel, kernel, Cursor.complete,
-        PFunctor.FreeM.Cursor.Split.complete_found,
-        PFunctor.FreeM.Cursor.Occurrence.completePath, Cursor.completeOccurrence,
-        ofFreeM_map, bind_map_left, map_bind, bind_pure_comp,
-        Functor.map_map, Option.some.injEq, Prod.mk.injEq,
-        PFunctor.FreeM.Cursor.ForkView.firstPath_mk,
-        PFunctor.FreeM.Cursor.ForkView.secondPath_mk,
-        observeView, Function.comp_def]
+  classical
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  let good := fun x => observe x = some value
+  let both := fun r : Path.Forked main => good (output main r.fst) ∧ good (output main r.snd)
+  have miss : ∀ path, Cursor.locateAt? (P := spec.toPFunctor) i main path n = none →
+      ∀ r : Path.Forked main, r.fst = path → ¬r.Diverges → ¬both r := by
+    rintro path h r hr _ ⟨h₁, _⟩
+    rw [hr] at h₁
+    simpa [h] using hselect path h₁
+  conv_rhs =>
+    rw [observedForkPair, prEvent_map, prEvent_congr _ _
+      (fun v => v.elim False fun w => both w.toForked) (by rintro (_ | v) <;> simp [both, good]),
+      prEvent_locateAndForkAt main i n both miss]
+  rw [prEvent_eq_wpFold_lintegral, prEvent_eq_wpFold_lintegral]
+  refine (sq_wpFold_lintegral_le_forkUntil (P := spec.toPFunctor)
+    (fun a => AnswerMeasure.toMeasure (spec := spec) a) main
+    (PFunctor.FreeM.Cursor.atCall i n) (fun x => if good x then 1 else 0)).trans_eq ?_
+  refine congrArg _ (funext fun r => ?_)
+  by_cases h : good (output main r.fst) <;> simp [both, h]
 
 end OracleComp
