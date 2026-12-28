@@ -7,6 +7,7 @@ Authors: Quang Dao
 module
 
 public import VCVio.ProgramLogic.Unary.HoareTriple
+import PolyFun.PFunctor.Free.WP.Upstream
 public import VCVio.OracleComp.SimSemantics.SimulateQ
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 public import VCVio.OracleComp.Coercions.SubSpec.Measure
@@ -48,6 +49,52 @@ section answerMeasure
 
 variable [OracleSpec.AnswerMeasure spec]
 
+omit [OracleSpec.AnswerMeasure spec] in
+/-- A simulation pulls the target expectation back to a spec on the source queries. -/
+theorem wp_simulateQ {ι' : Type*} {target : OracleSpec ι'} [AnswerMeasure target]
+    (impl : QueryImpl spec (OracleComp target)) (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
+    wp (simulateQ impl oa) post =
+      PFunctor.FreeM.wpFold (P := spec.toPFunctor) (fun t k => wp (impl t) k) oa post := by
+  rw [wp_eq_wpFold]
+  exact PFunctor.FreeM.wpFold_liftM (P := spec.toPFunctor) (Q := target.toPFunctor)
+    impl _ oa post |>.trans (by
+      congr 1
+      funext a k
+      exact (wp_eq_wpFold (impl a) k).symm)
+
+open scoped OracleComp.Lower in
+omit [OracleSpec.AnswerMeasure spec] in
+/-- A stateful simulation folds the source tree over functions of the current state.
+The payoff may inspect the final state, including a log or cache. -/
+theorem wp_simulateQ_run {ι' : Type*} {target : OracleSpec ι'} [AnswerMeasure target]
+    {σ : Type} (impl : QueryImpl spec (StateT σ (OracleComp target)))
+    (oa : OracleComp spec α) (s : σ) (post : α × σ → ℝ≥0∞) :
+    wp ((simulateQ impl oa).run s) post =
+      PFunctor.FreeM.wpFold (P := spec.toPFunctor)
+        (fun t (k : spec.Range t → σ → ℝ≥0∞) s' => wp ((impl t).run s') (fun z => k z.1 z.2)) oa
+        (fun a s' => post (a, s')) s := by
+  refine (PFunctor.FreeM.wp_run_liftM_eq_wpFold (l := ℝ≥0∞) impl.toHandler oa
+    (fun a s' => post (a, s')) s).trans ?_
+  apply congrArg (fun Φ : PFunctor.OpSpec spec.toPFunctor (σ → ℝ≥0∞) =>
+    PFunctor.FreeM.wpFold Φ oa (fun a s' => post (a, s')) s)
+  funext t k s'
+  rw [PFunctor.OpSpec.ofHandler_apply, Std.WP.StateT.wp_apply_eq]
+  rfl
+
+/-- Query-wise equality in law suffices for expectation transport across interfaces. -/
+theorem wp_simulateQ_of_evalDistEq {ι' : Type*} {target : OracleSpec ι'} [AnswerMeasure target]
+    (impl : QueryImpl spec (OracleComp target))
+    (h : ∀ t, impl t =ᵈ (liftM (spec.query t) : OracleComp spec (spec.Range t)))
+    (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
+    wp (simulateQ impl oa) post = wp oa post := by
+  rw [wp_simulateQ, wp_eq_wpFold]
+  congr 1
+  funext t k
+  let : MeasurableSpace (spec.Range t) := ⊤
+  rw [wp_eq_lintegral _ _ Measurable.of_discrete, (h t).evalDist_eq,
+    ← wp_eq_lintegral _ _ Measurable.of_discrete]
+  exact wp_liftM_query t k
+
 /-- If every oracle query in `impl` has the same evaluation distribution as the original query,
 then `wp` of the simulated computation equals `wp` of the original. -/
 @[game_rule] theorem wp_simulateQ_eq
@@ -56,16 +103,8 @@ then `wp` of the simulated computation equals `wp` of the original. -/
       impl t =ᵈ (liftM (OracleSpec.query t) : OracleComp spec (spec.Range t)))
     (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
     wp (simulateQ impl oa) post =
-      wp oa post := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t oa ih =>
-    let : MeasurableSpace (spec.Range t) := ⊤
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, id_map,
-      OracleQuery.input_query]
-    rw [wp_bind, wp_bind]
-    simp_rw [ih]
-    exact wp_congr_evalDist (hImpl t).evalDist_eq _ Measurable.of_discrete
+      wp oa post :=
+  wp_simulateQ_of_evalDistEq impl hImpl oa post
 
 /-- Lifting a computation from `spec` to `superSpec` keeps `wp` when each lifted query has, in
 `superSpec`, the answer distribution it has in `spec`. -/
@@ -75,16 +114,9 @@ theorem wp_liftComp_of_evalDistEq {ι' : Type*} {superSpec : OracleSpec ι'}
     (hMeasure : ∀ t, (liftM (spec.query t) : OracleComp superSpec (spec.Range t)) =ᵈ
       (liftM (spec.query t) : OracleComp spec (spec.Range t)))
     (mx : OracleComp spec α) (post : α → ℝ≥0∞) :
-    wp (liftComp mx superSpec) post = wp mx post := by
-  induction mx using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t k ih =>
-    let : MeasurableSpace (spec.Range t) := ⊤
-    simp only [liftComp_bind, liftComp_query, OracleQuery.cont_query, id_map,
-      OracleQuery.input_query, wp_bind]
-    simp_rw [ih]
-    rw [wp_eq_lintegral _ _ Measurable.of_discrete, (hMeasure t).evalDist_eq,
-      ← wp_eq_lintegral _ _ Measurable.of_discrete]
+    wp (liftComp mx superSpec) post = wp mx post :=
+  wp_simulateQ_of_evalDistEq (target := superSpec) ⟨fun t => liftM (spec.query t)⟩
+    hMeasure mx post
 
 end answerMeasure
 
