@@ -93,6 +93,36 @@ uniform oracle answer measures. The online-target counterpart is
 `MerkleTreeMultiExtractability.measure_onlineAdaptivePrefixRunFrom_logged_le`; its target set
 is evaluated on the pre-query log.
 
+For the probability bound at a particular cache, use
+`prEvent_adaptivePrefixRunFrom_le_cost`. In the Merkle game,
+`extractability_rom_bound_of_commitCost` takes its numerator from the actual
+commitment program. The uniform bound then follows by applying `adaptivePrefixCost_le`.
+
+### Private draws between hash calls
+
+`OracleComp.RandomizedPrefix.Program D Y X` lets the program draw from
+`unifSpec` between requests to a shared random function from `D` to `Y`.
+Use `IsQueryBoundP p (·.isRight) q` for the hash budget. Every hash call
+spends one unit, including a cache hit. A private draw spends none.
+`run_logged` identifies the accumulated history with the ordered log from
+`randomOracleLoggedRun`, including duplicates.
+
+`bounds_logged` uses PolyFun's `wpFold_rel` to compare execution, accounting
+and a numerical bound on the same prefix. The cost fold averages private draws,
+follows a hit and charges a fresh call before taking the supremum over replies.
+Its terminal condition can charge the honest verifier separately.
+`exists_deterministic` selects a hash-only program for one starting cache, log,
+continuation and event. It preserves the budget and restricts the support while
+upper-bounding that event. The selected program may depend on the event.
+
+`MerkleTreeMultiExtractability.MoveAdversary` freezes all the roots returned
+by a move at the same log. A move can emit no roots or stop early.
+`Bounded` bounds the actual nodes, checkpoints and verifier work of each
+supported output. `rom_bound_closed` uses those bounds and one adversarial
+hash budget through opening. For stateful auxiliary calls, bound
+`AuxiliaryAdversary.inline` after expansion. See `Examples/MerkleCheckpoints.lean`
+for a draw after a frozen root and an auxiliary call that reads one key twice.
+
 `OracleComp.runWithLoggedOracle impl oa` runs a program over `spec + spec'` and logs only the
 queries to `spec'`. `LoggingOracle/Run.lean` gives its equations on `pure`, `bind`, `map`, single
 queries and lifted computations of `spec`, for any lawful monad with a lawful lift. The signing and
@@ -196,6 +226,7 @@ queries in a `QueryCount ι` keep the index in the response universe. See the
 | `VCVio/OracleComp/QueryTracking/DeterminedCost.lean` | Deterministic executions and singleton-response complete-path costs |
 | `VCVio/OracleComp/QueryTracking/RunLog.lean` | The query log of a run with fixed answers |
 | `VCVio/OracleComp/QueryTracking/MeasuredProgram.lean` | PolyFun's measured programs as oracle computations: `queryImpl`, `withAddCost` runs and `WorstCaseCostBound` |
+| `VCVio/OracleComp/QueryTracking/RandomizedPrefix.lean` | Logged bounds for private draws interleaved with hash calls |
 | `VCVio/OracleComp/QueryTracking/AdaptivePrefix.lean` | Shared-ROM stopping-time bounds for an adaptive prefix followed by a transcript-dependent suffix |
 | `VCVio/CryptoFoundations/SignatureAlg/CountedExperiment/Meter.lean` | Passive query meters on counted signing experiments, under any stateful handler. When the policy is phase-independent and does not charge signing attempts, the meter adds the full recorded cost. Otherwise it adds the image of that cost under an additive projection that is phase-independent on ambient queries and zero on attempt charges. An `IsQueryBoundP` cap on the plain experiment bounds a projection to `ℕ`. That projection charges at most one for each query satisfying the cap's predicate and nothing for any other |
 | `ToMathlib/Control/WriterT.lean` | Pathwise and output-indexed cost predicates for `AddWriterT` |
