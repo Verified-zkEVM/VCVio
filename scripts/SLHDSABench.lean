@@ -5,7 +5,7 @@ Authors: Nicolas Consigny
 -/
 
 module
-import HashSig.SLHDSA.Concrete.Approved
+import HashSig.SLHDSA.Concrete.Parallel
 import HashSig.SLHDSA.Concrete.Codec
 
 /-!
@@ -15,7 +15,9 @@ import HashSig.SLHDSA.Concrete.Codec
 approved parameter sets, and `lake exe slhdsa_bench` at the three fast SHAKE sets. Both first time
 SHAKE256. Times are elapsed means over at least one second and one run. Add `--compare`
 before the set names to compare the oracle interpreter, direct execution on bytes and the
-approved algorithms on identical inputs. The names are those of `openssl speed`
+approved algorithms on identical inputs. Use `--parallel` to compare the serial and parallel
+approved implementations and check that their first keys and signatures agree.
+The names are those of `openssl speed`.
 
 ```
 openssl speed SLH-DSA-SHAKE-128f
@@ -89,7 +91,8 @@ def timeScheme (set : FipsParameterSet) (label : String)
 
 public def main (args : List String) : IO Unit := do
   let comparePaths := args.head? == some "--compare"
-  let args := if comparePaths then args.drop 1 else args
+  let parallel := args.head? == some "--parallel"
+  let args := if comparePaths || parallel then args.drop 1 else args
   let names := if args.isEmpty then
     ["SLH-DSA-SHAKE-128f", "SLH-DSA-SHAKE-192f", "SLH-DSA-SHAKE-256f"] else args
   let sets ← names.mapM fun name =>
@@ -100,6 +103,10 @@ public def main (args : List String) : IO Unit := do
   timeShake256 1024
   for set in sets do
     let reference ← timeScheme set "approved" (approvedAlgorithms set)
+    if parallel then
+      let tasks ← timeScheme set "parallel" (parallelAlgorithms set)
+      unless reference == tasks do
+        throw (IO.userError s!"{set.name} serial and parallel keys or signatures disagree")
     if comparePaths then
       let direct ← timeScheme set "bytes" (GeneralScheme.internalAlgorithms _ _)
       let oracle ← timeScheme set "simulateQ" (interpreted _ _)

@@ -8,6 +8,7 @@ module
 public import HashSig.SLHDSA.Concrete.Codec
 public import HashSig.SLHDSA.Concrete.Prehash
 public import HashSig.SLHDSA.External.Wire
+import HashSig.SLHDSA.Concrete.Parallel
 meta import HashSig.SLHDSA.Concrete.Prehash
 meta import Lean.Compiler.IR.EmitUtil
 meta import Lean.Elab.Command
@@ -57,8 +58,10 @@ run_cmd
       ``signPureWithRandomizerApproved, ``verifyPureApproved, ``signDeterministicApproved,
       ``signWithRandomizerApproved, ``verifyApproved] do
     let calls := compiledCalls env root
-    unless calls.contains ``approvedAlgorithmsLanes do
-      throwError "compiled {root} bypasses the approved lane implementation"
+    for f in [``approvedAlgorithmsLanes, ``seedAlgorithms, ``VCVio.Algorithms.Sha2.compressWords,
+        ``VCVio.Algorithms.Sha2.compress512Words] do
+      unless calls.contains f || calls.contains (f.str "_redArg") do
+        throwError "compiled {root} does not reach {f}"
     if calls.contains ``approvedAlgorithms then
       throwError "compiled {root} still calls approvedAlgorithms"
   let hashes := compiledCalls env ``Algorithm.digestRaw
@@ -263,6 +266,17 @@ private def roundTrip (label : String) (set : FipsParameterSet)
   let codec := SLHDSA.Concrete.approvedWireCodec set
   let pkWire := SLHDSA.encodePublicKey codec pk
   let sigWire := SLHDSA.encodeSignature vp codec pureSig
+  let parallel := Concrete.parallelAlgorithms set
+  let (pkTasks, skTasks) := parallel.keygen skSeed skPrf pkSeed
+  let .ok encoded := encodePureMessage context message
+    | throw (IO.userError s!"{label}: unexpected framing error")
+  let sigTasks := parallel.sign encoded skTasks (Concrete.approvedRandomizerOfPkSeed set pkSeed)
+  ensure s!"{label}: parallel and serial key and signature bytes"
+    (SLHDSA.encodePublicKey codec pkTasks == pkWire &&
+      Concrete.encodeApprovedSecretKey set skTasks == Concrete.encodeApprovedSecretKey set sk &&
+      SLHDSA.encodeSignature vp codec sigTasks == sigWire)
+  ensure s!"{label}: parallel verification"
+    (parallel.verify encoded pureSig pk && !parallel.verify encoded (tamper pureSig) pk)
   ensure s!"{label}: wire sign/verify round trip"
     (@verifyPureWire vp prims inst codec pkWire message context sigWire)
   ensure s!"{label}: wire trailing-byte signature reject"
