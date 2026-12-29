@@ -12,6 +12,7 @@ public import VCVio.CryptoFoundations.MerkleTree.Addressed.QueryBound
 public import VCVio.OracleComp.QueryTracking.Collision
 public import ToMathlib.Data.IndexedBinaryTree.Lemmas
 public import VCVio.OracleComp.QueryTracking.AdaptivePrefix
+public import VCVio.OracleComp.QueryTracking.RandomizedPrefix
 import VCVio.OracleComp.QueryTracking.Unpredictability
 
 /-!
@@ -60,9 +61,10 @@ This is no weaker than the source after aligning models: the source hashes salte
 `extractability_rom_bound_quadratic` also assumes `2T·d ≤ q`; the source condition `q ≥ 4L(d+1)`
 implies both hypotheses, so the pair is weaker than that single condition.
 
-The theorem supports arbitrary full binary skeletons but only one opening and deterministic
-`OracleComp` adversaries. Batch extraction, randomized adversaries, total-extractor/runtime claims,
-and heterogeneous-super-oracle projection are separate work.
+Both phases may interleave private draws with hash calls
+(`RandomizedAdversary.rom_bound`). The bound charges all adversarial hash calls, including
+cache hits, and adds the verifier depth separately. The commitment fold retains the actual
+cache and averages private choices (`RandomizedAdversary.rom_bound_of_cost`).
 
 `Query` and `Y` remain in `Type` because the inherited birthday primitive is stated for
 `OracleSpec.{0,0}`. Pure `Address` is universe-polymorphic; any concrete address embedded into the
@@ -787,6 +789,101 @@ theorem extractability_rom_bound_quadratic [DecidableEq Query]
     _ ≤ (qb : ENNReal) ^ 2 / (2 * Fintype.card Y) := by
       apply ENNReal.div_le_div_right
       exact_mod_cast hnat
+
+/-! ## Interleaved private draws -/
+
+open OracleComp.RandomizedPrefix
+
+/-- A single opening with private draws permitted in both phases. -/
+structure RandomizedAdversary (D Y : Type) (s : Skeleton) where
+  Aux : Type
+  commit : Program D Y (Y × Aux)
+  opening : Aux → Program D Y ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth)
+
+namespace RandomizedAdversary
+
+variable {s : Skeleton} (model : NodeQueryModel Query Address Y)
+  (addressKey : SkeletonInternalIndex s → Address) (A : RandomizedAdversary Query Y s)
+
+/-- Only hash calls in commitment and opening count against the shared budget. -/
+def Bounded (q : ℕ) : Prop :=
+  IsQueryBoundP (A.commit >>= fun x => A.opening x.2) (·.isRight) q
+
+def verify (x : Y × A.Aux) (log : Log Query Y)
+    (claim : (idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth) :
+    OracleComp (Query →ₒ Y) (Y × A.Aux ×
+      ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth ×
+        FullData (Option Y) s × List.Vector (Option Y) idx.depth × Bool)) := do
+  let tree := MerkleTreeExtractor.tree model.view s addressKey log x.1
+  let ⟨idx, leaf, proof⟩ := claim
+  let opened := MerkleTreeExtractor.opening tree idx
+  let accepted ← verifyOpening model addressKey idx leaf x.1 proof
+  return (x.1, x.2, ⟨idx, leaf, proof, tree, opened.proof, accepted⟩)
+
+/-- Freeze the extraction tree before the opening adversary runs. -/
+def inner :=
+  logged A.commit (fun x log => logged (A.opening x.2)
+    (fun claim _ => liftComp (verify model addressKey A x log claim) (Spec Query Y)) []) []
+
+def count (s : Skeleton) (j : ℕ) := min (2 * s.leafCount - 1) (2 * j + 1)
+
+variable [DecidableEq Query]
+
+/-- The numerator determined by the commitment tree, starting at the empty table. -/
+noncomputable def numerator (q : ℕ) : ENNReal :=
+  cost (fun j _ => j) A.commit
+    (fun _ m j _ _ => (count s j * (m + s.depth) : ℕ)) q 0 ∅ []
+
+variable [SampleableType Y]
+
+/-- Cache-sensitive extraction for an adversary using private randomness in either phase. -/
+theorem rom_bound_of_cost (q : ℕ) (hq : A.Bounded q) :
+    Pr{let z ← RandomizedPrefix.run (inner model addressKey A) ∅}[OpeningExtractionFailure z] ≤
+      A.numerator q * (Nat.card Y : ENNReal)⁻¹ := by
+  let : UniformAnswerMeasure (Query →ₒ Y) := .ofFiniteNonempty _
+  have safe := safe_of_targets (D := Query) (Y := Y) (fun _ => True) (fun _ => ∅)
+    (fun _ => 0) (by simp) (by simp) (by simp)
+  refine bounds_logged safe (fun _ => True) OpeningExtractionFailure A.commit
+    (fun x log => logged (A.opening x.2)
+      (fun claim _ => liftComp (verify model addressKey A x log claim) (Spec Query Y)) [])
+    (fun x _ => A.opening x.2)
+    (fun _ m j _ _ => (count s j * (m + s.depth) : ℕ)) ?_ q 0 ∅ []
+    ⟨coherent_empty, trivial⟩ (by rw [logged_const]; exact hq) (by simp)
+  rintro x m j cache log ⟨hc, -⟩ hm _
+  refine run_logged_le_of_deterministic (A.opening x.2)
+    (fun claim _ => verify model addressKey A x log claim) OpeningExtractionFailure
+    cache m hm ?_
+  intro d hd _
+  let det : Adversary Query Y s := ⟨A.Aux, pure x, fun _ => d⟩
+  have htargets : (extractedTargets model s addressKey log x.1).toFinset.card ≤ count s j := by
+    obtain ⟨keys, hcard, hkeys⟩ := hc.keys
+    exact le_min ((List.toFinset_card_le _).trans
+      (extractedTargets_length_le model s addressKey log x.1))
+      ((extractedTargets_toFinset_card_le_cacheKeys model s addressKey log
+        x.1 keys hc.agrees hkeys).trans (by omega))
+  have hlog : (d.withQueryLog >>= fun r => verify model addressKey A x log r.1) =
+      extractabilityRest model addressKey det x.1 x.2 log := by
+    exact loggingOracle.run_simulateQ_bind_fst d (verify model addressKey A x log)
+  rw [hlog]
+  exact extractability_rest_noCollision_le_of_opening_bound model addressKey det m
+    (count s j) hd hc.agrees hc.covered htargets hc.noCollision
+
+/-- The uniform envelope is unchanged under interleaving. -/
+theorem rom_bound (q : ℕ) (hq : A.Bounded q) :
+    Pr{let z ← RandomizedPrefix.run (inner model addressKey A) ∅}[OpeningExtractionFailure z] ≤
+      (extractabilityROMErrorNumerator s q : ENNReal) * (Nat.card Y : ENNReal)⁻¹ := by
+  refine (rom_bound_of_cost model addressKey A q hq).trans (mul_le_mul' ?_ le_rfl)
+  have h := cost_le (fun j _ => j) (adaptivePrefixPotential (count s) s.depth)
+    (fun m j _ => adaptivePrefixPotential_hit_le _ _ m j)
+    (fun m j _ hm => adaptivePrefixPotential_miss_le _ _ m j hm)
+    A.commit (fun x _ => A.opening x.2)
+    (fun _ m j _ _ => (count s j * (m + s.depth) : ℕ))
+    (fun _ m j _ _ => Nat.cast_le.mpr (adaptivePrefixPotential_terminal_le _ _ m j))
+    q 0 ∅ [] (by rw [logged_const]; exact hq)
+  simpa only [numerator, count, adaptivePrefixPotential, adaptivePrefixEnergy, Nat.mul_zero,
+    Nat.zero_add, extractabilityROMErrorNumerator] using h
+
+end RandomizedAdversary
 
 end ExtractabilityGame
 
