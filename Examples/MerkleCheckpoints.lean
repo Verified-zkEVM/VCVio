@@ -580,8 +580,10 @@ namespace Interleaved
 
 open MerkleTreeExtractability
 
+/-- Two child labels form one compression input. -/
 abbrev Key := Fin 8 × Fin 8
 
+/-- Compression on eight possible labels with a single internal address. -/
 def compression : NodeQueryModel Key Unit (Fin 8) where
   view := { address := fun _ => (), input := id }
   mkQuery _ input := input

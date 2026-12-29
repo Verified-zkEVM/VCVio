@@ -28,9 +28,13 @@ namespace OracleComp.RandomizedPrefix
 
 variable {D Y X R C : Type}
 
+/-- Uniform private draws on the left and shared hash requests on the right. -/
 abbrev Spec (D Y : Type) := unifSpec + (D →ₒ Y)
+/-- A computation that can interleave private draws and hash calls. -/
 abbrev Program (D Y X : Type) := OracleComp (Spec D Y) X
+/-- Chronological hash calls and replies, including cache hits. -/
 abbrev Log (D Y : Type) := (D →ₒ Y).QueryLog
+/-- The current partial table of the shared random function. -/
 abbrev Cache (D Y : Type) := (D →ₒ Y).QueryCache
 
 /-- Continue with the cumulative ordered hash log. Private draws leave it unchanged. -/

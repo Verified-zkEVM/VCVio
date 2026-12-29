@@ -62,15 +62,22 @@ theorem ExtractorState.StableAt.freeze [DecidableEq Address] [DecidableEq Y]
 
 /-- The flag ends commitment after freezing these roots. -/
 structure Move (Cfg Y S : Type) where
+  /-- Roots to freeze together at the end of the move. -/
   roots : List (Cfg × Y)
+  /-- Private state passed to the next move or to opening. -/
   next : S
+  /-- When true, start opening immediately after freezing the roots. -/
   stop : Bool
 
 /-- An adaptive strategy on one shared oracle, with private draws at any time. -/
 structure MoveAdversary (D Y : Type) (config : Configuration Cfg Address) where
+  /-- Private memory of the strategy. -/
   State : Type
+  /-- Private memory before the first move. -/
   initial : State
+  /-- Choose the next roots and whether to stop, given the round and prior snapshots. -/
   move : ℕ → State → ExtractorState Cfg D Address Y config → Program D Y (Move Cfg Y State)
+  /-- Produce claims against the frozen checkpoints. -/
   opening : State → ExtractorState Cfg D Address Y config →
     Program D Y (List (OpeningClaim D Y config))
 

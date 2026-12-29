@@ -796,8 +796,11 @@ open OracleComp.RandomizedPrefix
 
 /-- A single opening with private draws permitted in both phases. -/
 structure RandomizedAdversary (D Y : Type) (s : Skeleton) where
+  /-- State passed privately from the commitment to the opening. -/
   Aux : Type
+  /-- Choose the root and the opening state. -/
   commit : Program D Y (Y × Aux)
+  /-- Produce a leaf claim and its authentication path. -/
   opening : Aux → Program D Y ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth)
 
 namespace RandomizedAdversary
@@ -809,6 +812,7 @@ variable {s : Skeleton} (model : NodeQueryModel Query Address Y)
 def Bounded (q : ℕ) : Prop :=
   IsQueryBoundP (A.commit >>= fun x => A.opening x.2) (·.isRight) q
 
+/-- Extract from the frozen commitment log and verify the supplied leaf claim. -/
 def verify (x : Y × A.Aux) (log : Log Query Y)
     (claim : (idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth) :
     OracleComp (Query →ₒ Y) (Y × A.Aux ×
@@ -825,6 +829,7 @@ def inner :=
   logged A.commit (fun x log => logged (A.opening x.2)
     (fun claim _ => liftComp (verify model addressKey A x log claim) (Spec Query Y)) []) []
 
+/-- Maximum number of target labels for this shape and number of cached inputs. -/
 def count (s : Skeleton) (j : ℕ) := min (2 * s.leafCount - 1) (2 * j + 1)
 
 variable [DecidableEq Query]

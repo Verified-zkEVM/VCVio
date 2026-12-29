@@ -30,13 +30,19 @@ variable {Cfg D Address Y σ ι : Type} {config : Configuration Cfg Address}
 further observations in its private state. -/
 structure AuxiliaryAdversary (D Y σ : Type) (config : Configuration Cfg Address)
     (aux : OracleSpec ι) where
+  /-- Private memory of the strategy, separate from the handler state. -/
   State : Type
+  /-- Initial strategy state. -/
   initial : State
+  /-- Initial state of the auxiliary handler. -/
   initialAux : σ
+  /-- Interpret auxiliary calls with access to the history at the start of the phase. -/
   handler : ExtractorState Cfg D Address Y config →
     QueryImpl aux (StateT σ (OracleComp (Spec D Y)))
+  /-- Issue base and auxiliary requests before choosing the new roots. -/
   move : ℕ → State → ExtractorState Cfg D Address Y config →
     OracleComp (Spec D Y + aux) (Move Cfg Y State)
+  /-- Produce claims with access to the same auxiliary interface. -/
   opening : State → ExtractorState Cfg D Address Y config →
     OracleComp (Spec D Y + aux) (List (OpeningClaim D Y config))
 
