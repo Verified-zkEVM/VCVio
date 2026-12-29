@@ -47,6 +47,7 @@ public import VCVio.CryptoFoundations.FiatShamir.Sigma.CmaToNma
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.ExtractionCost
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Fork
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.KnowledgeExtraction
+public import VCVio.CryptoFoundations.FiatShamir.Sigma.LoggedExtraction
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Reductions
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.ReprogramExtraction
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Security
@@ -327,6 +328,7 @@ public import VCVio.CryptoFoundations.PRF.QuerySimulation
 public import VCVio.CryptoFoundations.PRF.ResponseQueries
 public import VCVio.CryptoFoundations.PRG
 public import VCVio.CryptoFoundations.ReplayFork
+public import VCVio.CryptoFoundations.ReplayFork.Logged
 public import VCVio.CryptoFoundations.ReplayForkCost
 public import VCVio.CryptoFoundations.Rewinding.Basic
 public import VCVio.CryptoFoundations.Rewinding.BlockEager

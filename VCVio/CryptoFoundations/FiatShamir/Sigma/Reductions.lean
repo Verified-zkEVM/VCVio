@@ -181,7 +181,44 @@ private theorem forkSupportInvariant_of_mem_replayFirstRun [SampleableType Chal]
   refine ⟨ω, hlog, hcache_idx, ?_⟩
   rwa [Option.some.inj (hcache'.symm.trans hcache_idx)] at hverify
 
+/-- A successful managed-oracle fork gives two verified responses for the same
+target, with distinct challenges in the live caches. -/
+theorem nmaFork_pair_of_mem_support [DecidableEq Chal] [SampleableType Chal]
+    (adv : SignatureAlg.ManagedRoNmaAdversary (FiatShamir.inROM σ hr M))
+    (Q : ℕ) (pk : Stmt) {x y : Fork.Trace Commit Chal Resp M}
+    (h : some (x, y) ∈ support (contextFork (Fork.runTrace σ hr M adv pk)
+      (nmaForkBudget Q) (.inr ()) (Fork.forkPoint Commit Chal Resp M Q))) :
+    ∃ (i : Fin (Q + 1)) (u v : Chal),
+      Fork.forkPoint Commit Chal Resp M Q x = some i ∧
+      Fork.forkPoint Commit Chal Resp M Q y = some i ∧ x.target = y.target ∧
+      x.roCache x.target = some u ∧ y.roCache y.target = some v ∧ u ≠ v ∧
+      σ.verify pk x.target.2 u x.forgery.2.2 = true ∧
+      σ.verify pk y.target.2 v y.forgery.2.2 = true := by
+  obtain ⟨_, _, i, hx, hy, hxlog, hylog, hne⟩ := contextFork_propertyTransfer
+    (Fork.runTrace σ hr M adv pk) (nmaForkBudget Q) (.inr ())
+    (Fork.forkPoint Commit Chal Resp M Q) (forkSupportInvariant σ M Q pk)
+    (fun hz => forkSupportInvariant_of_mem_replayFirstRun σ hr M adv Q pk hz) h
+  obtain ⟨u, hu, hxu, hverify⟩ := hxlog i hx
+  obtain ⟨v, hv, hyv, hverify'⟩ := hylog i hy
+  exact ⟨i, u, v, hx, hy,
+    Fork.runTrace_target_eq_of_mem_contextFork σ hr M adv Q pk x y i h hx hy,
+    hxu, hyv, fun e => hne (by rw [hu, hv, e]), hverify, hverify'⟩
+
 variable [DecidableEq Chal] [SampleableType Wit] [SampleableType Chal]
+
+/-- Extract from a common commitment and distinct cached challenges. Resample a witness
+if either cache lookup failed or the pair does not meet these conditions. -/
+def extractFromReplies (c₁ c₂ : Commit) (s₁ s₂ : Resp) (w₁ w₂ : Option Chal) :
+    OracleComp (unifSpec + (Unit →ₒ Chal)) Wit :=
+  if _hc : c₁ = c₂ then
+    match w₁, w₂ with
+    | some ω₁, some ω₂ =>
+        if _hω : ω₁ ≠ ω₂ then
+          liftComp (σ.extract ω₁ s₁ ω₂ s₂) (unifSpec + (Unit →ₒ Chal))
+        else liftComp ($ᵗ Wit) (unifSpec + (Unit →ₒ Chal))
+    | _, _ => liftComp ($ᵗ Wit) (unifSpec + (Unit →ₒ Chal))
+  else
+    liftComp ($ᵗ Wit) (unifSpec + (Unit →ₒ Chal))
 
 /-- The branch the NMA extractor takes on a forking-lemma result: from two traces sharing a
 commitment whose distinct cached challenges accept, run `σ.extract`; otherwise resample. This is
@@ -191,17 +228,8 @@ def nmaForkExtractBranch :
       OracleComp (unifSpec + (Unit →ₒ Chal)) Wit
   | none => liftComp ($ᵗ Wit) (unifSpec + (Unit →ₒ Chal))
   | some (x₁, x₂) =>
-    let ⟨m₁, (c₁, s₁)⟩ := x₁.forgery
-    let ⟨m₂, (c₂, s₂)⟩ := x₂.forgery
-    if _hc : c₁ = c₂ then
-      match x₁.roCache (m₁, c₁), x₂.roCache (m₂, c₂) with
-      | some ω₁, some ω₂ =>
-          if _hω : ω₁ ≠ ω₂ then
-            liftComp (σ.extract ω₁ s₁ ω₂ s₂) (unifSpec + (Unit →ₒ Chal))
-          else liftComp ($ᵗ Wit) (unifSpec + (Unit →ₒ Chal))
-      | _, _ => liftComp ($ᵗ Wit) (unifSpec + (Unit →ₒ Chal))
-    else
-      liftComp ($ᵗ Wit) (unifSpec + (Unit →ₒ Chal))
+    extractFromReplies σ x₁.forgery.2.1 x₂.forgery.2.1 x₁.forgery.2.2 x₂.forgery.2.2
+      (x₁.roCache x₁.target) (x₂.roCache x₂.target)
 
 /-- Witness-extraction computation used by the NMA reduction: replay the forking lemma, then
 take the `nmaForkExtractBranch` continuation on the resulting trace pair. -/
@@ -245,17 +273,7 @@ private theorem perPk_extraction_bound
   let wrappedMain := Fork.runTrace σ hr M nmaAdv pk
   let cf := Fork.forkPoint Commit Chal Resp M qH
   let qb : ℕ ⊕ Unit → ℕ := nmaForkBudget qH
-  let E : Option (Fork.Trace Commit Chal Resp M × Fork.Trace Commit Chal Resp M) → Prop :=
-    fun r => ∃ (x₁ x₂ : Fork.Trace Commit Chal Resp M)
-      (s : Fin (qH + 1)) (log₁ log₂ : QueryLog (unifSpec + (Unit →ₒ Chal))),
-      r = some (x₁, x₂) ∧
-      cf x₁ = some s ∧
-      cf x₂ = some s ∧
-      QueryLog.getQueryValue? log₁ (Sum.inr ()) ↑s ≠
-        QueryLog.getQueryValue? log₂ (Sum.inr ()) ↑s ∧
-      forkSupportInvariant σ M qH pk x₁ log₁ ∧
-      forkSupportInvariant σ M qH pk x₂ log₂
-  have hExtract : Pr{let r ← contextFork wrappedMain qb (Sum.inr ()) cf}[E r] ≤
+  have hExtract : Pr{let r ← contextFork wrappedMain qb (Sum.inr ()) cf}[r.isSome] ≤
       Pr{let w ← nmaReduction σ hr M nmaAdv qH pk}[rel pk w = true] := by
     have hsim : Pr{let w ← nmaReduction σ hr M nmaAdv qH pk}[rel pk w = true] =
         Pr{let w ← nmaForkExtract σ hr M nmaAdv qH pk}[rel pk w = true] := by
@@ -264,33 +282,28 @@ private theorem perPk_extraction_bound
         contextFork wrappedMain qb (Sum.inr ()) cf >>=
           nmaForkExtractBranch (M := M) (Chal := Chal) σ from rfl]
     refine le_trans (le_of_eq (mul_one _).symm) (mul_le_prEvent_bind_of_forall _ _
-      (fun r => E r ∧ r ∈ support (contextFork wrappedMain qb (Sum.inr ()) cf)) _
-      (prEvent_mono_of_support _ _ _ fun r hr hE => ⟨hE, hr⟩) fun r hr => ?_)
-    obtain ⟨⟨x₁, x₂, s, log₁, log₂, hreq, hcf₁, hcf₂, hneq, hP₁, hP₂⟩, hsupp⟩ := hr
-    obtain ⟨ω₁, hlog₁, hcache₁, hverify₁⟩ := hP₁ s hcf₁
-    obtain ⟨ω₂, hlog₂, hcache₂, hverify₂⟩ := hP₂ s hcf₂
+      (fun r => r.isSome ∧ r ∈ support (contextFork wrappedMain qb (Sum.inr ()) cf)) _
+      (prEvent_mono_of_support _ _ _ fun r hr hE => ⟨hE, hr⟩) fun r hrun => ?_)
+    obtain ⟨⟨x₁, x₂⟩, hreq⟩ := Option.isSome_iff_exists.mp hrun.1
+    obtain ⟨_, ω₁, ω₂, _, _, htgt, hcache₁, hcache₂, hω_ne, hverify₁, hverify₂⟩ :=
+      nmaFork_pair_of_mem_support σ hr M nmaAdv qH pk (x := x₁) (y := x₂) (hreq ▸ hrun.2)
     simp only [Fork.Trace.target] at hcache₁ hcache₂ hverify₁ hverify₂
-    have hω_ne : ω₁ ≠ ω₂ := fun heq => hneq (by rw [hlog₁, hlog₂, heq])
-    -- The two forgeries share a target hash point, so they share a commitment.
-    have hc_eq : x₁.forgery.2.1 = x₂.forgery.2.1 :=
-      congrArg Prod.snd <| Fork.runTrace_target_eq_of_mem_contextFork σ hr M nmaAdv qH pk
-        x₁ x₂ s (hreq ▸ hsupp) hcf₁ hcf₂
+    have hc_eq : x₁.forgery.2.1 = x₂.forgery.2.1 := congrArg Prod.snd htgt
     -- On the live fork event, the branch reduces to the witness extractor `σ.extract`.
     have hbranch : nmaForkExtractBranch (M := M) (Chal := Chal) σ r =
         liftComp (σ.extract ω₁ x₁.forgery.2.2 ω₂ x₂.forgery.2.2) (Fork.wrappedSpec Chal) := by
       rw [hreq]
-      simp only [nmaForkExtractBranch, hcache₁, hcache₂, dite_eq_left hc_eq, dite_eq_left hω_ne]
+      simp only [nmaForkExtractBranch, extractFromReplies, Fork.Trace.target, hcache₁, hcache₂,
+        dite_eq_left hc_eq, dite_eq_left hω_ne]
     -- Special soundness makes every extracted witness valid.
     rw [hbranch]
     refine (prEvent_eq_one_of_forall_mem_support _ _ fun w hw => ?_).ge
     rw [support_liftComp] at hw
     exact SigmaProtocol.extract_sound_of_speciallySoundAt σ (hss pk) hω_ne hverify₁
       (hc_eq.symm ▸ hverify₂) hw
-  exact (Fork.replayForkingBound (σ := σ) (hr := hr) (M := M) nmaAdv qH pk
-    (P_out := forkSupportInvariant σ M qH pk)
-    (hP := fun h => forkSupportInvariant_of_mem_replayFirstRun σ hr M nmaAdv qH pk h)
-    (hreach := Fork.runTrace_forkPoint_CfReachable
-      (σ := σ) (hr := hr) (M := M) nmaAdv qH pk)).trans hExtract
+  exact (Fork.replaySuccessBound σ hr M nmaAdv qH pk
+    (Fork.runTrace_forkPoint_CfReachable (σ := σ) (hr := hr) (M := M) nmaAdv qH pk)).trans
+    hExtract
 
 /-- The named replay extractor's valid-witness probability at a fixed statement.
 `acc` is forkable acceptance, whose identification with actual verification requires a
