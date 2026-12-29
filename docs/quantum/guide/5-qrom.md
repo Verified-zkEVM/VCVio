@@ -187,6 +187,63 @@ union mass by `k * δ * trace ρ`. The weights need not sum to one. For example,
 bound `δ = s / N` gives `k * s / N` times the trace. A size bound on each set alone does not
 establish the required incidence or independence.
 
+## When the reference run rejects
+
+Suppose an adaptive program observes a classical history and an event has probability
+zero in the reference run. At each selected query rank $j$, bound the squared disagreement
+of the two runtimes' Kraus operators on the reference inputs by $w_j$.
+Include the weights of all branches that reach rank $j$. Put $c=(\sum_j\sqrt{w_j})^2$.
+
+For a normalized input and lossless runs, `Quantum.QuantumRuntime.historyEventMass_le_of_reject`
+in [HistoryChord.lean](../../../VCVio/Quantum/Comp/HistoryChord.lean) gives
+
+$$p \le 1-(1-\min(1,c/2))^2.$$
+
+At $c=1$ this gives $p\le 3/4$. At $c\ge 2$ the bound is one. To see where the gain
+comes from, `historyLeafChord` charges a single family of errors for both directions
+of the comparison. Grouping leaves by the event and its complement gives
+$(1-\sqrt{1-p})^2 + p \le c$. Charging the two outcomes separately would lose this step.
+
+The explicit `historyLeafError` depends on the controlled history run. It is independent
+of the terminal contraction and the choice of selected ports. Use `historyLeafError_contraction`
+for both directions at a leaf and `rpow_inv_two_tsum_historyLeafError_le` for the total.
+
+### When a run loses trace
+
+Use `blockChord_subprob_le` to keep the observed losing mass instead of inferring it
+from the winning mass. Suppose the reference rejects and has surviving trace at least
+$1-ℓ$, and the initial trace is at most one. Write $F(t)=1-(1-\min(1,t/2))^2$ for $t≥0$.
+Then `historyEventMass_le_of_reject_of_loss` gives
+
+$$p ≤ \min(c, ℓ + F(\max(0,c-ℓ))).$$
+
+At $c=1$ this gives $3/4$ for zero loss and $55/64$ with a loss budget of $1/4$.
+A reference that loses all its mass can have squared cost one against a certain win.
+This is why an estimate on the surviving mass matters. The proof uses the original
+Kraus operators and allows the compared run to lose trace too.
+
+### When the reference can also win
+
+Use `Quantum.QuantumRuntime.historyEventMass_affine_le` for an event with
+reference mass $p$ and actual mass $r$. Let $m$ be the input trace and $b$
+bound the trace lost by the reference. Let $c$ bound the square of the sum
+of the reference rank charges' square roots. For $t\ge 1$ and $w>0$ the result is
+
+$$
+(t-w^{-1})r \le c+(w-t^{-1})p+(1-t^{-1})b+(t+t^{-1}-2)m.
+$$
+
+Choose $t>w^{-1}$ before dividing by the coefficient of $r$.
+At $t=w=2$, for example, $3r\le 2c+3p+b+m$.
+The reference need only retain $m-b$ mass. The actual run can lose trace too.
+
+`Quantum.affine_chord_le_of_mass` gives the scalar argument.
+`Quantum.sum_affine_chord_le` sums it for a finite family of branches
+using common weights. Use unnormalized masses throughout. The constant
+term then depends on the sum of the input traces, including zero traces.
+Apply this only after establishing the branch hypotheses. A coherent choice
+of branches needs its own argument relating the joint state to those masses.
+
 ## Adaptive hybrids and marked search
 
 `rpow_inv_two_evalDistMap_parallel_le_support` compares an event under `H` and `H'` by the
@@ -378,3 +435,194 @@ It distinguishes any-preimage recovery from secret recovery and checks target-de
 programs, singleton spaces and missing mass. `VCVioTest/Quantum/ParallelSecurity.lean` checks
 fractional-bit calibration and refutes a one-bit claim for a singleton-range game whose
 zero-query success is one.
+
+## Coherent batches with shared hidden data
+
+Use `Quantum.AllowedTable.Parallel.lanes_trace_le_of_localRead` from
+[BatchOverride.lean](../../../VCVio/Quantum/Oracle/Compressed/BatchOverride.lean)
+for a batch that reads through an allowed-answer embedding. The allowed sets
+must be nonempty. Account for the hidden override probability and the lost
+overlap on every lane, using the same uniform hidden register for all lanes.
+A uniform upper bound $a$ on the lane costs gives squared disagreement at most
+$k a$ times the input trace for $k$ lanes. The proof uses the footprint of
+distinct addresses. The final lane sum can overcount repeated addresses.
+Constant lanes contribute no overlap loss. The caller still has to prove the
+assumptions on the input state and the read operation.
+
+### Exact forbidden mass and the best linear coefficient
+
+For a cell $c$ with allowed set $A_c$ in the answer alphabet $Y$, write
+$r_c=\sqrt{|A_c|/|Y|}$. The overlap loss is $p_c=1-r_c$.
+The forbidden fraction is $f_c=1-r_c^2=2p_c-p_c^2$.
+In particular these two quantities have different coefficients.
+
+For a fixed input let $S$ be the set of distinct cells read and
+$r=\prod_{c\in S}r_c$. The quantity `forbiddenMass A S` is $1-r^2$.
+It is the probability that a uniform table has at least one forbidden
+answer in the footprint. Repeated addresses contribute only once.
+
+The operator $K$ that projects at the touched cells commutes with the read.
+So does $tK$ for any scalar $t$. For $t\ge0$, `scaled_gram_le` bounds the
+squared error of approximating the embedding by $tK$ by $1-2tr+t^2$ on
+the allowed subspace. Choosing $t=r$ minimizes the quadratic.
+The two terms in the commutator give a factor of four after squaring.
+Thus `batch_sq_le_forbidden` charges $4(1-r^2)$ at this input.
+`override_trace_le_forbidden` also includes the hidden-hit charge.
+
+For an address tuple whose hidden exceptions have probability at most
+$\delta$, `override_trace_le_joint` charges
+$4[\delta+(1-\delta)(1-r^2)]$. A hidden hit already costs the maximal
+squared distance of four. Only the remaining weight pays the table loss.
+
+For distinct user tags and per-lane bounds $0\le\delta\le1$ and $f$,
+[`batchPrice_of_tags_joint`](../../../VCVio/Quantum/Oracle/Compressed/BatchPrice.lean)
+gives the uniform price per lane
+
+$$a=4[\delta+(1-\delta)f].$$
+
+The proof takes a union bound over hits in a batch and counts each distinct
+table cell once before bounding its contribution by the sum over lanes.
+It allows repeated addresses, correlated hits, constant lanes and empty
+batches. At most $n$ matching owners per lane give the same expression
+with $n\delta$ in place of $\delta$ when $n\delta\le1$, by
+`owners_trace_le_of_multiplicity_joint`. The additive bounds
+`batchPrice_of_tags_forbidden` and `batchPrice_of_multiplicity_forbidden`
+also apply without this upper limit on the hit bound.
+If the hypothesis bounds overlap loss by $p\le1$, use `laneForbidden_le`
+with $f=2p-p^2$.
+
+[OverlapSharpness.lean](../../../VCVio/Quantum/Oracle/Compressed/OverlapSharpness.lean)
+proves `jointPrice_iff`. One bit query flips when the hidden test succeeds
+or when the table answer is forbidden. On an allowed uniform table with
+a minus-state response, a hit contributes four per unit trace and a miss
+contributes $4f$. Thus $a$ is attained for any finite nonempty hidden
+alphabet and nonempty allowed set, at the corresponding exact fractions.
+For $\delta=f=1/2$, the minimum price is three. The additive estimate gives four.
+
+When $\delta=0$, `price_iff` gives exactly $4f$. For $p>0$, dividing by $p$
+gives $8-4p$. Removing one answer from a growing alphabet makes this ratio
+approach eight. The theorem `linear_coefficient_ge_eight` proves that every
+uniform linear coefficient is at least eight.
+[TaggedSharpness.lean](../../../VCVio/Quantum/Oracle/Compressed/TaggedSharpness.lean)
+proves `batchPrice_iff` for the pure hidden-hit case with any nonempty
+finite number of users. These examples settle the uniform local price.
+The search examples below examine how the price accumulates over rounds.
+Local optimality alone gives no lower bound on the final success probability.
+
+## Coherent queries across users
+
+[TaggedBatch.lean](../../../VCVio/Quantum/Oracle/Compressed/TaggedBatch.lean)
+accounts for a whole batch on a single positive input state $\rho$.
+For an input tuple $x$ and lane $i$, supply the finite set $S(x,i)$ of
+users whose hidden exceptions can affect this answer. A tuple may address
+different users or repeat the same address. On input $x$, write $m_x$
+for `inputTrace ρ x`. The trace-weighted lane count for user $u$ is
+
+$$M_u=\sum_x m_x \sum_{i<k} [u\in S(x,i)].$$
+
+The theorem `owners_trace_le` bounds the squared comparison error by
+
+$$4\sum_u M_u\delta_u + 8\sum_x m_x\sum_{i<k}\ell(x,i),$$
+
+where $\delta_u$ bounds the hidden exception rate of a matching lane
+and $\ell$ is `laneLoss`. The hidden register must start uniform and
+independent of the input. Events for different users can be correlated
+within that register. The decomposition uses a bound on the coherent
+operator before grouping its costs. It never measures the address tuple.
+
+For at most $d$ matching users per lane, `sum_ownerMass_le` gives
+$\sum_u M_u \le kd\,\mathrm{tr}(\rho)$. With distinct public tags and
+a uniform tuple of hidden values, `tagged_trace_le` derives the rate from
+a test of one user's coordinate. If every such rate is at most $\delta$
+and every lane loses at most $p$ in overlap, the bound is
+$k(4\delta+8p)\,\mathrm{tr}(\rho)$. An unmatched lane must agree with the
+reference on every hidden value and may still pay its table overlap loss.
+
+This is a single-batch comparison. An adaptive application must justify
+the hidden-register hypothesis at each use, supply the local read and
+agreement proofs, and account for any collisions in the public tags.
+
+### Sharp work and depth for tagged batches
+
+[TaggedDepth.lean](../../../VCVio/Quantum/Oracle/Compressed/TaggedDepth.lean)
+and [TaggedSearch.lean](../../../VCVio/Quantum/Oracle/Compressed/TaggedSearch.lean)
+give a finite family of single-tag queries. Write $N=n+2$ for the number of
+addresses and $k>0$ for the width. One uniform hidden pair selects an address
+and a lane. A call adds a bit to that lane exactly at the selected address.
+All $D$ calls use the same hidden register. The table has no ordinary cells.
+
+The address starts uniform and the response bits start in minus states.
+The addition flips the sign at the marked address. After each call the
+program reflects the address about the uniform state. The final accepting
+projector is the complement of the uniform-address projector. It acts on
+the public register alone. The all-zero reference rejects with certainty.
+
+With $\theta=\arcsin(1/\sqrt N)$ and $Q=kD$, Lean proves
+
+$$a=\frac{4}{Nk},\qquad
+  P=\sin^2(2D\theta)\le DQ a.$$
+
+* `TaggedDepth.price_iff` proves the optimal local per-lane price $a$
+  for this query family at every $N$ and $k$.
+* `experiment_success` and `experiment_reject` evaluate the matrix circuit.
+  The whole register evolves coherently. Resolving the final norm by hidden
+  blocks gives the same answer for every possible hidden pair.
+* `experiment_le` gives the finite upper bound. `experiment_le_iff` says
+  that for fixed $D,k$ a bound $P\le K a$ holds for all sufficiently large
+  $N$ exactly when $K\ge DQ$. Thus no smaller uniform multiplier works.
+  For example, width four and depth three require a multiplier of 36.
+
+The proof uses the [reflection calculation](../../../VCVio/Quantum/Oracle/ReflectionDepth.lean)
+in a two-dimensional invariant plane. This establishes sharpness of the
+linear-in-price bound at full width, over growing finite address sets.
+The circuit is expressed in VCVio's matrix semantics for table queries.
+
+### Irregular width schedules
+
+For a finite list of nonnegative widths $k_i$, write $B=\sum_i\sqrt{k_i}$.
+[ScheduleSearch.eventually_accept_run_le_iff](../../../VCVio/Quantum/Oracle/Compressed/ScheduleSharpness.lean)
+(in namespace `Quantum.ScheduleSearch`) proves that $B^2$ is the smallest
+uniform multiplier of the lane price in this family. It suffices to require
+the bound for all sufficiently large finite address spaces.
+The coefficient is at most depth times work by `roots_sq_le`.
+For widths $1,4,9$ the multiplier falls from $42$ to $36$.
+
+For $N>1$ larger than every width, keep one hidden label $g$ throughout.
+The public register is indexed by permutations of the $N$ labels. At width
+$k$, lane $j$ reports whether $g$ is at position $j$. The price is $4/N$
+per lane. With minus-state responses the batch negates the amplitudes of
+permutations placing $g$ in the first $k$ positions. See
+[`batchPrice_answers` and `tableOracle_signed`](../../../VCVio/Quantum/Oracle/Compressed/ScheduleSearch.lean).
+
+The marked directions depend on width. For every possible label, take the
+difference between its centered unit directions at two widths. Reflecting
+through the orthogonal complement of their span maps all these directions
+simultaneously and fixes the uniform vector. This
+[alignment](../../../VCVio/Quantum/Oracle/Compressed/ScheduleAlignment.lean)
+depends only on public parameters. A round changes basis before its batch
+and returns to a common plane with reversed orthogonal direction afterward.
+Zero width acts as the identity.
+
+The real amplitude calculation uses unit mean square. The uniform reference
+rejects. For each fixed hidden label, the test outside the uniform subspace
+has probability
+$$
+\sin^2\left(2\sum_i\arcsin\sqrt{k_i/N}\right)
+\leq (4/N)B^2.
+$$
+Dividing by $4/N$ and taking $N$ to infinity gives $B^2$.
+The witness uses a factorial-size public register and unrestricted local
+computation. It is a phase circuit with a proved table-addition identity.
+A compiled adaptive program, optimality at fixed positive price, and tightness
+for any particular signature scheme are separate questions.
+
+## Multiple comparisons
+
+[BinaryCurve.lean](../../../VCVio/Quantum/Foundations/BinaryCurve.lean)
+works with rational costs. For a chain of $2^k$ comparisons ending in rejection,
+prove a common squared chord bound for each adjacent pair. Then apply
+`Quantum.BinaryCurve.curvature_le`. With nonnegative weights of positive total
+mass, `curved_jensen` bounds the average certificate by the certificate at the
+average cost. The total path length alone does not prove the per-block estimates.
+At total length one, a single block gives $3/4$. Two blocks of length $1/2$
+each give $735/1024$.
