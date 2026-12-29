@@ -18,7 +18,7 @@ The names below are search terms in their linked source files. They identify def
 | Key generation and pure signing/verification, Algorithms 21, 22, 24 | `External.keygen` samples the three seeds. `keygenWithSeeds` accepts them as inputs. `signPureWithRandomizer` and `verifyPure` apply external framing. `verifyPureWire` runs `verifyPure` on an encoded public key and signature, and rejects either one if its length is wrong. The context limit is 255 bytes. Deterministic signing sets the FIPS 205 pseudocode input *opt_rand* to the public seed. The message PRF then computes the signature field `R` from the secret PRF key, this input and the framed message. [External interface](../../HashSig/SLHDSA/External.lean) · [Byte-level verification](../../HashSig/SLHDSA/External/Wire.lean) · [Approved wrappers](../../HashSig/SLHDSA/Concrete/Prehash.lean) |
 | HashSLH-DSA, Algorithms 23, 25 | The descriptor-based interface exposes the digest and OID. The concrete layer selects the algorithm, checks the digest strength and provides the deterministic wrapper `signDeterministicApproved`. [Descriptor semantics](../../HashSig/SLHDSA/External.lean) · [Prehash instantiation](../../HashSig/SLHDSA/Concrete/Prehash.lean) |
 | Section 11 and wire formats | Select an approved SHA2 or SHAKE primitive bundle and its matching canonical codec. These files connect typed keys and signatures to their byte representations. Shared hash implementations live under VCVio. [FIPS primitives](../../HashSig/SLHDSA/Concrete/FIPS.lean) · [Approved codecs](../../HashSig/SLHDSA/Concrete/Codec.lean) · [Shared hash algorithms](../../VCVio/Algorithms) |
-| Algorithms 18–20 as compiled code | `Concrete.approvedAlgorithms` is the three internal algorithms over an approved primitive bundle. At the SHAKE sets it compiles to the same algorithms on nodes held as Keccak lanes. `approvedAlgorithms_eq_approvedAlgorithmsLanes` proves the two equal on every input. `lake exe slhdsa_bench` times them. [Approved algorithms](../../HashSig/SLHDSA/Concrete/Approved.lean) · [Nodes as lanes](../../HashSig/SLHDSA/Concrete/ShakeLanes.lean) · [Maps of bundles](../../HashSig/SLHDSA/Primitives/Hom.lean) |
+| Algorithms 18–20 as compiled code | `Concrete.approvedAlgorithms` is the three internal algorithms over an approved primitive bundle. It compiles to Keccak lane nodes at the SHAKE sets and reuses the public seed block at the SHA2 sets. `approvedAlgorithms_eq_approvedAlgorithmsLanes` proves the two equal on every input. `lake exe slhdsa_bench` times them. [Approved algorithms](../../HashSig/SLHDSA/Concrete/Approved.lean) · [Nodes as lanes](../../HashSig/SLHDSA/Concrete/ShakeLanes.lean) · [Maps of bundles](../../HashSig/SLHDSA/Primitives/Hom.lean) |
 
 ## Running the approved algorithms
 
@@ -51,6 +51,33 @@ the three paths. OpenSSL's speed test uses its own inputs.
 lake exe slhdsa_bench --compare SLH-DSA-SHAKE-128f
 openssl speed -elapsed SLH-DSA-SHAKE-128f
 ```
+
+### Choosing an execution mode
+
+The approved entry points use serial code. At SHA2 sets the [prepared seed](../../HashSig/SLHDSA/Concrete/Sha2Seed.lean)
+holds the state after hashing the 64-byte public seed block. It is local to an operation.
+
+For parallel key generation and signing import
+[`HashSig.SLHDSA.Concrete.Parallel`](../../HashSig/SLHDSA/Concrete/Parallel.lean)
+and use `SLHDSA.Concrete.parallelAlgorithms set`. For four-way SHAKE WOTS+ leaves,
+import the optional [`HashSigWide`](../../HashSigWide.lean) library and use
+`SLHDSA.Concrete.wideAlgorithms false set` or `wideAlgorithms true set` to also run tasks.
+SHA2 retains the corresponding serial or parallel implementation. These are internal
+algorithms, so their signing input must already have the appropriate FIPS 205 framing.
+Verification follows the serial path in every mode.
+
+```sh
+LEAN_NUM_THREADS=6 lake exe slhdsa_bench --parallel SLH-DSA-SHA2-128f
+lake -R -KslhWide=slp exe slhdsa_bench --wide
+LEAN_NUM_THREADS=6 lake -R -KslhWide=native exe slhdsa_bench --wide-parallel
+lake -R build slhdsa_bench
+```
+
+The optional flags affect only `HashSigWide`. The `slp` setting tunes LLVM's vectorizer.
+The `native` setting additionally targets the build CPU and prefers 256-bit vectors.
+Use it only with a compatible compiler and CPU. The last command reloads Lake's
+configuration and restores ordinary compiler flags. Benchmark on the deployment CPU
+before choosing a mode. Each comparison checks the first encoded keys and signature.
 
 ### Full ACVP replay
 
