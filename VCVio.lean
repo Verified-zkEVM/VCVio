@@ -296,6 +296,7 @@ public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Endgame
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Evolution
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Game
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.InitializedBound
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.MoveBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Moves
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineInvariant
