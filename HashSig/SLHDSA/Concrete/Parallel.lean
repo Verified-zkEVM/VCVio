@@ -107,14 +107,19 @@ private theorem plan_eq (next : (r : ℕ) → P (r + 2) → P (r + 1))
 
 variable (vp : ValidatedParams) (A : Primitives vp.params)
 
+@[inline] private def scalar (pk : A.PkSeed) (sk : A.SkSeed) (a : Adrs) : A.Y :=
+  wotsPkGenWith (m := Id) A.core (A.F pk) (A.Tl pk) sk pk a
+
+variable (make : A.PkSeed → A.SkSeed → Adrs → A.Y)
+
 @[inline] private def keygen (sk : A.SkSeed) (prf : A.SkPrf) (pk : A.PkSeed) :
     PublicKeyCore A.core × SecretKeyCore A.core :=
   let a := layerAdrs (vp.params.d - 1) 0
-  let top := root (xmssLeafWith (m := Id) A.core (A.F pk) (A.Tl pk) sk pk a)
+  let top := root (fun i => make pk sk (wotsLeafAdrs a i))
     (xmssNodeHashWith (m := Id) (A.H pk) a) 3 vp.params.hp 0
   (⟨pk, top⟩, ⟨sk, prf, pk, top⟩)
 
-private theorem keygen_eq : keygen vp A = keygenInternal vp A := by
+private theorem keygen_eq : keygen vp A (scalar vp A) = keygenInternal vp A := by
   rw [keygenInternal_eq_keygenInternalId]
   funext sk prf pk
   unfold keygen
@@ -137,7 +142,7 @@ private theorem keygen_eq : keygen vp A = keygenInternal vp A := by
       let a := current.val.toAdrs
       let idx := current.val.leaf.val
       PerfectMerkleTree.intrinsicAuthPathM (m := Id)
-        (xmssLeafWith A.core (A.F pk) (A.Tl pk) sk pk a)
+        (fun i => make pk sk (wotsLeafAdrs a i))
         (xmssNodeHashWith (A.H pk) a) idx vp.params.hp)
     (fun _ current path msg =>
       let a := wotsLeafAdrs current.val.toAdrs current.val.leaf.val
@@ -151,26 +156,29 @@ private theorem keygen_eq : keygen vp A = keygenInternal vp A := by
   let r := A.PRFmsg sk.skPrf rnd msg
   let pk := sk.pkSeed
   let parts := splitDigest vp.params (A.Hmsg r pk sk.pkRoot msg)
-  let ht := layers vp A sk.skSeed pk parts
+  let ht := layers vp A make sk.skSeed pk parts
   let fs := fors vp A parts.md.toList sk.skSeed pk parts.forsAdrs
   let y := forsPkFromSigWith (m := Id) A.core (A.F pk) (A.H pk) (A.Tl pk)
     fs parts.md.toList parts.forsAdrs
   ⟨r, fs, ht.run y⟩
 
-private theorem sign_eq : sign vp A = signInternal vp A := by
+private theorem sign_eq : sign vp A (scalar vp A) = signInternal vp A := by
   rw [signInternal_eq_signInternalId]
   funext msg sk rnd
   simp only [sign, layers, fors, collect_eq, plan_eq (flag := vp.params.d == 1)]
   rfl
 
-private def algorithms [DecidableEq A.Y] : InternalAlgorithms vp A where
-  keygen := keygen vp A
-  sign := sign vp A
+@[inline] private def withWots [DecidableEq A.Y] : InternalAlgorithms vp A where
+  keygen := keygen vp A make
+  sign := sign vp A make
   verify := verifyInternal vp A
+
+private def algorithms [DecidableEq A.Y] : InternalAlgorithms vp A :=
+  withWots vp A (scalar vp A)
 
 private theorem algorithms_eq [DecidableEq A.Y] :
     algorithms vp A = internalAlgorithms vp A := by
-  rw [algorithms, keygen_eq, sign_eq]
+  rw [algorithms, withWots, keygen_eq, sign_eq]
   rfl
 
 variable {vp : ValidatedParams} {A B : Primitives vp.params}

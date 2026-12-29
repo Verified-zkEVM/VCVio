@@ -18,6 +18,7 @@ on:
     paths: &provenance-paths
       - "HashSigTest/SLHDSA/ByteModelVectors/**"
       - "HashSigTest/SLHDSA/ByteModel.lean"
+      - "scripts/run-slh-dsa-acvp.py"
       - "scripts/check-slh-dsa-byte-vectors.py"
       - "scripts/fetch-slh-dsa-acvp-corpus.py"
       - ".github/workflows/slh-dsa-vectors.yml"
@@ -71,3 +72,12 @@ jobs:
         run: |
           lake build slhdsa_byte_model_tests
           uv run --no-project --python 3.12 python scripts/run-slh-dsa-acvp.py "$RUNNER_TEMP/acvp" --jobs 4
+
+      - name: Compare serial, four-way and parallel SHAKE outputs
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          LEAN_NUM_THREADS: 4
+        run: |
+          lake build slhdsa_bench
+          .lake/build/bin/slhdsa_bench --wide
+          .lake/build/bin/slhdsa_bench --wide-parallel
