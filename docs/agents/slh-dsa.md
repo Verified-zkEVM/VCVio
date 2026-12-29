@@ -45,6 +45,7 @@ To measure the cost of interpreting the oracle program, running it directly on b
 and specializing it to the approved set, use the following commands on the same CPU.
 The Lean benchmark reports elapsed means and checks the first key pair and signature across
 the three paths. OpenSSL's speed test uses its own inputs.
+[Measured timings and implementation choices](../design/slh-dsa-performance.md)
 
 ```sh
 lake exe slhdsa_bench --compare SLH-DSA-SHAKE-128f
