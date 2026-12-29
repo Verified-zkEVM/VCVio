@@ -96,6 +96,12 @@ Each type has `@[simp]` bridge lemmas (e.g., `Raw.hasPar`) that normalize
 
 Precedence ensures `A ∥ B ⊞ C ⊠ K` parses as `((A ∥ B) ⊞ C) ⊠ K`.
 
+## Shared Merkle extraction
+
+In [Extraction.lean](../../VCVio/Quantum/VC/Merkle/Shared/Extraction.lean), the local notation
+`sharedRuntime` abbreviates `SharedVCOracle.mixedExtractRuntime` for the shared compressed
+oracle, the chosen multi-extractor and the response code.
+
 ## Removed notation
 
 The removed discrete-layer forms for events, failure and distributions (`Pr[… | …]`, `𝒮[…]`)
