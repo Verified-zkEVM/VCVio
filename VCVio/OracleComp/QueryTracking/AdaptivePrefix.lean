@@ -396,6 +396,50 @@ theorem measure_adaptivePrefixRunFrom_le
   gcongr
   exact adaptivePrefixCost_le ..
 
+/-- The probability of winning after this prefix is bounded by its cache-sensitive
+cost divided by the answer space size. Hits spend budget and follow the recorded branch. -/
+theorem prEvent_adaptivePrefixRunFrom_le_cost
+    [DecidableEq ι] [Finite Y] [UniformAnswerMeasure (ι →ₒ Y)]
+    (suffix : X → (ι →ₒ Y).QueryLog → OracleComp (ι →ₒ Y) R)
+    (continuation : X → OracleComp (ι →ₒ Y) C)
+    (win : R → Prop) (targetCount : ℕ → ℕ) (overhead : ℕ)
+    (prefixComp : OracleComp (ι →ₒ Y) X)
+    (remaining cached : ℕ)
+    (hbound : IsTotalQueryBound (prefixComp >>= continuation) remaining)
+    (cache : (ι →ₒ Y).QueryCache)
+    (log : (ι →ₒ Y).QueryLog)
+    (hno : ¬ CacheHasCollision cache)
+    (hcacheBound : ∃ keys : Finset ι, keys.card ≤ cached ∧
+      ∀ input, cache input ≠ none → input ∈ keys)
+    (hlogCache : ∀ entry ∈ log, cache entry.1 = some entry.2)
+    (hcacheLog : ∀ input value, cache input = some value →
+      ∃ entry ∈ log, entry.1 = input ∧ entry.2 = value)
+    (hterminal : ∀ (x : X) (terminalRemaining terminalCached : ℕ)
+        (terminalCache : (ι →ₒ Y).QueryCache)
+        (terminalLog : (ι →ₒ Y).QueryLog),
+      IsTotalQueryBound (continuation x) terminalRemaining →
+      ¬ CacheHasCollision terminalCache →
+      (∃ keys : Finset ι, keys.card ≤ terminalCached ∧
+        ∀ input, terminalCache input ≠ none → input ∈ keys) →
+      (∀ entry ∈ terminalLog, terminalCache entry.1 = some entry.2) →
+      (∀ input value, terminalCache input = some value →
+        ∃ entry ∈ terminalLog, entry.1 = input ∧ entry.2 = value) →
+      Pr{let z ← (simulateQ (ι →ₒ Y).cachingOracle
+          (suffix x terminalLog)).run terminalCache}[win z.1] ≤
+        ((targetCount terminalCached * (terminalRemaining + overhead) : ℕ) : ENNReal) *
+          (Nat.card Y : ENNReal)⁻¹) :
+    Pr{let z ← adaptivePrefixRunFrom (ι := ι) (Y := Y) (X := X) (R := R)
+        suffix prefixComp cache log}[win z.1] ≤
+      (adaptivePrefixCost targetCount overhead prefixComp remaining cached cache : ENNReal) *
+        (Nat.card Y : ENNReal)⁻¹ := by
+  let : MeasurableSpace Y := ⊤
+  let : MeasurableSpace (R × (ι →ₒ Y).QueryCache) := ⊤
+  rw [prEvent_eq_evalDist_of_discrete]
+  exact measure_adaptivePrefixRunFrom_le_cost
+    (hquery := fun t => evalDist_liftM_query_uniform (spec := ι →ₒ Y) t) suffix continuation win
+    MeasurableSet.of_discrete targetCount overhead prefixComp remaining cached hbound
+    cache log hno hcacheBound hlogCache hcacheLog
+    (by simpa only [prEvent_eq_evalDist_of_discrete] using hterminal)
 /-- The bound of `measure_adaptivePrefixRunFrom_le` for probabilities under the answer distribution
 `OracleSpec.UniformAnswerMeasure (ι →ₒ Y)`, which answers each query uniformly: the run wins with
 probability at most `adaptivePrefixPotential targetCount overhead remaining cached / Nat.card Y`. -/
@@ -433,13 +477,10 @@ theorem prEvent_adaptivePrefixRunFrom_le
         suffix prefixComp cache log}[win z.1] ≤
       (adaptivePrefixPotential targetCount overhead remaining cached : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
-  let : MeasurableSpace Y := ⊤
-  let : MeasurableSpace (R × (ι →ₒ Y).QueryCache) := ⊤
-  rw [prEvent_eq_evalDist_of_discrete]
-  exact measure_adaptivePrefixRunFrom_le
-    (hquery := fun t => evalDist_liftM_query_uniform (spec := ι →ₒ Y) t) suffix continuation win
-    MeasurableSet.of_discrete targetCount overhead prefixComp remaining cached hbound
-    cache log hno hcacheBound hlogCache hcacheLog
-    (by simpa only [prEvent_eq_evalDist_of_discrete] using hterminal)
+  refine (prEvent_adaptivePrefixRunFrom_le_cost suffix continuation win targetCount overhead
+    prefixComp remaining cached hbound cache log hno hcacheBound
+    hlogCache hcacheLog hterminal).trans ?_
+  gcongr
+  exact adaptivePrefixCost_le ..
 
 end OracleComp
