@@ -14,7 +14,9 @@ public import LatticeCrypto.MLDSA.Signature
 
 FIPS 204 verification takes a public key and a signature as byte strings. This file states
 verification on those bytes over a `Shake` backend: it decodes both inputs, rejects an input that
-does not decode, and runs `MLDSA.fipsVerify` on the rest.
+does not decode, and runs `MLDSA.fipsVerify` on the rest. The equality below relates the
+byte interface to that typed verifier. Both use the finite SHAKE buffers in
+`MLDSA.Concrete.Shake.rejNTTPoly` and `MLDSA.Concrete.Shake.sampleInBall`.
 
 ## Main definitions
 
@@ -58,6 +60,14 @@ theorem pkDecodeChecked_eq_some_of_size_eq (p : Params) (bytes : ByteArray)
     pkDecodeChecked p bytes = some (pkDecode p bytes) := by
   simp [pkDecodeChecked, h]
 
+/-- The size check used by the decoder agrees with the public parameter API. -/
+theorem signatureBytes_eq_packed (p : Params) :
+    p.signatureBytes = p.lambda / 4 + p.l * polyZPackedBytes p + (p.omega + p.k) := by
+  have h : ((p.gamma1 : ℤ) - (-(p.gamma1 : ℤ) + 1)).toNat = 2 * p.gamma1 - 1 := by omega
+  simp only [Params.signatureBytes, polyZPackedBytes, ringDegree, rangeWidth, h]
+  rw [show 256 = 8 * 32 by rfl, Nat.mul_assoc 8, Nat.mul_div_cancel_left _ (by decide : 0 < 8)]
+  ring
+
 /-! ## Verification on byte inputs -/
 
 namespace Shake
@@ -66,7 +76,9 @@ variable (xof : Shake)
 
 /-- FIPS 204 Algorithm 8 (`ML-DSA.Verify_internal`) on byte inputs: decode the public key with
 `pkDecodeChecked` and the signature with `MLDSA.Concrete.sigDecode`, then run `MLDSA.fipsVerify`
-at `xof.primitives`. An input that fails to decode is rejected. -/
+at `xof.primitives`. The caller supplies the formatted message `M′`. For pure ML-DSA,
+Algorithm 3 prefixes the message with `0`, the context length in bytes and the context.
+An input that fails to decode is rejected. -/
 @[expose]
 def verifyInternalBytes (p : Params) (publicKey : ByteArray) (message : List Byte)
     (signature : ByteArray) : Bool :=
