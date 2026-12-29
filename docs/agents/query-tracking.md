@@ -79,6 +79,13 @@ boundary. The suffix starts with all entries added by the prefix.
 multi-checkpoint Merkle recurrences. Both identities hold for each run, even
 when later queries depend on earlier replies.
 
+For an actual program and starting cache, `adaptivePrefixCost` folds over the prefix.
+A hit follows the stored reply. A miss pays the current cache size and takes the maximum
+over replies with the new cell filled. Thus two reads of one key from an empty cache can
+cost zero collision pairs even when the uniform potential allows one.
+`measure_adaptivePrefixRunFrom_le_cost` bounds the event using this fold.
+`adaptivePrefixCost_le` applies PolyFun's `wpFold_const_le` to recover the uniform potential.
+
 `measure_adaptivePrefixRunFrom_le` proves this bound for any lawful measure semantics with
 uniform query measures and a measurable terminal event. Its proof uses a bad-event decomposition
 of a Lebesgue integral. `prEvent_adaptivePrefixRunFrom_le` reads it for `Pr{…}` events under

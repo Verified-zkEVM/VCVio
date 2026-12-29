@@ -34,6 +34,10 @@ values, such as `OracleComp.prEvent_cache_hits_targets_le_of_noCollision_homogen
 `targetCount k'` can be the number of distinct values that an extractor can expose from a cache
 with `k'` populated inputs.
 
+The cache-sensitive fold `adaptivePrefixCost` follows a known reply on a cache hit and
+maximizes over the possible replies on a miss. `adaptivePrefixCost_le` bounds this fold by
+a potential independent of the program via `PFunctor.FreeM.wpFold_const_le`.
+
 The numerator of the final bound is a *potential*, the maximum of an *energy* over the number of
 further cache misses. With `m` queries left (prefix and continuation together), `k` populated
 inputs, and `c` further cache misses of the prefix, the energy is
@@ -167,6 +171,64 @@ private lemma adaptivePrefixPotential_miss_le
   simp only [Finset.mem_range] at hprefix ⊢
   omega
 
+/-- An adaptive query consumes one unit of the remaining budget. Hits take the cached
+branch. On a miss we charge one possible collision per occupied key and take the largest
+continuation over fresh replies, updating the cache before entering the continuation. -/
+noncomputable def adaptivePrefixStep [DecidableEq ι] [Finite Y] :
+    PFunctor.OpSpec (ι →ₒ Y).toPFunctor (ℕ → ℕ → (ι →ₒ Y).QueryCache → ℕ) :=
+  fun t next remaining cached cache =>
+    let _ : Fintype Y := Fintype.ofFinite Y
+    if remaining = 0 then 0 else
+    match cache t with
+    | some v => next v (remaining - 1) cached cache
+    | none => cached + Finset.univ.sup fun v : Y =>
+        next v (remaining - 1) (cached + 1) (cache.cacheQuery t v)
+
+theorem adaptivePrefixStep_mono [DecidableEq ι] [Finite Y] :
+    (adaptivePrefixStep (ι := ι) (Y := Y)).Monotone := by
+  intro t k k' h m n cache
+  simp only [adaptivePrefixStep]
+  split
+  · exact le_rfl
+  split
+  · exact h _ _ _ _
+  · exact Nat.add_le_add_left (Finset.sup_mono_fun fun v _ => h v _ _ _) _
+
+/-- The cost of the actual prefix tree and starting cache, with the suffix charged only
+at the leaves. An exhausted budget at a non-leaf is unreachable under the query bound. -/
+noncomputable def adaptivePrefixCost [DecidableEq ι] [Finite Y]
+    (targetCount : ℕ → ℕ) (overhead : ℕ) (program : OracleComp (ι →ₒ Y) X) :
+    ℕ → ℕ → (ι →ₒ Y).QueryCache → ℕ :=
+  PFunctor.FreeM.wpFold adaptivePrefixStep program
+    fun _ remaining cached _ => targetCount cached * (remaining + overhead)
+
+/-- The potential is a uniform upper bound on the cache-sensitive fold.
+The hit and miss inequalities are the two local obligations of fold fusion. -/
+theorem adaptivePrefixCost_le [DecidableEq ι] [Finite Y]
+    (targetCount : ℕ → ℕ) (overhead : ℕ) (program : OracleComp (ι →ₒ Y) X)
+    (remaining cached : ℕ) (cache : (ι →ₒ Y).QueryCache) :
+    adaptivePrefixCost targetCount overhead program remaining cached cache ≤
+      adaptivePrefixPotential targetCount overhead remaining cached := by
+  let Φ : ℕ → ℕ → (ι →ₒ Y).QueryCache → ℕ :=
+    fun m n _ => adaptivePrefixPotential targetCount overhead m n
+  have step : ∀ t, adaptivePrefixStep (ι := ι) (Y := Y) t (fun _ => Φ) ≤ Φ := by
+    intro t m n c
+    simp only [adaptivePrefixStep, Φ]
+    split
+    · exact Nat.zero_le _
+    next hm =>
+      split
+      · exact adaptivePrefixPotential_hit_le ..
+      · exact le_trans (Nat.add_le_add_left
+          (Finset.sup_le fun _ _ => le_rfl) _)
+          (adaptivePrefixPotential_miss_le _ _ _ _ (Nat.pos_of_ne_zero hm))
+  have stop : adaptivePrefixCost targetCount overhead program ≤
+      PFunctor.FreeM.wpFold adaptivePrefixStep program (fun _ => Φ) :=
+    PFunctor.FreeM.wpFold_mono adaptivePrefixStep_mono program
+      (fun _ m n _ => adaptivePrefixPotential_terminal_le targetCount overhead m n)
+  exact (stop.trans (PFunctor.FreeM.wpFold_const_le adaptivePrefixStep_mono step program))
+    remaining cached cache
+
 /-- Run `prefixComp` with `cachingLoggingOracle` from the cache `cache` and the log `log`, which
 caches answers and appends every query to the log. Then run `suffix x finalLog`, where `x` is the
 prefix's output and `finalLog` its final log, with `cachingOracle` from the prefix's final cache.
@@ -180,6 +242,98 @@ def adaptivePrefixRunFrom
     OracleComp (ι →ₒ Y) (R × (ι →ₒ Y).QueryCache) :=
   (simulateQ (ι →ₒ Y).cachingLoggingOracle prefixComp).run (cache, log) >>= fun z =>
     (simulateQ (ι →ₒ Y).cachingOracle (suffix z.1 z.2.2)).run z.2.1
+
+/-- Bound the winning mass by the cache-sensitive cost of this particular prefix. -/
+theorem measure_adaptivePrefixRunFrom_le_cost
+    [DecidableEq ι] [Finite Y]
+    [MeasurableSpace Y] [DiscreteMeasurableSpace Y]
+    [MeasurableSpace (R × (ι →ₒ Y).QueryCache)]
+    [EvalDistSemantics (OracleComp (ι →ₒ Y))]
+    [LawfulEvalDistSemantics (OracleComp (ι →ₒ Y))]
+    (hquery : ∀ t : ι, 𝒟[(liftM ((ι →ₒ Y).query t) : OracleComp (ι →ₒ Y) Y)] =
+      ProbabilityTheory.uniformOn Set.univ)
+    (suffix : X → (ι →ₒ Y).QueryLog → OracleComp (ι →ₒ Y) R)
+    (continuation : X → OracleComp (ι →ₒ Y) C)
+    (win : R → Prop)
+    (hwin : MeasurableSet {z : R × (ι →ₒ Y).QueryCache | win z.1})
+    (targetCount : ℕ → ℕ) (overhead : ℕ)
+    (prefixComp : OracleComp (ι →ₒ Y) X)
+    (remaining cached : ℕ)
+    (hbound : IsTotalQueryBound (prefixComp >>= continuation) remaining)
+    (cache : (ι →ₒ Y).QueryCache)
+    (log : (ι →ₒ Y).QueryLog)
+    (hno : ¬ CacheHasCollision cache)
+    (hcacheBound : ∃ keys : Finset ι, keys.card ≤ cached ∧
+      ∀ input, cache input ≠ none → input ∈ keys)
+    (hlogCache : ∀ entry ∈ log, cache entry.1 = some entry.2)
+    (hcacheLog : ∀ input value, cache input = some value →
+      ∃ entry ∈ log, entry.1 = input ∧ entry.2 = value)
+    (hterminal : ∀ (x : X) (terminalRemaining terminalCached : ℕ)
+        (terminalCache : (ι →ₒ Y).QueryCache)
+        (terminalLog : (ι →ₒ Y).QueryLog),
+      IsTotalQueryBound (continuation x) terminalRemaining →
+      ¬ CacheHasCollision terminalCache →
+      (∃ keys : Finset ι, keys.card ≤ terminalCached ∧
+        ∀ input, terminalCache input ≠ none → input ∈ keys) →
+      (∀ entry ∈ terminalLog, terminalCache entry.1 = some entry.2) →
+      (∀ input value, terminalCache input = some value →
+        ∃ entry ∈ terminalLog, entry.1 = input ∧ entry.2 = value) →
+      𝒟[(simulateQ (ι →ₒ Y).cachingOracle
+          (suffix x terminalLog)).run terminalCache] {z | win z.1} ≤
+        ((targetCount terminalCached * (terminalRemaining + overhead) : ℕ) : ENNReal) *
+          (Nat.card Y : ENNReal)⁻¹) :
+    𝒟[adaptivePrefixRunFrom (ι := ι) (Y := Y) (X := X) (R := R)
+        suffix prefixComp cache log] {z | win z.1} ≤
+      (adaptivePrefixCost targetCount overhead prefixComp remaining cached cache : ENNReal) *
+        (Nat.card Y : ENNReal)⁻¹ := by
+  induction prefixComp using OracleComp.inductionOn generalizing remaining cached cache log with
+  | pure x =>
+    simp only [adaptivePrefixRunFrom, simulateQ_pure, StateT.run_pure, pure_bind]
+    exact hterminal x remaining cached cache log (by simpa using hbound) hno hcacheBound
+      hlogCache hcacheLog
+  | query_bind t next ih =>
+    rw [bind_assoc, isTotalQueryBound_query_bind_iff] at hbound
+    obtain ⟨hremaining, hnext⟩ := hbound
+    let : Fintype Y := .ofFinite Y
+    have step : adaptivePrefixCost targetCount overhead
+        ((liftM ((ι →ₒ Y).query t)) >>= next) remaining cached cache =
+        adaptivePrefixStep (ι := ι) (Y := Y) t
+          (fun v => adaptivePrefixCost targetCount overhead (next v)) remaining cached cache := rfl
+    rw [step]
+    simp only [adaptivePrefixStep, ite_eq_right (Nat.ne_of_gt hremaining)]
+    rcases ht : cache t with _ | v
+    · have hrun : adaptivePrefixRunFrom suffix ((liftM ((ι →ₒ Y).query t)) >>= next) cache log =
+          (liftM ((ι →ₒ Y).query t) : OracleComp (ι →ₒ Y) Y) >>= fun v =>
+            adaptivePrefixRunFrom suffix (next v) (cache.cacheQuery t v) (log ++ [⟨t, v⟩]) := by
+        simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
+          cachingLoggingOracle.run_none ht]
+        rfl
+      rw [hrun]
+      refine (evalDist_bind_apply_le_add_of_bad _ _ Measurable.of_discrete
+        (bad := {v | CacheHasCollision (cache.cacheQuery t v)})
+        (ε₁ := cached * (Nat.card Y : ENNReal)⁻¹) MeasurableSet.of_discrete hwin ?_ fun v hv =>
+          (ih v _ (cached + 1) (hnext v) _ _ hv
+            (QueryCache.domain_bound_cacheQuery cache t v cached hcacheBound)
+            (QueryCache.log_consistent_cacheQuery_append cache log t v ht hlogCache)
+            (QueryCache.cache_covered_cacheQuery_append cache log t v hcacheLog)).trans
+            (mul_le_mul_left (Nat.cast_le.mpr (Finset.le_sup (f := fun y : Y =>
+              adaptivePrefixCost targetCount overhead (next y) (remaining - 1) (cached + 1)
+                (cache.cacheQuery t y)) (Finset.mem_univ v))) _)).trans ?_
+      · classical
+        obtain ⟨keys, hcard, hmem⟩ := hcacheBound
+        rw [hquery, ProbabilityTheory.uniformOn_univ_apply_setOf, Nat.card_eq_fintype_card,
+          ← div_eq_mul_inv]
+        gcongr
+        exact (card_responses_creating_cacheCollision_le (t := t) hno hmem).trans hcard
+      · simp [← add_mul]
+    · have hrun : adaptivePrefixRunFrom suffix ((liftM ((ι →ₒ Y).query t)) >>= next) cache log =
+          adaptivePrefixRunFrom suffix (next v) cache (log ++ [⟨t, v⟩]) := by
+        simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
+          cachingLoggingOracle.run_some ht, pure_bind]
+      rw [hrun]
+      exact ih v _ cached (hnext v) cache _ hno hcacheBound
+        (QueryCache.log_consistent_append cache log t v ht hlogCache)
+        (QueryCache.cache_covered_append cache log _ hcacheLog)
 
 /-- **Adaptive-prefix bound.** Let each query be answered by an independent uniform sample from
 `Y` (hypothesis `hquery`). Let `prefixComp >>= continuation` make at most `remaining` queries in
@@ -236,51 +390,11 @@ theorem measure_adaptivePrefixRunFrom_le
         suffix prefixComp cache log] {z | win z.1} ≤
       (adaptivePrefixPotential targetCount overhead remaining cached : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
-  induction prefixComp using OracleComp.inductionOn generalizing remaining cached cache log with
-  | pure x =>
-    simp only [adaptivePrefixRunFrom, simulateQ_pure, StateT.run_pure, pure_bind]
-    refine (hterminal x remaining cached cache log (by simpa using hbound) hno hcacheBound hlogCache
-      hcacheLog).trans ?_
-    gcongr
-    exact adaptivePrefixPotential_terminal_le ..
-  | query_bind t next ih =>
-    rw [bind_assoc, isTotalQueryBound_query_bind_iff] at hbound
-    obtain ⟨hremaining, hnext⟩ := hbound
-    rcases ht : cache t with _ | v
-    · have hrun : adaptivePrefixRunFrom suffix ((liftM ((ι →ₒ Y).query t)) >>= next) cache log =
-          (liftM ((ι →ₒ Y).query t) : OracleComp (ι →ₒ Y) Y) >>= fun v =>
-            adaptivePrefixRunFrom suffix (next v) (cache.cacheQuery t v) (log ++ [⟨t, v⟩]) := by
-        simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
-          cachingLoggingOracle.run_none ht]
-        rfl
-      rw [hrun]
-      refine (evalDist_bind_apply_le_add_of_bad _ _ Measurable.of_discrete
-        (bad := {v | CacheHasCollision (cache.cacheQuery t v)})
-        (ε₁ := cached * (Nat.card Y : ENNReal)⁻¹) MeasurableSet.of_discrete hwin ?_ fun v hv =>
-          ih v _ (cached + 1) (hnext v) _ _ hv
-            (QueryCache.domain_bound_cacheQuery cache t v cached hcacheBound)
-            (QueryCache.log_consistent_cacheQuery_append cache log t v ht hlogCache)
-            (QueryCache.cache_covered_cacheQuery_append cache log t v hcacheLog)).trans ?_
-      · classical
-        let : Fintype Y := .ofFinite Y
-        obtain ⟨keys, hcard, hmem⟩ := hcacheBound
-        rw [hquery, ProbabilityTheory.uniformOn_univ_apply_setOf, Nat.card_eq_fintype_card,
-          ← div_eq_mul_inv]
-        gcongr
-        exact (card_responses_creating_cacheCollision_le (t := t) hno hmem).trans hcard
-      · rw [← add_mul]
-        gcongr
-        exact_mod_cast adaptivePrefixPotential_miss_le _ _ _ _ hremaining
-    · have hrun : adaptivePrefixRunFrom suffix ((liftM ((ι →ₒ Y).query t)) >>= next) cache log =
-          adaptivePrefixRunFrom suffix (next v) cache (log ++ [⟨t, v⟩]) := by
-        simp only [adaptivePrefixRunFrom, OracleComp.run_simulateQ_query_bind,
-          cachingLoggingOracle.run_some ht, pure_bind]
-      rw [hrun]
-      refine (ih v _ cached (hnext v) cache _ hno hcacheBound
-        (QueryCache.log_consistent_append cache log t v ht hlogCache)
-        (QueryCache.cache_covered_append cache log _ hcacheLog)).trans ?_
-      gcongr
-      exact adaptivePrefixPotential_hit_le ..
+  refine (measure_adaptivePrefixRunFrom_le_cost hquery suffix continuation win hwin
+    targetCount overhead prefixComp remaining cached hbound cache log hno hcacheBound
+    hlogCache hcacheLog hterminal).trans ?_
+  gcongr
+  exact adaptivePrefixCost_le ..
 
 /-- The bound of `measure_adaptivePrefixRunFrom_le` for probabilities under the answer distribution
 `OracleSpec.UniformAnswerMeasure (ι →ₒ Y)`, which answers each query uniformly: the run wins with
