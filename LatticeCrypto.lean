@@ -30,6 +30,7 @@ public import LatticeCrypto.MLDSA.CommitGuessing
 public import LatticeCrypto.MLDSA.Concrete.Encoding
 public import LatticeCrypto.MLDSA.Concrete.Instance
 public import LatticeCrypto.MLDSA.Concrete.LawBounds
+public import LatticeCrypto.MLDSA.Concrete.Laws
 public import LatticeCrypto.MLDSA.Concrete.NTT
 public import LatticeCrypto.MLDSA.Concrete.Rounding
 public import LatticeCrypto.MLDSA.Concrete.Sampling
