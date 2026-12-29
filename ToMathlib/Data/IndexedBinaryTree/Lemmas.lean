@@ -30,105 +30,43 @@ namespace BinaryTree
 
 section Navigation
 
+/-- Below the root of a left subtree, `parent` commutes with `ofLeft`. -/
+private theorem SkeletonNodeIndex.parent_ofLeft {left right : Skeleton}
+    {idx p : SkeletonNodeIndex left} (h : idx.parent = some p) :
+    (ofLeft (right := right) idx).parent = some (.ofLeft p) := by
+  cases idx <;> simp_all [parent]
+
+/-- Below the root of a right subtree, `parent` commutes with `ofRight`. -/
+private theorem SkeletonNodeIndex.parent_ofRight {left right : Skeleton}
+    {idx p : SkeletonNodeIndex right} (h : idx.parent = some p) :
+    (ofRight (left := left) idx).parent = some (.ofRight p) := by
+  cases idx <;> simp_all [parent]
+
 /-- The parent of a left child, when it exists, is the node itself. -/
 theorem SkeletonNodeIndex.leftChild_bind_parent {s : Skeleton}
     (idx : SkeletonNodeIndex s) :
     idx.leftChild >>= parent = idx.leftChild.map (fun _ => idx) := by
   induction idx with
-  | ofLeaf =>
-    simp [SkeletonNodeIndex.leftChild, Option.bind]
-  | @ofInternal left right =>
-    cases left
-    <;>
-    simp [SkeletonNodeIndex.leftChild, SkeletonNodeIndex.parent, Option.bind, getRootIndex]
-  | @ofLeft left right idxLeft ih =>
-    -- Analyze whether the left child of idxLeft exists
-    cases hchild : idxLeft.leftChild with
-    | none =>
-      simp [SkeletonNodeIndex.leftChild, Option.bind, hchild]
-    | some child =>
-      -- From the IH specialized with hchild, we get that the parent of child is idxLeft
-      have hc : parent child = some idxLeft := by
-        simpa [SkeletonNodeIndex.leftChild, Option.bind, hchild] using ih
-      -- Now consider the shape of the child to compute the parent of (ofLeft child)
-      cases child with
-      | ofLeaf => cases hc
-      | ofInternal => cases hc
-      | ofLeft _ =>
-        simp [SkeletonNodeIndex.leftChild, SkeletonNodeIndex.parent, Option.bind, hchild, hc]
-      | ofRight _ =>
-        simp [SkeletonNodeIndex.leftChild, SkeletonNodeIndex.parent, Option.bind, hchild, hc]
-  | @ofRight left right idxRight ih =>
-    -- Analyze whether the left child of idxRight exists
-    cases hchild : idxRight.leftChild with
-    | none =>
-      simp [SkeletonNodeIndex.leftChild, Option.bind, hchild]
-    | some child =>
-      have hc : parent child = some idxRight := by
-        simpa [SkeletonNodeIndex.leftChild, Option.bind, hchild] using ih
-      cases child with
-      | ofLeaf => cases hc
-      | ofInternal => cases hc
-      | ofLeft _ =>
-        simp [SkeletonNodeIndex.leftChild, SkeletonNodeIndex.parent, Option.bind, hchild, hc]
-      | ofRight _ =>
-        simp [SkeletonNodeIndex.leftChild, SkeletonNodeIndex.parent, Option.bind, hchild, hc]
+  | ofLeaf => rfl
+  | @ofInternal left _ => cases left <;> rfl
+  | ofLeft idx ih => cases h : idx.leftChild <;> simp_all [leftChild, parent_ofLeft]
+  | ofRight idx ih => cases h : idx.leftChild <;> simp_all [leftChild, parent_ofRight]
 
 /-- The parent of a right child, when it exists, is the node itself. -/
 theorem SkeletonNodeIndex.rightChild_bind_parent {s : Skeleton}
     (idx : SkeletonNodeIndex s) :
     idx.rightChild >>= parent = idx.rightChild.map (fun _ => idx) := by
   induction idx with
-  | ofLeaf =>
-    simp [SkeletonNodeIndex.rightChild, Option.bind]
-  | @ofInternal left right =>
-    cases right
-    <;>
-    simp [SkeletonNodeIndex.rightChild, SkeletonNodeIndex.parent, Option.bind, getRootIndex]
-  | @ofLeft left right idxLeft ih =>
-    -- Analyze whether the right child of idxLeft exists
-    cases hchild : idxLeft.rightChild with
-    | none =>
-      simp [SkeletonNodeIndex.rightChild, Option.bind, hchild]
-    | some child =>
-      have hc : parent child = some idxLeft := by
-        simpa [SkeletonNodeIndex.rightChild, Option.bind, hchild] using ih
-      cases child with
-      | ofLeaf => cases hc
-      | ofInternal => cases hc
-      | ofLeft _ =>
-        simp [SkeletonNodeIndex.rightChild, SkeletonNodeIndex.parent, Option.bind, hchild, hc]
-      | ofRight _ =>
-        simp [SkeletonNodeIndex.rightChild, SkeletonNodeIndex.parent, Option.bind, hchild, hc]
-  | @ofRight left right idxRight ih =>
-    -- Analyze whether the right child of idxRight exists
-    cases hchild : idxRight.rightChild with
-    | none =>
-      simp [SkeletonNodeIndex.rightChild, Option.bind, hchild]
-    | some child =>
-      have hc : parent child = some idxRight := by
-        simpa [SkeletonNodeIndex.rightChild, Option.bind, hchild] using ih
-      cases child with
-      | ofLeaf => cases hc
-      | ofInternal => cases hc
-      | ofLeft _ =>
-        simp [SkeletonNodeIndex.rightChild, SkeletonNodeIndex.parent, Option.bind, hchild, hc]
-      | ofRight _ =>
-        simp [SkeletonNodeIndex.rightChild, SkeletonNodeIndex.parent, Option.bind, hchild, hc]
+  | ofLeaf => rfl
+  | @ofInternal _ right => cases right <;> rfl
+  | ofLeft idx ih => cases h : idx.rightChild <;> simp_all [rightChild, parent_ofLeft]
+  | ofRight idx ih => cases h : idx.rightChild <;> simp_all [rightChild, parent_ofRight]
 
 /-- The parent of a node of depth zero is none. -/
 theorem SkeletonNodeIndex.parent_of_depth_zero {s : Skeleton}
     (idx : SkeletonNodeIndex s) (h : idx.depth = 0) :
     parent idx = none := by
-  cases idx with
-  | ofLeaf => rfl
-  | ofInternal => rfl
-  | ofLeft idxLeft =>
-    unfold depth at h
-    simp_all
-  | ofRight idxRight =>
-    unfold depth at h
-    simp_all
+  cases idx <;> simp_all [depth, parent]
 
 -- TODO?: reorder the arguments to `LeafData` etc. so that the skeleton comes first?
 
@@ -144,36 +82,18 @@ instance {s} : Functor (fun α => FullData α s) where
 
 instance {s} : LawfulFunctor (fun α => LeafData α s) where
   map_const := rfl
-  id_map x := by
-    induction x with
-    | leaf value => simp [Functor.map, LeafData.map]
-    | internal left right ihL ihR => simp_all [Functor.map, LeafData.map]
-  comp_map g h x := by
-    induction x with
-    | leaf value => simp [Functor.map, LeafData.map]
-    | internal left right ihL ihR => simp_all [Functor.map, LeafData.map]
+  id_map x := by induction x <;> simp_all [Functor.map, LeafData.map]
+  comp_map g h x := by induction x <;> simp_all [Functor.map, LeafData.map]
 
 instance {s} : LawfulFunctor (fun α => InternalData α s) where
   map_const := rfl
-  id_map x := by
-    induction x with
-    | leaf => simp [Functor.map, InternalData.map]
-    | internal value tL tR ihL ihR => simp_all [Functor.map, InternalData.map]
-  comp_map g h x := by
-    induction x with
-    | leaf => simp [Functor.map, InternalData.map]
-    | internal value tL tR ihL ihR => simp_all [Functor.map, InternalData.map]
+  id_map x := by induction x <;> simp_all [Functor.map, InternalData.map]
+  comp_map g h x := by induction x <;> simp_all [Functor.map, InternalData.map]
 
 instance {s} : LawfulFunctor (fun α => FullData α s) where
   map_const := rfl
-  id_map x := by
-    induction x with
-    | leaf value => simp [Functor.map, FullData.map]
-    | internal value tL tR ihL ihR => simp_all [Functor.map, FullData.map]
-  comp_map g h x := by
-    induction x with
-    | leaf value => simp [Functor.map, FullData.map]
-    | internal value tL tR ihL ihR => simp_all [Functor.map, FullData.map]
+  id_map x := by induction x <;> simp_all [Functor.map, FullData.map]
+  comp_map g h x := by induction x <;> simp_all [Functor.map, FullData.map]
 
 end Navigation
 
@@ -204,29 +124,20 @@ theorem Skeleton.leafCount_pos : ∀ s : Skeleton, 0 < s.leafCount
 /-- The depth of any leaf index is bounded by the depth of its skeleton. -/
 theorem SkeletonLeafIndex.depth_le_skeleton_depth :
     ∀ {s : Skeleton} (idx : SkeletonLeafIndex s), idx.depth ≤ s.depth
-  | _, SkeletonLeafIndex.ofLeaf => Nat.le_refl 0
-  | Skeleton.internal left right, SkeletonLeafIndex.ofLeft idxLeft => by
-    simp only [SkeletonLeafIndex.depth, Skeleton.depth_internal]
-    exact Nat.succ_le_succ
-      (Nat.le_trans idxLeft.depth_le_skeleton_depth (Nat.le_max_left left.depth right.depth))
-  | Skeleton.internal left right, SkeletonLeafIndex.ofRight idxRight => by
-    simp only [SkeletonLeafIndex.depth, Skeleton.depth_internal]
-    exact Nat.succ_le_succ
-      (Nat.le_trans idxRight.depth_le_skeleton_depth (Nat.le_max_right left.depth right.depth))
+  | _, .ofLeaf => Nat.le_refl 0
+  | _, .ofLeft idx =>
+    Nat.succ_le_succ (idx.depth_le_skeleton_depth.trans (Nat.le_max_left ..))
+  | _, .ofRight idx =>
+    Nat.succ_le_succ (idx.depth_le_skeleton_depth.trans (Nat.le_max_right ..))
 
 /-- The depth of any node index is bounded by the depth of its skeleton. -/
 theorem SkeletonNodeIndex.depth_le_skeleton_depth :
     ∀ {s : Skeleton} (idx : SkeletonNodeIndex s), idx.depth ≤ s.depth
-  | _, SkeletonNodeIndex.ofLeaf => Nat.le_refl 0
-  | _, SkeletonNodeIndex.ofInternal => Nat.zero_le _
-  | Skeleton.internal left right, SkeletonNodeIndex.ofLeft idxLeft => by
-    simp only [SkeletonNodeIndex.depth, Skeleton.depth_internal]
-    exact Nat.succ_le_succ
-      (Nat.le_trans idxLeft.depth_le_skeleton_depth (Nat.le_max_left left.depth right.depth))
-  | Skeleton.internal left right, SkeletonNodeIndex.ofRight idxRight => by
-    simp only [SkeletonNodeIndex.depth, Skeleton.depth_internal]
-    exact Nat.succ_le_succ
-      (Nat.le_trans idxRight.depth_le_skeleton_depth (Nat.le_max_right left.depth right.depth))
+  | _, .ofLeaf | _, .ofInternal => Nat.zero_le _
+  | _, .ofLeft idx =>
+    Nat.succ_le_succ (idx.depth_le_skeleton_depth.trans (Nat.le_max_left ..))
+  | _, .ofRight idx =>
+    Nat.succ_le_succ (idx.depth_le_skeleton_depth.trans (Nat.le_max_right ..))
 
 end Size
 
@@ -235,10 +146,8 @@ end Size
 theorem FullData.get_map {α β : Type*} {s : Skeleton} (f : α → β)
     (t : FullData α s) (i : SkeletonNodeIndex s) : (t.map f).get i = f (t.get i) := by
   induction i with
-  | ofLeaf => cases t; rfl
-  | ofInternal => cases t; rfl
-  | ofLeft i ih => cases t; simp [FullData.map, ih]
-  | ofRight i ih => cases t; simp [FullData.map, ih]
+  | ofLeaf | ofInternal => cases t; rfl
+  | ofLeft i ih | ofRight i ih => cases t; simp [FullData.map, ih]
 
 /-- Bottom-up population retains the given leaf values. -/
 @[simp]
@@ -247,7 +156,7 @@ theorem get_populateUp_leaf {α : Type*} {s : Skeleton} (t : LeafData α s)
     (populateUp t f).get i.toNodeIndex = t.get i := by
   induction i with
   | ofLeaf => cases t; rfl
-  | ofLeft i ih => cases t; simp [populateUp, SkeletonLeafIndex.toNodeIndex, ih]
-  | ofRight i ih => cases t; simp [populateUp, SkeletonLeafIndex.toNodeIndex, ih]
+  | ofLeft i ih | ofRight i ih =>
+    cases t; simp [populateUp, SkeletonLeafIndex.toNodeIndex, ih]
 
 end BinaryTree

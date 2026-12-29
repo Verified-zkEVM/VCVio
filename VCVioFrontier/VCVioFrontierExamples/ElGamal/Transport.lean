@@ -28,7 +28,7 @@ theorem eval_reductionBody {G St : Type} [AddCommGroup G]
     (encode : G → List Bool) (state : St → List Bool)
     (add : List Bool → List Bool → List Bool) (pair : List Bool × List Bool → List Bool)
     (choose : _root_.ProbComp (G × G × St)) (guess : St → G × G → _root_.ProbComp Bool)
-    (chooseWord : Cslib.ProbComp ((List Bool × List Bool) × List Bool))
+    (chooseWord : Cslib.ProbComp (Cslib.Crypto.Encryption.ChoiceOut (List Bool)))
     (guessWord : List Bool → List Bool → Cslib.ProbComp Bool) (v w : G)
     (hchoose : Cslib.ProbComp.eval chooseWord = (Cslib.ProbComp.eval choose).map
       (encodeChoice encode state))

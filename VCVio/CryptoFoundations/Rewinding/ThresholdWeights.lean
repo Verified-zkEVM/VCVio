@@ -72,34 +72,22 @@ theorem lintegral_listWeight_thresholdDraws (accept : S → Bool) (w : S → ℝ
     cases l with
     | nil => simp [thresholdWeight]
     | cons x xs =>
-      have hstep : ∀ i : Fin (xs.length + 1),
-          (∫⁻ t, (t : ENNReal) ∂𝒟[listWeight w <$>
-            (if accept (x :: xs)[(i : ℕ)] then
-              ((x :: xs)[(i : ℕ)] :: ·) <$>
-                drawUntil accept r ((x :: xs).eraseIdx i)
-            else pure [(x :: xs)[(i : ℕ)]] : ProbComp (List S))]) =
-          (w (x :: xs)[(i : ℕ)] + if accept (x :: xs)[(i : ℕ)] then
-            drawWeight accept w r ((x :: xs).eraseIdx i) else 0 : ℝ≥0) := by
-        intro i
-        split
-        · have hmap : listWeight w <$> (((x :: xs)[(i : ℕ)] :: ·) <$>
-              drawUntil accept r ((x :: xs).eraseIdx i)) =
-            (fun a : ℝ≥0 => w (x :: xs)[(i : ℕ)] + a) <$>
-              (listWeight w <$> drawUntil accept r ((x :: xs).eraseIdx i)) := by
-            simp only [Functor.map_map, listWeight_cons]
-          rw [hmap, lintegral_evalDist_map _
-            (f := fun a : ℝ≥0 => w (x :: xs)[(i : ℕ)] + a)
-            (g := fun a : ℝ≥0 => (a : ENNReal))
-            (measurable_const.add measurable_id) measurable_coe_nnreal_ennreal]
-          simp only [ENNReal.coe_add]
-          rw [lintegral_add_left measurable_const _, lintegral_const,
-            measure_univ, mul_one, lintegral_listWeight_drawUntil accept w _ _ _ rfl]
-        · simp
       rw [thresholdDraws_cons, map_bind,
-        lintegral_evalDist_bind_of_discrete _ _ measurable_coe_nnreal_ennreal]
-      simp only [hstep]
-      rw [lintegral_evalDist_uniformFin, thresholdWeight]
-      simp
+        lintegral_evalDist_bind_of_discrete _ _ measurable_coe_nnreal_ennreal,
+        lintegral_evalDist_uniformFin, thresholdWeight, ENNReal.coe_div (by positivity),
+        ENNReal.ofNNReal_finsetSum]
+      congr 1
+      refine Finset.sum_congr rfl fun i _ => ?_
+      dsimp only
+      generalize (x :: xs)[(i : ℕ)] = y
+      split
+      · simp only [Functor.map_map, listWeight_cons]
+        rw [← Functor.map_map (listWeight w) (w y + ·), lintegral_evalDist_map _
+          (f := (w y + ·)) (measurable_const.add measurable_id) measurable_coe_nnreal_ennreal]
+        simp only [ENNReal.coe_add]
+        rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
+          lintegral_listWeight_drawUntil accept w _ _ _ rfl]
+      · simp
 
 /-- A threshold attempt's weighted expected work is bounded unconditionally by the threshold
 multiplied by the pool's average weight. -/
@@ -187,28 +175,19 @@ theorem lintegral_listWeight_thresholdDraws_le (accept : S → Bool) (w : S → 
     (∫⁻ t, (t : ENNReal) ∂𝒟[listWeight w <$> thresholdDraws accept k l]) ≤
       (k : ENNReal) * (listWeight w l : ENNReal) / l.length := by
   rw [lintegral_listWeight_thresholdDraws]
-  calc
-    _ ≤ (((k : ℝ≥0) * listWeight w l / l.length : ℝ≥0) : ENNReal) :=
-      ENNReal.coe_le_coe.mpr (thresholdWeight_le accept w k l)
-    _ ≤ _ := by simpa using
-      (ENNReal.coe_div_le (p := (k : ℝ≥0) * listWeight w l) (r := l.length))
+  exact (ENNReal.coe_le_coe.mpr (thresholdWeight_le accept w k l)).trans
+    (ENNReal.coe_div_le.trans_eq (by simp))
 
 /-- An unconditional threshold bound for natural work attached to each inspected challenge. -/
 theorem lintegral_sum_nat_thresholdDraws_le (accept : S → Bool) (w : S → ℕ)
     (k : ℕ) (l : List S) :
     (∫⁻ t, (t : ENNReal) ∂𝒟[(fun d => ((d.map w).sum : ℕ)) <$> thresholdDraws accept k l]) ≤
       (k : ENNReal) * (((l.map w).sum : ℕ) : ENNReal) / l.length := by
-  have hmap : listWeight (fun x => (w x : ℝ≥0)) <$> thresholdDraws accept k l =
-      (fun n : ℕ => (n : ℝ≥0)) <$>
-        ((fun d => ((d.map w).sum : ℕ)) <$> thresholdDraws accept k l) := by
-    rw [Functor.map_map]
-    congr 1
-    funext d
-    exact listWeight_natCast w d
   have h := lintegral_listWeight_thresholdDraws_le accept (fun x => (w x : ℝ≥0)) k l
-  rw [hmap, lintegral_evalDist_map _ Measurable.of_discrete
-    measurable_coe_nnreal_ennreal] at h
-  simp only [listWeight_natCast, ENNReal.coe_natCast] at h
-  exact h
+  have hmap : listWeight (fun x => (w x : ℝ≥0)) <$> thresholdDraws accept k l =
+      (Nat.cast : ℕ → ℝ≥0) <$> ((fun d => (d.map w).sum) <$> thresholdDraws accept k l) := by
+    simp only [Functor.map_map, ← listWeight_natCast]
+  rw [hmap, lintegral_evalDist_map _ Measurable.of_discrete measurable_coe_nnreal_ennreal] at h
+  simpa only [listWeight_natCast, ENNReal.coe_natCast] using h
 
 end ProbComp

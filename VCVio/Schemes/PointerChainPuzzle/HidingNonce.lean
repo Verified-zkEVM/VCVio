@@ -199,9 +199,7 @@ lemma map_counterLogEncrypt_run (pz : ByteArray) (msg : Plaintext) (s : ℕ × C
       (Ctx := Ctx) prf codec qEnc pz msg).run s =
       (counterEncrypt (n := n) (S := S) (L := L) (Salt := Salt) (Ctx := Ctx) prf codec qEnc pz
         msg).run s.1 := by
-  by_cases hj : s.1 < qEnc
-  · simp [counterLogEncrypt, counterEncrypt, hj]
-  · simp [counterLogEncrypt, counterEncrypt, hj]
+  by_cases hj : s.1 < qEnc <;> simp [counterLogEncrypt, counterEncrypt, hj]
 
 /-- Forgetting the log, a step of `counterLogImpl` is a step of `counterImpl`. -/
 lemma map_counterLogImpl_run (puzzle : Puzzle n S L Salt) (b : Bool)
@@ -211,12 +209,8 @@ lemma map_counterLogImpl_run (puzzle : Puzzle n S L Salt) (b : Bool)
       (counterImpl prf codec encodePuzzle qEnc puzzle b t).run s.1 := by
   rcases t with (k | ⟨m₀, m₁⟩) | ts
   · simp [counterLogImpl, counterImpl]
-  · simp only [counterLogImpl, counterImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-      LeftOrRight.oracle_apply]
-    by_cases h : plaintextLength m₀ = plaintextLength m₁
-    · simp only [h, ↓reduceIte, StateT.run_map, ← map_counterLogEncrypt_run, Functor.map_map]
-      rfl
-    · simp [h]
+  · by_cases h : plaintextLength m₀ = plaintextLength m₁ <;>
+      simp [counterLogImpl, counterImpl, h, ← map_counterLogEncrypt_run]
   · simp [counterLogImpl, counterImpl]
 
 end Counter
@@ -250,10 +244,9 @@ lemma counterJointImpl_run_unif (puzzle : Puzzle n S L Salt) (b : Bool) (k : ℕ
     (s : (sealSpec n S L Salt Ctx N K).QueryCache × (ℕ × CounterLog N K)) :
     (counterJointImpl prf codec encodePuzzle qEnc puzzle b (.inl (.inl k))).run s =
       (fun z => (z.1, (z.2, s.2))) <$> (unifFwdImpl (sealSpec n S L Salt Ctx N K) k).run s.1 := by
-  simp only [add_apply_inl, counterJointImpl_apply, counterLogImpl, QueryImpl.add_apply_inl,
-    QueryImpl.liftTarget_apply, QueryImpl.ofLift_apply,
-    StateT.run_monadLift, monadLift_self, bind_pure_comp, simulateQ_map,
-    simulateQ_romImpl_simulateQ_unbatch, StateT.run_map, Functor.map_map, StateT.run_mk]
+  simp only [counterJointImpl_apply, counterLogImpl, QueryImpl.add_apply_inl, StateT.run_mk,
+    QueryImpl.liftTarget_apply_run, QueryImpl.ofLift_apply, simulateQ_map,
+    simulateQ_romImpl_simulateQ_unbatch, StateT.run_map, Functor.map_map]
   rw [OracleComp.liftM_eq_liftM_liftM, OracleQuery.liftM_add_left_query, simulateQ_spec_query]
   rfl
 
@@ -269,15 +262,11 @@ lemma counterJointImpl_run_challenge (puzzle : Puzzle n S L Salt) (b : Bool) (m�
         else pure (some ByteArray.empty, (s.1, (s.2.1 + 1, s.2.2)))
       else pure (none, s) := by
   by_cases h : plaintextLength m₀ = plaintextLength m₁
-  · simp only [counterJointImpl_apply, counterLogImpl, StateT.run_mk, QueryImpl.add_apply_inl,
-      QueryImpl.add_apply_inr, LeftOrRight.oracle_apply, h, ↓reduceIte]
-    by_cases hj : s.2.1 < qEnc
-    · simp [counterLogEncrypt, hj, simulateQ_romImpl_simulateQ_unbatch,
+  · by_cases hj : s.2.1 < qEnc
+    · simp [counterLogImpl, counterLogEncrypt, h, hj, simulateQ_romImpl_simulateQ_unbatch,
         QueryImpl.simulateQ_add_liftM_left, unifFwdImpl.simulateQ_run]
-    · simp [counterLogEncrypt, hj]
-  · simp only [counterJointImpl_apply, counterLogImpl, StateT.run_mk, QueryImpl.add_apply_inl,
-      QueryImpl.add_apply_inr, LeftOrRight.oracle_apply, h, ↓reduceIte]
-    simp
+    · simp [counterLogImpl, counterLogEncrypt, h, hj]
+  · simp [counterLogImpl, h]
 
 lemma counterJointImpl_run_batch (puzzle : Puzzle n S L Salt) (b : Bool)
     (ts : List (sealSpec n S L Salt Ctx N K).Domain)
@@ -323,8 +312,7 @@ lemma logCache_eq_none {l : CounterLog N K} {η : N} (h : η ∉ l.map Prod.fst)
   | nil => rfl
   | cons e l ih =>
     simp only [List.map_cons, List.mem_cons, not_or] at h
-    rw [logCache_cons, QueryCache.cacheQuery_of_ne _ _ h.1]
-    exact ih h.2
+    rw [logCache_cons, QueryCache.cacheQuery_of_ne _ _ h.1, ih h.2]
 
 /-- The bad event of the nonce hop on the counter `j` and the log `l` of accepted encryptions: two
 accepted encryptions share a nonce, or an encryption beyond the `qEnc`-th was accepted. -/
@@ -349,17 +337,14 @@ lemma counterJointImpl_run_cases (puzzle : Puzzle n S L Salt) (b : Bool)
     obtain ⟨_, -, rfl⟩ := hz
     exact Or.inl rfl
   · rw [counterJointImpl_run_challenge] at hz
-    by_cases h : plaintextLength m₀ = plaintextLength m₁
-    · by_cases hj : s.2.1 < qEnc
-      · simp only [h, hj, ↓reduceIte, mem_support_bind_iff, support_pure,
-          Set.mem_singleton_iff] at hz
-        obtain ⟨η, -, ks, -, rfl⟩ := hz
-        exact Or.inr (Or.inl ⟨hj, (η, ks), rfl⟩)
-      · simp only [h, hj, ↓reduceIte, mem_support_pure_iff] at hz
-        subst hz
-        exact Or.inr (Or.inr ⟨Nat.le_of_not_lt hj, rfl⟩)
-    · simp only [h, ↓reduceIte, mem_support_pure_iff] at hz
-      subst hz
+    generalize (if b then m₁ else m₀) = msg at hz
+    split_ifs at hz with h hj
+    · simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
+      obtain ⟨η, -, ks, -, rfl⟩ := hz
+      exact Or.inr (Or.inl ⟨hj, (η, ks), rfl⟩)
+    · obtain rfl := (mem_support_pure_iff _ _).1 hz
+      exact Or.inr (Or.inr ⟨not_lt.1 hj, rfl⟩)
+    · obtain rfl := (mem_support_pure_iff _ _).1 hz
       exact Or.inl rfl
   · rw [counterJointImpl_run_batch, support_map] at hz
     obtain ⟨_, -, rfl⟩ := hz
@@ -390,12 +375,8 @@ lemma preservesInv_counterJointImpl_nonceBad (puzzle : Puzzle n S L Salt) (b : B
   rcases counterJointImpl_run_cases prf codec encodePuzzle qEnc puzzle b t s hz with
     h | ⟨-, e, h⟩ | ⟨-, h⟩ <;> rw [NonceBad, h] <;> rw [NonceBad] at hs
   · exact hs
-  · rcases hs with hs | hs
-    · exact Or.inl fun hd => hs (List.nodup_cons.1 hd).2
-    · exact Or.inr (Nat.lt_succ_of_lt hs)
-  · rcases hs with hs | hs
-    · exact Or.inl hs
-    · exact Or.inr (Nat.lt_succ_of_lt hs)
+  · exact hs.imp (mt fun hd => (List.nodup_cons.1 hd).2) Nat.lt_succ_of_lt
+  · exact hs.imp_right Nat.lt_succ_of_lt
 
 /-- The invariant of the handler of `G₁½`: the log holds one entry per accepted encryption within
 the budget. -/
@@ -407,12 +388,7 @@ lemma preservesInv_counterJointImpl_counterInv (puzzle : Puzzle n S L Salt) (b :
       (fun s => CounterInv qEnc s.2) := by
   intro t s hs z hz
   rcases counterJointImpl_run_cases prf codec encodePuzzle qEnc puzzle b t s hz with
-    h | ⟨hj, e, h⟩ | ⟨hj, h⟩ <;> rw [CounterInv, h] <;> rw [CounterInv] at hs
-  · exact hs
-  · simp only [List.length_cons, hs]
-    omega
-  · simp only [hs]
-    omega
+    h | ⟨hj, e, h⟩ | ⟨hj, h⟩ <;> grind [CounterInv]
 
 /-- **The handlers agree until `NonceBad`.** Read through `logCache`, each step of the handler of
 `G₁½` is a step of the handler of `G₁`, unless its post-state is `NonceBad`: local coins and rounds
@@ -427,35 +403,26 @@ theorem dominatedUntilBad_counterJointImpl (puzzle : Puzzle n S L Salt) (b : Boo
   intro t s _ hb Q
   rcases t with (k | ⟨m₀, m₁⟩) | ts
   · rw [counterJointImpl_run_unif, privateOnlineImpl_run_unif, prEvent_map, prEvent_map]
-    exact prEvent_mono _ _ _ fun z hz => hz.1
+    exact prEvent_and_le_left _ _ _
   · rw [counterJointImpl_run_challenge, privateOnlineImpl_run_challenge]
-    by_cases h : plaintextLength m₀ = plaintextLength m₁
-    · simp only [h, ↓reduceIte]
-      by_cases hj : s.2.1 < qEnc
-      · simp only [hj, ↓reduceIte]
-        refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun η => ?_
-        by_cases hη : η ∈ s.2.2.map Prod.fst
-        · refine le_trans (le_of_eq (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' => ?_))
-            zero_le
-          simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
-          obtain ⟨ks, -, rfl⟩ := hz
-          exact hz'.2 (Or.inl fun hd => (List.nodup_cons.1 hd).1 hη)
-        · rw [randomOracle.run_eq, logCache_eq_none hη]
-          simp only [bind_assoc, pure_bind]
-          refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun ks => ?_
-          exact prEvent_pure_le_pure _ _ _ _ fun hq => hq.1
-      · simp only [hj, ↓reduceIte]
-        refine le_trans (le_of_eq (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' => ?_))
-          zero_le
-        rw [mem_support_pure_iff] at hz
-        subst hz
-        refine hz'.2 (Or.inr ?_)
-        dsimp only
-        omega
-    · simp only [h, ↓reduceIte]
-      exact prEvent_pure_le_pure _ _ _ _ fun hq => hq.1
+    generalize (if b then m₁ else m₀) = msg
+    split_ifs with h hj
+    · refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun η => ?_
+      by_cases hη : η ∈ s.2.2.map Prod.fst
+      · refine (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' => ?_).trans_le zero_le
+        simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
+        obtain ⟨ks, -, rfl⟩ := hz
+        exact hz'.2 (Or.inl fun hd => (List.nodup_cons.1 hd).1 hη)
+      · rw [randomOracle.run_eq, logCache_eq_none hη]
+        simp only [bind_assoc, pure_bind]
+        exact prEvent_bind_mono_of_forall_le _ _ _ _ _ fun ks =>
+          prEvent_pure_le_pure _ _ _ _ And.left
+    · refine (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' => ?_).trans_le zero_le
+      obtain rfl := (mem_support_pure_iff _ _).1 hz
+      exact hz'.2 (Or.inr (Nat.lt_succ_of_le (not_lt.1 hj)))
+    · exact prEvent_pure_le_pure _ _ _ _ And.left
   · rw [counterJointImpl_run_batch, privateOnlineImpl_run_batch, prEvent_map, prEvent_map]
-    exact prEvent_mono _ _ _ fun z hz => hz.1
+    exact prEvent_and_le_left _ _ _
 
 /-- The hazard of a challenge step of the handler of `G₁½` at counter `j`: at most `j / |N|`
 within the budget, the probability that the fresh nonce is one of the `j` logged nonces; beyond
@@ -467,12 +434,8 @@ noncomputable def nonceHazard [Fintype N] (j : ℕ) : ℝ≥0∞ :=
 omit [DecidableEq N] [SampleableType N] in
 lemma monotone_nonceHazard [Fintype N] : Monotone (nonceHazard (N := N) qEnc) := by
   intro i j hij
-  simp only [nonceHazard]
-  split_ifs with hi hj hj
-  · gcongr
-  · exact le_top
-  · omega
-  · exact le_rfl
+  unfold nonceHazard
+  split_ifs <;> first | gcongr | exact le_top | omega
 
 /-- **The hazard of a challenge step.** From a good state satisfying `CounterInv`, a challenge step
 of the handler of `G₁½` makes the state `NonceBad` with probability at most `nonceHazard` of the
@@ -483,33 +446,23 @@ lemma prEvent_counterJointImpl_run_nonceBad_le [Fintype N] (puzzle : Puzzle n S 
     (hs : CounterInv qEnc s.2) (hb : ¬ NonceBad qEnc s.2) :
     Pr{let z ← (counterJointImpl prf codec encodePuzzle qEnc puzzle b
         (.inl (.inr (m₀, m₁)))).run s}[NonceBad qEnc z.2.2] ≤ nonceHazard (N := N) qEnc s.2.1 := by
-  rw [counterJointImpl_run_challenge]
-  by_cases h : plaintextLength m₀ = plaintextLength m₁
-  · by_cases hj : s.2.1 < qEnc
-    · simp only [h, hj, ↓reduceIte, nonceHazard]
-      refine (prEvent_bind_le_prEvent_of_support _ _ (fun η => η ∈ s.2.2.map Prod.fst) _
-        fun η _ hη => prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' => ?_).trans ?_
-      · simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
-        obtain ⟨ks, -, rfl⟩ := hz
-        simp only [NonceBad, not_or, not_lt, not_not] at hb
-        rcases hz' with hz' | hz'
-        · exact hz' (List.nodup_cons.2 ⟨hη, hb.1⟩)
-        · dsimp only at hz'
-          omega
-      · have hlen : (s.2.2.map Prod.fst).length = s.2.1 := by
-          rw [List.length_map, hs]
-          omega
-        refine (le_of_eq (prEvent_congr _ _ _ fun η => ?_)).trans
-          ((SampleableType.prEvent_uniformSample_exists_eq_le (s.2.2.map Prod.fst).get).trans ?_)
-        · exact List.mem_iff_get.trans (exists_congr fun _ => Iff.rfl)
-        · rw [hlen, div_eq_mul_inv]
-    · simp only [h, hj, ↓reduceIte, nonceHazard]
-      exact le_top
-  · simp only [h, ↓reduceIte]
-    rw [prEvent_eq_zero_of_forall_mem_support _ _ fun z hz => by
-      rw [mem_support_pure_iff] at hz
-      exact hz ▸ hb]
-    exact zero_le
+  rw [counterJointImpl_run_challenge, nonceHazard]
+  generalize (if b then m₁ else m₀) = msg
+  split_ifs with h hj hj
+  · refine (prEvent_bind_le_prEvent_of_support _ _ (fun η => η ∈ s.2.2.map Prod.fst) _
+      fun η _ hη => prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hz' => ?_).trans ?_
+    · simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
+      obtain ⟨ks, -, rfl⟩ := hz
+      simp only [NonceBad, not_or, not_lt, not_not] at hb
+      exact hz'.elim (fun h => h (List.nodup_cons.2 ⟨hη, hb.1⟩)) (Nat.not_lt.2 hj)
+    · have hlen : (s.2.2.map Prod.fst).length = s.2.1 := by
+        rw [List.length_map, hs, min_eq_left hj.le]
+      simpa only [hlen, div_eq_mul_inv] using
+        SampleableType.prEvent_uniformSample_mem_le (s.2.2.map Prod.fst)
+  · exact le_top
+  all_goals
+    exact (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz =>
+      (mem_support_pure_iff _ _).1 hz ▸ hb).trans_le zero_le
 
 /-- **The nonce-collision bound.** In the handler of `G₁½`, from the counter `0` and the empty log,
 a computation with at most `qEnc` challenge queries ends `NonceBad` with probability at most
@@ -543,15 +496,11 @@ theorem prEvent_counterJointImpl_nonceBad_le [Fintype N] (puzzle : Puzzle n S L 
     · obtain ⟨⟨m₀, m₁⟩, rfl⟩ := ht
       exact prEvent_counterJointImpl_run_nonceBad_le prf codec encodePuzzle qEnc puzzle b m₀ m₁ s
         hs hb
-    · rw [prEvent_eq_zero_of_forall_mem_support _ _ fun z hz => by
-        rw [counterJointImpl_run_eq_of_not_challenge prf codec encodePuzzle qEnc puzzle b t
-          (fun mm h => ht ⟨mm, h⟩) s hz]
-        exact hb]
-      exact zero_le
+    · exact (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz =>
+        counterJointImpl_run_eq_of_not_challenge prf codec encodePuzzle qEnc puzzle b t
+          (not_exists.1 ht) s hz ▸ hb).trans_le zero_le
   · rw [← ENNReal.gauss_sum_inv_eq]
-    refine Finset.sum_congr rfl fun i hi => ?_
-    rw [Finset.mem_range] at hi
-    simp [nonceHazard, hi]
+    exact Finset.sum_congr rfl fun i hi => by simp [nonceHazard, Finset.mem_range.1 hi]
 
 /-- The random-oracle run of the online phase of `G₁½`, which runs `counterImpl` on the counter
 inside the run on the shared cache, is equal in distribution to the run of `counterJointImpl` on
@@ -578,8 +527,7 @@ lemma run_romImpl_counterImpl_evalDistEq_counterJointImpl {α : Type} (puzzle : 
       simp) oa (0, []) c
   rw [QueryImpl.simulateQ_compose] at h
   rw [StateT.run'_eq, simulateQ_map, simulateQ_map, StateT.run_map]
-  refine (h.map fun z => (z.1.1, z.2)).trans ?_
-  rw [Functor.map_map]
+  simpa only [Functor.map_map] using h.map fun z => (z.1.1, z.2)
 
 /-- **One online phase, from `G₁` to `G₁½`.** From any cache `c`, an event of the output of the
 online handler of `G₁` exceeds the event in the online handler of `G₁½` by at most the probability
@@ -653,23 +601,17 @@ theorem absDiff_privateExperiment_counterExperiment_le [NeZero n] [AddCommGroup 
     prEvent_bind_le_of_forall_le _ _ _ fun p => prEvent_bind_le_of_forall_le _ _ _ fun p₁ =>
       prEvent_counterJointImpl_nonceBad_le prf codec encodePuzzle qEnc p₁.1.1 b _ _
         (fun _ => rfl) (hadv p.1 p₁.1.1) _
-  refine ENNReal.absDiff_le_iff.2 ⟨?_, ?_⟩
-  · refine (prEvent_bind_le_add_of_forall_le _ _ _ _ _ _ _ fun p =>
-      prEvent_bind_le_add_of_forall_le _ _ _ _ _ _ _ fun p₁ => ?_).trans (add_le_add le_rfl hbad)
+  refine ENNReal.absDiff_le_iff.2 ⟨?_, ?_⟩ <;>
+    refine (prEvent_bind_le_add_of_forall_le _ _ _ _ _ _ _ fun p =>
+      prEvent_bind_le_add_of_forall_le _ _ _ _ _ _ _ fun p₁ => ?_).trans
+        (add_le_add le_rfl hbad) <;>
     rw [simulateQ_map, simulateQ_map, StateT.run_map, StateT.run_map, prEvent_map, prEvent_map,
       (run_romImpl_privateImpl_evalDistEq prf codec encodePuzzle p₁.1.1 b _
         p₁.2).prEvent_eq,
       (run_romImpl_counterImpl_evalDistEq_counterJointImpl prf codec encodePuzzle qEnc p₁.1.1 b _
         p₁.2).prEvent_eq, prEvent_map, prEvent_map]
-    exact prEvent_privateOnlineImpl_le prf codec encodePuzzle qEnc p₁.1.1 b _ p₁.2 (· = true)
-  · refine (prEvent_bind_le_add_of_forall_le _ _ _ _ _ _ _ fun p =>
-      prEvent_bind_le_add_of_forall_le _ _ _ _ _ _ _ fun p₁ => ?_).trans (add_le_add le_rfl hbad)
-    rw [simulateQ_map, simulateQ_map, StateT.run_map, StateT.run_map, prEvent_map, prEvent_map,
-      (run_romImpl_privateImpl_evalDistEq prf codec encodePuzzle p₁.1.1 b _
-        p₁.2).prEvent_eq,
-      (run_romImpl_counterImpl_evalDistEq_counterJointImpl prf codec encodePuzzle qEnc p₁.1.1 b _
-        p₁.2).prEvent_eq, prEvent_map, prEvent_map]
-    exact prEvent_counterJointImpl_le prf codec encodePuzzle qEnc p₁.1.1 b _ p₁.2 (· = true)
+  · exact prEvent_privateOnlineImpl_le prf codec encodePuzzle qEnc p₁.1.1 b _ p₁.2 (· = true)
+  · exact prEvent_counterJointImpl_le prf codec encodePuzzle qEnc p₁.1.1 b _ p₁.2 (· = true)
 
 end NonceHop
 
@@ -712,16 +654,9 @@ lemma keyTable_apply_of_le (T : Fin (2 * qEnc) → K) (l : CounterLog N K) (i : 
   induction l with
   | nil => rfl
   | cons e l ih =>
-    simp only [List.length_cons] at hj
-    have hne : ∀ k (h : l.length < qEnc), instanceIndex i j ≠ instanceIndex k ⟨l.length, h⟩ :=
-      fun k h he => by
-        obtain ⟨-, he⟩ := (instanceIndex_inj qEnc).1 he
-        simp only [Fin.ext_iff] at he
-        omega
-    simp only [keyTable]
-    split_ifs with h
-    · rw [Function.update_of_ne (hne 1 h), Function.update_of_ne (hne 0 h), ih (by omega)]
-    · exact ih (by omega)
+    rw [List.length_cons] at hj
+    rw [keyTable_cons _ _ _ _ (by omega), Function.update_of_ne, Function.update_of_ne,
+      ih (by omega)] <;> grind [instanceIndex_inj]
 
 /-- Overwriting the cells of an encryption not yet logged commutes with reading off the log. -/
 lemma keyTable_update (T : Fin (2 * qEnc) → K) (l : CounterLog N K) (j : Fin qEnc)
@@ -733,17 +668,13 @@ lemma keyTable_update (T : Fin (2 * qEnc) → K) (l : CounterLog N K) (j : Fin q
   induction l with
   | nil => rfl
   | cons e l ih =>
-    simp only [List.length_cons] at hj
-    simp only [keyTable]
-    split_ifs with h
-    · rw [ih (by omega)]
-      have hne : ∀ k k', instanceIndex k j ≠ instanceIndex k' ⟨l.length, h⟩ := fun k k' he => by
-        obtain ⟨-, he⟩ := (instanceIndex_inj qEnc).1 he
-        simp only [Fin.ext_iff] at he
-        omega
-      rw [Function.update_comm (hne 1 0), Function.update_comm (hne 1 1),
-        Function.update_comm (hne 0 0), Function.update_comm (hne 0 1)]
-    · exact ih (by omega)
+    rw [List.length_cons] at hj
+    have h : l.length < qEnc := by omega
+    have hne : ∀ k k', instanceIndex k j ≠ instanceIndex k' ⟨l.length, h⟩ := by
+      grind [instanceIndex_inj]
+    rw [keyTable_cons _ _ _ _ h, keyTable_cons _ _ _ _ h, ih (by omega),
+      Function.update_comm (hne 1 0), Function.update_comm (hne 1 1),
+      Function.update_comm (hne 0 0), Function.update_comm (hne 0 1)]
 
 end KeyTable
 
@@ -888,15 +819,11 @@ lemma keyedJointImpl_run_challenge (T : Fin (2 * qEnc) → K) (puzzle : Puzzle n
         else pure (some ByteArray.empty, (s.1, s.2 + 1))
       else pure (none, s) := by
   by_cases hl : plaintextLength m₀ = plaintextLength m₁
-  · simp only [keyedJointImpl_apply, StateT.run_mk, QueryImpl.batch'_apply_inl, indexedOnlineImpl,
-      QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, LeftOrRight.oracle_apply, hl, ↓reduceIte]
-    by_cases hj : s.2 < qEnc
-    · simp [indexedEncrypt, hj, simulateQ_sealBy, keyedRomImpl, sealBy_pure_eval,
-        QueryImpl.simulateQ_add_liftM_left, unifFwdImpl.simulateQ_run]
-    · simp [indexedEncrypt, hj]
-  · simp only [keyedJointImpl_apply, StateT.run_mk, QueryImpl.batch'_apply_inl, indexedOnlineImpl,
-      QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, LeftOrRight.oracle_apply, hl, ↓reduceIte]
-    simp
+  · by_cases hj : s.2 < qEnc
+    · simp [indexedOnlineImpl, indexedEncrypt, hl, hj, simulateQ_sealBy, keyedRomImpl,
+        sealBy_pure_eval, QueryImpl.simulateQ_add_liftM_left, unifFwdImpl.simulateQ_run]
+    · simp [indexedOnlineImpl, indexedEncrypt, hl, hj]
+  · simp [indexedOnlineImpl, hl]
 
 /-- `keyedJointImpl` with its key table as a third component of the state, which no step
 changes. -/
@@ -948,17 +875,14 @@ theorem intertwinesOn_keyFill (hprf : prf.UniformKey) (puzzle : Puzzle n S L Sal
   intro t s hs γ _ f
   rcases t with (k | ⟨m₀, m₁⟩) | ts
   · simp only [counterJointImpl_run_unif, keyedTabImpl_apply, StateT.run_mk,
-    keyedJointImpl_run_unif,
-      keyFill, bind_map_left, Functor.map_map]
+      keyedJointImpl_run_unif, keyFill, bind_map_left, Functor.map_map]
     exact (EvalDistEq.bind_bind_swap _ _ _).evalDist_eq
   · obtain ⟨c, j, l⟩ := s
     simp only [counterJointImpl_run_challenge, keyedTabImpl_apply, StateT.run_mk,
       keyedJointImpl_run_challenge, keyFill, bind_map_left]
     by_cases hl : plaintextLength m₀ = plaintextLength m₁
     · by_cases hj : j < qEnc
-      · obtain rfl : l.length = j := by
-          simp only [CounterInv] at hs
-          omega
+      · obtain rfl : l.length = j := hs.trans (min_eq_left hj.le)
         simp only [hl, hj, ↓reduceIte, dite_true, bind_assoc, pure_bind,
           keyTable_cons _ _ _ _ hj, keyTable_apply_of_le qEnc _ l _ ⟨l.length, hj⟩ le_rfl]
         have hne := instanceIndex_zero_ne_one qEnc ⟨l.length, hj⟩
@@ -974,8 +898,7 @@ theorem intertwinesOn_keyFill (hprf : prf.UniformKey) (puzzle : Puzzle n S L Sal
       · simp [hl, hj]
     · simp [hl]
   · simp only [counterJointImpl_run_batch, keyedTabImpl_apply, StateT.run_mk,
-    keyedJointImpl_run_batch,
-      keyFill, bind_map_left, Functor.map_map]
+      keyedJointImpl_run_batch, keyFill, bind_map_left, Functor.map_map]
     exact (EvalDistEq.bind_bind_swap _ _ _).evalDist_eq
 
 /-- **One online phase, from `G₁½` to `G₂`.** Under `prf.UniformKey`, from any cache `c`, the
@@ -1020,8 +943,7 @@ lemma run_keyedRomImpl_evalDistEq_keyedJointImpl {α : Type} (T : Fin (2 * qEnc)
       rw [keyedJointImpl, StateT.run_mk, Functor.map_map]
       simp) oa 0 c
   rw [StateT.run'_eq, simulateQ_map, StateT.run_map]
-  refine (h.map fun z => (z.1.1, z.2)).trans ?_
-  rw [Functor.map_map]
+  simpa only [Functor.map_map] using h.map fun z => (z.1.1, z.2)
 
 /-- **From `G₁½` to `G₂`.** Under `prf.UniformKey`, for any hiding adversary `adv` and either hidden
 bit, the guess in the random oracle model of `counterExperiment` has the law of the real world of
@@ -1046,9 +968,8 @@ theorem counterExperiment_eq_prfReal [NeZero n] [AddCommGroup L] [SampleableType
     change simulateQ _ ((simulateQ (indexedRunImpl (n := n) (S := S) (L := L) (Salt := Salt)
       (Ctx := Ctx) (N := N) (K := K) qEnc) _).run' ∅) = _
     rw [QueryImpl.simulateQ_mapStateTBase_run', mapStateTBase_indexedRunImpl]
-  simp only [prfRealExperiment, hrun]
-  simp only [counterExperiment, guessExperiment, indexedExperiment, counterAdversary,
-    simulateQ_bind, StateT.run'_eq, StateT.run_bind, bind_pure_comp,
+  simp only [prfRealExperiment, hrun, counterExperiment, guessExperiment, indexedExperiment,
+    counterAdversary, simulateQ_bind, StateT.run'_eq, StateT.run_bind, bind_pure_comp,
     simulateQ_keyedRomImpl_liftComp, map_bind]
   refine EvalDistEq.trans ?_ (EvalDistEq.bind_bind_swap _ _ _).symm
   refine EvalDistEq.bind_right _ fun p => ?_

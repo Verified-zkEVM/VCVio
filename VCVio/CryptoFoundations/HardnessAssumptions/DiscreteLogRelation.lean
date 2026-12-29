@@ -131,11 +131,8 @@ theorem plainExperiment_eq [FinEnum ι] [Semiring F] [DecidableEq F]
 @[simp] theorem map_run_plainImpl {α : Type} (oa : ProbComp α) :
     Prod.fst <$> (simulateQ plainImpl
       (liftM oa : OracleComp (unifSpec + emptySpec) α)).run () = oa := by
-  change (simulateQ plainImpl (liftM oa)).run' () = oa
-  rw [QueryImpl.simulateQ_add_liftM_left]
-  apply StateT_run'_simulateQ_eq_self
-  intro t s
-  rfl
+  rw [← StateT.run'_eq, QueryImpl.simulateQ_add_liftM_left]
+  exact StateT_run'_simulateQ_eq_self _ (fun _ _ => rfl) _ _
 
 /-- At a generating base, uniform generator-oracle outputs are uniform scalar multiples.
 This connects generator-oracle setup with the sampling used by `experiment`. -/
@@ -145,37 +142,25 @@ theorem queryBasis_empty_evalDistEq_scalar [FinEnum ι]
     (labels : ι → κ) (hinj : Function.Injective labels)
     (g : G) (hg : Function.Bijective (· • g : F → G)) :
     (simulateQ randomOracle (queryBasis (G := G) labels)).run' ∅ =ᵈ
-      ((fun x i => x i • g) <$> ($ᵗ (ι → F))) := by
-  classical
-  refine (queryBasis_empty_evalDistEq_uniform labels hinj).trans
-    (SampleableType.map_uniformSample_evalDistEq_of_bijective ?_).symm
-  constructor
-  · intro x y he
-    funext i
-    exact hg.injective (congrFun he i)
-  · intro basis
-    exact ⟨fun i => (hg.surjective (basis i)).choose,
-      funext fun i => (hg.surjective (basis i)).choose_spec⟩
+      ((fun x i => x i • g) <$> ($ᵗ (ι → F))) :=
+  (queryBasis_empty_evalDistEq_uniform labels hinj).trans
+    (SampleableType.map_uniformSample_evalDistEq_of_bijective hg.comp_left).symm
 
 /-- A linear combination of distinct polynomial variables has total degree at most one. -/
 theorem totalDegree_sum_C_mul_X_le_one [CommSemiring F] [Nontrivial F]
     {ι : Type*} [Fintype ι]
     (a : ι → F) :
-    (∑ i, MvPolynomial.C (a i) * MvPolynomial.X i).totalDegree ≤ 1 := by
-  apply MvPolynomial.totalDegree_finsetSum_le
-  intro i _
-  exact (MvPolynomial.totalDegree_mul _ _).trans (by simp)
+    (∑ i, MvPolynomial.C (a i) * MvPolynomial.X i).totalDegree ≤ 1 :=
+  MvPolynomial.totalDegree_finsetSum_le fun _ _ =>
+    (MvPolynomial.totalDegree_mul _ _).trans (by simp)
 
 /-- A nonzero coefficient vector defines a nonzero linear combination of polynomial variables. -/
 theorem sum_C_mul_X_ne_zero [CommSemiring F] {ι : Type*} [Fintype ι]
     (a : ι → F) (ha : a ≠ 0) :
     (∑ i, MvPolynomial.C (a i) * MvPolynomial.X i) ≠ 0 := by
   classical
-  intro h
-  apply ha
-  funext i
-  have he := congrArg (MvPolynomial.eval (Pi.single i 1)) h
-  simpa [Pi.single_apply, mul_ite] using he
+  refine fun h => ha (funext fun i => ?_)
+  simpa [Pi.single_apply] using congrArg (MvPolynomial.eval (Pi.single i 1)) h
 
 /-- A nonzero coefficient vector has vanishing scalar product with a uniformly sampled vector
 over a finite field with probability at most the reciprocal of the field cardinality. -/
@@ -185,8 +170,7 @@ theorem prEvent_sum_mul_eq_zero_le [Fintype ι]
     Pr{let y ← $ᵗ (ι → F)}[∑ i, a i * y i = 0] ≤
       (1 : ℝ≥0∞) / Fintype.card F := by
   classical
-  let p : MvPolynomial ι F := ∑ i, MvPolynomial.C (a i) * MvPolynomial.X i
-  simpa [p] using prEvent_eval_eq_zero_univ_le_div p
+  simpa using prEvent_eval_eq_zero_univ_le_div _
     (sum_C_mul_X_ne_zero a ha) (totalDegree_sum_C_mul_X_le_one a)
 
 private theorem programmed_eq [Field F] [SampleableType (ι → F)]
@@ -201,31 +185,18 @@ private theorem programmed_eq [Field F] [SampleableType (ι → F)]
       let a ← A (fun i => t i • g)
       let y ← $ᵗ (ι → F)
       pure ((fun i => t i - y i * z), y, a)) := by
-  let f := fun (x y : ι → F) => do
-    let a ← A (fun i => x i • g + y i • (z • g))
-    (pure (x, y, a) : ProbComp _)
-  let k := fun (t y : ι → F) => do
-    let a ← A (fun i => t i • g)
-    (pure ((fun i => t i - y i * z), y, a) : ProbComp _)
   have hshift (y : ι → F) :
-      (($ᵗ (ι → F)) >>= fun x => f x y) =ᵈ
-        (($ᵗ (ι → F)) >>= fun t => k t y) := by
-    have hb : Function.Bijective (fun t : ι → F => fun i => t i - y i * z) := by
-      constructor
-      · intro t u h
-        funext i
-        exact (sub_left_inj).mp (congrFun h i)
-      · intro x
-        exact ⟨fun i => x i + y i * z, by funext i; simp⟩
-    have h := (SampleableType.map_uniformSample_evalDistEq_of_bijective hb).bind_left
-      (fun x => f x y)
-    simpa only [f, k, bind_map_left, smul_smul, ← add_smul, sub_add_cancel] using h.symm
-  exact (OracleComp.EvalDistEq.bind_bind_swap _ _ f).trans
-    ((EvalDistEq.bind_right _ hshift).trans
-      ((OracleComp.EvalDistEq.bind_bind_swap _ _ (fun y t => k t y)).trans
-        (EvalDistEq.bind_right _ (fun t => OracleComp.EvalDistEq.bind_bind_swap
-          ($ᵗ (ι → F)) (A (fun i => t i • g))
-          (fun y a => pure ((fun i => t i - y i * z), y, a))))))
+      (do let x ← $ᵗ (ι → F); let a ← A (fun i => x i • g + y i • (z • g)); pure (x, y, a)) =ᵈ
+        (do let t ← $ᵗ (ι → F); let a ← A (fun i => t i • g)
+            pure ((fun i => t i - y i * z), y, a)) := by
+    have h := (SampleableType.map_uniformSample_evalDistEq_of_bijective
+      (Equiv.subRight fun i => y i * z).bijective).bind_left
+      fun x => do let a ← A (fun i => x i • g + y i • (z • g)); pure (x, y, a)
+    simpa [smul_smul, ← add_smul, Pi.sub_def] using h.symm
+  exact (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans <|
+    (EvalDistEq.bind_right _ hshift).trans <|
+    (OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans <|
+    EvalDistEq.bind_right _ fun _ => OracleComp.EvalDistEq.bind_bind_swap _ _ _
 
 /-- Relation finding reduces to discrete logarithm with additive loss `1 / |F|`: for any nonzero
 generator `g`, the probability that `experiment impl s g A` returns `true` is at most the DLog
@@ -287,18 +258,8 @@ theorem experiment_le [FinEnum ι]
     rw [ht, zero_sub, neg_neg, mul_div_cancel_left₀ _ hy]
   have hb : Pr{let w ← R}[win w ∧ ¬ success w] ≤
       (1 : ℝ≥0∞) / Fintype.card F := by
-    have bind_le {α : Type} (mx : ProbComp α) (f : α → ProbComp Prop)
-        (h : ∀ x, prEvent (f x) ≤ (1 : ℝ≥0∞) / Fintype.card F) :
-        prEvent (mx >>= f) ≤ (1 : ℝ≥0∞) / Fintype.card F := by
-      simpa only [id_map] using prEvent_bind_le_of_forall_le mx f id
-        (fun x => by simpa only [id_map] using h x)
     simp only [R, prEvent_norm]
-    apply bind_le
-    intro z
-    apply bind_le
-    intro t
-    apply bind_le
-    intro a
+    refine prEvent_bind_le fun z => prEvent_bind_le fun t => prEvent_bind_le fun a => ?_
     by_cases ha : a = 0
     · simp [win, ha]
     · refine (prEvent_mono ($ᵗ (ι → F) : ProbComp _)

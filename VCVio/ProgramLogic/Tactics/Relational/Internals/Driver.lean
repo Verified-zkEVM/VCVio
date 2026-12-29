@@ -41,10 +41,6 @@ private inductive RelGoalKind where
   | unknown
   deriving BEq
 
-private def RelGoalKind.canTryImmediateClose : RelGoalKind → Bool
-  | .relTripleVacuous | .relTriplePure | .relTripleRefl => true
-  | _ => false
-
 private def classifyRelGoalKind (target : Expr) : TacticM RelGoalKind := do
   if isRawStdDoRelWPGoal target then
     return .rawRWP
@@ -53,18 +49,11 @@ private def classifyRelGoalKind (target : Expr) : TacticM RelGoalKind := do
   if (findAppWithHead? ``OracleComp.ProgramLogic.Relational.CouplingPost target).isSome then
     return .couplingPost
   let some shape := relGoalShape? target | return .unknown
-  let post? :=
-    match relTripleGoalParts? target with
-    | some (_, _, post) => some post
-    | none =>
-        match stdDoRelTripleGoalParts? target with
-        | some (_, _, _, post) => some post
-        | none => none
-  if let some post := post? then
+  if let some (_, _, post) :=
+      relTripleGoalParts? target <|> (stdDoRelTripleGoalParts? target).map (·.2) then
     if ← relPostIsVacuous post then
       return .relTripleVacuous
-  let oa ← whnfReducible (← instantiateMVars shape.oa)
-  let ob ← whnfReducible (← instantiateMVars shape.ob)
+  let (oa, ob) ← whnfComps shape.oa shape.ob
   if isPureExpr oa && isPureExpr ob then
     return .relTriplePure
   if isBindExpr oa && isBindExpr ob then
@@ -79,29 +68,20 @@ private def classifyRelGoalKind (target : Expr) : TacticM RelGoalKind := do
 
 private def tryCloseRelGoalAtCoreGateway : TacticM Bool := do
   let target ← instantiateMVars (← getMainTarget)
-  let goalKind ← classifyRelGoalKind target
-  match goalKind with
-  | .relTripleVacuous =>
+  match ← classifyRelGoalKind target with
+  | .relTriplePure | .relTripleRefl => tryCloseRelGoalImmediate
+  -- The last case needs the goal to fix the postcondition: on any other goal, such as one
+  -- that still starts with a binder, `trivial` meets the postcondition as a metavariable and
+  -- keeps applying `And.intro` to it.
+  | .unknown => return false
+  -- Besides `.relTripleVacuous`, this covers vacuous posts whose elaborated form is easier for
+  -- Lean's theorem application than for syntactic postcondition inspection.
+  | _ =>
       tryEvalTacticSyntax (← `(tactic|
         first
           | exact OracleComp.ProgramLogic.Relational.relTriple_true _ _
           | exact OracleComp.ProgramLogic.Relational.relTriple_post_const
               (fun _ _ => by trivial)))
-  -- The fallback below needs the goal to fix the postcondition: on any other goal, such as one
-  -- that still starts with a binder, `trivial` meets the postcondition as a metavariable and
-  -- keeps applying `And.intro` to it.
-  | .unknown => return false
-  | _ =>
-      if goalKind.canTryImmediateClose then
-        tryCloseRelGoalImmediate
-      else
-        -- Fallback for vacuous posts whose elaborated form is easier for Lean's
-        -- theorem application than for syntactic postcondition inspection.
-        tryEvalTacticSyntax (← `(tactic|
-          first
-            | exact OracleComp.ProgramLogic.Relational.relTriple_true _ _
-            | exact OracleComp.ProgramLogic.Relational.relTriple_post_const
-                (fun _ _ => by trivial)))
 
 /-- Controlled one-sided relational bind step on the left. -/
 def runRVCGenRawBindLeftStep : TacticM Bool := withMainContext do
@@ -128,8 +108,7 @@ def runRVCGenCore : TacticM Bool := withVCGenStructuralTiming <| withMainContext
   if ← tryCloseRelGoalAtCoreGateway then
     return true
   if let some (_pre, oa, ob, _) := stdDoRelTripleGoalParts? target then
-    let oa ← whnfReducible (← instantiateMVars oa)
-    let ob ← whnfReducible (← instantiateMVars ob)
+    let (oa, ob) ← whnfComps oa ob
     if ← runERelPureRule then
       return true
     if ← runERelRndRule then
@@ -141,8 +120,7 @@ def runRVCGenCore : TacticM Bool := withVCGenStructuralTiming <| withMainContext
   match relTripleGoalParts? target with
   | none => return false
   | some (oa, ob, post) =>
-      let oa ← whnfReducible (← instantiateMVars oa)
-      let ob ← whnfReducible (← instantiateMVars ob)
+      let (oa, ob) ← whnfComps oa ob
       if isIfExpr oa && isIfExpr ob then
         if ← runRelCondRule then
           return true
@@ -174,16 +152,14 @@ def runRVCGenCore : TacticM Bool := withVCGenStructuralTiming <| withMainContext
 def runRVCGenCoreUsing (hint : TSyntax `term) : TacticM Bool := withMainContext do
   let target ← instantiateMVars (← getMainTarget)
   if let some (_, oa, ob, _) := stdDoRelTripleGoalParts? target then
-    let oa ← whnfReducible (← instantiateMVars oa)
-    let ob ← whnfReducible (← instantiateMVars ob)
+    let (oa, ob) ← whnfComps oa ob
     if isBindExpr oa && isBindExpr ob then
       return (← runERelBindRuleUsing hint)
     return false
   match relTripleGoalParts? target with
   | none => return false
   | some (oa, ob, post) =>
-      let oa ← whnfReducible (← instantiateMVars oa)
-      let ob ← whnfReducible (← instantiateMVars ob)
+      let (oa, ob) ← whnfComps oa ob
       if hasSimulateQRunLike oa && hasSimulateQRunLike ob &&
           !(hasStateTRun'Expr oa && hasStateTRun'Expr ob && isEqRelPost post) then
         if ← runRelSimRuleUsing hint then
@@ -286,10 +262,13 @@ private def priorityRelHintNames : TacticM (Array Name) := do
     found := pushNameIfNew found name
   return found
 
-private def findUniquePriorityRelHint? : TacticM (Option Name) := do
-  let found ← priorityRelHintNames
-  return found.toList.head? >>= fun first =>
-    if found.size = 1 then some first else none
+/-- The entry of a one-element array. -/
+private def uniqueName? : Array Name → Option Name
+  | #[name] => some name
+  | _ => none
+
+private def findUniquePriorityRelHint? : TacticM (Option Name) :=
+  return uniqueName? (← priorityRelHintNames)
 
 /-- Find the local hypotheses that work as relational `using` hints. -/
 def findRelHintCandidates : TacticM (Array Name) :=
@@ -309,10 +288,8 @@ def findRelHintCandidates : TacticM (Array Name) :=
 
 /-- Find the unique local hypothesis that works as a relational `using` hint.
 Returns `none` if there are 0 or ≥ 2 viable hints (keeping ambiguity explicit). -/
-def findUniqueRelHint? : TacticM (Option Name) := do
-  let found ← findRelHintCandidates
-  return found.toList.head? >>= fun first =>
-    if found.size = 1 then some first else none
+def findUniqueRelHint? : TacticM (Option Name) :=
+  return uniqueName? (← findRelHintCandidates)
 
 private def runRVCGenExplicitHintStep (hint : TSyntax `term) : TacticM Bool := do
   if (← getGoals).isEmpty then
@@ -344,12 +321,6 @@ def runRVCGenStepUsingWithNames (hint : TSyntax `term) (names : Array Name) : Ta
     return true
   return progress
 
-private def closeRelTheoremStepGoals (before : List MVarId) : TacticM Unit := do
-  let after ← getGoals
-  let (owned, rest) := ownedSubgoalsAfterMainStep before after
-  let remainingOwned ← closeOwnedRelSubgoals owned
-  setGoals (remainingOwned ++ rest)
-
 /-- Try to close a relational goal by applying postcondition monotonicity and
 closing both the inner triple and the implication from local hypotheses. -/
 def tryCloseRelGoalConseq : TacticM Bool := do
@@ -362,20 +333,11 @@ def runRelUptoRule (R : TSyntax `term) : TacticM Bool := do
     refine OracleComp.ProgramLogic.Relational.relTriple_post_mono (R := $R) ?_ ?_))
 
 private def runRVCGenStepWithTheoremDirect
-    (thm : TSyntax `term) (requireClosed : Bool := false) : TacticM Bool := do
-  let saved ← saveState
-  let ok ←
-    match ← observing? do
-      let before ← getGoals
-      evalTactic (← `(tactic| apply $thm))
-      closeRelTheoremStepGoals before
-    with
-    | some _ => pure true
-    | none => pure false
-  if ok && (!requireClosed || (← getGoals).isEmpty) then
-    return true
-  saved.restore
-  return false
+    (thm : TSyntax `term) (requireClosed : Bool := false) : TacticM Bool :=
+  tryRelStep (requireClosed := requireClosed) do
+    let before ← getGoals
+    evalTactic (← `(tactic| apply $thm))
+    closeRelStepGoals before
 
 private def runRVCGenStepWithTheoremConseq
     (thm : TSyntax `term) (requireClosed : Bool := false) : TacticM Bool := do
@@ -397,26 +359,14 @@ private def runRVCGenStepWithTheoremConseq
     else
       pure none
   let some wrapper := wrapper? | return false
-  let saved ← saveState
-  let ok ←
-    match ← observing? do
-      evalTactic wrapper
-      unless ← focusFirstGoalSatisfying fun target =>
-          (relTripleGoalParts? target).isSome ||
-          (relWPGoalParts? target).isSome ||
-          (stdDoRelTripleGoalParts? target).isSome ||
-          isRawStdDoRelWPGoal target do
-        throwError "rvcstep with theorem: failed to focus theorem subgoal after consequence rule"
-      let before ← getGoals
-      evalTactic (← `(tactic| apply $thm))
-      closeRelTheoremStepGoals before
-    with
-    | some _ => pure true
-    | none => pure false
-  if ok && (!requireClosed || (← getGoals).isEmpty) then
-    return true
-  saved.restore
-  return false
+  tryRelStep (requireClosed := requireClosed) do
+    evalTactic wrapper
+    unless ← focusFirstGoalSatisfying fun target =>
+        (relationalGoalParts? target).isSome || isRawStdDoRelWPGoal target do
+      throwError "rvcstep with theorem: failed to focus theorem subgoal after consequence rule"
+    let before ← getGoals
+    evalTactic (← `(tactic| apply $thm))
+    closeRelStepGoals before
 
 /-- Apply a `@[vcspec]` relational rule to the current goal.
 Default `rvcstep` fires cached rules directly. Raw `VCVio.ProgramLogic.rwp` goals also get
@@ -426,33 +376,13 @@ private def runRelationalVCSpecRule
     (entry : VCSpecEntry) (requireClosed : Bool := false) : TacticM Bool := do
   let target ← instantiateMVars (← getMainTarget)
   if isRawStdDoRelWPGoal target && entry.kind == .relWP then
-    let saved ← saveState
-    let ok ←
-      match ← observing? do
-        let before ← getGoals
-        unless ← runVCSpecEntryRawRelConsequence entry do
-          throwError "raw relational consequence rule did not apply"
-        closeRelTheoremStepGoals before
-      with
-      | some _ => pure true
-      | none => pure false
-    if ok && (!requireClosed || (← getGoals).isEmpty) then
+    if ← runRawRelConsequenceStep entry requireClosed then
       return true
-    saved.restore
-  let saved ← saveState
-  let ok ←
-    match ← observing? do
-      let before ← getGoals
-      unless ← runVCSpecEntryCachedBackward entry do
-        throwError "rvcstep: registered `@[vcspec]` rule did not apply"
-      closeRelTheoremStepGoals before
-    with
-    | some _ => pure true
-    | none => pure false
-  if ok && (!requireClosed || (← getGoals).isEmpty) then
-    return true
-  saved.restore
-  return false
+  tryRelStep (requireClosed := requireClosed) do
+    let before ← getGoals
+    unless ← runVCSpecEntryCachedBackward entry do
+      throwError "rvcstep: registered `@[vcspec]` rule did not apply"
+    closeRelStepGoals before
 
 /-- Try deterministic relational structural rules via cached `@[vcspec]`
 before the bespoke structural dispatcher. -/
@@ -467,20 +397,21 @@ private def runDeterministicRelVCSpecRule : TacticM Bool := withMainContext do
           return true
     return false
 
+private def relationalGoalKind? (target : Expr) : Option VCSpecKind :=
+  if (relTripleGoalParts? target).isSome then
+    some .relTriple
+  else if (relWPGoalParts? target).isSome || isRawStdDoRelWPGoal target then
+    some .relWP
+  else
+    none
+
 /-- Try direct discrimination-tree hits for the current pair of computations.
 This is a default-safe registered-rule tier because it does not scan unrelated
 fallback theorems or choose among broad search candidates. -/
 private def runDirectRelVCSpecRule : TacticM Bool := withMainContext do
   withVCGenRegisteredTiming do
     let target ← instantiateMVars (← getMainTarget)
-    let some kind :=
-      if (relTripleGoalParts? target).isSome then
-        some .relTriple
-      else if (relWPGoalParts? target).isSome || isRawStdDoRelWPGoal target then
-        some .relWP
-      else
-        none
-      | return false
+    let some kind := relationalGoalKind? target | return false
     let some (oa, ob, _) := relationalGoalParts? target <|> rawRelWPGoalParts? target
       | return false
     let entries ← getRegisteredRelationalVCSpecEntries oa ob
@@ -496,14 +427,6 @@ def runRVCGenStepWithTheorem (thm : TSyntax `term) (requireClosed : Bool := fals
   if ← runRVCGenStepWithTheoremDirect thm requireClosed then
     return true
   runRVCGenStepWithTheoremConseq thm requireClosed
-
-private def relationalGoalKind? (target : Expr) : Option VCSpecKind :=
-  if (relTripleGoalParts? target).isSome then
-    some .relTriple
-  else if (relWPGoalParts? target).isSome || isRawStdDoRelWPGoal target then
-    some .relWP
-  else
-    none
 
 private def takeCandidatePrefix (entries : Array VCSpecEntry) : Array VCSpecEntry :=
   (entries.toList.take 8).toArray
@@ -572,8 +495,7 @@ private def relHintCandidateSteps (hintName : Name) :
       (runRVCGenExplicitHintStep (mkIdent hintName))
   let target ← instantiateMVars (← getMainTarget)
   let some (oa, ob, _) := relationalGoalParts? target | return #[genericStep]
-  let oa ← whnfReducible (← instantiateMVars oa)
-  let ob ← whnfReducible (← instantiateMVars ob)
+  let (oa, ob) ← whnfComps oa ob
   unless isBindExpr oa && isBindExpr ob do
     return #[genericStep]
   let names ← getRelBindNames
@@ -757,23 +679,24 @@ def runRVCGenPassPlanned : TacticM (Array PlannedStep) := do
   setGoals newGoals.toList
   return steps
 
-/-- Run one relational pass over all goals, reporting whether any goal progressed. -/
-def runRVCGenPass : TacticM Bool := do
-  let goals ← getGoals
-  if goals.isEmpty then
-    return false
+/-- Run `step` on each goal alone. A goal on which `step` returns `true` is replaced by the goals
+that the step leaves, and every other goal is kept. Returns whether some step returned `true`. -/
+private def runOnEachGoal (step : TacticM Bool) : TacticM Bool := do
   let mut progress := false
   let mut newGoals : Array MVarId := #[]
-  for goal in goals do
+  for goal in ← getGoals do
     setGoals [goal]
-    if ← runRVCGenStep then
+    if ← step then
       progress := true
-      for newGoal in ← getGoals do
-        newGoals := newGoals.push newGoal
+      newGoals := newGoals ++ (← getGoals)
     else
       newGoals := newGoals.push goal
   setGoals newGoals.toList
   return progress
+
+/-- Run one relational pass over all goals, reporting whether any goal progressed. -/
+def runRVCGenPass : TacticM Bool :=
+  runOnEachGoal runRVCGenStep
 
 /-- Explain a failed relational step using the current goal shape and available rules. -/
 def throwRVCGenStepError : TacticM Unit := withMainContext do
@@ -788,8 +711,7 @@ def throwRVCGenStepError : TacticM Unit := withMainContext do
         "rvcstep: expected a `=ᵈ`, output-measure equality, `RelTriple`, `RelWP`,\n\
         or quantitative `VCVio.ProgramLogic.RelTriple` goal; got:{indentExpr target}"
   | some (oa, ob, post) =>
-      let oa ← whnfReducible (← instantiateMVars oa)
-      let ob ← whnfReducible (← instantiateMVars ob)
+      let (oa, ob) ← whnfComps oa ob
       let hintCandidates ← potentialRelHintNames
       let theoremCandidateTiers ← registeredRVCGenRuleCandidateTiers
       let theoremCandidates := theoremCandidateTiers.foldl (init := #[]) fun acc tier =>
@@ -885,39 +807,12 @@ def throwRVCGenStepUsingError (hint : TSyntax `term) : TacticM Unit := withMainC
     Goal:{indentExpr target}"
 
 /-- Try to close residual relational goals using consequence rules. -/
-def runRVCGenCloseConseqPass : TacticM Bool := do
-  let goals ← getGoals
-  if goals.isEmpty then
-    return false
-  let mut progress := false
-  let mut newGoals : List MVarId := []
-  for goal in goals do
-    setGoals [goal]
-    if ← withVCGenCloseTiming tryCloseRelGoalConseq then
-      progress := true
-      newGoals := newGoals ++ (← getGoals)
-    else
-      newGoals := newGoals ++ [goal]
-  setGoals newGoals
-  return progress
+def runRVCGenCloseConseqPass : TacticM Bool :=
+  runOnEachGoal (withVCGenCloseTiming tryCloseRelGoalConseq)
 
 /-- Try registered relational specification rules across the remaining goals. -/
-def runRVCGenFallbackVCSpecPass : TacticM Bool := do
-  let goals ← getGoals
-  if goals.isEmpty then
-    return false
-  let mut progress := false
-  let mut newGoals : Array MVarId := #[]
-  for goal in goals do
-    setGoals [goal]
-    if ← runRelationalVCSpecFallbackSearchStep then
-      progress := true
-      for newGoal in ← getGoals do
-        newGoals := newGoals.push newGoal
-    else
-      newGoals := newGoals.push goal
-  setGoals newGoals.toList
-  return progress
+def runRVCGenFallbackVCSpecPass : TacticM Bool :=
+  runOnEachGoal runRelationalVCSpecFallbackSearchStep
 
 /-- Close immediate relational leaf goals and retain the unresolved goals. -/
 def runRVCGenLeafFinish : TacticM Unit := do

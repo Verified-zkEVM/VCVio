@@ -76,14 +76,12 @@ one more answer splits into that answer and the rest. -/
 theorem iidTapeList_uniform_eq_padding (length : Nat) :
     AnswerTape.iidTapeList ($ᵗ HashOutput : ProbComp HashOutput) length =
       DigestTape.padding length := by
-  induction length with
-  | zero => rw [AnswerTape.iidTapeList_zero, DigestTape.padding]
-  | succ length ih => rw [AnswerTape.iidTapeList_succ, DigestTape.padding, ih]
+  rw [AnswerTape.iidTapeList_eq_replicate, padding_eq_replicate]
 
 /-- A spent block disappears from the head of a bind. -/
 theorem padding_zero_bind {γ : Type} (continuation : List HashOutput → ProbComp γ) :
     padding 0 >>= continuation = continuation [] := by
-  rw [padding]
+  rw [padding_zero]
   simp only [pure_bind]
 
 /-- A block of `length + 1` answers under a bind splits into one fresh answer and a block of
@@ -93,7 +91,7 @@ theorem padding_succ_bind {γ : Type} (length : Nat)
     padding (length + 1) >>= continuation =
       ($ᵗ HashOutput : ProbComp HashOutput) >>= fun value =>
         padding length >>= fun rest => continuation (value :: rest) := by
-  rw [padding]
+  rw [padding_succ]
   simp only [bind_assoc, pure_bind]
 
 /-! ## Two blocks, one for each role
@@ -487,15 +485,6 @@ theorem evalDist_padding_set {γ : Type} :
     (AnswerTape.evalDist_iidTapeList_set ($ᵗ HashOutput : ProbComp HashOutput)
       length index hindex continuation)
 
-/-- A cell read back after it was overwritten is the value it was overwritten with. -/
-theorem eq_of_getElem?_set (tape : List HashOutput) (index : Nat) (value other : HashOutput)
-    (hread : (tape.set index value)[index]? = some other) : other = value := by
-  by_cases hlt : index < tape.length
-  · rw [List.getElem?_set_self (by simpa using hlt)] at hread
-    exact (Option.some_inj.mp hread).symm
-  · rw [List.getElem?_eq_none (by simpa using Nat.not_lt.mp hlt)] at hread
-    exact absurd hread (by simp)
-
 open scoped Classical in
 /-- A constant conjunct factors out of an event. -/
 theorem prEvent_const_and {γ : Type} (run : ProbComp γ) (constant : Prop)
@@ -508,28 +497,6 @@ theorem prEvent_const_and {γ : Type} (run : ProbComp γ) (constant : Prop)
     exact prEvent_congr run _ _ fun _ => ⟨fun h => h.2, fun h => ⟨hconstant, h⟩⟩
   · rw [ite_eq_right hconstant]
     exact prEvent_eq_zero_of_forall_not run _ fun _ h => hconstant h.1
-
-/-! ## The charge over all the cells
-
-Summing the per-cell charge is where the expectation appears. Each cell contributes the
-probability that the run reached it, and `∑ index, Pr[reached index]` is the expected number of
-cells reached — the expected length of the target recording, which is the observable the budget
-speaks about. Nothing here needs the recording to be short; the block length bounds the sum only
-in the sense that a run cannot reach past the block, and that is a cap on the *count*, not on
-the charge. -/
-
-/-- A finite sum and a `tsum` over `ℝ≥0∞` may be exchanged. -/
-theorem sum_tsum_comm {Index Result : Type} (indices : Finset Index)
-    (summand : Index → Result → ℝ≥0∞) :
-    ∑ index ∈ indices, ∑' result : Result, summand index result =
-      ∑' result : Result, ∑ index ∈ indices, summand index result := by
-  classical
-  refine Finset.induction_on indices ?_ ?_
-  · simp
-  · intro head rest hhead ih
-    rw [Finset.sum_insert hhead, ih, ← tsum_add]
-    refine tsum_congr fun result => ?_
-    rw [Finset.sum_insert hhead]
 
 /-! ## The recording is the block, cell for cell
 

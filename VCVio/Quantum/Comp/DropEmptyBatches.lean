@@ -10,10 +10,10 @@ public import VCVio.Quantum.Comp.Sequentialize
 /-!
 # Removing empty oracle rounds
 
-A width-zero batch is a local register relabelling. Removing such calls preserves the complete
-run, including runtime-private memory, and the point budget. Every retained call spends at least
-one point, so the resulting round count is bounded by the original point budget. This permits
-point-only corollaries without assuming that syntactic round counts are bounded by points.
+Replacing each width-zero call with its public register relabelling preserves the point budget.
+Each remaining call spends at least one point, so the original point budget also bounds the
+resulting round count. If the runtime answers every width-zero call with the identity, the
+transformation preserves the complete run, including the runtime's private memory.
 -/
 
 public section
@@ -37,7 +37,7 @@ noncomputable def dropEmptyBatchHandler {L : LocalSig.{uL, vL}} (I : L.Interp) :
   | _, .query (p, k + 1) E e =>
       queryBind (p, k + 1) E e fun _ ↦ QuantumComp.pure ⟨ULift.up (), rfl⟩
 
-/-- Remove width-zero calls without changing any returned register or classical outcome. -/
+/-- Replace width-zero calls with local relabellings of the public register. -/
 @[expose]
 noncomputable def dropEmptyBatches {L : LocalSig.{uL, vL}} {W : QReg → Type w} {A : QReg}
     (I : L.Interp) (x : QuantumComp L (uBatchSpec P In) W A) :

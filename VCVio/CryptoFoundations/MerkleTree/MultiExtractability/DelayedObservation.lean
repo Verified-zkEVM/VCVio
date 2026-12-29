@@ -87,16 +87,10 @@ theorem openingFailure_iff_late_of_noDrift [DecidableEq Address] [DecidableEq Y]
     (tr : Transcript Cfg Query Address Y config) (hstable : ¬ Drift view tr) :
     HasAcceptedOpeningDisagreement view tr.extractorState tr.attempts ↔
       LateOpeningFailure view tr := by
-  unfold HasAcceptedOpeningDisagreement LateOpeningFailure
-  constructor
-  · rintro ⟨tag, attempt, hattempt, hmem, haccept, hne⟩
-    refine ⟨tag, attempt, hattempt, hmem, haccept, ?_⟩
-    rwa [← extractedOpening_congr view _ _
-      (recorded_tree_stable view tr hstable attempt.checkpoint hmem)]
-  · rintro ⟨tag, attempt, hattempt, hmem, haccept, hne⟩
-    refine ⟨tag, attempt, hattempt, hmem, haccept, ?_⟩
-    rwa [extractedOpening_congr view _ _
-      (recorded_tree_stable view tr hstable attempt.checkpoint hmem)]
+  refine exists₂_congr fun tag attempt => and_congr_right fun _ =>
+    and_congr_right fun hmem => and_congr_right fun _ => ?_
+  rw [extractedOpening_congr view _ _
+    (recorded_tree_stable view tr hstable attempt.checkpoint hmem)]
 
 /-- Stable equal-root checkpoints reconstruct the same tree from the common terminal log. -/
 theorem no_equalRootFailure_of_noDrift [DecidableEq Address] [DecidableEq Y]
@@ -104,10 +98,9 @@ theorem no_equalRootFailure_of_noDrift [DecidableEq Address] [DecidableEq Y]
     (tr : Transcript Cfg Query Address Y config) (hstable : ¬ Drift view tr) :
     ¬ HasEqualRootExtractionDisagreement view tr.extractorState := by
   rintro ⟨tag, left, right, hl, hr, hroot, hne⟩
-  apply hne
-  rw [recorded_tree_stable view tr hstable left hl,
-    recorded_tree_stable view tr hstable right hr]
-  simp only [atTerminal, Checkpoint.extractedTree, hroot]
+  refine terminal_equalRoot_consistent view tr left right hroot ⟨hroot, ?_⟩
+  rwa [← recorded_tree_stable view tr hstable left hl,
+    ← recorded_tree_stable view tr hstable right hr]
 
 /-- If no checkpoint tree changes, terminal extraction recovers the original
 public event. Terminal equal-root comparison is automatically consistent. -/
@@ -115,21 +108,18 @@ theorem publicFailure_iff_late_of_noDrift [DecidableEq Address] [DecidableEq Y]
     (view : MerkleTreeExtractor.QueryView Query Address Y)
     (tr : Transcript Cfg Query Address Y config) (hstable : ¬ Drift view tr) :
     OpeningOrEqualRootDisagreement view tr.extractorState tr.attempts ↔
-      LateOpeningFailure view tr := by
-  rw [OpeningOrEqualRootDisagreement,
-    or_iff_left (no_equalRootFailure_of_noDrift view tr hstable)]
-  exact openingFailure_iff_late_of_noDrift view tr hstable
+      LateOpeningFailure view tr :=
+  (or_iff_left (no_equalRootFailure_of_noDrift view tr hstable)).trans
+    (openingFailure_iff_late_of_noDrift view tr hstable)
 
 /-- A delayed observer is sound only with an explicit charge for extraction drift. -/
 theorem publicFailure_subset_late_union_drift [DecidableEq Address] [DecidableEq Y]
     (view : MerkleTreeExtractor.QueryView Query Address Y) :
     {tr : Transcript Cfg Query Address Y config |
       OpeningOrEqualRootDisagreement view tr.extractorState tr.attempts} ⊆
-    {tr | LateOpeningFailure view tr} ∪ {tr | Drift view tr} := by
-  intro tr h
-  by_cases hd : Drift view tr
-  · exact Or.inr hd
-  · exact Or.inl ((publicFailure_iff_late_of_noDrift view tr hd).mp h)
+    {tr | LateOpeningFailure view tr} ∪ {tr | Drift view tr} :=
+  fun tr h => or_iff_not_imp_right.mpr fun hd =>
+    (publicFailure_iff_late_of_noDrift view tr hd).mp h
 
 /-- The terminal-observer probability bound retains an explicit extraction-drift charge. -/
 theorem delayedObserver_bound [DecidableEq Address] [DecidableEq Y]

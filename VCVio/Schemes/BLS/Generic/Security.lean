@@ -33,7 +33,7 @@ private theorem twice_pairing_bound (q : ℕ) :
   have h₁ := Nat.add_one_mul_choose_eq (q + 2) 1
   have h₂ := Nat.add_one_mul_choose_eq q 1
   simp only [Nat.choose_one_right, Nat.reduceAdd, Nat.add_assoc] at h₁ h₂
-  nlinarith
+  linarith
 
 /-- A generic Type 3 BLS forger has unconditional ROM advantage bounded solely by its
 group-operation, hash, and signing budgets and the field cardinality; equality tests are free.
@@ -65,16 +65,10 @@ theorem unforgeableAdvantage_le_generic {F M G₁ G₂ Gₜ : Type}
     (Generic.badProgram A) Q (Generic.isQueryBoundP_badProgram A q qH qS hq hqH hqS)
   have hge : DLog11.experiment g₁ g₂ (goodReduction (A.toAlgebraic e g₁ g₂)) =
       DLog11.experiment g₁ g₂ (DLog11.Adversary.ofGeneric e (Generic.goodProgram A)) := by
-    rw [DLog11.experiment_eq, DLog11.experiment_eq]
-    apply bind_congr
-    intro a
-    rw [Generic.goodReduction_toAlgebraic]
+    simp only [DLog11.experiment_eq, Generic.goodReduction_toAlgebraic]
   have hbe : DLog11.experiment g₁ g₂ (badReduction (A.toAlgebraic e g₁ g₂)) =
       DLog11.experiment g₁ g₂ (DLog11.Adversary.ofGeneric e (Generic.badProgram A)) := by
-    rw [DLog11.experiment_eq, DLog11.experiment_eq]
-    apply bind_congr
-    intro a
-    rw [Generic.badReduction_toAlgebraic]
+    simp only [DLog11.experiment_eq, Generic.badReduction_toAlgebraic]
   have h := unforgeableAdvantage_le_of_generic_algebraic A e g₁ g₂ hg₁ he
   rw [hge, hbe] at h
   refine (h.trans (add_le_add (add_le_add hgood hbad) le_rfl)).trans_eq ?_

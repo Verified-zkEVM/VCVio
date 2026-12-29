@@ -54,8 +54,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F G M : Type}
   rw [AGM.simulatedCma_eq_run] at hs
   have he := AGM.Reduction.run_success_le_dlogExperiment g hg.1 A qH hH
   simp only [prEvent_norm] at hs
-  exact hs.trans (by
-    simpa only [div_eq_mul_inv] using add_le_add he
-      (le_refl ((qS : ℝ≥0∞) * (qS + qH) * (Fintype.card F : ℝ≥0∞)⁻¹)))
+  simp only [div_eq_mul_inv]
+  exact hs.trans (add_le_add he le_rfl)
 
 end Schnorr

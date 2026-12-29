@@ -38,13 +38,8 @@ variable {A B R X : Type u}
 theorem evalWithAnswerFn_route (encode : A → B) (program : OracleComp (A →ₒ R) X)
     (table : B → R) :
     evalWithAnswerFn (QueryImpl.ofFn table) (route encode program) =
-      evalWithAnswerFn (QueryImpl.ofFn (table ∘ encode)) program := by
-  induction program using OracleComp.inductionOn with
-  | pure x => rfl
-  | query_bind a k ih =>
-      change evalWithAnswerFn (QueryImpl.ofFn table)
-        (.queryBind (encode a) fun r => route encode (k r)) = _
-      exact ih (table (encode a))
+      evalWithAnswerFn (QueryImpl.ofFn (table ∘ encode)) program :=
+  simulateQ_mapLens _ _ _
 
 end Structural
 

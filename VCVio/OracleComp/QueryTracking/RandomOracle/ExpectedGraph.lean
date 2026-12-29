@@ -38,8 +38,8 @@ theorem IsCharged.prEvent_deferredFillDraw_le_expected (h : G.IsCharged P Φ)
   classical
   let m := (simulateQ G.deferredImpl oa).run ((∅, ∅), [])
   have start := h.isPotentialStep_deferredImpl.expected_credit oa ((∅, ∅), [])
-  have one : 1 ≤ ∑' z, Pr{let u ← m}[u = z] * (Φ z.2.1 + if P z.2.1 then 0 else 1) := by
-    exact (by simp [clean] : 1 ≤ Φ (∅, ∅) + (if P (∅, ∅) then 0 else 1)).trans start
+  have one : 1 ≤ ∑' z, Pr{let u ← m}[u = z] * (Φ z.2.1 + if P z.2.1 then 0 else 1) :=
+    (by simp [clean] : 1 ≤ Φ (∅, ∅) + (if P (∅, ∅) then 0 else 1)).trans start
   have fill (z : α × RelabelState pub X K R × List (X ⊕ K)) :
       Φ z.2.1 + (if P z.2.1 then 0 else 1) ≤
       ∑' s, Pr{let v ← RelabelState.endFill z.2}[v = s] * (Φ s + if P s then 0 else 1) := by
@@ -48,17 +48,15 @@ theorem IsCharged.prEvent_deferredFillDraw_le_expected (h : G.IsCharged P Φ)
   have credit : 1 ≤ ∑' z, Pr{let u ← G.deferredFillDraw (pure ()) oa}[u = z] *
       (Φ z.2.1 + if P z.2.1 then 0 else 1) := by
     simp only [deferredFillDraw, pure_bind, tsum_prEvent_bind_mul, tsum_prEvent_pure_mul]
-    exact one.trans (tsum_le_tsum fun z => mul_le_mul_of_nonneg_left (fill z) zero_le)
-  apply (prEvent_le_expected_of_credit (G.deferredFillDraw (pure ()) oa)
-    (fun z => P z.2.1) (fun z => Φ z.2.1) credit).trans
+    exact one.trans (tsum_le_tsum fun z => by gcongr; exact fill z)
+  refine (prEvent_le_expected_of_credit (G.deferredFillDraw (pure ()) oa)
+    (fun z => P z.2.1) (fun z => Φ z.2.1) credit).trans ?_
   simp only [deferredFillDraw, pure_bind, tsum_prEvent_bind_mul, tsum_prEvent_pure_mul]
-  apply tsum_le_tsum
-  intro z
-  apply mul_le_mul_of_nonneg_left _ zero_le
-  have fixed := tsum_prEvent_mul_of_const_on_support (RelabelState.endFill z.2)
+  refine tsum_le_tsum fun z => ?_
+  gcongr
+  rw [← tsum_prEvent_mul_of_const_on_support (RelabelState.endFill z.2)
     (f := fun s => U s.1) (c := U z.2.1.1)
-    (fun _ hs => congrArg U (RelabelState.fst_eq_of_mem_support_endFill hs))
-  rw [← fixed]
-  exact tsum_le_tsum fun s => mul_le_mul_of_nonneg_left (upper s) zero_le
+    (fun _ hs => congrArg U (RelabelState.fst_eq_of_mem_support_endFill hs))]
+  exact tsum_le_tsum fun s => by gcongr; exact upper s
 
 end CanonicalGraph

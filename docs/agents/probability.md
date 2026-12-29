@@ -45,6 +45,11 @@ modules directly. Structural results need no uniform probability interpretation.
 `StateT.OutputIndependent` compares output measures. Invariant-preserving prefixes may discard
 their output and state without choosing measurable spaces on those discarded types.
 
+When the conditional event has the same probability `c` on every possible prefix output,
+`prEvent_bind_and_eq_mul_of_support` factors the joint event as the prefix event probability
+times `c`. Both the second computation and its predicate may depend on the prefix output.
+Failure of the prefix is already accounted for in its event probability.
+
 `OracleComp.evalDist_bind_apply_mono_of_support` compares continuation events only on reachable
 outputs. `le_evalDist_bind_apply_of_support` supplies the corresponding constant lower bound.
 Neither theorem needs a measurable space on the intermediate result: induction on actual query
@@ -73,7 +78,7 @@ successful mass. The weaker constant-allowance and disagreement/bad-world rules 
 same argument.
 
 `AddWriterT.expectedCost` integrates the cost marginal on the chosen cost space. Weighted
-query-cost and CostModel expectations use this same definition. Pathwise expectation bounds
+query-cost and instrumented-run expectations use this same definition. Pathwise expectation bounds
 need a measurable valuation; upper bounds permit failure, while lower and exact bounds require
 `IsProbabilityMeasure` on the actual cost marginal. A valuation constant on reachable costs
 integrates to its value times successful mass. Structural constant-cost laws need no attachment;
@@ -728,6 +733,11 @@ applied by name (`rw`, `exact`, or a `simp [...]` argument).
 
 ### Bind
 
+For an upper bound on an event over several draws, use
+`refine prEvent_bind_le fun a => ?_` to fix the first draw. If the proof uses reachability,
+`refine prEvent_bind_le_of_support fun a ha => ?_` also gives `ha : a ∈ support mx`.
+The draw may lose mass. A lower bound needs a separate check on the mass of the draw.
+
 | Lemma | Statement | Tags |
 |-------|-----------|------|
 | `evalDist_bind` | `𝒟[mx >>= f] = 𝒟[mx].bind fun x => 𝒟[f x]`, for a measurable continuation | — |
@@ -738,6 +748,11 @@ applied by name (`rw`, `exact`, or a `simp [...]` argument).
 | `evalDist_bind_apply_univ` | `𝒟[mx >>= f] Set.univ = ∫⁻ x, 𝒟[f x] Set.univ ∂𝒟[mx]` | — |
 | `support_bind` | `support (mx >>= my) = ⋃ x ∈ support mx, support (my x)` | `grind =` |
 | `finSupport_bind` | `finSupport (mx >>= my) = (finSupport mx).biUnion (fun x => finSupport (my x))` | `simp`, `grind =` |
+
+For a verifier run under a stateful handler from a sampled initial state,
+`OptionT.exists_mem_support_of_prEvent_mk_simulateQ_run'_pos h` turns a positive event
+into a witness in the original program's support. A handler can exclude possible answers,
+so a witness alone gives no lower bound on the probability.
 
 ### Bind (constant continuation)
 

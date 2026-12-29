@@ -19,9 +19,10 @@ separate instances in that namespace; neither is required by general GXMSS.
 
 [`Scheme.lean`](../../HashSig/GXMSS/Scheme.lean) captures configuration before
 parameterless key generation. Hash input embeddings may overlap, while chain
-and tree tweaks have disjoint images. Positive chain steps use the paper's
-`k + 1` convention. Merkle collision witnesses place the honest ordered child
-pair in `first` and the forged pair in `second`.
+and tree tweaks are the two sides of one injective tweak map, so their images
+are disjoint. Positive chain steps use the paper's `k + 1` convention. Merkle
+collision witnesses place the honest ordered child pair in `first` and the
+forged pair in `second`.
 
 For `N = 2^h`, the interval `I = [a,b]` is inclusive, with `a ≤ b < N`.
 [`Interval/Scheme.lean`](../../HashSig/GXMSS/Interval/Scheme.lean) retains a
@@ -123,14 +124,15 @@ adds one native PRF advantage to the interval bound. Its used-frontier theorem r
 the actual public-seed distribution, uniform chain starts and uniform retry randomizers.
 It requires uniform filler digests when the interval has a frontier node.
 The four-law corollary applies a global filler law to any interval. The function-query cap
-is `1 + L*v + F + qs*K`, where `F` is the frontier cardinality. Eager retry
-suffixes are charged even after an earlier success. This counts function calls,
+is `1 + L*v + F + min(qs,L)*K`, where `F` is the frontier cardinality. Only the
+first signing request at an active epoch makes function queries. Its eager retry suffixes
+are charged even after an earlier success. This counts function calls,
 including repeats, rather than distinct cache misses or running time.
 
 [`Security/PRFDerivedUnforgeability.lean`](../../HashSig/GXMSS/Security/PRFDerivedUnforgeability.lean)
 proves the complete endpoint on its original three-family domain. The actual
 full-range interaction never queries a filler coordinate. This supports the
-three-law idealization and function-query cap `1 + N*v + qs*K` without a filler
+three-law idealization and function-query cap `1 + N*v + min(qs,N)*K` without a filler
 law or a security assumption about an arbitrary extended PRF.
 [`PRF/DomainTransport.lean`](../../VCVio/CryptoFoundations/PRF/DomainTransport.lean)
 preserves the actual key sampler and the query budget. At every input in the
@@ -143,7 +145,8 @@ its `_of_two_codewords` corollary supplies the paper-facing encoding premise.
 
 ## Applications and scope
 
-The ordinary public-import tests
+The [interval application](../../HashSigTest/GXMSS/IntervalEndpointApplication.lean) expands all ten
+terms at the paper’s Merkle target allowance, including the four filler terms. The tests
 [`CompleteEndpointApplication.lean`](../../HashSigTest/GXMSS/CompleteEndpointApplication.lean)
 and
 [`CompletePRFEndpointApplication.lean`](../../HashSigTest/GXMSS/CompletePRFEndpointApplication.lean)
@@ -151,7 +154,8 @@ expand the six direct terms and the additional PRF advantage in the derived sche
 [`PRFProductResponse.lean`](../../HashSigTest/GXMSS/PRFProductResponse.lean)
 fixture applies the interior, complete and full-range interval bounds. A start query
 returns true with probability one third in its real game and one half in its ideal game.
-A signature from the real signer carries the one-third law in its randomizer.
+The complete signing reduction observes the same two probabilities through strong freshness,
+giving it PRF advantage one sixth.
 Its full-range filler projection fails the global filler law, while the
 three-law theorem still applies. The
 [singleton-code test](../../HashSigTest/GXMSS/PRFCompleteSingleton.lean) also records

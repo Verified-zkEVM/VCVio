@@ -301,12 +301,8 @@ private lemma cmaSignHashQueryBound_query_bind_iff {α : Type}
             (Resp := Resp) (Stmt := Stmt) t then qS - 1 else qS)
           (if IsHashQuery (M := M) (Commit := Commit) (Chal := Chal)
             (Resp := Resp) (Stmt := Stmt) t then qH - 1 else qH) := by
-  simp only [cmaSignHashQueryBound, isQueryBoundP_query_bind_iff]
-  constructor
-  · rintro ⟨⟨hCostly, hCostBound⟩, hHash, hHashBound⟩
-    exact ⟨⟨hCostly, hHash⟩, fun u => ⟨hCostBound u, hHashBound u⟩⟩
-  · rintro ⟨⟨hCostly, hHash⟩, hBound⟩
-    exact ⟨⟨hCostly, fun u => (hBound u).1⟩, hHash, fun u => (hBound u).2⟩
+  simp only [cmaSignHashQueryBound, isQueryBoundP_query_bind_iff, forall_and]
+  exact and_and_and_comm
 
 /-- A bind is joint-bounded by the sum of the budgets for its prefix and
 continuations. -/
@@ -352,19 +348,11 @@ private theorem liftAdv_cmaSignHashQueryBound
       (S' := Commit × Resp) (oa := oa) qS qH) :
     cmaSignHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
       (Resp := Resp) (Stmt := Stmt)
-      (liftM oa : OracleComp (cmaSpec M Commit Chal Resp Stmt) α) qS qH := by
-  rw [signHashQueryBound] at hQ
-  constructor
-  · exact OracleComp.IsQueryBoundP.liftComp_subSpec
-      (superSpec := cmaSpec M Commit Chal Resp Stmt)
-      (q := IsCostlyQuery (M := M) (Commit := Commit) (Chal := Chal)
-        (Resp := Resp) (Stmt := Stmt))
-      (hpq := by rintro ((n | mc) | m) <;> simp [IsCostlyQuery, SubSpec.onQuery]) hQ.1
-  · exact OracleComp.IsQueryBoundP.liftComp_subSpec
-      (superSpec := cmaSpec M Commit Chal Resp Stmt)
-      (q := IsHashQuery (M := M) (Commit := Commit) (Chal := Chal)
-        (Resp := Resp) (Stmt := Stmt))
-      (hpq := by rintro ((n | mc) | m) <;> simp [IsHashQuery, SubSpec.onQuery]) hQ.2
+      (liftM oa : OracleComp (cmaSpec M Commit Chal Resp Stmt) α) qS qH :=
+  ⟨hQ.1.liftComp_subSpec (superSpec := cmaSpec M Commit Chal Resp Stmt)
+      (by rintro ((n | mc) | m) <;> simp [IsCostlyQuery, SubSpec.onQuery]),
+    hQ.2.liftComp_subSpec (superSpec := cmaSpec M Commit Chal Resp Stmt)
+      (by rintro ((n | mc) | m) <;> simp [IsHashQuery, SubSpec.onQuery])⟩
 
 /-- Logging signing inputs while forwarding all queries preserves the joint
 signing/hash query bound. -/
@@ -377,12 +365,11 @@ theorem cmaSignLogImpl_cmaSignHashQueryBound
     cmaSignHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
       (Resp := Resp) (Stmt := Stmt)
       ((simulateQ (cmaSignLogImpl (M := M) (Commit := Commit) (Chal := Chal)
-        (Resp := Resp) (Stmt := Stmt)) A).run signed) qS qH := by
-  constructor
-  · exact OracleComp.IsQueryBoundP.simulateQ_run_StateT_of_step hA.1
-      (fun t s => by cases t <;> simp [cmaSignLogImpl_apply, IsCostlyQuery]) signed
-  · exact OracleComp.IsQueryBoundP.simulateQ_run_StateT_of_step hA.2
-      (fun t s => by cases t <;> simp [cmaSignLogImpl_apply, IsHashQuery]) signed
+        (Resp := Resp) (Stmt := Stmt)) A).run signed) qS qH :=
+  ⟨hA.1.simulateQ_run_StateT_of_step
+      (fun t s => by cases t <;> simp [cmaSignLogImpl_apply, IsCostlyQuery]) signed,
+    hA.2.simulateQ_run_StateT_of_step
+      (fun t s => by cases t <;> simp [cmaSignLogImpl_apply, IsHashQuery]) signed⟩
 
 /-- Candidate production, with signing queries logged before final verification,
 preserves the source adversary signing/hash query budget. -/
@@ -394,16 +381,11 @@ theorem signedCandidateAdv_cmaSignHashQueryBound
     cmaSignHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
       (Resp := Resp) (Stmt := Stmt)
       (signedCandidateAdv σ hr M adv) qS qH := by
-  unfold signedCandidateAdv
-  exact cmaSignLogImpl_cmaSignHashQueryBound (M := M) (Commit := Commit)
-    (Chal := Chal) (Resp := Resp) (Stmt := Stmt)
-    (candidateAdv σ hr M adv) [] qS qH (by
-      rw [candidateAdv, cmaSignHashQueryBound_query_bind_iff]
-      refine ⟨⟨by simp [IsCostlyQuery], by simp [IsHashQuery]⟩, fun pk => ?_⟩
-      simpa [postKeygenCandidateAdv, cmaSignHashQueryBound, IsCostlyQuery, IsHashQuery] using
-        liftAdv_cmaSignHashQueryBound (M := M) (Commit := Commit)
-          (Chal := Chal) (Resp := Resp) (Stmt := Stmt)
-          (oa := adv.main pk) qS qH (hQ pk))
+  refine cmaSignLogImpl_cmaSignHashQueryBound M (candidateAdv σ hr M adv) [] qS qH ?_
+  rw [candidateAdv, cmaSignHashQueryBound_query_bind_iff]
+  refine ⟨⟨by simp [IsCostlyQuery], by simp [IsHashQuery]⟩, fun pk => ?_⟩
+  simpa [postKeygenCandidateAdv, cmaSignHashQueryBound, IsCostlyQuery, IsHashQuery] using
+    liftAdv_cmaSignHashQueryBound M (Stmt := Stmt) (adv.main pk) qS qH (hQ pk)
 
 /-- The final freshness-preserving Boolean adversary is bounded by the source
 adversary budget plus one verifier hash query. -/
@@ -415,25 +397,11 @@ theorem signedFreshAdv_cmaSignHashQueryBound [DecidableEq M]
     cmaSignHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
       (Resp := Resp) (Stmt := Stmt)
       (signedFreshAdv σ hr M adv) qS (qH + 1) := by
-  simpa using
-    cmaSignHashQueryBound_bind (M := M) (Commit := Commit) (Chal := Chal)
-      (Resp := Resp) (Stmt := Stmt)
-      (oa := signedCandidateAdv σ hr M adv)
-      (ob := verifyFreshComp (σ := σ) (hr := hr) (M := M)
-        (Commit := Commit) (Chal := Chal) (Resp := Resp))
-      (qS₁ := qS) (qH₁ := qH) (qS₂ := 0) (qH₂ := 1)
-      (signedCandidateAdv_cmaSignHashQueryBound (σ := σ) (hr := hr)
-        (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-        adv qS qH hQ)
-      (fun p => by
-        rcases p with ⟨⟨pk, msg, sig⟩, _⟩
-        have hv := fiatShamir_verify_cmaSignHashQueryBound (σ := σ) (hr := hr) (M := M)
-          (Commit := Commit) (Chal := Chal) (Resp := Resp) pk msg sig 0 1
-          (Nat.succ_pos 0)
-        simp only [verifyFreshComp, bind_pure_comp]
-        rw [cmaSignHashQueryBound]
-        exact ⟨(isQueryBoundP_map_iff _ _ _).mpr hv.1,
-          (isQueryBoundP_map_iff _ _ _).mpr hv.2⟩)
+  refine cmaSignHashQueryBound_bind M (qS₂ := 0) (qH₂ := 1)
+    (signedCandidateAdv_cmaSignHashQueryBound σ hr M adv qS qH hQ) fun p => ?_
+  have hv := fiatShamir_verify_cmaSignHashQueryBound σ hr M p.1.1 p.1.2.1 p.1.2.2 0 1 one_pos
+  simp only [verifyFreshComp, bind_pure_comp]
+  exact ⟨(isQueryBoundP_map_iff _ _ _).2 hv.1, (isQueryBoundP_map_iff _ _ _).2 hv.2⟩
 
 /-- Predicate-targeted signing-query bound for the final freshness-preserving
 CMA adversary. -/

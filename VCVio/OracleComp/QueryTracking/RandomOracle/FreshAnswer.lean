@@ -82,12 +82,10 @@ queries of `unifSpec` are free: the adversary may use arbitrarily many private c
 
 ## Labels
 
-Fourteen public declarations.
-
 *The potential engine*:
 
 * `OracleComp.le_of_mem_support_run_simulateQ_of_step`, `OracleComp.IsPotentialStep`,
-  `OracleComp.IsPotentialStep.of_evalDist`,
+  `OracleComp.IsPotentialStep.of_evalDist`, `OracleComp.IsPotentialStep.passthrough_add`,
   `OracleComp.evalDist_bind_apply_setOf_and_le_of_potential`,
   `OracleComp.evalDist_apply_setOf_and_le_of_potential`,
   `OracleComp.prEvent_and_le_of_potential`, `OracleComp.prEvent_bind_and_le_of_potential`,
@@ -170,6 +168,24 @@ theorem IsPotentialStep.of_evalDist {so : QueryImpl spec (StateT σ ProbComp)} {
     ⟨samp, upd, w, hrun, by
       let _ : MeasurableSpace (spec.Range t) := ⊤
       rwa [prEvent_eq_evalDist_of_discrete], hΦ⟩
+
+/-- Forwarding uniform draws beside a handler preserves its potential step, since a draw leaves
+the state alone. For the random oracle this is the step of `OracleSpec.romImpl`. -/
+theorem IsPotentialStep.passthrough_add {so : QueryImpl spec (StateT σ ProbComp)} {P : σ → Prop}
+    {Φ : σ → ℝ≥0∞} (h : IsPotentialStep so P Φ) :
+    IsPotentialStep (unifSpec.passthrough + so) P Φ := by
+  have draw (n : unifSpec.Domain) (s : σ) : ((unifSpec.passthrough + so) (.inl n)).run s =
+      (fun u => (u, s)) <$> (liftM (OracleSpec.query n) : ProbComp (unifSpec.Range n)) := by
+    simp
+  constructor
+  · rintro (n | t) s z hz
+    · rw [draw, support_map] at hz
+      obtain ⟨_, _, rfl⟩ := hz
+      exact le_rfl
+    · exact h.mono t s z hz
+  · rintro (n | t) s hs
+    · exact .inr ⟨_, fun _ => s, 0, draw n s, by simp [hs], by simp⟩
+    · exact h.step t s hs
 
 /-- **The potential-charged first-fire bound with a terminal continuation.**  The handler `so`
 charges the bad predicate `P` to the potential `Φ` (`IsPotentialStep`).  The run is followed by a

@@ -60,7 +60,7 @@ result of decryption. Key generation and encryption are cslib-frontier's bounded
 cslib-frontier certifies, and decryption wraps its polynomial-time deterministic decryption in
 `some`. -/
 theorem wordScheme_efficient (hd : ComputableInPolyTime desc encUnary F.encDesc) :
-    IsPPTOn encUnary (encPair encBits encBits) (fun n => (wordScheme F desc n).keygen) ∧
+    IsPPTOn encUnary (encProd encBits encBits) (fun n => (wordScheme F desc n).keygen) ∧
     IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨n, pk, m⟩ => (wordScheme F desc n).encrypt pk m) ∧
     IsPPTOn (encKeyedInput encBits) (encOption encBits)
@@ -158,8 +158,7 @@ theorem bitAdversary_advantage (adv : Encryption.Adversary) (n : ℕ) :
   rw [AsymmEncAlg.IND_CPA_OneTime_Advantage_eq_boolDist, MeasureTheory.Measure.boolDist_comm]
   simp [AsymmEncAlg.IND_CPA_OneTime_Experiment, bitAdversary, oneTimeChoice, bitGame,
     Encryption.game,
-    Encryption.gameOn, Encryption.ChoiceOut.msg₀, Encryption.ChoiceOut.msg₁,
-    Encryption.ChoiceOut.msgs, monad_norm]
+    Encryption.gameOn, monad_norm]
 
 /-- Every admissible strict-PPT bit adversary has negligible VCVio distinguishing advantage,
 with all message pairs accepted and the bounded fair-coin algorithms used on both branches. -/

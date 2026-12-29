@@ -102,7 +102,7 @@ theorem evalDist_run_bind_simulateQ_run_swap {α γ : Type} [MeasurableSpace γ]
     simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, bind_assoc]
     rw [evalDist_run_bind_run_swap t t' cache fun u u' c ↦
       (simulateQ spec₀.randomOracle (k u')).run c >>= fun w ↦ f u w.1 w.2]
-    exact evalDist_bind_congr_of_support _ _ _ fun y _ ↦ ih y.1 y.2
+    exact evalDist_bind_congr _ _ _ fun y ↦ ih y.1 y.2
 
 /-- Two computations run against the same lazy random oracle commute: their outputs and the
 final cache have the same joint distribution in either order. -/
@@ -119,7 +119,7 @@ theorem evalDist_simulateQ_run_bind_simulateQ_run_swap {α β γ : Type} [Measur
     simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, bind_assoc]
     rw [← evalDist_run_bind_simulateQ_run_swap t ob cache fun u b c ↦
       (simulateQ spec₀.randomOracle (k u)).run c >>= fun w ↦ f w.1 b w.2]
-    exact evalDist_bind_congr_of_support _ _ _ fun z _ ↦ ih z.1 z.2
+    exact evalDist_bind_congr _ _ _ fun z ↦ ih z.1 z.2
 
 /-- Querying the lazy random oracle at the indices of a list leaves a final cache whose
 distribution is unchanged when the list is permuted. -/
@@ -131,12 +131,10 @@ theorem evalDist_simulateQ_queryAll_run_bind_of_perm {γ : Type} [MeasurableSpac
   induction h generalizing cache with
   | nil => rfl
   | cons t _ ih =>
-    simp only [OracleSpec.queryAll_cons, simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
-      OracleQuery.input_query, id_map, StateT.run_bind, bind_assoc]
-    exact evalDist_bind_congr_of_support _ _ _ fun z _ ↦ ih z.2
+    simp only [queryAll_cons, simulateQ_bind, simulateQ_spec_query, StateT.run_bind, bind_assoc]
+    exact evalDist_bind_congr _ _ _ fun z ↦ ih z.2
   | swap t t' ts =>
-    simp only [OracleSpec.queryAll_cons, simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
-      OracleQuery.input_query, id_map, StateT.run_bind, bind_assoc]
+    simp only [queryAll_cons, simulateQ_bind, simulateQ_spec_query, StateT.run_bind, bind_assoc]
     exact evalDist_run_bind_run_swap t' t cache fun _ _ c ↦
       (simulateQ spec₀.randomOracle (spec₀.queryAll ts)).run c >>= fun w ↦ f w.2
   | trans _ _ ih₁ ih₂ => exact (ih₁ cache).trans (ih₂ cache)
@@ -181,14 +179,13 @@ theorem fst_map_run_list_mapM_of_fresh {α : Type} (f : α → D) (xs : List α)
   | nil => simp
   | cons x xs ih =>
     rw [List.map_cons, List.nodup_cons] at hnd
-    simp only [List.mapM_cons, StateT.run_bind, run_eq, hfresh x List.mem_cons_self]
-    simp only [bind_assoc, pure_bind, map_bind]
+    simp only [List.mapM_cons, StateT.run_bind, run_eq, hfresh x List.mem_cons_self, bind_assoc,
+      pure_bind, map_bind]
     refine bind_congr fun u => ?_
-    have hf : ∀ y ∈ xs, (cache.cacheQuery (f x) u) (f y) = none := fun y hy => by
-      rw [QueryCache.cacheQuery_of_ne]
-      · exact hfresh y (List.mem_cons_of_mem _ hy)
-      · intro h; exact hnd.1 (h ▸ List.mem_map_of_mem hy)
+    have hf : ∀ y ∈ xs, (cache.cacheQuery (f x) u) (f y) = none := fun y hy =>
+      (QueryCache.cacheQuery_of_ne _ _ (ne_of_mem_of_not_mem (List.mem_map_of_mem hy) hnd.1)).trans
+        (hfresh y (List.mem_cons_of_mem _ hy))
     rw [← ih hnd.2 _ hf]
-    simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def, StateT.run_pure]
+    simp only [bind_map_left, StateT.run_pure, map_pure]
 
 end randomOracle
