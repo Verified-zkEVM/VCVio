@@ -327,7 +327,7 @@ theorem advantage_le_jointFullVerifierNoHitWinMass (a : Adversary B E (PublicKey
     good = (good ^ (2⁻¹ : ℝ)) ^ (2 : ℕ) := by
       rw [← ENNReal.rpow_natCast, Nat.cast_ofNat, rpow_inv_two_rpow_two]
     _ ≤ _ := by
-      apply pow_le_pow_left' _ 2
+      apply pow_le_pow_left _ 2
       refine root.trans (add_le_add ?_ le_rfl)
       exact ENNReal.rpow_le_rpow (add_le_add (meanFullVerifierMass_le_noHit a D) le_rfl)
         (by norm_num)

@@ -209,10 +209,7 @@ theorem signatureAlg_unforgeableAdvantage_le_of_admissible {F T G₁ G₂ Gₜ :
   have hmono : ∀ {S S' : Finset (T × Fin (degree + 1))} {α : Type}
       {oa : OracleComp (unifSpec + ((T × Fin (degree + 1)) →ₒ G₁)) α},
       S ⊆ S' → QueriesCovered S oa → QueriesCovered S' oa := fun hSS h =>
-    h.mono fun q hq => by
-      cases q with
-      | inl n => trivial
-      | inr i => exact hSS hq
+    h.mono fun q hq => by rcases q with n | i; exacts [trivial, hSS hq]
   have heq : SignatureAlg.unforgeableAdvantage
       (ProbCompRuntime.rom ((T × Fin (degree + 1)) →ₒ G₁)) A.toUnforgeableAdversary =
       OOPS.unforgeableAdvantage
@@ -221,20 +218,10 @@ theorem signatureAlg_unforgeableAdvantage_le_of_admissible {F T G₁ G₂ Gₜ :
         (hmono Finset.subset_union_left hS₁),
       AGM.unforgeableAdvantage_eq_scalarTable A hbij (S₁ ∪ S₂)
         (hmono Finset.subset_union_right hS₂)]
-    let : MeasurableSpace (↥(S₁ ∪ S₂) → F) := ⊤
-    let : MeasurableSpace F := ⊤
-    rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-    apply MeasureTheory.lintegral_congr
-    intro ρ
-    rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-    apply MeasureTheory.lintegral_congr
-    intro κ
-    apply prEvent_congr_of_support
-    intro z hz
-    constructor
-    · exact fun h => ⟨h.1, AGM.fixedView_admissible A hA κ _ z hz h.1 h.2, h.2⟩
-    · exact fun h => ⟨h.1, h.2.2⟩
-  rw [heq]
-  exact unforgeableAdvantage_le_of_algebraic A hg₁ he
+    refine OracleComp.prEvent_bind_congr_of_support _ _ _ fun ρ _ => ?_
+    refine OracleComp.prEvent_bind_congr_of_support _ _ _ fun κ _ => ?_
+    exact prEvent_congr_of_support _ _ _ fun z hz =>
+      ⟨fun h => ⟨h.1, AGM.fixedView_admissible A hA κ _ z hz h.1 h.2, h.2⟩, fun h => ⟨h.1, h.2.2⟩⟩
+  exact heq.trans_le (unforgeableAdvantage_le_of_algebraic A hg₁ he)
 
 end OOPS

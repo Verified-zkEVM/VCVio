@@ -89,10 +89,10 @@ theorem slhDsa_qrom_sufCma_lt_half {B : ℕ} {E : QReg}
   calc
     _ ≤ (36302 / 10 ^ 5 + 344072 / 10 ^ 6 : ℝ≥0∞) ^ (2 : ℕ) +
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
-      refine add_le_add (pow_le_pow_left' (add_le_add ?_ direct) 2) le_rfl
+      refine add_le_add (pow_le_pow_left (add_le_add ?_ direct) 2) le_rfl
       refine (ENNReal.rpow_le_rpow ?_ (by norm_num : (0 : ℝ) ≤ 2⁻¹)).trans residual
       exact add_le_add (add_le_add (add_le_add coverage
-        (pow_le_pow_left' (add_le_add verifier direct) 2)) le_rfl) le_rfl
+        (pow_le_pow_left (add_le_add verifier direct) 2)) le_rfl) le_rfl
     _ < _ := by
       apply (ENNReal.toReal_lt_toReal (by finiteness) (by finiteness)).mp
       repeat first

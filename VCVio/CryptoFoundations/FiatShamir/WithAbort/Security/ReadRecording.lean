@@ -180,10 +180,11 @@ theorem deferredDrawRead_step (pk : Stmt) (sk : Wit)
     obtain ⟨rc, hrcmem, hrcdraw⟩ := hbad hb
     exact ⟨rc, hrcmem, List.mem_append_left _ hrcdraw⟩
 
-/-- **The read-recording run coupling.** By induction on the adversary computation `oa`, the
-deferred-draw run and the read-recording run are coupled with `deferredReadInv` preserved at every
-leaf, using `deferredDrawRead_step` per query and the inductive hypothesis for the continuation.
-Mirrors `deferredCouple_run`. -/
+/-- **The read-recording run coupling.** From `deferredReadInv`-related states, the deferred-draw
+run and the read-recording run of any adversary computation `oa` are coupled so that their final
+states are again `deferredReadInv`-related. This lifts the per-query coupling
+`deferredDrawRead_step` through `relTriple_simulateQ_run`, as `deferredCouple_run` does for the
+ghost-blind run. -/
 theorem deferredDrawRead_run {γ : Type} (pk : Stmt) (sk : Wit)
     (oa : OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))) γ) :
     ∀ (s₁ : DeferredState M Commit Chal) (s₂ : DeferredReadState M Commit Chal),
@@ -191,21 +192,10 @@ theorem deferredDrawRead_run {γ : Type} (pk : Stmt) (sk : Wit)
       OracleComp.ProgramLogic.Relational.RelTriple
         ((simulateQ (deferredDrawImpl ids M maxAttempts pk sk) oa).run s₁)
         ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run s₂)
-        (fun q₁ q₂ => deferredReadInv M q₁.2 q₂.2) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      intro s₁ s₂ hinv
-      simp only [simulateQ_pure, StateT.run_pure]
-      exact OracleComp.ProgramLogic.Relational.relTriple_pure_pure hinv
-  | query_bind t ob ih =>
-      intro s₁ s₂ hinv
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
-        id_map, StateT.run_bind]
-      refine OracleComp.ProgramLogic.Relational.relTriple_bind
-        (deferredDrawRead_step ids M maxAttempts pk sk t s₁ s₂ hinv) ?_
-      rintro p₁ p₂ ⟨hout, hinv'⟩
-      rw [show p₁.1 = p₂.1 from hout]
-      exact ih p₂.1 p₁.2 p₂.2 hinv'
+        (fun q₁ q₂ => deferredReadInv M q₁.2 q₂.2) :=
+  fun s₁ s₂ hinv => OracleComp.ProgramLogic.Relational.relTriple_post_mono
+    (OracleComp.ProgramLogic.Relational.relTriple_simulateQ_run _ _ (deferredReadInv M) oa
+      (deferredDrawRead_step ids M maxAttempts pk sk) s₁ s₂ hinv) fun _ _ h => h.2
 
 /-- **The read-recording reduction.** The deferred-draw run's bad marginal is at most the
 read-recording run's final-state predicate "some recorded read-commit lies in the final drawn
@@ -250,13 +240,8 @@ theorem readRecord_pred_le_expected_coincidences {γ : Type}
           Pr{let x ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run s}[x = z] *
             (z.2.2.countP (fun rc => decide (rc ∈ z.2.1.1.2)) : ℝ≥0∞) := by
   classical
-  refine OracleComp.prEvent_le_tsum_prEvent_mul_cost _ _ _ (fun z hz => ?_)
-  obtain ⟨rc, hrc, hrd⟩ := hz
-  have hpos : 0 < z.2.2.countP (fun rc => decide (rc ∈ z.2.1.1.2)) := by
-    rw [List.countP_pos_iff]
-    exact ⟨rc, hrc, by simpa using hrd⟩
-  have h1 : (1 : ℕ) ≤ z.2.2.countP (fun rc => decide (rc ∈ z.2.1.1.2)) := hpos
-  exact_mod_cast h1
+  refine OracleComp.prEvent_le_tsum_prEvent_mul_cost _ _ _ fun z ⟨rc, hrc, hrd⟩ => ?_
+  exact_mod_cast List.countP_pos_iff.2 ⟨rc, hrc, decide_eq_true hrd⟩
 
 end scaffold
 

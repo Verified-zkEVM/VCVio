@@ -77,7 +77,7 @@ requirement authoritative over their inherited pins and makes
 -/
 require PolyFun from git
   "https://github.com/Verified-zkEVM/PolyFun" @
-  "3004f89bb4682631965929f1669e3ed772aabcf3"
+  "82cc20d97ede5b8b38d4eaf36a9ce34614d511b1"
 
 /-
 The Mathlib-only quantum foundation (matrix maps, instruments, registers,
@@ -85,9 +85,9 @@ observation, pure states and oracle unitaries), shared with CatCrypt-core.
 -/
 require QuantumFoundations from git
   "https://github.com/lean-crypto-foundations/QuantumFoundations" @
-  "5ecbeec205ce3e9e4a5b7cb900c181884856ba19"
+  "30465c1778273a4f1786dbed05f07006a2ad2a1c"
 
-require "leanprover-community" / "mathlib" @ git "v4.36.0"
+require "leanprover-community" / "mathlib" @ git "v4.37.0"
 
 /-- Main library. -/
 @[default_target] lean_lib VCVio
@@ -131,18 +131,19 @@ private def nativeSrcPresent (pkg : NPackage __name__)
     (marker : System.FilePath) : FetchM Bool := do
   (pkg.dir / marker).pathExists
 
-/-- Build an empty stub archive for `libName`, logging that the native backend
-from `submodule` is disabled. A missing submodule is the expected state when
-VCVio is built as a dependency (`logInfo`) but usually an oversight when
-building in-repo (`logWarning`). -/
+/-- Build an empty stub archive for `libName`, logging at `info` level that the
+native backend from `submodule` is disabled. A missing submodule is the normal
+state of a dependency checkout and of a clone without `--recursive`, and no
+proof library needs a native backend. The native test executables need all of
+them, and `nativeBackends` stops their build with an error when one is
+missing. -/
 private def buildNativeStub (pkg : NPackage __name__)
     (libName submodule : String) : FetchM (Job System.FilePath) := do
-  let msg := s!"{libName}: native backend disabled because '{submodule}' is \
+  logInfo s!"{libName}: native backend disabled because '{submodule}' is \
 not checked out; building an empty stub archive instead. Executables still \
 link unless they reference VCVio's native FFI symbols. To enable the \
 backend, run `git submodule update --init --recursive` in '{pkg.dir}' and \
 rebuild."
-  if pkg.isRoot then logWarning msg else logInfo msg
   buildStaticLib (pkg.staticLibDir / nameToStaticLib libName) #[]
 
 /-- `third_party/mlkem-native` marker for `leanhashing`: the FIPS 202 header
@@ -165,6 +166,16 @@ private def mldsaNativeSrc : System.FilePath :=
 private def fndsaHeader : System.FilePath :=
   "third_party" / "c-fn-dsa" / "fndsa.h"
 
+/-- Compiler arguments for one of VCVio's own C wrappers under `csrc/`, from the arguments of
+the backend it wraps. Any warning in a wrapper fails the build: Lake logs a compiler's output at
+`info` level, so `--wfail` and the warning budgets never see a C warning. The include directories
+become `-isystem`, so the headers of Lean and of the vendored backends are not held to these flags,
+and the vendored sources themselves are compiled without them. The warning flags are trace
+arguments, so changing them rebuilds the wrappers. -/
+private def wrapperCFlags (args : Array String × Array String) : Array String × Array String :=
+  (args.1.map fun arg => if arg == "-I" then "-isystem" else arg,
+    args.2 ++ #["-Wall", "-Wextra", "-Werror"])
+
 -- Compile the shared FIPS 202 (SHA-3/SHAKE) FFI wrapper.
 -- Uses mlkem-native's FIPS 202 headers for the underlying implementation.
 target hashing_ffi.o pkg : System.FilePath := do
@@ -176,7 +187,8 @@ target hashing_ffi.o pkg : System.FilePath := do
     "-I", mlkemDir.toString,
     "-I", (mlkemDir / "src").toString,
     "-std=c99", "-O2"]
-  buildO oFile srcJob weakArgs #["-fPIC"] "cc" getLeanTrace
+  let (weakArgs, traceArgs) := wrapperCFlags (weakArgs, #["-fPIC"])
+  buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 extern_lib leanhashing pkg := do
   if ← nativeSrcPresent pkg mlkemFips202Header then
@@ -210,7 +222,7 @@ target mlkem_native.o pkg : System.FilePath := do
 target mlkem_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mlkem_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mlkem" / "lean_mlkem_ffi.c"
-  let (weakArgs, traceArgs) ← mlkemCFlagsForSet pkg 768
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mlkemCFlagsForSet pkg 768
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 target mlkem_native_512.o pkg : System.FilePath := do
@@ -223,7 +235,7 @@ target mlkem_native_512.o pkg : System.FilePath := do
 target mlkem512_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mlkem512_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mlkem" / "lean_mlkem512_ffi.c"
-  let (weakArgs, traceArgs) ← mlkemCFlagsForSet pkg 512
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mlkemCFlagsForSet pkg 512
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 target mlkem_native_1024.o pkg : System.FilePath := do
@@ -236,7 +248,7 @@ target mlkem_native_1024.o pkg : System.FilePath := do
 target mlkem1024_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mlkem1024_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mlkem" / "lean_mlkem1024_ffi.c"
-  let (weakArgs, traceArgs) ← mlkemCFlagsForSet pkg 1024
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mlkemCFlagsForSet pkg 1024
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 extern_lib leanmlkem pkg := do
@@ -280,7 +292,7 @@ target mldsa_native.o pkg : System.FilePath := do
 target mldsa_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mldsa_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mldsa" / "lean_mldsa_ffi.c"
-  let (weakArgs, traceArgs) ← mldsaCFlagsForSet pkg 65
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mldsaCFlagsForSet pkg 65
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 target mldsa_native_44.o pkg : System.FilePath := do
@@ -293,7 +305,7 @@ target mldsa_native_44.o pkg : System.FilePath := do
 target mldsa44_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mldsa44_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mldsa" / "lean_mldsa44_ffi.c"
-  let (weakArgs, traceArgs) ← mldsaCFlagsForSet pkg 44
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mldsaCFlagsForSet pkg 44
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 target mldsa_native_87.o pkg : System.FilePath := do
@@ -306,7 +318,7 @@ target mldsa_native_87.o pkg : System.FilePath := do
 target mldsa87_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "mldsa87_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "mldsa" / "lean_mldsa87_ffi.c"
-  let (weakArgs, traceArgs) ← mldsaCFlagsForSet pkg 87
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> mldsaCFlagsForSet pkg 87
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 extern_lib leanmldsa pkg := do
@@ -345,7 +357,7 @@ target fndsa.o pkg : System.FilePath := do
 target fndsa_ffi.o pkg : System.FilePath := do
   let oFile := pkg.buildDir / "c" / "fndsa_ffi.o"
   let srcJob ← inputTextFile <| pkg.dir / "csrc" / "falcon" / "lean_falcon_ffi.c"
-  let (weakArgs, traceArgs) ← falconCFlags pkg
+  let (weakArgs, traceArgs) ← wrapperCFlags <$> falconCFlags pkg
   buildO oFile srcJob weakArgs traceArgs "cc" getLeanTrace
 
 extern_lib leanfalcon pkg := do
@@ -356,6 +368,23 @@ extern_lib leanfalcon pkg := do
     buildStaticLib (pkg.staticLibDir / name) #[nativeO, ffiO]
   else
     buildNativeStub pkg "leanfalcon" "third_party/c-fn-dsa"
+
+/-- Fails, naming each missing submodule, unless the sources of every native
+backend are checked out. The native test executables need it, so building one
+without the backends fails here with the command that fetches them, before its
+root module is compiled, instead of at the link step with undefined symbols. -/
+target nativeBackends pkg : Unit := do
+  let markers := #[("third_party/mlkem-native", mlkemFips202Header),
+    ("third_party/mlkem-native", mlkemNativeSrc),
+    ("third_party/mldsa-native", mldsaNativeSrc), ("third_party/c-fn-dsa", fndsaHeader)]
+  let missing ← markers.filterM fun (_, marker) => return !(← nativeSrcPresent pkg marker)
+  unless missing.isEmpty do
+    let submodules := (missing.map (·.1)).toList.eraseDups
+    error s!"the native test executables need the native backends, but \
+{", ".intercalate submodules} {if submodules.length == 1 then "is" else "are"} \
+not checked out. Run `git submodule update --init --recursive` in '{pkg.dir}' \
+and rebuild."
+  return .nil
 
 /-- Test support modules (helpers, vectors). -/
 lean_lib VCVioTest
@@ -487,14 +516,17 @@ script test (args) do
 /-- ML-KEM test executable (links against mlkem-native FFI). -/
 lean_exe mlkem_test where
   root := `LatticeCryptoTest.MLKEM.Main
+  needs := #[nativeBackends]
 
 /-- ML-DSA test executable (links against mldsa-native FFI). -/
 lean_exe mldsa_test where
   root := `LatticeCryptoTest.MLDSA.Main
+  needs := #[nativeBackends]
 
 /-- Falcon test executable (links against c-fn-dsa FFI). -/
 lean_exe falcon_test where
   root := `LatticeCryptoTest.Falcon.Main
+  needs := #[nativeBackends]
 
 /-- SLH-DSA-SHA2-128-24 known-answer test: pure-Lean concrete verify vs the C reference vector. -/
 lean_exe slhdsa_kat where

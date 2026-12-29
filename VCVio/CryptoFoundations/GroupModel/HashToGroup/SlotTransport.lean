@@ -69,17 +69,11 @@ private theorem slotPullback_slotRow [Semiring F] [DecidableEq Label]
     | inr k =>
       cases hk : slots k with
       | none =>
-        have hkl : k ≠ l := by intro h; subst k; simp [hl] at hk
+        have hkl : k ≠ l := by rintro rfl; simp [hl] at hk
         simp [slotPullback, slotRow, hl, hk, Pi.single_apply, hkl]
       | some j =>
-        have he : j = i ↔ k = l := by
-          constructor
-          · intro h
-            subst j
-            exact hi k l i hk hl
-          · intro h
-            subst k
-            exact Option.some.inj (hk.symm.trans hl)
+        have he : j = i ↔ k = l :=
+          ⟨fun h => hi k l i (h ▸ hk) hl, by rintro rfl; exact Option.some.inj (hk.symm.trans hl)⟩
         simp [slotPullback, slotRow, hl, hk, Pi.single_apply, he]
 
 /-- Substituting slot rows preserves the merged representation when pulled back to labels. -/
@@ -93,9 +87,7 @@ theorem slotPullback_transport [Semiring F] [DecidableEq Label]
   unfold merge transport
   congr 1
   rw [List.map_map]
-  apply List.map_congr_left
-  intro v hv
-  exact slotPullback_slotRow slots hi v (fun l hl => ho l (hl ▸ hv))
+  exact List.map_congr_left fun v hv => slotPullback_slotRow slots hi v fun l hl => ho l (hl ▸ hv)
 
 /-- The difference of the first two explanations after substitution into finite challenge slots. -/
 @[expose] def slotDifference [Ring F] (slots : Label → Option (Fin q))
@@ -112,11 +104,9 @@ theorem slotDifference_ne_zero [Ring F] [DecidableEq Label]
     (origins : List (Origin n Label))
     (ho : ∀ l, .inr l ∈ origins → slots l ≠ none)
     (out : Explained F Unit (fun _ : Unit => G)) (hc : NormalizedCollision origins out) :
-    slotDifference slots origins out ≠ 0 := by
-  intro hz
-  have he := congrArg (slotPullback slots) hz
-  simp only [slotDifference, map_sub, map_zero,
-    slotPullback_transport slots hi origins ho] at he
-  exact mergedDifference_ne_zero origins out hc he
+    slotDifference slots origins out ≠ 0 := fun hz =>
+  mergedDifference_ne_zero origins out hc <| by
+    simpa only [slotDifference, map_sub, map_zero, slotPullback_transport slots hi origins ho,
+      mergedDifference] using congrArg (slotPullback slots) hz
 
 end GroupModel.HashToGroup

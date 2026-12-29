@@ -5,7 +5,7 @@ Authors: Devon Tuma
 -/
 
 module
-public meta import Batteries.Tactic.Lint.Basic
+public meta import Batteries.Linter.Basic
 
 /-!
 # Direct uses of `PMF`
@@ -25,11 +25,11 @@ private def isPMFName (name : Name) : Bool :=
   name == `PMF
 
 /-- Report declarations that directly depend on Mathlib's `PMF`. -/
-@[env_linter] def usesPMF : Linter where
+@[env_linter] def usesPMF : Batteries.Linter where
   noErrorsFound := "No direct use of `PMF`."
   errorsFound := "DIRECT USE OF `PMF`."
   test declName := do
-    if ← isAutoDecl declName then return none
+    if ← Batteries.Linter.isAutoDecl declName then return none
     let info ← getConstInfo declName
     if info.type.getUsedConstants.any isPMFName then
       return m!"type refers to `PMF`"

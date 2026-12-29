@@ -5,7 +5,6 @@ Authors: Devon Tuma
 -/
 module
 
--- import PolyFun.Control.Monad.Free
 public import Batteries.Control.AlternativeMonad
 public import Batteries.Control.OptionT
 public import PolyFun.Control.Monad.Hom
@@ -25,8 +24,6 @@ namespace OptionT
 @[simp]
 theorem run_core_monadLift {m : Type u → Type v} [Monad m] {α : Type u} (x : m α) :
     (MonadLift.monadLift x : OptionT m α).run = x >>= fun a ↦ pure (some a) := rfl
-
-
 
 variable {m : Type u → Type v} {n : Type u → Type w}
   (f : {α : Type u} → m α → n α) {α β γ : Type u}
@@ -50,31 +47,17 @@ protected def mapM {m : Type u → Type v} {n : Type u → Type w}
     {α : Type u} (x : OptionT m α) : n α :=
   do (← f x.run).getM
 
--- instance {m : Type u → Type v} {n : Type u → Type w}
---     [Monad m] [AlternativeMonad n] [LawfulMonad n] [LawfulAlternative n]
---     (f : {α : Type u} → m α → n α)
---     [MonadHomClass m n @f] :
---     MonadHomClass (OptionT m) n (@OptionT.mapM m n _ f) where
---   map_pure {α} x := by simp [OptionT.mapM]
---   map_bind {α β} mx my := by
---     simp [OptionT.mapM, Function.comp_def, Option.elimM]
---     refine congr_arg (f mx.run >>= ·) (funext fun x => ?_)
---     cases x <;> simp
-
-/-- Bundled version of `mapM`.
-dtumad: we should probably just pick one of these (probably the hom class non-bundled approach). -/
+/-- `OptionT.mapM` along a monad morphism `f`, bundled as a monad morphism. -/
 protected def mapM' {m : Type u → Type v} {n : Type u → Type w}
     [Monad m] [AlternativeMonad n] [LawfulMonad n] [LawfulAlternative n]
     (f : m →ᵐ n) : OptionT m →ᵐ n where
   toFun _ x := do match (← f x.run) with
     | some x => return x
     | none => failure
-  toFun_pure' x := by
-    simp
+  toFun_pure' x := by simp
   toFun_bind' x y := by
     simp only [run_bind, Option.elimM, MonadHom.toFun_bind', monad_norm]
-    congr 1
-    ext x; cases x; all_goals simp
+    exact bind_congr fun x => by cases x <;> simp
 
 @[simp]
 lemma mapM'_lift {m : Type u → Type v} {n : Type u → Type w}
@@ -123,12 +106,7 @@ lemma map_mk_bind_eq_of_body {m : Type u → Type v} [Monad m] [LawfulMonad m]
       let a ← sample
       let r ← body₂ a
       pure (Option.map (post a) r)) := by
-  apply OptionT.ext
-  rw [OptionT.run_map]
-  simp only [OptionT.run_mk, map_eq_bind_pure_comp, bind_assoc]
-  congr 1
-  funext a
-  rw [← map_eq_bind_pure_comp, hBody a, map_eq_bind_pure_comp]
-  rfl
+  ext
+  simp [map_bind, hBody]
 
 end OptionT

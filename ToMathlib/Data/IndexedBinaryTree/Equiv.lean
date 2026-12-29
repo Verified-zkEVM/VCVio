@@ -35,22 +35,13 @@ def LeafData.ofFun {α : Type _} (s : Skeleton)
 @[simp]
 theorem LeafData.ofFun_get {α} {s} (tree : LeafData α s) :
     LeafData.ofFun s (fun idx => tree.get idx) = tree := by
-  cases tree with
-  | leaf value =>
-    simp [LeafData.ofFun, LeafData.get_leaf]
-  | @internal l r left right =>
-    have ihL := LeafData.ofFun_get (s := l) left
-    have ihR := LeafData.ofFun_get (s := r) right
-    simp [LeafData.ofFun, ihL, ihR]
+  induction tree <;> simp_all [LeafData.ofFun]
 
 @[simp]
 theorem LeafData.get_ofFun {α} {s} (f : SkeletonLeafIndex s → α) :
     (LeafData.ofFun s f).get = f := by
   funext idx
-  induction idx with
-  | ofLeaf => simp [LeafData.ofFun, LeafData.get_leaf]
-  | ofLeft idx ih => simp [LeafData.ofFun, ih]
-  | ofRight idx ih => simp [LeafData.ofFun, ih]
+  induction idx <;> simp_all [LeafData.ofFun]
 
 /-- Build `InternalData` from a function on internal indices. -/
 def InternalData.ofFun {α : Type _} (s : Skeleton)
@@ -66,21 +57,13 @@ def InternalData.ofFun {α : Type _} (s : Skeleton)
 @[simp]
 theorem InternalData.ofFun_get {α} {s} (tree : InternalData α s) :
     InternalData.ofFun s (fun idx => tree.get idx) = tree := by
-  cases tree with
-  | leaf => simp [InternalData.ofFun]
-  | @internal l r value left right =>
-    have ihL := InternalData.ofFun_get (s := l) left
-    have ihR := InternalData.ofFun_get (s := r) right
-    simp [InternalData.ofFun, ihL, ihR]
+  induction tree <;> simp_all [InternalData.ofFun]
 
 @[simp]
 theorem InternalData.get_ofFun {α} {s} (f : SkeletonInternalIndex s → α) :
     (InternalData.ofFun s f).get = f := by
   funext idx
-  induction idx with
-  | ofInternal => simp [InternalData.ofFun]
-  | ofLeft idx ih => simp [InternalData.ofFun, ih]
-  | ofRight idx ih => simp [InternalData.ofFun, ih]
+  induction idx <;> simp_all [InternalData.ofFun]
 
 /-- Build `FullData` from a function on all node indices. -/
 def FullData.ofFun {α : Type _} (s : Skeleton)
@@ -96,22 +79,13 @@ def FullData.ofFun {α : Type _} (s : Skeleton)
 @[simp]
 theorem FullData.ofFun_get {α} {s} (tree : FullData α s) :
     FullData.ofFun s (fun idx => tree.get idx) = tree := by
-  cases tree with
-  | leaf value => simp [FullData.ofFun, FullData.get_leaf]
-  | @internal l r value left right =>
-    have ihL := FullData.ofFun_get (s := l) left
-    have ihR := FullData.ofFun_get (s := r) right
-    simp [FullData.ofFun, ihL, ihR]
+  induction tree <;> simp_all [FullData.ofFun]
 
 @[simp]
 theorem FullData.get_ofFun {α} {s} (f : SkeletonNodeIndex s → α) :
     (FullData.ofFun s f).get = f := by
   funext idx
-  induction idx with
-  | ofLeaf => simp [FullData.ofFun, FullData.get_leaf]
-  | ofInternal => simp [FullData.ofFun]
-  | ofLeft idx ih => simp [FullData.ofFun, ih]
-  | ofRight idx ih => simp [FullData.ofFun, ih]
+  induction idx <;> simp_all [FullData.ofFun]
 
 /-- `LeafData`s are equivalent to functions from `SkeletonLeafIndex` to values -/
 def LeafData.equivIndexFun {α : Type _} (s : Skeleton) :
@@ -177,61 +151,14 @@ def SkeletonNodeIndex.sumEquiv (s : Skeleton) :
     | Sum.inr idx => idx.toNodeIndex
   invFun := fun idx => idx.toSum
   left_inv := by
-    intro x
-    cases x with
-    | inl i =>
-        induction i with
-        | ofInternal =>
-            simp [SkeletonNodeIndex.toSum, SkeletonInternalIndex.toNodeIndex]
-        | ofLeft i ih =>
-            cases hSum : (i.toNodeIndex).toSum with
-            | inl _ =>
-                simpa [SkeletonNodeIndex.toSum, hSum, SkeletonInternalIndex.toNodeIndex] using ih
-            | inr _ =>
-                simp [hSum] at ih
-        | ofRight i ih =>
-            cases hSum : (i.toNodeIndex).toSum with
-            | inl _ =>
-                simpa [SkeletonNodeIndex.toSum, hSum, SkeletonInternalIndex.toNodeIndex] using ih
-            | inr _ =>
-                simp [hSum] at ih
-    | inr j =>
-        induction j with
-        | ofLeaf =>
-            simp [SkeletonNodeIndex.toSum, SkeletonLeafIndex.toNodeIndex]
-        | ofLeft j ih =>
-            cases hSum : (j.toNodeIndex).toSum with
-            | inl _ =>
-                simp [hSum] at ih
-            | inr _ =>
-                simpa [SkeletonNodeIndex.toSum, hSum, SkeletonLeafIndex.toNodeIndex] using ih
-        | ofRight j ih =>
-            cases hSum : (j.toNodeIndex).toSum with
-            | inl _ =>
-                simp [hSum] at ih
-            | inr _ =>
-                simpa [SkeletonNodeIndex.toSum, hSum, SkeletonLeafIndex.toNodeIndex] using ih
-  right_inv := by
-    intro idx
+    rintro (i | i) <;> induction i <;>
+      simp_all [toSum, SkeletonInternalIndex.toNodeIndex, SkeletonLeafIndex.toNodeIndex]
+  right_inv idx := by
     induction idx with
-    | ofLeaf => simp [SkeletonNodeIndex.toSum, SkeletonLeafIndex.toNodeIndex]
-    | ofInternal => simp [SkeletonNodeIndex.toSum, SkeletonInternalIndex.toNodeIndex]
-    | ofLeft idx ih =>
-        cases hSum : idx.toSum with
-        | inl _ =>
-            simpa [SkeletonNodeIndex.toSum, hSum, SkeletonInternalIndex.toNodeIndex,
-              SkeletonLeafIndex.toNodeIndex] using ih
-        | inr _ =>
-            simpa [SkeletonNodeIndex.toSum, hSum, SkeletonInternalIndex.toNodeIndex,
-              SkeletonLeafIndex.toNodeIndex] using ih
-    | ofRight idx ih =>
-        cases hSum : idx.toSum with
-        | inl _ =>
-            simpa [SkeletonNodeIndex.toSum, hSum, SkeletonInternalIndex.toNodeIndex,
-              SkeletonLeafIndex.toNodeIndex] using ih
-        | inr _ =>
-            simpa [SkeletonNodeIndex.toSum, hSum, SkeletonInternalIndex.toNodeIndex,
-              SkeletonLeafIndex.toNodeIndex] using ih
+    | ofLeaf | ofInternal => rfl
+    | ofLeft idx ih | ofRight idx ih =>
+      cases h : idx.toSum <;>
+        simp_all [toSum, SkeletonInternalIndex.toNodeIndex, SkeletonLeafIndex.toNodeIndex]
 
 /-- Equivalence between `FullData` and the product of `InternalData` and `LeafData` -/
 def FullData.equiv {α : Type _} (s : Skeleton) :

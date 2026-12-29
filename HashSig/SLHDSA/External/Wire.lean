@@ -15,8 +15,7 @@ public import HashSig.SLHDSA.External
 FIPS 205 verification takes a public key and a signature as byte strings. This file composes the
 strict decoders of `HashSig.SLHDSA.Codec` with the verifiers of `HashSig.SLHDSA.GeneralScheme` and
 `HashSig.SLHDSA.External`, so that a statement about verification can quantify over the bytes a
-verifier receives. An input that is not the canonical encoding of a key or a signature is
-rejected.
+verifier receives. A public key or a signature of the wrong length does not decode and is rejected.
 
 ## Main definitions
 
@@ -27,6 +26,8 @@ rejected.
 
 * `SLHDSA.External.verifyPureWire_eq_true_iff`: the wire verifier accepts exactly the canonical
   encodings of a public key and a signature that `SLHDSA.External.verifyPure` accepts.
+* `SLHDSA.External.verifyPureWire_eq_ite`: Algorithm 24 is Algorithm 20 on the framed message, for a
+  context of at most 255 bytes.
 * `SLHDSA.External.verifyPureWire_eq_false_of_publicKey_length_ne`,
   `SLHDSA.External.verifyPureWire_eq_false_of_signature_length_ne`: a public key or a signature
   of the wrong length is rejected.
@@ -53,7 +54,8 @@ then run `GeneralScheme.verifyInternal`. An input that fails to decode is reject
   | _, _ => false
 
 /-- Algorithm 24 on wire inputs: decode the public key and the signature with the strict codecs,
-then run `verifyPure`. An input that fails to decode is rejected. -/
+then run `verifyPure`. An input that fails to decode is rejected. The public key comes first, as in
+`SignatureAlg.verify`; `verifyPure` takes it last. -/
 @[expose] def verifyPureWire (publicKey message context signature : List Byte) : Bool :=
   match decodePublicKey codec publicKey, decodeSignature vp codec signature with
   | .ok pk, .ok sig => verifyPure vp prims message sig context pk
@@ -82,16 +84,9 @@ theorem verifyInternalWire_eq_true_iff (publicKey message signature : List Byte)
       ∃ pk sig, publicKey = encodePublicKey codec pk ∧
         signature = encodeSignature vp codec sig ∧
         GeneralScheme.verifyInternal vp prims message sig pk = true := by
-  constructor
-  · intro h
-    unfold verifyInternalWire at h
-    split at h
-    · next pk sig hpk hsig =>
-      exact ⟨pk, sig, (decodePublicKey_eq_ok_iff codec _ _).1 hpk,
-        (decodeSignature_eq_ok_iff vp codec _ _).1 hsig, h⟩
-    · exact absurd h Bool.false_ne_true
-  · rintro ⟨pk, sig, rfl, rfl, h⟩
-    simpa using h
+  cases hpk : decodePublicKey codec publicKey <;>
+    cases hsig : decodeSignature vp codec signature <;>
+    simp [verifyInternalWire, hpk, hsig, ← decodePublicKey_eq_ok_iff, ← decodeSignature_eq_ok_iff]
 
 /-- The wire verifier of Algorithm 24 accepts exactly the canonical encodings of a public key and
 a signature that `verifyPure` accepts. -/
@@ -100,47 +95,53 @@ theorem verifyPureWire_eq_true_iff (publicKey message context signature : List B
       ∃ pk sig, publicKey = encodePublicKey codec pk ∧
         signature = encodeSignature vp codec sig ∧
         verifyPure vp prims message sig context pk = true := by
-  constructor
-  · intro h
-    unfold verifyPureWire at h
-    split at h
-    · next pk sig hpk hsig =>
-      exact ⟨pk, sig, (decodePublicKey_eq_ok_iff codec _ _).1 hpk,
-        (decodeSignature_eq_ok_iff vp codec _ _).1 hsig, h⟩
-    · exact absurd h Bool.false_ne_true
-  · rintro ⟨pk, sig, rfl, rfl, h⟩
-    simpa using h
+  cases hpk : decodePublicKey codec publicKey <;>
+    cases hsig : decodeSignature vp codec signature <;>
+    simp [verifyPureWire, hpk, hsig, ← decodePublicKey_eq_ok_iff, ← decodeSignature_eq_ok_iff]
+
+/-- Algorithm 24 is Algorithm 20 on the framed message, for a context of at most 255 bytes. -/
+theorem verifyPureWire_eq_ite (publicKey message context signature : List Byte) :
+    verifyPureWire vp prims codec publicKey message context signature =
+      if context.length ≤ 255 then
+        verifyInternalWire vp prims codec publicKey
+          ([0, UInt8.ofNat context.length] ++ context ++ message) signature
+      else false := by
+  unfold verifyPureWire verifyInternalWire
+  by_cases h : context.length ≤ 255
+  · split <;> simp [verifyPure, encodePureMessage_eq_ok context message h, h]
+  · split <;> simp [verifyPure_eq_false_of_contextTooLong, Nat.lt_of_not_ge h, h]
+
+/-- A public key whose length is not `2n` is rejected. -/
+theorem verifyInternalWire_eq_false_of_publicKey_length_ne
+    (publicKey message signature : List Byte) (h : publicKey.length ≠ vp.params.publicKeyBytes) :
+    verifyInternalWire vp prims codec publicKey message signature = false := by
+  simp [verifyInternalWire, decodePublicKey, WireCodec.decode_eq_error_of_length_ne _ _ h]
+
+/-- A signature whose length is not the signature width of the parameter set is rejected. -/
+theorem verifyInternalWire_eq_false_of_signature_length_ne
+    (publicKey message signature : List Byte) (h : signature.length ≠ vp.params.signatureBytes) :
+    verifyInternalWire vp prims codec publicKey message signature = false := by
+  simp [verifyInternalWire, decodeSignature, WireCodec.decode_eq_error_of_length_ne _ _ h]
 
 /-- A public key whose length is not `2n` is rejected. -/
 theorem verifyPureWire_eq_false_of_publicKey_length_ne
     (publicKey message context signature : List Byte)
     (h : publicKey.length ≠ vp.params.publicKeyBytes) :
     verifyPureWire vp prims codec publicKey message context signature = false := by
-  rw [Bool.eq_false_iff]
-  intro haccept
-  obtain ⟨pk, sig, rfl, -, -⟩ := (verifyPureWire_eq_true_iff vp prims codec _ _ _ _).1 haccept
-  exact h (encodePublicKey_length codec pk)
+  simp [verifyPureWire_eq_ite, verifyInternalWire_eq_false_of_publicKey_length_ne, h]
 
 /-- A signature whose length is not the signature width of the parameter set is rejected. -/
 theorem verifyPureWire_eq_false_of_signature_length_ne
     (publicKey message context signature : List Byte)
     (h : signature.length ≠ vp.params.signatureBytes) :
     verifyPureWire vp prims codec publicKey message context signature = false := by
-  rw [Bool.eq_false_iff]
-  intro haccept
-  obtain ⟨pk, sig, -, rfl, -⟩ := (verifyPureWire_eq_true_iff vp prims codec _ _ _ _).1 haccept
-  exact h (encodeSignature_length vp codec sig)
+  simp [verifyPureWire_eq_ite, verifyInternalWire_eq_false_of_signature_length_ne, h]
 
 /-- A context longer than 255 bytes is rejected, for every public key and signature. -/
 theorem verifyPureWire_eq_false_of_contextTooLong
     (publicKey message context signature : List Byte) (h : 255 < context.length) :
     verifyPureWire vp prims codec publicKey message context signature = false := by
-  rw [Bool.eq_false_iff]
-  intro haccept
-  obtain ⟨pk, sig, -, -, hverify⟩ :=
-    (verifyPureWire_eq_true_iff vp prims codec _ _ _ _).1 haccept
-  rw [verifyPure_eq_false_of_contextTooLong vp prims message sig context pk h] at hverify
-  exact Bool.false_ne_true hverify
+  simp [verifyPureWire_eq_ite, h]
 
 /-- Completeness on the wire: under the FIPS 205 context bound, the encoding of a signature that
 pure-mode signing produces under an honestly generated key verifies under the encoding of the

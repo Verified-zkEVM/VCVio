@@ -14,8 +14,8 @@ public import LatticeCrypto.MLDSA.Concrete.NTT
 # Concrete Sampling and Hash Wiring for ML-DSA
 
 This file defines the SHAKE-128 / SHAKE-256 based sampling and hashing algorithms used by
-FIPS 204 over a `Shake` backend, so that a native and a pure-Lean SHAKE share one definition and
-one set of output bounds:
+FIPS 204. The samplers, the hash wrappers and their output bounds take the SHAKE implementation as
+an argument, a `Shake` backend:
 
 - ExpandSeed
 - SampleInBall
@@ -35,7 +35,8 @@ open MLDSA
 /-! ## SHAKE backend -/
 
 /-- The two extendable-output functions of FIPS 202 that FIPS 204 samples and hashes with. Each
-takes an input and an output length in bytes. -/
+takes an input and an output length in bytes. The structure assumes nothing about the functions, not
+even that an output has the requested length. -/
 structure Shake where
   /-- SHAKE-128 with the given output length in bytes. -/
   shake128 : ByteArray → ℕ → ByteArray
@@ -72,12 +73,10 @@ def expandSeed (seed : Bytes 32) (p : Params) : Bytes 32 × Bytes 64 × Bytes 32
 
 /-! ## Uniform rejection sampling in `Tq` -/
 
-/-- Fuel-bounded structural recursion replacing the `while` rejection loop of `rejUniformCoeffs`.
-Each iteration reads three bytes at `pos`, forms the 23-bit candidate, pushes it when it is below
-the modulus, and advances `pos` by 3. The loop guard
-`coeffs.size < ringDegree ∧ pos + 3 ≤ stream.size`
-is replicated exactly; `fuel` is decremented every iteration and a safe upper bound (`stream.size`)
-guarantees the recursion never exhausts before the guard fails on valid inputs. -/
+/-- The rejection loop of `rejUniformCoeffs`, by structural recursion on `fuel`. Each iteration
+reads three bytes at `pos`, forms the 23-bit candidate, pushes it when it is below the modulus, and
+advances `pos` by 3, while `coeffs.size < ringDegree ∧ pos + 3 ≤ stream.size`. Fuel `stream.size`
+is enough for the guard to fail first. -/
 private def rejUniformCoeffsAux (stream : ByteArray) :
     Nat → Array Coeff → Nat → Array Coeff
   | 0, coeffs, _ => coeffs
@@ -120,8 +119,7 @@ def expandA (rho : Bytes 32) (p : Params) : TqMatrix p.k p.l :=
 /-! ## `η`-bounded secret sampling -/
 
 /-- Body of one `rejEtaCoeffs` iteration: split the byte into two nibbles and conditionally push the
-centered `η`-bounded values, re-checking the `ringDegree` capacity before each push exactly as the
-original `while` body does. -/
+centered `η`-bounded values, checking the `ringDegree` capacity before each push. -/
 private def rejEtaStep (eta : Nat) (byte : Nat) (coeffs : Array ℤ) : Array ℤ :=
   let t0 := byte &&& 0x0F
   let t1 := Nat.shiftRight byte 4
@@ -145,9 +143,9 @@ private def rejEtaStep (eta : Nat) (byte : Nat) (coeffs : Array ℤ) : Array ℤ
     else coeffs
   else coeffs
 
-/-- Fuel-bounded structural recursion replacing the `while` rejection loop of `rejEtaCoeffs`. The
-guard `coeffs.size < ringDegree ∧ pos < stream.size` and the per-iteration `pos` advance by 1 are
-replicated exactly; `fuel := stream.size` is a safe upper bound. -/
+/-- The rejection loop of `rejEtaCoeffs`, by structural recursion on `fuel`. Each iteration reads
+the byte at `pos` and advances `pos` by 1, while `coeffs.size < ringDegree ∧ pos < stream.size`.
+Fuel `stream.size` is enough for the guard to fail first. -/
 private def rejEtaCoeffsAux (eta : Nat) (stream : ByteArray) :
     Nat → Array ℤ → Nat → Array ℤ
   | 0, coeffs, _ => coeffs
@@ -214,15 +212,11 @@ theorem expandMask_get_coeff_mem (p : Params) (hp : p.isApproved) (rhoPrime : By
 
 /-! ## Challenge sampling -/
 
-private def shake256Prefix (input : ByteArray) (len : Nat) : ByteArray :=
-  xof.shake256 input len
-
-/-- Fuel-bounded structural recursion replacing the inner `while !found` rejection loop of
-`sampleInBall`. Each iteration reads the byte at `pos`, advances `pos` by 1, and stops as soon as a
-byte `b ≤ i` is found, returning that byte together with the next read position. The fixed
-SHAKE stream used by `sampleInBall` is longer than the outer loop can consume before an
-out-of-bounds read defaults to `0 ≤ i`; `fuel := stream.size` is therefore a safe bound for that
-caller. -/
+/-- The inner rejection loop of `sampleInBall`, by structural recursion on fuel. Each iteration
+reads the byte at `pos`, advances `pos` by 1, and stops as soon as a byte `b ≤ i` is found,
+returning that byte together with the next read position. The fixed SHAKE stream used by
+`sampleInBall` is longer than the outer loop can consume before an out-of-bounds read defaults to
+`0 ≤ i`; `fuel := stream.size` is therefore a safe bound for that caller. -/
 private def sampleInBallFindChosen (stream : ByteArray) (i : Nat) :
     Nat → Nat → Nat × Nat
   | 0, pos => (0, pos)
@@ -235,8 +229,7 @@ private def sampleInBallFindChosen (stream : ByteArray) (i : Nat) :
 
 /-- Body of one outer `sampleInBall` iteration: find a byte `≤ i`, perform the Fisher–Yates style
 swap-and-sign writes into the accumulator, and return the updated accumulator together with the
-advanced read position and sign index. This replicates the original `while` body's array updates
-exactly (`Array.set!` at index `i` then at index `chosen`). -/
+advanced read position and sign index. The write at index `i` comes before the one at `chosen`. -/
 private def sampleInBallStep (stream : ByteArray) (signs : Nat) (i : Nat)
     (out : Array Coeff) (pos signIdx : Nat) : Array Coeff × Nat × Nat :=
   let (chosen, pos) := sampleInBallFindChosen stream i stream.size pos
@@ -245,9 +238,9 @@ private def sampleInBallStep (stream : ByteArray) (signs : Nat) (i : Nat)
   let out := out.set! chosen sign
   (out, pos, signIdx + 1)
 
-/-- Fuel-bounded structural recursion replacing the outer `for i in [ringDegree - τ : ringDegree]`
-loop of `sampleInBall`. It walks the indices `i = lo, lo + 1, …, hi - 1` in order, threading the
-accumulator, read position, and sign index through `sampleInBallStep`. -/
+/-- The outer loop of `sampleInBall`, over the indices `ringDegree - τ, …, ringDegree - 1`, by
+structural recursion on fuel. It threads the accumulator, read position, and sign index through
+`sampleInBallStep`. -/
 private def sampleInBallLoop (stream : ByteArray) (signs hi : Nat) :
     Nat → Nat → Array Coeff → Nat → Nat → Array Coeff
   | 0, _, out, _, _ => out
@@ -260,7 +253,7 @@ private def sampleInBallLoop (stream : ByteArray) (signs hi : Nat) :
 
 /-- FIPS 204 Algorithm 29. -/
 def sampleInBall (p : Params) (seed : CommitHashBytes p) : Rq :=
-  let stream := xof.shake256Prefix (vectorToByteArray seed) 4096
+  let stream := xof.shake256 (vectorToByteArray seed) 4096
   let signs := Id.run do
     let mut acc := 0
     for i in [0:8] do

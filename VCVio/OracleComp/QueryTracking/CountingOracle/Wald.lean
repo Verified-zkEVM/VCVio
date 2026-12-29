@@ -68,8 +68,8 @@ The probability of an increment in `successes` is `ENNReal.ofReal p`. -/
 /-- A trial counter with a cap counts trials without one. -/
 theorem CountsTrials.uncapped {so : QueryImpl spec (StateT σ ProbComp)}
     {trials successes : σ → ℕ} {p : ℝ} {q : ℕ} (h : CountsTrials so trials successes p q) :
-    CountsTrialsUncapped so trials successes p := fun t s =>
-  (h t s).imp_right fun h => h.2
+    CountsTrialsUncapped so trials successes p :=
+  fun t s => (h t s).imp_right And.right
 
 /-- **One step.** Let `value` be a function of the success and trial counts. Suppose one trial
 raises its expected value by `cost`, from any counts, whenever `p` is a probability. Then one
@@ -133,7 +133,7 @@ private theorem run_value_eq {so : QueryImpl spec (StateT σ ProbComp)}
   intro m
   let payoff (b : σ) := value (successes b) (trials b)
   let charge (b : σ) := cost * trials b
-  have inv : so.PreservesInv (fun _ => True) := fun _ _ _ _ _ => trivial
+  have inv := QueryImpl.PreservesInv.trivial so
   have upper := QueryImpl.run_compensated so _ inv payoff charge
     (fun _ _ => ENNReal.mul_ne_top finite (ENNReal.natCast_ne_top _))
     (fun t b _ => (step t b).le) oa s trivial

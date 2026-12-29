@@ -162,11 +162,8 @@ lemma queryBoundedAboveBy_withUnitCost_query
         (fun [HasQuery spec (AddWriterT ℕ m)] =>
           HasQuery.query (spec := spec) (m := AddWriterT ℕ m) t)
         runtime)
-      1 := by
-  simpa [HasQuery.Program.withUnitCost, HasQuery.Program.withAddCost] using
-    AddWriterT.queryBoundedAboveBy_bind (n₁ := 1) (n₂ := 0)
-      (AddWriterT.queryBoundedAboveBy_addTell 1)
-      fun _ ↦ AddWriterT.queryBoundedAboveBy_monadLift (runtime t)
+      1 :=
+  AddWriterT.pathwiseCostAtMost_of_hasCost (hasCost_withAddCost_query runtime _ t) le_rfl
 
 lemma queryBoundedBelowBy_withUnitCost_query
     [MonadAttach m] [ExactMonadAttach m]
@@ -176,11 +173,8 @@ lemma queryBoundedBelowBy_withUnitCost_query
         (fun [HasQuery spec (AddWriterT ℕ m)] =>
           HasQuery.query (spec := spec) (m := AddWriterT ℕ m) t)
         runtime)
-      1 := by
-  simpa [HasQuery.Program.withUnitCost, HasQuery.Program.withAddCost] using
-    AddWriterT.queryBoundedBelowBy_bind (n₁ := 1) (n₂ := 0)
-      (AddWriterT.queryBoundedBelowBy_addTell 1)
-      fun _ ↦ AddWriterT.queryBoundedBelowBy_monadLift (runtime t)
+      1 :=
+  AddWriterT.pathwiseCostAtLeast_of_hasCost (hasCost_withAddCost_query runtime _ t) le_rfl
 
 lemma queryCostExactly_withUnitCost_query
     [MonadAttach m] [ExactMonadAttach m]
@@ -264,9 +258,7 @@ lemma usesCostAtMost_query_of_le {ω : Type} [AddMonoid ω] [Preorder ω]
       (fun [HasQuery spec (AddWriterT ω m)] =>
         HasQuery.query (spec := spec) (m := AddWriterT ω m) t)
       runtime costFn b :=
-  usesCostAtMost_of_usesCostExactly
-    (hasCost_withAddCost_query (runtime := runtime) (costFn := costFn) (t := t))
-    ht
+  usesCostAtMost_of_usesCostExactly (hasCost_withAddCost_query runtime costFn t) ht
 
 /-- Every execution of `oa` with `runtime` makes exactly `n` queries: `HasQuery.UsesCostExactly`
 with the charge `1` per query. -/
@@ -401,10 +393,8 @@ lemma expectedQueries_eq_tsum_tail_probs
     [LawfulMonad m] [LawfulEvalDistSemantics m]
     (oa : Computation spec (AddWriterT ℕ m) α) (runtime : QueryImpl spec m) :
     HasQuery.expectedQueries oa runtime =
-      ∑' i : ℕ, Pr{let c ← HasQuery.queryCountDist oa runtime}[i < c] := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.queryCountDist, HasQuery.queryCostDist,
-    AddWriterT.expectedCostNat, HasQuery.Program.withUnitCost_eq_withAddCost] using
-    AddWriterT.expectedCostNat_eq_tsum_tail_probs (oa := HasQuery.Program.withUnitCost oa runtime)
+      ∑' i : ℕ, Pr{let c ← HasQuery.queryCountDist oa runtime}[i < c] :=
+  AddWriterT.expectedCostNat_eq_tsum_tail_probs _
 
 /-- Tail domination bounds expected query count.
 
@@ -429,11 +419,8 @@ lemma expectedQueries_eq_sum_tail_probs_of_usesAtMostQueries
     (h : HasQuery.UsesAtMostQueries oa runtime n) :
     HasQuery.expectedQueries oa runtime =
       ∑ i ∈ Finset.range n,
-        Pr{let c ← HasQuery.queryCountDist oa runtime}[i < c] := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.queryCostDist,
-    HasQuery.Program.withUnitCost_eq_withAddCost] using
-    (AddWriterT.expectedCostNat_eq_sum_tail_probs_of_pathwiseCostAtMost
-      (oa := HasQuery.Program.withUnitCost oa runtime) h)
+        Pr{let c ← HasQuery.queryCountDist oa runtime}[i < c] :=
+  AddWriterT.expectedCostNat_eq_sum_tail_probs_of_pathwiseCostAtMost h
 
 lemma expectedQueryCost_le_of_usesCostAtMost
     [LawfulMonad m] [LawfulEvalDistSemantics m]
@@ -464,11 +451,8 @@ lemma expectedQueries_le_of_usesAtMostQueries
     [MonadAttach m] [ExactMonadAttach m]
     {oa : Computation spec (AddWriterT ℕ m) α} {runtime : QueryImpl spec m} {n : ℕ}
     (h : HasQuery.UsesAtMostQueries oa runtime n) :
-    HasQuery.expectedQueries oa runtime ≤ n := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.Program.withUnitCost_eq_withAddCost] using
-    (AddWriterT.expectedCost_le_of_pathwiseCostAtMost
-      (oa := HasQuery.Program.withUnitCost oa runtime) (w := n) (val := fun k ↦ (k : ENNReal)) h
-      Nat.mono_cast Measurable.of_discrete)
+    HasQuery.expectedQueries oa runtime ≤ n :=
+  expectedQueryCost_le_of_usesCostAtMost h Nat.mono_cast .of_discrete
 
 end expectedCost
 
@@ -485,10 +469,8 @@ lemma le_expectedQueryCost_of_usesCostAtLeast
     [MeasureTheory.IsProbabilityMeasure 𝒟[HasQuery.queryCostDist oa runtime costFn]]
     (h : HasQuery.UsesCostAtLeast oa runtime costFn w) (hval : Monotone val)
     (hvalMeas : Measurable val) :
-    val w ≤ HasQuery.expectedQueryCost oa runtime costFn val := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.Program.withUnitCost_eq_withAddCost] using
-    (AddWriterT.le_expectedCost_of_pathwiseCostAtLeast
-      (oa := HasQuery.Program.withAddCost oa runtime costFn) (w := w) (val := val) h hval hvalMeas)
+    val w ≤ HasQuery.expectedQueryCost oa runtime costFn val :=
+  AddWriterT.le_expectedCost_of_pathwiseCostAtLeast h hval hvalMeas
 
 lemma expectedQueryCost_eq_of_usesCostExactly
     {ω : Type} [MeasurableSpace ω] [AddMonoid ω]
@@ -496,20 +478,16 @@ lemma expectedQueryCost_eq_of_usesCostExactly
     {costFn : spec.Domain → ω} {w : ω} {val : ω → ENNReal}
     [MeasureTheory.IsProbabilityMeasure 𝒟[HasQuery.queryCostDist oa runtime costFn]]
     (h : HasQuery.UsesCostExactly oa runtime costFn w) (hval : Measurable val) :
-    HasQuery.expectedQueryCost oa runtime costFn val = val w := by
-  exact AddWriterT.expectedCost_eq_of_hasCost
-    (HasQuery.Program.withAddCost oa runtime costFn) val hval h
+    HasQuery.expectedQueryCost oa runtime costFn val = val w :=
+  AddWriterT.expectedCost_eq_of_hasCost _ val hval h
 
 lemma le_expectedQueries_of_usesAtLeastQueries
     [MonadAttach m] [ExactMonadAttach m]
     {oa : Computation spec (AddWriterT ℕ m) α} {runtime : QueryImpl spec m} {n : ℕ}
     [MeasureTheory.IsProbabilityMeasure 𝒟[HasQuery.queryCountDist oa runtime]]
     (h : HasQuery.UsesAtLeastQueries oa runtime n) :
-    (n : ENNReal) ≤ HasQuery.expectedQueries oa runtime := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.Program.withUnitCost_eq_withAddCost] using
-    (AddWriterT.le_expectedCost_of_pathwiseCostAtLeast
-      (oa := HasQuery.Program.withUnitCost oa runtime) (w := n) (val := fun k ↦ (k : ENNReal)) h
-      Nat.mono_cast Measurable.of_discrete)
+    (n : ENNReal) ≤ HasQuery.expectedQueries oa runtime :=
+  le_expectedQueryCost_of_usesCostAtLeast h Nat.mono_cast .of_discrete
 
 lemma expectedQueries_eq_of_usesAtMostQueries_of_usesAtLeastQueries
     [MonadAttach m] [ExactMonadAttach m]
@@ -529,7 +507,6 @@ lemma expectedQueries_eq_of_usesExactlyQueries
     (h : HasQuery.UsesExactlyQueries oa runtime n) :
     HasQuery.expectedQueries oa runtime = n :=
   expectedQueries_eq_of_usesAtMostQueries_of_usesAtLeastQueries
-    (m := m) (oa := oa) (runtime := runtime) (n := n)
     (usesAtMostQueries_of_usesExactlyQueries h le_rfl)
     (usesAtLeastQueries_of_usesExactlyQueries h le_rfl)
 

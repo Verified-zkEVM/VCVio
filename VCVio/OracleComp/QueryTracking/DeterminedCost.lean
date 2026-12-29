@@ -67,11 +67,7 @@ theorem worstCaseCostBound_iff_of_forall_eq_answer [Preorder ω] (answer : Query
     (cm : spec.Domain → ω) (B : ω) :
     WorstCaseCostBound oa cm B ↔
       (simulateQ (answer.withAddCost cm) oa).runAdd.2 ≤ B := by
-  have : ∀ t, Subsingleton (spec.toPFunctor.B t) :=
-    fun t => ⟨fun u v => (hanswer t u).trans (hanswer t v).symm⟩
-  rw [worstCaseCostBound_iff_forall_charge_le,
-    PFunctor.FreeM.Path.forall_charge_le_iff_ofHandler (fun t => (answer t).run),
-    AddWriterT.runAdd, QueryImpl.run_simulateQ_withAddCost_id]
-  rfl
+  rw [worstCaseCostBound_iff_support_bound, support_costDist_of_forall_eq_answer answer hanswer]
+  exact forall_eq
 
 end OracleComp

@@ -59,7 +59,7 @@ theorem ideal_interaction_correspondence [SampleableType H] [SampleableType R]
     (adaptiveInteraction hash enc p budget adv) ∅
   rw [adaptiveInteraction_fullRange, pullbackCache_empty] at htransport
   have hcorr := ideal_interaction_correspondence_of_used_frontier hash enc (intervalProjection p)
-      budget (Interval.full h) adv hseed hstart hretry
+      budget ⊤ adv hseed hstart hretry
       (usedFillerSamplingLaw_full _)
   dsimp only [GXMSS.Interval.PRFDerived.Unforgeability.IdealInteractionCorrespondence] at hcorr
   change 𝒟[(simulateQ PRFScheme.prfIdealQueryImpl

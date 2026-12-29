@@ -66,11 +66,8 @@ theorem mem_support_costDist_query_bind (query : source.Domain)
     (member : result ∈ support (costDist (next response) cm)) :
     (result.1, Multiplicative.ofAdd (cm query) * result.2) ∈
       support (costDist ((source.query query : OracleComp source _) >>= next) cm) := by
-  rw [costDist_query_bind]
-  apply (mem_support_bind_iff _ _ _).mpr
-  refine ⟨response, by simp, ?_⟩
-  rw [support_map]
-  exact ⟨result, member, rfl⟩
+  rw [costDist_query_bind, mem_support_bind_iff]
+  exact ⟨response, by simp, by rw [support_map]; exact ⟨result, member, rfl⟩⟩
 
 /-- Every completed substituted run has a source run with the same result and at least its charge.
 The source query charge must bound the entire implementing program, including repeated queries.

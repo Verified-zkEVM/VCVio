@@ -55,6 +55,18 @@ Public abstract: <https://arxiv.org/abs/1410.3735>
 Used in:
 - `README.md`
 
+### BCK96
+
+Mihir Bellare, Ran Canetti, and Hugo Krawczyk.
+*Pseudorandom Functions Revisited: The Cascade Construction and its Concrete Security*.
+In *Proceedings of the 37th Annual Symposium on Foundations of Computer Science* (FOCS 1996),
+pages 514–523.
+DOI: <https://doi.org/10.1109/SFCS.1996.548510>
+Full version, whose numbering we cite: <https://cseweb.ucsd.edu/~mihir/papers/cascade.pdf>
+
+Used in:
+- `VCVio/CryptoFoundations/PRF/MultiKey.lean`
+
 ### BDHMS24
 
 Manuel Barbosa, François Dupressoir, Andreas Hülsing, Matthias Meijers, and Pierre-Yves Strub.
@@ -75,6 +87,16 @@ Used in:
 - `VCVio/CryptoFoundations/HardnessAssumptions/TweakableHash/SMDTOpenPREFinalValidity.lean`
 - `VCVio/CryptoFoundations/HardnessAssumptions/TweakableHash/ToFinalValidity.lean`
 - `VCVio/CryptoFoundations/HardnessAssumptions/TweakableHash/ToFinalValidity/Core.lean`
+
+### CDFFJ21
+
+Cas Cremers, Samed Düzlü, Rune Fiedler, Marc Fischlin, and Christian Janson.
+*BUFFing signature schemes beyond unforgeability and the case of post-quantum signatures*.
+In *2021 IEEE Symposium on Security and Privacy* (S&P 2021).
+Preprint: <https://eprint.iacr.org/2020/1525>
+
+Used in:
+- `VCVio/CryptoFoundations/SignatureAlg/Buff.lean`
 
 ### DKKW25
 
@@ -270,12 +292,15 @@ Used in:
 Dennis Hofheinz, Kathrin Hövelmanns, and Eike Kiltz.
 *A Modular Analysis of the Fujisaki-Okamoto Transformation*.
 In *Theory of Cryptography — TCC 2017*.
-Cryptology ePrint Archive, Report 2017/604, version of November 2, 2021; Definition 2.1 and
-Figure 3 (p. 8).
+Cryptology ePrint Archive, Report 2017/604, version of November 2, 2021; §2.1, Definition 2.1,
+Figure 3 (p. 8) and Theorem 3.1.
 Preprint: <https://eprint.iacr.org/2017/604>
 
 Used in:
 - `VCVio/CryptoFoundations/FujisakiOkamoto/Defs.lean`
+- `VCVio/CryptoFoundations/FujisakiOkamoto/TTransformBound.lean`
+- `VCVio/CryptoFoundations/FujisakiOkamoto/TTransformHop.lean`
+- `VCVio/CryptoFoundations/FujisakiOkamoto/TTransformReduction.lean`
 
 ## Projects and Repositories
 

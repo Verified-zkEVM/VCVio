@@ -618,23 +618,6 @@ theorem wotsPkFromSigM_natural (core : CorePrimitives p)
 
 /-! ### Structural query bounds -/
 
-private theorem isTotalQueryBound_ofFnM {ι α : Type} {spec : OracleSpec ι} {k : ℕ}
-    (g : Fin k → OracleComp spec α) (budget : Fin k → ℕ)
-    (h : ∀ i, IsTotalQueryBound (g i) (budget i)) :
-    IsTotalQueryBound (Vector.ofFnM g) (∑ i, budget i) := by
-  induction k with
-  | zero =>
-      rw [Vector.ofFnM_zero]
-      trivial
-  | succ k ih =>
-      rw [Vector.ofFnM_succ]
-      rw [Fin.sum_univ_castSucc]
-      apply isTotalQueryBound_bind
-        (ih (fun i => g i.castSucc) (fun i => budget i.castSucc) (fun i => h i.castSucc))
-      intro xs
-      simpa using isTotalQueryBound_bind (n₂ := 0) (h (Fin.last k))
-        (fun a => show IsTotalQueryBound (pure (xs.push a) : OracleComp spec _) 0 from trivial)
-
 /-- An explicit WOTS+ chain of length `s` makes at most `s` public-hash queries. -/
 theorem chainM_isTotalQueryBound (core : CorePrimitives p) (pk : core.PkSeed)
     (adrs : Adrs) (x : core.Y) (i s : ℕ) :
@@ -643,7 +626,7 @@ theorem chainM_isTotalQueryBound (core : CorePrimitives p) (pk : core.PkSeed)
   induction s with
   | zero =>
       rw [chainM, chainWith_zero]
-      trivial
+      exact isTotalQueryBound_pure _ _
   | succ s ih =>
       rw [chainM, chainWith_succ]
       change IsTotalQueryBound
