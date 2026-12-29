@@ -151,6 +151,31 @@ event has it unconditionally because a terminal fork cannot diverge.
 `wpFold_lintegral_forkBy_eq_forkUntil` then identifies its probability with the
 corresponding component of the dynamically selected fork.
 
+### What a replay must retain
+
+[`loggedFork`](../../VCVio/CryptoFoundations/ReplayFork/Logged.lean) logs the first run.
+When the selector names a call, it puts every answer strictly before that occurrence into
+per-position queues. It then runs the same program from the root. Logging sits inside
+`seededOracle`, so the second log includes supplied answers. The selected request and the
+remaining suffix use live calls. A missing selection or occurrence ends the experiment
+after one run. A collision still executes the whole suffix.
+
+`loggedFork_eq_contextFork` proves equality of oracle computations through PolyFun's
+`forkByTrace_eq_forkBy`. It preserves support and live query bounds before choosing an
+answer law. `contextFork_map` projects both outputs when the selector factors through the
+projection. `contextFork_fold` computes success under any answer measure as a sum of
+`replayValue` terms. Each multiplies conditional continuation values at different replies
+under a shared prefix. This identity includes unreachable selections.
+
+The [three-bit regression](../../VCVioTest/Forking/ReplaySeparation.lean) makes one
+private draw, one public challenge and one more private draw. Its public output is the
+challenge and the selection bit. Selecting on the first private bit or on the last one
+gives the same output law for every stateless interpretation. With fair bits the two
+fresh replay probabilities are 1/4 and 1/8. Reusing the private tape gives 1/4 in both
+cases. `no_joint_predictor` rules out recovering fresh success even from the whole
+one-run interpretation together with that fixed-tape probability. The full typed
+request trace includes the private draws and distinguishes their order.
+
 ## Coordinate-wise forking
 
 The setting is a challenge *vector* `c : ι → S` rather than a single challenge. A set of challenges

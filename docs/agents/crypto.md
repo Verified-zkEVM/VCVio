@@ -326,6 +326,16 @@ replay bound to the managed random-oracle trace, with the measure instances of
 `wrappedSpec` taken as hypotheses so each caller fixes its own discrete answer
 spaces.
 
+[Logged extraction](../../VCVio/CryptoFoundations/FiatShamir/Sigma/LoggedExtraction.lean)
+uses two records for different purposes. The managed oracle's miss log determines
+the selected occurrence. Each leaf retains that index, the target, the response and
+the target's live cache entry. The outer query log supplies every pre-cut answer
+when the prover runs again. `loggedFork_extractionView_success` gives the common
+target and two verified responses to distinct challenges. The projected extractor
+agrees as a program with `knowledgeExtractor`. The same lower bound and the
+`2 * (Q + 1)` bound on fresh challenges follow. This counts oracle calls and
+makes no running-time or memory claim. See [replay](forking.md#what-a-replay-must-retain).
+
 The stateful Fiat–Shamir chain in `FiatShamir/Sigma/Stateful/Chain.lean` classifies each
 logged handler step with the private `ForkStateStep` relation before proving invariants.
 Its cache/log preservation lemmas use no sampling assumptions; both whole-run invariant

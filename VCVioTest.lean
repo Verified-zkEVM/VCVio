@@ -85,6 +85,7 @@ public import VCVioTest.Forking.BlockTreeFinder
 public import VCVioTest.Forking.CoordSpecialSoundness
 public import VCVioTest.Forking.CoordinateFinder
 public import VCVioTest.Forking.CoordinateFork
+public import VCVioTest.Forking.ReplaySeparation
 public import VCVioTest.Forking.WithoutReplacement
 public import VCVioTest.Foundations
 public import VCVioTest.FreshTrialMean
