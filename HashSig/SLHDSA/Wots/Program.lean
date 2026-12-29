@@ -31,7 +31,7 @@ variable {I : Type w} {Y Family : Type u} {m : Type u → Type v} [Monad m]
     chain step (start + 1) steps next
 
 /-- Collect the chains with explicit initial values and per-chain intervals. -/
-@[expose] def runChains (collect : (I → m Y) → m Family) (withInitial : I → (Y → m Y) → m Y)
+@[expose, inline] def runChains (collect : (I → m Y) → m Family) (withInitial : I → (Y → m Y) → m Y)
     (advance : I → Nat → Nat → Y → m Y) (starts lengths : I → Nat) : m Family :=
   collect fun i => withInitial i (advance i (starts i) (lengths i))
 
@@ -42,7 +42,7 @@ inductive TopsJob (I : Type w) (Y : Type u) where
   | recover (signature : I → Y) (digits : I → Nat)
 
 /-- Run the selected chain construction in the caller's native result family. -/
-@[expose] def runTops (collect : (I → m Y) → m Family) (withInitial : I → (Y → m Y) → m Y)
+@[expose, inline] def runTops (collect : (I → m Y) → m Family) (withInitial : I → (Y → m Y) → m Y)
     (advance : I → Nat → Nat → Y → m Y) (maxSteps : Nat) : TopsJob I Y → m Family
   | .publicKey => runChains collect withInitial advance (fun _ => 0) (fun _ => maxSteps)
   | .sign digits => runChains collect withInitial advance (fun _ => 0) digits
@@ -59,7 +59,8 @@ inductive Job (I : Type w) (Y Family : Type u) : Type u → Type (max u w) where
   | recover (signature : I → Y) (digits : I → Nat) : Job I Y Family Y
 
 /-- Execute a WOTS mode, compressing only public-key results. -/
-@[expose] def run {α : Type u} (collect : (I → m Y) → m Family) (withInitial : I → (Y → m Y) → m Y)
+@[expose, inline] def run {α : Type u} (collect : (I → m Y) → m Family)
+    (withInitial : I → (Y → m Y) → m Y)
     (advance : I → Nat → Nat → Y → m Y) (compress : Family → m Y) (maxSteps : Nat) :
     Job I Y Family α → m α
   | .publicKeyTops => runTops collect withInitial advance maxSteps .publicKey

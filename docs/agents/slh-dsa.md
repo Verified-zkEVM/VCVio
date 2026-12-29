@@ -18,6 +18,85 @@ The names below are search terms in their linked source files. They identify def
 | Key generation and pure signing/verification, Algorithms 21, 22, 24 | `External.keygen` samples the three seeds. `keygenWithSeeds` accepts them as inputs. `signPureWithRandomizer` and `verifyPure` apply external framing. `verifyPureWire` runs `verifyPure` on an encoded public key and signature, and rejects either one if its length is wrong. The context limit is 255 bytes. Deterministic signing sets the FIPS 205 pseudocode input *opt_rand* to the public seed. The message PRF then computes the signature field `R` from the secret PRF key, this input and the framed message. [External interface](../../HashSig/SLHDSA/External.lean) · [Byte-level verification](../../HashSig/SLHDSA/External/Wire.lean) · [Approved wrappers](../../HashSig/SLHDSA/Concrete/Prehash.lean) |
 | HashSLH-DSA, Algorithms 23, 25 | The descriptor-based interface exposes the digest and OID. The concrete layer selects the algorithm, checks the digest strength and provides the deterministic wrapper `signDeterministicApproved`. [Descriptor semantics](../../HashSig/SLHDSA/External.lean) · [Prehash instantiation](../../HashSig/SLHDSA/Concrete/Prehash.lean) |
 | Section 11 and wire formats | Select an approved SHA2 or SHAKE primitive bundle and its matching canonical codec. These files connect typed keys and signatures to their byte representations. Shared hash implementations live under VCVio. [FIPS primitives](../../HashSig/SLHDSA/Concrete/FIPS.lean) · [Approved codecs](../../HashSig/SLHDSA/Concrete/Codec.lean) · [Shared hash algorithms](../../VCVio/Algorithms) |
+| Algorithms 18–20 as compiled code | `Concrete.approvedAlgorithms` is the three internal algorithms over an approved primitive bundle. It compiles to Keccak lane nodes at the SHAKE sets and reuses the public seed block at the SHA2 sets. `approvedAlgorithms_eq_approvedAlgorithmsLanes` proves the two equal on every input. `lake exe slhdsa_bench` times them. [Approved algorithms](../../HashSig/SLHDSA/Concrete/Approved.lean) · [Nodes as lanes](../../HashSig/SLHDSA/Concrete/ShakeLanes.lean) · [Maps of bundles](../../HashSig/SLHDSA/Primitives/Hom.lean) |
+
+## Running the approved algorithms
+
+For a named parameter set, use `Concrete.approvedAlgorithms set` for the internal interface.
+[Concrete.Prehash](../../HashSig/SLHDSA/Concrete/Prehash.lean) also exposes the external
+interface with that implementation.
+
+| Operation | Pure | Prehash |
+| --- | --- | --- |
+| Seeded key generation, secret key first | `Concrete.keygenWithSeedsApproved` | Same |
+| Deterministic signing | `Concrete.signPureDeterministicApproved` | `Concrete.Prehash.signDeterministicApproved` |
+| Signing with supplied randomness | `Concrete.signPureWithRandomizerApproved` | `Concrete.Prehash.signWithRandomizerApproved` |
+| Verification | `Concrete.verifyPureApproved` | `Concrete.Prehash.verifyApproved` |
+
+Each entry has an `_eq` theorem relating it to the generic external algorithm. The compiler
+substitutes whole function names. It can select the SHAKE lane implementation at
+`approvedAlgorithms` because that function takes the parameter set. A call to the generic
+`External.verifyPure` with a primitive bundle still uses that bundle. The
+[external tests](../../HashSigTest/SLHDSA/External.lean) check the compiled Lean IR for these
+calls. The proofs concern outputs, and the IR checks concern call targets. Neither establishes
+constant-time execution or erasure of secrets.
+
+To measure the cost of interpreting the oracle program, running it directly on byte vectors
+and specializing it to the approved set, use the following commands on the same CPU.
+The Lean benchmark reports elapsed means and checks the first key pair and signature across
+the three paths. OpenSSL's speed test uses its own inputs.
+[Measured timings and implementation choices](../design/slh-dsa-performance.md)
+
+```sh
+lake exe slhdsa_bench --compare SLH-DSA-SHAKE-128f
+openssl speed -elapsed SLH-DSA-SHAKE-128f
+```
+
+### Choosing an execution mode
+
+The approved entry points use serial code. At SHA2 sets the [prepared seed](../../HashSig/SLHDSA/Concrete/Sha2Seed.lean)
+holds the state after hashing the 64-byte public seed block. It is local to an operation.
+
+For parallel key generation and signing import
+[`HashSig.SLHDSA.Concrete.Parallel`](../../HashSig/SLHDSA/Concrete/Parallel.lean)
+and use `SLHDSA.Concrete.parallelAlgorithms set`. For four-way SHAKE WOTS+ leaves,
+import the optional [`HashSigWide`](../../HashSigWide.lean) library and use
+`SLHDSA.Concrete.wideAlgorithms false set` or `wideAlgorithms true set` to also run tasks.
+SHA2 retains the corresponding serial or parallel implementation. These are internal
+algorithms, so their signing input must already have the appropriate FIPS 205 framing.
+Verification follows the serial path in every mode.
+
+```sh
+LEAN_NUM_THREADS=6 lake exe slhdsa_bench --parallel SLH-DSA-SHA2-128f
+lake -R -KslhWide=slp exe slhdsa_bench --wide
+LEAN_NUM_THREADS=6 lake -R -KslhWide=native exe slhdsa_bench --wide-parallel
+lake -R build slhdsa_bench
+```
+
+The optional flags affect only `HashSigWide`. The `slp` setting tunes LLVM's vectorizer.
+The `native` setting additionally targets the build CPU and prefers 256-bit vectors.
+Use it only with a compatible compiler and CPU. The last command reloads Lake's
+configuration and restores ordinary compiler flags. Benchmark on the deployment CPU
+before choosing a mode. Each comparison checks the first encoded keys and signature.
+
+### Full ACVP replay
+
+The [vector workflow](../../.github/workflows/slh-dsa-vectors.yml) runs the full pinned corpus
+weekly and on manual dispatch. To replay it locally, use a directory outside the repository.
+Add `--set SLH-DSA-SHAKE-128s` to the last command for a single parameter set.
+
+```sh
+lake build slhdsa_byte_model_tests
+python3 scripts/fetch-slh-dsa-acvp-corpus.py /tmp/slhdsa-acvp
+python3 scripts/run-slh-dsa-acvp.py /tmp/slhdsa-acvp --jobs 4
+```
+
+The [driver](../../scripts/run-slh-dsa-acvp.py) verifies the six source digests before pairing
+prompts with results by group and case ID. Each of the twelve sets has 10 key generations,
+52 signatures and 42 verification cases, including short and long signatures. Some NIST
+prehash cases use a digest shorter than `2n` bytes. For these the test requires rejection
+by the checked API, then checks the ACVP result separately with descriptor-based framing.
+The strength check remains in force for callers of the approved API.
 
 ## Choosing a security theorem
 
@@ -90,7 +169,7 @@ For all six FIPS 205 SHA-2 sets, `Concrete.approvedPrimitives` selects `Concrete
 | --- | --- |
 | Hash functions | `algorithm_tests` runs NIST examples for SHA-256, SHA-512 and HMAC. Its MGF1 regression cases come from the RFC 8017 counter construction. [Vector provenance](../../VCVioTest/Algorithms/HashVectors/NOTICE.md) |
 | Section 11 functions | For each approved SHA-2 set, `slhdsa_primitive_tests` checks a fingerprint of the six function outputs on fixed inputs. The expected values come from an independent Python implementation of the Section 11 formulas. [Fingerprints and derivation](../../HashSigTest/SLHDSA/PrimitiveVectors/vectors.json) |
-| NIST ACVP records | `slhdsa_byte_model_tests` runs five internal-interface records each at SHA2-128f, where all six functions use SHA-256, and at SHA2-192f, where F and PRF use SHA-256 and H, T_ℓ, PRF_msg and H_msg use SHA-512. The records run through `approvedPrimitives` and `approvedWireCodec`. Each set checks the public and secret keys from one key generation, the exact signature bytes of one deterministic and one hedged signing, and the verdicts of `External.verifyInternalWire` on one accepted and one rejected full-length signature. The pinned corpus also has internal-interface records for SHA2-256f and the three slow sets, and external pure and prehash records for all six sets; the repository does not run them. [ACVP driver](../../HashSigTest/SLHDSA/ByteModel.lean) · [Fixtures and provenance](../../HashSigTest/SLHDSA/ByteModelVectors/NOTICE.md) |
+| NIST ACVP records | `slhdsa_byte_model_tests` runs five internal-interface records each at SHA2-128f, where all six functions use SHA-256, and at SHA2-192f, where F and PRF use SHA-256 and H, T_ℓ, PRF_msg and H_msg use SHA-512. The records run through `approvedPrimitives` and `approvedWireCodec`, once with the internal algorithms on byte vectors and once with the compiled `approvedAlgorithms`. Each set checks the public and secret keys from one key generation, the exact signature bytes of one deterministic and one hedged signing, and the verdicts of `External.verifyInternalWire` on one accepted and one rejected full-length signature. The full replay also checks SHA2-256f, the three slow sets and external pure and prehash records for all six sets. [ACVP driver](../../HashSigTest/SLHDSA/ByteModel.lean) · [Fixtures and provenance](../../HashSigTest/SLHDSA/ByteModelVectors/NOTICE.md) |
 | External interface | At SLH-DSA-SHA2-128f and SLH-DSA-SHAKE-128f, `slhdsa_external_tests` generates a key pair and round-trips deterministic pure and prehash signatures. It also checks rejection on tampering, a wrong message and an overlong context. The encoded pure signature also verifies under the encoded key, and a trailing byte on either one is rejected. These are self-consistency checks, not NIST records. [External-interface tests](../../HashSigTest/SLHDSA/External.lean) |
 | Wire format | At SHA2-128f, `slhdsa_data_codec_tests` verifies an encoded and decoded signature, rejects an extra byte at decoding, and rejects a same-length corruption at verification. [Wire tests](../../HashSigTest/SLHDSA/DataCodecTests.lean) |
 | Security model | The test library bounds forgery under separate hash and signing caps using the SHA-2 address and key types. It models the tweakable hash, H_msg and PRF_msg as independent random oracles. A byte-level reduction for the concrete SHA-2 construction remains open. The single-oracle theorems in `Security/ByteBound` and `Security/Wire` use SHAKE even when given dimensions shared with a SHA-2 set. [strongUnforgeableAdvantage_sha2_le](../../HashSigTest/SLHDSA/CoverageBound.lean) · [Wire theorems](../../HashSig/SLHDSA/Security/Wire.lean) |

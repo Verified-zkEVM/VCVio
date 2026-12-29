@@ -7,6 +7,8 @@ public import VCVio.Algorithms.IndexedChain.Basic
 public import VCVio.Algorithms.IndexedChain.Witnesses
 public import VCVio.Algorithms.Keccak
 public import VCVio.Algorithms.Keccak.Lanes
+public import VCVio.Algorithms.Keccak.Sponge
+public import VCVio.Algorithms.Keccak.SpongeLemmas
 public import VCVio.Algorithms.KeccakPrefix
 public import VCVio.Algorithms.RadixEncoding
 public import VCVio.Algorithms.Sha2
@@ -252,6 +254,7 @@ public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Climb
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Collision
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Congruence
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.EqDistTriple
+public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Map
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Monadic
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Option
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.OptionCoverage

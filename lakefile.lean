@@ -553,6 +553,20 @@ lean_exe slhdsa_wots_integration_tests where
   srcDir := "scripts"
   root := `SLHDSAWotsIntegrationTests
 
+/-- Timings of SHAKE256 and of the SLH-DSA internal algorithms. Not a test. -/
+lean_exe slhdsa_bench where
+  srcDir := "scripts"
+  root := `SLHDSABench
+
+/-- Optional four-way SHAKE WOTS+ leaves. LLVM tuning is local to this library. -/
+lean_lib HashSigWide where
+  moreLeancArgs :=
+    let slp := #["-mllvm", "-slp-threshold=-1000", "-mllvm", "-slp-recursion-max-depth=24"]
+    match get_config? slhWide with
+    | some "slp" => slp
+    | some "native" => slp ++ #["-march=native", "-mprefer-vector-width=256"]
+    | _ => #[]
+
 /-- Bounded XMSS construction, address-domain, and selected concrete-profile exercise. -/
 lean_exe slhdsa_xmss_tests where
   root := `HashSigTest.SLHDSA.XmssConstructionTests

@@ -83,6 +83,8 @@ deriving Repr, DecidableEq, Inhabited
 
 namespace Adrs
 
+open VCVio.Algorithms.Encoding
+
 /-- Two structured addresses are equal when all six encoded fields are equal. -/
 @[ext] theorem ext {a b : Adrs} (hlayer : a.layer = b.layer) (htree : a.tree = b.tree)
     (htype : a.type = b.type) (hword1 : a.word1 = b.word1) (hword2 : a.word2 = b.word2)
@@ -133,7 +135,7 @@ def setChainAddress (a : Adrs) (i : ℕ) : Adrs := { a with word2 := i }
 def setTreeHeight (a : Adrs) (z : ℕ) : Adrs := { a with word2 := z }
 
 /-- `ADRS.setHashAddress(i)` (word 3); aliases `setTreeIndex`. -/
-def setHashAddress (a : Adrs) (i : ℕ) : Adrs := { a with word3 := i }
+@[inline] def setHashAddress (a : Adrs) (i : ℕ) : Adrs := { a with word3 := i }
 
 /-- `ADRS.setTreeIndex(i)` (word 3); aliases `setHashAddress`. -/
 def setTreeIndex (a : Adrs) (i : ℕ) : Adrs := { a with word3 := i }
@@ -300,6 +302,62 @@ theorem compressSha2_injective_of_fits {a b : Adrs}
 /-- The full serialization packaged at its exact wire width. -/
 def toVector (a : Adrs) : Bytes 32 := ⟨a.toBytes.toArray, by simp⟩
 
+/-! ### The serialization from machine words
+
+`toBytes` computes each byte from a power of 256 on natural numbers. The compiled `toVector` cuts
+the fields into 32-bit words instead: the `@[csimp]` lemma `toVector_eq_toVectorWords` proves the
+two equal. -/
+
+/-- The four bytes of a word appended to `out`, most significant first. -/
+@[inline] def pushWord (out : Array Byte) (w : UInt32) : Array Byte :=
+  (((out.push (w >>> 24).toUInt8).push (w >>> 16).toUInt8).push (w >>> 8).toUInt8).push w.toUInt8
+
+/-- `toBytes` as an array, written a word at a time. -/
+def toWordBytes (a : Adrs) : Array Byte :=
+  let tree := a.tree.toUInt64
+  let out := pushWord (Array.mkEmpty 32) a.layer.toUInt32
+  let out := pushWord out (a.tree >>> 64).toUInt32
+  let out := pushWord out (tree >>> 32).toUInt32
+  let out := pushWord out tree.toUInt32
+  let out := pushWord out a.type.toUInt32
+  let out := pushWord out a.word1.toUInt32
+  let out := pushWord out a.word2.toUInt32
+  pushWord out a.word3.toUInt32
+
+/-- `pushWord` appends the low four bytes of a number. -/
+private theorem pushWord_toUInt32 (out : Array Byte) (x : ℕ) :
+    pushWord out x.toUInt32 = out ++ (toBytesBE x 4).toArray := by
+  apply Array.toList_inj.mp
+  simp [pushWord, toBytesBE, toByte, natToBytesBE_succ, natToBytesBE_zero, ← UInt8.toNat_inj,
+    Nat.shiftRight_eq_div_pow]
+  omega
+
+/-- Twelve bytes are three words. -/
+private theorem toBytesBE_twelve (x : ℕ) :
+    toBytesBE x 12 = toBytesBE (x >>> 64) 4 ++ toBytesBE (x >>> 32) 4 ++ toBytesBE x 4 := by
+  simp [toBytesBE, toByte, natToBytesBE_succ, natToBytesBE_zero, Nat.shiftRight_eq_div_pow,
+    Nat.div_div_eq_div_mul]
+
+/-- Bits 32 to 63 of a number, read from its low 64 bits. -/
+private theorem toUInt32_toUInt64_shiftRight (x : ℕ) :
+    (x.toUInt64 >>> 32).toUInt32 = (x >>> 32).toUInt32 := by
+  apply UInt32.toNat_inj.mp
+  simp [Nat.shiftRight_eq_div_pow]
+  omega
+
+/-- `toWordBytes` computes the bytes of `toBytes`. -/
+theorem toArray_toBytes (a : Adrs) : a.toBytes.toArray = a.toWordBytes := by
+  simp [toBytes, toWordBytes, toBytesBE_twelve, toUInt32_toUInt64_shiftRight, pushWord_toUInt32]
+
+/-- `toVector` from the words of the fields. -/
+def toVectorWords (a : Adrs) : Bytes 32 :=
+  ⟨a.toWordBytes, by simp [← toArray_toBytes]⟩
+
+/-- Calls of `toVector` compile as calls of `toVectorWords`. -/
+@[csimp] theorem toVector_eq_toVectorWords : @toVector = @toVectorWords := by
+  funext a
+  simp [toVector, toVectorWords, toArray_toBytes]
+
 /-- Parse the six ADRS fields from an exact 32-byte carrier. -/
 def fromVector (bytes : Bytes 32) : Adrs :=
   let raw := bytes.toList
@@ -428,6 +486,26 @@ theorem toWire_value (a : Adrs) (h : a.isCanonical = true) :
     (toWire a h).value = a := by
   exact fromVector_toVector_of_isCanonical a h
 
+/-- SHA-2 address bytes, with one byte each for the layer and type and two tree words. -/
+def compressedWordBytes (a : Adrs) : Array Byte :=
+  let tree := a.tree.toUInt64
+  let out := (Array.mkEmpty 22).push a.layer.toUInt8
+  let out := pushWord out (tree >>> 32).toUInt32
+  let out := (pushWord out tree.toUInt32).push a.type.toUInt8
+  let out := pushWord out a.word1.toUInt32
+  let out := pushWord out a.word2.toUInt32
+  pushWord out a.word3.toUInt32
+
+theorem toArray_compressSha2 (a : Adrs) : a.compressSha2.toArray = a.compressedWordBytes := by
+  have eight (x : ℕ) : toBytesBE x 8 = toBytesBE (x >>> 32) 4 ++ toBytesBE x 4 := by
+    simp [toBytesBE, toByte, natToBytesBE_succ, natToBytesBE_zero, Nat.shiftRight_eq_div_pow,
+      Nat.div_div_eq_div_mul]
+  have one (x : ℕ) : toBytesBE x 1 = [x.toUInt8] := by
+    simp [toBytesBE, toByte, natToBytesBE_succ, natToBytesBE_zero]
+  apply Array.toList_inj.mp
+  simp [compressSha2, compressedWordBytes, toUInt32_toUInt64_shiftRight, pushWord_toUInt32,
+    eight, one]
+
 /-- SHA-2 compression additionally requires that layer and tree fit the narrower ADRSc fields. -/
 def compressSha2Checked (a : Adrs) : Except CodecError (Bytes 22) :=
   if !a.isCanonical then
@@ -438,6 +516,22 @@ def compressSha2Checked (a : Adrs) : Except CodecError (Bytes 22) :=
     .error (.outOfRange 8 a.tree)
   else
     .ok ⟨a.compressSha2.toArray, by simp⟩
+
+/-- Checked compression with the same error order and a single output array. -/
+def compressSha2CheckedWords (a : Adrs) : Except CodecError (Bytes 22) :=
+  if !a.isCanonical then
+    .error .noncanonicalAddress
+  else if !Fits 1 a.layer then
+    .error (.outOfRange 1 a.layer)
+  else if !Fits 8 a.tree then
+    .error (.outOfRange 8 a.tree)
+  else
+    .ok ⟨a.compressedWordBytes, by simp [← toArray_compressSha2]⟩
+
+@[csimp] theorem compressSha2Checked_eq_compressSha2CheckedWords :
+    @compressSha2Checked = @compressSha2CheckedWords := by
+  funext a
+  simp [compressSha2Checked, compressSha2CheckedWords, toArray_compressSha2]
 
 end Adrs
 
