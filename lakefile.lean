@@ -553,6 +553,11 @@ lean_exe slhdsa_wots_integration_tests where
   srcDir := "scripts"
   root := `SLHDSAWotsIntegrationTests
 
+/-- Timings of SHAKE256 and of the SLH-DSA internal algorithms. Not a test. -/
+lean_exe slhdsa_bench where
+  srcDir := "scripts"
+  root := `SLHDSABench
+
 /-- Bounded XMSS construction, address-domain, and selected concrete-profile exercise. -/
 lean_exe slhdsa_xmss_tests where
   root := `HashSigTest.SLHDSA.XmssConstructionTests
