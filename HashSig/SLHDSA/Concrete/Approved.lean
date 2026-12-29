@@ -7,12 +7,13 @@ Authors: Nicolas Consigny
 module
 
 public import HashSig.SLHDSA.Concrete.ShakeLanes
+public import HashSig.SLHDSA.Concrete.Sha2Seed
 
 /-!
 # The internal algorithms at the approved parameter sets
 
 `approvedAlgorithms set` is FIPS 205 Algorithms 18 to 20 at an approved parameter set, over
-`approvedPrimitives set`. At the SHAKE sets it compiles to `laneAlgorithms`.
+`approvedPrimitives set`. It compiles to `laneAlgorithms` for SHAKE and `seedAlgorithms` for SHA2.
 
 `approvedAlgorithms_eq_approvedAlgorithmsLanes` states that the two are equal, at every set and on
 every input. A reader who wants to know what the algorithms compute reads `approvedAlgorithms`: the
@@ -28,12 +29,13 @@ namespace SLHDSA.Concrete
     GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set) :=
   GeneralScheme.internalAlgorithms set.validatedParams (approvedPrimitives set)
 
-/-- `approvedAlgorithms`, on nodes of lanes at the SHAKE sets. -/
+/-- `approvedAlgorithms`, with SHAKE lane nodes and prepared SHA2 public seeds. -/
 def approvedAlgorithmsLanes : (set : FipsParameterSet) →
     GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set)
   | .SLHDSA_SHAKE_128s | .SLHDSA_SHAKE_128f | .SLHDSA_SHAKE_192s | .SLHDSA_SHAKE_192f
   | .SLHDSA_SHAKE_256s | .SLHDSA_SHAKE_256f => laneAlgorithms _ (by decide)
-  | set => GeneralScheme.internalAlgorithms set.validatedParams (approvedPrimitives set)
+  | .SLHDSA_SHA2_128s | .SLHDSA_SHA2_128f | .SLHDSA_SHA2_192s | .SLHDSA_SHA2_192f
+  | .SLHDSA_SHA2_256s | .SLHDSA_SHA2_256f => seedAlgorithms _ (by decide)
 
 /-- Calls of `approvedAlgorithms` compile as calls of `approvedAlgorithmsLanes`. -/
 @[csimp] theorem approvedAlgorithms_eq_approvedAlgorithmsLanes :
@@ -42,6 +44,6 @@ def approvedAlgorithmsLanes : (set : FipsParameterSet) →
   cases set with
   | SLHDSA_SHAKE_128s | SLHDSA_SHAKE_128f | SLHDSA_SHAKE_192s | SLHDSA_SHAKE_192f
   | SLHDSA_SHAKE_256s | SLHDSA_SHAKE_256f => exact (laneAlgorithms_eq _ _).symm
-  | _ => rfl
+  | _ => exact (seedAlgorithms_eq _ _).symm
 
 end SLHDSA.Concrete
