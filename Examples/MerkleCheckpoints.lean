@@ -8,6 +8,7 @@ module
 
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.DelayedObservation
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.RomRuntime
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Auxiliary
 import VCVio.EvalDist.Monad.UniformTable
 
 /-!
@@ -19,10 +20,10 @@ term is exactly one half. Honest construction and batch verification also demons
 why fresh random responses across phases differ from one retained random function:
 shared-cache acceptance is one, whereas resampling gives one half.
 
-The last section runs the game in the random oracle model with a private fair coin, drawn before
-the game, that decides whether the adversary makes the late query and opens. The checkpoint still
-extracts the frozen tree, the frozen-checkpoint failure and the drift become one quarter, and the
-terminal-log observer still reports zero.
+A fair private draw either before commitment or after the checkpoint decides whether the
+adversary makes a late query and opens. The checkpoint always extracts the frozen tree.
+The frozen failure and drift each have probability one quarter. The terminal observer reports
+zero. A separate example freezes two roots after a repeated read inside an auxiliary handler.
 -/
 
 public section
@@ -419,5 +420,150 @@ theorem coinGame_strongBound :
     3 (fun coin _ => coinAdversary_prefixQueryBound coin)
     (fun coin _ => coinAdversary_verifierQueryBound coin) (fun tag => by cases tag; decide) le_rfl
     le_rfl
+
+/-! ## A draw after publishing the root -/
+
+open OracleComp.RandomizedPrefix
+
+/-- Stop immediately after the first root. The choice to read later belongs to
+the opening program, after the root has already been frozen. -/
+abbrev lateCoin : MoveAdversary Query Bool config where
+  State := Unit
+  initial := ()
+  move _ _ _ := pure ⟨[((), false)], (), true⟩
+  opening _ _ := do
+    let b ← (Spec Query Bool).query (.inl 1)
+    if b.val = 0 then
+      let _ ← (Spec Query Bool).query (.inr (false, false))
+      pure [claim]
+    else pure []
+
+/-- With no calls in commitment, the draw commutes with the frozen snapshot. -/
+theorem lateCoin_eq : run (lateCoin.inner model 3) ∅ = coinGame := by
+  change run (lateCoin.finish model () extractorState) ∅ = _
+  unfold MoveAdversary.finish
+  erw [logged_coin]
+  have step (k : Fin 2 → Program Query Bool (Transcript Unit Query Unit Bool config)) :
+      run (liftM ((Spec Query Bool).query (.inl 1)) >>= k) ∅ =
+        (liftM (unifSpec.query 1) : ProbComp (Fin 2)) >>= fun b => run (k b) ∅ := by
+    simp only [run, simulateQ_bind, simulateQ_spec_query, StateT.run'_eq, StateT.run_bind,
+      map_bind, romImpl, QueryImpl.add_apply_inl, unifFwdImpl]
+    rfl
+  have hb : ($ᵗ Bool) = (fun b : Fin 2 => (FinEnum.equiv (α := Bool)).symm b) <$>
+      (liftM (unifSpec.query 1) : ProbComp (Fin 2)) := rfl
+  rw [step, coinGame_eq, hb, bind_map_left]
+  congr 1
+  funext b
+  fin_cases b
+  · trans run (adversary.toMoves.inner model 1) ∅
+    · rfl
+    · rw [Adversary.toMoves_inner]
+      rfl
+  · trans run (quietAdversary.toMoves.inner model 1) ∅
+    · rfl
+    · rw [Adversary.toMoves_inner]
+      rfl
+
+theorem lateCoin_bounded : lateCoin.Bounded 3 3 1 1 1 := by
+  change IsQueryBoundP (lateCoin.account () extractorState) (·.isRight) 1 ∧
+    ∀ z ∈ support (lateCoin.account () extractorState), MoveAdversary.Within 3 1 1 z
+  constructor
+  · rw [MoveAdversary.account, isQueryBoundP_map_iff]
+    simp only [isQueryBoundP_query_bind_iff]
+    refine ⟨by simp, fun b => ?_⟩
+    split
+    · exact (isQueryBoundP_query_bind_iff _ _ _ _).mpr
+        ⟨by simp, fun _ => isQueryBoundP_pure ..⟩
+    · exact isQueryBoundP_pure ..
+  · intro z hz
+    rw [MoveAdversary.account, support_map] at hz
+    obtain ⟨claims, h, rfl⟩ := hz
+    refine ⟨show extractorState.totalNodeBudget ≤ 3 by decide,
+      show extractorState.checkpoints.length ≤ 1 by decide, ?_⟩
+    change claimsQueryCount claims ≤ 1
+    rw [mem_support_bind_iff] at h
+    obtain ⟨b, _, hb⟩ := h
+    split at hb
+    · obtain ⟨_, _, hp⟩ := (mem_support_bind_iff _ _ _).mp hb
+      rw [mem_support_pure_iff] at hp
+      subst claims
+      decide
+    · rw [mem_support_pure_iff] at hb
+      subst claims
+      decide
+
+theorem lateCoin_total_insufficient :
+    ¬ IsTotalQueryBound (lateCoin.account () extractorState) 1 := by
+  rw [MoveAdversary.account, isTotalQueryBound_map_iff]
+  intro h
+  have hhash := (isTotalQueryBound_query_bind_iff.mp h).2 (0 : Fin 2)
+  change IsTotalQueryBound (liftM ((Spec Query Bool).query (.inr (false, false))) >>=
+    fun _ => pure [claim]) 0 at hhash
+  exact Nat.lt_irrefl 0 (isTotalQueryBound_query_bind_iff.mp hhash).1
+
+theorem lateCoin_strongBound :
+    Pr{let z ← run (lateCoin.inner model 3) ∅}[
+      Transcript.HasAnyCheckpointExtractionDisagreement model z] ≤
+      (multiCheckpointROMErrorNumerator 3 1 1 1 : ENNReal) * (Nat.card Bool : ENNReal)⁻¹ :=
+  lateCoin.rom_bound model 3 1 1 3 1 lateCoin_bounded
+
+theorem lateCoin_probabilities :
+    𝒟[run (lateCoin.inner model 3) ∅] {tr | tr.extractorState = extractorState} = 1 ∧
+    𝒟[run (lateCoin.inner model 3) ∅] {tr | tr.HasOpeningOrEqualRootDisagreement model} =
+      (1 : ENNReal) / 4 ∧
+    𝒟[run (lateCoin.inner model 3) ∅] {tr | LateOpeningFailure model.view tr} = 0 ∧
+    𝒟[run (lateCoin.inner model 3) ∅] {tr | Drift model.view tr} = (1 : ENNReal) / 4 := by
+  rw [lateCoin_eq]
+  exact ⟨coinGame_extractorState, coinGame_publicFailure, coinGame_lateFailure, coinGame_drift⟩
+
+/-! ## Two simultaneous roots after one auxiliary request -/
+
+/-- One auxiliary request issues two reads of the same key. -/
+abbrev doubleRead : AuxiliaryAdversary Query Bool Unit config (Unit →ₒ Bool) where
+  State := Unit
+  initial := ()
+  initialAux := ()
+  handler _ := ⟨fun _ => do
+    let _ ← (Spec Query Bool).query (.inr (false, true))
+    (Spec Query Bool).query (.inr (false, true))⟩
+  move _ _ _ := do
+    let b ← (Spec Query Bool + (Unit →ₒ Bool)).query (.inr ())
+    pure ⟨[((), false), ((), b)], (), true⟩
+  opening _ _ := pure []
+
+/-- Both checkpoints include the second read. The stop flag prevents all
+remaining moves even when the supplied horizon is larger. -/
+theorem doubleRead_history :
+    doubleRead.inline.play doubleRead.inline.account 4 0 doubleRead.inline.initial .empty =
+      (do
+        let b ← (Spec Query Bool).query (.inr (false, true))
+        let d ← (Spec Query Bool).query (.inr (false, true))
+        let l : Log Query Bool := [⟨(false, true), b⟩, ⟨(false, true), d⟩]
+        let s : ExtractorState Unit Query Unit Bool config :=
+          ⟨l, [⟨(), ⟨false, l⟩⟩, ⟨(), ⟨d, l⟩⟩]⟩
+        pure (s, [])) := by
+  rfl
+
+theorem doubleRead_bounded : doubleRead.inline.Bounded 4 6 2 0 2 := by
+  unfold MoveAdversary.Bounded
+  rw [doubleRead_history]
+  constructor
+  · refine (isQueryBoundP_query_bind_iff _ _ _ _).mpr ⟨by simp, fun b => ?_⟩
+    exact (isQueryBoundP_query_bind_iff _ _ _ _).mpr
+      ⟨by simp, fun d => isQueryBoundP_pure ..⟩
+  · intro z hz
+    obtain ⟨b, _, hb⟩ := (mem_support_bind_iff _ _ _).mp hz
+    obtain ⟨d, _, hd⟩ := (mem_support_bind_iff _ _ _).mp hb
+    rw [mem_support_pure_iff] at hd
+    subst z
+    exact ⟨show 6 ≤ 6 from le_rfl, le_rfl, le_rfl⟩
+
+theorem doubleRead_needs_both :
+    ¬ IsQueryBoundP (doubleRead.inline.play doubleRead.inline.account 4 0
+      doubleRead.inline.initial .empty) (·.isRight) 1 := by
+  rw [doubleRead_history, isQueryBoundP_query_bind_iff]
+  intro h
+  have := (isQueryBoundP_query_bind_iff _ _ _ _).mp (h.2 false)
+  simpa using this.1
 
 end MerkleCheckpoints

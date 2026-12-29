@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineBound
+public import VCVio.OracleComp.QueryTracking.RandomizedPrefix
 public import PolyFun.PFunctor.Free.Measure.EvalDist
 public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
 public import Mathlib.MeasureTheory.Measure.Prod
@@ -98,5 +99,38 @@ example : adaptivePrefixCost targets 1 (twoReads true) 2 0 ∅ = 4 := by
     PFunctor.FreeM.wpFold_lift, adaptivePrefixStep, Finset.sup_const Finset.univ_nonempty]
 
 example : adaptivePrefixPotential targets 1 2 0 = 6 := by decide +kernel
+
+open OracleComp.RandomizedPrefix
+
+/-- The first call fills one cell. A private bit then selects a repeated or fresh read. -/
+private def mixedReads : Program Bool (Fin 8) Unit := do
+  let _ ← (Spec Bool (Fin 8)).query (.inr false)
+  let b ← (Spec Bool (Fin 8)).query (.inl 1)
+  let _ ← (Spec Bool (Fin 8)).query (.inr (b.val == 1))
+  pure ()
+
+example : cost (fun j _ => j) mixedReads
+    (fun _ m j _ _ => (targets j * (m + 1) : ℕ)) 2 0 ∅ [] * (8 : ENNReal)⁻¹ = 7 / 16 := by
+  let f := fun (y : Fin 8) (b : Fin 2) =>
+    costStep (D := Bool) (Y := Fin 8) (fun j _ => j) (.inr (b.val == 1))
+      (fun _ m j _ _ => (targets j * (m + 1) : ℕ)) 1 1
+      ((∅ : Cache Bool (Fin 8)).cacheQuery false y) [⟨false, y⟩]
+  change ((↑(0 : ℕ) : ENNReal) + ⨆ y, ∫⁻ b, f y b ∂𝒟[ProbComp.uniformFin 1]) * _ = _
+  have h (y : Fin 8) : ∫⁻ b, f y b ∂𝒟[ProbComp.uniformFin 1] = (7 : ENNReal) / 2 := by
+    rw [ProbComp.lintegral_evalDist_uniformFin, Fin.sum_univ_two]
+    have hz : f y 0 = 3 := by
+      change (↑(3 : ℕ) : ENNReal) = 3
+      norm_num
+    rw [hz]
+    norm_num [f, costStep, targets]
+  simp only [h, iSup_const, Nat.cast_zero, zero_add]
+  apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
+  norm_num [ENNReal.toReal_mul, ENNReal.toReal_div]
+
+-- A zero hash budget still admits private draws.
+example : IsQueryBoundP (liftM ((Spec Bool (Fin 8)).query (.inl 1)) >>=
+    fun _ => pure () : Program Bool (Fin 8) Unit) (·.isRight) 0 := by
+  rw [isQueryBoundP_query_bind_iff]
+  exact ⟨by simp, fun _ => isQueryBoundP_pure ..⟩
 
 end VCVioTest.AdaptiveMeasure
