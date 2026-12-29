@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import ToMathlib.Algebra.BigOperators.Finset
 public import ToMathlib.Algebra.MvPolynomial.SchwartzZippel
@@ -78,6 +78,7 @@ public import ToMathlib.MeasureTheory.Measure.UniformTable.Disclosure
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Encoding
 public import ToMathlib.MeasureTheory.Measure.UniformTable.PlantedTarget
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Target
+public import ToMathlib.Order.Interval.Basic
 public import ToMathlib.Order.RelClasses
 public import ToMathlib.OrderEnrichedCategory
 public import ToMathlib.Probability.Divergence.Renyi

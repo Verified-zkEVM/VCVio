@@ -125,13 +125,20 @@ theorem isProbabilityMeasure_truncateMeasure [∀ a, DiscreteMeasurableSpace (P.
 /-- Returned-output mass at finite fuel is at most one. -/
 theorem outputMeasure_apply_univ_le_one [∀ a, DiscreteMeasurableSpace (P.B a)]
     [MeasurableSpace β] (k : ℕ) (computation : Resumption P β) :
-    outputMeasure k computation Set.univ ≤ 1 := by
-  calc
-    outputMeasure k computation Set.univ ≤ truncateMeasure k computation Set.univ :=
-      Measure.dropNone_apply_univ_le _
-    _ = 1 := (isProbabilityMeasure_truncateMeasure k computation).measure_univ
+    outputMeasure k computation Set.univ ≤ 1 :=
+  (Measure.dropNone_apply_univ_le _).trans_eq
+    (isProbabilityMeasure_truncateMeasure k computation).measure_univ
 
 /-! ## The returned-output limit -/
+
+omit [∀ a, MeasurableSpace (P.B a)] [P.AnswerMeasure] in
+/-- A resumption returns a value or makes a visible query. -/
+private theorem eq_pure_or_eq_query (computation : Resumption P β) :
+    (∃ result, computation = pure result) ∨
+      ∃ position next, computation = query position next := by
+  rcases h : dest computation with result | node
+  · exact .inl ⟨result, eq_of_dest_eq (by simpa using h)⟩
+  · exact .inr ⟨node.fst, node.snd, eq_of_dest_eq (by simpa using h)⟩
 
 /-- Returned-output mass grows monotonically as more visible queries are observed. -/
 theorem outputMeasure_le_succ [∀ a, DiscreteMeasurableSpace (P.B a)]
@@ -139,30 +146,14 @@ theorem outputMeasure_le_succ [∀ a, DiscreteMeasurableSpace (P.B a)]
     outputMeasure k computation ≤ outputMeasure (k + 1) computation := by
   induction k generalizing computation with
   | zero =>
-      rcases hdest : dest computation with result | node
-      · have hcomputation : computation = pure (p := P) result :=
-          eq_of_dest_eq (by simpa using hdest)
-        subst computation
-        simp
-      · have hcomputation : computation = query node.fst node.snd :=
-          eq_of_dest_eq (by simpa using hdest)
-        subst computation
-        rw [outputMeasure_query_zero]
-        exact bot_le
+      obtain ⟨_, rfl⟩ | ⟨_, _, rfl⟩ := eq_pure_or_eq_query computation <;>
+        simp [outputMeasure_query_zero, Measure.zero_le]
   | succ k ih =>
-      rcases hdest : dest computation with result | node
-      · have hcomputation : computation = pure (p := P) result :=
-          eq_of_dest_eq (by simpa using hdest)
-        subst computation
-        simp
-      · have hcomputation : computation = query node.fst node.snd :=
-          eq_of_dest_eq (by simpa using hdest)
-        subst computation
-        rw [outputMeasure_query_succ, outputMeasure_query_succ]
-        gcongr with direction
-        · exact Measurable.of_discrete.aemeasurable
-        · exact Measurable.of_discrete.aemeasurable
-        · exact ih (node.snd direction)
+      obtain ⟨_, rfl⟩ | ⟨_, next, rfl⟩ := eq_pure_or_eq_query computation
+      · simp
+      · rw [outputMeasure_query_succ, outputMeasure_query_succ]
+        exact Measure.bind_mono_right_of_forall Measurable.of_discrete.aemeasurable
+          Measurable.of_discrete.aemeasurable fun direction => ih (next direction)
 
 /-- The finite returned-output observations form an increasing sequence of measures. -/
 theorem monotone_outputMeasure [∀ a, DiscreteMeasurableSpace (P.B a)]
@@ -226,16 +217,8 @@ theorem outputMeasure_toResumption (c : FreeM P α) {k : ℕ}
 theorem returnedMeasure_toResumption (c : FreeM P α) {k : ℕ}
     (h : c.IsTotalRollBound k) :
     Resumption.returnedMeasure (FreeM.toResumption c) = FreeM.denote c := by
-  apply le_antisymm
-  · apply iSup_le
-    intro j
-    calc
-      Resumption.outputMeasure j (FreeM.toResumption c) ≤
-          Resumption.outputMeasure (max j k) (FreeM.toResumption c) :=
-        Resumption.monotone_outputMeasure _ (le_max_left j k)
-      _ = FreeM.denote c := outputMeasure_toResumption c (h.mono (le_max_right j k))
-  · rw [← outputMeasure_toResumption c h]
-    exact Resumption.outputMeasure_le_returnedMeasure k _
+  rw [Resumption.returnedMeasure, ← (Resumption.monotone_outputMeasure _).iSup_nat_add k]
+  simp [outputMeasure_toResumption c (h.mono (Nat.le_add_left k _))]
 
 end FinitePrograms
 

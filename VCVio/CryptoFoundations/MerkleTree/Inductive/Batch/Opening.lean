@@ -6,7 +6,6 @@ Authors: Quang Dao
 
 module
 
-
 public import VCVio.CryptoFoundations.MerkleTree.Inductive.Batch.Map
 
 /-!

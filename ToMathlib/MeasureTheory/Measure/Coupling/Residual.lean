@@ -50,9 +50,7 @@ theorem of_restrict (hc : IsCoupling c μ ν) {good : Set (α × β)}
     (hgood : MeasurableSet good) :
     IsSubcouplingWithResidual (c.restrict good) (c.restrict goodᶜ).fst μ ν := by
   constructor
-  · rw [Measure.fst, Measure.fst, ← Measure.map_add _ _ measurable_fst,
-      Measure.restrict_add_restrict_compl hgood]
-    exact hc.fst_eq
+  · rw [← Measure.fst_add, Measure.restrict_add_restrict_compl hgood, hc.fst_eq]
   · exact (Measure.map_mono Measure.restrict_le_self measurable_snd).trans_eq hc.snd_eq
 
 /-- Sequential substitution propagates old residual mass and accumulates conditional residuals.
@@ -87,8 +85,7 @@ theorem event_le (hc : IsSubcouplingWithResidual c r μ ν)
     (h : ∀ᵐ z ∂c, z.1 ∈ s → z.2 ∈ t ∨ z ∈ bad) :
     μ s ≤ ν t + c bad + r Set.univ := by
   have hmatched : c.fst s ≤ c.snd t + c bad := by
-    rw [Measure.fst, Measure.snd, map_apply measurable_fst hs,
-      map_apply measurable_snd ht]
+    rw [Measure.fst_apply hs, Measure.snd_apply ht]
     exact (measure_mono_ae (s := Prod.fst ⁻¹' s) (t := (Prod.snd ⁻¹' t) ∪ bad) h).trans
       (measure_union_le _ _)
   rw [← hc.fst_add_residual, add_apply]

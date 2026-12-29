@@ -197,6 +197,16 @@ lemma boolBias_le_add_two_mul_boolDist (μ ν : Measure Bool) [IsProbabilityMeas
     _ = ν.boolBias + 2 * μ.boolDist ν := by
         rw [boolBias_eq_two_mul_absDiff_half_of_isProbabilityMeasure ν, mul_add, add_comm]
 
+/-- The Boolean bias of the first measure of a hybrid sequence is at most the bias of the last one
+plus twice the sum of the Boolean distances between adjacent hybrids.
+
+This adapts boolBias_hybrid_le_add_two_mul_sum_range in Google DeepMind's code-verification
+repository at `808b4b7` (`Computational/Proofs/GameHop/GlobalHybrid.lean`). -/
+lemma boolBias_le_add_two_mul_sum_range (μ : ℕ → Measure Bool) [∀ i, IsProbabilityMeasure (μ i)]
+    (q : ℕ) : (μ 0).boolBias ≤
+      (μ q).boolBias + 2 * ∑ i ∈ Finset.range q, (μ i).boolDist (μ (i + 1)) := by
+  grw [boolBias_le_add_two_mul_boolDist (μ 0) (μ q), boolDist_le_sum_range μ q]
+
 /-- A fair hidden-bit guessing experiment has the event distance of its two total branches. -/
 lemma boolBias_bind_coin (coin μ ν : Measure Bool)
     (hcT : coin {true} = 1 / 2) (hcF : coin {false} = 1 / 2)

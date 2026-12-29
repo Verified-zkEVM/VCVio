@@ -278,7 +278,7 @@ def cellSplit (eR : Rg ≃ (K → Cell) × G) (key : K) :
     obtain ⟨⟨y, c⟩, q, s, f, g⟩ := b
     simp only [Equiv.funSplitAt_symm_apply, Equiv.apply_symm_apply, Prod.mk.injEq, dite_true,
       true_and, and_true]
-    exact funext fun j : {j // j ≠ key} ↦ by simp [j.2]
+    exact funext fun j : {j // j ≠ key} ↦ by simp [j.property]
 
 /-- The rest of `cellSplit` keeps the control and the private register. -/
 theorem cellSplit_snd (eR : Rg ≃ (K → Cell) × G) (key : K) (a : (Q × Yr) × (S × Rg)) :

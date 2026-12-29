@@ -160,7 +160,7 @@ theorem read_branch (x : Addr) (B : QReg) (a : Ans) :
   ext ⟨b, d⟩ ⟨b', d'⟩
   simp [MatrixMap.conj_apply, Matrix.mul_apply, Fintype.sum_prod_type,
     Matrix.one_apply, QuantumRuntime.queryEquivIn, QuantumRuntime.queryEquivOut,
-    Equiv.uniqueProd, apply_ite (starRingEnd ℂ)]
+    Equiv.uniqueProd]
 
 /-- A runtime read with any reference register is lossless. -/
 theorem lossless_read (x : Addr) (B : QReg) : (E.read H x B).Lossless :=

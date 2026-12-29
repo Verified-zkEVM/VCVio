@@ -78,10 +78,8 @@ theorem PerfectlyComplete.verify
     (c : Chal) (p : Resp) (hp : p ∈ support (σ.respond x w sc c)) :
     σ.verify x pc c p = true := by
   apply (evalDist_apply_setOf_eq_one_iff_forall_mem_support _ (· = true)).mp (hc x w hrel c)
-  rw [mem_support_bind_iff]
-  refine ⟨(pc, sc), hpc, ?_⟩
-  rw [mem_support_bind_iff]
-  exact ⟨p, hp, by simp⟩
+  simp only [mem_support_bind_iff]
+  exact ⟨(pc, sc), hpc, p, hp, by simp⟩
 
 /-- Challenge restriction preserves perfect completeness, including non-surjective maps: the
 restricted protocol runs the original one on the encoded challenge. -/
@@ -128,9 +126,8 @@ def restrictChallenges
 theorem SpeciallySoundAt.restrictChallenges [MonadAttach m]
     {σ : SigmaProtocol m Stmt Wit Commit PrvState Chal Resp rel} {x : Stmt}
     (hss : σ.SpeciallySoundAt x) (encode : C → Chal) (hinj : Function.Injective encode) :
-    (σ.restrictChallenges encode).SpeciallySoundAt x := by
-  intro pc c₁ c₂ p₁ p₂ hne hv₁ hv₂ w hw
-  exact hss pc (encode c₁) (encode c₂) p₁ p₂ (hinj.ne hne) hv₁ hv₂ w hw
+    (σ.restrictChallenges encode).SpeciallySoundAt x :=
+  fun pc c₁ c₂ p₁ p₂ hne => hss pc (encode c₁) (encode c₂) p₁ p₂ (hinj.ne hne)
 
 /-- Injective challenge restriction preserves special soundness at every statement. -/
 theorem SpeciallySound.restrictChallenges [MonadAttach m]

@@ -78,7 +78,7 @@ successful mass. The weaker constant-allowance and disagreement/bad-world rules 
 same argument.
 
 `AddWriterT.expectedCost` integrates the cost marginal on the chosen cost space. Weighted
-query-cost and CostModel expectations use this same definition. Pathwise expectation bounds
+query-cost and instrumented-run expectations use this same definition. Pathwise expectation bounds
 need a measurable valuation; upper bounds permit failure, while lower and exact bounds require
 `IsProbabilityMeasure` on the actual cost marginal. A valuation constant on reachable costs
 integrates to its value times successful mass. Structural constant-cost laws need no attachment;

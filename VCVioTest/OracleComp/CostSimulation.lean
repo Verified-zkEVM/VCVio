@@ -30,12 +30,12 @@ abbrev signature : OracleSpec Bool := fun _ => Bool
 abbrev Profile := Bool → Nat
 
 /-- A target query charges one unit at its own label. -/
-def targetCost : CostModel signature Profile :=
-  ⟨fun label coordinate => if coordinate = label then 1 else 0⟩
+def targetCost : signature.Domain → Profile :=
+  (fun label coordinate => if coordinate = label then 1 else 0)
 
 /-- A source query pays for two target queries at its own label. -/
-def sourceCost : CostModel signature Profile :=
-  ⟨fun label coordinate => if coordinate = label then 2 else 0⟩
+def sourceCost : signature.Domain → Profile :=
+  (fun label coordinate => if coordinate = label then 2 else 0)
 
 /-- Each source query retains the second of two target replies at its own label. -/
 def route : QueryImpl signature (OracleComp signature) where
@@ -50,10 +50,10 @@ def program : OracleComp signature Bool := do
 
 /-- The actual route's repeated queries fit the source query's two-unit charge. -/
 theorem route_bound (label : Bool) :
-    WorstCaseCostBound (route label) targetCost (sourceCost.queryCost label) := by
+    WorstCaseCostBound (route label) targetCost (sourceCost label) := by
   have hquery := worstCaseCostBound_query label targetCost
-  have hcost : targetCost.queryCost label + targetCost.queryCost label =
-      sourceCost.queryCost label := by
+  have hcost : targetCost label + targetCost label =
+      sourceCost label := by
     funext coordinate
     by_cases h : coordinate = label <;> simp [targetCost, sourceCost, h]
   simpa only [route, hcost, WorstCaseCostBound, AddWriterT.PathwiseCostAtMost] using
@@ -62,7 +62,7 @@ theorem route_bound (label : Bool) :
 /-- Two repeated calls do not fit a single unit at their observed coordinate. -/
 example : ¬ WorstCaseCostBound (route false) targetCost (fun _ => 1) := by
   intro bound
-  have member : (false, Multiplicative.ofAdd (targetCost.queryCost false)) ∈
+  have member : (false, Multiplicative.ofAdd (targetCost false)) ∈
       support (costDist (signature.query false : OracleComp signature Bool) targetCost) := by
     rw [costDist_query]
     simp
@@ -80,7 +80,7 @@ theorem program_bound : WorstCaseCostBound program sourceCost bound := by
         (fun _ => 2) := by
     refine (worstCaseCostBound_query reply sourceCost).mono fun coordinate => ?_
     by_cases h : coordinate = reply <;> simp [sourceCost, h]
-  have hcost : sourceCost.queryCost false + (fun _ => 2) = bound := by
+  have hcost : sourceCost false + (fun _ => 2) = bound := by
     funext coordinate
     cases coordinate <;> rfl
   simpa only [program, hcost, WorstCaseCostBound, AddWriterT.PathwiseCostAtMost] using
@@ -105,7 +105,7 @@ example (result : Bool × Multiplicative Profile)
 /-- Execute the actual route with a handler returning the same fixed bit at every query. -/
 def fixedRun (reply : Bool) : Bool × Profile :=
   (simulateQ (QueryImpl.withAddCost (⟨fun _ => pure reply⟩ : QueryImpl signature Id)
-      targetCost.queryCost)
+      targetCost)
     (simulateQ route program)).runAdd.run
 
 example : (fixedRun false).1 = false ∧ (fixedRun false).2 false = 4 ∧
@@ -131,7 +131,7 @@ abbrev emptySignature : OracleSpec Unit := fun _ => Empty
 /-- With no completed response, the complete-path bound is vacuous even at budget zero. -/
 example : WorstCaseCostBound (do
       let _ ← (emptySignature.query () : OracleComp emptySignature Empty)
-      pure ()) (⟨fun _ => 1⟩ : CostModel emptySignature Nat) 0 := by
+      pure ()) ((fun _ => 1) : emptySignature.Domain → Nat) 0 := by
   rw [worstCaseCostBound_query_bind_iff]
   intro response
   exact response.elim

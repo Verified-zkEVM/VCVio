@@ -76,9 +76,8 @@ theorem realProgram_bound (pk : PK) (k : K) (cost : D → ℕ)
   apply IsTotalQueryBound.isQueryBoundP
   change IsTotalQueryBound (liftM (F.eval pk k d) : OracleComp (unifSpec + hs) R) _
   rw [← liftComp_eq_liftM, liftComp_def]
-  refine (heval d).simulateQ_of_step ?_
-  intro t
-  exact ⟨Nat.zero_lt_one, fun _ => trivial⟩
+  exact (heval d).simulateQ_of_step fun t =>
+    (isTotalQueryBound_query_iff (spec := unifSpec + hs) (.inr t) 1).mpr Nat.one_pos
 
 /-- Sample one shared table per experiment. Every invocation uses that same table. -/
 @[expose] def real : ProbComp Bool := do

@@ -30,8 +30,6 @@ theorem lintegral_le_sum_add_lintegral_of_le_ae (s : Finset ι)
     (h : ∀ᵐ a ∂μ, f a ≤ (∑ i ∈ s, g i a) + bound a) :
     (∫⁻ a, f a ∂μ) ≤ (∑ i ∈ s, ∫⁻ a, g i a ∂μ) + ∫⁻ a, bound a ∂μ := by
   refine (lintegral_mono_ae h).trans_eq ?_
-  rw [lintegral_add_left' (Finset.aemeasurable_fun_sum _ hg)]
-  congr 1
-  exact lintegral_finsetSum' s hg
+  rw [lintegral_add_left' (Finset.aemeasurable_fun_sum _ hg), lintegral_finsetSum' s hg]
 
 end MeasureTheory

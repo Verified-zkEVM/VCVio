@@ -41,8 +41,8 @@ a relational predicate transformer
 `trans : m₁ α → m₂ β → (α → β → Pred) → EPred₁ → EPred₂ → Pred`
 satisfying:
 
-* `trans_pure`: `(pure a, pure b)` is at least as strong as its
-  joint predicate transformer at `(a, b)`.
+* `trans_pure`: the joint postcondition at `(a, b)` implies the
+  transformer of `(pure a, pure b)`.
 * `trans_bind_le`: sequential composition of the two sides is
   sound (one-directional `⊑`; the bind law is *lax* because the
   optimal coupling for a composite computation can be more precise
@@ -197,8 +197,8 @@ theorem rwp_econs_right
   trans_monotone x y post post epost₁ epost₁ epost₂ epost₂'
     PartialOrder.rel_refl h (fun _ _ => PartialOrder.rel_refl)
 
-/-- Pre-composing a stronger pre with a `RelTriple` keeps the same
-consequence by transitivity. -/
+/-- A precondition for the joint postcondition `post` is one for every weaker
+joint postcondition `post'`. -/
 theorem rwp_consequence_rel
     (x : m₁ α) (y : m₂ β) (post post' : α → β → Pred)
     (epost₁ : EPred₁) (epost₂ : EPred₂)
@@ -221,10 +221,7 @@ theorem rwp_bind_left_le
     (epost₁ : EPred₁) (epost₂ : EPred₂) :
     rwp x y (fun a b => rwp (f a) (pure b : m₂ β) post epost₁ epost₂) epost₁ epost₂
       ⊑ rwp (x >>= f) y post epost₁ epost₂ := by
-  have h := rwp_bind_le (γ := γ) (δ := β)
-    (m₁ := m₁) (m₂ := m₂) x y f (fun b : β => (pure b : m₂ β))
-    post epost₁ epost₂
-  simpa [bind_pure] using h
+  simpa using rwp_bind_le x y f pure post epost₁ epost₂
 
 /-- Asynchronous bind on the right: the left side performs no bind. -/
 theorem rwp_bind_right_le
@@ -232,10 +229,7 @@ theorem rwp_bind_right_le
     (epost₁ : EPred₁) (epost₂ : EPred₂) :
     rwp x y (fun a b => rwp (pure a : m₁ α) (g b) post epost₁ epost₂) epost₁ epost₂
       ⊑ rwp x (y >>= g) post epost₁ epost₂ := by
-  have h := rwp_bind_le (γ := α) (δ := δ)
-    (m₁ := m₁) (m₂ := m₂) x y (fun a : α => (pure a : m₁ α)) g
-    post epost₁ epost₂
-  simpa [bind_pure] using h
+  simpa using rwp_bind_le x y pure g post epost₁ epost₂
 
 end RelWP
 
@@ -254,7 +248,8 @@ variable [Assertion Pred] [Assertion EPred₁] [Assertion EPred₂]
 variable [RelWP m₁ m₂ Pred EPred₁ EPred₂]
 variable {α β γ δ : Type u}
 
-/-- Consequence rule for `RelTriple`: weaken pre, strengthen each post. -/
+/-- Consequence rule for `RelTriple`: strengthen the precondition and weaken each
+postcondition. -/
 theorem relTriple_conseq {pre pre' : Pred} {x : m₁ α} {y : m₂ β}
     {post post' : α → β → Pred}
     {epost₁ epost₁' : EPred₁} {epost₂ epost₂' : EPred₂}
@@ -280,10 +275,9 @@ theorem relTriple_bind {pre : Pred} {x : m₁ α} {y : m₂ β}
     {epost₁ : EPred₁} {epost₂ : EPred₂}
     (hxy : RelTriple pre x y cut epost₁ epost₂)
     (hfg : ∀ a b, RelTriple (cut a b) (f a) (g b) post epost₁ epost₂) :
-    RelTriple pre (x >>= f) (y >>= g) post epost₁ epost₂ := by
-  have hcut : pre ⊑ rwp x y (fun a b => rwp (f a) (g b) post epost₁ epost₂) epost₁ epost₂ :=
-    PartialOrder.rel_trans hxy (RelWP.rwp_consequence x y _ _ epost₁ epost₂ hfg)
-  exact PartialOrder.rel_trans hcut (RelWP.rwp_bind_le x y f g post epost₁ epost₂)
+    RelTriple pre (x >>= f) (y >>= g) post epost₁ epost₂ :=
+  PartialOrder.rel_trans (RelWP.rwp_consequence_rel x y _ _ epost₁ epost₂ hfg hxy)
+    (RelWP.rwp_bind_le x y f g post epost₁ epost₂)
 
 /-- Asynchronous bind rule (left) for `RelTriple`. -/
 theorem relTriple_bind_left {pre : Pred} {x : m₁ α} {y : m₂ β} {f : α → m₁ γ}
@@ -291,11 +285,9 @@ theorem relTriple_bind_left {pre : Pred} {x : m₁ α} {y : m₂ β} {f : α →
     {epost₁ : EPred₁} {epost₂ : EPred₂}
     (hxy : RelTriple pre x y cut epost₁ epost₂)
     (hf : ∀ a b, RelTriple (cut a b) (f a) (Pure.pure b : m₂ β) post epost₁ epost₂) :
-    RelTriple pre (x >>= f) y post epost₁ epost₂ := by
-  have hcut : pre ⊑
-      rwp x y (fun a b => rwp (f a) (Pure.pure b : m₂ β) post epost₁ epost₂) epost₁ epost₂ :=
-    PartialOrder.rel_trans hxy (RelWP.rwp_consequence x y _ _ epost₁ epost₂ hf)
-  exact PartialOrder.rel_trans hcut (RelWP.rwp_bind_left_le x f y post epost₁ epost₂)
+    RelTriple pre (x >>= f) y post epost₁ epost₂ :=
+  PartialOrder.rel_trans (RelWP.rwp_consequence_rel x y _ _ epost₁ epost₂ hf hxy)
+    (RelWP.rwp_bind_left_le x f y post epost₁ epost₂)
 
 /-- Asynchronous bind rule (right) for `RelTriple`. -/
 theorem relTriple_bind_right {pre : Pred} {x : m₁ α} {y : m₂ β} {g : β → m₂ δ}
@@ -303,10 +295,8 @@ theorem relTriple_bind_right {pre : Pred} {x : m₁ α} {y : m₂ β} {g : β �
     {epost₁ : EPred₁} {epost₂ : EPred₂}
     (hxy : RelTriple pre x y cut epost₁ epost₂)
     (hg : ∀ a b, RelTriple (cut a b) (Pure.pure a : m₁ α) (g b) post epost₁ epost₂) :
-    RelTriple pre x (y >>= g) post epost₁ epost₂ := by
-  have hcut : pre ⊑
-      rwp x y (fun a b => rwp (Pure.pure a : m₁ α) (g b) post epost₁ epost₂) epost₁ epost₂ :=
-    PartialOrder.rel_trans hxy (RelWP.rwp_consequence x y _ _ epost₁ epost₂ hg)
-  exact PartialOrder.rel_trans hcut (RelWP.rwp_bind_right_le x y g post epost₁ epost₂)
+    RelTriple pre x (y >>= g) post epost₁ epost₂ :=
+  PartialOrder.rel_trans (RelWP.rwp_consequence_rel x y _ _ epost₁ epost₂ hg hxy)
+    (RelWP.rwp_bind_right_le x y g post epost₁ epost₂)
 
 end VCVio.ProgramLogic

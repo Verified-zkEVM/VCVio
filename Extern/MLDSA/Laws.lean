@@ -16,10 +16,11 @@ The FIPS 204 rounding, NTT, sampling, and byte-encoding layers provide the concr
 `MLDSA.Concrete.concretePrimitives` instance. Standalone `concrete_*` theorems prove all
 thirteen fields of `MLDSA.Primitives.Laws` for this instance at every approved parameter set.
 
-The bundle `concretePrimitives` wires in the SHAKE-driven samplers of `Extern/MLDSA/Sampling.lean`,
-so every statement below reaches the native FFI surface and lives here rather than in
-`LatticeCrypto/`. The purely algebraic range and roundtrip bounds these proofs consume are banked
-in `LatticeCrypto/MLDSA/Concrete/LawBounds.lean`, which stays inside the proof library.
+The bundle `concretePrimitives` wires in the samplers of `Extern/MLDSA/Sampling.lean` at the native
+SHAKE backend, so every statement below names the native FFI surface and lives here rather than in
+`LatticeCrypto/`. The proofs use no property of SHAKE. The purely algebraic range and roundtrip
+bounds they consume are banked in `LatticeCrypto/MLDSA/Concrete/LawBounds.lean`, which stays inside
+the proof library.
 
 ## What is proven
 
@@ -46,7 +47,8 @@ roundtrip in `LatticeCrypto/MLDSA/Concrete/Encoding.lean`:
   `Set.InjOn` field, whose validity set is exactly the image of `highBits`.
 
 Two further sampler-bound fields are discharged from the fuel-recursive rejection samplers in
-`Extern/MLDSA/Sampling.lean`, whose structural output ranges follow by fuel induction:
+`LatticeCrypto/MLDSA/Concrete/Sampling.lean`, whose structural output ranges follow by fuel
+induction:
 
 - `sampleInBall_norm` (`concrete_sampleInBall_norm`): `SampleInBall(c̃)`'s accumulator only ever
   holds the values `0`, `+1`, `-1`, so every coefficient has centered absolute value at most `1`.
@@ -170,9 +172,9 @@ theorem concrete_w1Encode_injOn (hp : p.isApproved) :
 /-! ## Sampler-bound fields from the fuel-recursive samplers
 
 The `sampleInBall` and `expandS` rejection samplers are defined by fuel-bounded structural recursion
-(see `Extern/MLDSA/Sampling.lean`), which exposes equation lemmas. Their structural output ranges
-are banked as `sampleInBall_norm` and `expandS_bound` there; the `concrete_*` wrappers below state
-them at the `concretePrimitives` interface. -/
+(see `LatticeCrypto/MLDSA/Concrete/Sampling.lean`), which exposes equation lemmas. Their structural
+output ranges are banked as `sampleInBall_norm` and `expandS_bound` there; the `concrete_*` wrappers
+below state them at the `concretePrimitives` interface. -/
 
 /-- `Primitives.Laws.sampleInBall_norm` for the concrete instance: `SampleInBall(c̃)` has centered
 infinity norm at most `1` (its coefficients lie in `{-1, 0, +1}`). -/
@@ -230,9 +232,9 @@ the eight algebraic fields
 `concrete_power2Round_bound`); the two byte-encoding fields `concrete_expandMask_bound` and
 `concrete_w1Encode_injOn`; the two sampler-bound fields `concrete_sampleInBall_norm` and
 `concrete_expandS_bound` (extracted by fuel induction from the structural-recursion samplers in
-`Extern/MLDSA/Sampling.lean`); and the challenge-product bound `concrete_sampleInBall_smul_bound`
-(assembled from the generic negacyclic-convolution infinity-norm bound and the challenge `ℓ₁`
-count). -/
+`LatticeCrypto/MLDSA/Concrete/Sampling.lean`); and the challenge-product bound
+`concrete_sampleInBall_smul_bound` (assembled from the generic negacyclic-convolution infinity-norm
+bound and the challenge `ℓ₁` count). -/
 
 /-- `Primitives.Laws` for the concrete FIPS 204 primitives at every approved parameter set: each
 field is one of the `concrete_*` theorems above. -/

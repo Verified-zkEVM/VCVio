@@ -37,8 +37,7 @@ theorem unchanged_at_other_key (key : A → K) (decode : Y → Option D) (accept
   have agree (r : X) : (c.cacheQuery a v) (encode r) = c (encode r) :=
     QueryCache.cacheQuery_of_ne c v (ne r)
   have rows : validRows accepted encode (c.cacheQuery a v) = validRows accepted encode c := by
-    ext r
-    simp only [validRows, Finset.mem_filter, agree]
+    simp only [validRows, agree]
   have partner (r : X) : Partner key decode (c.cacheQuery a v) (encode r) ↔
       Partner key decode c (encode r) := by
     refine ⟨fun post => ?_, mono key decode (QueryCache.le_cacheQuery c cold)⟩

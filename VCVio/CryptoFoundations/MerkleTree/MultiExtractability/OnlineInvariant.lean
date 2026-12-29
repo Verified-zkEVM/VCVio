@@ -78,14 +78,10 @@ theorem ExtractorState.StableAt.append_of_not_mem_liveTargetSet
     state.StableAt view (log ++ [⟨query, response⟩]) := by
   intro tag checkpoint hcheckpoint
   rw [hstable tag checkpoint hcheckpoint]
-  apply not_ne_iff.mp
-  intro hchanged
-  apply hresponse
-  simp only [ExtractorState.liveTargetSet, List.mem_toFinset,
-    ExtractorState.liveTargetList, List.mem_flatMap]
-  refine ⟨⟨tag, checkpoint⟩, hcheckpoint, ?_⟩
-  exact tree_ne_append_singleton_implies_response_mem_targets view
-    (config.skeleton tag) (config.addressKey tag) log checkpoint.root query response hchanged
+  by_contra hchanged
+  exact hresponse (List.mem_toFinset.mpr (List.mem_flatMap.mpr ⟨⟨tag, checkpoint⟩, hcheckpoint,
+    tree_ne_append_singleton_implies_response_mem_targets view _ _ log checkpoint.root
+      query response hchanged⟩))
 
 /-- At a stable log, the dynamically re-extracted live target union is exactly the immutable
 checkpoint target union.  Thus harmless log growth cannot silently enlarge the set against which
@@ -97,24 +93,10 @@ theorem ExtractorState.StableAt.liveTargetSet_eq_targetSet
     {state : ExtractorState Cfg Query Address Y config}
     {log : MerkleTreeExtractor.QueryLog Query Y}
     (hstable : state.StableAt view log) :
-    state.liveTargetSet view log = state.targetSet view := by
-  ext target
-  simp only [ExtractorState.liveTargetSet, ExtractorState.targetSet, List.mem_toFinset,
-    ExtractorState.liveTargetList, ExtractorState.targetList, targetsOfCheckpoints,
-    List.mem_flatMap]
-  constructor
-  · rintro ⟨⟨tag, checkpoint⟩, hcheckpoint, htarget⟩
-    refine ⟨⟨tag, checkpoint⟩, hcheckpoint, ?_⟩
-    have heq := MerkleTreeExtractor.targets_eq_of_tree_eq view (config.skeleton tag)
-      (config.addressKey tag) checkpoint.cumulativeLog log checkpoint.root checkpoint.root
-      (hstable tag checkpoint hcheckpoint)
-    simpa [Checkpoint.targets] using heq ▸ htarget
-  · rintro ⟨⟨tag, checkpoint⟩, hcheckpoint, htarget⟩
-    refine ⟨⟨tag, checkpoint⟩, hcheckpoint, ?_⟩
-    have heq := MerkleTreeExtractor.targets_eq_of_tree_eq view (config.skeleton tag)
-      (config.addressKey tag) checkpoint.cumulativeLog log checkpoint.root checkpoint.root
-      (hstable tag checkpoint hcheckpoint)
-    simpa [Checkpoint.targets] using heq.symm ▸ htarget
+    state.liveTargetSet view log = state.targetSet view :=
+  congrArg List.toFinset (List.flatMap_congr fun ⟨tag, checkpoint⟩ hcheckpoint =>
+    (MerkleTreeExtractor.targets_eq_of_tree_eq view _ _ _ _ _ _
+      (hstable tag checkpoint hcheckpoint)).symm)
 
 /-- Fixed-set form of the one-entry stability rule. -/
 theorem ExtractorState.StableAt.append_of_not_mem_targetSet
@@ -145,12 +127,8 @@ theorem ExtractorState.StableAt.append_of_forall_not_mem_targetSet
   induction suffix generalizing log with
   | nil => simpa using hstable
   | cons entry suffix ih =>
-      have hhead : entry.2 ∉ state.targetSet view := havoid entry (by simp)
-      have hstable' := hstable.append_of_not_mem_targetSet view entry.1 entry.2 hhead
-      have htail : ∀ tailEntry ∈ suffix, tailEntry.2 ∉ state.targetSet view := by
-        intro tailEntry hmem
-        exact havoid tailEntry (by simp [hmem])
-      simpa [List.append_assoc] using ih hstable' htail
+      rw [List.forall_mem_cons] at havoid
+      simpa using ih (hstable.append_of_not_mem_targetSet view entry.1 entry.2 havoid.1) havoid.2
 
 /-- If a suffix destroys checkpoint stability, some response in that suffix belongs to the
 target set fixed at the beginning of the suffix. -/
@@ -190,37 +168,19 @@ theorem ExtractorState.StableAt.append_of_no_freshTarget
   induction suffix generalizing log with
   | nil => simpa using hstable
   | cons entry suffix ih =>
-      have hfinal : finalCache entry.1 = some entry.2 := hsuffixFinal entry (by simp)
+      rw [List.forall_mem_cons] at hsuffixFinal
       have hstable' : state.StableAt view (log ++ [entry]) := by
         cases hinitial : initialCache entry.1 with
         | none =>
-            apply hstable.append_of_not_mem_targetSet view entry.1 entry.2
-            intro htarget
-            exact hnoFresh entry.2 htarget ⟨entry.1, hfinal, hinitial⟩
+            exact hstable.append_of_not_mem_targetSet view entry.1 entry.2 fun htarget =>
+              hnoFresh entry.2 htarget ⟨entry.1, hsuffixFinal.1, hinitial⟩
         | some value =>
-            have hvalueFinal := hmono hinitial
-            rw [hfinal] at hvalueFinal
-            obtain rfl := Option.some.inj hvalueFinal
-            obtain ⟨cachedEntry, hcachedEntry, hquery, hvalue⟩ :=
-              hcacheLog entry.1 entry.2 hinitial
-            have hentryEq : cachedEntry = entry := by
-              rcases cachedEntry with ⟨cachedQuery, cachedValue⟩
-              rw [Sigma.ext_iff]
-              exact ⟨hquery, heq_of_eq hvalue⟩
-            subst cachedEntry
-            exact hstable.append_cached view entry.1 entry.2 hcachedEntry
-      have hsuffixFinal' : ∀ tailEntry ∈ suffix,
-          finalCache tailEntry.1 = some tailEntry.2 := by
-        intro tailEntry hmem
-        exact hsuffixFinal tailEntry (by simp [hmem])
-      have hcacheLog' : ∀ input value, initialCache input = some value →
-          ∃ cachedEntry ∈ log ++ [entry],
-            cachedEntry.1 = input ∧ cachedEntry.2 = value := by
-        intro input value hcached
-        obtain ⟨cachedEntry, hmem, hquery, hvalue⟩ := hcacheLog input value hcached
-        exact ⟨cachedEntry, List.mem_append_left _ hmem, hquery, hvalue⟩
-      simpa [List.append_assoc] using
-        ih hstable' hcacheLog' hsuffixFinal'
+            obtain rfl : entry.2 = value :=
+              Option.some.inj (hsuffixFinal.1.symm.trans (hmono hinitial))
+            obtain ⟨cachedEntry, hmem, hquery, hvalue⟩ := hcacheLog _ _ hinitial
+            obtain rfl : cachedEntry = entry := Sigma.ext hquery (heq_of_eq hvalue)
+            exact hstable.append_cached view _ _ hmem
+      simpa using ih hstable' (by grind) hsuffixFinal.2
 
 /-- Terminal destabilization yields a target value added under a key absent from the initial
 cache.  This is the deterministic fixed-target form consumed by the terminal ROM theorem. -/
@@ -258,11 +218,10 @@ theorem ExtractorState.StableAt.record
     (state.record tag phaseLog root).StableAt view
       (state.cumulativeLog ++ phaseLog) := by
   intro recordedTag checkpoint hcheckpoint
-  rw [ExtractorState.record_checkpoints] at hcheckpoint
-  rcases List.mem_append.mp hcheckpoint with hold | hnew
+  rw [ExtractorState.record_checkpoints, List.mem_append, List.mem_singleton] at hcheckpoint
+  rcases hcheckpoint with hold | hnew
   · exact hstable recordedTag checkpoint hold
-  · simp only [List.mem_singleton] at hnew
-    cases hnew
+  · cases hnew
     rfl
 
 /-- Proof-facing cumulative-log form of `StableAt.record`. -/
@@ -275,11 +234,11 @@ theorem ExtractorState.StableAt.recordCumulative
     (hstable : state.StableAt view cumulativeLog) :
     (state.recordCumulative tag cumulativeLog root).StableAt view cumulativeLog := by
   intro recordedTag checkpoint hcheckpoint
-  rw [ExtractorState.recordCumulative_checkpoints] at hcheckpoint
-  rcases List.mem_append.mp hcheckpoint with hold | hnew
+  rw [ExtractorState.recordCumulative_checkpoints, List.mem_append,
+    List.mem_singleton] at hcheckpoint
+  rcases hcheckpoint with hold | hnew
   · exact hstable recordedTag checkpoint hold
-  · simp only [List.mem_singleton] at hnew
-    cases hnew
+  · cases hnew
     rfl
 
 /-- Stability rules out the checkpoint-versus-terminal branch at the same log. -/
@@ -321,11 +280,8 @@ theorem failure_iff_hasAcceptedOpeningDisagreement_of_stableAt
     (hstable : state.StableAt view (state.terminalLog terminalSuffix)) :
     AnyCheckpointExtractionDisagreement view state attempts terminalSuffix ↔
       HasAcceptedOpeningDisagreement view state attempts := by
-  simp only [AnyCheckpointExtractionDisagreement]
-  have hnoEqual := hstable.not_hasEqualRootExtractionDisagreement view
-  have hnoTerminal :=
-    hstable.not_hasCheckpointTerminalExtractionDisagreement view terminalSuffix
-  tauto
+  simp [AnyCheckpointExtractionDisagreement, hstable.not_hasEqualRootExtractionDisagreement view,
+    hstable.not_hasCheckpointTerminalExtractionDisagreement view terminalSuffix]
 
 /-- The textbook two-branch event has the same accepted-opening normal form under stability. -/
 theorem textbookFailure_iff_hasAcceptedOpeningDisagreement_of_stableAt
@@ -337,9 +293,7 @@ theorem textbookFailure_iff_hasAcceptedOpeningDisagreement_of_stableAt
     (terminalLog : MerkleTreeExtractor.QueryLog Query Y)
     (hstable : state.StableAt view terminalLog) :
     OpeningOrEqualRootDisagreement view state attempts ↔
-      HasAcceptedOpeningDisagreement view state attempts := by
-  simp only [OpeningOrEqualRootDisagreement]
-  have hnoEqual := hstable.not_hasEqualRootExtractionDisagreement view
-  tauto
+      HasAcceptedOpeningDisagreement view state attempts :=
+  or_iff_left (hstable.not_hasEqualRootExtractionDisagreement view)
 
 end MerkleTreeMultiExtractability
