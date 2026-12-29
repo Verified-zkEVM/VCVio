@@ -228,10 +228,7 @@ theorem SM_DT_TCR_isCollision_eq_true_iff :
     SM_DT_TCR_IsCollision prob pk qsChal (j, m) = true ↔
       ∃ t mj, qsChal[j]? = some (t, mj) ∧ m ≠ mj ∧
         prob.th.eval pk t m = prob.th.eval pk t mj := by
-  unfold SM_DT_TCR_IsCollision
-  cases h : qsChal[j]? with
-  | none => simp
-  | some q => obtain ⟨t, mj⟩ := q; simp
+  grind [SM_DT_TCR_IsCollision]
 
 end IsCollision
 
@@ -320,29 +317,12 @@ theorem SM_DT_TCR_registerTargets_run_of_fresh (qs : List (Tweak × M))
   | cons q qs ih =>
     obtain ⟨t, m⟩ := q
     rw [List.map_cons, List.nodup_cons] at hnodup
-    have hlen : qsChal.length < prob.numTargets := by
-      simp only [List.length_cons] at hcap
-      omega
-    have hfresh' : ∀ q' ∈ qs, TweakFresh Prod.fst (qsChal ++ [(t, m)]) twsColl q'.1 := by
-      intro q' hq'
-      obtain ⟨hres, hcoll⟩ := hfresh q' (List.mem_cons_of_mem _ hq')
-      refine ⟨?_, hcoll⟩
-      rw [not_tweakReserved_iff] at hres ⊢
-      intro e he
-      rcases List.mem_append.mp he with he | he
-      · exact hres e he
-      · rw [List.mem_singleton.mp he]
-        intro heq
-        have hmem : q'.1 ∈ qs.map Prod.fst := List.mem_map_of_mem hq'
-        exact hnodup.1 ((show t = q'.1 from heq) ▸ hmem)
-    have hcap' : (qsChal ++ [(t, m)]).length + qs.length ≤ prob.numTargets := by
-      simp only [List.length_append, List.length_cons, List.length_nil] at hcap ⊢
-      omega
+    rw [List.length_cons] at hcap
     simp only [SM_DT_TCR_registerTargets, simulateQ_bind, StateT.run_bind]
     rw [SM_DT_TCR_oracles_run_challenge,
-      SM_DT_TCR_challengeOracle_run_of_fresh hlen (hfresh (t, m) (List.mem_cons_self ..))]
-    simp only [pure_bind, simulateQ_bind, StateT.run_bind, ih hnodup.2 hfresh' hcap']
-    simp
+      SM_DT_TCR_challengeOracle_run_of_fresh (by omega) (hfresh (t, m) List.mem_cons_self)]
+    simp [ih hnodup.2 (qsChal := qsChal ++ [(t, m)])
+      (by grind [TweakFresh, TweakReserved, List.mem_map_of_mem]) (by grind)]
 
 /-! ## Registering a program over the hash
 
@@ -407,34 +387,13 @@ theorem SM_DT_TCR_challengeOracle_run_program_of_fresh (prog : OracleComp ((Twea
     rw [OracleComp.runLog_query_bind, List.map_cons] at hqs
     subst hqs
     rw [List.map_cons, List.nodup_cons] at hnodup
-    have hlen : qsChal.length < prob.numTargets := by
-      simp only [List.length_cons] at hcap
-      omega
-    have hfresh' : ∀ q' ∈ (OracleComp.runLog (prob.th.evalImpl pk)
-        (oa (prob.th.evalImpl pk (t, m)))).map (·.1),
-        TweakFresh Prod.fst (qsChal ++ [(t, m)]) twsColl q'.1 := by
-      intro q' hq'
-      obtain ⟨hres, hcoll⟩ := hfresh q' (List.mem_cons_of_mem _ hq')
-      refine ⟨?_, hcoll⟩
-      rw [not_tweakReserved_iff] at hres ⊢
-      intro e he
-      rcases List.mem_append.mp he with he | he
-      · exact hres e he
-      · rw [List.mem_singleton.mp he]
-        intro heq
-        have hmem : q'.1 ∈ ((OracleComp.runLog (prob.th.evalImpl pk)
-            (oa (prob.th.evalImpl pk (t, m)))).map (·.1)).map Prod.fst :=
-          List.mem_map_of_mem hq'
-        exact hnodup.1 ((show t = q'.1 from heq) ▸ hmem)
-    have hcap' : (qsChal ++ [(t, m)]).length + ((OracleComp.runLog (prob.th.evalImpl pk)
-        (oa (prob.th.evalImpl pk (t, m)))).map (·.1)).length ≤ prob.numTargets := by
-      simp only [List.length_append, List.length_cons, List.length_nil] at hcap ⊢
-      omega
+    rw [List.length_cons] at hcap
     rw [OracleComp.OptionalAnswer.program_query_bind, simulateQ_bind, StateT.run_bind,
       simulateQ_spec_query,
-      SM_DT_TCR_challengeOracle_run_of_fresh hlen (hfresh _ List.mem_cons_self), pure_bind,
+      SM_DT_TCR_challengeOracle_run_of_fresh (by omega) (hfresh _ List.mem_cons_self), pure_bind,
       evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query]
-    simpa using ih _ rfl hnodup.2 hfresh' hcap'
+    simpa using ih _ rfl hnodup.2 (qsChal := qsChal ++ [(t, m)])
+      (by grind [TweakFresh, TweakReserved, List.mem_map_of_mem]) (by grind)
 
 /-- `SM_DT_TCR_challengeOracle_run_program_of_fresh` through the game's oracles: the registered
 program returns the value the program has against the hash and appends its queries to the

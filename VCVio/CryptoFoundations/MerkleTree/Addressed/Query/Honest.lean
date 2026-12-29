@@ -37,49 +37,18 @@ theorem mem_openingQueries_honestTree {Address : Type*} {s : Skeleton}
   | ofLeft idx ih =>
       cases ld with
       | internal left right =>
-          let leftTree := buildMerkleTreeAddressedWithHash left
-            (fun a l r => nodeHash (addressKey (.ofLeft a)) l r)
-          let rightTree := buildMerkleTreeAddressedWithHash right
-            (fun a l r => nodeHash (addressKey (.ofRight a)) l r)
-          have hsub := addressed_functional_completeness idx left
-            (fun a l r => nodeHash (addressKey (.ofLeft a)) l r)
-          change query ∈
-            ((⟨addressKey .ofInternal, (getPutativeRootAddressedWithHash
-                (fun a => nodeHash (addressKey (.ofLeft a))) idx (left.get idx)
-                (InductiveMerkleTree.generateProof leftTree idx), rightTree.getRootValue)⟩ :
-              NodeQuery Address Y) ::
-              openingQueries (fun a => addressKey (.ofLeft a)) nodeHash idx (left.get idx)
-                (InductiveMerkleTree.generateProof leftTree idx)) at hquery
-          rw [hsub] at hquery
-          simp only [List.mem_cons] at hquery
-          rcases hquery with hquery | hquery
-          · subst query
-            exact ⟨.ofInternal, trivial, rfl, rfl⟩
-          · obtain ⟨a, hancestor, haddress, hinput⟩ :=
-              ih (ld := left) (addressKey := fun a => addressKey (.ofLeft a)) hquery
-            exact ⟨.ofLeft a, hancestor, haddress, hinput⟩
+          rcases List.mem_cons.mp hquery with rfl | hquery
+          · exact ⟨.ofInternal, trivial, rfl,
+              congrArg (·, _) (addressed_functional_completeness idx left _)⟩
+          · obtain ⟨a, ha⟩ := ih (fun a => addressKey (.ofLeft a)) left hquery
+            exact ⟨.ofLeft a, ha⟩
   | ofRight idx ih =>
       cases ld with
       | internal left right =>
-          let leftTree := buildMerkleTreeAddressedWithHash left
-            (fun a l r => nodeHash (addressKey (.ofLeft a)) l r)
-          let rightTree := buildMerkleTreeAddressedWithHash right
-            (fun a l r => nodeHash (addressKey (.ofRight a)) l r)
-          have hsub := addressed_functional_completeness idx right
-            (fun a l r => nodeHash (addressKey (.ofRight a)) l r)
-          change query ∈
-            ((⟨addressKey .ofInternal, (leftTree.getRootValue, getPutativeRootAddressedWithHash
-                (fun a => nodeHash (addressKey (.ofRight a))) idx (right.get idx)
-                (InductiveMerkleTree.generateProof rightTree idx))⟩ : NodeQuery Address Y) ::
-              openingQueries (fun a => addressKey (.ofRight a)) nodeHash idx (right.get idx)
-                (InductiveMerkleTree.generateProof rightTree idx)) at hquery
-          rw [hsub] at hquery
-          simp only [List.mem_cons] at hquery
-          rcases hquery with hquery | hquery
-          · subst query
-            exact ⟨.ofInternal, trivial, rfl, rfl⟩
-          · obtain ⟨a, hancestor, haddress, hinput⟩ :=
-              ih (ld := right) (addressKey := fun a => addressKey (.ofRight a)) hquery
-            exact ⟨.ofRight a, hancestor, haddress, hinput⟩
+          rcases List.mem_cons.mp hquery with rfl | hquery
+          · exact ⟨.ofInternal, trivial, rfl,
+              congrArg (_, ·) (addressed_functional_completeness idx right _)⟩
+          · obtain ⟨a, ha⟩ := ih (fun a => addressKey (.ofRight a)) right hquery
+            exact ⟨.ofRight a, ha⟩
 
 end AddressedMerkleTree

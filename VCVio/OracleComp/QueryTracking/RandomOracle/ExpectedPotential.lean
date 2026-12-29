@@ -121,4 +121,15 @@ theorem IsPotentialStep.prEvent_le_expected {so : QueryImpl spec (StateT σ Prob
   apply prEvent_le_expected_of_credit
   exact (by simp [clean] : 1 ≤ Φ s + (if P s then 0 else 1)).trans (h.expected_credit oa s)
 
+/-- A bound on the final potential of every reachable run bounds the probability of a hit from a
+clean start. -/
+theorem IsPotentialStep.prEvent_le_of_forall_mem_support {so : QueryImpl spec (StateT σ ProbComp)}
+    {P : σ → Prop} {Φ : σ → ℝ≥0∞} (h : IsPotentialStep so P Φ) (oa : OracleComp spec α) (s : σ)
+    (clean : ¬ P s) {K : ℝ≥0∞} (hK : ∀ z ∈ support ((simulateQ so oa).run s), Φ z.2 ≤ K) :
+    Pr{let z ← (simulateQ so oa).run s}[P z.2] ≤ K := by
+  rcases eq_or_ne K ⊤ with rfl | hK'
+  · exact le_top
+  · exact (prEvent_mono_of_support _ _ _ fun z hz hP => ⟨hP, hK z hz⟩).trans
+      ((prEvent_and_le_of_potential so P Φ h.mono h.step oa K hK' s clean).trans tsub_le_self)
+
 end OracleComp

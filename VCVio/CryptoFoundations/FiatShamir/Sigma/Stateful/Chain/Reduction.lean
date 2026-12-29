@@ -67,17 +67,11 @@ private lemma verifyFreshComp_expectedQuerySlack_eq_zero [DecidableEq M]
       (verifyFreshComp (σ := σ) (hr := hr) (M := M)
         (Commit := Commit) (Chal := Chal) (Resp := Resp) p)
       qS s = 0 := by
-  rcases p with ⟨⟨pk, msg, sig⟩, signed⟩
-  rcases sig with ⟨c, resp⟩
-  rcases s with ⟨s, bad⟩
-  cases bad
-  · change expectedQuerySlack G
-        (IsCostlyQuery (M := M) (Commit := Commit) (Chal := Chal)
-          (Resp := Resp) (Stmt := Stmt))
-        ε
+  rcases p with ⟨⟨pk, msg, c, resp⟩, signed⟩
+  rcases s with ⟨s, _ | _⟩
+  · change expectedQuerySlack G (IsCostlyQuery M) ε
         (liftM ((cmaSpec M Commit Chal Resp Stmt).query (.ro (msg, c))) >>= fun a =>
-          pure (!decide (msg ∈ signed) && σ.verify pk c a resp))
-        qS (s, false) = 0
+          pure (!decide (msg ∈ signed) && σ.verify pk c a resp)) qS (s, false) = 0
     rw [expectedQuerySlack_query_bind, expectedQuerySlackStep_free] <;> simp [IsCostlyQuery]
   · simp [verifyFreshComp, expectedQuerySlack_bad_eq_zero]
 
@@ -99,47 +93,13 @@ private lemma forkLoggedProbImpl_run_bind_verify_eq_simulatedNma_aux
         ((∅ : (fsRoSpec M Commit Chal).QueryCache), ([] : List M)) >>= fun x =>
       simLoggedVerifyFreshComp (M := M) (Commit := Commit) (Chal := Chal)
         (Resp := Resp) σ pk x.1 x.2) := by
-  let : Fintype Chal := Fintype.ofFinite Chal
   obtain ⟨defaultChal, _⟩ := support_uniformSample_nonempty (α := Chal)
   let : Inhabited Chal := ⟨defaultChal⟩
-  calc
-    ((simulateQ (forkLoggedProbImpl (M := M) (Commit := Commit)
-        (Chal := Chal) (Resp := Resp) simT pk) oa).run
-        (forkInitialState M Commit Chal) >>= fun x =>
-      simulateQ (forkWrappedUniformImpl Chal)
-        (forkVerifyFreshComp (M := M) (Commit := Commit) (Chal := Chal)
-          (Resp := Resp) σ pk x.1 x.2))
-        =
-      (Prod.map id (forkLoggedProj (M := M) (Commit := Commit) (Chal := Chal)) <$>
-        (simulateQ (forkLoggedProbImpl (M := M) (Commit := Commit)
-          (Chal := Chal) (Resp := Resp) simT pk) oa).run
-          (forkInitialState M Commit Chal)) >>= fun x =>
-        simLoggedVerifyFreshComp (M := M) (Commit := Commit) (Chal := Chal)
-          (Resp := Resp) σ pk x.1 x.2 := by
-          simp only [bind_map_left, Prod.map_fst, id_eq, Prod.map_snd]
-          exact bind_congr fun x => forkVerifyFreshComp_project (M := M)
-            (Commit := Commit) (Chal := Chal) (Resp := Resp) σ pk x.1 x.2
-    _ =
-      ((simulateQ (simulatedNmaLoggedProbImpl (M := M) (Commit := Commit)
-        (Chal := Chal) (Resp := Resp) simT pk) oa).run
-        ((∅ : (fsRoSpec M Commit Chal).QueryCache), ([] : List M)) >>= fun x =>
-      simLoggedVerifyFreshComp (M := M) (Commit := Commit) (Chal := Chal)
-        (Resp := Resp) σ pk x.1 x.2) := by
-        rw [show
-          Prod.map id (forkLoggedProj (M := M) (Commit := Commit)
-            (Chal := Chal)) <$>
-              (simulateQ (forkLoggedProbImpl (M := M) (Commit := Commit)
-                (Chal := Chal) (Resp := Resp) simT pk) oa).run
-                (forkInitialState M Commit Chal) =
-            (simulateQ (simulatedNmaLoggedProbImpl (M := M) (Commit := Commit)
-              (Chal := Chal) (Resp := Resp) simT pk) oa).run
-              ((∅ : (fsRoSpec M Commit Chal).QueryCache), ([] : List M)) by
-          have hrun := (forkLoggedProbOrnament (M := M) (Commit := Commit)
-            (Chal := Chal) (Resp := Resp) simT pk).run_eq oa
-            (forkInitialState M Commit Chal)
-            (forkInitialState_liveCacheAdvCacheInv (M := M) (Commit := Commit)
-              (Chal := Chal))
-          simpa [forkLoggedProj, forkInitialState, forkLoggedProbOrnament] using hrun]
+  have hrun := (forkLoggedProbOrnament M simT pk).run_eq oa _
+    (forkInitialState_liveCacheAdvCacheInv M)
+  refine Eq.trans ?_ (congrArg (· >>= _) hrun)
+  simp only [bind_map_left]
+  exact bind_congr fun x => forkVerifyFreshComp_project σ M pk x.1 x.2
 
 private lemma nma_runProb_shiftLeft_signedFreshAdv_eq_forkH5Body
     (adv : SourceAdversary (σ := σ) (hr := hr) (M := M))
@@ -302,21 +262,9 @@ theorem nma_runProb_shiftLeft_signedFreshAdv_le_fork [Inhabited Chal]
             (signedFreshAdv σ hr M adv)))}[x = true]
       ≤ Fork.advantage σ hr M (nmaAdvFromCmaWithFinalQuery σ hr M adv simT)
           qH := by
-  have hbridge :
-      Pr{let x ← ((nma (Stmt := Stmt) (Wit := Wit) M Commit Chal hr).runProb
-            (nmaInit M Commit Chal Stmt Wit)
-            ((cmaToNma M Commit Chal simT).shiftLeft ([] : List M)
-              (signedFreshAdv σ hr M adv)))}[x = true]
-        =
-      Pr{let x ← (forkH5Body (M := M) (Commit := Commit) (Chal := Chal)
-            (Resp := Resp) σ hr adv simT)}[x = true] := by
-    rw [nma_runProb_shiftLeft_signedFreshAdv_eq_forkH5Body (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) adv simT]
-    exact (simulateQ_forkWrappedUniformImpl_evalDistEq _).prEvent_eq _
-  have hbody := forkH5Body_prob_true_le_fork_advantage (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    adv simT hQ
-  exact hbridge.trans_le hbody
+  rw [nma_runProb_shiftLeft_signedFreshAdv_eq_forkH5Body,
+    (simulateQ_forkWrappedUniformImpl_evalDistEq _).prEvent_eq]
+  exact forkH5Body_prob_true_le_fork_advantage σ hr M adv simT hQ
 
 /-! ## H3 cost factoring -/
 
@@ -334,50 +282,18 @@ theorem signedFreshAdv_H3_bound
       (S' := Commit × Resp) (oa := adv.main pk) qS qH) :
     cmaH3Advantage M Commit Chal σ hr simT (signedFreshAdv σ hr M adv) ≤
       (qS : ℝ≥0∞) * ζ_zk + (qS : ℝ≥0∞) * ((qS : ℝ≥0∞) + qH) * β := by
-  let A : OracleComp (cmaSpec M Commit Chal Resp Stmt) Bool :=
-    signedFreshAdv σ hr M adv
-  let Apre : OracleComp (cmaSpec M Commit Chal Resp Stmt)
-      ((Stmt × (M × (Commit × Resp))) × List M) :=
-    signedCandidateAdv σ hr M adv
-  have h_cost_candidate :
-      cmaH3ExpectedLoss M Commit Chal σ hr ζ_zk β Apre qS ≤
-        (qS : ℝ≥0∞) * ζ_zk + (qS : ℝ≥0∞) * ((qS : ℝ≥0∞) + qH) * β :=
-    cmaH3ExpectedLoss_le_queryBounds M Commit Chal σ hr ζ_zk β Apre
-      (signedCandidateAdv_isQueryBoundP_costly (σ := σ) (hr := hr)
-        (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-        adv qS qH hQ)
-      (signedCandidateAdv_isQueryBoundP_hash (σ := σ) (hr := hr)
-        (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-        adv qS qH hQ)
-  have h_cost_bind :
-      cmaH3ExpectedLoss M Commit Chal σ hr ζ_zk β A qS =
-        cmaH3ExpectedLoss M Commit Chal σ hr ζ_zk β Apre qS := by
-    simp only [A, Apre, signedFreshAdv, cmaH3ExpectedLoss]
-    exact expectedQuerySlack_bind_eq_of_right_zero
-      (cmaReal M Commit Chal σ hr)
-      (cmaH3Costly (M := M) (Commit := Commit) (Chal := Chal)
-        (Resp := Resp) (Stmt := Stmt))
-      (cmaSignEpsCore M Commit Chal ζ_zk β)
-      (signedCandidateAdv σ hr M adv)
-      (verifyFreshComp (σ := σ) (hr := hr) (M := M)
-        (Commit := Commit) (Chal := Chal) (Resp := Resp))
-      (fun x q p => verifyFreshComp_expectedQuerySlack_eq_zero (σ := σ) (hr := hr)
-        (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-        (G := cmaReal M Commit Chal σ hr)
-        (ε := cmaSignEpsCore M Commit Chal ζ_zk β) x q p)
-      qS (cmaInit M Commit Chal Stmt Wit)
+  have hloss : cmaH3ExpectedLoss M Commit Chal σ hr ζ_zk β (signedFreshAdv σ hr M adv) qS =
+      cmaH3ExpectedLoss M Commit Chal σ hr ζ_zk β (signedCandidateAdv σ hr M adv) qS :=
+    expectedQuerySlack_bind_eq_of_right_zero _ _ _ _ _
+      (verifyFreshComp_expectedQuerySlack_eq_zero σ hr M _ _) qS _
   exact cmaReal_cmaSim_advantage_le_H3_bound_of_expectedQuerySlack
-    M Commit Chal σ hr simT ζ_zk β A qS
-    ((qS : ℝ≥0∞) * ζ_zk + (qS : ℝ≥0∞) * ((qS : ℝ≥0∞) + qH) * β)
-    (cmaH3StepFacts_of_hvzk_predictability M Commit Chal σ hr simT
-      ζ_zk β hHVZK hCommit)
-    (cmaH3RunFacts_of_queryBound_expectedLoss M Commit Chal σ hr ζ_zk β A qS
-      ((qS : ℝ≥0∞) * ζ_zk + (qS : ℝ≥0∞) * ((qS : ℝ≥0∞) + qH) * β)
-      (by
-        simpa [A] using signedFreshAdv_isQueryBoundP_costly (σ := σ) (hr := hr)
-          (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-          adv qS qH hQ)
-      (by rwa [h_cost_bind]))
+    M Commit Chal σ hr simT ζ_zk β _ qS _
+    (cmaH3StepFacts_of_hvzk_predictability M Commit Chal σ hr simT ζ_zk β hHVZK hCommit)
+    (cmaH3RunFacts_of_queryBound_expectedLoss M Commit Chal σ hr ζ_zk β _ qS _
+      (signedFreshAdv_isQueryBoundP_costly σ hr M adv qS qH hQ)
+      (hloss.trans_le <| cmaH3ExpectedLoss_le_queryBounds M Commit Chal σ hr ζ_zk β _
+        (signedCandidateAdv_isQueryBoundP_costly σ hr M adv qS qH hQ)
+        (signedCandidateAdv_isQueryBoundP_hash σ hr M adv qS qH hQ)))
 
 /-! ## H4: linked simulation as shifted NMA execution -/
 
@@ -390,9 +306,7 @@ theorem cmaSim_runProb_eq_nma_runProb_shiftLeft_cmaToNma
       (nma (Stmt := Stmt) (Wit := Wit) M Commit Chal hr).runProb
         (nmaInit M Commit Chal Stmt Wit)
         ((cmaToNma M Commit Chal simT).shiftLeft ([] : List M) A) :=
-  cmaSim_run_eq_nma_run_shiftLeft_cmaToNma (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    (Stmt := Stmt) (Wit := Wit) simT A
+  cmaSim_run_eq_nma_run_shiftLeft_cmaToNma hr M simT A
 
 /-- The simulated CMA game, run on the freshness-checked source adversary, is key generation,
 then the adversary against the logged signing simulator `simulatedNmaLoggedProbImpl` from an
@@ -413,14 +327,12 @@ theorem cmaSim_runProb_signedFreshAdv_eq
   simp only [forkH5Body, simulateQ_bind]
   have hk : simulateQ (forkWrappedUniformImpl Chal)
       (OracleComp.liftComp hr.gen (Fork.wrappedSpec Chal)) = hr.gen := by
-    simpa [forkWrappedUniformImpl] using QueryImpl.simulateQ_liftComp_left_eq_of_apply
-      (impl := forkWrappedUniformImpl Chal) (impl₁ := QueryImpl.id' unifSpec)
-      (h := fun _ => rfl) (oa := hr.gen)
+    rw [forkWrappedUniformImpl, QueryImpl.simulateQ_add_liftComp_left, QueryImpl.ofLift_eq_id',
+      simulateQ_id']
   rw [hk]
-  apply bind_congr
-  rintro ⟨pk, sk⟩
+  refine bind_congr fun ⟨pk, sk⟩ => ?_
   rw [forkLoggedProbImpl_run]
-  exact forkLoggedProbImpl_run_bind_verify_eq_simulatedNma_aux (M := M) σ simT pk (adv.main pk)
+  exact forkLoggedProbImpl_run_bind_verify_eq_simulatedNma_aux σ M simT pk (adv.main pk)
 
 /-- Convert the shifted-NMA H5 boundary into the linked simulated-CMA form used
 by the top-level chain. -/
@@ -440,9 +352,7 @@ theorem cmaSim_signedFreshAdv_le_fork_of_shifted_h5
           (signedFreshAdv σ hr M adv))}[x = true] ≤
       Fork.advantage σ hr M (nmaAdvFromCmaWithFinalQuery σ hr M adv simT)
         qH := by
-  rwa [cmaSim_runProb_eq_nma_runProb_shiftLeft_cmaToNma (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    (Stmt := Stmt) (Wit := Wit) simT (signedFreshAdv σ hr M adv)]
+  rwa [cmaSim_runProb_eq_nma_runProb_shiftLeft_cmaToNma]
 
 /-- H5 boundary in the linked simulated-CMA form used by the top-level chain. -/
 theorem cmaSim_signedFreshAdv_le_fork [Inhabited Chal]
@@ -456,12 +366,8 @@ theorem cmaSim_signedFreshAdv_le_fork [Inhabited Chal]
           (signedFreshAdv σ hr M adv))}[x = true] ≤
       Fork.advantage σ hr M (nmaAdvFromCmaWithFinalQuery σ hr M adv simT)
         qH :=
-  cmaSim_signedFreshAdv_le_fork_of_shifted_h5 (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    (Stmt := Stmt) (Wit := Wit) adv simT qH
-    (nma_runProb_shiftLeft_signedFreshAdv_le_fork (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-      (Stmt := Stmt) (Wit := Wit) adv simT qS qH hQ)
+  cmaSim_signedFreshAdv_le_fork_of_shifted_h5 σ hr M adv simT qH
+    (nma_runProb_shiftLeft_signedFreshAdv_le_fork σ hr M adv simT qS qH hQ)
 
 /-! ## Top-level chain factored over H5 -/
 
@@ -494,29 +400,10 @@ theorem cma_advantage_le_fork_bound_of_h5
       Fork.advantage σ hr M
           (nmaAdvFromCmaWithFinalQuery σ hr M adv simT) qH +
         (qS : ℝ≥0∞) * ζ_zk + (qS : ℝ≥0∞) * ((qS : ℝ≥0∞) + qH) * β := by
-  let A : OracleComp (cmaSpec M Commit Chal Resp Stmt) Bool :=
-    signedFreshAdv σ hr M adv
-  have hH3_abs :
-      𝒟[(cmaReal M Commit Chal σ hr).runProb (cmaInit M Commit Chal Stmt Wit) A].boolDist
-          𝒟[(cmaSim M Commit Chal hr simT).runProb (cmaInit M Commit Chal Stmt Wit) A]
-        ≤ (qS : ℝ≥0∞) * ζ_zk + (qS : ℝ≥0∞) * ((qS : ℝ≥0∞) + qH) * β :=
-    signedFreshAdv_H3_bound (σ := σ) (hr := hr) (M := M)
-      (Commit := Commit) (Chal := Chal) (Resp := Resp)
-      adv simT ζ_zk β hHVZK hPredSim qS qH hQ
-  calc
-    SignatureAlg.unforgeableAdvantage (FiatShamir.runtime M) adv
-        ≤ 𝒟[(cmaReal M Commit Chal σ hr).runProb
-          (cmaInit M Commit Chal Stmt Wit) A] {true} := by
-            simpa only [A] using hH1H2
-    _ ≤ 𝒟[(cmaSim M Commit Chal hr simT).runProb
-          (cmaInit M Commit Chal Stmt Wit) A] {true} +
-        ((qS : ℝ≥0∞) * ζ_zk + (qS : ℝ≥0∞) * ((qS : ℝ≥0∞) + qH) * β) :=
-      (MeasureTheory.Measure.apply_true_le_add_boolDist _ _).trans (add_le_add le_rfl hH3_abs)
-    _ ≤ Fork.advantage σ hr M
-          (nmaAdvFromCmaWithFinalQuery σ hr M adv simT) qH +
-        ((qS : ℝ≥0∞) * ζ_zk + (qS : ℝ≥0∞) * ((qS : ℝ≥0∞) + qH) * β) :=
-        add_le_add (by simpa only [prEvent_eq_evalDist_singleton] using hH5) le_rfl
-    _ = _ := (add_assoc _ _ _).symm
+  rw [prEvent_eq_evalDist_singleton] at hH5
+  rw [add_assoc]
+  exact hH1H2.trans <| (MeasureTheory.Measure.apply_true_le_add_boolDist _ _).trans <|
+    add_le_add hH5 (signedFreshAdv_H3_bound σ hr M adv simT ζ_zk β hHVZK hPredSim qS qH hQ)
 
 /-- Stateful chain with H5 discharged by the replay-forking boundary,
 leaving only the public-to-stateful H1/H2 compatibility premise. -/
@@ -538,12 +425,7 @@ theorem cma_advantage_le_fork_bound_of_h1h2 [Inhabited Chal]
       Fork.advantage σ hr M
           (nmaAdvFromCmaWithFinalQuery σ hr M adv simT) qH +
         (qS : ℝ≥0∞) * ζ_zk + (qS : ℝ≥0∞) * ((qS : ℝ≥0∞) + qH) * β :=
-  cma_advantage_le_fork_bound_of_h5 (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    (Stmt := Stmt) (Wit := Wit) simT ζ_zk hHVZK β hPredSim
-    adv qS qH hQ hH1H2
-    (cmaSim_signedFreshAdv_le_fork (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-      (Stmt := Stmt) (Wit := Wit) adv simT qS qH hQ)
+  cma_advantage_le_fork_bound_of_h5 σ hr M simT ζ_zk hHVZK β hPredSim adv qS qH hQ hH1H2
+    (cmaSim_signedFreshAdv_le_fork σ hr M adv simT qS qH hQ)
 
 end FiatShamir.Stateful

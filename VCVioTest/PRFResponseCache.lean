@@ -26,6 +26,11 @@ repeated epoch returns `none` without running the signer, so it makes no PRF que
 cache unchanged. A failed signature still uses up its epoch: a later request there returns `none`
 even when it would have succeeded.
 
+`threeRequests_query_bound` applies `signingHandler_run_query_bound_min` to that signer: three
+signing requests at the two epochs make at most two function queries, not three.
+`threeRequests_query_bound_used` applies `signingHandler_run_query_bound_min_unused` from a history
+in which epoch `true` is used: the same requests make at most one function query.
+
 `ideal_matches_direct` applies `idealHandler_run_evalDistEq` to that signer and the direct signer
 that samples the response itself. `signingHandler_matches_direct` applies
 `simulateQ_prfIdeal_signingHandler_run'_evalDistEq` to the same pair, from any history and cache
@@ -70,7 +75,7 @@ theorem two_calls : IsTotalQueryBound program 2 ∧ ¬ IsTotalQueryBound program
     apply isTotalQueryBound_bind (n₂ := 0)
       (isTotalQueryBound_responseQueries Prod.snd 1 (fun _ => ()))
     intro right
-    trivial
+    exact isTotalQueryBound_pure _ _
   · simp only [program, one, PRFScheme.functionQuery, map_eq_bind_pure_comp, bind_assoc] at h
     rw [isTotalQueryBound_query_bind_iff] at h
     have h' := h.2 (false, false)
@@ -86,9 +91,7 @@ theorem ofEquiv_two_queries :
       ¬ IsTotalQueryBound (responseQueriesOfEquiv finTwoEquiv.symm (S := Bool × Bool) Prod.fst
         (id : Bool → Bool)) 1 := by
   refine ⟨isTotalQueryBound_responseQueriesOfEquiv _ _ _, fun h => ?_⟩
-  unfold responseQueriesOfEquiv IsTotalQueryBound at h
-  rw [isQueryBound_map_iff] at h
-  change IsTotalQueryBound _ 1 at h
+  rw [responseQueriesOfEquiv, isTotalQueryBound_map_iff] at h
   simp only [Fin.mOfFn, PRFScheme.functionQuery, map_eq_bind_pure_comp, bind_assoc] at h
   rw [isTotalQueryBound_query_bind_iff] at h
   have h' := h.2 (false, false)
@@ -222,6 +225,35 @@ theorem failure_uses_epoch :
     hsecond]
   rfl
 
+/-- Three signing requests: at epoch `true`, at epoch `false`, and again at epoch `true`. -/
+@[expose] def threeRequests : OracleComp (unifSpec + signingSpec Bool Bool Bool) Unit := do
+  let _ ← (unifSpec + signingSpec Bool Bool Bool).query (Sum.inr (true, false))
+  let _ ← (unifSpec + signingSpec Bool Bool Bool).query (Sum.inr (false, false))
+  let _ ← (unifSpec + signingSpec Bool Bool Bool).query (Sum.inr (true, false))
+  pure ()
+
+/-- Each call of `scheme` makes at most one function query, and there are two epochs, so the three
+requests of `threeRequests` make at most two function queries. This fails if the bound charges
+every signing query, as `signingHandler_run_query_bound` does (three). -/
+theorem threeRequests_query_bound :
+    IsQueryBoundP ((simulateQ (signingHandler scheme ()) threeRequests).run emptyHistory)
+      (fun q => q.isRight = true) 2 := by
+  simpa using signingHandler_run_query_bound_min scheme () 1 3 Finset.univ
+    (fun ep msg => by cases msg <;> simp [scheme_sign, PRFScheme.isQueryBoundP_functionQuery])
+    threeRequests (by simp [threeRequests]) emptyHistory
+
+/-- From a history in which epoch `true` is already used, only the request at epoch `false` can
+query the function, so `threeRequests` makes at most one function query. This fails if the bound
+counts every epoch of `S` instead of the epochs unused in the history (two). -/
+theorem threeRequests_query_bound_used :
+    IsQueryBoundP ((simulateQ (signingHandler scheme ()) threeRequests).run
+      (Function.update (emptyHistory : History Bool Bool Bool) true (some (false, none))))
+      (fun q => q.isRight = true) 1 :=
+  (signingHandler_run_query_bound_min_unused scheme () 1 3 Finset.univ
+    (fun ep msg => by cases msg <;> simp [scheme_sign, PRFScheme.isQueryBoundP_functionQuery])
+    threeRequests (by simp [threeRequests])
+    (Function.update (emptyHistory : History Bool Bool Bool) true (some (false, none)))).mono
+    (by decide)
 
 /-- The direct signer for `scheme`: it samples the pair itself instead of querying a PRF. -/
 @[expose] def directScheme : SyncSignatureAlg ProbComp Bool Unit Unit Bool Bool where

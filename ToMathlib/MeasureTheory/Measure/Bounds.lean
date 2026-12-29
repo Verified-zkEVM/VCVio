@@ -14,8 +14,7 @@ public import ToCslib.Probability.UniformOn
 # Event bounds for subprobability measures
 
 A measurable bad event can be charged separately from a uniform bound on the
-remaining continuations. Uniform finite sampling identifies event mass with
-normalized cardinality directly through counting measure.
+remaining continuations.
 -/
 
 public section
@@ -46,13 +45,9 @@ theorem bind_apply_le_sum_add_lintegral_ae
     (bound : α → ENNReal)
     (h : ∀ᵐ a ∂μ, f a event ≤ (∑ i, g i a (events i)) + bound a) :
     μ.bind f event ≤ (∑ i, μ.bind (g i) (events i)) + ∫⁻ a, bound a ∂μ := by
-  have hg' (i : ι) : AEMeasurable (fun a ↦ g i a (events i)) μ :=
-    (Measure.measurable_coe (hevents i)).comp_aemeasurable (hg i)
-  rw [bind_apply hevent hf]
-  have hi (i : ι) : μ.bind (g i) (events i) = ∫⁻ a, g i a (events i) ∂μ :=
-    bind_apply (hevents i) (hg i)
-  simp_rw [hi]
-  exact lintegral_le_sum_add_lintegral_of_le_ae Finset.univ (fun i _ ↦ hg' i) h
+  simp_rw [bind_apply hevent hf, fun i ↦ bind_apply (hevents i) (hg i)]
+  exact lintegral_le_sum_add_lintegral_of_le_ae Finset.univ
+    (fun i _ ↦ (measurable_coe (hevents i)).comp_aemeasurable (hg i)) h
 
 /-- Charge a measurable bad set and integrate an upper bound on the remaining branches. -/
 theorem bind_apply_le_add_lintegral_of_bad (μ : Measure α) [IsSubprobabilityMeasure μ]
@@ -74,11 +69,9 @@ theorem bind_apply_le_add_lintegral_of_bad (μ : Measure α) [IsSubprobabilityMe
       rw [lintegral_add_left (measurable_one.indicator hbad), lintegral_indicator_one hbad,
         lintegral_add_left measurable_const, lintegral_const]
     _ ≤ μ bad + ε + ∫⁻ a, bound a ∂μ := by
-      have hmass : ε * μ Set.univ ≤ ε :=
-        (mul_le_mul' le_rfl (measure_univ_le μ)).trans_eq (mul_one ε)
-      calc
-        _ ≤ μ bad + (ε + ∫⁻ a, bound a ∂μ) := by gcongr
-        _ = _ := by ac_rfl
+      rw [add_assoc]
+      gcongr
+      exact mul_le_of_le_one_right' (measure_univ_le μ)
 
 /-- A bad-event bound and a uniform good-branch bound control sequential composition. -/
 theorem bind_apply_le_add_of_bad (μ : Measure α) [IsSubprobabilityMeasure μ]
@@ -89,8 +82,8 @@ theorem bind_apply_le_add_of_bad (μ : Measure α) [IsSubprobabilityMeasure μ]
     μ.bind f event ≤ ε₁ + ε₂ := by
   have h := bind_apply_le_add_lintegral_of_bad (bound := fun _ => 0) μ f hf hbad
     hevent (Filter.Eventually.of_forall fun a ha => by simpa using hgood a ha)
-  have hzero : μ.bind f event ≤ μ bad + ε₂ := by simpa using h
-  exact hzero.trans (add_le_add_left hbadBound ε₂)
+  simp only [lintegral_zero, add_zero] at h
+  exact h.trans (by gcongr)
 
 /-- Compare two sequential experiments by charging a measurable disagreement set and a uniform
 bound on the remaining branches. -/
@@ -100,16 +93,7 @@ theorem bind_apply_le_add_of_disagree (μ : Measure α) [IsSubprobabilityMeasure
     {event : Set β} (hevent : MeasurableSet event) {ε : ENNReal}
     (hgood : ∀ᵐ a ∂μ, a ∉ bad → f a event ≤ g a event + ε) :
     μ.bind f event ≤ μ.bind g event + μ bad + ε := by
-  calc
-    _ ≤ μ bad + ε + ∫⁻ a, g a event ∂μ :=
-      bind_apply_le_add_lintegral_of_bad (bound := fun a => g a event) μ f hf
-        hbad hevent hgood
-    _ = μ.bind g event + μ bad + ε := by
-      rw [bind_apply hevent hg.aemeasurable]
-      ac_rfl
+  rw [bind_apply hevent hg.aemeasurable, add_assoc, add_comm]
+  exact bind_apply_le_add_lintegral_of_bad μ f hf hbad hevent hgood
 
 end MeasureTheory.Measure
-
-namespace ProbabilityTheory
-
-end ProbabilityTheory

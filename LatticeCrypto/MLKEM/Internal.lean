@@ -77,7 +77,7 @@ def decapsInternal (ring : NTTRingOps) (encoding : Encoding params)
     [DecidableEq encoding.EncodedU] [DecidableEq encoding.EncodedV]
     (prims : Primitives params encoding)
     (dk : DecapsulationKey params encoding) (c : Ciphertext params encoding) : SharedSecret :=
-  let m' := KPKE.decrypt ring encoding prims dk.dkPKE c
+  let m' := KPKE.decrypt ring encoding dk.dkPKE c
   let (k', r') := prims.gEncaps m' dk.ekHash
   let kBar := prims.jReject dk.z c.uEncoded c.vEncoded
   let c' := KPKE.encrypt ring encoding prims dk.ekPKE m' r'

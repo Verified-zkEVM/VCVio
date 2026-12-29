@@ -36,9 +36,9 @@ developments will reach for.
   async execution: the residual process state plus the env-action
   bookkeeping state.
 * `ProcessScheduler` / `EnvScheduler` — the two sibling samplers
-  driving the async runtime. The process scheduler reuses the existing
-  `TypeTree.Sampler m` from `Runtime.lean`; the env scheduler is a separate
-  monadic choice over `RuntimeEvent`.
+  driving the async runtime. The process scheduler reuses PolyFun's
+  `TypeTree.Sampler m`; the env scheduler is a separate monadic choice over
+  `RuntimeEvent`.
 * `Concurrent.runStepsAsync` — the recursive engine. Mirrors
   `Concurrent.ProcessOver.runSteps` from `Runtime.lean`, with explicit
   env-event interleaving.
@@ -147,10 +147,9 @@ end AsyncRuntimeState
 A process scheduler picks a process-side `TypeTree.Sampler` at each step,
 parameterized by the joint async-runtime state.
 
-The sampler-side type `TypeTree.Sampler m (specOf st)` is the existing one
-from `Runtime.lean`, unchanged. The extra `AsyncRuntimeState`-dependent
-argument lets a scheduler refuse to schedule, e.g., a corrupted
-machine's tick.
+The sampler-side type `TypeTree.Sampler m (specOf st)` is the one the
+synchronous runtime uses. The extra `AsyncRuntimeState`-dependent argument
+lets a scheduler refuse to schedule, e.g., a corrupted machine's tick.
 -/
 abbrev ProcessScheduler
     (m : Type → Type) (Proc : Type) (State : Type)
@@ -206,9 +205,8 @@ final joint state and the observable runtime trace.
 Mirrors the recursion shape of `Concurrent.ProcessOver.runSteps` with
 explicit env-event interleaving. The env reaction lives in the same
 runtime monad `m` (`EnvAction.react : Event → State → m State`). The
-process sampler type is unchanged from the synchronous runtime: the
-`ProcessScheduler` carries the existing `TypeTree.Sampler m` from
-`Runtime.lean`.
+process sampler type is that of the synchronous runtime: the
+`ProcessScheduler` carries a `TypeTree.Sampler m`.
 -/
 noncomputable def runStepsAsync
     {m : Type → Type} [Monad m]
@@ -269,9 +267,7 @@ theorem runStepsAsync_empty_trivial_eq
             List.replicate fuel Interaction.UC.RuntimeEvent.processTick)) := by
   induction fuel generalizing s with
   | zero => simp [runStepsAsync, ProcessOver.runSteps]
-  | succ n ih =>
-      rw [runStepsAsync, ProcessOver.runSteps]
-      simp only [Interaction.UC.trivialEnvScheduler_apply, monad_norm, ih, List.replicate_succ]
+  | succ n ih => simp [runStepsAsync, ProcessOver.runSteps, monad_norm, ih, List.replicate_succ]
 
 /-- `OpenProcess`-level form of `runStepsAsync_empty_trivial_eq`, retaining the bundled
 step sampler in the statement. -/
@@ -288,8 +284,8 @@ theorem runStepsAsync_empty_trivial_openProcess_eq
         let s' ← ProcessOver.runSteps process.toProcess process.stepSampler fuel s
         pure
           ((⟨s', ()⟩ : Interaction.UC.AsyncRuntimeState process.Proc Unit),
-            List.replicate fuel Interaction.UC.RuntimeEvent.processTick)) := by
-  exact runStepsAsync_empty_trivial_eq process.toProcess process.stepSampler fuel s
+            List.replicate fuel Interaction.UC.RuntimeEvent.processTick)) :=
+  runStepsAsync_empty_trivial_eq process.toProcess process.stepSampler fuel s
 
 end Concurrent
 
@@ -317,8 +313,8 @@ with `simulateQ'`, and observation-style semantics over
 `OptionT ProbComp`.
 
 The `init` and `envScheduler` arguments are quantified over the closed
-process `p : Closed Party`, matching the shape of the synchronous
-`processSemantics`.
+process `p : AsyncClosed Party m schedulerSampler`, matching the shape of
+the synchronous `processSemantics`.
 -/
 noncomputable def processSemanticsAsync
     (Party : Type u)
@@ -409,9 +405,7 @@ theorem processSemantics_eq_processSemanticsAsync_trivial
   congr 1
   funext process
   change OpenProcess m Party PortBoundary.empty at process
-  simp only [monad_norm]
-  rw [Concurrent.runStepsAsync_empty_trivial_openProcess_eq]
-  simp only [monad_norm]
+  simp only [monad_norm, Concurrent.runStepsAsync_empty_trivial_openProcess_eq]
 
 /--
 The `ProbComp` specialization of `processSemantics_eq_processSemanticsAsync_trivial`:
@@ -420,9 +414,9 @@ from `processSemanticsAsyncProbComp` with the empty env alphabet, the trivial
 env scheduler, and an `observe` that ignores the env state and the trace.
 
 This is the form most coin-flip-only protocol developments will reach for: it
-discharges the `m`/`close`/`MonadLiftT` choices the general theorem leaves
-abstract, leaving only the protocol-specific data (`init`, `sampler`, `fuel`,
-`observe`) on each side of the equation.
+fixes the monad and its measure semantics, which the general theorem leaves
+abstract, leaving only `schedulerSampler` and the protocol-specific data
+(`init`, `fuel`, `observe`) on each side of the equation.
 -/
 theorem processSemanticsProbComp_eq_processSemanticsAsyncProbComp_trivial
     (Party : Type u)

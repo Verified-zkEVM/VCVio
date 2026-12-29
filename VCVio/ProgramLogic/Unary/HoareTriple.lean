@@ -107,6 +107,10 @@ open scoped Classical in
 lemma propInd_not {P : Prop} : propInd (¬P) = 1 - propInd P := by
   unfold propInd; split_ifs <;> simp_all
 
+lemma propInd_option_elim {α : Type*} (o : Option α) (p : α → Prop) :
+    propInd (o.elim False p) = o.elim 0 (fun a => propInd (p a)) := by
+  cases o <;> simp
+
 
 
 variable {ι : Type u} {spec : OracleSpec ι}
@@ -132,6 +136,12 @@ answer measures of `OracleSpec.AnswerMeasure spec`. It equals `∫⁻ x, post x 
 precondition with the exception postcondition fixed to `Lean.Order.bot`. -/
 noncomputable abbrev wp (oa : OracleComp spec α) (post : α → ℝ≥0∞) : ℝ≥0∞ :=
   Std.WP.wp oa post Lean.Order.bot
+
+/-- `simp` writes the exception postcondition `Lean.Order.bot` of `wp` as `PUnit.unit`. This reads
+the result as `wp` again, so that the equations stated through `wp` apply to it. -/
+theorem wp_punit_eq_wp (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
+    @Std.WP.wp _ _ _ Std.WP.EStackEnd _ _ _ oa post PUnit.unit = wp oa post :=
+  rfl
 
 /-- A quantitative weakest precondition integrates the postcondition one oracle call at a time. -/
 theorem wp_eq_wpFold (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
@@ -400,6 +410,12 @@ lemma prEvent_eq_wp_indicator (oa : OracleComp spec α) (p : α → Prop)
       funext x
       by_cases hx : p x <;> simp [hx])
 
+/-- The expected value of a fixed payoff on an event is its probability times the payoff. -/
+lemma wp_ite_zero (oa : OracleComp spec α) (p : α → Prop) [DecidablePred p] (c : ℝ≥0∞) :
+    wp oa (fun x ↦ if p x then c else 0) = Pr{let x ← oa}[p x] * c := by
+  rw [prEvent_eq_wp_indicator, ← wp_const_mul]
+  simp only [ite_mul, one_mul, zero_mul]
+
 /-- Event probability is WP of its proposition indicator. -/
 lemma prEvent_eq_wp_propInd {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec] {α : Type}
@@ -413,6 +429,21 @@ An event over several draws, `Pr{let x ← oa; let y ← ob x}[p x y]`, is of th
 lemma prEvent_eq_wp {ι : Type u} {spec : OracleSpec ι} [OracleSpec.AnswerMeasure spec]
     (mx : OracleComp spec Prop) : prEvent mx = wp mx (fun P => propInd P) := by
   simpa using prEvent_eq_wp_propInd mx id
+
+/-- The probability of a proposition-valued optional computation is the expectation of its
+indicator in the lower reading of `OptionT`, where an absent result counts `0`. An event over
+several draws of an optional computation, such as
+`Pr{let a ← liftM oa; let z ← OptionT.mk (mx a)}[p z]`, is of this form. -/
+lemma prEvent_OptionT_eq_wp {ι : Type u} {spec : OracleSpec ι} [OracleSpec.AnswerMeasure spec]
+    (mx : OptionT (OracleComp spec) Prop) :
+    prEvent mx = Std.WP.wp mx (fun P => propInd P) ((fun _ => 0), Lean.Order.bot) := by
+  have h : prEvent mx = Pr{let o ← mx.run}[o.elim False id] := by
+    simpa using OptionT.prEvent_eq_run mx id
+  rw [h, OptionT.wp_apply_eq, prEvent_eq_wp_propInd]
+  change wp mx.run _ = wp mx.run _
+  congr 1
+  funext o
+  cases o <;> simp [Lean.Order.pushOption]
 
 /-- Assertions agreeing on possible outputs have equal quantitative WP. -/
 lemma wp_congr_of_support (oa : OracleComp spec α) {f g : α → ℝ≥0∞}
@@ -435,13 +466,7 @@ theorem wp_eq_sum_finSupport [∀ t, Fintype (spec.Range t)] [DecidableEq α] (o
       simp [Finset.sum_ite_eq, mem_finSupport_iff_mem_support, hy]
     _ = ∑ x ∈ finSupport oa, wp oa (fun y ↦ if y = x then post x else 0) :=
       wp_finsetSum oa _ _
-    _ = _ := by
-      apply Finset.sum_congr rfl
-      intro x _
-      rw [prEvent_eq_wp_indicator, ← wp_const_mul]
-      congr 1
-      funext y
-      split_ifs <;> simp
+    _ = _ := Finset.sum_congr rfl fun x _ => wp_ite_zero oa (· = x) (post x)
 
 open scoped Classical in
 /-- When every answer type is finite, `wp oa post` is the sum over all outputs `x` of the
@@ -669,8 +694,8 @@ theorem triple_list_mapM {I : ℝ≥0∞}
 
 /-- `μ oa`, the expected value of a computation with outputs in `ℝ≥0∞`, is `wp oa id`. -/
 lemma μ_eq_wp (oa : OracleComp spec ℝ≥0∞) : μ oa = wp oa (fun x ↦ x) := by
-  change MAlgOrdered.μ oa = MAlgOrdered.μ (oa >>= fun x ↦ pure x)
-  rw [bind_pure]
+  rw [wp_eq_lintegral_map, id_map']
+  rfl
 
 /-- If `post` applied to the outputs of `oa` and of `ob` has the same distribution, then `oa`
 and `ob` have the same expectation of `post`. -/

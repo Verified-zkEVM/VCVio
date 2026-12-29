@@ -191,14 +191,8 @@ theorem simulateQ_bad_preserved_of_step
     (oa : OracleComp spec α) (p : σ × Bool) {z : α × σ × Bool}
     (hz : z ∈ support ((simulateQ impl oa).run p)) :
     z.2.2 = p.2 := by
-  induction oa using OracleComp.inductionOn generalizing p z with
-  | pure x => simp_all
-  | query_bind t k ih =>
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
-        OracleQuery.input_query, id_map, StateT.run_bind, support_bind,
-        Set.mem_iUnion, exists_prop] at hz
-      obtain ⟨up, hup, hz⟩ := hz
-      exact (ih up.1 up.2 hz).trans (hstep t p up hup)
+  exact simulateQ_run_preservesInv impl (fun s => s.2 = p.2)
+    (fun t s hs y hy => (hstep t s y hy).trans hs) oa p rfl z hz
 
 /-- Unified per-step structure of `cmaReal`: at every query, the bad flag is
 preserved, the `Valid` predicate is preserved on the data, and the random-oracle
@@ -706,9 +700,9 @@ private lemma simTranscript_cacheHit_prob_le_roCacheCount_mul
   let S : Finset Commit := (finSupport commitDist).filter hit
   have h_card_le : (S.card : ℝ≥0∞) ≤ QueryCache.enncard cache := by
     let e : (S : Set Commit) ↪ cache.toSet :=
-      ⟨fun c => ⟨⟨(m, c.1), Classical.choose (Finset.mem_filter.mp c.2).2⟩,
-          Classical.choose_spec (Finset.mem_filter.mp c.2).2⟩,
-        fun c₁ c₂ h => Subtype.ext (congrArg (fun x : cache.toSet => x.1.1.2) h)⟩
+      ⟨fun c => ⟨⟨(m, c.val), Classical.choose (Finset.mem_filter.mp c.property).2⟩,
+          Classical.choose_spec (Finset.mem_filter.mp c.property).2⟩,
+        fun c₁ c₂ h => Subtype.ext (congrArg (fun x : cache.toSet => x.val.1.2) h)⟩
     simpa only [QueryCache.enncard, Set.encard_coe_eq_coe_finsetCard, ENat.toENNReal_coe]
       using ENat.toENNReal_mono e.encard_le
   calc

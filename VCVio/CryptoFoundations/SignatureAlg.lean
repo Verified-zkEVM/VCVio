@@ -230,11 +230,7 @@ lemma perfectlyComplete_iff_complete_zero (sigAlg : SignatureAlg m M PK SK S)
     (runtime : ProbCompRuntime m) :
     sigAlg.PerfectlyComplete runtime ↔ sigAlg.Complete runtime 0 := by
   simp only [PerfectlyComplete, Complete, tsub_zero]
-  constructor
-  · intro h msg
-    exact (h msg).ge
-  · intro h msg
-    exact le_antisymm (MeasureTheory.measure_le_one _ _) (h msg)
+  exact forall_congr' fun msg => ⟨Eq.ge, le_antisymm (MeasureTheory.measure_le_one _ _)⟩
 
 lemma Complete.mono {sigAlg : SignatureAlg m M PK SK S} {runtime : ProbCompRuntime m} {δ₁ δ₂ : ℝ≥0∞}
     (h : sigAlg.Complete runtime δ₁) (hle : δ₁ ≤ δ₂) : sigAlg.Complete runtime δ₂ :=
@@ -300,42 +296,27 @@ that `unforgeableNoFreshExperiment adv`, the same experiment without the freshne
 returns `true`.
 
 The proof writes both experiments as a Boolean function of one shared run `joint`, which returns
-the forged message, the signing log and the verification bit. The runtime's law for maps turns
-each success probability into the measure of a preimage under the distribution of `joint`. -/
+the freshness bit and the verification bit. The runtime's law for maps turns each success
+probability into the measure of a preimage under the distribution of `joint`. -/
 lemma unforgeableAdvantage_le_unforgeableNoFreshExperiment
     {sigAlg : SignatureAlg (OracleComp spec) M PK SK S}
     (runtime : ProbCompRuntime (OracleComp spec))
     (adv : UnforgeableAdversary sigAlg) :
     unforgeableAdvantage runtime adv ≤
       runtime.evalDist (unforgeableNoFreshExperiment adv) {true} := by
-  let : MeasurableSpace (M × QueryLog (M →ₒ S) × Bool) := ⊤
-  let joint : OracleComp spec (M × QueryLog (M →ₒ S) × Bool) := do
+  let joint : OracleComp spec (Bool × Bool) := do
     let (pk, sk) ← sigAlg.keygen
     let ((msg, σ), log) ← sigAlg.runWithSigningOracle pk sk (adv.main pk)
     let verified ← sigAlg.verify pk msg σ
-    pure (msg, log, verified)
-  let success : M × QueryLog (M →ₒ S) × Bool → Bool :=
-    fun t => !t.2.1.wasQueried t.1 && t.2.2
-  let verified : M × QueryLog (M →ₒ S) × Bool → Bool := fun t => t.2.2
-  have hsuccess : Measurable success := Measurable.of_discrete
-  have hverified : Measurable verified := Measurable.of_discrete
-  have hExp :
-      runtime.evalDist (unforgeableExperiment adv) = (runtime.evalDist joint).map success := by
-    rw [unforgeableExperiment, ← runtime.evalDist_bind_pure joint success hsuccess]
-    congr 1
-    simp only [success, joint, monad_norm]
-  have hNoFresh : runtime.evalDist (unforgeableNoFreshExperiment adv) =
-      (runtime.evalDist joint).map verified := by
-    rw [unforgeableNoFreshExperiment, ← runtime.evalDist_bind_pure joint verified hverified]
-    congr 1
-    simp only [verified, joint, monad_norm]
-  rw [unforgeableAdvantage, hExp, hNoFresh,
-    Measure.map_apply hsuccess (measurableSet_singleton true),
-    Measure.map_apply hverified (measurableSet_singleton true)]
-  apply measure_mono
-  intro t ht
-  simpa only [Set.mem_preimage, Set.mem_singleton_iff, success, verified] using
-    Bool.and_elim_right ht
+    return (!log.wasQueried msg, verified)
+  have hExp : unforgeableExperiment adv = (fun t => t.1 && t.2) <$> joint := by
+    simp only [unforgeableExperiment, joint, map_bind, map_pure]
+  have hNoFresh : unforgeableNoFreshExperiment adv = Prod.snd <$> joint := by
+    simp only [unforgeableNoFreshExperiment, joint, map_bind, map_pure, bind_pure]
+  rw [unforgeableAdvantage, hExp, hNoFresh, runtime.evalDist_map _ .of_discrete,
+    runtime.evalDist_map _ .of_discrete, Measure.map_apply .of_discrete .of_discrete,
+    Measure.map_apply .of_discrete .of_discrete]
+  exact measure_mono fun t ht => Bool.and_elim_right ht
 
 end unforgeable
 
@@ -367,8 +348,7 @@ lemma wasQueried_eq_true_of_signingLogContains_eq_true
     (log : QueryLog (M →ₒ S)) (msg : M) (σ : S)
     (h : signingLogContains log msg σ = true) : log.wasQueried msg = true := by
   rw [QueryLog.wasQueried_eq_decide_mem_map_fst, decide_eq_true_eq]
-  rw [signingLogContains, decide_eq_true_eq] at h
-  exact List.mem_map.mpr ⟨⟨msg, σ⟩, h, rfl⟩
+  exact List.mem_map_of_mem (of_decide_eq_true h)
 
 end signingLogContains
 

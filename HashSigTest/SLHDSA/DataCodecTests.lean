@@ -17,8 +17,8 @@ rather than a concrete hash suite. Every structured signature boundary receives 
 authentication node. Short and long inputs are rejected before semantic decoding.
 
 An end-to-end exercise over the real approved primitives then keygens, signs, encodes,
-decodes, and verifies at SLH-DSA-SHA2-128f and SLH-DSA-SHAKE-128f through
-`Concrete.approvedWireCodec`, checking the exact FIPS byte widths of the resulting wires.
+decodes, and verifies at the six fast (`f`) FIPS 205 parameter sets through
+`Concrete.approvedWireCodec`. It checks the exact FIPS byte widths of the resulting wires.
 -/
 
 public section
@@ -188,15 +188,12 @@ def testAllFipsSets : IO Unit := do
 
 /-! ## End-to-end over the real approved primitives
 
-Honest keygen / sign / encode / decode / verify at the fast 128-bit profiles of both hash
-families, driving the general scheme over `Concrete.approvedPrimitives` and crossing the byte
-boundary through `Concrete.encodeApprovedSignature` / `Concrete.decodeApprovedSignature`. -/
+Honest keygen / sign / encode / decode / verify at the six fast (`f`) parameter sets, driving
+the general scheme over `Concrete.approvedPrimitives` and crossing the byte boundary through
+`Concrete.encodeApprovedSignature` / `Concrete.decodeApprovedSignature`. -/
 
-instance : DecidableEq (Concrete.approvedPrimitives .SLHDSA_SHA2_128f).Y :=
-  inferInstanceAs (DecidableEq (Bytes 16))
-
-instance : DecidableEq (Concrete.approvedPrimitives .SLHDSA_SHAKE_128f).Y :=
-  inferInstanceAs (DecidableEq (Bytes 16))
+instance (set : FipsParameterSet) : DecidableEq (Concrete.approvedPrimitives set).Y := by
+  cases set <;> exact inferInstanceAs (DecidableEq (Bytes _))
 
 def seedBytes (n salt : ℕ) : Bytes n :=
   Vector.ofFn fun i => UInt8.ofNat (salt + 17 * i.val)
@@ -255,11 +252,23 @@ def checkApprovedEndToEnd (set : FipsParameterSet)
   IO.println s!"{set.name}: end-to-end keygen/sign/encode/decode/verify PASS \
     ({raw.length} signature bytes)"
 
+/-- The six fast (`f`) parameter sets, SHA2 and SHAKE at each security level. The six small
+(`s`) sets are left out: they take most of the time of a run over all twelve, and
+`lake test` runs this executable. -/
+def fastSets : List FipsParameterSet :=
+  [.SLHDSA_SHA2_128f, .SLHDSA_SHA2_192f, .SLHDSA_SHA2_256f,
+    .SLHDSA_SHAKE_128f, .SLHDSA_SHAKE_192f, .SLHDSA_SHAKE_256f]
+
+/-- Runs `checkApprovedEndToEnd` at every set of `fastSets`. The seeds are `seedBytes n` at the
+set's width `n`, read into its carriers through its wire codec, which is the identity on byte
+vectors. -/
 def testApprovedEndToEnd : IO Unit := do
-  checkApprovedEndToEnd .SLHDSA_SHA2_128f
-    (seedBytes 16 1) (seedBytes 16 2) (seedBytes 16 3) (seedBytes 16 4)
-  checkApprovedEndToEnd .SLHDSA_SHAKE_128f
-    (seedBytes 16 1) (seedBytes 16 2) (seedBytes 16 3) (seedBytes 16 4)
+  for set in fastSets do
+    let codec := Concrete.approvedWireCodec set
+    let n := set.params.n
+    checkApprovedEndToEnd set
+      (codec.skSeed.equiv.symm (seedBytes n 1)) (codec.skPrf.equiv.symm (seedBytes n 2))
+      (codec.pkSeed.equiv.symm (seedBytes n 3)) (codec.y.equiv.symm (seedBytes n 4))
 
 def run : IO Unit := do
   checkKeyCodecs "d=1 canary" d1.params
@@ -269,7 +278,7 @@ def run : IO Unit := do
   testAllFipsSets
   testApprovedEndToEnd
   IO.println "SLH-DSA structured wire codecs: PASS \
-    (d=1, d=2, all 12 FIPS sets, SHA2/SHAKE-128f end-to-end)"
+    (d=1, d=2, all 12 FIPS sets, end-to-end at the six f sets)"
 
 end SLHDSA.DataCodecTests
 

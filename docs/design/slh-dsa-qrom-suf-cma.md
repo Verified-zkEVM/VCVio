@@ -70,9 +70,15 @@ verifying signature on a previously signed request can win.
 
 ## Classical embedding and the direct-query window
 
-[`advantage_ofClassical`](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) equates a classical adversary's winning probability with that of its
-embedding when its direct hash inputs satisfy `Fits` for every public key. The downstream
-2⁻²⁷ theorem requires this finite-window condition in addition to the two query caps.
+[`advantage_ofClassical`](../../HashSig/SLHDSA/SHAKE128s/Quantum/Game.lean) equates a
+classical adversary's winning probability with that of its embedding when its direct hash
+inputs satisfy `Fits` for every public key. The 2⁻²⁷ quantum theorem requires this finite
+window in addition to the two query caps. The same bound applies for every choice of `B`.
+
+`QuantumGame.boundedEmbedding` embeds every classical adversary with the window
+`QuantumGame.classicalWindow`. It preserves the probability of winning and both syntactic
+caps. For classical adversaries the classical bound `slhDsa_sufCma_le` is stronger. See
+[classical adversaries](slh-dsa-qrom-proof.md#classical-adversaries-with-syntactic-caps).
 
 For example, a classical program can request one signature, hash the reply on success, and
 finish. Its caps are one signing attempt and one direct hash query. For any proposed byte limit
@@ -160,7 +166,7 @@ these cases, for signing cap $s$.
 
 An **unopened match** occurs when a verifier input carries a correct guess
 of a canonical value that the signing history has yet to disclose. The proof
-charges up to $v/2^{128}$ for this event, where $v=3{,}929$ bounds the number
+charges up to $v/2^{128}$ for this event, where $v=3{,}824$ bounds the number
 of final verification calls. This charge also applies at zero direct calls.
 [Verifier trace and first hit](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Replay/HiddenVerifier.lean) ·
 [Terminal bound](../../HashSig/SLHDSA/SHAKE128s/Quantum/Canonical/Comparison/Terminal.lean)

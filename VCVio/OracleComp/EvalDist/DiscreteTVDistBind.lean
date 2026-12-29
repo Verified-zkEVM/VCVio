@@ -128,7 +128,7 @@ theorem bind_bind_le_of_support (d : ProbComp A) (f g : A → ProbComp B) (ε : 
   obtain ⟨a₀, ha₀⟩ := OracleComp.support_nonempty d
   have hε : 0 ≤ ε := (discreteTVDist.nonneg _ _).trans (h a₀ ha₀)
   rw [bind_eq_attach_bind d f, bind_eq_attach_bind d g]
-  exact bind_bind_le_of_forall_le _ _ _ hε (fun a => h a.1 a.2)
+  exact bind_bind_le_of_forall_le _ _ _ hε (fun a => h a.val a.property)
 
 /-- Suppose that for every `a`, the distance between `left a` and `right a` is at most the
 probability that `failure a` returns an output satisfying `bad`. Then the distance between
