@@ -40,6 +40,11 @@ example (table : Bool → Bool) :
   change (pure (table true == table true) : ProbComp Bool) = pure true
   simp
 
+/-- The ideal candidate samples a fresh bit even at the same input as the ambient query. -/
+example (table : Bool → Bool) :
+    echo.ideal (pure table) compareAnswers =
+      (do let b ← ($ᵗ Bool); pure (b == table true)) := rfl
+
 namespace Simulation
 
 open Indifferentiability
