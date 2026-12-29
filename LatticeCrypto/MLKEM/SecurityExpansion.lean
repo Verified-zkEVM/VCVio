@@ -47,10 +47,10 @@ a game at distance `d` plus `2 * d`. This gives each term its factor of two, wha
 games. The two expansion steps contribute two distances, and the bound for `sourcedKPKE`
 contributes the two Module-LWE terms.
 
-No property of `ring`, `encoding` or `prims` is assumed. The four terms are the advantages of the
-named reductions of the given adversary, not suprema over all distinguishers. The inequality alone
-does not make the right-hand side small: a numerical conclusion needs bounds on those four
-advantages.
+The proof uses the public-key round trip `Encoding.byteDecode12Vec_byteEncode12Vec`.
+It requires no further laws of `encoding` and no laws of `ring` or `prims`. The four terms
+measure the advantages of the named reductions for the given adversary. A numerical conclusion
+requires bounds on those four advantages.
 
 ## Main definitions
 

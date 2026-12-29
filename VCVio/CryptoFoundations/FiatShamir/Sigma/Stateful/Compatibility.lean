@@ -81,10 +81,9 @@ private lemma simulateQ_cmaReal_liftM_sourceCma_eq
       (Resp := Resp) α) :
     simulateQ (cmaReal M Commit Chal σ hr)
       (liftM oa : OracleComp (cmaSpec M Commit Chal Resp Stmt) α) =
-    simulateQ (cmaRealSourceFullSum M Commit Chal σ hr) oa := by
-  apply QueryImpl.simulateQ_liftM_eq_of_query
-  intro t
-  rcases t with (n | mc) | m <;> exact simulateQ_spec_query (cmaReal M Commit Chal σ hr) _
+    simulateQ (cmaRealSourceFullSum M Commit Chal σ hr) oa :=
+  QueryImpl.simulateQ_liftM_eq_of_query _ _
+    (by rintro ((n | mc) | m) <;> exact simulateQ_spec_query _ _) oa
 
 /-- The Fiat-Shamir public random-oracle interface has the same real-CMA
 semantics whether it is embedded directly into the named CMA interface or first
@@ -112,16 +111,11 @@ private lemma postKeygenAdv_runState_eq_postKeygenAdvBase_run
       (simulateQ (cmaRealSourceFullSum M Commit Chal σ hr)
         (postKeygenAdvBase (σ := σ) (hr := hr) (M := M)
           (Commit := Commit) (Chal := Chal) (Resp := Resp) adv pk)).run s := by
-  unfold QueryImpl.Stateful.runState postKeygenAdv postKeygenAdvBase
-    postKeygenCandidateAdv postVerifyComp
-  simp only [simulateQ_bind, StateT.run_bind]
-  rw [simulateQ_cmaReal_liftM_sourceCma_eq (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    (Stmt := Stmt) (oa := adv.main pk)]
+  simp only [QueryImpl.Stateful.runState, postKeygenAdv, postKeygenAdvBase, postKeygenCandidateAdv,
+    postVerifyComp, simulateQ_bind, StateT.run_bind, simulateQ_cmaReal_liftM_sourceCma_eq]
   refine bind_congr fun a => ?_
-  rw [simulateQ_cmaReal_liftM_fsRo_eq_sourceCma (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    (Stmt := Stmt) (oa := (SourceSigAlg (σ := σ) (hr := hr) (M := M)).verify pk a.1.1 a.1.2)]
+  rw [simulateQ_cmaReal_liftM_fsRo_eq_sourceCma σ hr M
+    (oa := (SourceSigAlg (σ := σ) (hr := hr) (M := M)).verify pk a.1.1 a.1.2)]
   simp
 
 /-- The direct `cmaRealRun` endpoint and the fixed-key post-keygen endpoint are
@@ -132,15 +126,10 @@ theorem statefulCmaFreshAdvantage_eq_statefulPostKeygenFreshAdvantage
       statefulPostKeygenFreshAdvantage σ hr M adv := by
   unfold statefulCmaFreshAdvantage statefulCmaFreshExperiment
     statefulPostKeygenFreshAdvantage
-  rw [cmaRealRun_eq_keygen_bind (σ := σ) (hr := hr) (M := M)
-    (Commit := Commit) (Chal := Chal) (Resp := Resp) adv]
+  rw [cmaRealRun_eq_keygen_bind]
   simp only [monad_norm]
   refine congrArg (fun p : ProbComp Bool => 𝒟[p] {true}) (bind_congr fun ps => ?_)
-  unfold postKeygenFreshProb
-  rw [postKeygenAdv_runState_eq_postKeygenAdvBase_run (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    adv ps.1 ((([] : List M), (∅ : RoCache M Commit Chal),
-      (some (ps.1, ps.2) : Option (Stmt × Wit))), false)]
+  rw [postKeygenFreshProb, postKeygenAdv_runState_eq_postKeygenAdvBase_run]
 
 /-! ## Public WriterT compatibility -/
 
@@ -199,11 +188,8 @@ private lemma cmaRealSourceFullSum_lift_ro_query_run
         OracleComp (unifSpec + roSpec M Commit Chal) Chal) :
         SourceCmaComp (M := M) (Commit := Commit) (Chal := Chal)
           (Resp := Resp) Chal)).run s =
-    (cmaRealSourceFullSum M Commit Chal σ hr (.inl (.inr mc))).run s := by
-  change (simulateQ (cmaRealSourceFullSum M Commit Chal σ hr)
-      (liftM ((SourceCmaSpec (M := M) (Commit := Commit)
-        (Chal := Chal) (Resp := Resp)).query (.inl (.inr mc))))).run s = _
-  rw [simulateQ_spec_query]
+    (cmaRealSourceFullSum M Commit Chal σ hr (.inl (.inr mc))).run s :=
+  congrArg (StateT.run · s) (simulateQ_spec_query (cmaRealSourceFullSum M Commit Chal σ hr) _)
 
 private lemma cmaRealSourceFullSum_sign_run_some
     (pk : Stmt) (sk : Wit) (m : M)
@@ -236,47 +222,28 @@ private def cmaRealSourceFullSum_postKeygenOrnament
     (Stmt := Stmt) (Wit := Wit) pk sk
   proj := cmaPostKeygenProj (M := M) (Commit := Commit) (Chal := Chal)
     (Stmt := Stmt) (Wit := Wit)
-  preserves_inv := fun t st hst => by
-    rcases st with ⟨⟨signed, cache, keypair⟩, bad⟩
-    simp only [cmaPostKeygenInv] at hst ⊢
-    rcases hst with ⟨hkp, hbad⟩
-    subst keypair
-    subst bad
+  preserves_inv := by
+    rintro t ⟨⟨signed, cache, _⟩, _⟩ ⟨rfl, rfl⟩ z hz
     rcases t with (n | mc) | m
-    · intro z hz
-      obtain ⟨r, _hr, rfl⟩ := by simpa [fs_simp] using hz
+    · obtain ⟨r, -, rfl⟩ := by simpa [fs_simp] using hz
       exact ⟨rfl, rfl⟩
-    · intro z hz
-      cases hcache : cache mc with
+    · cases hcache : cache mc with
       | some ch =>
           obtain rfl := by simpa [fs_simp, hcache] using hz
           exact ⟨rfl, rfl⟩
       | none =>
-          obtain ⟨ch, _hch, rfl⟩ := by simpa [fs_simp, hcache] using hz
+          obtain ⟨ch, -, rfl⟩ := by simpa [fs_simp, hcache] using hz
           exact ⟨rfl, rfl⟩
-    · intro z hz
-      rw [cmaRealSourceFullSum_sign_run_some (σ := σ) (hr := hr)
-        (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-        (Stmt := Stmt) (Wit := Wit) pk sk m signed cache] at hz
-      simp only [support_bind, Set.mem_iUnion] at hz
-      rcases hz with ⟨⟨c, prv⟩, _hcp, hz⟩
-      cases hcache : cache (m, c) with
-      | some ch =>
-          simp only [hcache, support_bind, support_pure, Set.mem_iUnion,
-            Set.mem_singleton_iff] at hz
-          rcases hz with ⟨π, _hπ, rfl⟩
-          exact ⟨rfl, rfl⟩
-      | none =>
-          simp only [hcache, support_bind, support_pure, Set.mem_iUnion,
-            Set.mem_singleton_iff] at hz
-          rcases hz with ⟨ch, _hch, π, _hπ, rfl⟩
-          exact ⟨rfl, rfl⟩
-  project_step := fun t st hst => by
-    rcases st with ⟨⟨signed, cache, keypair⟩, bad⟩
-    simp only [cmaPostKeygenInv] at hst
-    rcases hst with ⟨hkp, hbad⟩
-    subst keypair
-    subst bad
+    · rw [cmaRealSourceFullSum_sign_run_some, mem_support_bind_iff] at hz
+      obtain ⟨⟨c, prv⟩, -, hz⟩ := hz
+      cases hcache : cache (m, c) <;>
+        simp only [hcache, support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hz
+      · obtain ⟨ch, -, π, -, rfl⟩ := hz
+        exact ⟨rfl, rfl⟩
+      · obtain ⟨π, -, rfl⟩ := hz
+        exact ⟨rfl, rfl⟩
+  project_step := by
+    rintro t ⟨⟨signed, cache, _⟩, _⟩ ⟨rfl, rfl⟩
     rcases t with (n | mc) | m
     · simp [fs_simp]
     · cases hcache : cache mc <;> simp [fs_simp, hcache, uniformSampleImpl_apply]
@@ -295,11 +262,9 @@ private lemma postKeygenAppendProdImpl_eq_flattenStateT
         (Commit := Commit) (Chal := Chal) (Resp := Resp) pk sk =
       (postKeygenAppendImpl (σ := σ) (hr := hr) (M := M)
         (Commit := Commit) (Chal := Chal) (Resp := Resp) pk sk).flattenStateT := by
-  ext t : 1
+  ext t ⟨signed, cache⟩ : 2
   rcases t with nmc | m
-  · ext st
-    rcases st with ⟨signed, cache⟩
-    conv_lhs => simp [postKeygenAppendProdImpl_apply]
+  · conv_lhs => simp [postKeygenAppendProdImpl_apply]
     conv_rhs => simp [postKeygenAppendImpl, QueryImpl.add_apply_inl]
     change _ =
       (((fsBaseImpl (M := M) (Commit := Commit) (Chal := Chal)).liftTarget
@@ -307,9 +272,7 @@ private lemma postKeygenAppendProdImpl_eq_flattenStateT
         nmc).run (signed, cache)
     rw [QueryImpl.flattenStateT_liftTarget_apply_run]
     rcases nmc with n | mc <;> simp [fsBaseImpl, unifFwdImpl, randomOracle, monad_norm]
-  · ext st
-    rcases st with ⟨signed, cache⟩
-    simp [postKeygenAppendProdImpl_apply, postKeygenAppendImpl, monad_norm,
+  · simp [postKeygenAppendProdImpl_apply, postKeygenAppendImpl, monad_norm,
       QueryImpl.flattenStateT_apply, QueryImpl.add_apply_inr, QueryImpl.appendInputLog_apply,
       StateT.run_bind, StateT.run_monadLift]
 
@@ -339,42 +302,14 @@ private lemma postKeygenAppendImpl_run_eq_cmaRealSourceFullSum_run {α : Type}
         ((z.1, z.2.1.1), z.2.1.2.1)) <$>
         (simulateQ (cmaRealSourceFullSum M Commit Chal σ hr) oa).run
           (((signed, cache, some (pk, sk)), false)) := by
-  let impl := postKeygenAppendImpl (σ := σ) (hr := hr) (M := M)
-    (Commit := Commit) (Chal := Chal) (Resp := Resp) pk sk
-  let st : CmaState M Commit Chal Stmt Wit :=
-    (((signed, cache, some (pk, sk)), false))
-  have hst :
-      cmaPostKeygenInv (M := M) (Commit := Commit) (Chal := Chal)
-        (Stmt := Stmt) (Wit := Wit) pk sk st := by
-    simp [st, cmaPostKeygenInv]
-  have hproj :
-      Prod.map id (cmaPostKeygenProj (M := M) (Commit := Commit) (Chal := Chal)
-        (Stmt := Stmt) (Wit := Wit)) <$>
-          (simulateQ (cmaRealSourceFullSum M Commit Chal σ hr) oa).run st =
-        (simulateQ (postKeygenAppendProdImpl (σ := σ) (hr := hr)
-          (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) pk sk) oa).run
-          (cmaPostKeygenProj (M := M) (Commit := Commit) (Chal := Chal)
-            (Stmt := Stmt) (Wit := Wit) st) := by
-    simpa [cmaRealSourceFullSum_postKeygenOrnament] using
-      (cmaRealSourceFullSum_postKeygenOrnament (σ := σ) (hr := hr)
-        (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-        (Stmt := Stmt) (Wit := Wit) pk sk).run_eq oa st hst
-  rw [postKeygenAppendProdImpl_eq_flattenStateT (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) pk sk] at hproj
-  calc
-    ((simulateQ impl oa).run signed).run cache =
-        (fun z : α × (List M × RoCache M Commit Chal) => ((z.1, z.2.1), z.2.2)) <$>
-          (simulateQ impl.flattenStateT oa).run (signed, cache) := by
-        rw [OracleComp.simulateQ_flattenStateT_run (impl := impl) oa signed cache]
-        simp [monad_norm]
-    _ =
-        (fun z : α × CmaState M Commit Chal Stmt Wit =>
-          ((z.1, z.2.1.1), z.2.1.2.1)) <$>
-          (simulateQ (cmaRealSourceFullSum M Commit Chal σ hr) oa).run st := by
-        simpa [impl, st, cmaPostKeygenProj, Functor.map_map] using
-          congrArg (fun p : ProbComp (α × postKeygenState M Commit Chal) =>
-            (fun z : α × (List M × RoCache M Commit Chal) => ((z.1, z.2.1), z.2.2)) <$> p)
-            hproj.symm
+  have h : Prod.map id (cmaPostKeygenProj M) <$> _ =
+      (simulateQ (postKeygenAppendProdImpl σ hr M pk sk) oa).run (signed, cache) :=
+    (cmaRealSourceFullSum_postKeygenOrnament σ hr M pk sk).run_eq oa
+      ((signed, cache, some (pk, sk)), false) ⟨rfl, rfl⟩
+  rw [postKeygenAppendProdImpl_eq_flattenStateT, OracleComp.simulateQ_flattenStateT_run] at h
+  simpa [cmaPostKeygenProj, monad_norm] using
+    congrArg (Functor.map fun z : α × postKeygenState M Commit Chal =>
+      ((z.1, z.2.1), z.2.2)) h.symm
 
 private theorem postKeygenFreshAppendProb_eq_statefulPostKeygenFreshProb
     (adv : SourceAdversary (σ := σ) (hr := hr) (M := M))
@@ -388,14 +323,10 @@ private theorem postKeygenFreshAppendProb_eq_statefulPostKeygenFreshProb
     QueryImpl.withCaching_apply, bind_pure_comp, bind_assoc, map_bind, Functor.map_map,
     StateT.run'_eq, StateT.run_bind, StateT.run_get, StateT.run_map, pure_bind,
     postKeygenAdvBase, SourceSigAlg, liftM_map, Prod.mk.eta, simulateQ_bind, simulateQ_map]
-  rw [postKeygenAppendImpl_run_eq_cmaRealSourceFullSum_run (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) (oa := adv.main pk)
-    pk sk ([] : List M) (∅ : RoCache M Commit Chal)]
+  rw [postKeygenAppendImpl_run_eq_cmaRealSourceFullSum_run]
   simp only [monad_norm]
   refine bind_congr (m := ProbComp) fun ⟨⟨msg, c, resp⟩, ⟨signed, cache, keypair⟩, bad⟩ => ?_
-  rw [cmaRealSourceFullSum_lift_ro_query_run (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    (Stmt := Stmt) (Wit := Wit) (mc := (msg, c))]
+  rw [cmaRealSourceFullSum_lift_ro_query_run]
   cases hcache : cache (msg, c) <;>
     simp [cmaRealSourceFullSum_apply, cmaRealSourceFull_apply, hcache, uniformSampleImpl_apply]
 
@@ -435,42 +366,13 @@ private lemma cmaRealLoggedProdImpl_lift_query_eq_cmaRealAppendProdImpl
             (Chal := Chal) (Resp := Resp)).Range t)) =
       cmaRealAppendProdImpl (σ := σ) (hr := hr) (M := M)
         (Commit := Commit) (Chal := Chal) (Resp := Resp) t := by
-  rcases t with (n | mc) | m
-  · change simulateQ
-        (cmaRealLoggedProdImpl (σ := σ) (hr := hr) (M := M)
-          (Commit := Commit) (Chal := Chal) (Resp := Resp))
-        (liftM ((cmaSpec M Commit Chal Resp Stmt).query (.unif n))) =
-      cmaRealAppendProdImpl (σ := σ) (hr := hr) (M := M)
-        (Commit := Commit) (Chal := Chal) (Resp := Resp) (.inl (.inl n))
-    rw [simulateQ_spec_query]
-    ext st
-    rcases st with ⟨signed, st⟩
-    simp [fs_simp, QueryImpl.extendStateLeft_apply, QueryImpl.mapStateTBase_apply,
-      QueryImpl.flattenStateT_apply,
-      map_eq_bind_pure_comp]
-  · change simulateQ
-        (cmaRealLoggedProdImpl (σ := σ) (hr := hr) (M := M)
-          (Commit := Commit) (Chal := Chal) (Resp := Resp))
-        (liftM ((cmaSpec M Commit Chal Resp Stmt).query (.ro mc))) =
-      cmaRealAppendProdImpl (σ := σ) (hr := hr) (M := M)
-        (Commit := Commit) (Chal := Chal) (Resp := Resp) (.inl (.inr mc))
-    rw [simulateQ_spec_query]
-    ext st
-    rcases st with ⟨signed, st⟩
-    cases hcache : st.1.2.1 mc <;>
-      simp [fs_simp, QueryImpl.extendStateLeft_apply, QueryImpl.mapStateTBase_apply,
-        QueryImpl.flattenStateT_apply, hcache]
-  · change simulateQ
-        (cmaRealLoggedProdImpl (σ := σ) (hr := hr) (M := M)
-          (Commit := Commit) (Chal := Chal) (Resp := Resp))
-        (liftM ((cmaSpec M Commit Chal Resp Stmt).query (.sign m))) =
-      cmaRealAppendProdImpl (σ := σ) (hr := hr) (M := M)
-        (Commit := Commit) (Chal := Chal) (Resp := Resp) (.inr m)
-    rw [simulateQ_spec_query]
-    ext st
-    rcases st with ⟨signed, st⟩
-    simp [fs_simp, QueryImpl.extendStateLeft_apply, QueryImpl.mapStateTBase_apply,
-      QueryImpl.flattenStateT_apply, StateT.run_bind, monad_norm]
+  ext ⟨signed, st⟩ : 1
+  rcases t with (n | mc) | m <;> refine (congrArg (StateT.run · (signed, st))
+    (simulateQ_spec_query (cmaRealLoggedProdImpl σ hr M) _)).trans ?_
+  · simp [fs_simp, QueryImpl.extendStateLeft_apply, QueryImpl.flattenStateT_apply]
+  · cases hcache : st.1.2.1 mc <;>
+      simp [fs_simp, QueryImpl.extendStateLeft_apply, QueryImpl.flattenStateT_apply, hcache]
+  · simp [fs_simp, QueryImpl.extendStateLeft_apply, QueryImpl.flattenStateT_apply, monad_norm]
 
 private lemma cmaRealLoggedProdImpl_liftAdv_run {α : Type}
     (oa : SourceCmaComp (M := M) (Commit := Commit) (Chal := Chal)
@@ -480,16 +382,9 @@ private lemma cmaRealLoggedProdImpl_liftAdv_run {α : Type}
         (Commit := Commit) (Chal := Chal) (Resp := Resp))
         (liftM oa : OracleComp (cmaSpec M Commit Chal Resp Stmt) α)).run st =
       (simulateQ (cmaRealAppendProdImpl (σ := σ) (hr := hr) (M := M)
-        (Commit := Commit) (Chal := Chal) (Resp := Resp)) oa).run st := by
-  simpa using congrArg (fun x => x.run st)
-    (QueryImpl.simulateQ_liftM_eq_of_query
-      (impl := cmaRealLoggedProdImpl (σ := σ) (hr := hr) (M := M)
-        (Commit := Commit) (Chal := Chal) (Resp := Resp))
-      (impl₁ := cmaRealAppendProdImpl (σ := σ) (hr := hr) (M := M)
-        (Commit := Commit) (Chal := Chal) (Resp := Resp))
-      (h := cmaRealLoggedProdImpl_lift_query_eq_cmaRealAppendProdImpl
-        (σ := σ) (hr := hr) (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp))
-      (oa := oa))
+        (Commit := Commit) (Chal := Chal) (Resp := Resp)) oa).run st :=
+  congrArg (StateT.run · st) (QueryImpl.simulateQ_liftM_eq_of_query _ _
+    (cmaRealLoggedProdImpl_lift_query_eq_cmaRealAppendProdImpl σ hr M) oa)
 
 @[fs_simp] private def cmaRealAppendProj (st : CmaState M Commit Chal Stmt Wit) :
     List M × CmaState M Commit Chal Stmt Wit :=
@@ -503,25 +398,19 @@ private def cmaRealAppendOrnament : QueryImpl.StateOrnament
   proj := cmaRealAppendProj (M := M) (Commit := Commit) (Chal := Chal)
     (Stmt := Stmt) (Wit := Wit)
   preserves_inv := fun _ _ _ _ _ => trivial
-  project_step := fun t st _ => by
-    rcases st with ⟨⟨signed, cache, keypair⟩, bad⟩
+  project_step := by
+    rintro t ⟨⟨signed, cache, keypair⟩, bad⟩ -
     rcases t with (n | mc) | m
     · simp [fs_simp, QueryImpl.extendStateLeft_apply, monad_norm]
     · cases hcache : cache mc <;>
         simp [fs_simp, QueryImpl.extendStateLeft_apply, hcache, monad_norm]
-    · cases hkp : keypair with
-      | none =>
-          simp only [add_apply_inr, fs_simp, monad_norm, QueryImpl.extendStateLeft,
-            Prod.mk.eta, StateT.run_mk]
-          refine bind_congr (m := ProbComp) fun ps => ?_
-          refine bind_congr (m := ProbComp) fun ⟨c, prv⟩ => ?_
-          cases hcache : cache (m, c) <;> simp [fs_simp, monad_norm]
-      | some ps =>
-          rcases ps with ⟨pk, sk⟩
-          simp only [add_apply_inr, fs_simp, monad_norm, QueryImpl.extendStateLeft,
-            Prod.mk.eta, StateT.run_mk]
-          refine bind_congr (m := ProbComp) fun ⟨c, prv⟩ => ?_
-          cases hcache : cache (m, c) <;> simp [fs_simp, monad_norm]
+    · rcases keypair with _ | ⟨pk, sk⟩ <;>
+        simp only [add_apply_inr, fs_simp, monad_norm, QueryImpl.extendStateLeft,
+          Prod.mk.eta, StateT.run_mk]
+      · refine bind_congr (m := ProbComp) fun ps => bind_congr (m := ProbComp) fun ⟨c, prv⟩ => ?_
+        cases hcache : cache (m, c) <;> simp [fs_simp, monad_norm]
+      · refine bind_congr (m := ProbComp) fun ⟨c, prv⟩ => ?_
+        cases hcache : cache (m, c) <;> simp [fs_simp, monad_norm]
 
 private lemma cmaReal_cmaSignLog_liftM_run_eq_cmaRealSourceFullSum_run
     {α : Type} (oa : SourceCmaComp (M := M) (Commit := Commit) (Chal := Chal)
@@ -539,43 +428,13 @@ private lemma cmaReal_cmaSignLog_liftM_run_eq_cmaRealSourceFullSum_run
         (simulateQ (cmaRealSourceFullSum M Commit Chal σ hr) oa).run
           (((signed, cache, some (pk, sk)), false) :
             CmaState M Commit Chal Stmt Wit) := by
-  let st : CmaState M Commit Chal Stmt Wit := ((signed, cache, some (pk, sk)), false)
-  have hlogged :
-      (simulateQ (cmaReal M Commit Chal σ hr)
-          ((simulateQ (cmaSignLogImpl (M := M) (Commit := Commit)
-            (Chal := Chal) (Resp := Resp) (Stmt := Stmt))
-            (liftM oa : OracleComp (cmaSpec M Commit Chal Resp Stmt) α)).run
-            signed)).run st =
-        (fun z : α × (List M × CmaState M Commit Chal Stmt Wit) =>
-          ((z.1, z.2.1), z.2.2)) <$>
-          (simulateQ (cmaRealLoggedProdImpl (σ := σ) (hr := hr)
-            (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp))
-            (liftM oa : OracleComp (cmaSpec M Commit Chal Resp Stmt) α)).run
-            (signed, st) := by
-    simpa [cmaRealLoggedProdImpl] using
-      OracleComp.simulateQ_mapStateTBase_run_eq_map_flattenStateT
-        (outer := cmaReal M Commit Chal σ hr)
-        (inner := cmaSignLogImpl (M := M) (Commit := Commit)
-          (Chal := Chal) (Resp := Resp) (Stmt := Stmt))
-        (oa := (liftM oa : OracleComp (cmaSpec M Commit Chal Resp Stmt) α))
-        (s := signed) (q := st)
-  have happend :
-      (simulateQ (cmaRealAppendProdImpl (σ := σ) (hr := hr)
-          (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)) oa).run
-          (signed, st) =
-        Prod.map id (cmaRealAppendProj (M := M) (Commit := Commit)
-          (Chal := Chal) (Stmt := Stmt) (Wit := Wit)) <$>
-          (simulateQ (cmaRealSourceFullSum M Commit Chal σ hr) oa).run st := by
-    let orn := cmaRealAppendOrnament (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-      (Stmt := Stmt) (Wit := Wit)
-    have h := (orn.run_eq oa st trivial).symm
-    dsimp only [orn, cmaRealAppendOrnament, cmaRealAppendProj, st] at h
-    exact h
-  rw [hlogged, cmaRealLoggedProdImpl_liftAdv_run (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    (oa := oa) (st := (signed, st)), happend]
-  simp [st, cmaRealAppendProj, Functor.map_map]
+  have h : Prod.map id (cmaRealAppendProj M) <$> _ =
+      (simulateQ (cmaRealAppendProdImpl σ hr M) oa).run (signed, _) :=
+    (cmaRealAppendOrnament σ hr M).run_eq oa ((signed, cache, some (pk, sk)), false) trivial
+  rw [OracleComp.simulateQ_mapStateTBase_run_eq_map_flattenStateT]
+  change _ <$> (simulateQ (cmaRealLoggedProdImpl σ hr M) _).run _ = _
+  rw [cmaRealLoggedProdImpl_liftAdv_run, ← h]
+  simp [cmaRealAppendProj]
 
 section SignedFreshStep
 
@@ -586,56 +445,21 @@ local instance signedFreshRandomOracle :
     HasQuery (roSpec M Commit Chal) (StateT (RoCache M Commit Chal) ProbComp) :=
   (randomOracle : QueryImpl (roSpec M Commit Chal) _).toHasQuery
 
-/-- Cached-challenge case of the per-message freshness step: when the random
-oracle already holds a challenge `ch` for `(msg, c)`, the `FiatShamir.verify`
-run and the `cmaRealSourceFullSum` run agree on the freshness Boolean. -/
-private lemma fiatShamirVerify_run_eq_cmaRealSourceFullSum_run_signedFresh_cache_some
-    (ps : Stmt × Wit) (msg : M) (c : Commit) (resp : Resp) (bad : Bool) (signed : OuterState M)
-    (cache : RoCache M Commit Chal) (keypair : Option (Stmt × Wit))
-    (ch : (roSpec M Commit Chal).Range (msg, c)) (hcache : cache (msg, c) = some ch) :
+/-- The per-message freshness step: from every cache, the `FiatShamir.verify` run and the
+`cmaRealSourceFullSum` run agree on the freshness Boolean. -/
+private lemma fiatShamirVerify_run_eq_cmaRealSourceFullSum_run_signedFresh
+    (pk : Stmt) (msg : M) (c : Commit) (resp : Resp) (signed : OuterState M)
+    (cache : RoCache M Commit Chal) (keypair : Option (Stmt × Wit)) (bad : Bool) :
     (((_root_.FiatShamir (m := StateT (RoCache M Commit Chal) ProbComp) σ hr M).verify
-          ps.1 msg (c, resp)).run cache >>= fun a => pure (!decide (msg ∈ signed) && a.1)) =
+          pk msg (c, resp)).run cache >>= fun a => pure (!decide (msg ∈ signed) && a.1)) =
       ((simulateQ (cmaRealSourceFullSum M Commit Chal σ hr)
-          ((SourceSigAlg (σ := σ) (hr := hr) (M := M)).verify ps.1 msg (c, resp))).run
+          ((SourceSigAlg (σ := σ) (hr := hr) (M := M)).verify pk msg (c, resp))).run
           (((signed, cache, keypair), bad) : CmaState M Commit Chal Stmt Wit) >>=
         fun a => pure (!decide (msg ∈ signed) && a.1)) := by
-  rw [show (simulateQ (cmaRealSourceFullSum M Commit Chal σ hr)
-        ((SourceSigAlg (σ := σ) (hr := hr) (M := M)).verify ps.1 msg (c, resp))).run
-        (((signed, cache, keypair), bad) : CmaState M Commit Chal Stmt Wit) =
-      pure (σ.verify ps.1 c ch resp,
-        (((signed, cache, keypair), bad) : CmaState M Commit Chal Stmt Wit)) from ?_]
-  · simp [FiatShamir, hcache]
-  · simp only [SourceSigAlg, FiatShamir, HasQuery.instOfMonadLift_query,
-      bind_pure_comp, liftM_map, simulateQ_map, StateT.run_map]
-    rw [cmaRealSourceFullSum_lift_ro_query_run (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-      (Stmt := Stmt) (Wit := Wit) (mc := (msg, c))]
-    simp [cmaRealSourceFullSum_apply, cmaRealSourceFull_apply, hcache]
-
-/-- Fresh-challenge case of the per-message freshness step: when the random
-oracle has no challenge for `(msg, c)`, both the `FiatShamir.verify` run and the
-`cmaRealSourceFullSum` run sample a fresh `ch` and agree on the freshness Boolean. -/
-private lemma fiatShamirVerify_run_eq_cmaRealSourceFullSum_run_signedFresh_cache_none
-    (ps : Stmt × Wit) (msg : M) (c : Commit) (resp : Resp) (bad : Bool) (signed : OuterState M)
-    (cache : RoCache M Commit Chal) (keypair : Option (Stmt × Wit))
-    (hcache : cache (msg, c) = none) :
-    (((_root_.FiatShamir (m := StateT (RoCache M Commit Chal) ProbComp) σ hr M).verify
-          ps.1 msg (c, resp)).run cache >>= fun a => pure (!decide (msg ∈ signed) && a.1)) =
-      ((simulateQ (cmaRealSourceFullSum M Commit Chal σ hr)
-          ((SourceSigAlg (σ := σ) (hr := hr) (M := M)).verify ps.1 msg (c, resp))).run
-          (((signed, cache, keypair), bad) : CmaState M Commit Chal Stmt Wit) >>=
-        fun a => pure (!decide (msg ∈ signed) && a.1)) := by
-  rw [show (((_root_.FiatShamir (m := StateT (RoCache M Commit Chal) ProbComp) σ hr M).verify
-          ps.1 msg (c, resp)).run cache >>= fun a => pure (!decide (msg ∈ signed) && a.1)) =
-        (($ᵗ Chal) >>= fun ch => pure (!decide (msg ∈ signed) && σ.verify ps.1 c ch resp)) from ?_]
-  · simp only [SourceSigAlg, FiatShamir, HasQuery.instOfMonadLift_query,
-      monad_norm, liftM_bind, liftM_pure,
-      simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure]
-    rw [cmaRealSourceFullSum_lift_ro_query_run (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-      (Stmt := Stmt) (Wit := Wit) (mc := (msg, c))]
-    simp [cmaRealSourceFullSum_apply, cmaRealSourceFull_apply, hcache, monad_norm]
-  · simp [FiatShamir, hcache, uniformSampleImpl_apply, monad_norm]
+  simp only [SourceSigAlg, FiatShamir, HasQuery.instOfMonadLift_query, bind_pure_comp,
+    liftM_map, simulateQ_map, StateT.run_map, cmaRealSourceFullSum_lift_ro_query_run]
+  cases hcache : cache (msg, c) <;>
+    simp [cmaRealSourceFullSum_apply, cmaRealSourceFull_apply, hcache, uniformSampleImpl_apply]
 
 end SignedFreshStep
 
@@ -647,18 +471,7 @@ theorem statefulPostKeygenFreshAdvantage_eq_cmaRealRunProb_signedFreshAdv
       𝒟[(cmaReal M Commit Chal σ hr).runProb
         (cmaInit M Commit Chal Stmt Wit) (signedFreshAdv σ hr M adv)] {true} := by
   unfold statefulPostKeygenFreshAdvantage
-  have hpost :
-      ((hr.gen : ProbComp (Stmt × Wit)) >>= fun ps =>
-        postKeygenFreshProb (σ := σ) (hr := hr) (M := M)
-          (Commit := Commit) (Chal := Chal) (Resp := Resp) adv ps.1 ps.2) =
-      ((hr.gen : ProbComp (Stmt × Wit)) >>= fun ps =>
-        postKeygenFreshAppendProb (σ := σ) (hr := hr) (M := M)
-          (Commit := Commit) (Chal := Chal) (Resp := Resp) adv ps.1 ps.2) := by
-    refine bind_congr fun ps => ?_
-    exact (postKeygenFreshAppendProb_eq_statefulPostKeygenFreshProb (σ := σ)
-      (hr := hr) (M := M) (Commit := Commit) (Chal := Chal)
-      (Resp := Resp) adv ps.1 ps.2).symm
-  rw [hpost]
+  simp only [← postKeygenFreshAppendProb_eq_statefulPostKeygenFreshProb]
   apply congrArg (fun p : ProbComp Bool => 𝒟[p] {true})
   unfold QueryImpl.Stateful.runProb QueryImpl.Stateful.run signedFreshAdv
     signedCandidateAdv candidateAdv postKeygenFreshAppendProb postKeygenCandidateAdv
@@ -670,28 +483,14 @@ theorem statefulPostKeygenFreshAdvantage_eq_cmaRealRunProb_signedFreshAdv
     simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
     cmaReal_apply, Prod.mk.eta, simulateQ_pure, cmaInit, StateT.run_bind, StateT.run_mk]
   refine bind_congr fun ps => ?_
-  rw [postKeygenAppendImpl_run_eq_cmaRealSourceFullSum_run (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp)
-    (oa := adv.main ps.1) ps.1 ps.2 ([] : List M) (∅ : RoCache M Commit Chal),
-    cmaReal_cmaSignLog_liftM_run_eq_cmaRealSourceFullSum_run (σ := σ)
-    (hr := hr) (M := M) (Commit := Commit) (Chal := Chal)
-    (Resp := Resp) (oa := adv.main ps.1) ps.1 ps.2
-    ([] : List M) (∅ : RoCache M Commit Chal)]
+  rw [postKeygenAppendImpl_run_eq_cmaRealSourceFullSum_run,
+    cmaReal_cmaSignLog_liftM_run_eq_cmaRealSourceFullSum_run]
   simp only [Prod.mk.eta, monad_norm, Function.comp_apply]
-  refine bind_congr (m := ProbComp) fun z => ?_
-  rcases z with ⟨⟨msg, c, resp⟩, ⟨signed, cache, keypair⟩, bad⟩
-  let : HasQuery (roSpec M Commit Chal) (StateT (RoCache M Commit Chal) ProbComp) :=
-    (randomOracle : QueryImpl (roSpec M Commit Chal) _).toHasQuery
-  rw [simulateQ_cmaReal_liftM_fsRo_eq_sourceCma (σ := σ) (hr := hr) (M := M)
-    (Commit := Commit) (Chal := Chal) (Resp := Resp) (Stmt := Stmt)
+  refine bind_congr (m := ProbComp) fun ⟨⟨msg, c, resp⟩, ⟨signed, cache, keypair⟩, bad⟩ => ?_
+  rw [simulateQ_cmaReal_liftM_fsRo_eq_sourceCma σ hr M
     (oa := (SourceSigAlg (σ := σ) (hr := hr) (M := M)).verify ps.1 msg (c, resp))]
-  cases hcache : cache (msg, c) with
-  | some ch =>
-      exact fiatShamirVerify_run_eq_cmaRealSourceFullSum_run_signedFresh_cache_some
-        σ hr M ps msg c resp bad signed cache keypair ch hcache
-  | none =>
-      exact fiatShamirVerify_run_eq_cmaRealSourceFullSum_run_signedFresh_cache_none
-        σ hr M ps msg c resp bad signed cache keypair hcache
+  exact fiatShamirVerify_run_eq_cmaRealSourceFullSum_run_signedFresh σ hr M ps.1 msg c resp
+    signed cache keypair bad
 
 /-- Fixed-key public post-keygen experiment in the WriterT signing-log form. -/
 @[reducible] private noncomputable def postKeygenFreshWriterComp
@@ -776,17 +575,10 @@ private theorem postKeygenWriterLog_eq_inputLog
           (adv.main pk)).run [] :
         StateT (RoCache M Commit Chal) ProbComp
           ((M × (Commit × Resp)) × List M)) := by
-  let runtime := fsBaseImpl (M := M) (Commit := Commit) (Chal := Chal)
-  let : HasQuery (unifSpec + roSpec M Commit Chal)
-      (StateT (RoCache M Commit Chal) ProbComp) := runtime.toHasQuery
-  let so := cmaRealFixedSign (M := M) (Commit := Commit) (Chal := Chal)
-    (Resp := Resp) σ hr pk sk
-  simpa [runtime, so, postKeygenAppendImpl] using
-    (QueryImpl.map_run_withLogging_inputs_eq_run_appendInputLog
-      (spec₀ := unifSpec + roSpec M Commit Chal)
-      (loggedSpec := signSpec M Commit Resp)
-      (m₀ := StateT (RoCache M Commit Chal) ProbComp)
-      so (adv.main pk) ([] : List M))
+  let : HasQuery (unifSpec + roSpec M Commit Chal) (StateT (RoCache M Commit Chal) ProbComp) :=
+    (fsBaseImpl M Commit Chal).toHasQuery
+  exact QueryImpl.map_run_withLogging_inputs_eq_run_appendInputLog
+    (cmaRealFixedSign M Commit Chal σ hr pk sk) (adv.main pk) []
 
 private theorem postKeygenFreshWriterProb_eq_postKeygenFreshProb
     (adv : SourceAdversary (σ := σ) (hr := hr) (M := M)) (pk : Stmt) (sk : Wit) :
@@ -968,13 +760,9 @@ private theorem runtime_evalDist_postKeygenFreshWriterComp_eq
           (Commit := Commit) (Chal := Chal) (Resp := Resp) adv pk sk) =
       𝒟[postKeygenFreshProb (σ := σ) (hr := hr) (M := M)
         (Commit := Commit) (Chal := Chal) (Resp := Resp) adv pk sk] := by
-  rw [_root_.FiatShamir.runtime_eq_runtimeWithCache_empty (M := M),
-    runtimeWithCache_evalDist_eq_fsBaseImpl (M := M) (Commit := Commit)
-      (Chal := Chal) (cache := (∅ : RoCache M Commit Chal)),
-    simulateQ_fsBaseImpl_postKeygenFreshWriterComp_run'_eq (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) adv pk sk,
-    postKeygenFreshWriterProb_eq_postKeygenFreshProb (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) adv pk sk]
+  rw [_root_.FiatShamir.runtime_eq_runtimeWithCache_empty, runtimeWithCache_evalDist_eq_fsBaseImpl,
+    simulateQ_fsBaseImpl_postKeygenFreshWriterComp_run'_eq,
+    postKeygenFreshWriterProb_eq_postKeygenFreshProb]
 
 omit [DecidableEq Commit] in
 /-- The public EUF-CMA experiment factors into keygen followed by the fixed-key
@@ -1003,30 +791,17 @@ theorem unforgeableAdvantage_eq_statefulPostKeygenFreshAdvantage
     SignatureAlg.unforgeableAdvantage (_root_.FiatShamir.runtime M) adv =
       statefulPostKeygenFreshAdvantage σ hr M adv := by
   let : MeasurableSpace (Stmt × Wit) := ⊤
-  unfold SignatureAlg.unforgeableAdvantage
-    statefulPostKeygenFreshAdvantage
-  rw [unforgeableExperiment_eq_runtime_bind_postKeygenFreshWriterComp (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) adv,
-    _root_.FiatShamir.runtime_evalDist_bind_liftComp (M := M)
-      (oa := (hr.gen : ProbComp (Stmt × Wit)))
-      (rest := fun ps =>
-        postKeygenFreshWriterComp (σ := σ) (hr := hr) (M := M)
-          (Commit := Commit) (Chal := Chal) (Resp := Resp) adv ps.1 ps.2)]
-  rw [evalDist_bind_of_discrete]
-  apply congrArg (fun μ : MeasureTheory.Measure Bool => μ {true})
-  apply Measure.bind_congr_right
-  filter_upwards [] with ps
-  exact runtime_evalDist_postKeygenFreshWriterComp_eq (σ := σ) (hr := hr)
-    (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) adv ps.1 ps.2
+  rw [SignatureAlg.unforgeableAdvantage, statefulPostKeygenFreshAdvantage,
+    unforgeableExperiment_eq_runtime_bind_postKeygenFreshWriterComp,
+    _root_.FiatShamir.runtime_evalDist_bind_liftComp, evalDist_bind_of_discrete]
+  simp only [runtime_evalDist_postKeygenFreshWriterComp_eq]
 
 /-- The `SignatureAlg` EUF-CMA advantage equals the direct full-state freshness advantage. -/
 theorem unforgeableAdvantage_eq_statefulCmaFreshAdvantage
     (adv : SourceAdversary (σ := σ) (hr := hr) (M := M)) :
     SignatureAlg.unforgeableAdvantage (_root_.FiatShamir.runtime M) adv =
-      statefulCmaFreshAdvantage σ hr M adv := by
-  rw [unforgeableAdvantage_eq_statefulPostKeygenFreshAdvantage (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) adv,
-    ← statefulCmaFreshAdvantage_eq_statefulPostKeygenFreshAdvantage (σ := σ) (hr := hr)
-      (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) adv]
+      statefulCmaFreshAdvantage σ hr M adv :=
+  (unforgeableAdvantage_eq_statefulPostKeygenFreshAdvantage σ hr M adv).trans
+    (statefulCmaFreshAdvantage_eq_statefulPostKeygenFreshAdvantage σ hr M adv).symm
 
 end FiatShamir.Stateful

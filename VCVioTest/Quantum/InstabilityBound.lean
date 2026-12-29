@@ -416,8 +416,11 @@ end universes
 
 /-! ## Checked-read public import contracts -/
 
+#guard_msgs (drop info) in
 #check @l2_opNorm_commutator_checkedRead_sq_le_twentyFour_mul
+#guard_msgs (drop info) in
 #check @l2_opNorm_commutator_validity_sq_le_sixteen_mul
+#guard_msgs (drop info) in
 #check @l2_opNorm_checkedReadDefectStack_sq_le
 
 open scoped ComplexOrder in

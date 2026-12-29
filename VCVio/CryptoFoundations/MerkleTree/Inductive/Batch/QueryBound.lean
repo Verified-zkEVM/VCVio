@@ -57,7 +57,7 @@ theorem getPutativeBatchRoot_isTotalQueryBound {s : Skeleton} {sel : LeafData Bo
       (getPutativeBatchRoot (m := OracleComp (spec α)) values proof)
       proof.queryCount := by
   induction proof with
-  | leaf => trivial
+  | leaf => exact isTotalQueryBound_pure _ _
   | internalBoth pl pr ihl ihr =>
       simp only [getPutativeBatchRoot, BatchProof.queryCount]
       simpa only [Nat.add_assoc] using
@@ -80,7 +80,7 @@ theorem verifyBatchProof_isTotalQueryBound [DecidableEq α]
       proof.queryCount := by
   unfold verifyBatchProof
   exact isTotalQueryBound_bind (n₂ := 0)
-    (getPutativeBatchRoot_isTotalQueryBound values proof) fun _ => trivial
+    (getPutativeBatchRoot_isTotalQueryBound values proof) fun _ => isTotalQueryBound_pure _ _
 
 end TotalQueryBound
 

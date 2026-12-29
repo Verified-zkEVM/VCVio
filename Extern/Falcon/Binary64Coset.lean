@@ -76,7 +76,7 @@ open Falcon Falcon.FFTStages Falcon.Concrete.FPR Falcon.Concrete.FPRBridge Falco
 
 /-- The packed FFT computed by the binary64 `fpolyFFT` on an array, read through `toReal`. -/
 noncomputable def binary64FFTOf (p : Params) (a : Array FPR) : RealFFTPoly p.fftDepth :=
-  Vector.ofFn fun i => toReal ((fpolyFFT p.logn a).getD i.1 0)
+  Vector.ofFn fun i => toReal ((fpolyFFT p.logn a).getD i.val 0)
 
 /-- The binary64 `fftInt`: `fpolySetSmall` then `fpolyFFT`. -/
 noncomputable def binary64FftInt (p : Params) (f : IntPoly p.n) : RealFFTPoly p.fftDepth :=
@@ -96,7 +96,7 @@ an integer, as `Falcon.Concrete.Binary64.fpolyIFFT_int_error` shows under the hy
 `binary64IfftRound_eq`. -/
 noncomputable def binary64IfftRound (p : Params) (v : RealFFTPoly p.fftDepth) : IntPoly p.n :=
   Poly.ofPi fun i : Fin p.n => round (toReal ((fpolyIFFT p.logn
-    (Array.ofFn fun j : Fin (2 * 2 ^ p.fftDepth) => encode (v.get j))).getD i.1 0))
+    (Array.ofFn fun j : Fin (2 * 2 ^ p.fftDepth) => encode (v.get j))).getD i.val 0))
 
 /-- `concretePrimitives` with its three FFT fields computed by the binary64 FFT code; the sampler,
 the products and `ffSampling` are those of `concretePrimitives` and `Primitives`. -/
@@ -149,23 +149,23 @@ theorem coord_binary64FftInt_sub (p : Params) (hn : p.n = 2 ^ p.logn) (h2 : 2 �
   have hintsF : ∀ i < 2 ^ p.logn, ints.getD i 0 = Int32.ofInt (F i) := by
     intro i hi
     simp [hints, hF, show i < p.n by omega, Array.getD_eq_getD_getElem?]
-  have herr := fpolyFFT_int_error p.logn h2 h9 F hFb ints hintsF j.1 j.2
+  have herr := fpolyFFT_int_error p.logn h2 h9 F hFb ints hintsF j.val j.isLt
   have hsize : (fpolySetSmall (F := FPR) p.logn ints).size = 2 * 2 ^ (p.logn - 1) := by
     rw [size_fpolySetSmall, ← pow_succ']; congr 1; omega
   have hout := size_fpolyFFT p.logn h2 _ hsize
-  have hcv := cv_eq_getD (2 ^ (p.logn - 1)) (fpolyFFT p.logn (fpolySetSmall p.logn ints)) j.1
-    (by rw [hout]; have := j.2; change j.1 < 2 ^ (p.logn - 1) at this; omega)
+  have hcv := cv_eq_getD (2 ^ (p.logn - 1)) (fpolyFFT p.logn (fpolySetSmall p.logn ints)) j.val
+    (by rw [hout]; have := j.isLt; change j.val < 2 ^ (p.logn - 1) at this; omega)
   have hleft : RealFFTPoly.coord (binary64FftInt p f) j =
-      cplx (cv (2 ^ (p.logn - 1)) (fpolyFFT p.logn (fpolySetSmall p.logn ints)) j.1) := by
+      cplx (cv (2 ^ (p.logn - 1)) (fpolyFFT p.logn (fpolySetSmall p.logn ints)) j.val) := by
     rw [hcv]
     apply Complex.ext <;>
       simp [binary64FftInt, binary64FFTOf, RealFFTPoly.coord, RealFFTPoly.re, RealFFTPoly.im, cplx,
         hints, Params.fftDepth, floatLike_zero_fpr]
   have hright : RealFFTPoly.coord (RealFFTPoly.ofCoeffs p.fftDepth fun i =>
       (f.get (Fin.cast h i) : ℝ)) j = fwdStages (p.logn - 1) (p.logn - 1)
-        (fun r => (F r : ℂ) + I * (F (r + 2 ^ (p.logn - 1)) : ℂ)) j.1 := by
+        (fun r => (F r : ℂ) + I * (F (r + 2 ^ (p.logn - 1)) : ℂ)) j.val := by
     rw [coord_ofCoeffs_eq_fwdStages]
-    apply fwdStages_congr _ _ le_rfl _ _ _ j.1 j.2
+    apply fwdStages_congr _ _ le_rfl _ _ _ j.val j.isLt
     intro r hr
     change r < 2 ^ (p.logn - 1) at hr
     have hpow : 2 ^ p.logn = 2 * 2 ^ (p.logn - 1) := by rw [← pow_succ']; congr 1; omega

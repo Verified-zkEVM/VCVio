@@ -42,46 +42,32 @@ theorem card_onlineLabel_changes_le (tic : TpIC k Y) (Dfix : Fin k → Database 
       onlineLabel (multiExtract enc d) ![tic] Dfix j (Function.update D x (some y)) ≠
         onlineLabel (multiExtract enc d) ![tic] Dfix j D).card ≤ 2 * D.size + 1 := by
   classical
-  let π := onlineLabel (multiExtract enc d) ![tic] Dfix j
-  have stable (y : Y)
-      (hy : ∀ i, (tic.2 i).1 = j → y ∉ insert (tic.2 i).2 (halfPreimages enc D)) :
-      π (Function.update D x (some y)) = π D := by
+  have stable (y : Y) (hy : Function.Injective tic.idx → ∀ i, (tic.2 i).1 = j →
+      y ∉ insert (tic.2 i).2 (halfPreimages enc D)) :
+      onlineLabel (multiExtract enc d) ![tic] Dfix j (Function.update D x (some y)) =
+        onlineLabel (multiExtract enc d) ![tic] Dfix j D := by
     funext a
     fin_cases a
-    have h := multiExtract_update_eq enc d tic (Function.update Dfix j D) j
-      (by simpa using hx) (by simpa using hy)
-    simpa [π, onlineLabel, Function.update_idem] using h
-  by_cases hinj : Function.Injective tic.idx
-  · by_cases hex : ∃ i, (tic.2 i).1 = j
-    · obtain ⟨i, hi⟩ := hex
-      let S := (insert (tic.2 i).2 (halfPreimages enc D)).toFinset
-      have hsub : (Finset.univ.filter fun y : Y ↦ π (Function.update D x (some y)) ≠ π D) ⊆ S := by
-        intro y hy
-        apply Set.mem_toFinset.mpr
-        by_contra hn
-        apply (Finset.mem_filter.mp hy).2
-        apply stable y
-        intro l hl
-        have heq : l = i := hinj (hl.trans hi.symm)
-        simpa [heq] using hn
-      calc _ ≤ S.card := Finset.card_le_card hsub
-        _ = (insert (tic.2 i).2 (halfPreimages enc D)).ncard :=
-          (Set.ncard_eq_toFinset_card' (insert (tic.2 i).2 (halfPreimages enc D))).symm
-        _ ≤ (halfPreimages enc D).ncard + 1 := Set.ncard_insert_le _ _
-        _ ≤ 2 * D.size + 1 := by
-          have h := ncard_halfPreimages_le_of_finite enc D
-          rw [Database.ncard_support_eq_size] at h
-          omega
-    · have hπ (y : Y) : π (Function.update D x (some y)) = π D :=
-        stable y fun i hi ↦ (hex ⟨i, hi⟩).elim
-      change (Finset.univ.filter fun y : Y ↦ π (Function.update D x (some y)) ≠ π D).card ≤ _
-      simp [hπ]
-  · have hπ (y : Y) : π (Function.update D x (some y)) = π D := by
-      funext a
-      fin_cases a
-      simp [π, onlineLabel, multiExtract, hinj]
-    change (Finset.univ.filter fun y : Y ↦ π (Function.update D x (some y)) ≠ π D).card ≤ _
-    simp [hπ]
+    by_cases hinj : Function.Injective tic.idx
+    · simpa [onlineLabel, Function.update_idem] using
+        multiExtract_update_eq enc d tic (Function.update Dfix j D) j
+          (by simpa using hx) (by simpa using hy hinj)
+    · simp [onlineLabel, multiExtract, hinj]
+  by_cases h : Function.Injective tic.idx ∧ ∃ i, (tic.2 i).1 = j
+  · obtain ⟨hinj, i, hi⟩ := h
+    rw [← Set.ncard_coe_finset]
+    calc _ ≤ (insert (tic.2 i).2 (halfPreimages enc D)).ncard := by
+          refine Set.ncard_le_ncard fun y hy ↦ ?_
+          by_contra hn
+          exact (Finset.mem_filter.mp hy).2 (stable y fun _ l hl ↦ by
+            rwa [hinj (hl.trans hi.symm : tic.idx l = tic.idx i)])
+      _ ≤ (halfPreimages enc D).ncard + 1 := Set.ncard_insert_le _ _
+      _ ≤ 2 * D.size + 1 := by
+          rw [← Database.ncard_support_eq_size]
+          exact Nat.add_le_add_right (ncard_halfPreimages_le_of_finite enc D) 1
+  · rw [Finset.filter_false_of_mem fun y _ ↦
+      not_not.mpr (stable y fun hinj i hi ↦ (h ⟨hinj, i, hi⟩).elim)]
+    simp
 
 omit [Fintype X] in
 /-- Concrete Merkle instability at the `s + 1` truncation used after `s` oracle calls. -/
@@ -96,12 +82,9 @@ theorem instability_onlineLabel_le [Finite X] [UniformAnswerMeasure (X →ₒ Y)
   refine iSup_le fun l ↦ iSup_le fun D ↦ iSup_le fun hl ↦ iSup_le fun hD ↦
     iSup_le fun x ↦ iSup_le fun hx ↦ ?_
   subst l
-  have hc := card_onlineLabel_changes_le enc d tic Dfix j D x hx
-  have hs : D.size ≤ s := by omega
-  have hc' : (Finset.univ.filter fun y : Y ↦
-      onlineLabel (multiExtract enc d) ![tic] Dfix j (Function.update D x (some y)) ≠
-        onlineLabel (multiExtract enc d) ![tic] Dfix j D).card ≤ 2 * s + 1 := by omega
+  have hc := (card_onlineLabel_changes_le enc d tic Dfix j D x hx).trans
+    (show 2 * D.size + 1 ≤ 2 * s + 1 by omega)
   gcongr
-  exact_mod_cast hc'
+  exact_mod_cast hc
 
 end SaltedMerkle

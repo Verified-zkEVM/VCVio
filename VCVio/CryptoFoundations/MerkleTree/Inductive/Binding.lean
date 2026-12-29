@@ -105,31 +105,12 @@ theorem findCollision_sound (h : α → α → α) {s : Skeleton} (idx : Skeleto
     (hfind : findCollision h idx proof₁ proof₂ x y = some (l₁, r₁, l₂, r₂)) :
     Collision h l₁ r₁ l₂ r₂ := by
   induction idx generalizing x y l₁ r₁ l₂ r₂ with
-  | ofLeaf =>
-      simp [findCollision] at hfind
-  | ofLeft idxLeft ih =>
-      -- Unfold findCollision so the `if` conditions become visible to `simp`.
+  | ofLeaf => simp [findCollision] at hfind
+  | ofLeft idx ih | ofRight idx ih =>
       simp only [findCollision] at hfind
-      by_cases hpair : (getPutativeRootWithHash idxLeft x proof₁.tail h, proof₁.head) =
-                       (getPutativeRootWithHash idxLeft y proof₂.tail h, proof₂.head)
-      · simp only [hpair] at hfind
-        exact ih proof₁.tail proof₂.tail x y l₁ r₁ l₂ r₂ hfind
-      · simp only [hpair] at hfind
-        by_cases heqhash : h (getPutativeRootWithHash idxLeft x proof₁.tail h) proof₁.head =
-                          h (getPutativeRootWithHash idxLeft y proof₂.tail h) proof₂.head
-        · simp_all [Collision]
-        · simp [heqhash] at hfind
-  | ofRight idxRight ih =>
-      simp only [findCollision] at hfind
-      by_cases hpair : (proof₁.head, getPutativeRootWithHash idxRight x proof₁.tail h) =
-                       (proof₂.head, getPutativeRootWithHash idxRight y proof₂.tail h)
-      · simp only [hpair] at hfind
-        exact ih proof₁.tail proof₂.tail x y l₁ r₁ l₂ r₂ hfind
-      · simp only [hpair] at hfind
-        by_cases heqhash : h proof₁.head (getPutativeRootWithHash idxRight x proof₁.tail h) =
-                          h proof₂.head (getPutativeRootWithHash idxRight y proof₂.tail h)
-        · simp_all [Collision]
-        · simp [heqhash] at hfind
+      split_ifs at hfind with hpair hhash
+      · exact ih _ _ _ _ _ _ _ _ hfind
+      · simp_all [Collision]
 
 /-- Merkle binding: from two distinct leaf values `x ≠ y` that produce the
     same putative root at the same leaf index under (possibly different)
@@ -153,33 +134,14 @@ theorem getPutativeRootWithHash_binding
          = getPutativeRootWithHash idx y proof₂ h) :
     ∃ l₁ r₁ l₂ r₂, findCollision h idx proof₁ proof₂ x y = some (l₁, r₁, l₂, r₂) := by
   induction idx generalizing x y with
-  | ofLeaf =>
+  | ofLeaf => exact absurd heq hne
+  | ofLeft idx ih | ofRight idx ih =>
       simp only [getPutativeRootWithHash] at heq
-      exact absurd heq hne
-  | ofLeft idxLeft ih =>
-      simp only [getPutativeRootWithHash] at heq
-      by_cases hpair : (getPutativeRootWithHash idxLeft x proof₁.tail h, proof₁.head) =
-                       (getPutativeRootWithHash idxLeft y proof₂.tail h, proof₂.head)
-      · -- Pairs agree: recurse on the smaller index.
-        obtain ⟨hsub, _⟩ := Prod.mk.inj hpair
-        obtain ⟨l₁, r₁, l₂, r₂, hfind⟩ := ih proof₁.tail proof₂.tail x y hne hsub
-        exact ⟨l₁, r₁, l₂, r₂, by simp [findCollision, hpair, hfind]⟩
-      · -- Pairs differ but hash to the same value: top-level collision.
-        exact ⟨getPutativeRootWithHash idxLeft x proof₁.tail h, proof₁.head,
-               getPutativeRootWithHash idxLeft y proof₂.tail h, proof₂.head,
-               by simp [findCollision, hpair, heq]⟩
-  | ofRight idxRight ih =>
-      simp only [getPutativeRootWithHash] at heq
-      by_cases hpair : (proof₁.head, getPutativeRootWithHash idxRight x proof₁.tail h) =
-                       (proof₂.head, getPutativeRootWithHash idxRight y proof₂.tail h)
-      · -- Pairs agree: recurse on the smaller index.
-        obtain ⟨_, hsub⟩ := Prod.mk.inj hpair
-        obtain ⟨l₁, r₁, l₂, r₂, hfind⟩ := ih proof₁.tail proof₂.tail x y hne hsub
-        exact ⟨l₁, r₁, l₂, r₂, by simp [findCollision, hpair, hfind]⟩
-      · -- Pairs differ but hash to the same value: top-level collision.
-        exact ⟨proof₁.head, getPutativeRootWithHash idxRight x proof₁.tail h,
-               proof₂.head, getPutativeRootWithHash idxRight y proof₂.tail h,
-               by simp [findCollision, hpair, heq]⟩
+      simp only [findCollision, heq, dite_true]
+      split_ifs with hpair
+      -- The pairs agree: recurse. Otherwise they are a collision at this node.
+      · exact ih _ _ _ _ hne (by simp_all)
+      · exact ⟨_, _, _, _, rfl⟩
 
 /-- Collision Lemma for Merkle trees: from two distinct leaf values that
     produce the same putative root at the same leaf index under (possibly

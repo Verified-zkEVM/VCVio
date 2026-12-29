@@ -232,14 +232,19 @@ only when it mentions `simulateQ`.
    would: it introduces the output, named after the program's bound variable, and its support
    hypothesis, inaccessible; splits the result of an `OptionT` or `ExceptT` program by its
    constructors; and runs `vcgen` again. A specification passed as an argument, such as
-   `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The finish
-   closes the conditions it can. When the first call in a bind has a head and arity in the simp
-   index, `pvcgen` tries the finishing `simp` first. Primitive queries still go to core.
-   An equation about a one-message protocol run can require an instance on a reducible
-   protocol specification that `vcgen` would unfold.
-   On other support goals it tries this simplification only if the support route leaves
-   conditions. If both attempts fail the conditions remain. A simplification success replays
-   with `pvcgen compute`. Explicit `pvcgen support` runs the support route alone.
+   `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The code
+   after a conditional is proved once (`vcgen +jp`), under the disjunction of the branches that
+   reach it: `n` conditionals in sequence leave one condition with `n` disjunctions, not `2ⁿ`
+   conditions. Core `vcgen` shares that code only for a precondition `⊤`, which every support goal
+   has and a probability goal does not, so the other routes still step each branch to the end. The
+   finish closes the conditions it can, and `grind` those that remain: it splits the disjunctions
+   as it needs them, and instantiates hypotheses about the support of a sub-program.
+   When the first call in a bind has a head and arity in the simp index, `pvcgen` tries the
+   finishing `simp` before all of this. Primitive queries still go to core. An equation about a
+   one-message protocol run can require an instance on a reducible protocol specification that
+   `vcgen` would unfold. On other support goals it tries this simplification only if the support
+   route leaves conditions. If both attempts fail, the conditions remain. A simplification success
+   replays with `pvcgen compute`. Explicit `pvcgen support` runs the support route alone.
 2. `triple`: core `vcgen` with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`, on the goal as
    stated. Core steps binds, conditionals, matchers and transformer layers, and uses the triples
    in the local context as rules. A `List.foldlM` loop without an invariant tries the goal's
@@ -927,7 +932,7 @@ time we bump the toolchain:
 - **`Sym.Pattern` preprocessing behaviour**. If the default reducibility
   used by `preprocessType` shifts (e.g. stops unfolding certain abbreviations
   or starts unfolding more), the "folded vs unfolded head" helpers
-  (`headIsOneOf`, `relTripleBodyParts?`, etc. in
+  (`relWpBodyParts?`, `relTripleBodyParts?`, etc. in
   `Registry.lean`) may need to grow new cases. All of these live in a
   clearly-marked `Preprocessed-body head matchers` section.
 - **`SpecProof` variants**. We only use `.global` today. If core splits or
@@ -955,7 +960,7 @@ stage degrade gracefully.
 
 ### Core WP and the symbolic rewriter boundary
 
-Lean v4.36 provides lattice-generic `Std.WP.WPMonad`, `Triple`, transformer
+Lean v4.37 provides lattice-generic `Std.WP.WPMonad`, `Triple`, transformer
 instances, and `vcgen`. The unary carriers in `Unary/WP/` consume these directly:
 
 - `open scoped OracleComp.Lower` selects expectation in `ℝ≥0∞` for `OracleComp spec`

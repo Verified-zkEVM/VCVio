@@ -124,24 +124,14 @@ theorem run_simulateQ_counted_lookupAll (F : Q → α) (L : Set Q) {m : ℕ} (qs
   induction m generalizing s with
   | zero =>
     simp only [lookupAll, simulateQ_pure, StateT.run_pure, missCount, Nat.add_zero]
-    congr
-    funext i
-    exact i.elim0
+    exact congrArg (fun a : Fin 0 → α => (pure (a, s) : ProbComp _)) (Subsingleton.elim _ _)
   | succ m ih =>
+    have hcons : (Fin.cons (F (qs 0)) fun i => F (Fin.tail qs i) : Fin (m + 1) → α) =
+        fun i => F (qs i) := Fin.cons_self_tail fun i => F (qs i)
     by_cases hq : qs 0 ∈ L
-    · have hc : cacheOf F L (qs 0) = some (F (qs 0)) := by simp [cacheOf, hq]
-      simp only [lookupAll, hc, Option.elim, simulateQ_bind, simulateQ_pure, StateT.run_bind,
-        StateT.run_pure, pure_bind, ih, missCount, hq, ite_true, Nat.zero_add]
-      refine congrArg pure (Prod.ext ?_ rfl)
-      funext i
-      exact Fin.cases rfl (fun _ => rfl) i
-    · have hc : cacheOf F L (qs 0) = none := by simp [cacheOf, hq]
-      simp only [lookupAll, hc, Option.elim, simulateQ_bind, simulateQ_pure, StateT.run_bind,
-        StateT.run_pure, QueryImpl.simulateQ_add_liftM_query_right, counted_apply,
-        StateT.run_modify, pure_bind, ih, missCount, hq, ite_false]
-      refine congrArg pure (Prod.ext ?_ (by simp only; omega))
-      funext i
-      exact Fin.cases rfl (fun _ => rfl) i
+    · simp [lookupAll, cacheOf, hq, ih, missCount, hcons]
+    · simp [lookupAll, cacheOf, hq, ih, missCount, hcons, counted_apply,
+        QueryImpl.simulateQ_add_liftM_query_right, Nat.add_assoc]
 
 /-- The recovery step against a fixed table, after a logged run `z` of the finder: on a successful
 output, the extractor receives the table's entries at its points, and the counter grows by one
@@ -257,13 +247,9 @@ theorem IsFinder.snd_eq_of_mem_support_recoverFrom {R : Type} {C : R → Type} [
     (F : ((r : R) → C r) → α) (ext : Out → (I → α) → ProbComp W)
     {z : Option Out × (Set ((r : R) → C r) × ℕ)} (hz : z ∈ support (logRun g find))
     {y : Option W × ℕ} (hy : y ∈ support (recoverFrom F points ext z)) : y.2 = z.2.2 := by
-  obtain ⟨o?, L, n⟩ := z
-  cases o? with
-  | none =>
-    simp only [recoverFrom, Option.elim, support_pure, Set.mem_singleton_iff] at hy
-    rw [hy]
-  | some o =>
-    simp only [recoverFrom, Option.elim, support_map, Set.mem_image] at hy
+  obtain ⟨_ | o, L, n⟩ := z
+  · simp_all [recoverFrom]
+  · simp only [recoverFrom, Option.elim, support_map, Set.mem_image] at hy
     obtain ⟨w, -, rfl⟩ := hy
     rw [missCount_eq_zero L _ fun j => h.mem_log_of_mem_support points hpts g _ hz o rfl _,
       Nat.add_zero]
@@ -277,10 +263,8 @@ private theorem expectedCalls_fst_le_mul {β : Type} (mx : ProbComp ((β × ℕ)
   rw [expectedCalls_eq_lintegral_counter, expectedCalls_eq_lintegral_counter, Functor.map_map,
     Functor.map_map, lintegral_evalDist_map_of_discrete, lintegral_evalDist_map_of_discrete,
     ← lintegral_const_mul _ Measurable.of_discrete]
-  apply lintegral_mono_ae
-  apply evalDist.ae_of_forall_mem_support _ _ MeasurableSet.of_discrete
-  intro z hz
-  exact_mod_cast hc z hz
+  exact lintegral_mono_ae <| evalDist.ae_of_forall_mem_support _ _ .of_discrete fun z hz => by
+    exact_mod_cast hc z hz
 
 namespace ResetPolicy
 

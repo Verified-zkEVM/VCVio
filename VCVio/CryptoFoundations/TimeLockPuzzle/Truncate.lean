@@ -133,13 +133,11 @@ private theorem delayAdvantageWithin_le_of_online (tlp : TimeLockPuzzle spec Puz
         Pr{let z ← (simulateQ spec.romImpl.batch' (online' σ puzzle)).run s}[z.1 = key]) :
     delayAdvantageWithin tlp adv r ≤
       delayAdvantage tlp ⟨adv.State, adv.preprocess, online'⟩ := by
-  rw [delayAdvantageWithin, delayAdvantage_eq, ProbCompRuntime.rom_evalDist,
-    ProbCompRuntime.rom_evalDist, ← prEvent_eq_evalDist_singleton,
-    ← prEvent_eq_evalDist_singleton, StateT.run'_eq, StateT.run'_eq, prEvent_map, prEvent_map]
+  rw [delayAdvantageWithin, delayAdvantage_eq, ProbCompRuntime.rom_evalDist_singleton,
+    ProbCompRuntime.rom_evalDist_singleton]
   simp only [delayExperimentWithin, delayExperiment, simulateQ_bind, StateT.run_bind]
-  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun z => ?_
-  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun w => ?_
-  obtain ⟨⟨puzzle, key⟩, s⟩ := w
+  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun z =>
+    prEvent_bind_mono_of_forall_le _ _ _ _ _ fun ⟨⟨puzzle, key⟩, s⟩ => ?_
   simpa only [simulateQ_runCountingRounds_unbatch, QueryImpl.simulateQ_simulateQ_unbatch,
     simulateQ_pure, StateT.run_pure, bind_pure_comp, prEvent_map, decide_eq_true_eq]
     using h z.1 puzzle key s
@@ -169,13 +167,11 @@ theorem delayAdvantageWithin_eq_delayAdvantage (tlp : TimeLockPuzzle spec Puzzle
     {adv : Adversary spec Puzzle Key} {Q r q : ℕ} (h : adv.IsQueryBound Q (r, q)) :
     delayAdvantageWithin tlp adv r = delayAdvantage tlp adv := by
   refine le_antisymm (delayAdvantageWithin_le_delayAdvantage tlp adv r) ?_
-  rw [delayAdvantageWithin, delayAdvantage_eq, ProbCompRuntime.rom_evalDist,
-    ProbCompRuntime.rom_evalDist, ← prEvent_eq_evalDist_singleton,
-    ← prEvent_eq_evalDist_singleton, StateT.run'_eq, StateT.run'_eq, prEvent_map, prEvent_map]
+  rw [delayAdvantageWithin, delayAdvantage_eq, ProbCompRuntime.rom_evalDist_singleton,
+    ProbCompRuntime.rom_evalDist_singleton]
   simp only [delayExperimentWithin, delayExperiment, simulateQ_bind, StateT.run_bind]
-  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun z => ?_
-  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun w => ?_
-  obtain ⟨⟨puzzle, key⟩, s⟩ := w
+  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun z =>
+    prEvent_bind_mono_of_forall_le _ _ _ _ _ fun ⟨⟨puzzle, key⟩, s⟩ => ?_
   simp only [simulateQ_runCountingRounds_unbatch, QueryImpl.simulateQ_simulateQ_unbatch,
     simulateQ_pure, StateT.run_pure, bind_pure_comp, prEvent_map, decide_eq_true_eq]
   rw [← fst_map_runCountingRounds, StateT.run_map, prEvent_map]

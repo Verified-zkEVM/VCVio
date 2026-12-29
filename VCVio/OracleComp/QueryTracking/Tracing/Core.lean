@@ -115,21 +115,17 @@ entire writer result. -/
 
 @[simp, grind =]
 lemma withTraceBefore_apply (so : QueryImpl spec m) (traceFn : spec.Domain → ω) (t : spec.Domain) :
-    so.withTraceBefore traceFn t = (do tell (traceFn t); so t) := by
-  exact PFunctor.Handler.withTraceBefore_apply so.toHandler traceFn t
+    so.withTraceBefore traceFn t = (do tell (traceFn t); so t) :=
+  PFunctor.Handler.withTraceBefore_apply so.toHandler traceFn t
 
 /-- Discarding the trace of `so.withTraceBefore traceFn` gives back the simulation with `so`. -/
 lemma fst_map_run_withTraceBefore [LawfulMonad m]
     (so : QueryImpl spec m) (traceFn : spec.Domain → ω) (mx : OracleComp spec α) :
     Prod.fst <$> (simulateQ (so.withTraceBefore traceFn) mx).run = simulateQ so mx := by
-  have h : so.withTraceBefore traceFn =
-      so.preInsert (fun t => tell (traceFn t)) :=
-    congrArg ofHandler (PFunctor.Handler.withTraceBefore_eq_preInsert so.toHandler traceFn)
-  rw [h]
-  exact proj_simulateQ_preInsert so (fun t => tell (traceFn t))
-    (proj := fun {γ} (x : WriterT ω m γ) => Prod.fst <$> x.run)
-    WriterT.fst_map_run_pure WriterT.fst_map_run_bind
-    (fun t => by simp) mx
+  refine (simulateQ_natural _ (WriterT.eraseHom (1 : ω) (· * ·)) mx).trans ?_
+  congr 1
+  ext t
+  simp
 
 /-- When every query traces to the monoid identity `1`, `withTraceBefore` is a
 no-op up to pairing with `1`. -/
@@ -167,22 +163,18 @@ is no answer to trace. -/
 @[simp, grind =]
 lemma withTrace_apply (so : QueryImpl spec m) (traceFn : (t : spec.Domain) → spec.Range t → ω)
     (t : spec.Domain) :
-    so.withTrace traceFn t = (do let u ← so t; tell (traceFn t u); return u) := by
-  exact PFunctor.Handler.withTrace_apply so.toHandler traceFn t
+    so.withTrace traceFn t = (do let u ← so t; tell (traceFn t u); return u) :=
+  PFunctor.Handler.withTrace_apply so.toHandler traceFn t
 
 /-- Discarding the trace of `so.withTrace traceFn` gives back the simulation with `so`. -/
 lemma fst_map_run_withTrace [LawfulMonad m]
     (so : QueryImpl spec m) (traceFn : (t : spec.Domain) → spec.Range t → ω)
     (mx : OracleComp spec α) :
     Prod.fst <$> (simulateQ (so.withTrace traceFn) mx).run = simulateQ so mx := by
-  have h : so.withTrace traceFn =
-      so.postInsert (fun t u => tell (traceFn t u)) :=
-    congrArg ofHandler (PFunctor.Handler.withTrace_eq_postInsert so.toHandler traceFn)
-  rw [h]
-  exact proj_simulateQ_postInsert so (fun t u => tell (traceFn t u))
-    (proj := fun {γ} (x : WriterT ω m γ) => Prod.fst <$> x.run)
-    WriterT.fst_map_run_pure WriterT.fst_map_run_bind
-    (fun t => by simp) mx
+  refine (simulateQ_natural _ (WriterT.eraseHom (1 : ω) (· * ·)) mx).trans ?_
+  congr 1
+  ext t
+  simp
 
 /-- When every query/response pair traces to the monoid identity `1`,
 `withTrace` is a no-op up to pairing with `1`. -/
@@ -221,8 +213,8 @@ the entire writer result. -/
 @[simp, grind =]
 lemma withTraceAppendBefore_apply (so : QueryImpl spec m) (traceFn : spec.Domain → ω)
     (t : spec.Domain) :
-    so.withTraceAppendBefore traceFn t = (do tell (traceFn t); so t) := by
-  exact PFunctor.Handler.withTraceAppendBefore_apply so.toHandler traceFn t
+    so.withTraceAppendBefore traceFn t = (do tell (traceFn t); so t) :=
+  PFunctor.Handler.withTraceAppendBefore_apply so.toHandler traceFn t
 
 /-- Discarding the trace of `so.withTraceAppendBefore traceFn` gives back the simulation with
 `so`. -/
@@ -237,6 +229,7 @@ lemma fst_map_run_withTraceAppendBefore [LawfulMonad m] [LawfulAppend ω]
     (proj := fun {γ} (x : WriterT ω m γ) => Prod.fst <$> x.run)
     WriterT.fst_map_run_pure' WriterT.fst_map_run_bind'
     (fun t => by simp [seqRight_eq_bind]) mx
+
 lemma support_fst_run_withTraceAppendBefore [LawfulMonad m] [LawfulAppend ω] [MonadAttach m]
     (so : QueryImpl spec m) (traceFn : spec.Domain → ω) (mx : OracleComp spec α) :
     support (Prod.fst <$> (simulateQ (so.withTraceAppendBefore traceFn) mx).run) =
@@ -266,8 +259,8 @@ trace. -/
 @[simp, grind =]
 lemma withTraceAppend_apply (so : QueryImpl spec m) (traceFn : (t : spec.Domain) → spec.Range t → ω)
     (t : spec.Domain) :
-    so.withTraceAppend traceFn t = (do let u ← so t; tell (traceFn t u); return u) := by
-  exact PFunctor.Handler.withTraceAppend_apply so.toHandler traceFn t
+    so.withTraceAppend traceFn t = (do let u ← so t; tell (traceFn t u); return u) :=
+  PFunctor.Handler.withTraceAppend_apply so.toHandler traceFn t
 
 /-- Discarding the trace of `so.withTraceAppend traceFn` gives back the simulation with `so`. -/
 lemma fst_map_run_withTraceAppend [LawfulMonad m] [LawfulAppend ω]
@@ -282,6 +275,7 @@ lemma fst_map_run_withTraceAppend [LawfulMonad m] [LawfulAppend ω]
     (proj := fun {γ} (x : WriterT ω m γ) => Prod.fst <$> x.run)
     WriterT.fst_map_run_pure' WriterT.fst_map_run_bind'
     (fun t => by simp) mx
+
 lemma support_fst_run_withTraceAppend [LawfulMonad m] [LawfulAppend ω] [MonadAttach m]
     (so : QueryImpl spec m) (traceFn : (t : spec.Domain) → spec.Range t → ω)
     (mx : OracleComp spec α) :

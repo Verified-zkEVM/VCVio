@@ -67,6 +67,15 @@ tables. -/
   funext s
   cases s <;> simp [sourceReceived, sourceInputs]
 
+/-- A hash or signature reply extends the first-source inputs by its point. -/
+private theorem sourceReceived_append_singleton {I M G₁ G₂ : Type}
+    (initial : Groups (SourceGroup G₁ G₂)) (hash : I → G₁) (sign : M → G₁)
+    (tr : List (I ⊕ M)) (q : I ⊕ M) :
+    sourceReceived initial hash sign (tr ++ [q]) =
+      extend (sourceReceived initial hash sign tr) (sourceInputs [q.elim hash sign] []) := by
+  funext s
+  cases s <;> simp [sourceReceived, sourceInputs, extend]
+
 variable {F I M G₁ G₂ In Out : Type} [Zero F] [AddMonoid G₁] [AddMonoid G₂] [SMul F G₁]
   [SMul F G₂]
 
@@ -104,25 +113,11 @@ theorem weightedFixedRun_sourceOracle
             extend (sourceReceived input.groups hash sign tr) (sourceInputs [] []))) <$>
           (unifSpec.query n : ProbComp _)
       congr 1
-      funext r
-      apply Prod.ext
-      · rfl
-      · funext s
-        cases s <;> simp [sourceReceived, sourceInputs, extend]
-    · simp only [weightedFixedOracle_apply, StateT.run]
-      simp only [map_pure, Prod.map_apply', id_eq]
-      apply congrArg pure
-      apply Prod.ext
-      · rfl
-      · funext s
-        cases s <;> simp [sourceReceived, sourceInputs, extend, List.append_assoc]
-    · simp only [weightedFixedOracle_apply, StateT.run]
-      simp only [map_pure, Prod.map_apply', id_eq]
-      apply congrArg pure
-      apply Prod.ext
-      · rfl
-      · funext s
-        cases s <;> simp [sourceReceived, sourceInputs, extend, List.append_assoc]
+      refine funext fun r => Prod.ext rfl (funext fun s => ?_)
+      cases s <;> simp [sourceReceived, sourceInputs, extend]
+    all_goals
+      simp only [weightedFixedOracle_apply, StateT.run, map_pure, Prod.map_apply', id_eq]
+      exact congrArg pure (Prod.ext rfl (sourceReceived_append_singleton _ hash sign tr _))
   have h := map_run_simulateQ_eq_of_query_map_eq impl₁ impl₂
     (sourceReceived input.groups hash sign) hstep (A.main input) []
   rw [sourceReceived_nil] at h

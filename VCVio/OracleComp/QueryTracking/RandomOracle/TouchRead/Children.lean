@@ -64,9 +64,8 @@ private theorem bind_readCells {α : Type} (cs : List (X ⊕ K))
       simulateQ G.eagerImpl ((forM cs fun c => touchCell (some c)) >>= fun _ => g) := by
   ext st : 1
   simp only [simulateQ_bind, G.simulateQ_eagerImpl_touchCells, bind_map_left, StateT.run_bind]
-  apply OracleComp.bind_congr_of_forall_mem_support
-  intro z hz
-  exact agrees z.2 z.1 (G.readCells_recorded cs st hz).2
+  exact OracleComp.bind_congr_of_forall_mem_support _ fun z hz =>
+    agrees z.2 z.1 (G.readCells_recorded cs st hz).2
 
 /-- Once a parent's ordered inputs are recorded, its public query reads that parent's label. -/
 theorem eagerImpl_point_run_of_childVals (k : K) (vs : List R) (st : RelabelState pub X K R)

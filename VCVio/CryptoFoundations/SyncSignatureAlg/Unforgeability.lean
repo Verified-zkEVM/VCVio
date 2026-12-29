@@ -57,9 +57,8 @@ section history
 
 @[simp] theorem record_eq_update [DecidableEq E] (history : History E M S)
     (ep : E) (msg : M) (answer : Option S) (h : history ep = none) :
-    record history ep msg answer = Function.update history ep (some (msg, answer)) := by
-  unfold record
-  exact ite_eq_left h
+    record history ep msg answer = Function.update history ep (some (msg, answer)) :=
+  ite_eq_left h
 
 /-- A request at an unused epoch is recorded even when its answer is `none`. -/
 theorem record_unused [DecidableEq E] (history : History E M S)
@@ -75,9 +74,7 @@ theorem record_used [DecidableEq E] (history : History E M S)
 theorem record_other [DecidableEq E] (history : History E M S)
     (ep other : E) (msg : M) (answer : Option S) (h : other ≠ ep) :
     record history ep msg answer other = history other := by
-  by_cases hu : history ep = none
-  · simp [record, hu, h, Function.update]
-  · simp [record, hu]
+  by_cases hu : history ep = none <;> simp [record, hu, h, Function.update]
 
 /-- Every request in a chronological signing trace enters the unused-epoch branch of
 `signingKernelOracle`. The trace includes the callback's optional answer. -/
@@ -105,12 +102,7 @@ theorem record_other [DecidableEq E] (history : History E M S)
 theorem strongFresh_of_fresh [DecidableEq M] [DecidableEq S]
     (history : History E M S) (forgery : Forgery E M S)
     (h : fresh history forgery = true) : strongFresh history forgery = true := by
-  cases hh : history forgery.1 with
-  | none => simp [strongFresh, hh]
-  | some entry =>
-    rcases entry with ⟨msg, answer⟩
-    simp only [fresh, hh, decide_eq_true_eq] at h
-    simp [strongFresh, hh, Ne.symm h]
+  grind [fresh, strongFresh]
 
 /-- Every successful record in the history satisfies `P`. -/
 @[expose] def SuccessfulHistorySatisfies (P : E → M → S → Prop)
@@ -118,9 +110,8 @@ theorem strongFresh_of_fresh [DecidableEq M] [DecidableEq S]
   ∀ ep msg sig, history ep = some (msg, some sig) → P ep msg sig
 
 theorem successfulHistorySatisfies_empty (P : E → M → S → Prop) :
-    SuccessfulHistorySatisfies P (emptyHistory : History E M S) := by
-  intro ep msg sig hentry
-  simp [emptyHistory] at hentry
+    SuccessfulHistorySatisfies P (emptyHistory : History E M S) :=
+  fun _ _ _ hentry => nomatch hentry
 
 /-- Recording an answer whose successful values satisfy `P` preserves the invariant. -/
 theorem SuccessfulHistorySatisfies.record [DecidableEq E] {P : E → M → S → Prop}
@@ -128,18 +119,8 @@ theorem SuccessfulHistorySatisfies.record [DecidableEq E] {P : E → M → S →
     (ep : E) (msg : M) (answer : Option S)
     (hanswer : ∀ sig, answer = some sig → P ep msg sig) :
     SuccessfulHistorySatisfies P (SyncSignatureAlg.record history ep msg answer) := by
-  intro ep' msg' sig' hentry
-  by_cases hfresh : history ep = none
-  · rw [record_eq_update _ _ _ _ hfresh] at hentry
-    by_cases heq : ep' = ep
-    · subst ep'
-      have hp : msg = msg' ∧ answer = some sig' := by
-        simpa [Function.update] using hentry
-      rcases hp with ⟨rfl, hans⟩
-      exact hanswer sig' hans
-    · exact h ep' msg' sig' (by simpa [Function.update, heq] using hentry)
-  · rw [record_used _ _ _ _ hfresh] at hentry
-    exact h ep' msg' sig' hentry
+  by_cases history ep = none <;>
+    grind [SuccessfulHistorySatisfies, record_unused, record_used, record_other]
 
 end history
 
@@ -234,15 +215,11 @@ theorem signingKernelOracle_preserves_successfulHistorySatisfies [DecidableEq E]
   | none =>
     rw [signingKernelOracle_unused _ _ _ _ hused, mem_support_bind_iff] at hout
     obtain ⟨answer, hanswer, hreturn⟩ := hout
-    simp only [support_pure, Set.mem_singleton_iff] at hreturn
-    subst out
-    have hrecord := hinv.record ep msg answer (fun sig heq =>
-      hsign ep msg sig (heq ▸ hanswer))
-    simpa only [record_eq_update _ _ _ _ hused] using hrecord
+    rw [eq_of_mem_support_pure _ hreturn, ← record_eq_update _ _ _ _ hused]
+    exact hinv.record ep msg answer fun sig heq => hsign ep msg sig (heq ▸ hanswer)
   | some entry =>
-    rw [signingKernelOracle_used _ _ _ _ entry.1 entry.2 hused, support_pure,
-      Set.mem_singleton_iff] at hout
-    exact hout ▸ hinv
+    rw [signingKernelOracle_used (h := hused)] at hout
+    exact eq_of_mem_support_pure _ hout ▸ hinv
 
 /-- If every successful callback output satisfies `P`, so does every successful record left by a
 run, from any history satisfying `P`. -/
@@ -253,17 +230,13 @@ theorem runWithSigningKernel_preserves_successfulHistorySatisfies [DecidableEq E
     {A : Type} (program : OracleComp (spec + signingSpec E M S) A)
     (history : History E M S) (hinv : SuccessfulHistorySatisfies P history)
     (out : A × History E M S) (hout : out ∈ support
-      (runWithSigningKernel kernel program history)) : SuccessfulHistorySatisfies P out.2 := by
-  apply OracleComp.simulateQ_run_preservesInv (spec.passthrough + signingKernelOracle kernel)
-    (SuccessfulHistorySatisfies P) ?_ program history hinv out hout
-  rintro (q | q) state hs result hresult
-  · simp only [OracleSpec.passthrough, QueryImpl.passthrough_add, QueryImpl.add_apply_inl,
-      QueryImpl.liftTarget_apply, StateT.run_liftM, support_bind, Set.mem_iUnion, support_pure,
-      Set.mem_singleton_iff] at hresult
-    obtain ⟨answer, _, rfl⟩ := hresult
-    exact hs
-  · exact signingKernelOracle_preserves_successfulHistorySatisfies kernel P hsign q state hs
-      result hresult
+      (runWithSigningKernel kernel program history)) : SuccessfulHistorySatisfies P out.2 :=
+  OracleComp.simulateQ_run_preservesInv (spec.passthrough + signingKernelOracle kernel)
+    (SuccessfulHistorySatisfies P)
+    (fun
+      | .inl _ => StateT.preservesInv_monadLift _ _
+      | .inr q => signingKernelOracle_preserves_successfulHistorySatisfies kernel P hsign q)
+    program history hinv out hout
 
 theorem signingOracle_preserves_successfulHistorySatisfies [DecidableEq E]
     (alg : SyncSignatureAlg (OracleComp spec) M PK SK S E) (sk : SK)

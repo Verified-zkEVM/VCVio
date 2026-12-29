@@ -623,6 +623,7 @@ variable {spec : OracleSpec.{u, u} ι} {α : Type u}
 queries, the run halts within `n` steps. The operational `IsTotalQueryBound` made denotational. -/
 theorem stepsToHalt_le_of_isTotalQueryBound (h : OracleHandler spec) :
     ∀ {oa : OracleComp spec α} {n : ℕ}, IsTotalQueryBound oa n → stepsToHalt h oa ≤ n := by
+  simp only [isTotalQueryBound_def]
   intro oa
   induction oa with
   | pure x => intro n _; exact Nat.zero_le n
@@ -667,6 +668,7 @@ theorem transcript_countQ_le_of_isPerIndexQueryBound (h : OracleHandler spec) [D
     (t : ι) :
     ∀ {oa : OracleComp spec α} {qb : ι → ℕ}, IsPerIndexQueryBound oa qb →
       (transcript h oa).countQ (· = t) ≤ qb t := by
+  simp only [isPerIndexQueryBound_def]
   intro oa
   induction oa with
   | pure x => intro qb _; exact Nat.zero_le (qb t)

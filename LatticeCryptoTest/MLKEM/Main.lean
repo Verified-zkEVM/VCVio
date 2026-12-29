@@ -179,7 +179,7 @@ def main : IO Unit := do
     let d : Seed32 := Vector.ofFn fun ⟨i, _⟩ => i.toUInt8
     let z : Seed32 := Vector.ofFn fun ⟨i, _⟩ => (32 + i).toUInt8
     let coins64 := vecToBA d ++ vecToBA z
-    let (ekRef, dkRef) := FFI.mlkemKeypairDerand coins64
+    let (ekRef, dkRef) ← requireNative "mlkemKeypairDerand" (FFI.mlkemKeypairDerand coins64)
     check st "mlkem-native keygen sizes" (ekRef.size == 1184 && dkRef.size == 2400)
     let (ekLean, dkLean) := keygenInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives d z
@@ -198,11 +198,11 @@ def main : IO Unit := do
     let d : Seed32 := Vector.ofFn fun _ => (0xAA : UInt8)
     let z : Seed32 := Vector.ofFn fun _ => (0xBB : UInt8)
     let coins64 := vecToBA d ++ vecToBA z
-    let (ekRef, dkRef) := FFI.mlkemKeypairDerand coins64
+    let (ekRef, dkRef) ← requireNative "mlkemKeypairDerand" (FFI.mlkemKeypairDerand coins64)
     let (ekLean, dkLean) := keygenInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives d z
     let m : Message := Vector.ofFn fun _ => (0x55 : UInt8)
-    let (ctRef, ssRef) := FFI.mlkemEncDerand ekRef (vecToBA m)
+    let (ctRef, ssRef) ← requireNative "mlkemEncDerand" (FFI.mlkemEncDerand ekRef (vecToBA m))
     check st "mlkem-native encaps sizes" (ctRef.size == 1088 && ssRef.size == 32)
     let (ssLean, ctLean) := encapsInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives ekLean m
@@ -212,7 +212,7 @@ def main : IO Unit := do
       s!"Lean={toHex ctB} ref={toHex ctRef}"
     check st "ss: Lean spec = mlkem-native" (ssB == ssRef)
       s!"Lean={toHex ssB} ref={toHex ssRef}"
-    let ssDecRef := FFI.mlkemDec dkRef ctRef
+    let ssDecRef ← requireNative "mlkemDec" (FFI.mlkemDec dkRef ctRef)
     let ssDecLean := decapsInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives dkLean ctLean
     let ssDecB := vecToBA ssDecLean
@@ -226,7 +226,7 @@ def main : IO Unit := do
     let d : Seed32 := Vector.ofFn fun ⟨i, _⟩ => (0xFF - i).toUInt8
     let z : Seed32 := Vector.ofFn fun ⟨i, _⟩ => (i * 7 % 256).toUInt8
     let coins64 := vecToBA d ++ vecToBA z
-    let (ekRef, dkRef) := FFI.mlkemKeypairDerand coins64
+    let (ekRef, dkRef) ← requireNative "mlkemKeypairDerand" (FFI.mlkemKeypairDerand coins64)
     let (ekLean, dkLean) := keygenInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives d z
     let ekB := serializeEK ekLean
@@ -236,7 +236,7 @@ def main : IO Unit := do
     check st "dk: Lean spec = mlkem-native (2nd)" (dkB == dkRef)
       s!"Lean={toHex dkB} ref={toHex dkRef}"
     let m : Message := Vector.ofFn fun ⟨i, _⟩ => i.toUInt8
-    let (ctRef, ssRef) := FFI.mlkemEncDerand ekRef (vecToBA m)
+    let (ctRef, ssRef) ← requireNative "mlkemEncDerand" (FFI.mlkemEncDerand ekRef (vecToBA m))
     let (ssLean, ctLean) := encapsInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives ekLean m
     let ctB := serializeCT ctLean
@@ -245,7 +245,7 @@ def main : IO Unit := do
       s!"Lean={toHex ctB} ref={toHex ctRef}"
     check st "ss: Lean spec = mlkem-native (2nd)" (ssB == ssRef)
       s!"Lean={toHex ssB} ref={toHex ssRef}"
-    let ssDecRef := FFI.mlkemDec dkRef ctRef
+    let ssDecRef ← requireNative "mlkemDec" (FFI.mlkemDec dkRef ctRef)
     let ssDecLean := decapsInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives dkLean ctLean
     check st "decaps: Lean spec = mlkem-native (2nd)"
@@ -257,15 +257,15 @@ def main : IO Unit := do
     let d : Seed32 := Vector.ofFn fun ⟨i, _⟩ => (i * 3).toUInt8
     let z : Seed32 := Vector.ofFn fun ⟨i, _⟩ => (i * 5 + 100).toUInt8
     let coins64 := vecToBA d ++ vecToBA z
-    let (ekRef, dkRef) := FFI.mlkemKeypairDerand coins64
+    let (ekRef, dkRef) ← requireNative "mlkemKeypairDerand" (FFI.mlkemKeypairDerand coins64)
     let (ekLean, dkLean) := keygenInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives d z
     let m : Message := Vector.ofFn fun _ => (0x77 : UInt8)
-    let (ctRef, ssRef) := FFI.mlkemEncDerand ekRef (vecToBA m)
+    let (ctRef, ssRef) ← requireNative "mlkemEncDerand" (FFI.mlkemEncDerand ekRef (vecToBA m))
     let (_ssLean, ctLean) := encapsInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives ekLean m
     let corruptedCtRef := ctRef.set! 0 (ctRef[0]! ^^^ 0xFF)
-    let ssDecCorruptRef := FFI.mlkemDec dkRef corruptedCtRef
+    let ssDecCorruptRef ← requireNative "mlkemDec" (FFI.mlkemDec dkRef corruptedCtRef)
     check st "corrupted ct decaps ≠ real ss (mlkem-native)"
       (ssDecCorruptRef != ssRef)
     let corruptedCtLean : KPKE.Ciphertext mlkem768 mlkem768Encoding :=
@@ -302,7 +302,7 @@ def main : IO Unit := do
         (dkFirst32 == dkExpFirst32)
         s!"got={toHex dkFirst32 32} exp={toHex dkExpFirst32 32}"
       let coins64 := vecToBA d ++ vecToBA z
-      let (ekRef, dkRef) := FFI.mlkemKeypairDerand coins64
+      let (ekRef, dkRef) ← requireNative "mlkemKeypairDerand" (FFI.mlkemKeypairDerand coins64)
       check st s!"tcId={vec.tcId} ek: Lean = mlkem-native"
         (ekB == ekRef)
       check st s!"tcId={vec.tcId} dk: Lean = mlkem-native"
@@ -315,21 +315,23 @@ def main : IO Unit := do
     let z512 : Seed32 := Vector.ofFn fun ⟨i, _⟩ => (i * 13 % 256).toUInt8
     let m512 : Message := Vector.ofFn fun ⟨i, _⟩ => (0x40 + i % 17).toUInt8
     let coins512 := vecToBA d512 ++ vecToBA z512
-    let (ekRef512, dkRef512) := FFI.mlkem512KeypairDerand coins512
+    let (ekRef512, dkRef512) ← requireNative "mlkem512KeypairDerand"
+      (FFI.mlkem512KeypairDerand coins512)
     let (ek512, dk512) := keygenInternal concreteNTTRingOps mlkem512Encoding
       mlkem512Primitives d512 z512
     let ekB512 := serializeEK512 ek512
     let dkB512 := serializeDK512 dk512
     check st "ML-KEM-512 ek: Lean = native" (ekB512 == ekRef512)
     check st "ML-KEM-512 dk: Lean = native" (dkB512 == dkRef512)
-    let (ctRef512, ssRef512) := FFI.mlkem512EncDerand ekRef512 (vecToBA m512)
+    let (ctRef512, ssRef512) ← requireNative "mlkem512EncDerand"
+      (FFI.mlkem512EncDerand ekRef512 (vecToBA m512))
     let (ss512, ct512) := encapsInternal concreteNTTRingOps mlkem512Encoding
       mlkem512Primitives ek512 m512
     let ctB512 := serializeCT512 ct512
     let ssB512 := vecToBA ss512
     check st "ML-KEM-512 ct: Lean = native" (ctB512 == ctRef512)
     check st "ML-KEM-512 ss_enc: Lean = native" (ssB512 == ssRef512)
-    let ssDecRef512 := FFI.mlkem512Dec dkRef512 ctRef512
+    let ssDecRef512 ← requireNative "mlkem512Dec" (FFI.mlkem512Dec dkRef512 ctRef512)
     let ss512' := decapsInternal concreteNTTRingOps mlkem512Encoding
       mlkem512Primitives dk512 ct512
     check st "ML-KEM-512 ss_dec: Lean = native" (vecToBA ss512' == ssDecRef512)
@@ -338,21 +340,23 @@ def main : IO Unit := do
     let z1024 : Seed32 := Vector.ofFn fun ⟨i, _⟩ => (0x80 + (i * 7 % 128)).toUInt8
     let m1024 : Message := Vector.ofFn fun ⟨i, _⟩ => (i * 5 % 256).toUInt8
     let coins1024 := vecToBA d1024 ++ vecToBA z1024
-    let (ekRef1024, dkRef1024) := FFI.mlkem1024KeypairDerand coins1024
+    let (ekRef1024, dkRef1024) ← requireNative "mlkem1024KeypairDerand"
+      (FFI.mlkem1024KeypairDerand coins1024)
     let (ek1024, dk1024) := keygenInternal concreteNTTRingOps mlkem1024Encoding
       mlkem1024Primitives d1024 z1024
     let ekB1024 := serializeEK1024 ek1024
     let dkB1024 := serializeDK1024 dk1024
     check st "ML-KEM-1024 ek: Lean = native" (ekB1024 == ekRef1024)
     check st "ML-KEM-1024 dk: Lean = native" (dkB1024 == dkRef1024)
-    let (ctRef1024, ssRef1024) := FFI.mlkem1024EncDerand ekRef1024 (vecToBA m1024)
+    let (ctRef1024, ssRef1024) ← requireNative "mlkem1024EncDerand"
+      (FFI.mlkem1024EncDerand ekRef1024 (vecToBA m1024))
     let (ss1024, ct1024) := encapsInternal concreteNTTRingOps mlkem1024Encoding
       mlkem1024Primitives ek1024 m1024
     let ctB1024 := serializeCT1024 ct1024
     let ssB1024 := vecToBA ss1024
     check st "ML-KEM-1024 ct: Lean = native" (ctB1024 == ctRef1024)
     check st "ML-KEM-1024 ss_enc: Lean = native" (ssB1024 == ssRef1024)
-    let ssDecRef1024 := FFI.mlkem1024Dec dkRef1024 ctRef1024
+    let ssDecRef1024 ← requireNative "mlkem1024Dec" (FFI.mlkem1024Dec dkRef1024 ctRef1024)
     let ss1024' := decapsInternal concreteNTTRingOps mlkem1024Encoding
       mlkem1024Primitives dk1024 ct1024
     check st "ML-KEM-1024 ss_dec: Lean = native" (vecToBA ss1024' == ssDecRef1024)
@@ -369,14 +373,14 @@ def main : IO Unit := do
       let z : Seed32 := Vector.ofFn fun ⟨i, _⟩ => zBA[i]!
       let m : Message := Vector.ofFn fun ⟨i, _⟩ => mBA[i]!
       let coins64 := vecToBA d ++ vecToBA z
-      let (ekRef, dkRef) := FFI.mlkemKeypairDerand coins64
+      let (ekRef, dkRef) ← requireNative "mlkemKeypairDerand" (FFI.mlkemKeypairDerand coins64)
       let (ekLean, dkLean) := keygenInternal concreteNTTRingOps mlkem768Encoding
         mlkem768Primitives d z
       let ekB := serializeEK ekLean
       let dkB := serializeDK dkLean
       check st s!"encDecap tcId={vec.tcId} ek: Lean = native" (ekB == ekRef)
       check st s!"encDecap tcId={vec.tcId} dk: Lean = native" (dkB == dkRef)
-      let (ctRef, ssRef) := FFI.mlkemEncDerand ekRef (vecToBA m)
+      let (ctRef, ssRef) ← requireNative "mlkemEncDerand" (FFI.mlkemEncDerand ekRef (vecToBA m))
       let (ssLean, ctLean) := encapsInternal concreteNTTRingOps mlkem768Encoding
         mlkem768Primitives ekLean m
       let ctB := serializeCT ctLean
@@ -385,7 +389,7 @@ def main : IO Unit := do
         s!"Lean={toHex ctB} ref={toHex ctRef}"
       check st s!"encDecap tcId={vec.tcId} ss_enc: Lean = native" (ssB == ssRef)
         s!"Lean={toHex ssB} ref={toHex ssRef}"
-      let ssDecRef := FFI.mlkemDec dkRef ctRef
+      let ssDecRef ← requireNative "mlkemDec" (FFI.mlkemDec dkRef ctRef)
       let ssDecLean := decapsInternal concreteNTTRingOps mlkem768Encoding
         mlkem768Primitives dkLean ctLean
       let ssDecB := vecToBA ssDecLean
@@ -436,21 +440,21 @@ def main : IO Unit := do
       let z := zSeeds[i]!
       let m := mSeeds[i]!
       let coins64 := vecToBA d ++ vecToBA z
-      let (ekRef, dkRef) := FFI.mlkemKeypairDerand coins64
+      let (ekRef, dkRef) ← requireNative "mlkemKeypairDerand" (FFI.mlkemKeypairDerand coins64)
       let (ekLean, dkLean) := keygenInternal concreteNTTRingOps mlkem768Encoding
         mlkem768Primitives d z
       let ekB := serializeEK ekLean
       let dkB := serializeDK dkLean
       check st s!"batch[{i}] ek: Lean = native" (ekB == ekRef)
       check st s!"batch[{i}] dk: Lean = native" (dkB == dkRef)
-      let (ctRef, ssRef) := FFI.mlkemEncDerand ekRef (vecToBA m)
+      let (ctRef, ssRef) ← requireNative "mlkemEncDerand" (FFI.mlkemEncDerand ekRef (vecToBA m))
       let (ssLean, ctLean) := encapsInternal concreteNTTRingOps mlkem768Encoding
         mlkem768Primitives ekLean m
       let ctB := serializeCT ctLean
       let ssB := vecToBA ssLean
       check st s!"batch[{i}] ct: Lean = native" (ctB == ctRef)
       check st s!"batch[{i}] ss_enc: Lean = native" (ssB == ssRef)
-      let ssDecRef := FFI.mlkemDec dkRef ctRef
+      let ssDecRef ← requireNative "mlkemDec" (FFI.mlkemDec dkRef ctRef)
       let ssDecLean := decapsInternal concreteNTTRingOps mlkem768Encoding
         mlkem768Primitives dkLean ctLean
       check st s!"batch[{i}] ss_dec: Lean = native"
@@ -471,23 +475,23 @@ def main : IO Unit := do
       mlkem768Primitives d2 z2
     let coins1 := vecToBA d1 ++ vecToBA z1
     let coins2 := vecToBA d2 ++ vecToBA z2
-    let (ekRef1, dkRef1) := FFI.mlkemKeypairDerand coins1
-    let (_ekRef2, dkRef2) := FFI.mlkemKeypairDerand coins2
+    let (ekRef1, dkRef1) ← requireNative "mlkemKeypairDerand" (FFI.mlkemKeypairDerand coins1)
+    let (_ekRef2, dkRef2) ← requireNative "mlkemKeypairDerand" (FFI.mlkemKeypairDerand coins2)
     let (ssEnc, ctLean) := encapsInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives ekLean1 m
-    let (ctRef, ssRef) := FFI.mlkemEncDerand ekRef1 (vecToBA m)
+    let (ctRef, ssRef) ← requireNative "mlkemEncDerand" (FFI.mlkemEncDerand ekRef1 (vecToBA m))
     let ctB := serializeCT ctLean
     let ssDecWrongKeyLean := decapsInternal concreteNTTRingOps mlkem768Encoding
       mlkem768Primitives dkLean2 ctLean
     check st "wrong key: Lean decaps ≠ original ss" (ssEnc != ssDecWrongKeyLean)
-    let ssDecWrongKeyNative := FFI.mlkemDec dkRef2 ctRef
+    let ssDecWrongKeyNative ← requireNative "mlkemDec" (FFI.mlkemDec dkRef2 ctRef)
     check st "wrong key: native decaps ≠ original ss" (ssRef != ssDecWrongKeyNative)
     let ssDecWrongKeyLeanBA := vecToBA ssDecWrongKeyLean
     let ssDecWrongKeyNativeBA := ssDecWrongKeyNative
     check st "wrong key: Lean = native (implicit rejection)"
       (ssDecWrongKeyLeanBA == ssDecWrongKeyNativeBA)
     let zeroCt := ByteArray.mk (Array.replicate ctB.size 0)
-    let ssDecZeroNative := FFI.mlkemDec dkRef1 zeroCt
+    let ssDecZeroNative ← requireNative "mlkemDec" (FFI.mlkemDec dkRef1 zeroCt)
     let zeroCtLean : KPKE.Ciphertext mlkem768 mlkem768Encoding :=
       let uSize := ctLean.uEncoded.size
       { uEncoded := ByteArray.mk (Array.replicate uSize 0),
@@ -498,7 +502,7 @@ def main : IO Unit := do
       (vecToBA ssDecZeroLean == ssDecZeroNative)
     check st "all-zero ct: ss ≠ original" (vecToBA ssDecZeroLean != vecToBA ssEnc)
     let corruptedCtRef := ctRef.set! 0 (ctRef[0]! ^^^ 0xFF)
-    let ssDecCorruptNative := FFI.mlkemDec dkRef1 corruptedCtRef
+    let ssDecCorruptNative ← requireNative "mlkemDec" (FFI.mlkemDec dkRef1 corruptedCtRef)
     check st "corrupted ct: native decaps ≠ original ss" (ssDecCorruptNative != ssRef)
     let corruptedCtLean : KPKE.Ciphertext mlkem768 mlkem768Encoding :=
       let origU : ByteArray := ctLean.uEncoded
@@ -508,6 +512,35 @@ def main : IO Unit := do
       mlkem768Primitives dkLean1 corruptedCtLean
     check st "corrupted ct: Lean = native (implicit rejection)"
       (vecToBA ssDecCorruptLean == ssDecCorruptNative)
+  IO.println ""
+  -- ── 18. Inputs the native backend must reject ─────────
+  -- Each wrapper checks its input lengths and the backend's return code. The two keys with a right
+  -- length and wrong contents reach the return code: a wrapper that ignored it would return `some`
+  -- of an unwritten buffer.
+  IO.println "18. Inputs the native backend must reject"
+  for (name, keypair, enc, dec) in [
+      ("768", FFI.mlkemKeypairDerand, FFI.mlkemEncDerand, FFI.mlkemDec),
+      ("512", FFI.mlkem512KeypairDerand, FFI.mlkem512EncDerand, FFI.mlkem512Dec),
+      ("1024", FFI.mlkem1024KeypairDerand, FFI.mlkem1024EncDerand, FFI.mlkem1024Dec)] do
+    let coins : ByteArray := ⟨Array.ofFn fun (i : Fin 64) => i.val.toUInt8⟩
+    let m : ByteArray := ⟨Array.replicate 32 0x5A⟩
+    let (ek, dk) ← requireNative s!"ML-KEM-{name} keygen" (keypair coins)
+    let (ct, _) ← requireNative s!"ML-KEM-{name} encaps" (enc ek m)
+    check st s!"ML-KEM-{name} decaps: valid inputs accepted" (dec dk ct).isSome
+    check st s!"ML-KEM-{name} keygen: 63-byte coins rejected" (keypair (coins.extract 0 63)).isNone
+    check st s!"ML-KEM-{name} encaps: 31-byte message rejected" (enc ek (m.extract 0 31)).isNone
+    check st s!"ML-KEM-{name} encaps: truncated ek rejected"
+      (enc (ek.extract 0 (ek.size - 1)) m).isNone
+    -- The first 12-bit coefficient of `ek` set to 4095 ≥ q fails the modulus check.
+    let badEk := (ek.set! 0 0xFF).set! 1 (ek[1]! ||| 0x0F)
+    check st s!"ML-KEM-{name} encaps: ek with a coefficient ≥ q rejected" (enc badEk m).isNone
+    check st s!"ML-KEM-{name} decaps: truncated ct rejected"
+      (dec dk (ct.extract 0 (ct.size - 1))).isNone
+    check st s!"ML-KEM-{name} decaps: truncated dk rejected"
+      (dec (dk.extract 0 (dk.size - 1)) ct).isNone
+    -- `dk` ends with `H(ek) ‖ z`; a flipped byte of `H(ek)` fails the hash check.
+    let badDk := dk.set! (dk.size - 64) (dk[dk.size - 64]! ^^^ 0x01)
+    check st s!"ML-KEM-{name} decaps: dk with a wrong H(ek) rejected" (dec badDk ct).isNone
   IO.println ""
   let s ← st.get
   IO.println s!"=== {s.passed} passed, {s.failed} failed ==="

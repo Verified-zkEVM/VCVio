@@ -303,23 +303,23 @@ abbrev NodeKey : Type :=
 
 /-- A ledger address with key `κ`. Under key injectivity on the in-range addresses it is the only
 one (`nodeAdrs_eq_of_adrsToKey_eq`). -/
-noncomputable def nodeAdrs (κ : NodeKey core) : Adrs := Classical.choose κ.2
+noncomputable def nodeAdrs (κ : NodeKey core) : Adrs := Classical.choose κ.property
 
 /-- The address of a node is in the union ledger. -/
 theorem nodeAdrs_mem_constructionAddresses (κ : NodeKey core) :
     nodeAdrs core κ ∈ constructionAddresses vp :=
-  (Classical.choose_spec κ.2).1
+  (Classical.choose_spec κ.property).1
 
 /-- The address of a node has the node's key. -/
 @[simp]
-theorem adrsToKey_nodeAdrs (κ : NodeKey core) : core.adrsToKey (nodeAdrs core κ) = κ.1 :=
-  (Classical.choose_spec κ.2).2
+theorem adrsToKey_nodeAdrs (κ : NodeKey core) : core.adrsToKey (nodeAdrs core κ) = κ.val :=
+  (Classical.choose_spec κ.property).2
 
 /-- Under key injectivity on the in-range addresses and the FIPS 205 address widths, the address
 of a node is every ledger address with its key. -/
 theorem nodeAdrs_eq_of_adrsToKey_eq (hinj : core.KeyInjective vp)
     (hb : CanonicalAddressBounds vp.params) {κ : NodeKey core} {a : Adrs}
-    (ha : a ∈ constructionAddresses vp) (hκ : core.adrsToKey a = κ.1) : nodeAdrs core κ = a :=
+    (ha : a ∈ constructionAddresses vp) (hκ : core.adrsToKey a = κ.val) : nodeAdrs core κ = a :=
   hinj
     (addressFacts_of_mem_constructionAddresses hb (nodeAdrs_mem_constructionAddresses core κ))
     (addressFacts_of_mem_constructionAddresses hb ha) (by rw [adrsToKey_nodeAdrs, hκ])
@@ -344,7 +344,7 @@ theorem nodeKeyOf_of_mem {a : Adrs} (h : a ∈ constructionAddresses vp) :
 
 /-- An address has derivation key `k` exactly when it is a secret-key address with key `k`. -/
 theorem prfKeyOf_eq_some_iff {a : Adrs} {k : PrfKey core} :
-    prfKeyOf core a = some k ↔ a.IsSecretKey ∧ core.adrsToKey a = k.1 := by
+    prfKeyOf core a = some k ↔ a.IsSecretKey ∧ core.adrsToKey a = k.val := by
   unfold prfKeyOf
   split_ifs with h
   · simp only [Option.some.injEq, h, true_and]
@@ -353,7 +353,7 @@ theorem prfKeyOf_eq_some_iff {a : Adrs} {k : PrfKey core} :
 
 /-- An address has node key `κ` exactly when it is a ledger address with key `κ`. -/
 theorem nodeKeyOf_eq_some_iff {a : Adrs} {κ : NodeKey core} :
-    nodeKeyOf core a = some κ ↔ a ∈ constructionAddresses vp ∧ core.adrsToKey a = κ.1 := by
+    nodeKeyOf core a = some κ ↔ a ∈ constructionAddresses vp ∧ core.adrsToKey a = κ.val := by
   unfold nodeKeyOf
   split_ifs with h
   · simp only [Option.some.injEq, h, true_and]
@@ -380,14 +380,14 @@ theorem childCell_inr {a : Adrs} (h : a ∈ constructionAddresses vp) :
 derivation at a key that is the address's oracle key. -/
 theorem childCell_inl_eq_some_iff {a : Adrs} {c : DeriveQuery core ⊕ NodeKey core} :
     childCell core (.inl a) = some c ↔
-      ∃ k : PrfKey core, a.IsSecretKey ∧ core.adrsToKey a = k.1 ∧ .inl (.inl k) = c := by
+      ∃ k : PrfKey core, a.IsSecretKey ∧ core.adrsToKey a = k.val ∧ .inl (.inl k) = c := by
   simp only [childCell, Option.map_eq_some_iff, prfKeyOf_eq_some_iff, and_assoc]
 
 /-- A node child has cell `c` exactly when its address is a ledger address and `c` is the label
 of a node whose key is the address's oracle key. -/
 theorem childCell_inr_eq_some_iff {a : Adrs} {c : DeriveQuery core ⊕ NodeKey core} :
     childCell core (.inr a) = some c ↔
-      ∃ κ : NodeKey core, a ∈ constructionAddresses vp ∧ core.adrsToKey a = κ.1 ∧ .inr κ = c := by
+      ∃ κ : NodeKey core, a ∈ constructionAddresses vp ∧ core.adrsToKey a = κ.val ∧ .inr κ = c := by
   simp only [childCell, Option.map_eq_some_iff, nodeKeyOf_eq_some_iff, and_assoc]
 
 variable {core} in
@@ -444,7 +444,7 @@ address; the point of node `κ` at values `vs` is the tweakable hash `T(PK.seed,
 @[expose] noncomputable def slhGraph (pkSeed : core.PkSeed) :
     CanonicalGraph (hashSpec core) (DeriveQuery core) (NodeKey core) core.Y where
   ch κ := (childAdrs vp (nodeAdrs core κ)).filterMap (childCell core)
-  pt κ vs := .inl (.thash pkSeed κ.1 vs)
+  pt κ vs := .inl (.thash pkSeed κ.val vs)
   range_eq _ _ := rfl
   pt_inj {_ _ _ _} _ _ h := by
     simp only [Sum.inl.injEq, PublicHashQuery.thash.injEq, true_and] at h
@@ -462,7 +462,7 @@ theorem slhGraph_ch (pkSeed : core.PkSeed) (κ : NodeKey core) :
 /-- The point of a node is the tweakable hash at the public seed and the node's key. -/
 @[simp]
 theorem slhGraph_pt (pkSeed : core.PkSeed) (κ : NodeKey core) (vs : List core.Y) :
-    (slhGraph core pkSeed).pt κ vs = .inl (.thash pkSeed κ.1 vs) := rfl
+    (slhGraph core pkSeed).pt κ vs = .inl (.thash pkSeed κ.val vs) := rfl
 
 /-- **Point injectivity at every length.** Two points of the graph are equal only at one node and
 one list of values, of whatever lengths. -/
@@ -520,7 +520,7 @@ noncomputable def slhNodeKeys (pkSeed : core.PkSeed) : (slhGraph core pkSeed).No
         if h : s = pkSeed ∧ ∃ a ∈ constructionAddresses vp, core.adrsToKey a = κ then
           some ⟨κ, h.2⟩ else none
     | _ => none
-  node_pt {k} _ _ := dite_eq_left ⟨rfl, k.2⟩
+  node_pt {k} _ _ := dite_eq_left ⟨rfl, k.property⟩
   range_eq {t} _ h := by
     rcases t with (_ | _) | _
     · rfl
@@ -529,14 +529,14 @@ noncomputable def slhNodeKeys (pkSeed : core.PkSeed) : (slhGraph core pkSeed).No
 /-- A tweakable-hash query is at node `k` exactly when it is at the public seed and `k`'s key. -/
 theorem slhNodeKeys_node_thash_eq_some_iff {pkSeed s : core.PkSeed} {κ : core.AdrsKey}
     {xs : List core.Y} {k : NodeKey core} :
-    (slhNodeKeys core pkSeed).node (.inl (.thash s κ xs)) = some k ↔ s = pkSeed ∧ κ = k.1 := by
+    (slhNodeKeys core pkSeed).node (.inl (.thash s κ xs)) = some k ↔ s = pkSeed ∧ κ = k.val := by
   dsimp only [slhNodeKeys]
   split_ifs with h
   · rw [Option.some.injEq]
     exact ⟨fun h' => ⟨h.1, by rw [← h']⟩, fun h' => Subtype.ext h'.2⟩
   · simp only [false_iff, not_and]
     rintro rfl rfl
-    exact h ⟨rfl, k.2⟩
+    exact h ⟨rfl, k.property⟩
 
 /-- A public query other than a tweakable hash is at no node. -/
 theorem slhNodeKeys_node_eq_none_of_forall_ne_thash {pkSeed : core.PkSeed}
@@ -567,9 +567,9 @@ theorem type_le_four_of_mem_constructionAddresses {a : Adrs}
 
 /-- **Separation.** Under key separation no derivation key is a node key. -/
 theorem prfKey_val_ne_nodeKey_val (hsep : core.KeySeparated) (k : PrfKey core)
-    (κ : NodeKey core) : k.1 ≠ κ.1 := by
-  obtain ⟨b, hb, hbk⟩ := k.2
-  obtain ⟨a, ha, hak⟩ := κ.2
+    (κ : NodeKey core) : k.val ≠ κ.val := by
+  obtain ⟨b, hb, hbk⟩ := k.property
+  obtain ⟨a, ha, hak⟩ := κ.property
   rw [← hbk, ← hak]
   exact hsep b a hb (type_le_four_of_mem_constructionAddresses ha)
 
