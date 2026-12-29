@@ -351,6 +351,10 @@ The toolchain and Mathlib move together, and the other pins follow them. The ord
 5. Re-verify the upstream-alignment ledger (`docs/reading/upstream-alignment.md`): every row is
    checked against the newly pinned trees, never diffed against the previous ledger.
 6. Update the version mentions in `AGENTS.md` (*Building*) and `docs/agents/gotchas.md` §26.
+7. Set the toolchain and the Lean commit at the end of
+   `docs/design/slh-dsa-reuse-evidence/r0b/bindings.json`. `lake test` re-checks the SLH-DSA
+   contracts and compares the running compiler with these two fields. Leave every other field as
+   it is: they record reviewed sources and expected data.
 
 Two places depend on core internals that carry no stability promise. Program logic uses
 `Lean.Meta.Sym` (see the *SymM Stability Note* in `docs/agents/program-logic.md`).
@@ -360,8 +364,9 @@ Two places depend on core internals that carry no stability promise. Program log
 `loopInvNTT_loops` (`LatticeCrypto/MLDSA/Concrete/NTT.lean`) match the current `while`
 desugaring against its loop bodies. The private lemmas `nttLayer_eq` / `invNttLayer_eq` /
 `loopNTT_layers` / `loopInvNTT_layers` (`LatticeCrypto/MLKEM/Concrete/NTT.lean`) likewise match the
-current `for`-over-range desugaring through `forIn_range_pure`. A change to either fails the build in
-those files rather than weakening a statement; repair the loop lemmas there.
+current `for`-over-range desugaring through `forIn_range_pure`, as do `fpolyFFT_eq` /
+`fpolyIFFT_eq` / `fpolySetSmall_eq` (`Extern/Falcon/FFTLoops.lean`). A change to either fails the
+build in those files rather than weakening a statement; repair the loop lemmas there.
 
 ## Style Notes
 

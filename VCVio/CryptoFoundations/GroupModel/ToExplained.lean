@@ -59,13 +59,7 @@ abbrev Tracked (F : Type) (G : S → Type) :=
 private theorem evaluate_maps [CommSemiring F] {V : Type} [AddCommMonoid V] [Module F V]
     (hs : List Handle) (r : Handle → F) (v : Handle → V) :
     evaluate (hs.map r) (hs.map v) = (hs.map fun h => r h • v h).sum := by
-  unfold evaluate
-  congr 1
-  apply List.ext_getElem
-  · simp
-  · intro i hi hj
-    have hi' : i < hs.length := by simpa using hj
-    simp [hi']
+  exact congrArg List.sum (List.ext_getElem (by simp) (by simp +contextual))
 
 /-- An explained message reconstructs from the chronological received basis. -/
 theorem explain_valid [CommSemiring F]
@@ -73,13 +67,9 @@ theorem explain_valid [CommSemiring F]
     {st : Tracked F G} (ht : Explains st.1 st.2) {Data : Type}
     (msg : Message Data (fun _ : S => Handle)) : (explain st msg).Valid (basis st) := by
   intro s
-  apply List.forall₂_iff_get.mpr
-  refine ⟨by simp [explain], ?_⟩
-  intro i hi hj
-  simp only [explain, List.get_eq_getElem, List.getElem_map, List.length_map, basis]
-  refine ⟨trivial, ?_⟩
-  rw [evaluate_maps]
-  exact (ht.lookup_eq_sum_given s _).symm
+  simp only [explain, List.forall₂_map_left_iff, List.forall₂_map_right_iff, List.forall₂_same]
+  exact fun h _ => ⟨by simp [basis],
+    (evaluate_maps _ _ _).trans (ht.lookup_eq_sum_given s h).symm⟩
 
 /-- Install one sort's receipts in order, each at its fresh basis handle. -/
 @[expose] def receiveAt [DecidableEq S] [Zero F] [One F]
@@ -107,17 +97,9 @@ theorem receive_inv [CommSemiring F] [DecidableEq S]
     (st : Tracked F G) (xs : Groups G) (ht : Explains st.1 st.2) :
     Explains (receive st xs).1 (receive st xs).2 := by
   have hinv s := receiveAt_inv s (xs s) st ht
-  constructor
-  · intro s h hh
-    exact (hinv s).given_lt s h hh
-  · intro s h hh
-    exact (hinv s).repr_given s h hh
-  · intro s e he j hj
-    exact (hinv s).support_subset s e he j hj
-  · intro s e he
-    exact (hinv s).eq_eval s e he
-  · intro s
-    exact (hinv s).given_nodup s
+  exact ⟨fun s => (hinv s).given_lt s, fun s => (hinv s).repr_given s,
+    fun s => (hinv s).support_subset s, fun s => (hinv s).eq_eval s,
+    fun s => (hinv s).given_nodup s⟩
 
 private theorem receiveAt_tables [Zero F] [One F] [DecidableEq S]
     (s : S) (xs : List (G s)) (st : Tracked F G) :
@@ -147,11 +129,14 @@ theorem receive_projection [Zero F] [One F] [DecidableEq S]
   change ((receiveAt s (xs s) st).2 s).map Prod.snd = _
   rw [(receiveAt_tables s (xs s) st).2]
   simp only [List.map_append, pushGroups, mapTbl]
-  congr 1
-  apply List.ext_getElem
-  · simp
-  · intro i hi hj
-    simp
+  exact congrArg _ (List.ext_getElem (by simp) (by simp))
+
+/-- Looking up a projected table reads the real component of the tracked entry. -/
+theorem lookup_snd [CommSemiring F]
+    [∀ s, AddCommMonoid (G s)] [∀ s, Module F (G s)]
+    (tbl : Tbl (fun s => Coeffs F × G s)) (s : S) (h : Handle) :
+    lookup (mapTbl (fun _ => Prod.snd) tbl) s h = (lookup tbl s h).2 :=
+  lookup_mapTbl (fun s => LinearMap.snd F (Coeffs F) (G s)) tbl s h
 
 /-- Installing replies appends them to the chronological received basis. -/
 theorem receive_basis [CommSemiring F] [DecidableEq S]
@@ -159,25 +144,12 @@ theorem receive_basis [CommSemiring F] [DecidableEq S]
     (st : Tracked F G) (xs : Groups G) (ht : Explains st.1 st.2) :
     basis (receive st xs) = extend (basis st) xs := by
   funext s
-  simp only [basis, receive_tables, List.map_append, extend]
-  have hp := congrFun (receive_projection st xs) s
-  have hl (h : Handle) : (lookup (receive st xs).2 s h).2 =
-      lookup (pushGroups xs (mapTbl (fun _ => Prod.snd) st.2)).2 s h := by
-    change ((receive st xs).2 s |>.getD h 0).2 = _
-    exact (List.getD_map (l := (receive st xs).2 s) (f := Prod.snd)
-      (n := h) (d := 0)).symm.trans (congrArg (fun l => l.getD h 0) hp)
-  simp only [hl]
+  simp only [basis, receive_tables, List.map_append, extend, ← lookup_snd, receive_projection]
   congr 1
-  · apply List.map_congr_left
-    intro h hh
-    have hb := ht.given_lt s h hh
-    simp only [pushGroups, mapTbl, lookup]
-    rw [List.getD_append _ _ _ _ (by simpa using hb)]
-    exact (List.getD_map (l := st.2 s) (f := Prod.snd) (n := h) (d := 0))
+  · exact List.map_congr_left fun h hh => lookup_eq_of_prefix s ⟨xs s, rfl⟩ h
+      (by simpa [mapTbl] using ht.given_lt s h hh)
   · simpa [pushGroups, mapTbl] using
       lookup_pushGroups xs (mapTbl (fun _ => Prod.snd) st.2) s
-
-
 /-- The four oracle components available to a handle computation. -/
 abbrev HandleSpec (F S : Type) (E : S → Type) (Query : Type)
     (Reply : Query → Type) :=
@@ -203,18 +175,8 @@ theorem groupStep_inv [CommSemiring F] [DecidableEq S]
   apply impl_tracking_preservesInv (obs := fun _ => Prod.snd) (m := ProbComp) st.1 q st.2 ht
     (groupStep q st.2)
   cases q with
-  | add s a b =>
-      change (_, _) ∈ support (pure (_, _) : ProbComp _)
-      simp only [support_pure, Set.mem_singleton_iff]
-  | smul s c a =>
-      change (_, _) ∈ support (pure (_, _) : ProbComp _)
-      simp only [support_pure, Set.mem_singleton_iff]
-  | eq s a b =>
-      change (decide ((lookup st.2 s a).2 = (lookup st.2 s b).2), st.2) ∈
-        support (pure (decide ((lookup st.2 s a).2 = (lookup st.2 s b).2), st.2) : ProbComp _)
-      simp
-  | lin o a => exact o.elim
-  | bil o a b => exact o.elim
+  | add | smul | eq => exact (mem_support_pure_iff _ _).mpr rfl
+  | lin o | bil o => exact o.elim
 
 private theorem basis_append [CommSemiring F] [DecidableEq S]
     [∀ s, AddCommMonoid (G s)] [∀ s, Module F (G s)]
@@ -231,11 +193,9 @@ theorem groupStep_basis [CommSemiring F] [DecidableEq S]
     (q : GroupModel.Query F (discreteSig S)) (st : Tracked F G)
     (ht : Explains st.1 st.2) : basis (st.1, (groupStep q st.2).2) = basis st := by
   cases q with
-  | add s a b => exact basis_append st ht s _
-  | smul s c a => exact basis_append st ht s _
-  | eq s a b => rfl
-  | lin o a => exact o.elim
-  | bil o a b => exact o.elim
+  | add s | smul s => exact basis_append st ht s _
+  | eq => rfl
+  | lin o | bil o => exact o.elim
 
 /-- Simulate a handle computation while recording explanations over the received handles. -/
 @[expose] def explainProgram [CommSemiring F] [DecidableEq S]
@@ -270,29 +230,18 @@ theorem explainProgram_isAlgebraic [CommSemiring F] [DecidableEq S]
     (ht : Explains st.1 st.2) :
     IsAlgebraic (fun s => (st.1 s).map fun h => (lookup st.2 s h).2)
       (explainProgram enc program st) := by
+  change IsAlgebraic (basis st) _
   induction program using OracleComp.inductionOn generalizing st with
   | pure msg => exact explain_valid ht msg
   | query_bind q next ih =>
       rcases q with q | q | n | q
-      · change IsAlgebraic (basis st)
-          (explainProgram enc (next (groupStep q st.2).1) (st.1, (groupStep q st.2).2))
-        rw [← groupStep_basis q st ht]
+      · rw [← groupStep_basis q st ht]
         exact ih _ _ (groupStep_inv q st ht)
       · exact ih _ st ht
-      · change IsAlgebraic (basis st) (liftM ((explainedSpec F G
-          (CoinQuery Query) (CoinReply Reply)).query
-            ⟨⟨.inr n, fun _ => []⟩, fun _ => []⟩) >>= _)
-        apply (isAlgebraic_query _ _ _).mpr
-        refine ⟨fun _ => .nil, ?_⟩
-        intro reply
+      · refine (isAlgebraic_query _ _ _).mpr ⟨fun _ => .nil, fun reply => ?_⟩
         rw [← receive_basis st reply.groups ht]
         exact ih _ _ (receive_inv st reply.groups ht)
-      · change IsAlgebraic (basis st) (liftM ((explainedSpec F G
-          (CoinQuery Query) (CoinReply Reply)).query
-            (explain st ⟨.inl q.data, q.groups⟩)) >>= _)
-        apply (isAlgebraic_query _ _ _).mpr
-        refine ⟨explain_valid ht _, ?_⟩
-        intro reply
+      · refine (isAlgebraic_query _ _ _).mpr ⟨explain_valid ht _, fun reply => ?_⟩
         rw [← receive_basis st reply.groups ht]
         exact ih _ _ (receive_inv st reply.groups ht)
 
@@ -300,9 +249,7 @@ theorem explainProgram_isAlgebraic [CommSemiring F] [DecidableEq S]
 theorem basis_initial [Zero F] [One F] [∀ s, Zero (G s)] (xs : Groups G) :
     basis (fun s => List.range (xs s).length, trackInputs (F := F) xs) = xs := by
   funext s
-  apply List.ext_getElem
-  · simp [basis]
-  · intro i hi hj
+  exact List.ext_getElem (by simp [basis]) fun i hi hj => by
     simp [basis, trackInputs, lookup, List.getD, hj]
 
 /-- Turn a handle adversary into a certified adversary (Fuchsbauer, Kiltz and Loss 2018) with
@@ -328,34 +275,20 @@ unexplained, so games must read the adversary's group outputs only from `groups`
       fun h => (lookup (trackInputs (F := F) input.groups) s h).2) = input.groups from
       basis_initial input.groups] at h
 
-
 /-! ## Exact execution -/
-
-/-- Looking up a projected table reads the real component of the tracked entry. -/
-theorem lookup_snd [CommSemiring F]
-    [∀ s, AddCommMonoid (G s)] [∀ s, Module F (G s)]
-    (tbl : Tbl (fun s => Coeffs F × G s)) (s : S) (h : Handle) :
-    lookup (mapTbl (fun _ => Prod.snd) tbl) s h = (lookup tbl s h).2 :=
-  lookup_mapTbl (fun s => LinearMap.snd F (Coeffs F) (G s)) tbl s h
 
 /-- Forgetting a message explanation resolves its handles in the projected table. -/
 theorem explain_value [CommSemiring F]
     [∀ s, AddCommMonoid (G s)] [∀ s, Module F (G s)]
     (st : Tracked F G) {Data : Type} (msg : Message Data (fun _ : S => Handle)) :
     (explain st msg).value = lookupMessage (mapTbl (fun _ => Prod.snd) st.2) msg := by
-  dsimp only [explain, lookupMessage]
-  congr 1
-  funext s
-  exact List.map_congr_left (fun h _ => (lookup_snd st.2 s h).symm)
+  simp only [explain, lookupMessage, ← lookup_snd]
 
 /-- Forgetting the initial representations recovers the input tables. -/
 theorem initial_projection [Zero F] [One F] (xs : Groups G) :
     mapTbl (fun _ => Prod.snd) (trackInputs (F := F) xs) = xs := by
   funext s
-  apply List.ext_getElem
-  · simp [mapTbl, trackInputs]
-  · intro i hi hj
-    simp [mapTbl, trackInputs]
+  exact List.ext_getElem (by simp [mapTbl, trackInputs]) (by simp [mapTbl, trackInputs])
 
 /-- Receiving empty lists at every sort leaves the tracking state unchanged. -/
 theorem receive_empty [Zero F] [One F] [DecidableEq S] (st : Tracked F G) :
@@ -409,20 +342,15 @@ private theorem groupStep_projection (M : Model F (discreteSig S) G)
     (impl M (fun _ => id) N q).run (mapTbl (fun _ => Prod.snd) tbl) =
       pure ((groupStep q tbl).1, mapTbl (fun _ => Prod.snd) (groupStep q tbl).2) := by
   cases q with
-  | add s a b =>
+  | add | smul =>
       simp [groupStep, impl_apply, push, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
         StateT.run, mapTbl_append, lookup_snd, mapTbl]
       rfl
-  | smul s c a =>
-      simp [groupStep, impl_apply, push, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet,
-        StateT.run, mapTbl_append, lookup_snd, mapTbl]
-      rfl
-  | eq s a b =>
+  | eq =>
       simp only [impl_apply, StateT.run_bind, StateT.run_get, pure_bind, lookup_snd,
         groupStep, id_eq]
       rfl
-  | lin o a => exact o.elim
-  | bil o a b => exact o.elim
+  | lin o | bil o => exact o.elim
 
 private theorem explainProgram_run (M : Model F (discreteSig S) G)
     (enc : (s : S) → G s → E s) (random : QueryImpl unifSpec N)

@@ -24,6 +24,8 @@ public import Mathlib.Data.Fintype.Perm
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Vector
 public import ToMathlib.Control.StateT
+import VCVio.OracleComp.QueryTracking.CachingLoggingOracle
+import VCVio.OracleComp.QueryTracking.LoggingOracle.Run
 
 /-!
 # Deterministic MAC from a PRF
@@ -77,14 +79,7 @@ def toMacAlg [DecidableEq R] (prf : PRFScheme K D R) : MacAlg ProbComp D K R whe
 theorem toMacAlg_perfectlyComplete [DecidableEq R] (prf : PRFScheme K D R) :
     prf.toMacAlg.PerfectlyComplete ProbCompRuntime.probComp := by
   intro msg
-  let : MeasurableSpace K := ⊤
-  rw [ProbCompRuntime.probComp_evalDist]
-  simp only [toMacAlg, monad_norm, decide_true]
-  rw [show (do let k ← prf.keygen; pure true) = (fun _ => true) <$> prf.keygen by
-    simp only [map_eq_bind_pure_comp, Function.comp_def]]
-  rw [evalDist_map_apply prf.keygen measurable_const (measurableSet_singleton true)]
-  rw [show (fun _ : K => true) ⁻¹' {true} = Set.univ by ext; simp,
-    OracleComp.evalDist_apply_univ_eq_one]
+  simp [ProbCompRuntime.probComp_evalDist, toMacAlg]
 
 /-! ## Security Reduction (Boneh-Shoup Theorem 6.2)
 
@@ -131,22 +126,11 @@ private theorem simulateQ_prfReal_macToPRFQueryImpl_run [DecidableEq R]
       (prf.toMacAlg).runWithTaggingOracle k oa := by
   rw [MacAlg.runWithTaggingOracle_def, QueryImpl.simulateQ_writerTMapBase_run]
   congr 2
-  ext t : 1
-  cases t with
-  | inl n =>
-      ext
-      change (fun a => (a, ([] : QueryLog (D →ₒ R)))) <$>
-          simulateQ (prfRealQueryImpl prf k)
-            (OracleComp.liftComp
-              (liftM (unifSpec.query n) : OracleComp unifSpec _)
-              (unifSpec + (D →ₒ R))) =
-        (fun a => (a, ([] : QueryLog (D →ₒ R)))) <$>
-          (liftM (unifSpec.query n) : ProbComp _)
-      rw [simulateQ_prfRealQueryImpl_liftComp]
-  | inr d =>
-      ext
-      simp [QueryImpl.writerTMapBase, macToPRFQueryImpl, prfFuncQuery,
-        toMacAlg, MacAlg.taggingOracle, map_eq_bind_pure_comp]
+  ext (n | d) : 2
+  · exact (simulateQ_map _ _ _).trans
+      (congrArg ((·, []) <$> ·) (simulateQ_prfRealQueryImpl_liftComp prf k (unifSpec.query n)))
+  · simp [QueryImpl.writerTMapBase, macToPRFQueryImpl, prfFuncQuery,
+      toMacAlg, MacAlg.taggingOracle, map_eq_bind_pure_comp]
 
 /-- In the real tagging game for `prf.toMacAlg`, every entry of the tagging log records the PRF
 value at its message: the tagging oracle is deterministic. -/
@@ -154,40 +138,8 @@ private theorem snd_eq_eval_of_mem_log_runWithTaggingOracle [DecidableEq R] (prf
     (k : K)
     {α : Type} (oa : OracleComp (unifSpec + (D →ₒ R)) α) {z : α × QueryLog (D →ₒ R)}
     (hz : z ∈ support ((prf.toMacAlg).runWithTaggingOracle k oa)) :
-    ∀ e ∈ z.2, e.2 = prf.eval k e.1 := by
-  induction oa using OracleComp.inductionOn generalizing z with
-  | pure x =>
-    simp only [MacAlg.runWithTaggingOracle_def, simulateQ_pure, WriterT.run_pure', support_pure,
-      Set.mem_singleton_iff] at hz
-    subst hz
-    simp
-  | query_bind t f ih =>
-    cases t with
-    | inl n =>
-      rw [MacAlg.runWithTaggingOracle_def, QueryImpl.passthrough_add,
-        QueryImpl.simulateQ_add_query_bind_left] at hz
-      simp only [QueryImpl.liftTarget_apply, QueryImpl.id'_apply,
-        WriterT.run_bind', mem_support_bind_iff, support_map, Set.mem_image] at hz
-      obtain ⟨⟨u, w⟩, hu, z', hz', rfl⟩ := hz
-      simp only [WriterT.run_liftM, support_map, Set.mem_image, Prod.mk.injEq] at hu
-      obtain ⟨_, _, _, rfl⟩ := hu
-      intro e he
-      exact ih u hz' e (by simpa using he)
-    | inr d =>
-      rw [MacAlg.runWithTaggingOracle_def, QueryImpl.passthrough_add,
-        QueryImpl.simulateQ_add_query_bind_right] at hz
-      simp only [WriterT.run_bind', mem_support_bind_iff, support_map, Set.mem_image] at hz
-      obtain ⟨⟨u, w⟩, hu, z', hz', rfl⟩ := hz
-      simp only [MacAlg.taggingOracle, toMacAlg, QueryImpl.withLogging_apply, bind_pure_comp,
-        WriterT.run_bind, WriterT.run_liftM, List.empty_eq, map_pure, WriterT.run_map,
-        WriterT.run_tell, List.nil_append, MonadAttach.support_pure, Set.mem_singleton_iff,
-        Prod.mk.injEq] at hu
-      obtain ⟨rfl, rfl⟩ := hu
-      intro e he
-      simp only [Prod.map_snd, List.singleton_append, List.mem_cons] at he
-      rcases he with rfl | he
-      · rfl
-      · exact ih _ hz' e he
+    ∀ e ∈ z.2, e.2 = prf.eval k e.1 := fun e he => by
+  simpa [toMacAlg] using mem_support_of_mem_log_runWithLoggedOracle _ oa hz he
 
 variable [DecidableEq D]
 
@@ -211,11 +163,9 @@ private theorem prfRealExperiment_macToPRFReduction_eq_body [DecidableEq R] (prf
       let ((msg, τ), log) ← (prf.toMacAlg).runWithTaggingOracle k adversary.main
       pure (!QueryLog.wasQueried log msg && decide (τ = prf.eval k msg)) :
     ProbComp Bool) := by
-  unfold prfRealExperiment macToPRFReduction
-  refine bind_congr fun k => ?_
-  rw [simulateQ_bind, simulateQ_prfReal_macToPRFQueryImpl_run prf k]
-  refine bind_congr fun x => ?_
-  erw [simulateQ_bind, simulateQ_prfRealQueryImpl_inr, pure_bind, simulateQ_pure]
+  simp only [prfRealExperiment, macToPRFReduction, simulateQ_bind,
+    simulateQ_prfReal_macToPRFQueryImpl_run]
+  simp [prfFuncQuery]
 
 /-- In the real PRF experiment, the reduction reproduces exactly the UF-CMA game. -/
 theorem prfRealExperiment_macToPRFReduction_eq_unforgeableAdvantage [DecidableEq R]
@@ -223,8 +173,6 @@ theorem prfRealExperiment_macToPRFReduction_eq_unforgeableAdvantage [DecidableEq
     𝒟[prf.prfRealExperiment (macToPRFReduction prf adversary)] {true} =
       MacAlg.unforgeableAdvantage ProbCompRuntime.probComp adversary := by
   rw [prfRealExperiment_macToPRFReduction_eq_body]
-  unfold MacAlg.unforgeableAdvantage MacAlg.unforgeableExperiment
-  rw [ProbCompRuntime.probComp_evalDist]
   rfl
 
 /-- The ideal experiment decomposes as: run the forger (under the random-oracle simulation
@@ -240,140 +188,20 @@ private theorem prfIdealExperiment_macToPRFReduction_eq_ideal_body [DecidableEq 
       fun (((msg, τ), log), cache) =>
         ((D →ₒ R).randomOracle msg).run cache >>= fun (t, _) =>
           (pure (!QueryLog.wasQueried log msg && decide (τ = t)) : ProbComp Bool)) := by
-  unfold prfIdealExperiment macToPRFReduction
-  rw [simulateQ_bind]
-  simp only [StateT.run'_bind']
+  simp only [prfIdealExperiment, macToPRFReduction, simulateQ_bind, StateT.run'_bind']
   refine bind_congr fun ⟨⟨⟨msg, τ⟩, log⟩, cache⟩ => ?_
-  rw [simulateQ_bind]
-  simp only [prfFuncQuery]
-  erw [simulateQ_prfIdealQueryImpl_inr]
-  simp
+  simp [prfFuncQuery]
 
-/-- Inductive step of `log_cache_invariant_aux` for a `unifSpec` query: the uniform
-query never touches the `(D →ₒ R)` cache, so the invariant is inherited from the
-continuation via the inductive hypothesis `ih`. -/
-private theorem log_cache_invariant_step_unif [SampleableType R]
-    {α : Type} (msg : D) (cache₀ : (D →ₒ R).QueryCache)
-    (z : (α × QueryLog (D →ₒ R)) × (D →ₒ R).QueryCache) (hcache : z.2 msg ≠ none)
-    (n : ℕ) (f : (unifSpec + (D →ₒ R)).Range (Sum.inl n) → OracleComp (unifSpec + (D →ₒ R)) α)
-    (ih : ∀ (u : (unifSpec + (D →ₒ R)).Range (Sum.inl n)) (cache₀ : (D →ₒ R).QueryCache),
-      ∀ z ∈ support
-        ((simulateQ prfIdealQueryImpl (simulateQ macToPRFQueryImpl (f u)).run).run cache₀),
-        z.2 msg ≠ none → cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true)
-    (hmem : z ∈ support ((simulateQ prfIdealQueryImpl
-      (simulateQ macToPRFQueryImpl (liftM (OracleSpec.query (Sum.inl n)) >>= f)).run).run cache₀)) :
-    cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true := by
-  rw [macToPRFQueryImpl, QueryImpl.passthrough_add, QueryImpl.simulateQ_add_query_bind_left]
-    at hmem
-  simp only [QueryImpl.liftTarget_apply, QueryImpl.id'_apply,
-    WriterT.run_bind', simulateQ_bind, StateT.run_bind] at hmem
-  simp only [support_bind, Set.mem_iUnion, exists_prop] at hmem
-  obtain ⟨⟨⟨val, log_q⟩, cache_mid⟩, hu, hmem⟩ := hmem
-  change ((val, log_q), cache_mid) ∈ support
-    ((simulateQ prfIdealQueryImpl
-      ((fun u => (u, ([] : QueryLog (D →ₒ R)))) <$>
-        OracleComp.liftComp
-          (liftM (unifSpec.query n) : OracleComp unifSpec _)
-          (unifSpec + (D →ₒ R)))).run cache₀) at hu
-  rw [simulateQ_map, simulateQ_prfIdealQueryImpl_liftComp] at hu
-  simp only [StateT.run_map, StateT.run_monadLift, support_map] at hu
-  obtain ⟨u, hu, hvalue⟩ := hu
-  have hlog : log_q = ([] : QueryLog (D →ₒ R)) :=
-    (congrArg (fun x => x.1.2) hvalue).symm
-  have hmem' : z ∈ support ((simulateQ prfIdealQueryImpl
-      (simulateQ macToPRFQueryImpl (f val)).run).run cache_mid) := by
-    simpa only [hlog, List.nil_append, macToPRFQueryImpl, QueryImpl.passthrough_add, show
-        (Prod.map (@id α) fun x : QueryLog (D →ₒ R) => x) = id from
-          funext fun ⟨_, _⟩ => rfl, id_map] using hmem
-  simp only [support_bind, Set.mem_iUnion, exists_prop,
-    support_pure, Set.mem_singleton_iff] at hu
-  obtain ⟨answer, _, hu_eq⟩ := hu
-  rcases ih val cache_mid z hmem' hcache with hcache' | hlog'
-  · left
-    have hcache_eq : cache₀ = cache_mid :=
-      (congrArg Prod.snd hu_eq).symm.trans (congrArg Prod.snd hvalue)
-    rwa [hcache_eq]
-  · exact Or.inr hlog'
-
-/-- Inductive step of `log_cache_invariant_aux` for a `(D →ₒ R)` query: forwarding the
-query through `macToPRFQueryImpl` logs `msg'`. If the tracked point `msg` equals `msg'`
-it is now in the log; otherwise the query leaves `cache_mid msg` unchanged and the
-invariant is inherited from the continuation via the inductive hypothesis `ih`. -/
-private theorem log_cache_invariant_step_query [SampleableType R]
-    {α : Type} (msg : D) (cache₀ : (D →ₒ R).QueryCache)
-    (z : (α × QueryLog (D →ₒ R)) × (D →ₒ R).QueryCache) (hcache : z.2 msg ≠ none)
-    (msg' : D) (f : (unifSpec + (D →ₒ R)).Range (Sum.inr msg') → OracleComp (unifSpec + (D →ₒ R)) α)
-    (ih : ∀ (u : (unifSpec + (D →ₒ R)).Range (Sum.inr msg')) (cache₀ : (D →ₒ R).QueryCache),
-      ∀ z ∈ support
-        ((simulateQ prfIdealQueryImpl (simulateQ macToPRFQueryImpl (f u)).run).run cache₀),
-        z.2 msg ≠ none → cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true)
-    (hmem : z ∈ support ((simulateQ prfIdealQueryImpl (simulateQ macToPRFQueryImpl
-      (liftM (OracleSpec.query (Sum.inr msg')) >>= f)).run).run cache₀)) :
-    cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true := by
-  rw [macToPRFQueryImpl, QueryImpl.passthrough_add, QueryImpl.simulateQ_add_query_bind_right]
-    at hmem
-  simp only [WriterT.run_bind', simulateQ_bind, StateT.run_bind] at hmem
-  simp only [support_bind, Set.mem_iUnion, exists_prop] at hmem
-  obtain ⟨⟨⟨val, log_q⟩, cache_mid⟩, hro, hmem⟩ := hmem
-  dsimp only [Prod.fst, Prod.snd] at hmem
-  rw [simulateQ_map, StateT.run_map, support_map, Set.mem_image] at hmem
-  obtain ⟨⟨⟨res, inner_log⟩, inner_cache⟩, hinner, rfl⟩ := hmem
-  simp only [Prod.map, id]
-  erw [QueryImpl.run_withLogging_apply] at hro
-  erw [simulateQ_bind] at hro
-  by_cases heq : msg = msg'
-  · subst heq; right
-    simp only [StateT.run_bind, support_bind, Set.mem_iUnion, exists_prop, simulateQ_pure,
-      StateT.run_pure, mem_support_pure_iff] at hro
-    obtain ⟨⟨_, _⟩, _, ⟨⟨rfl, rfl⟩, _⟩⟩ := hro
-    exact QueryLog.wasQueried_cons_self
-  · simp only [StateT.run_bind] at hro
-    erw [simulateQ_prfIdealQueryImpl_inr] at hro
-    simp only [support_bind, Set.mem_iUnion, exists_prop] at hro
-    obtain ⟨⟨q_val, q_cache⟩, hro_q, hmem2⟩ := hro
-    simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hmem2
-    obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hmem2
-    rw [randomOracle.apply_eq] at hro_q
-    simp only [StateT.run_bind, StateT.run_get, pure_bind] at hro_q
-    have hcache_mid_eq : cache_mid msg = cache₀ msg := by
-      rcases hc : cache₀ msg' with _ | u₀
-      · simp only [hc, StateT.run_bind, StateT.run_monadLift, StateT.run_modifyGet,
-          support_bind, Set.mem_iUnion, support_pure, Set.mem_singleton_iff,
-          Prod.mk.injEq] at hro_q
-        obtain ⟨i, ⟨_, _, hi⟩, _, hcm⟩ := hro_q
-        subst hi; dsimp only [Prod.fst, Prod.snd] at hcm
-        rw [hcm]
-        simp [heq]
-      · simp only [hc, StateT.run_pure, support_pure,
-          Set.mem_singleton_iff, Prod.mk.injEq] at hro_q
-        rw [hro_q.2]
-    rcases ih val cache_mid ((res, inner_log), inner_cache) hinner hcache with hinv | hinv
-    · left; rwa [hcache_mid_eq] at hinv
-    · right
-      simp only [List.singleton_append] at *
-      rw [QueryLog.wasQueried_cons_of_ne (Ne.symm heq)]
-      exact hinv
-
-/-- Generalized log-cache invariant for arbitrary initial cache. Every domain point
-cached in the final state was either already cached initially, or was logged. -/
-private theorem log_cache_invariant_aux [SampleableType R]
-    {α : Type}
-    (oa : OracleComp (unifSpec + (D →ₒ R)) α)
-    (cache₀ : (D →ₒ R).QueryCache)
-    (z : (α × QueryLog (D →ₒ R)) × (D →ₒ R).QueryCache)
-    (hmem : z ∈ support
-      ((simulateQ prfIdealQueryImpl
-        ((simulateQ (macToPRFQueryImpl (D := D) (R := R)) oa).run)).run cache₀))
-    (msg : D) (hcache : z.2 msg ≠ none) :
-    cache₀ msg ≠ none ∨ QueryLog.wasQueried z.1.2 msg = true := by
-  induction oa using OracleComp.inductionOn generalizing cache₀ z with
-  | pure x =>
-    simp only [simulateQ_pure, WriterT.run_pure', StateT.run_pure, mem_support_pure_iff] at hmem
-    subst hmem; exact Or.inl hcache
-  | query_bind t f ih =>
-    cases t with
-    | inl n => exact log_cache_invariant_step_unif msg cache₀ z hcache n f ih hmem
-    | inr msg' => exact log_cache_invariant_step_query msg cache₀ z hcache msg' f ih hmem
+/-- The ideal handler runs the forger with private sampling and a logged random oracle. -/
+private theorem simulateQ_prfIdeal_macToPRFQueryImpl_run [SampleableType R] {α : Type}
+    (oa : OracleComp (unifSpec + (D →ₒ R)) α) :
+    simulateQ prfIdealQueryImpl (simulateQ macToPRFQueryImpl oa).run =
+      (simulateQ (unifSpec.passthrough + (D →ₒ R).randomOracle.withLogging) oa).run := by
+  apply simulateQ_WriterT_compose
+  rintro (n | d)
+  · exact (simulateQ_map _ _ _).trans
+      (congrArg ((·, []) <$> ·) (simulateQ_prfIdealQueryImpl_liftComp (unifSpec.query n)))
+  · simp [macToPRFQueryImpl, prfFuncQuery, prfIdealQueryImpl]
 
 /-- **Log-cache invariant**: every domain point cached by the random oracle was
 also logged by `macToPRFQueryImpl`. This holds because `macToPRFQueryImpl` logs
@@ -387,8 +215,10 @@ private theorem log_cache_invariant [SampleableType R]
         ((simulateQ (macToPRFQueryImpl (D := D) (R := R)) adversary_main).run)).run ∅))
     (msg : D) (hcache : state.2 msg ≠ none) :
     QueryLog.wasQueried state.1.2 msg = true := by
-  simpa [QueryCache.empty_apply] using
-    log_cache_invariant_aux adversary_main ∅ state hmem msg hcache
+  rw [simulateQ_prfIdeal_macToPRFQueryImpl_run] at hmem
+  have h := QueryImpl.isCached_of_mem_support_run_withCaching_withLogging
+    uniformSampleImpl adversary_main ∅ hmem msg
+  simpa using h.symm.trans (Option.isSome_iff_ne_none.mpr hcache)
 
 /-- In the ideal PRF experiment (random oracle), the reduction outputs `true` with probability
 at most `1/|R|`. A fresh random-oracle query on `msg` returns a uniform `t ← $ᵗ R` independent of
@@ -403,20 +233,14 @@ theorem prfIdealExperiment_macToPRFReduction_le [DecidableEq R] [SampleableType 
   refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun ⟨((msg, τ), log), cache⟩ hmem => ?_
   dsimp only
   cases hcache : cache msg with
-  | some v =>
-    simp only [randomOracle.apply_eq, StateT.run_bind, StateT.run_get, pure_bind, hcache,
-      StateT.run_pure, log_cache_invariant adversary.main (((msg, τ), log), cache) hmem msg
-        (by change cache msg ≠ none; rw [hcache]; exact Option.some_ne_none _)]
-    simp
+  | some v => simp [log_cache_invariant adversary.main _ hmem msg (by simp [hcache])]
   | none =>
     rw [show ((D →ₒ R).randomOracle msg).run cache =
         (fun u => (u, cache.cacheQuery msg u)) <$> ($ᵗ R) from
       QueryImpl.withCaching_run_none _ hcache]
     simp only [prEvent_norm]
-    refine (prEvent_mono _ _ (fun t => t = τ) fun t h => ?_).trans
+    exact (prEvent_mono _ _ (· = τ) fun t h => by simp_all).trans
       (SampleableType.prEvent_uniformSample_eq_singleton τ).le
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    exact h.2.symm
 
 /-- **Boneh-Shoup Theorem 6.2.** PRF security implies UF-CMA security for the derived MAC:
 for any forger `A`, the constructed distinguisher `macToPRFReduction prf A` satisfies
@@ -446,18 +270,11 @@ private theorem taggingLogContains_eval_eq_wasQueried [DecidableEq R] (prf : PRF
     (k : K) (msg : D) (log : QueryLog (D →ₒ R))
     (hlog : ∀ e ∈ log, e.2 = prf.eval k e.1) :
     MacAlg.taggingLogContains log msg (prf.eval k msg) = log.wasQueried msg := by
-  cases hw : log.wasQueried msg with
-  | false =>
-    cases hc : MacAlg.taggingLogContains log msg (prf.eval k msg)
-    · rfl
-    · rw [MacAlg.wasQueried_eq_true_of_taggingLogContains_eq_true _ _ _ hc] at hw
-      exact absurd hw Bool.noConfusion
-  | true =>
-    rw [QueryLog.wasQueried_eq_decide_mem_map_fst, decide_eq_true_eq, List.mem_map] at hw
-    obtain ⟨⟨m, t⟩, he, rfl⟩ := hw
-    have ht : t = prf.eval k m := hlog _ he
-    subst ht
-    simpa [MacAlg.taggingLogContains] using he
+  rw [Bool.eq_iff_iff]
+  refine ⟨MacAlg.wasQueried_eq_true_of_taggingLogContains_eq_true _ _ _, fun hw => ?_⟩
+  rw [QueryLog.wasQueried_eq_decide_mem_map_fst, decide_eq_true_eq, List.mem_map] at hw
+  obtain ⟨⟨m, t⟩, he, rfl⟩ := hw
+  simpa [MacAlg.taggingLogContains, ← hlog _ he] using he
 
 /-- For the deterministic MAC `prf.toMacAlg`, strong and ordinary unforgeability coincide: the only
 valid tag on a message is its PRF value, which is the tag the oracle returns on that message, so a
@@ -470,14 +287,12 @@ theorem strongUnforgeableAdvantage_toMacAlg_eq_unforgeableAdvantage [DecidableEq
     MacAlg.unforgeableAdvantage MacAlg.unforgeableExperiment
   rw [ProbCompRuntime.probComp_evalDist, ProbCompRuntime.probComp_evalDist]
   congr 1
-  refine evalDist_bind_congr _ _ _ fun k => ?_
-  refine evalDist_bind_congr_of_support _ _ _ fun ⟨⟨msg, τ⟩, log⟩ hmem => ?_
+  refine evalDist_bind_congr _ _ _ fun k =>
+    evalDist_bind_congr_of_support _ _ _ fun ⟨⟨msg, τ⟩, log⟩ hmem => ?_
   have hlog := snd_eq_eval_of_mem_log_runWithTaggingOracle prf k adversary.main hmem
-  simp only [toMacAlg, pure_bind]
   by_cases hτ : τ = prf.eval k msg
-  · subst hτ
-    rw [taggingLogContains_eval_eq_wasQueried prf k msg log hlog]
-  · simp [hτ]
+  · simp [toMacAlg, hτ, taggingLogContains_eval_eq_wasQueried prf k msg log hlog]
+  · simp [toMacAlg, hτ]
 
 /-- **Boneh-Shoup Theorem 6.2**, strong form. PRF security implies SUF-CMA security for the
 derived MAC, with the pair-freshness forgery condition of Bellare-Namprempre (2000) and Boneh-Shoup

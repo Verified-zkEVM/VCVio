@@ -95,8 +95,8 @@ structure RelationWitness [Fintype ι] [Semiring F] [AddCommMonoid G] [Module F 
 /-- A relation has a nonzero coefficient at some slot. -/
 theorem RelationWitness.exists_coeff_ne_zero [Fintype ι]
     [Semiring F] [AddCommMonoid G] [Module F G] {basis : ι → G}
-    (r : RelationWitness (F := F) basis) : ∃ i, r.coeffs i ≠ 0 := by
-  simpa only [Function.ne_iff, Pi.zero_apply] using r.nonzero
+    (r : RelationWitness (F := F) basis) : ∃ i, r.coeffs i ≠ 0 :=
+  Function.ne_iff.mp r.nonzero
 
 /-- Zero-extend coefficients along an injection, without choosing an inverse. -/
 @[expose] def embedCoeffs [Fintype ι] [DecidableEq ι'] [AddCommMonoid F]
@@ -106,14 +106,13 @@ theorem RelationWitness.exists_coeff_ne_zero [Fintype ι]
 @[simp] theorem embedCoeffs_apply [Fintype ι] [DecidableEq ι'] [AddCommMonoid F]
     (e : ι ↪ ι') (a : ι → F) (i : ι) : embedCoeffs e a (e i) = a i := by
   classical
-  simp [embedCoeffs, e.injective.eq_iff]
+  simp [embedCoeffs]
 
 /-- Evaluation of zero-extended coefficients is evaluation on the embedded basis. -/
 theorem representationEval_embedCoeffs [Fintype ι] [Fintype ι'] [DecidableEq ι']
     [Semiring F] [AddCommMonoid G] [Module F G]
     (e : ι ↪ ι') (basis : ι' → G) (a : ι → F) :
     representationEval basis (embedCoeffs e a) = representationEval (basis ∘ e) a := by
-  classical
   simp only [representationEval, embedCoeffs, Finset.sum_smul]
   rw [Finset.sum_comm]
   simp [ite_smul]
@@ -126,14 +125,9 @@ zero elsewhere. -/
     (r : RelationWitness (F := F) basis) (e : ι ↪ ι')
     (h : ∀ i, basis' (e i) = basis i) : RelationWitness (F := F) basis' where
   coeffs := embedCoeffs e r.coeffs
-  nonzero := by
-    intro hz
-    apply r.nonzero
-    funext i
-    simpa using congrFun hz (e i)
+  nonzero := fun hz => r.nonzero (funext fun i => by simpa using congrFun hz (e i))
   relation := by
-    rw [representationEval_embedCoeffs, show basis' ∘ e = basis from funext h]
-    exact r.relation
+    rw [representationEval_embedCoeffs, show basis' ∘ e = basis from funext h, r.relation]
 
 /-- Assemble a relation on the disjoint union `Sum.elim basis basis'` from coefficients `a` on
 `basis` and `b` on `basis'`, not both zero, whose evaluations sum to zero. -/
@@ -144,11 +138,8 @@ zero elsewhere. -/
     (h : representationEval basis a + representationEval basis' b = 0) :
     RelationWitness (F := F) (Sum.elim basis basis') where
   coeffs := Sum.elim a b
-  nonzero := by
-    intro hz
-    rcases hn with ha | hb
-    · exact ha (funext fun i => congrFun hz (.inl i))
-    · exact hb (funext fun i => congrFun hz (.inr i))
+  nonzero := fun hz => hn.elim (fun ha => ha (funext fun i => congrFun hz (.inl i)))
+    fun hb => hb (funext fun i => congrFun hz (.inr i))
   relation := (representationEval_sum basis basis' a b).trans h
 
 /-- Two different representations `a ≠ b` of one element give the relation `a - b`. -/
@@ -184,11 +175,11 @@ theorem representationEval_eq_challenge_add_known [Fintype ι] [DecidableEq ι]
     (hknown : ∀ i, i ≠ challenge → basis i = logs i • base) :
     representationEval basis coeffs =
       coeffs challenge • basis challenge + relationLogExcept logs coeffs challenge • base := by
-  rw [representationEval, ← Finset.add_sum_erase _ _ (Finset.mem_univ challenge)]
+  rw [representationEval, ← Finset.add_sum_erase _ _ (Finset.mem_univ challenge),
+    relationLogExcept, Finset.sum_smul]
   congr 1
-  simp only [relationLogExcept, Finset.sum_smul]
   exact Finset.sum_congr rfl fun i hi => by
-    rw [hknown i (Finset.mem_erase.mp hi).1, smul_smul]
+    rw [hknown i (Finset.ne_of_mem_erase hi), smul_smul]
 
 /-- The logarithm of `basis challenge` to `base`, from a relation whose coefficient at
 `challenge` is nonzero, when each other basis element is `logs i • base`. The logarithm is
@@ -203,9 +194,8 @@ theorem representationEval_eq_challenge_add_known [Fintype ι] [DecidableEq ι]
   smul_eq := by
     have h := r.relation
     rw [representationEval_eq_challenge_add_known base basis logs _ challenge hknown] at h
-    have he := congrArg (fun z : G => (r.coeffs challenge)⁻¹ • z)
-      (eq_neg_of_add_eq_zero_left h)
-    simpa [smul_smul, hc, div_eq_mul_inv, mul_comm, neg_smul] using he.symm
+    rw [div_eq_inv_mul, mul_smul, neg_smul, ← eq_neg_of_add_eq_zero_left h, smul_smul,
+      inv_mul_cancel₀ hc, one_smul]
 
 /-- Delete a zero-coefficient slot, retaining a nontrivial relation on the remaining slots. -/
 @[expose] def RelationWitness.erase [Fintype ι] [DecidableEq ι]
@@ -214,20 +204,14 @@ theorem representationEval_eq_challenge_add_known [Fintype ι] [DecidableEq ι]
     (hc : r.coeffs challenge = 0) :
     RelationWitness (F := F) (fun i : {i // i ≠ challenge} => basis i) where
   coeffs := fun i => r.coeffs i
-  nonzero := by
-    intro hz
-    apply r.nonzero
-    funext i
+  nonzero := fun hz => r.nonzero (funext fun i => by
     by_cases hi : i = challenge
-    · simpa [hi] using hc
-    · exact congrFun hz ⟨i, hi⟩
+    · rwa [hi]
+    · exact congrFun hz ⟨i, hi⟩)
   relation := by
-    rw [representationEval, ← Finset.sum_subtype (Finset.univ.erase challenge)
-      (by simp) (fun i => r.coeffs i • basis i)]
     have h := r.relation
-    rw [representationEval, ← Finset.add_sum_erase _ _ (Finset.mem_univ challenge), hc,
-      zero_smul, zero_add] at h
-    exact h
+    rwa [representationEval, ← Finset.add_sum_erase _ _ (Finset.mem_univ challenge), hc,
+      zero_smul, zero_add, Finset.sum_subtype _ (p := (· ≠ challenge)) (by simp)] at h
 
 /-- A relation either deletes the challenge slot or computes its discrete logarithm.
 The branch retains the returned relation's coefficients; it does not choose a new relation. -/

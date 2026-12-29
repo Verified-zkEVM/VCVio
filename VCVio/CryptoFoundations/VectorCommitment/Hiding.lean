@@ -49,7 +49,8 @@ the pure random oracle model, the model Chiesa–Yogev (Version 1.2) work in: th
 when the experiment runs, the adversary reaches the scheme's coins only through its oracle queries,
 and adversaries are computationally unbounded but make a bounded number of oracle queries. A
 computational notion instead bounds the advantage of a named reduction, or of polynomial-time
-adversary families (`SecurityGame.secureAgainst` with `SecurityFamily.IsOraclePPTBy`).
+adversary families (`SecurityGame.secureAgainst`, with a class of families such as
+`SecurityFamily.IsPolyRealizableWithSilentOn`).
 
 The notions bound the Bool-valued distinguishing advantage. Since they range over all
 query-bounded adversaries, which may post-process their view, this is equivalent to the
@@ -261,9 +262,7 @@ theorem simulationHidingIdealExperiment_toSimulation [DecidableEq Msg]
       simulationHidingIdealExperiment simulator (adversary.toSimulation b') := by
   simp only [simulationHidingIdealExperiment, TwoMessageHidingAdversary.toSimulation, bind_assoc,
     pure_bind]
-  congr 1
-  funext c
-  obtain ⟨m₀, m₁, Q, st⟩ := c
+  refine bind_congr fun ⟨m₀, m₁, Q, st⟩ ↦ ?_
   by_cases h : PartialVec.restrict m₀ Q = PartialVec.restrict m₁ Q <;> cases b <;> cases b' <;>
     simp [h]
 
@@ -347,8 +346,7 @@ theorem TwoMessageHidingAdversary.makesAtMostQueries_toSimulation [DecidableEq M
     (adversary.toSimulation b).MakesAtMostQueries t := by
   intro cm pf
   simp only [toSimulation, bind_assoc, pure_bind]
-  refine (h cm pf).bind_mono_right fun c _ n hc ↦ ?_
-  obtain ⟨m₀, m₁, Q, st⟩ := c
+  refine (h cm pf).bind_mono_right fun ⟨m₀, m₁, Q, st⟩ _ n hc ↦ ?_
   by_cases hagree : PartialVec.restrict m₀ Q = PartialVec.restrict m₁ Q <;>
     simp_all
 

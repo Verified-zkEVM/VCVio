@@ -111,28 +111,7 @@ theorem getPutativeRootWithHash_batchToSingleProof (hashFn : α → α → α)
     getPutativeRootWithHash idx (selectedValueAt v idx hidx)
       (batchToSingleProof hashFn v p idx hidx) hashFn
     = getPutativeBatchRootWithHash hashFn v p := by
-  induction p with
-  | leaf =>
-    cases idx with
-    | ofLeaf => rfl
-  | internalBoth pl pr ihl ihr =>
-    cases idx with
-    | ofLeft idxL =>
-      exact congrArg₂ hashFn (ihl v.1 idxL (by simpa using hidx)) rfl
-    | ofRight idxR =>
-      exact congrArg₂ hashFn rfl (ihr v.2 idxR (by simpa using hidx))
-  | pruneRight hr rightRoot pl ih =>
-    cases idx with
-    | ofLeft idxL =>
-      exact congrArg₂ hashFn (ih v.1 idxL (by simpa using hidx)) rfl
-    | ofRight idxR =>
-      exact absurd (LeafData.anySelected_of_get idxR (by simpa using hidx)) (by simp [hr])
-  | pruneLeft hl leftRoot pr ih =>
-    cases idx with
-    | ofRight idxR =>
-      exact congrArg₂ hashFn rfl (ih v.2 idxR (by simpa using hidx))
-    | ofLeft idxL =>
-      exact absurd (LeafData.anySelected_of_get idxL (by simpa using hidx)) (by simp [hl])
+  fun_induction batchToSingleProof <;> simp_all [selectedValueAt]
 
 /--
 **Cross-selector batch binding.** Two batch openings — under possibly *different* selectors

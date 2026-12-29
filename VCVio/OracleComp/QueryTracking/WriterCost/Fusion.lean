@@ -49,13 +49,10 @@ theorem mapHom_simulateQ_id'_withAddCost (impl : QueryImpl spec m) (w : spec.Dom
     WriterT.mapHom (ω := Multiplicative C) (simulateQ' impl)
         (simulateQ ((QueryImpl.id' spec).withAddCost w) body) =
       simulateQ (impl.withAddCost w) body := by
-  have point : QueryImpl.mk (fun t => WriterT.mapHom (ω := Multiplicative C) (simulateQ' impl)
-      (((QueryImpl.id' spec).withAddCost w) t)) = impl.withAddCost w := by
-    ext t : 1
-    apply WriterT.ext
-    simp [withAddCost, withCost_apply, WriterT.run_bind, simulateQ_map]
-  rw [← point]
-  exact PFunctor.FreeM.liftM_natural _ _ body
+  refine (simulateQ_natural _ _ body).trans (congrArg (simulateQ · body) ?_)
+  ext t : 1
+  apply WriterT.ext
+  simp [withAddCost, withCost_apply, WriterT.run_bind, simulateQ_map]
 
 /-- Interpreting a free program with its query charges agrees with charging the handler: the
 results and the accumulated costs are the same. -/

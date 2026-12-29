@@ -60,38 +60,21 @@ private theorem cache_mem_log {α : Type}
     (hz : z ∈ support
       ((simulateQ (Fork.unifForward M Commit Chal + Fork.roImpl M Commit Chal) oa).run st)) :
     ∀ t v, z.2.1 t = some v → t ∈ z.2.2 := by
-  induction oa using OracleComp.inductionOn generalizing st z with
-  | pure a =>
-    obtain rfl : z = (a, st) := by simpa using hz
-    exact hinv
-  | query_bind t k ih =>
-    rw [simulateQ_query_bind, StateT.run_bind, mem_support_bind_iff] at hz
-    obtain ⟨us, hus, hz⟩ := hz
-    apply ih us.1 us.2 _ hz
-    cases t with
-    | inl n =>
-      have heq := (Fork.mem_support_unifForward_run_iff
-        (M := M) (Commit := Commit) (Chal := Chal) n st us).mp hus
-      simpa only [heq] using hinv
-    | inr mc =>
-      change Chal × Fork.SimState M Commit Chal at us
-      rcases st with ⟨cache, log⟩
-      change us ∈ support ((Fork.roImpl M Commit Chal mc).run (cache, log)) at hus
-      cases hc : cache mc with
-      | some v =>
-        rw [Fork.roImpl_run_some M mc cache log v hc, mem_support_pure_iff] at hus
-        obtain rfl := hus
-        exact hinv
-      | none =>
-        rw [Fork.roImpl_run_none M mc cache log hc, mem_support_bind_iff] at hus
-        obtain ⟨v, _, hus⟩ := hus
-        obtain rfl : us = (v, cache.cacheQuery mc v, log ++ [mc]) := by simpa using hus
-        intro t v' ht
-        by_cases heq : t = mc
-        · simp [heq]
-        · have ht' : cache t = some v' :=
-            (QueryCache.cacheQuery_of_ne cache v heq).symm.trans ht
-          exact List.mem_append_left _ (hinv t v' ht')
+  refine simulateQ_run_preserves_inv_of_query _
+    (fun st : Fork.SimState M Commit Chal => ∀ t v, st.1 t = some v → t ∈ st.2) ?_ oa st hinv z hz
+  rintro (n | mc) ⟨cache, log⟩ hst y hy
+  · rw [QueryImpl.add_apply_inl, Fork.mem_support_unifForward_run_iff] at hy
+    rwa [hy]
+  · cases hc : cache mc with
+    | some v =>
+      obtain rfl : y = (v, cache, log) := by simpa [hc] using hy
+      exact hst
+    | none =>
+      obtain ⟨v, -, rfl⟩ := by simpa [hc] using hy
+      intro t v' ht
+      by_cases heq : t = mc
+      · simp [heq]
+      · exact List.mem_append_left _ (hst t v' (by simpa [heq] using ht))
 
 private def finishTrace (pk : Stmt) (msg : M) (proof : Commit × Resp)
     (st : Fork.SimState M Commit Chal) : OracleComp (Fork.wrappedSpec Chal)
@@ -135,28 +118,16 @@ private theorem finishTrace_forkable (pk : Stmt) (msg : M) (proof : Commit × Re
     {t : Fork.Trace Commit Chal Resp M}
     (ht : t ∈ support (finishTrace σ M pk msg proof st)) :
     (Fork.forkPoint _ _ _ M Q t).isSome = t.verified := by
-  rcases st with ⟨cache, log⟩
+  obtain ⟨cache, log⟩ := st
   cases hc : cache (msg, proof.1) with
   | some c =>
-    have heq : t = {
-        forgery := (msg, proof)
-        advCache := ∅
-        roCache := cache
-        queryLog := log
-        verified := σ.verify pk proof.1 c proof.2 } := by
-      simpa [finishTrace, Fork.roImpl_apply, hc] using ht
-    subst t
-    apply forkPoint_isSome_eq_verified M Q
-    · exact hinv _ c hc
-    · exact hlen.trans (Nat.le_succ Q)
+    obtain rfl : t = ⟨(msg, proof), ∅, cache, log, σ.verify pk proof.1 c proof.2⟩ := by
+      simpa [finishTrace, hc] using ht
+    exact forkPoint_isSome_eq_verified M Q _ (hinv _ c hc) (hlen.trans (Nat.le_succ Q))
   | none =>
-    simp only [finishTrace, Fork.roImpl_apply, hc, StateT.run_bind, StateT.run_get,
-      StateT.run_lift, StateT.run_set, StateT.run_pure, monad_norm,
-      mem_support_bind_iff, mem_support_pure_iff] at ht
-    obtain ⟨c, _, rfl⟩ := ht
-    apply forkPoint_isSome_eq_verified M Q
-    · simp [Fork.Trace.target]
-    · simpa using Nat.succ_le_succ hlen
+    obtain ⟨c, -, rfl⟩ := by simpa [finishTrace, hc] using ht
+    exact forkPoint_isSome_eq_verified M Q _ (by simp [Fork.Trace.target])
+      (by simpa using hlen)
 
 /-- The wrapped trace's verifier flag is the verdict of the actual Fiat–Shamir verifier. -/
 theorem knowledgeVerifyRun_eq_trace [SampleableType Chal]

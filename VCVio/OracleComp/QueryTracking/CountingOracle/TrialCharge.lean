@@ -71,9 +71,7 @@ private theorem trialCharge_step (so : QueryImpl spec (StateT σ ProbComp)) (n :
   congr 1
   rw [lintegral_eq_tsum_mul_of_ae_mem_countable hs.countable
     (evalDist.ae_of_forall_mem_support m _ hs.measurableSet fun _ h => h)]
-  apply tsum_congr
-  intro z
-  rw [← prEvent_eq_evalDist_singleton]
+  exact tsum_congr fun z => by rw [← prEvent_eq_evalDist_singleton]
 
 private theorem mean_next_trials {so : QueryImpl spec (StateT σ ProbComp)} {n v : σ → ℕ}
     {p : ℝ} {q : ℕ} (law : CountsTrials so n v p q) (t : ι) (s : σ) :

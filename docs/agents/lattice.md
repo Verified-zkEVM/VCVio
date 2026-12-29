@@ -12,6 +12,10 @@ The lattice stack is split into five layers:
 - `LatticeCryptoTest/`: ACVP vectors, randomized regression tests, and differential checks against
   native reference code.
 - `csrc/`: small C shims that expose the native ML-DSA, ML-KEM, and Falcon implementations to Lean.
+  Each shim checks its input lengths and the backend's return code, and a binding that can fail
+  returns `Option`: `none` when the backend refuses, never the contents of an unwritten buffer.
+  Verification returns `UInt8`, `1` for accept. The lakefile compiles the shims, but not the
+  vendored backends, with `-Wall -Wextra -Werror`.
 - `third_party/`: native backends as git submodules; when absent, the native `extern_lib` targets
   build as empty stubs.
 
@@ -138,9 +142,12 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   gates still need quantitative estimates for a strict abort upper bound.
 - `LatticeCrypto/MLDSA/Concrete/`: executable implementations of NTT, rounding, and encoding, plus
   `LawBounds.lean` — the algebraic range and bit-width bounds behind the `Primitives.Laws` fields.
-- `Extern/MLDSA/`: FFI bindings, SHAKE-backed sampling, and the FFI-backed instance. `Laws.lean`
-  proves `Primitives.Laws` for `concretePrimitives` at every approved parameter set
-  (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at ML-DSA-44.
+  `Sampling.lean` defines the samplers and hash wrappers over any `Shake` backend and proves their
+  output bounds. `Instance.lean` assembles them into `Shake.primitives` and `Shake.encoding`.
+- `Extern/MLDSA/`: FFI bindings, and the samplers and instance at the native SHAKE backend
+  `nativeShake`. `Laws.lean` proves `Primitives.Laws` for `concretePrimitives` at every approved
+  parameter set (`concretePrimitives_laws`), and `NonVacuity.lean` records the certificate at
+  ML-DSA-44.
   `SecurityCMA.lean` states `Concrete.euf_cma_mldsa44`, `65` and `87` and their `_bounded`
   versions at `concretePrimitives` with the laws discharged.
 
@@ -153,7 +160,20 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/MLKEM/Internal.lean`: deterministic internal algorithms following the FIPS
   decomposition.
 - `LatticeCrypto/MLKEM/KEM.lean`: top-level checked KEM interface.
-- `LatticeCrypto/MLKEM/Security.lean`: IND-CPA and IND-CCA theorem surfaces.
+- `LatticeCrypto/MLKEM/Security.lean`: IND-CCA theorem surfaces.
+- `LatticeCrypto/MLKEM/SecurityMLWE.lean`: the decisional Module-LWE problems of K-PKE with CBD
+  noise, `mlkemMLWEKeys` (key generation) and `mlkemMLWEEnc` (encryption), the sampler `cbdVec`,
+  and their supports are contained in the reference supports by
+  `NoisyLearning.support_distr_subset_support_uniformDistr`; no hardness is proved.
+- `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the ideal K-PKE `idealKPKE` (uniform public matrix, CBD
+  noise, built on the `KPKE` cores), its one-time IND-CPA bound
+  `idealKPKE.IND_CPA_OneTime_Advantage_le` by the `mlkemMLWEKeys` and `mlkemMLWEEnc` advantages
+  of two named reductions, and its `q`-query bound `idealKPKE.IND_CPA_Advantage_le_sum` over the
+  step adversaries. Each complete path of `idealKPKE.keysReductionOpen` makes four queries and
+  each complete path of `idealKPKE.encReductionOpen` makes three. Only the key reduction requests
+  encryption noise. With an empty adversary state type both stop at the second query because
+  `chooseMessages` has no possible answer. Nothing is proved about the seed-expanded FIPS 203
+  K-PKE.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /
@@ -178,10 +198,20 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
   `VCVio/CryptoFoundations/GPVHashAndSign/` need `CorrectAt` (every single-attempt sampler output
   short), which the non-rejecting `falconPSF` sampler does not meet, plus regularity and a bridge
   from the reduction's collision advantage to `ntruPSFCollisionProblem`.
+- `LatticeCrypto/Falcon/Coset.lean`: the coset condition `s₁ + s₂ · h = c` of the trapdoor
+  sampler, from the lattice-point condition `LandsOnLattice` and the key relations; the bound on
+  sampled coefficients `SampledCoeffsLe`.
+- `LatticeCrypto/Falcon/PackedFFT.lean`: the packed FFT of the specification as an evaluation map,
+  multiplicative and inverted by the split recursion.
+- `LatticeCrypto/Falcon/FFTStages.lean`: the packed FFT as the in-place butterfly stages of the
+  reference implementation, over `ℂ`, and the error recursion for a computed transform.
 - `LatticeCrypto/Falcon/Concrete/`: executable NTT, floating-point emulation (FPR/FXR), encodings,
   and the NTRU solver.
 - `Extern/Falcon/`: FFI bindings plus the SHAKE-backed sampler, FFT, keygen, signing, and instance
-  layers.
+  layers. `FFTLoops.lean`, `Binary64Ops.lean`, `Binary64Table.lean` and `Binary64FFT.lean` bound
+  the binary64 `fpolyFFT` / `fpolyIFFT` against the exact stages, and `Binary64Coset.lean` derives
+  the lattice-point condition at the binary64 FFT fields for `2 ≤ logn ≤ 9` wherever the bound
+  `cosetDeviation` is below `1/2`, as at Falcon-512, given `KeyCoeffsLe127` and `SampledCoeffsLe`.
 
 ## How It Connects To `VCVio`
 

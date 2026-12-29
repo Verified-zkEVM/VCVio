@@ -92,7 +92,7 @@ build boundaries and the staged consolidation.
     The caps apply to every public key and program continuation. The theorem covers deterministic
     pure-mode SHAKE-128s with per-request contexts, independent uniform key seeds, and one shared
     30-byte oracle. The bound holds for every finite limit on the length of direct hash inputs.
-    Classical and coherent direct hash calls share one cap, and up to 3,929 verification calls
+    Classical and coherent direct hash calls share one cap, and up to 3,824 verification calls
     are accounted for separately. `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le` gives the parameterized
     bound, and `SLHDSA.SHAKE128s.slhDsa_qrom_sufCma_le_closed` gives a formula in the two caps.
     [Production theorem](HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) ·

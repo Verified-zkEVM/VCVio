@@ -58,17 +58,8 @@ theorem fixedRun_good_sound {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ} [Fi
     (forgery z.1).2 = (goodRepresentation ρ z.1 z.2).eval κ • g₁ := by
   let f : (F × F) →ₗ[F] G₁ :=
     (LinearMap.fst F F F).smulRight g₁ + (LinearMap.snd F F F).smulRight (κ • g₁)
-  have hvalid := fixedRun_valid A (κ • g₂) _ _ z hz
-  have hc : coefficients z.1 = (z.1.coefficients false).headD [] := by
-    unfold coefficients
-    split_ifs with he
-    · have h0 : z.1.coefficients false = [] := by
-        simpa [List.isEmpty_iff.mp he] using hvalid false
-      simp [h0]
-    · rfl
-  have hv := Explained.evaluate_headD z.1 _ hvalid false
-  rw [← hc] at hv
-  change _ = (forgery z.1).2 at hv
+  have hv := Explained.evaluate_headD z.1 _ (fixedRun_valid A (κ • g₂) _ _ z hz) false
+  change evaluate (coefficients z.1) _ = (forgery z.1).2 at hv
   let basis : List (F × F) := [(1, 0)] ++ z.2.map
     (Sum.elim (fun i => (ρ i, (0 : F))) (fun m => ((0 : F), weightedValue ρ (terms m))))
   have hb : (sourceReceived (initialInput g₁ g₂ (κ • g₂)).groups

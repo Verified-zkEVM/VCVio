@@ -55,16 +55,11 @@ theorem prEvent_simulateQ_run_le_sum_of_isQueryBoundP
     (hs : inv s) (hb : ¬ bad s) :
     Pr{let z ← (simulateQ impl oa).run s}[bad z.2] ≤ ∑ i ∈ Finset.range q, w (cnt s + i) := by
   induction oa using OracleComp.inductionOn generalizing q s with
-  | pure x =>
-    simp only [simulateQ_pure, StateT.run_pure]
-    rw [prEvent_eq_zero_of_forall_mem_support _ _ fun z hz => by
-      rw [mem_support_pure_iff] at hz
-      exact hz ▸ hb]
-    exact zero_le
+  | pure x => simp [hb]
   | query_bind t k ih =>
     rw [isQueryBoundP_query_bind_iff] at hq
     obtain ⟨hvalid, hcont⟩ := hq
-    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
+    rw [run_simulateQ_query_bind]
     by_cases ht : charged t
     · obtain ⟨q', rfl⟩ : ∃ q', q = q' + 1 :=
         Nat.exists_eq_add_one_of_ne_zero (Nat.pos_iff_ne_zero.1 (hvalid.resolve_left (· ht)))
@@ -75,10 +70,8 @@ theorem prEvent_simulateQ_run_le_sum_of_isQueryBoundP
           (Finset.sum_le_sum fun i _ => hw ?_)
         have := h_cnt t s ht hs hb z hz
         omega
-      · rw [Finset.sum_range_succ', add_zero, add_comm]
-        refine add_le_add (le_of_eq ?_) (h_charged t s ht hs hb)
-        refine Finset.sum_congr rfl fun i _ => ?_
-        rw [add_assoc, add_comm 1 i]
+      · simp only [Finset.sum_range_succ', add_zero, add_assoc, add_comm 1]
+        exact (add_comm _ _).trans_le (add_le_add le_rfl (h_charged t s ht hs hb))
     · simp only [ht, ↓reduceIte] at hcont
       refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun z hz => ?_
       obtain ⟨hcnt, hbz⟩ := h_free t s ht hs hb z hz

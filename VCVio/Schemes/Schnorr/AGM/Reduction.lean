@@ -72,19 +72,15 @@ theorem record_valid [Field F] [AddCommGroup G] [Module F G] [DecidableEq F] [De
     (record s key a c).Valid g pk := by
   intro key' e he
   by_cases hk : key' = key
-  · subst key'
-    simp only [record, Function.update_self, Option.some.injEq] at he
-    subst e
-    refine ⟨ha, ?_⟩
-    simp [record]
-  · have he' : s.cache key' = some e := by simpa [record, hk] using he
-    have h := hs key' e he'
+  · subst hk
+    obtain rfl : (⟨c, some a⟩ : Entry F) = e := by simpa [record] using he
+    exact ⟨ha, by simp [record]⟩
+  · have h := hs key' e (by simpa [record, hk] using he)
     cases hr : e.representation with
     | none => simpa only [hr, record] using h
     | some a' =>
         simp only [hr] at h ⊢
-        refine ⟨h.1, fun hb => h.2 ?_⟩
-        simpa [record] using (Bool.or_eq_false_iff.mp hb).1
+        exact ⟨h.1, fun hb => h.2 (Bool.or_eq_false_iff.mp hb).1⟩
 
 /-- Program an annotated signing entry through VCVio's cache-preserving programming oracle.
 The oracle's flag records a fresh programming operation, not a signing collision. -/
@@ -119,25 +115,17 @@ theorem signedState_valid [Field F] [AddCommGroup G] [Module F G] [DecidableEq G
     [DecidableEq M] (g pk : G) (s : State F G M) (hs : s.Valid g pk)
     (m : M) (c z : F) : (signedState s g pk m c z).Valid g pk := by
   intro key e he
-  by_cases hc : s.cache (m, z • g - c • pk) = none
-  · by_cases hk : key = (m, z • g - c • pk)
-    · subst key
-      simp [signedState, programEntry_eq, hc] at he
-      subst e
-      simp [signedState]
-    · have he' : s.cache key = some e := by simpa [signedState, programEntry_eq, hc, hk] using he
-      have h := hs key e he'
-      cases hr : e.representation with
-      | none => simp only [hr] at h ⊢; exact List.mem_append_left _ h
-      | some a => simpa only [hr, signedState] using h
-  · cases hcache : s.cache (m, z • g - c • pk) with
-    | none => exact (hc hcache).elim
-    | some old =>
-        have he' : s.cache key = some e := by simpa [signedState, programEntry_eq, hcache] using he
-        have h := hs key e he'
-        cases hr : e.representation with
-        | none => simp only [hr] at h ⊢; exact List.mem_append_left _ h
-        | some a => simpa only [hr, signedState] using h
+  by_cases hold : s.cache key = some e
+  · have h := hs key e hold
+    cases hr : e.representation with
+    | none => simp only [hr] at h ⊢; exact List.mem_append_left _ h
+    | some a => simpa only [hr, signedState] using h
+  · obtain ⟨rfl, rfl⟩ : key = (m, z • g - c • pk) ∧ e = ⟨c, none⟩ := by
+      simp only [signedState, programEntry_eq] at he
+      split at he
+      · exact absurd he hold
+      · grind [Function.update_apply]
+    simp [signedState]
 
 /-- Signing appends exactly the simulated commitment to the represented input basis. -/
 theorem signedState_basis [Field F] [AddCommGroup G] [Module F G] [DecidableEq G]

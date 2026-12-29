@@ -129,14 +129,9 @@ lemma key_not_mem_reached_union_newlyReached {s : IdealState n m S L Salt Ctx}
     (ts : List (Point n S L Salt Ctx)) :
     PathValue.key ∉ s.reached ∪ newlyReached m mkCtx initAcc P ℓ s.reached ts := by
   intro hv
-  rcases Finset.mem_union.mp hv with hv | hv
-  · have := hs _ hv
-    rw [PathValue.rho_key] at this
-    omega
-  · rw [mem_newlyReached] at hv
-    have := PathValue.rho_le_succ_of_preds (k := s.round) fun w hw => hs w (hv.1 hw)
-    rw [PathValue.rho_key] at this
-    omega
+  have h := hs.afterRound (mkCtx := mkCtx) (initAcc := initAcc) (P := P) (ℓ := ℓ) ts s.cache _ hv
+  rw [PathValue.rho_key, IdealState.afterRound_round] at h
+  omega
 
 /-- **The key label is not read.** An online phase with at most `r` rounds, run under the ideal
 handler from a state satisfying the invariant of Claim 1 whose round counter plus `r` is below
@@ -160,15 +155,12 @@ theorem simulateQ_idealImpl_run_congr_of_ne_key [SampleableType S] [SampleableTy
         exact bind_congr fun u => ih u (by simpa using hk u) hs hr
       · obtain ⟨hr₁, -⟩ := ht
         have hkey : ∀ v ∈ s.reached ∪ newlyReached m mkCtx initAcc P ℓ₁ s.reached ts,
-            ℓ₁ v = ℓ₂ v := by
-          refine fun v hv => hℓ v ?_
-          rintro rfl
-          exact key_not_mem_reached_union_newlyReached hs (by omega) ℓ₁ ts hv
+            ℓ₁ v = ℓ₂ v := fun v hv => hℓ v fun h =>
+          key_not_mem_reached_union_newlyReached hs (by omega) ℓ₁ ts (h ▸ hv)
         rw [← idealImpl_inr_run_congr hkey, idealImpl_inr_run]
         simp only [bind_map_left]
-        refine bind_congr fun z => ih _ (hk z.1) (hs.afterRound ts z.2) ?_
-        simp only [IdealState.afterRound_round]
-        omega
+        exact bind_congr fun z => ih _ (hk z.1) (hs.afterRound ts z.2)
+          (by rw [IdealState.afterRound_round]; omega)
 
 end Key
 
@@ -198,8 +190,7 @@ theorem prEvent_idealOutcomeExperiment_le_of_forall {Out : Type}
   simp only [idealOutcomeRest, Functor.map_map, Seed.puzzle]
   refine prEvent_uniform_bind_le_of_update .key _ fun ℓ => ?_
   have hP : ∀ u : S, labelPuzzle salt p.1 p.2 (Function.update ℓ .key u) =
-      labelPuzzle salt p.1 p.2 ℓ := fun u => by
-    simp [labelPuzzle]
+      labelPuzzle salt p.1 p.2 ℓ := fun u => by simp [labelPuzzle]
   have hrun : ∀ u : S, (simulateQ (idealImpl m mkCtx initAcc (labelPuzzle salt p.1 p.2 ℓ)
       (Function.update ℓ .key u)) (adv.online z.1 (labelPuzzle salt p.1 p.2 ℓ))).run
         (IdealState.init z.2) =
@@ -207,8 +198,7 @@ theorem prEvent_idealOutcomeExperiment_le_of_forall {Out : Type}
         (adv.online z.1 (labelPuzzle salt p.1 p.2 ℓ))).run (IdealState.init z.2) := fun u =>
     simulateQ_idealImpl_run_congr_of_ne_key (hbound _ _)
       (fun v hv => Function.update_of_ne hv _ _) (IdealState.rhoBounded_init _) (by simpa using hr)
-  simp only [hP, hrun, Function.update_self]
-  simp only [map_eq_bind_pure_comp, Function.comp_def]
+  simp only [hP, hrun, Function.update_self, map_eq_bind_pure_comp, Function.comp_def]
   rw [prEvent_bind_bind_swap]
   refine prEvent_bind_le fun w => le_of_eq_of_le ?_ (hE w.1)
   simp only [map_eq_bind_pure_comp, Function.comp_def]
@@ -247,9 +237,7 @@ theorem prEvent_guessExperiment_scheme_le_of_forall [Finite Ctx] [Fintype S] [Fi
         Qpre / (Fintype.card Salt * Fintype.card L) +
           ((Qpre + Qon) * solvePoints n m + (solvePoints n m : ℝ≥0∞) ^ 2) / Fintype.card S +
         ε := by
-  have hr : keyRound n m - 1 < keyRound n m := by
-    simp only [keyRound]
-    omega
+  have hr : keyRound n m - 1 < keyRound n m := Nat.sub_one_lt (Nat.succ_ne_zero _)
   refine (prEvent_guessExperiment_scheme_le_idealOutcomeExperiment adv m mkCtx initAcc E).trans ?_
   rw [add_comm]
   exact add_le_add (prEvent_idealOutcomeExperiment_bad_le hctx hadv)
@@ -274,7 +262,7 @@ theorem prEvent_guessExperiment_scheme_le [Finite Ctx] [Fintype S] [Fintype L] [
           ((Qpre + Qon) * solvePoints n m + (solvePoints n m : ℝ≥0∞) ^ 2 + q) /
             Fintype.card S := by
   refine (prEvent_guessExperiment_scheme_le_of_forall hctx hadv
-    SampleableType.prEvent_uniformSample_exists_eq_le).trans (le_of_eq ?_)
+    SampleableType.prEvent_uniformSample_exists_eq_le).trans_eq ?_
   simp only [div_eq_mul_inv]
   ring
 
@@ -322,7 +310,7 @@ theorem delayAdvantage_scheme_le [Finite Ctx] [Fintype S] [Fintype L] [Fintype S
             Fintype.card S := by
   rw [TimeLockPuzzle.delayAdvantage_eq_prEvent_guessExperiment]
   refine (prEvent_guessExperiment_scheme_le_of_forall (E := (· = ·)) hctx hadv fun out =>
-    (SampleableType.prEvent_uniformSample_eq_singleton' out).le).trans (le_of_eq ?_)
+    (SampleableType.prEvent_uniformSample_eq_singleton' out).le).trans_eq ?_
   simp only [div_eq_mul_inv]
   ring
 

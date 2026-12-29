@@ -162,16 +162,6 @@ section Draw
 
 variable {α : Type}
 
-/-- A bound on an event after every draw bounds it after the draw. -/
-lemma prEvent_bind_le {mx : ProbComp α} {f : α → ProbComp Prop} {ε : ℝ≥0∞}
-    (h : ∀ a, prEvent (f a) ≤ ε) : prEvent (mx >>= f) ≤ ε := by
-  simpa using prEvent_bind_le_of_forall_le mx f (fun p => p) (by simpa using h)
-
-/-- A bound on an event after every possible draw bounds it after the draw. -/
-lemma prEvent_bind_le_of_support {mx : ProbComp α} {f : α → ProbComp Prop} {ε : ℝ≥0∞}
-    (h : ∀ a ∈ support mx, prEvent (f a) ≤ ε) : prEvent (mx >>= f) ≤ ε := by
-  simpa using prEvent_bind_le_of_forall_le_of_support mx f (fun p => p) (by simpa using h)
-
 /-- A union bound after every draw gives a union bound after the draw. -/
 lemma prEvent_bind_le_add {mx : ProbComp α} {f g k : α → ProbComp Prop}
     (h : ∀ a, prEvent (f a) ≤ prEvent (g a) + prEvent (k a)) :
@@ -219,11 +209,7 @@ resampling outside `R₁` from the labelling resampled outside `R`. -/
 lemma mixLabels_mixLabels {R R₁ : Finset (PathValue n m)} (h : R ⊆ R₁)
     (ℓ₀ ℓ' ℓ'' : Labels n m S L) :
     mixLabels R ℓ₀ (mixLabels R₁ ℓ' ℓ'') = mixLabels R₁ (mixLabels R ℓ₀ ℓ') ℓ'' := by
-  funext v
-  by_cases hv : v ∈ R ∨ v = .commit
-  · have hv₁ : v ∈ R₁ ∨ v = .commit := hv.imp_left fun hv => h hv
-    simp [mixLabels, hv, hv₁]
-  · by_cases hv₁ : v ∈ R₁ ∨ v = .commit <;> simp [mixLabels, hv, hv₁]
+  grind [mixLabels]
 
 /-- Updating the second labelling at a label outside `R` other than the commitment updates the
 mixed labelling there. -/
@@ -231,9 +217,8 @@ lemma mixLabels_update {R : Finset (PathValue n m)} (ℓ₀ ℓ' : Labels n m S 
     (hw : w ∉ R) (hc : w ≠ .commit) (u : w.Val S L) :
     mixLabels R ℓ₀ (Function.update ℓ' w u) = Function.update (mixLabels R ℓ₀ ℓ') w u := by
   funext v
-  by_cases hv : v = w
-  · subst hv
-    simp [mixLabels, hw, hc]
+  rcases eq_or_ne v w with rfl | hv
+  · simp [mixLabels, hw, hc]
   · simp [mixLabels, hv]
 
 /-- The puzzle committing to a labelling depends only on its commitment label, which `mixLabels`
@@ -257,8 +242,7 @@ lemma prEvent_uniform_bind_mixLabels (B : Finset (PathValue n m))
     fun p => (mixLabels B p.1 p.2, mixLabels B p.2 p.1)
   have he : Function.Involutive e := by
     rintro ⟨a, b⟩
-    simp only [e, Prod.mk.injEq]
-    constructor <;> funext v <;> by_cases hv : v ∈ B ∨ v = .commit <;> simp [mixLabels, hv]
+    ext v <;> by_cases hv : v ∈ B ∨ v = .commit <;> simp [e, mixLabels, hv]
   have h₁ := evalDist_bind_bijective_uniform_cross ($ᵗ (Labels n m S L × Labels n m S L))
     ($ᵗ (Labels n m S L × Labels n m S L)) SampleableType.evalDist_uniformSample
     SampleableType.evalDist_uniformSample e he.bijective (fun p => f p.1)
@@ -342,28 +326,21 @@ theorem prEvent_hitAt_start_le [Fintype L] (P : Puzzle n S L Salt) (R : Finset (
       HitAt m mkCtx initAcc P (mixLabels R ℓ₀ ℓ') R (.start ctx i x)] ≤
       if 2 ≤ n then (Fintype.card L : ℝ≥0∞)⁻¹ else 0 := by
   let := Fintype.ofFinite S
-  have hmono : Pr{let ℓ' ← $ᵗ Labels n m S L}[
-      HitAt m mkCtx initAcc P (mixLabels R ℓ₀ ℓ') R (.start ctx i x)] ≤
-      Pr{let ℓ' ← $ᵗ Labels n m S L}[.start ctx i x =
-        pathInput m mkCtx initAcc P (mixLabels R ℓ₀ ℓ') (.state i ⟨0, m.succ_pos⟩) ∧
-          ¬(PathValue.state i ⟨0, m.succ_pos⟩ : PathValue n m).preds ⊆ R] := by
-    refine prEvent_mono _ _ _ fun ℓ' ⟨v, hv, hR⟩ => ?_
-    obtain rfl := eq_of_pathInput_eq_start hv.symm
-    exact ⟨hv, hR⟩
-  refine hmono.trans ?_
   obtain ⟨_ | j, hi⟩ := i
-  · refine le_of_eq_of_le (prEvent_eq_zero_of_forall_not _ _ fun ℓ' h => h.2 ?_) zero_le
+  · refine (prEvent_eq_zero_of_forall_not _ _ fun ℓ' ⟨v, hv, hR⟩ => hR ?_).trans_le zero_le
+    obtain rfl := eq_of_pathInput_eq_start hv.symm
     simp [PathValue.preds]
-  · have hn : 2 ≤ n := by omega
-    simp only [hn, ↓reduceIte]
-    by_cases hR : (PathValue.mask ⟨j, by omega⟩ : PathValue n m) ∈ R
-    · refine le_of_eq_of_le (prEvent_eq_zero_of_forall_not _ _ fun ℓ' h => h.2 ?_) zero_le
-      simpa [PathValue.preds] using hR
-    · refine (prEvent_mono _ _ _ fun ℓ' h => h.1).trans ?_
-      have := prEvent_eq_pathInput_mixLabels_le (mkCtx := mkCtx) (initAcc := initAcc) P R ℓ₀
+  · simp only [show 2 ≤ n by omega, ↓reduceIte]
+    by_cases hj : (.mask ⟨j, by omega⟩ : PathValue n m) ∈ R
+    · refine (prEvent_eq_zero_of_forall_not _ _ fun ℓ' ⟨v, hv, hR⟩ => hR ?_).trans_le zero_le
+      obtain rfl := eq_of_pathInput_eq_start hv.symm
+      simpa [PathValue.preds] using hj
+    · have h := prEvent_eq_pathInput_mixLabels_le (mkCtx := mkCtx) (initAcc := initAcc) P R ℓ₀
         (.start ctx ⟨j + 1, hi⟩ x) (v := .state ⟨j + 1, hi⟩ ⟨0, m.succ_pos⟩)
-        (by simp [PathValue.preds]) hR
-      simpa using this
+        (by simp [PathValue.preds]) hj
+      refine (prEvent_mono _ _ _ fun ℓ' ⟨v, hv, _⟩ => ?_).trans (by simpa using h)
+      obtain rfl := eq_of_pathInput_eq_start hv.symm
+      exact hv
 
 /-- **Claim 3, case 4 (other online points).** A point that is not a start point, submitted
 against `R`, hits an unreached path value under a labelling resampled outside `R` with probability
@@ -379,13 +356,12 @@ theorem prEvent_hitAt_le_of_ne_start [Fintype S] (P : Puzzle n S L Salt)
   rw [div_eq_mul_inv, ← PathValue.card_eq (m := m)]
   refine prEvent_exists_le_card_mul _ _ fun v => ?_
   by_cases hR : v.preds ⊆ R
-  · exact le_of_eq_of_le (prEvent_eq_zero_of_forall_not _ _ fun _ h => h.2 hR) zero_le
+  · exact (prEvent_eq_zero_of_forall_not _ _ fun _ h => h.2 hR).trans_le zero_le
   obtain ⟨w, hw, hwR⟩ := Finset.not_subset.mp hR
   by_cases hmask : ∃ j, w = .mask j
   · obtain ⟨j, rfl⟩ := hmask
     obtain rfl := PathValue.eq_of_mask_mem_preds hw
-    refine le_of_eq_of_le (prEvent_eq_zero_of_forall_not _ _ fun ℓ' h => ?_) zero_le
-    exact ht _ _ _ h.1
+    exact (prEvent_eq_zero_of_forall_not _ _ fun _ h => ht _ _ _ h.1).trans_le zero_le
   · simp only [not_exists] at hmask
     refine (prEvent_mono _ _ _ fun ℓ' h => h.1).trans ?_
     rw [← PathValue.card_val_of_ne_mask (L := L) hmask]
@@ -405,8 +381,7 @@ theorem prEvent_hitAt_le [Fintype S] [Fintype L] (P : Puzzle n S L Salt)
   by_cases ht : ∃ ctx i x, t = .start ctx i x
   · obtain ⟨ctx, i, x, rfl⟩ := ht
     exact (prEvent_hitAt_start_le P R ℓ₀ ctx i x).trans le_self_add
-  · simp only [not_exists] at ht
-    exact (prEvent_hitAt_le_of_ne_start P R ℓ₀ ht).trans le_add_self
+  · exact (prEvent_hitAt_le_of_ne_start P R ℓ₀ (by simpa using ht)).trans le_add_self
 
 /-- A round of points, submitted against `R`, hits an unreached path value under a labelling
 resampled outside `R` with probability at most its number of points times `hitBound`. -/
@@ -414,15 +389,11 @@ theorem prEvent_exists_hitAt_le [Fintype S] [Fintype L] (P : Puzzle n S L Salt)
     (R : Finset (PathValue n m)) (ℓ₀ : Labels n m S L) (ts : List (Point n S L Salt Ctx)) :
     Pr{let ℓ' ← $ᵗ Labels n m S L}[∃ t ∈ ts, HitAt m mkCtx initAcc P (mixLabels R ℓ₀ ℓ') R t] ≤
       ts.length * hitBound n m S L := by
-  classical
-  calc _ = Pr{let ℓ' ← $ᵗ Labels n m S L}[
-        ∃ t ∈ ts.toFinset, HitAt m mkCtx initAcc P (mixLabels R ℓ₀ ℓ') R t] := by
-          simp only [List.mem_toFinset]
-    _ ≤ ts.toFinset.card * hitBound n m S L :=
-          prEvent_exists_finset_le_card_mul _ _ _ fun t _ => prEvent_hitAt_le P R ℓ₀ t
-    _ ≤ ts.length * hitBound n m S L := by
-          gcongr
-          exact List.toFinset_card_le ts
+  refine (prEvent_exists_list_le ts _ _).trans <|
+    (List.sum_le_length_nsmul _ (hitBound n m S L) fun _ hr => ?_).trans_eq <| by
+      rw [List.length_map, nsmul_eq_mul]
+  obtain ⟨t, -, rfl⟩ := List.mem_map.1 hr
+  exact prEvent_hitAt_le P R ℓ₀ t
 
 end Hit
 
@@ -441,10 +412,10 @@ lemma prEvent_pathInput_eq_le (salt : Salt) (x : L) (z : Fin (n - 1) → L) (v w
         pathInput m mkCtx initAcc (labelPuzzle salt x z ℓ) ℓ w] ≤ (Fintype.card S : ℝ≥0∞)⁻¹ := by
   let := Fintype.ofFinite L
   by_cases hvw : v = w
-  · exact le_of_eq_of_le (prEvent_eq_zero_of_forall_not _ _ fun _ h => h.1 hvw) zero_le
+  · exact (prEvent_eq_zero_of_forall_not _ _ fun _ h => h.1 hvw).trans_le zero_le
   rcases pathInput_ne_or_exists_pred (S := S) (L := L) (mkCtx := mkCtx) (initAcc := initAcc)
     hvw with hne | ⟨a, ha, haw, hmask⟩
-  · exact le_of_eq_of_le (prEvent_eq_zero_of_forall_not _ _ fun _ h => hne _ _ h.2) zero_le
+  · exact (prEvent_eq_zero_of_forall_not _ _ fun _ h => hne _ _ h.2).trans_le zero_le
   refine prEvent_uniform_le_of_update a _ fun ℓ => ?_
   have hw : ∀ u, pathInput m mkCtx initAcc (labelPuzzle salt x z ℓ) (Function.update ℓ a u) w =
       pathInput m mkCtx initAcc (labelPuzzle salt x z ℓ) ℓ w := fun u =>
@@ -468,8 +439,7 @@ theorem prEvent_collision_le (salt : Salt) (x : L) (z : Fin (n - 1) → L) :
   have h := prEvent_exists_le_card_mul _ _ fun v =>
     prEvent_exists_le_card_mul _ _ fun w => prEvent_pathInput_eq_le (S := S) (m := m)
       (mkCtx := mkCtx) (initAcc := initAcc) salt x z v w
-  refine h.trans (le_of_eq ?_)
-  rw [PathValue.card_eq, div_eq_mul_inv, sq, mul_assoc]
+  exact h.trans_eq (by rw [PathValue.card_eq, div_eq_mul_inv, sq, mul_assoc])
 
 end Collision
 
@@ -483,12 +453,9 @@ variable {m : ℕ} {mkCtx : Salt → Ctx} {initAcc : Ctx → S} [NeZero n] [AddC
 /-- Whether a point is the legitimate query of a path value depends only on the labels of the
 reached set. -/
 lemma isLegit_congr (hR : ∀ v ∈ R, ℓ₁ v = ℓ₂ v) (t : Point n S L Salt Ctx) (v : PathValue n m) :
-    IsLegit m mkCtx initAcc P ℓ₁ R t v ↔ IsLegit m mkCtx initAcc P ℓ₂ R t v := by
-  refine ⟨fun h => ⟨h.1, ?_⟩, fun h => ⟨h.1, ?_⟩⟩
-  · rw [h.2]
-    exact pathInput_congr m mkCtx initAcc P v fun w hw => hR w (h.1 hw)
-  · rw [h.2]
-    exact (pathInput_congr m mkCtx initAcc P v fun w hw => hR w (h.1 hw)).symm
+    IsLegit m mkCtx initAcc P ℓ₁ R t v ↔ IsLegit m mkCtx initAcc P ℓ₂ R t v :=
+  and_congr_right fun h => by
+    rw [pathInput_congr m mkCtx initAcc P v fun w hw => hR w (h hw)]
 
 variable [DecidableEq S] [DecidableEq L] [DecidableEq Salt] [DecidableEq Ctx]
 
@@ -506,11 +473,10 @@ lemma legitLabelFrom_congr (hR : ∀ v ∈ R, ℓ₁ v = ℓ₂ v) {t : Point n 
   induction vs with
   | nil => rfl
   | cons v vs ih =>
-      by_cases h₁ : IsLegit m mkCtx initAcc P ℓ₁ R t v
-      · have h₂ := (isLegit_congr hR t v).mp h₁
-        simp only [legitLabelFrom, h₁, h₂, ↓reduceDIte, labelAt, hl v h₁]
-      · have h₂ : ¬IsLegit m mkCtx initAcc P ℓ₂ R t v := fun h => h₁ ((isLegit_congr hR t v).mpr h)
-        simp only [legitLabelFrom, h₁, h₂, ↓reduceDIte, ih]
+      have hiff := isLegit_congr (mkCtx := mkCtx) (initAcc := initAcc) (P := P) hR t v
+      by_cases h : IsLegit m mkCtx initAcc P ℓ₁ R t v
+      · simp only [legitLabelFrom, h, hiff.mp h, ↓reduceDIte, labelAt, hl v h]
+      · simp only [legitLabelFrom, h, hiff.not.mp h, ↓reduceDIte, ih]
 
 variable [SampleableType S] [SampleableType L]
 
@@ -577,8 +543,8 @@ lemma run_simulateQ_query_bind {ℓ : Labels n m S L} {P : Puzzle n S L Salt} {�
       ((liftM (OracleSpec.query t) :
         OracleComp (unifSpec + (oracleSpec n S L Salt Ctx).batch) _) >>= f)).run s =
       (idealImpl m mkCtx initAcc P ℓ t).run s >>= fun p =>
-        (simulateQ (idealImpl m mkCtx initAcc P ℓ) (f p.1)).run p.2 := by
-  simp
+        (simulateQ (idealImpl m mkCtx initAcc P ℓ) (f p.1)).run p.2 :=
+  OracleComp.run_simulateQ_query_bind _ t f s
 
 /-- A point logged after a round was logged in that round, against the reached set at its
 submission, or after it. -/
@@ -602,8 +568,7 @@ lemma newHit_of_mem_support_inr {P : Puzzle n S L Salt} {ℓ : Labels n m S L} {
   · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp he
     exact Or.inl ⟨t, ht, hhit⟩
   · refine Or.inr ⟨e, ?_, hhit⟩
-    rw [← hD, hc, IdealState.afterRound_log, List.drop_left]
-    exact he
+    rwa [← hD, hc, IdealState.afterRound_log, List.drop_left]
 
 /-- After a round, the reached set is the reached set before it with the newly reached path
 values. -/
@@ -714,12 +679,9 @@ lemma prEvent_labelPuzzle_le [SampleableType S] [SampleableType L] (salt : Salt)
     (h : ∀ ℓ₀, Pr{let ℓ' ← $ᵗ Labels n m S L}[E (labelPuzzle salt x z ℓ₀) (mixLabels ∅ ℓ₀ ℓ')] ≤
       ε) :
     Pr{let ℓ ← $ᵗ Labels n m S L}[E (labelPuzzle salt x z ℓ) ℓ] ≤ ε := by
-  have h₁ := prEvent_uniform_bind_mixLabels (∅ : Finset (PathValue n m))
-    (fun ℓ => (pure (E (labelPuzzle salt x z ℓ) ℓ) : ProbComp Prop))
-  simp only [labelPuzzle_mixLabels] at h₁
-  rw [map_eq_bind_pure_comp]
-  refine le_of_eq_of_le h₁.symm (prEvent_bind_le fun ℓ₀ => ?_)
-  simpa [bind_pure_comp] using h ℓ₀
+  rw [map_eq_bind_pure_comp, ← prEvent_uniform_bind_mixLabels ∅]
+  refine prEvent_bind_le fun ℓ₀ => ?_
+  simpa [bind_pure_comp, labelPuzzle_mixLabels] using h ℓ₀
 
 /-- **Claim 3, case 2 (preprocessing queries, the generator's `Bad` (b)).** A fixed point, such as
 one cached by the preprocessing phase, is a path input of the puzzle drawn afterwards with
@@ -830,13 +792,11 @@ theorem prEvent_seedOf_bad_le [Fintype S] [Fintype L] [Fintype Salt]
         Qpre * ((Fintype.card Salt * Fintype.card L : ℝ≥0∞)⁻¹ +
           solvePoints n m / Fintype.card S) := by
   simp only [Bad]
-  refine (prEvent_or_le _ _ _).trans (add_le_add ?_ ?_)
-  · rw [map_eq_bind_pure_comp]
-    refine prEvent_seedOf_bind_le fun z _ => prEvent_bind_le fun salt => prEvent_bind_le fun p => ?_
+  refine (prEvent_or_le _ _ _).trans (add_le_add ?_ ?_) <;> rw [map_eq_bind_pure_comp]
+  · refine prEvent_seedOf_bind_le fun z _ => prEvent_bind_le fun salt => prEvent_bind_le fun p => ?_
     simpa [Seed.puzzle, bind_pure_comp] using prEvent_collision_le (m := m) (mkCtx := mkCtx)
       (initAcc := initAcc) (S := S) salt p.1 p.2
-  · rw [map_eq_bind_pure_comp]
-    refine prEvent_seedOf_bind_le fun z hz => ?_
+  · refine prEvent_seedOf_bind_le fun z hz => ?_
     let J : ProbComp (Salt × (L × (Fin (n - 1) → L)) × Labels n m S L) :=
       $ᵗ Salt >>= fun salt => $ᵗ (L × (Fin (n - 1) → L)) >>= fun p =>
         $ᵗ Labels n m S L >>= fun ℓ => pure (salt, p, ℓ)
@@ -880,8 +840,8 @@ theorem prEvent_idealOutcomeExperiment_onlineBad_le [Fintype S] [Fintype L] {r Q
   have h := prEvent_newHit_le (mkCtx := mkCtx) (initAcc := initAcc) (labelPuzzle salt p.1 p.2 ℓ₀)
     (adv.online z.1 (labelPuzzle salt p.1 p.2 ℓ₀)) (hadv _ _).isPointQueryBound
     (IdealState.init z.2) ℓ₀
-  refine le_trans (prEvent_bind_mono_of_support _ _ _ fun ℓ' _ =>
-    prEvent_mono_of_support _ _ _ fun w _ hw => ?_) h
+  refine (prEvent_bind_mono_of_support _ _ _ fun ℓ' _ =>
+    prEvent_mono_of_support _ _ _ fun w _ hw => ?_).trans h
   obtain ⟨e, he, hb⟩ := of_decide_eq_true hw
   exact ⟨e, by simpa using he, hb.hitAt⟩
 
@@ -900,7 +860,7 @@ theorem prEvent_idealOutcomeExperiment_bad_le [Fintype S] [Fintype L] [Fintype S
   refine (prEvent_or_le _ _ _).trans ?_
   rw [prEvent_idealOutcomeExperiment_genBad]
   refine (add_le_add (prEvent_seedOf_bad_le hctx hadv.1)
-    (prEvent_idealOutcomeExperiment_onlineBad_le hadv.2)).trans (le_of_eq ?_)
+    (prEvent_idealOutcomeExperiment_onlineBad_le hadv.2)).trans_eq ?_
   simp only [hitBound, div_eq_mul_inv]
   split_ifs <;> ring
 
