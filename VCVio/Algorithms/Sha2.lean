@@ -20,9 +20,10 @@ functions exactly as prescribed by FIPS 205 Sections 11.2.1 and 11.2.2.
 Arithmetic is `UInt32`, `UInt64`, and `UInt8`, with the required wrapping semantics; words and
 length fields are big-endian.
 
-Compiled SHA-256 runs eight rounds at a time. The compiler also reads digest bytes
-directly from the state words in both families. The three `@[csimp]` equations below
-relate these operations to the round loop and big-endian byte arrays.
+Compiled compression keeps the sixteen most recent schedule words in registers.
+The compiler also reads digest bytes directly from state words in both families.
+The `@[csimp]` equalities relate these operations to the array loops and big-endian
+byte serializations.
 
 ## References
 
@@ -146,30 +147,6 @@ bit length, to a multiple of 64 bytes. -/
     s := round256 s k[t]! w[t]!
   return s
 
-/-- Eight rounds with constant offsets, exposing the working registers to the compiler. -/
-@[inline] def runEight256 (w : Array UInt32) (i : Nat) (s : RoundState) : RoundState :=
-  let s := round256 s k[i]! w[i]!
-  let s := round256 s k[i + 1]! w[i + 1]!
-  let s := round256 s k[i + 2]! w[i + 2]!
-  let s := round256 s k[i + 3]! w[i + 3]!
-  let s := round256 s k[i + 4]! w[i + 4]!
-  let s := round256 s k[i + 5]! w[i + 5]!
-  let s := round256 s k[i + 6]! w[i + 6]!
-  let s := round256 s k[i + 7]! w[i + 7]!
-  s
-
-/-- The full SHA-256 round schedule in groups of eight. -/
-def runRounds256Fast (st w : Array UInt32) : RoundState :=
-  let s : RoundState := ⟨st[0]!, st[1]!, st[2]!, st[3]!, st[4]!, st[5]!, st[6]!, st[7]!⟩
-  runEight256 w 56 <| runEight256 w 48 <| runEight256 w 40 <| runEight256 w 32 <|
-    runEight256 w 24 <| runEight256 w 16 <| runEight256 w 8 <| runEight256 w 0 s
-
-set_option maxRecDepth 4096 in
-@[csimp] theorem runRounds256_eq_runRounds256Fast : @runRounds256 = @runRounds256Fast := by
-  funext st w
-  simp only [runRounds256, Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl]
-  rfl
-
 /-- Add the final working registers to the incoming chaining state. -/
 @[expose] def feedForward256 (st : Array UInt32) (s : RoundState) : Array UInt32 :=
   #[st[0]! + s.a, st[1]! + s.b, st[2]! + s.c, st[3]! + s.d,
@@ -178,6 +155,86 @@ set_option maxRecDepth 4096 in
 /-- Process one 64-byte block at offset `base`, updating the 8-word state `st`. -/
 @[expose] def compress (st : Array UInt32) (m : ByteArray) (base : Nat) : Array UInt32 :=
   feedForward256 st (runRounds256 st (expandSchedule256 (loadSchedule256 m base)))
+
+/-- The sixteen most recent words of the SHA-2 message schedule. -/
+private structure Window (α : Type) where
+  (w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 : α)
+
+/-- Expand sixteen words, keeping the schedule in machine words. -/
+@[inline] private def Window.next {α : Type} [Add α] (s₀ s₁ : α → α) (a : Window α) : Window α :=
+  let w16 := s₁ a.w14 + a.w9 + s₀ a.w1 + a.w0
+  let w17 := s₁ a.w15 + a.w10 + s₀ a.w2 + a.w1
+  let w18 := s₁ w16 + a.w11 + s₀ a.w3 + a.w2
+  let w19 := s₁ w17 + a.w12 + s₀ a.w4 + a.w3
+  let w20 := s₁ w18 + a.w13 + s₀ a.w5 + a.w4
+  let w21 := s₁ w19 + a.w14 + s₀ a.w6 + a.w5
+  let w22 := s₁ w20 + a.w15 + s₀ a.w7 + a.w6
+  let w23 := s₁ w21 + w16 + s₀ a.w8 + a.w7
+  let w24 := s₁ w22 + w17 + s₀ a.w9 + a.w8
+  let w25 := s₁ w23 + w18 + s₀ a.w10 + a.w9
+  let w26 := s₁ w24 + w19 + s₀ a.w11 + a.w10
+  let w27 := s₁ w25 + w20 + s₀ a.w12 + a.w11
+  let w28 := s₁ w26 + w21 + s₀ a.w13 + a.w12
+  let w29 := s₁ w27 + w22 + s₀ a.w14 + a.w13
+  let w30 := s₁ w28 + w23 + s₀ a.w15 + a.w14
+  let w31 := s₁ w29 + w24 + s₀ w16 + a.w15
+  ⟨w16, w17, w18, w19, w20, w21, w22, w23, w24, w25, w26, w27, w28, w29, w30, w31⟩
+
+/-- Consume one window of schedule words, starting at round `i`. -/
+@[inline] private def Window.run {α β : Type} (round : β → α → α → β)
+    (constants : Array α) [Inhabited α] (a : Window α) (i : Nat) (s : β) : β :=
+  let s := round s constants[i]! a.w0
+  let s := round s constants[i + 1]! a.w1
+  let s := round s constants[i + 2]! a.w2
+  let s := round s constants[i + 3]! a.w3
+  let s := round s constants[i + 4]! a.w4
+  let s := round s constants[i + 5]! a.w5
+  let s := round s constants[i + 6]! a.w6
+  let s := round s constants[i + 7]! a.w7
+  let s := round s constants[i + 8]! a.w8
+  let s := round s constants[i + 9]! a.w9
+  let s := round s constants[i + 10]! a.w10
+  let s := round s constants[i + 11]! a.w11
+  let s := round s constants[i + 12]! a.w12
+  let s := round s constants[i + 13]! a.w13
+  let s := round s constants[i + 14]! a.w14
+  let s := round s constants[i + 15]! a.w15
+  s
+
+/-- Process a block in four groups of sixteen rounds. -/
+def compressWords (st : Array UInt32) (m : ByteArray) (base : Nat) : Array UInt32 :=
+  let r := readWord256 m base
+  let a : Window UInt32 := ⟨r 0, r 1, r 2, r 3, r 4, r 5, r 6, r 7,
+    r 8, r 9, r 10, r 11, r 12, r 13, r 14, r 15⟩
+  let s : RoundState := ⟨st[0]!, st[1]!, st[2]!, st[3]!, st[4]!, st[5]!, st[6]!, st[7]!⟩
+  let b := a.next ssig0 ssig1
+  let c := b.next ssig0 ssig1
+  let d := c.next ssig0 ssig1
+  let s := a.run round256 k 0 s
+  let s := b.run round256 k 16 s
+  let s := c.run round256 k 32 s
+  feedForward256 st (d.run round256 k 48 s)
+
+private theorem read_set {α : Type} [Inhabited α] (a : Array α) (i j : Nat) (v : α) :
+    (a.set! i v)[j]! = if i = j ∧ i < a.size then v else a[j]! := by
+  by_cases hij : i = j
+  · subst j
+    by_cases h : i < a.size
+    · simp only [Array.getElem!_set!_self _ _ _ h, h, and_self, ↓reduceIte]
+    · simp [Array.setIfInBounds, h]
+  · simp only [Array.getElem!_set!_ne _ _ _ _ hij, hij, false_and, ↓reduceIte]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1400000 in
+-- Reduce all schedule reads against their preceding writes in a single simplifier pass.
+@[csimp] theorem compress_eq_compressWords : @compress = @compressWords := by
+  funext st m base
+  simp only [compress, loadSchedule256, expandSchedule256, runRounds256,
+    Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl]
+  simp only [Std.Legacy.Range.size, Nat.reduceAdd, Nat.reduceSub, Nat.reduceDiv,
+    List.range'_succ, List.range'_zero, List.foldl_cons, List.foldl_nil,
+    read_set, Array.size_set!, Array.size_replicate, Nat.reduceEqDiff, Nat.reduceLT,
+    true_and, false_and, ↓reduceIte, Id.run, pure, bind, compressWords, Window.next, Window.run]
 
 /-- Serialize the eight-word SHA-224/SHA-256 state to exactly 32 bytes. -/
 @[expose] def stateBytes32 (st : Array UInt32) : ByteArray :=
@@ -359,6 +416,50 @@ digest bytes. This is the common FIPS 180-4 engine for SHA-224 and SHA-256. -/
     h := g; g := f; f := e; e := d + t1; d := c; c := b; b := a; a := t1 + t2
   return #[st[0]! + a, st[1]! + b, st[2]! + c, st[3]! + d,
     st[4]! + e, st[5]! + f, st[6]! + g, st[7]! + h]
+
+private abbrev Registers512 :=
+  UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64
+
+@[inline] private def round512 (s : Registers512) (kt wt : UInt64) : Registers512 :=
+  let (a, b, c, d, e, f, g, h) := s
+  let t1 := h + bsig1Sha512 e + ch64 e f g + kt + wt
+  let t2 := bsig0Sha512 a + maj64 a b c
+  (t1 + t2, a, b, c, d + t1, e, f, g)
+
+/-- Process a SHA-512 block in five groups of sixteen rounds. -/
+def compress512Words (st : Array UInt64) (m : ByteArray) (base : Nat) : Array UInt64 :=
+  let r (t : Nat) :=
+    let o := base + t * 8
+    (m[o]!).toUInt64 <<< 56 ||| (m[o + 1]!).toUInt64 <<< 48 |||
+    (m[o + 2]!).toUInt64 <<< 40 ||| (m[o + 3]!).toUInt64 <<< 32 |||
+    (m[o + 4]!).toUInt64 <<< 24 ||| (m[o + 5]!).toUInt64 <<< 16 |||
+    (m[o + 6]!).toUInt64 <<< 8 ||| (m[o + 7]!).toUInt64
+  let a : Window UInt64 := ⟨r 0, r 1, r 2, r 3, r 4, r 5, r 6, r 7,
+    r 8, r 9, r 10, r 11, r 12, r 13, r 14, r 15⟩
+  let s : Registers512 := (st[0]!, st[1]!, st[2]!, st[3]!, st[4]!, st[5]!, st[6]!, st[7]!)
+  let b := a.next ssig0Sha512 ssig1Sha512
+  let c := b.next ssig0Sha512 ssig1Sha512
+  let d := c.next ssig0Sha512 ssig1Sha512
+  let e := d.next ssig0Sha512 ssig1Sha512
+  let s := a.run round512 k512 0 s
+  let s := b.run round512 k512 16 s
+  let s := c.run round512 k512 32 s
+  let s := d.run round512 k512 48 s
+  let (a, b, c, d, e, f, g, h) := e.run round512 k512 64 s
+  #[st[0]! + a, st[1]! + b, st[2]! + c, st[3]! + d,
+    st[4]! + e, st[5]! + f, st[6]! + g, st[7]! + h]
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2400000 in
+-- Reduce all schedule reads against their preceding writes in a single simplifier pass.
+@[csimp] theorem compress512_eq_compress512Words : @compress512 = @compress512Words := by
+  funext st m base
+  simp only [compress512, Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl]
+  simp only [Std.Legacy.Range.size, Nat.reduceAdd, Nat.reduceSub, Nat.reduceDiv,
+    List.range'_succ, List.range'_zero, List.foldl_cons, List.foldl_nil,
+    read_set, Array.size_set!, Array.size_replicate, Nat.reduceEqDiff, Nat.reduceLT,
+    true_and, false_and, ↓reduceIte, Id.run, pure, bind, compress512Words, Window.next,
+    Window.run, round512]
 
 /-- Serialize the eight-word SHA-384/SHA-512 state to exactly 64 bytes. -/
 @[expose] def stateBytes64 (st : Array UInt64) : ByteArray :=
