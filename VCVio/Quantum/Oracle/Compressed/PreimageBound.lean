@@ -462,7 +462,7 @@ private theorem cellTargetDbProj_mul_self (a : X) (S : Finset Y) :
 
 private def dbCellSplit (a : X) :
     Database X Y ≃ Option Y × ({j : X // j ≠ a} → Option Y) where
-  toFun D := (D a, fun j ↦ D j.1)
+  toFun D := (D a, fun j ↦ D j.val)
   invFun p x := if h : x = a then p.1 else p.2 ⟨x, h⟩
   left_inv D := by
     funext x
@@ -739,7 +739,7 @@ private theorem rpow_trace_conj_cell_le [Nonempty Y] {B : QReg} (a : X) (S : Fin
 
 private def queryCellSplit :
     (X × Y) × Database X Y ≃ Option Y × (Σ q : X × Y, {j : X // j ≠ q.1} → Option Y) where
-  toFun m := (m.2 m.1.1, ⟨m.1, fun j ↦ m.2 j.1⟩)
+  toFun m := (m.2 m.1.1, ⟨m.1, fun j ↦ m.2 j.val⟩)
   invFun a := (a.2.1, fun x ↦ if h : x = a.2.1.1 then a.1 else a.2.2 ⟨x, h⟩)
   left_inv m := by
     refine Prod.ext rfl ?_
@@ -797,11 +797,11 @@ private theorem one_kronecker_dbTargetProj_eq_liftBlocks (S : Finset Y) :
     by_cases hDD' : D' = D
     · subst D'
       simp only [↓reduceIte, queryCellSplit, Equiv.coe_fn_mk]
-      by_cases hother : ∃ j : {j : X // j ≠ q.1}, ∃ y ∈ S, D j.1 = some y
+      by_cases hother : ∃ j : {j : X // j ≠ q.1}, ∃ y ∈ S, D j.val = some y
       · obtain ⟨⟨j, hj⟩, y, hy, hDj⟩ := hother
         have hex : ∃ x : X, ∃ y ∈ S, D x = some y := ⟨j, y, hy, hDj⟩
         simp [hex,
-          show ∃ j : {j : X // j ≠ q.1}, ∃ y ∈ S, D j.1 = some y from ⟨⟨j, hj⟩, y, hy, hDj⟩]
+          show ∃ j : {j : X // j ≠ q.1}, ∃ y ∈ S, D j.val = some y from ⟨⟨j, hj⟩, y, hy, hDj⟩]
       · have hiff : (∃ x : X, ∃ y ∈ S, D x = some y) ↔ ∃ y ∈ S, D q.1 = some y := by
           constructor
           · rintro ⟨x, y, hy, hDx⟩
@@ -821,7 +821,7 @@ private theorem one_kronecker_dbTargetProj_eq_liftBlocks (S : Finset Y) :
           funext x
           by_cases hx : x = q.1
           · subst hx; exact hq1
-          · have h2 : (fun j : {j : X // j ≠ q.1} ↦ D' j.1) = fun j ↦ D j.1 := by
+          · have h2 : (fun j : {j : X // j ≠ q.1} ↦ D' j.val) = fun j ↦ D j.val := by
               simpa [queryCellSplit] using hrest
             exact congrFun h2 ⟨x, hx⟩
         · simp [hq1]
@@ -832,7 +832,7 @@ private theorem one_kronecker_dbTargetProj_eq_liftBlocks (S : Finset Y) :
           funext x
           by_cases hx : x = q.1
           · subst hx; exact hq1
-          · have h2 : (fun j : {j : X // j ≠ q.1} ↦ D' j.1) = fun j ↦ D j.1 := by
+          · have h2 : (fun j : {j : X // j ≠ q.1} ↦ D' j.val) = fun j ↦ D j.val := by
               simpa [queryCellSplit] using hrest
             exact congrFun h2 ⟨x, hx⟩
         · rfl
