@@ -10,6 +10,9 @@ public import VCVio.Algorithms.Sha2
 public import VCVio.Algorithms.Keccak
 import Batteries.Data.Except
 import Lean.Data.Json.Parser
+meta import VCVio.Algorithms.Sha2
+meta import Lean.Compiler.IR.EmitUtil
+meta import Lean.Elab.Command
 
 /-!
 # Pure hash implementation regressions
@@ -28,6 +31,30 @@ public section
 namespace VCVioTest.Algorithms.Hash
 
 open VCVio.Algorithms.Sha2 VCVio.Algorithms.Keccak
+
+/-! ## Compiled SHA-2 calls
+
+The known answers also pass with the reference functions. Check that both digest families
+reach the optimized compressor and serializer after compiler simplification. -/
+
+open Lean in
+run_cmd
+  let env ← getEnv
+  for (root, blocks, bytes) in [(``sha256, ``compressWords, ``stateBytes32Direct),
+      (``sha512, ``compress512Words, ``stateBytes64Direct)] do
+    let mut seen : NameSet := {}
+    let mut pending := [root]
+    while let f :: rest := pending do
+      pending := rest
+      unless seen.contains f do
+        seen := seen.insert f
+        if let some decl := IR.findEnvDecl env f then
+          pending := (IR.collectUsedDecls env [decl]).toList ++ pending
+    for target in [blocks, bytes] do
+      unless seen.contains target || seen.contains (target.str "_redArg") do
+        throwError "compiled {root} does not reach {target}"
+
+/-! ## Hash regressions -/
 
 /-- The shared encoding equation is available through ordinary imports. -/
 example (x width : Nat) : (VCVio.Algorithms.Encoding.natToBytesBE x width).length = width := by
