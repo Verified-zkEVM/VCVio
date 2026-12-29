@@ -422,7 +422,7 @@ variable {X Y : Type*} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
 
 private def twoCellSplit {x₁ x₂ : X} (hx : x₁ ≠ x₂) :
     Database X Y ≃ (Option Y × Option Y) × ({x : X // x ≠ x₁ ∧ x ≠ x₂} → Option Y) where
-  toFun D := ((D x₁, D x₂), fun j ↦ D j.1)
+  toFun D := ((D x₁, D x₂), fun j ↦ D j.val)
   invFun p x :=
     if h1 : x = x₁ then p.1.1 else if h2 : x = x₂ then p.1.2 else p.2 ⟨x, h1, h2⟩
   left_inv D := by
