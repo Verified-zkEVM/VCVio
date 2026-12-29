@@ -62,6 +62,7 @@ public import LatticeCrypto.MLKEM.Security
 public import LatticeCrypto.MLKEM.SecurityExpansion
 public import LatticeCrypto.MLKEM.SecurityINDCPA
 public import LatticeCrypto.MLKEM.SecurityMLWE
+public import LatticeCrypto.MLKEM.SecurityPRCPA
 public import LatticeCrypto.Ring.Core
 public import LatticeCrypto.Ring.IntegralLift
 public import LatticeCrypto.Ring.Kernel
