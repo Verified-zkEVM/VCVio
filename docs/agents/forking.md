@@ -172,8 +172,8 @@ private draw, one public challenge and one more private draw. Its public output 
 challenge and the selection bit. Selecting on the first private bit or on the last one
 gives the same output law for every stateless interpretation. With fair bits the two
 fresh replay probabilities are 1/4 and 1/8. Reusing the private tape gives 1/4 in both
-cases. `no_joint_predictor` rules out recovering fresh success even from the whole
-one-run interpretation together with that fixed-tape probability. The full typed
+cases. The regression proves that even the full one-run interpretation together
+with that fixed-tape probability cannot determine fresh success. The full typed
 request trace includes the private draws and distinguishes their order.
 
 ## Coordinate-wise forking
