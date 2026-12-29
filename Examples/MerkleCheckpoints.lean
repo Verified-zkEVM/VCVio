@@ -23,7 +23,9 @@ shared-cache acceptance is one, whereas resampling gives one half.
 A fair private draw either before commitment or after the checkpoint decides whether the
 adversary makes a late query and opens. The checkpoint always extracts the frozen tree.
 The frozen failure and drift each have probability one quarter. The terminal observer reports
-zero. A separate example freezes two roots after a repeated read inside an auxiliary handler.
+zero. A stateful handler carries a repeated read into a move that freezes two roots.
+In the single-opening game a private draw between two reads gives a bound of seven
+sixteenths, while the uniform numerator gives three quarters.
 -/
 
 public section
@@ -516,19 +518,25 @@ theorem lateCoin_probabilities :
   rw [lateCoin_eq]
   exact ⟨coinGame_extractorState, coinGame_publicFailure, coinGame_lateFailure, coinGame_drift⟩
 
-/-! ## Two simultaneous roots after one auxiliary request -/
+/-! ## Two simultaneous roots with state across moves -/
 
-/-- One auxiliary request issues two reads of the same key. -/
-abbrev doubleRead : AuxiliaryAdversary Query Bool Unit config (Unit →ₒ Bool) where
+/-- The first auxiliary call stores the result of two reads and emits no roots.
+The next move receives the stored answer and emits two roots together. -/
+abbrev doubleRead : AuxiliaryAdversary Query Bool (Option Bool) config (Unit →ₒ Bool) where
   State := Unit
   initial := ()
-  initialAux := ()
+  initialAux := none
   handler _ := ⟨fun _ => do
-    let _ ← (Spec Query Bool).query (.inr (false, true))
-    (Spec Query Bool).query (.inr (false, true))⟩
-  move _ _ _ := do
+    match ← get with
+    | some b => return b
+    | none =>
+      let _ ← (Spec Query Bool).query (.inr (false, true))
+      let d ← (Spec Query Bool).query (.inr (false, true))
+      set (@Option.some Bool d)
+      return d⟩
+  move i _ _ := do
     let b ← (Spec Query Bool + (Unit →ₒ Bool)).query (.inr ())
-    pure ⟨[((), false), ((), b)], (), true⟩
+    if i = 0 then pure ⟨[], (), false⟩ else pure ⟨[((), false), ((), b)], (), true⟩
   opening _ _ := pure []
 
 /-- Both checkpoints include the second read. The stop flag prevents all
@@ -565,5 +573,68 @@ theorem doubleRead_needs_both :
   intro h
   have := (isQueryBoundP_query_bind_iff _ _ _ _).mp (h.2 false)
   simpa using this.1
+
+/-! ## Interleaving in the single-opening game -/
+
+namespace Interleaved
+
+open MerkleTreeExtractability
+
+abbrev Key := Fin 8 × Fin 8
+
+def compression : NodeQueryModel Key Unit (Fin 8) where
+  view := { address := fun _ => (), input := id }
+  mkQuery _ input := input
+  address_mkQuery := by intros; rfl
+  input_mkQuery := by intros; rfl
+
+/-- The second read repeats the first input on one branch. An independent
+private draw in the opening phase chooses the claimed leaf value. -/
+def adversary : RandomizedAdversary Key (Fin 8) skeleton where
+  Aux := Unit
+  commit := do
+    let _ ← (Spec Key (Fin 8)).query (.inr (0, 0))
+    let b ← (Spec Key (Fin 8)).query (.inl 1)
+    let root ← (Spec Key (Fin 8)).query (.inr (0, if b.val == 1 then 1 else 0))
+    pure (root, ())
+  opening _ := do
+    let b ← (Spec Key (Fin 8)).query (.inl 1)
+    pure ⟨.ofLeft .ofLeaf, if b.val == 1 then 1 else 0, ⟨[0], rfl⟩⟩
+
+theorem bounded : adversary.Bounded 2 := by
+  simp [RandomizedAdversary.Bounded, adversary, bind_assoc, isQueryBoundP_query_bind_iff]
+
+/-- A repeated read contributes three, a fresh one four. Averaging the two
+bounds gives seven sixteenths after division by the answer count. -/
+theorem cost_bound :
+    adversary.numerator 2 * (Nat.card (Fin 8) : ENNReal)⁻¹ = 7 / 16 := by
+  let f := fun (y : Fin 8) (b : Fin 2) =>
+    costStep (D := Key) (Y := Fin 8) (fun j _ => j) (.inr (0, if b.val == 1 then 1 else 0))
+      (fun _ m j _ _ => (min 3 (2 * j + 1) * (m + 1) : ℕ)) 1 1
+      ((∅ : Cache Key (Fin 8)).cacheQuery (0, 0) y) [⟨(0, 0), y⟩]
+  change ((↑(0 : ℕ) : ENNReal) + ⨆ y, ∫⁻ b, f y b ∂𝒟[ProbComp.uniformFin 1]) * _ = _
+  have h (y : Fin 8) : ∫⁻ b, f y b ∂𝒟[ProbComp.uniformFin 1] = (7 : ENNReal) / 2 := by
+    rw [ProbComp.lintegral_evalDist_uniformFin, Fin.sum_univ_two]
+    have hz : f y 0 = 3 := by
+      change (↑(3 : ℕ) : ENNReal) = 3
+      norm_num
+    have ho : f y 1 = 4 := by
+      change (↑(1 : ℕ) : ENNReal) + (⨆ _ : Fin 8, (↑(3 : ℕ) : ENNReal)) = 4
+      norm_num
+    rw [hz, ho]
+    norm_num
+  simp only [h, iSup_const, Nat.cast_zero, zero_add, Nat.card_eq_fintype_card, Fintype.card_fin]
+  apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
+  norm_num [ENNReal.toReal_mul, ENNReal.toReal_div]
+
+theorem failure_le :
+    Pr{let z ← run (adversary.inner compression (fun _ => ())) ∅}[
+      OpeningExtractionFailure z] ≤ 7 / 16 :=
+  (adversary.rom_bound_of_cost compression (fun _ => ()) 2 bounded).trans_eq cost_bound
+
+theorem uniform_numerator :
+    MerkleTreeExtractability.extractabilityROMErrorNumerator skeleton 2 = 6 := by decide +kernel
+
+end Interleaved
 
 end MerkleCheckpoints

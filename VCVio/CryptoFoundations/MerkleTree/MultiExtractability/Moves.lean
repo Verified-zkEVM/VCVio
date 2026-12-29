@@ -120,7 +120,8 @@ variable [DecidableEq Y] (model : MerkleTreeExtractability.NodeQueryModel D Addr
 end MoveAdversary
 
 /-- A one-root phase is a move with a singleton output and no stop signal. -/
-@[expose] def Adversary.toMoves (a : Adversary Cfg D Address Y config) : MoveAdversary D Y config where
+@[expose] def Adversary.toMoves (a : Adversary Cfg D Address Y config) :
+    MoveAdversary D Y config where
   State := a.committer.State
   initial := a.committer.initialState
   move i u _ := liftComp (a.committer.commit i u >>= fun z =>
