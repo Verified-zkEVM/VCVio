@@ -731,6 +731,71 @@ theorem prEvent_guardedContextFork_eq_contextFork_component [DecidableEq ι]
     · simp [chosen]
     · by_cases h : t = s <;> simp [chosen, h]
 
+open PFunctor.FreeM in
+/-- At a reachable selector the equal-answer event on the two completed paths has
+exactly the weight assigned to the diagonal by the stopping rule. -/
+theorem prEvent_contextForkViewCollision_eq_replyAgreement [DecidableEq ι]
+    [∀ t, DecidableEq (spec.Range t)] [OracleSpec.AnswerMeasure spec]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1)))
+    (hreach : PathCfReachable main qb i cf) (s : Fin (qb i + 1)) :
+    Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] =
+      @replyAgreement spec.toPFunctor α (fun _ => ⊤) OracleSpec.AnswerMeasure.toMeasure
+        main (Cursor.atCall i s) (fun x => if cf x = some s then 1 else 0) := by
+  classical
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  let good := fun x => cf x = some s
+  let agree := fun r : Path.Forked main => head? r.1.residual ≠ none ∧ ¬r.Diverges ∧
+    good (output main r.fst) ∧ good (output main r.snd)
+  have miss : ∀ path, Cursor.locateAt? (P := spec.toPFunctor) i main path s = none →
+      ∀ r : Path.Forked main, r.fst = path → ¬r.Diverges → ¬agree r := by
+    rintro path h r hr _ ⟨_, _, h₁, _⟩
+    rw [hr] at h₁
+    simpa [h] using hreach path s h₁
+  have event : Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] =
+      Pr{let v ← contextForkView main i s}[v.elim False fun w => agree w.toForked] := by
+    refine (prEvent_map (contextForkView main i s) (collideForkView main qb i cf s)
+      (· = some s)).trans ?_
+    apply prEvent_congr
+    rintro (_ | view)
+    · simp [collideForkView]
+    · have hh : head? view.toForked.1.residual ≠ none := Option.some_ne_none i
+      simp [agree, good, hh, collideForkView]
+  rw [event, contextForkView, prEvent_locateAndForkAt main i s agree miss,
+    prEvent_eq_wpFold_lintegral, replyAgreement_eq_wpFold_forkUntil]
+  refine congrArg _ (funext fun r => ?_)
+  by_cases h₁ : cf (output main r.fst) = some s <;>
+    by_cases h₂ : cf (output main r.snd) = some s <;> simp [agree, good, h₁, h₂, Set.indicator]
+
+/-- Retain exactly those equal-answer forks whose two outputs both select the
+focused occurrence. No uniformity or upper bound on individual answer masses is needed. -/
+theorem sum_sq_prEvent_le_contextFork_add_viewCollision [DecidableEq ι]
+    [∀ t, DecidableEq (spec.Range t)] [OracleSpec.AnswerMeasure spec]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1)))
+    (hreach : PathCfReachable main qb i cf) :
+    ∑ s, Pr{let x ← main}[cf x = some s] ^ 2 ≤
+      Pr{let r ← contextFork main qb i cf}[r.isSome] +
+        ∑ s, Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] := by
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  have key := PFunctor.FreeM.forking_bound_with_agreement (P := spec.toPFunctor)
+    (fun a => OracleSpec.AnswerMeasure.toMeasure (spec := spec) a) main cf
+    (fun s => PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s)
+    (fun s path hs =>
+      (PFunctor.FreeM.Path.head?_residual_cut_atCall_ne_none_iff i s main path).2
+        ((PFunctor.FreeM.Cursor.locateAt?_isSome_iff_lt_occurrences i main path s).1
+          (hreach path s hs)))
+  rw [contextFork_eq_forkBy main qb i cf]
+  change _ ≤ Pr{let r ← (fun result => result.bind (classifyFork main qb i cf)) <$>
+    contextForkPaths main qb i cf}[r.isSome] + _
+  rw [prEvent_map, contextForkPaths_eq_forkBy]
+  simp only [prEvent_contextForkViewCollision_eq_replyAgreement main qb i cf hreach,
+    prEvent_eq_wpFold_lintegral]
+  refine key.trans_eq (congrArg (· + _) (congrArg _ (funext fun result => ?_)))
+  cases result <;> simp [Set.indicator]
+
 /-- **The additive forking bound.** If every run whose output selects `s` makes more than `s`
 queries with input `i`, then the sum over `s` of the squared probability that the output selects
 `s` is at most the probability that the fork succeeds plus the probability that the output
