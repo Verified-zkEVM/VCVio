@@ -9,7 +9,7 @@ module
 import Examples.OneTimePad.Basic
 import Examples.ElGamal.Basic
 import VCVio.Schemes.HashAndMac
-import VCVio.Schemes.Schnorr.Signature
+public import VCVio.Schemes.Schnorr.Signature
 import VCVio.CryptoFoundations.MerkleTree.Inductive.Extractability
 import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Induction
 import VCVio.Quantum.Oracle.Compressed.Equivalence
@@ -139,3 +139,57 @@ recall outcomeLaw_compressedRuntime [MeasurableSpace (Σ u, W u)] (I : L.Interp)
     (compressedRuntime X Y).evalDist I x ρ = qromEvalDist I x ρ
 
 end Quantum
+
+/-! ## One adaptive forger at both ends of the reduction -/
+
+public section
+
+namespace Schnorr.RunningExample
+
+open OracleSpec OracleComp DiffieHellman
+open scoped ENNReal
+
+variable {F G M : Type} [Field F] [SampleableType F] [AddCommGroup G] [Module F G]
+  [DecidableEq G] [DecidableEq F] [SampleableType G]
+  (g : G) (m₀ m : M) (r₀ r : G) (z : F) (f : F → M)
+
+/-- Depending on the first challenge, request a signature or hash the candidate forgery. -/
+def forger : SignatureAlg.UnforgeableAdversary (signature F G g M) where
+  main _ := do
+    let c : F ← (FiatShamir.cmaOracleSpec M G F F).query (.inl (.inr (m₀, r₀)))
+    if c = 0 then
+      let _ ← (FiatShamir.cmaOracleSpec M G F F).query (.inr (f c))
+      pure (m, r, z)
+    else
+      let _ ← (FiatShamir.cmaOracleSpec M G F F).query (.inl (.inr (m, r)))
+      pure (m, r, z)
+
+theorem budget (pk : G) :
+    FiatShamir.signHashQueryBound M ((forger g m₀ m r₀ r z f).main pk) 1 2 := by
+  simp only [FiatShamir.signHashQueryBound, forger, isQueryBoundP_query_bind_iff,
+    Bool.false_eq_true, not_false_eq_true, not_true_eq_false, ↓reduceIte, true_and,
+    true_or, false_or, Nat.zero_lt_succ]
+  constructor <;> intro c <;> split <;> simp [isQueryBoundP_map_iff]
+
+variable [DecidableEq M]
+
+-- The managed simulator starts with an empty cache and spends at most two live hash queries.
+example (pk : G) :
+    FiatShamir.nmaHashQueryBound M
+      ((FiatShamir.simulatedNmaAdv (Schnorr.sigma F G g) (dlogGenerable F g) M
+        (simTranscript F G g) (forger g m₀ m r₀ r z f)).main pk) 2 :=
+  FiatShamir.simulatedNmaAdv_hashQueryBound (Schnorr.sigma F G g) (dlogGenerable F g) M
+    (simTranscript F G g) (forger g m₀ m r₀ r z f) 1 2 (budget g m₀ m r₀ r z f) pk
+
+example [Fintype F] (hg : Function.Bijective (· • g : F → G)) :
+    let adv := forger g m₀ m r₀ r z f
+    let eps := SignatureAlg.unforgeableAdvantage (FiatShamir.runtime M) adv -
+      3 * ((Fintype.card F : ℝ≥0∞)⁻¹)
+    eps * (eps / 3 - FiatShamir.challengeSpaceInv F) ≤
+      Pr{let x ← dlogExperiment g (dlogReduction F G g M adv 2)}[x = true] := by
+  have h := signature_euf_cma F G g hg M (forger g m₀ m r₀ r z f) 1 2
+    (budget g m₀ m r₀ r z f)
+  norm_num at h ⊢
+  exact h
+
+end Schnorr.RunningExample
