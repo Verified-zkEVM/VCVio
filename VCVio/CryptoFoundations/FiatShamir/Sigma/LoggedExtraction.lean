@@ -137,7 +137,8 @@ theorem loggedKnowledgeExtractor_challenge_bound
   rw [loggedNmaForkExtract_eq_nmaForkExtract]
   exact knowledgeExtractor_challenge_bound σ hr M prover pk msg Q hQ
 
-noncomputable local instance : UniformAnswerMeasure (Unit →ₒ Chal) :=
+/-- Uniform challenges for the logged extractor's acceptance bound. -/
+noncomputable local instance loggedChallengeUniform : UniformAnswerMeasure (Unit →ₒ Chal) :=
   UniformAnswerMeasure.ofFiniteNonempty _
 
 /-- Acceptance of the actual verifier gives the same valid-witness lower bound
