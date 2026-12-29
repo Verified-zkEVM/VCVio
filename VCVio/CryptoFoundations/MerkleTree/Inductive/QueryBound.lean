@@ -41,7 +41,7 @@ variable {α : Type}
 lemma singleHash_isTotalQueryBound (left right : α) :
     IsTotalQueryBound (singleHash (m := OracleComp (spec α)) left right) 1 := by
   simp only [singleHash, HasQuery.instOfMonadLift_query]
-  exact ⟨Nat.zero_lt_one, fun _ => trivial⟩
+  exact (isTotalQueryBound_query_iff _ _).2 Nat.one_pos
 
 /-- `getPutativeRoot` makes one oracle query per level of `idx`, so it has total query
 bound `idx.depth`. -/
@@ -53,7 +53,7 @@ lemma getPutativeRoot_isTotalQueryBound {s : Skeleton}
   induction idx with
   | ofLeaf =>
       simp only [getPutativeRoot, SkeletonLeafIndex.depth]
-      trivial
+      exact isTotalQueryBound_pure _ _
   | ofLeft idxLeft ih | ofRight idxRight ih =>
       simp only [getPutativeRoot, SkeletonLeafIndex.depth]
       exact isTotalQueryBound_bind (ih proof.tail) fun h => singleHash_isTotalQueryBound _ _
@@ -69,7 +69,7 @@ lemma verifyProof_isTotalQueryBound
       idx.depth := by
   unfold verifyProof
   exact isTotalQueryBound_bind (n₂ := 0)
-    (getPutativeRoot_isTotalQueryBound idx leafValue proof) fun _ => trivial
+    (getPutativeRoot_isTotalQueryBound idx leafValue proof) fun _ => isTotalQueryBound_pure _ _
 
 /-- Coarser form of `verifyProof_isTotalQueryBound` bounded by the full skeleton
 depth `s.depth` rather than the per-leaf `idx.depth`. Useful when the bound must be

@@ -14,8 +14,14 @@ A zero charge allows calls. For a restriction on requests use `p.CallsIn` or
 
 * `IsQueryBoundP` specializes the prefix bound to an indicator. Use
   `isQueryBoundP_query_bind_iff` for a step and `isQueryBoundP_pure` for a return.
-  `isTotalQueryBound_iff_isChargeBound` and `isPerIndexQueryBound_iff_isChargeBound` expose
-  unit and coordinate charges. Use the step rules instead of projecting fields of a proof.
+  `IsTotalQueryBound` uses the constant unit charge. `IsPerIndexQueryBound` uses
+  `QueryCount.single`. Their `_pure`, `_query_iff`, `_query_bind_iff` and `_map_iff` lemmas handle
+  returns, single queries, steps and projections, and a bare `simp` or `grind` uses them. For
+  example, `rw [isTotalQueryBound_query_bind_iff] at h` gives a positive remaining budget and a
+  bound on each continuation.
+* `countingOracle.mem_support_simulate_zero_iff_path` gives one completed path witnessing both the
+  output and all recorded counts. Prefix bounds imply bounds on every such path. The
+  converse needs inhabited replies, since an unanswered call has no completed path.
 * `PFunctor.FreeM.isChargeBound_prod_iff` and `isChargeBound_pi_iff` split a budget.
   Combine proofs with `.add`, `.nsmul` or, importing `PolyFun.PFunctor.Handler.Demand`,
   `.price`. Overlapping predicates charge both coordinates. See
@@ -332,6 +338,21 @@ log as well.
 [`VCVioTest/ObservationBind.lean`](../../VCVioTest/ObservationBind.lean) has a program that rereads
 a key across a bind, and one that exceeds its budget with probability `1/2` and distinguishes two
 tables by `1/4`.
+
+For a PRF, `PRFScheme.isWiseIndependent_iff_prfAdvantage_eq_zero` states the consequence on any
+input type, finite or not: the advantage is `0` against every distinguisher that reads at most `q`
+distinct inputs exactly when the keyed function is `q`-wise independent. `OracleComp.IsWiseIndependent`
+asks for the probability `|R|⁻¹ ^ s.card` of any given values on a set `s` of at most `q` inputs, and
+`agreeOnRestrictions_uniformSample_iff` relates it to `AgreeOnRestrictions` on a finite domain.
+For a query bound use `ReadsAtMost.of_isQueryBoundP`.
+`PRFScheme.prfAdvantage_eq_zero_of_evalDistEq` covers every distinguisher when the keyed function is
+a uniform function on a finite domain.
+
+These statements need exact equality. A bound on the distance for each fixed set of keys does not
+give the same bound for adaptive programs. In
+[`VCVioTest/BoundedObservation.lean`](../../VCVioTest/BoundedObservation.lean) every fixed pair of
+cells has total variation distance at most `1/4` from uniform, and a program that chooses its second
+cell from the first answer reaches `1/2`.
 
 ## Input Routing and Domain Separation
 

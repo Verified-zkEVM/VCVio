@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import VCVioTest.AKE.UAKE.ExperimentFixtures
 public import VCVioTest.AKE.UAKE.TranscriptFixtures
@@ -6,6 +6,7 @@ public import VCVioTest.AdaptiveTrialCount
 public import VCVioTest.Algorithms.Hash
 public import VCVioTest.AnswerTapeAdaptedUnion
 public import VCVioTest.Asymptotics.Negligible
+public import VCVioTest.BoundedObservation
 public import VCVioTest.CacheReplay
 public import VCVioTest.CachedPointsBound
 public import VCVioTest.CompensatedState
@@ -20,6 +21,7 @@ public import VCVioTest.CryptoFoundations.FiatShamirStateSteps
 public import VCVioTest.CryptoFoundations.FiatShamirWithAbortCanary
 public import VCVioTest.CryptoFoundations.FiatShamirWithAbortInstance
 public import VCVioTest.CryptoFoundations.FujisakiOkamotoOneWay
+public import VCVioTest.CryptoFoundations.FujisakiOkamotoTTransform
 public import VCVioTest.CryptoFoundations.KEMAno
 public import VCVioTest.CryptoFoundations.KeyedHashCovering
 public import VCVioTest.CryptoFoundations.LeftOrRight
@@ -33,6 +35,7 @@ public import VCVioTest.CryptoFoundations.SDH
 public import VCVioTest.CryptoFoundations.SignatureAlg
 public import VCVioTest.CryptoFoundations.SignatureAlgBudget
 public import VCVioTest.CryptoFoundations.SignatureAlgBuff
+public import VCVioTest.CryptoFoundations.SignatureAlgKeyRecovery
 public import VCVioTest.CryptoFoundations.SignatureAlgRouted
 public import VCVioTest.CryptoFoundations.SigningViewCounted
 public import VCVioTest.CryptoFoundations.SigningViewCountedMeter
@@ -156,6 +159,7 @@ public import VCVioTest.OracleComp.Constructions.SampleableType.GuessIndex
 public import VCVioTest.OracleComp.CostSimulation
 public import VCVioTest.OracleComp.CostedCacheReplay
 public import VCVioTest.OracleComp.EqDistTriple
+public import VCVioTest.OracleComp.EvalDist.PartitionHybrid
 public import VCVioTest.OracleComp.LargeResultUniverse
 public import VCVioTest.OracleComp.LoggedHistory
 public import VCVioTest.OracleComp.MeasuredProgram
@@ -165,6 +169,7 @@ public import VCVioTest.OracleComp.Query
 public import VCVioTest.OracleComp.QueryAndHandlerLaws
 public import VCVioTest.OracleComp.QueryLogRelabel
 public import VCVioTest.OracleComp.QueryTracking.DependentTable
+public import VCVioTest.OracleComp.QueryTracking.ExpectedQueryCount.Potential
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Guess
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Run
 public import VCVioTest.OracleComp.QueryTracking.QueryLog
@@ -172,7 +177,9 @@ public import VCVioTest.OracleComp.QueryTracking.RunLog
 public import VCVioTest.OracleComp.QueryTracking.SlotRenaming
 public import VCVioTest.OracleComp.SchwartzZippel
 public import VCVioTest.OracleComp.SecurityFamily
+public import VCVioTest.OracleComp.SimSemantics.StateT.FactoredProjection
 public import VCVioTest.OracleComp.SimSemantics.StateT.LazySlot
+public import VCVioTest.OracleComp.SimSemantics.StateT.RestrictedProjection
 public import VCVioTest.OracleComp.SimulateQ
 public import VCVioTest.OracleComp.SpecInstanceSearch
 public import VCVioTest.OracleComp.SpecInstanceSearchLibrary
@@ -235,6 +242,7 @@ public import VCVioTest.ProgramLogic.OracleWP
 public import VCVioTest.ProgramLogic.PvcgenBijection
 public import VCVioTest.ProgramLogic.PvcgenLemmas
 public import VCVioTest.ProgramLogic.PvcgenSupport
+public import VCVioTest.ProgramLogic.Relational.SimulateQ.Resource
 public import VCVioTest.ProgramLogic.StateProjectionCoupling
 public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
@@ -388,6 +396,7 @@ public import VCVioTest.ToMathlib.AbsDiff
 public import VCVioTest.ToMathlib.Data.List.GetD
 public import VCVioTest.ToMathlib.Data.Nat.Max
 public import VCVioTest.ToMathlib.NatLog
+public import VCVioTest.ToMathlib.Order.Interval.Basic
 public import VCVioTest.ToMathlib.UniformTableDisclosure
 public import VCVioTest.TweakableHash
 public import VCVioTest.UniformOn

@@ -599,7 +599,7 @@ lemma authRFReaderStep_forge_le [Fintype TagId] [SampleableType Nonce] [Decidabl
   · obtain ⟨hho, hrf⟩ := authRFLookup_mapM_logs_eq (TagId := TagId) (Nonce := Nonce)
       (Digest := Digest) transcript.nonce (Finset.univ : Finset TagId).toList st mp hmp
     rw [hho, hrf, hforged, Finset.empty_union] at hne
-    obtain ⟨x, hx⟩ := Finset.nonempty_iff_ne_empty.mpr hne
+    obtain ⟨x, hx⟩ := Finset.ne_empty_iff_nonempty.mp hne
     obtain ⟨tag, htag, rfl⟩ := Finset.mem_image.mp hx
     exact ⟨tag, Finset.mem_univ tag, htag⟩
   refine le_trans (prEvent_exists_finset_le (Finset.univ : Finset TagId) lookups

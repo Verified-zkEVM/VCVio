@@ -38,21 +38,21 @@ example (n : ℕ) (opening : Opening n) :
     induction path with
     | nil => simp only [encList_nil, List.length_nil, zero_mul]
     | cons digest path ih =>
-        simp only [encList_cons, List.length_append, length_frame, encBitString_apply,
+        simp only [encList_cons, List.length_append, length_delimit, encBitString_apply,
           List.length_ofFn, ih, List.length_cons]
         ring
-  simp only [length_encPair, encNat_apply, encBitString_apply, List.length_ofFn, hpath]
+  simp only [length_encProd, encNat_apply, encBitString_apply, List.length_ofFn, hpath]
   ring
 
 -- Against the word oracle of an honest deterministic hash, the lowered verifier accepts the
 -- honest opening and leaves the state unchanged.
 example (n : ℕ) (hash : NodeQuery n → BitString n) (leaf : ℕ → BitString n) (idx z : ℕ)
     {State : Type} (s : State) :
-    ProbOracleComp.runWith ((nodeCodec n).wordOracle fun query =>
+    ProbOracleComp.runWith ((nodeCodec n).functionOracle fun query =>
         (pure (hash query) : StateT State PMF (BitString n)))
       ((verifyProg n (idx, leaf idx, authPath leaf (fun h i l r => hash (h, i, l, r)) idx z,
         merkleRoot leaf (fun h i l r => hash (h, i, l, r)) z (idx / 2 ^ z))).mapLens
-          (nodeLens n) : WordOracleComp Unit Bool) s =
+          (nodeLens n) : FunctionOracleComp Unit Bool) s =
       PMF.pure (true, s) := by
   rw [runWith_wordOracle_verifyProg, runWith_verifyProg_pure, climb_authPath, beq_self_eq_true]
 

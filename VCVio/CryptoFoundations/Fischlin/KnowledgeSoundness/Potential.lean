@@ -527,7 +527,7 @@ private lemma partialSmallSumCount_le_pow (g : Fin ρ → Option (Fin (2 ^ b))) 
           ({j // j ∈ Finset.univ.filter fun j : Fin ρ => g j = none} → Fin (2 ^ b)) := by
     rw [partialSmallSumCount, ← Finset.card_univ]
     refine Finset.card_le_card_of_injOn
-      (fun v j => v j.1) (fun v _ => Finset.mem_univ _) ?_
+      (fun v j => v j.val) (fun v _ => Finset.mem_univ _) ?_
     intro v hv w hw hvw
     simp only [Finset.coe_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq] at hv hw
     funext j

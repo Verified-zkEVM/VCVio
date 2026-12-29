@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import LatticeCrypto.DiscreteGaussian
 public import LatticeCrypto.Falcon.Arithmetic
@@ -59,6 +59,7 @@ public import LatticeCrypto.MLKEM.KPKE
 public import LatticeCrypto.MLKEM.Params
 public import LatticeCrypto.MLKEM.Primitives
 public import LatticeCrypto.MLKEM.Security
+public import LatticeCrypto.MLKEM.SecurityExpansion
 public import LatticeCrypto.MLKEM.SecurityINDCPA
 public import LatticeCrypto.MLKEM.SecurityMLWE
 public import LatticeCrypto.Ring.Core

@@ -263,8 +263,8 @@ theorem hidingAdv_private_indexed_le (b : Bool) :
 
 /-- The toy keystream byte of a one-byte message determines the encryption subkey. -/
 theorem xorBytes_keystream_msgA_inj : ∀ k k' : K,
-    xorBytes msgA.1.data.toList (keystream toyPRF k msgA.1.size) =
-      xorBytes msgA.1.data.toList (keystream toyPRF k' msgA.1.size) → k = k' := by
+    xorBytes msgA.val.data.toList (keystream toyPRF k msgA.val.size) =
+      xorBytes msgA.val.data.toList (keystream toyPRF k' msgA.val.size) → k = k' := by
   decide
 
 /-- Distinct subkeys below `7` are distinct bytes. -/

@@ -445,6 +445,114 @@ lemma progGameRunImplCombinedTrapCount_table_frozen_eq (pk : PK) (sk : SK)
       rw [htbl]; ring
   · rw [prEvent_eq_zero_of_not_mem_support _ hz]; ring
 
+omit [DecidableEq Range] [Fintype Salt] in
+/-- **Frozen-image expectation on the trap-count run.**  When the start state caches `v` at `k₀` and
+the output functional `G` vanishes off the freshness event `k₀.2 ∉ signedSet`, any weight `D` of the
+final cached image at `k₀` factors out of the `G` expectation as the constant `D v`. -/
+private lemma progGameRunImplCombinedTrapCount_cache_frozen_eq (pk : PK) (sk : SK)
+    (k₀ : Salt × M) (D : Range → ℝ≥0∞)
+    {β : Type} (oa : OracleComp ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain))) β)
+    (G : β →
+      (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M → ℝ≥0∞)
+    (hGfresh : ∀ b w, k₀.2 ∈ w.2 → G b w = 0)
+    (s : ((((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) × ((Salt × M) → Option Domain)) ×
+        (((Salt × M) → Option ℕ) × ℕ))
+    {v : Range} (hs : s.1.1.1.1 k₀ = some v) :
+    (∑' z, Pr{let x ← (simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) oa).run s}[
+        x = z] *
+        (G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) *
+          (match z.2.1.1.1.1 k₀ with
+            | some w => D w
+            | none => 0))) =
+      D v *
+        ∑' z, Pr{let x ← (simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) oa).run s}[
+            x = z] *
+          G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) := by
+  rw [← ENNReal.tsum_mul_left]
+  refine tsum_congr fun z => ?_
+  by_cases hz : z ∈ support
+      ((simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) oa).run s)
+  · by_cases hzfresh : k₀.2 ∈ z.2.1.1.1.2
+    · -- `k₀.2` signed at `z` ⟹ `G = 0`, so the term vanishes on both sides.
+      rw [hGfresh z.1 _ (by exact hzfresh)]; ring
+    · obtain ⟨hzcache, -⟩ := progGameRunImplCombinedTrapCount_frozen psf M Salt pk sk k₀ oa s
+        (by rw [hs]; exact Option.some_ne_none v) z hz hzfresh
+      rw [hzcache, hs]; ring
+  · rw [prEvent_eq_zero_of_not_mem_support _ hz]; ring
+
+open Classical in
+omit [DecidableEq Range] [Fintype Salt] in
+/-- **Deferral of the trapdoor draw at its programming event.**  Let the start state cache `v` at
+`k₀` and record there a preimage `x ← trapdoorSample v`, and let `G` vanish off the freshness event
+`k₀.2 ∉ signedSet`.  Averaged over `x`, the expectation of `G · 1_{table(k₀) = some sStar}` equals
+that of `G` weighted by `Pr{let x ← trapdoorSample (cache_z(k₀))}[x = sStar]`. -/
+private lemma tsum_prEvent_trapdoorSample_table_defer (pk : PK) (sk : SK)
+    (k₀ : Salt × M) (sStar : Domain)
+    {β : Type} (oa : OracleComp ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain))) β)
+    (G : β →
+      (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M → ℝ≥0∞)
+    (hGfresh : ∀ b w, k₀.2 ∈ w.2 → G b w = 0)
+    (st : ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool)
+    (table : (Salt × M) → Option Domain) (ctr : ((Salt × M) → Option ℕ) × ℕ)
+    {v : Range} (hv : st.1.1 k₀ = some v) :
+    (∑' x : Domain, Pr{let y ← psf.trapdoorSample pk sk v}[y = x] *
+        ∑' z, Pr{let y ← ((simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) oa).run
+            ((st, fun t' => if t' = k₀ then some x else table t'), ctr))}[y = z] *
+          (G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) *
+            (if z.2.1.2 k₀ = some sStar then 1 else 0))) =
+      ∑' x : Domain, Pr{let y ← psf.trapdoorSample pk sk v}[y = x] *
+        ∑' z, Pr{let y ← ((simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) oa).run
+            ((st, fun t' => if t' = k₀ then some x else table t'), ctr))}[y = z] *
+          (G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) *
+            (match z.2.1.1.1.1 k₀ with
+              | some w => Pr{let x ← psf.trapdoorSample pk sk w}[x = sStar]
+              | none => 0)) := by
+  -- Abbreviate the per-`x` `G`-expectation `Q x` from the start state.
+  set Q : Domain → ℝ≥0∞ := fun x =>
+    ∑' z, Pr{let y ← ((simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) oa).run
+        ((st, fun t' => if t' = k₀ then some x else table t'), ctr))}[y = z] *
+      G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) with hQ
+  -- **LHS inner**, per `x`: the table at `k₀` is frozen to `some x`, so the constant indicator
+  -- `1_{x = sStar}` factors out.
+  have hLHS : ∀ x : Domain,
+      (∑' z, Pr{let y ← ((simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) oa).run
+            ((st, fun t' => if t' = k₀ then some x else table t'), ctr))}[y = z] *
+          (G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) *
+            (if z.2.1.2 k₀ = some sStar then 1 else 0)))
+        = (if x = sStar then 1 else 0) * Q x := by
+    intro x
+    rw [progGameRunImplCombinedTrapCount_table_frozen_eq psf M Salt pk sk k₀ sStar oa G hGfresh _
+      (by rw [hv]; exact Option.some_ne_none v)]
+    simp only [ite_true, Option.some.injEq, hQ]
+  -- **RHS inner**, per `x`: the cache at `k₀` is frozen to `some v`, so the deferred
+  -- value is the constant `Pr{let x ← trapdoorSample v}[x = sStar]`; factor it out.
+  have hRHS : ∀ x : Domain,
+      (∑' z, Pr{let y ← ((simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) oa).run
+            ((st, fun t' => if t' = k₀ then some x else table t'), ctr))}[y = z] *
+          (G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) *
+            (match z.2.1.1.1.1 k₀ with
+              | some w => Pr{let x ← psf.trapdoorSample pk sk w}[x = sStar]
+              | none => 0)))
+        = Pr{let x ← psf.trapdoorSample pk sk v}[x = sStar] * Q x := fun x =>
+    progGameRunImplCombinedTrapCount_cache_frozen_eq psf M Salt pk sk k₀
+      (fun w => Pr{let x ← psf.trapdoorSample pk sk w}[x = sStar]) oa G hGfresh _ hv
+  simp only [hLHS, hRHS]
+  -- `Q` is independent of the table value `x`
+  -- (`progGameRunImplCombinedTrapCount_table_indep`), so `Q x = Q sStar` for all `x`.
+  have hQindep : ∀ x : Domain, Q x = Q sStar := fun x => by
+    rw [hQ]
+    exact progGameRunImplCombinedTrapCount_table_indep psf M Salt pk sk oa _ _ _ rfl rfl
+  simp_rw [hQindep]
+  -- LHS: integrating `x ← trapdoorSample v` turns the indicator into the draw probability.
+  rw [show (∑' x : Domain, Pr{let y ← psf.trapdoorSample pk sk v}[y = x] *
+          ((if x = sStar then 1 else 0) * Q sStar))
+        = Pr{let x ← psf.trapdoorSample pk sk v}[x = sStar] * Q sStar from by
+      rw [tsum_eq_single sStar
+        (fun x hx => by rw [ite_eq_right hx, zero_mul, mul_zero])]
+      rw [ite_eq_left rfl, one_mul]]
+  -- RHS: the summand is constant in `x`, and the draw has full mass.
+  rw [ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one, one_mul]
+
 open Classical in
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Per-step deferral of one write-only trapdoor draw on the trap-count run (state-general
@@ -538,103 +646,12 @@ lemma progGameRunImplCombinedTrapCount_table_defer (pk : PK) (sk : SK)
                 rw [OracleComp.tsum_prEvent_bind_mul,
                   OracleComp.tsum_prEvent_bind_mul]
                 refine tsum_congr fun v => congrArg _ ?_
-                -- Abbreviate the per-`(v, x)` `G`-expectation `Q x` from the post-state.
-                set Q : Domain → ℝ≥0∞ := fun x =>
-                  ∑' z, Pr{let y ← ((simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk)
-                      (mx v)).run
-                      ((((s.1.1.1.1.cacheQuery mc v, s.1.1.1.2), s.1.1.2),
-                        fun t' => if t' = mc then some x else s.1.2 t'),
-                        (fun t' => if t' = mc then some s.2.2 else s.2.1 t'), s.2.2 + 1))}[y = z] *
-                    G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) with hQ
-                -- **LHS inner**, per `x`: apply the deferral IH at the post-state (where `cache mc`
-                -- is `some v ≠ none`), turning `1_{table_z(mc) = sStar}` into the *frozen* value
-                -- `1_{table_post(mc) = sStar} = 1_{x = sStar}`; then the constant factors out.
-                have hLHS : ∀ x : Domain,
-                    (∑' z, Pr{let y ← ((simulateQ
-                          (progGameRunImplCombinedTrapCount psf M Salt pk sk) (mx v)).run
-                        ((((s.1.1.1.1.cacheQuery mc v, s.1.1.1.2), s.1.1.2),
-                          fun t' => if t' = mc then some x else s.1.2 t'),
-                          (fun t' => if t' = mc then some s.2.2 else s.2.1 t'), s.2.2 + 1))}[
-                              y = z] *
-                      (G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) *
-                        (if z.2.1.2 mc = some sStar then 1 else 0)))
-                      = (if x = sStar then 1 else 0) * Q x := by
-                  intro x
-                  have hihx := ih v
-                    ((((s.1.1.1.1.cacheQuery mc v, s.1.1.1.2), s.1.1.2),
-                        fun t' => if t' = mc then some x else s.1.2 t'),
-                        (fun t' => if t' = mc then some s.2.2 else s.2.1 t'), s.2.2 + 1) (by
-                      simp only [QueryCache.cacheQuery_self]; exact fun _ => Option.some_ne_none v)
-                  simp only [QueryCache.cacheQuery_self] at hihx
-                  rw [hihx]
-                  -- the post-state's `table mc = some x`, so the frozen indicator is `1_{x=sStar}`
-                  simp only [ite_true, Option.some.injEq]
-                  rw [hQ]
-                  simp only []
-                  rw [← ENNReal.tsum_mul_left]
-                  refine tsum_congr fun z => ?_; ring
-                -- **RHS inner**, per `x`: the cache at `mc` is frozen to `some v`, so the deferred
-                -- value is the constant `Pr{let x ← trapdoorSample v}[x = sStar]`; factor it out.
-                have hRHS : ∀ x : Domain,
-                    (∑' z, Pr{let y ← ((simulateQ
-                          (progGameRunImplCombinedTrapCount psf M Salt pk sk) (mx v)).run
-                        ((((s.1.1.1.1.cacheQuery mc v, s.1.1.1.2), s.1.1.2),
-                          fun t' => if t' = mc then some x else s.1.2 t'),
-                          (fun t' => if t' = mc then some s.2.2 else s.2.1 t'), s.2.2 + 1))}[
-                              y = z] *
-                      (G z.1 ((((z.2.1.1.1.1, z.2.2.2), z.2.2.1), z.2.1.1.1.2)) *
-                        (match z.2.1.1.1.1 mc with
-                          | some w => Pr{let x ← psf.trapdoorSample pk sk w}[x = sStar]
-                          | none => 0)))
-                      = Pr{let x ← psf.trapdoorSample pk sk v}[x = sStar] * Q x := by
-                  intro x
-                  rw [hQ]
-                  simp only []
-                  rw [← ENNReal.tsum_mul_left]
-                  refine tsum_congr fun z => ?_
-                  by_cases hz : z ∈ support
-                      ((simulateQ (progGameRunImplCombinedTrapCount psf M Salt pk sk) (mx v)).run
-                        ((((s.1.1.1.1.cacheQuery mc v, s.1.1.1.2), s.1.1.2),
-                          fun t' => if t' = mc then some x else s.1.2 t'),
-                          (fun t' => if t' = mc then some s.2.2 else s.2.1 t'), s.2.2 + 1))
-                  · by_cases hzfresh : mc.2 ∈ z.2.1.1.1.2
-                    · -- `mc.2` signed at `z` ⟹ `G = 0`, so the term vanishes on both sides.
-                      rw [hGfresh z.1 _ (by exact hzfresh)]; ring
-                    · have hpostc : ((((s.1.1.1.1.cacheQuery mc v, s.1.1.1.2), s.1.1.2),
-                          fun t' => if t' = mc then some x else s.1.2 t'),
-                          (fun t' => if t' = mc then some s.2.2 else s.2.1 t'),
-                          s.2.2 + 1).1.1.1.1 mc ≠ none := by
-                        simp only [QueryCache.cacheQuery_self]; exact Option.some_ne_none v
-                      obtain ⟨hzcache, -⟩ := progGameRunImplCombinedTrapCount_frozen psf M Salt pk
-                        sk mc (mx v) _ hpostc z hz hzfresh
-                      rw [hzcache]
-                      simp only [QueryCache.cacheQuery_self]; ring
-                  · rw [prEvent_eq_zero_of_not_mem_support _ hz]; ring
-                -- **Combine.** Per `x`, the inner sum is `Pr{let x ← trapdoorSample v}[x = sStar] ·
-                -- Q x` on the right and `1_{x = sStar} · Q x` on the left, and `Q` is
-                -- table-independent (`progGameRunImplCombinedTrapCount_table_indep`), so `Q x = Q
-                -- sStar`; integrating `x ← trapdoorSample v` turns the left indicator into `Pr{let
-                -- x ← trapdoor v}[x = sStar]`.
                 rw [OracleComp.tsum_prEvent_bind_mul,
                   OracleComp.tsum_prEvent_bind_mul]
-                simp only [hLHS, hRHS]
-                -- `Q` is independent of the table value `x`, so `Q x = Q sStar` for all `x`.
-                have hQindep : ∀ x : Domain, Q x = Q sStar := fun x => by
-                  rw [hQ]
-                  exact progGameRunImplCombinedTrapCount_table_indep psf M Salt pk sk (mx v) _ _ _
-                    rfl rfl
-                simp_rw [hQindep]
-                -- LHS: `∑' x, Pr[= x] · (1_{x = sStar} · Q sStar) = Pr{let x ← trapdoor v}[x =
-                -- sStar] · Q`.
-                rw [show (∑' x : Domain, Pr{let y ← psf.trapdoorSample pk sk v}[y = x] *
-                        ((if x = sStar then 1 else 0) * Q sStar))
-                      = Pr{let x ← psf.trapdoorSample pk sk v}[x = sStar] * Q sStar from by
-                    rw [tsum_eq_single sStar
-                      (fun x hx => by rw [ite_eq_right hx, zero_mul, mul_zero])]
-                    rw [ite_eq_left rfl, one_mul]]
-                -- RHS: `∑' x, Pr[= x] · (Pr{let x ← trapdoor v}[x = sStar] · Q sStar) = 1 · (… ·
-                -- Q)`.
-                rw [ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one, one_mul]
+                exact tsum_prEvent_trapdoorSample_table_defer psf M Salt pk sk mc sStar (mx v) G
+                  hGfresh ((s.1.1.1.1.cacheQuery mc v, s.1.1.1.2), s.1.1.2) s.1.2
+                  (fun t' => if t' = mc then some s.2.2 else s.2.1 t', s.2.2 + 1)
+                  (QueryCache.cacheQuery_self ..)
               · -- Miss at `mc ≠ k₀`: `cache(k₀)` stays `none`; apply the IH at the post-state.
                 rw [OracleComp.tsum_prEvent_bind_mul,
                   OracleComp.tsum_prEvent_bind_mul]

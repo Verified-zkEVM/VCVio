@@ -126,7 +126,7 @@ local instance : FinEnum Bool where
   card := 2
   equiv :=
     { toFun := fun b => if b then ⟨1, by decide⟩ else ⟨0, by decide⟩
-      invFun := fun i => i.1 = 1
+      invFun := fun i => i.val = 1
       left_inv := by
         intro b
         cases b <;> rfl
