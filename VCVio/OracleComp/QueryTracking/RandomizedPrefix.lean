@@ -356,4 +356,37 @@ theorem run_logged_le_of_deterministic [UniformAnswerMeasure (D →ₒ Y)]
     withCacheOverlay, StateT.run'_eq, prEvent_map]
   exact h d hd hs
 
+/-- The operational logged prefix exposes the same answers, in the same order,
+as the instrumented lazy oracle. This includes all reads made by inlined handlers.
+The continuation receives the very table that produced those answers. -/
+theorem run_logged (p : Program D Y X) (finish : X → Log D Y → Program D Y R)
+    (cache : Cache D Y) (log : Log D Y) :
+    run (logged p finish log) cache =
+      randomOracleLoggedRun p cache >>= fun z =>
+        run (finish z.1.1 (log ++ z.1.2)) z.2 := by
+  induction p using OracleComp.inductionOn generalizing cache log with
+  | pure x => simp [randomOracleLoggedRun]
+  | query_bind t k ih =>
+    cases t with
+    | inl n =>
+      rw [logged_coin, run_coin, randomOracleLoggedRun_bind,
+        randomOracleLoggedRun_uniformQuery]
+      simp only [bind_assoc, bind_map_left, List.nil_append, ih]
+      rfl
+    | inr t =>
+      rw [logged_hash, run_hash, randomOracleLoggedRun_bind, randomOracleLoggedRun_hashQuery]
+      simp only [bind_assoc, bind_map_left, ih, List.append_assoc]
+
+omit [DecidableEq D] [SampleableType Y] in
+/-- Recording an ordered read history adds no calls and erases no calls. -/
+theorem isQueryBoundP_logged_iff (p : Program D Y X) (log : Log D Y) (m : ℕ) :
+    IsQueryBoundP (logged p (fun x l => pure (x, l)) log) (·.isRight) m ↔
+      IsQueryBoundP p (·.isRight) m := by
+  induction p using OracleComp.inductionOn generalizing m log with
+  | pure x => simp
+  | query_bind t k ih =>
+    cases t with
+    | inl n => simp only [logged_coin, isQueryBoundP_query_bind_iff, ih]
+    | inr t => simp only [logged_hash, isQueryBoundP_query_bind_iff, ih]
+
 end OracleComp.RandomizedPrefix
