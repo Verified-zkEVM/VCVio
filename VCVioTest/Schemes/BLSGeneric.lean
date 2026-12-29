@@ -24,7 +24,7 @@ with 191 elements, an adversary making no queries meets the unconditional BLS bo
 
 public section
 
-open OracleComp OracleSpec GroupModel GroupModel.Interaction
+open OracleComp OracleSpec GroupModel GroupModel.Interaction GroupModel.LinearFunctional
 open scoped ENNReal
 
 namespace BLSGenericTest
@@ -70,8 +70,8 @@ theorem scaledSignature_sign_budget (input : Message Unit (fun _ : PSort => Hand
 /-- Real execution queries the two BLS oracles and returns twice the signing reply. -/
 theorem scaledSignature_real_main (pk : K × K) :
     (scaledSignature.toUnforgeableAdversary (LinearMap.mul K K) 1 1).main pk = (do
-      let _ ← (BLS.AGM.rawSpec Bool K).query (.inl (.inr false))
-      let sig : K ← (BLS.AGM.rawSpec Bool K).query (.inr false)
+      let _ ← (weightedInterfaceSpec Bool Bool K).query (.inl (.inr false))
+      let sig : K ← (weightedInterfaceSpec Bool Bool K).query (.inr false)
       pure (true, (2 : K) • sig)) := by
   simp only [BLS.Generic.Adversary.toUnforgeableAdversary, lookupMessage,
     List.headD_eq_head?_getD, List.head?_map, HandleAdversary.run, run, scaledSignature,
@@ -121,7 +121,8 @@ theorem dlog11_pairing_bound :
     (by simpa only [LinearMap.mul_apply', one_mul] using (one_ne_zero : (1 : K) ≠ 0))
     _ 1 ?_).trans
   · norm_num [ZMod.card, Nat.choose]
-  · exact ⟨by decide, fun _ => trivial⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => trivial⟩
 
 /-- The concrete adversary's good reduction spends at most seven group operations. -/
 theorem scaledSignature_goodProgram_budget :

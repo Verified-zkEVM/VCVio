@@ -13,47 +13,54 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 # The tweak-discipline bridge, over an abstract challenge oracle
 
 The rejection-on-arrival games and the source-final-validity games differ only in how they enforce
-the tweak discipline: the first refuses a violating query, the second answers it and poisons a
-sticky bit that the winning condition conjoins. Relating them is the same argument every time, and
-this file states it once.
+the tweak discipline. The first refuse a violating query. The second answer it and clear a sticky
+validity bit that the winning condition conjoins. Relating the two is the same argument for every
+game, and this file states it once. The prefix `roa` in the names below stands for
+rejection-on-arrival.
 
 A challenge oracle of either presentation is determined by what it draws (`draw`), what it records
 (`entry`), what it answers (`resp`), and how the discipline reads a tweak off a query
-(`tweakOfQuery`) and off a recorded entry (`tweakOfHist`). The two presentations then differ only in
-what they do when the discipline is violated: `roaChallengeOracle` refuses, `monitorChallengeOracle`
-answers and records. Everything else — the collection halves, the wrapper that converts an
-adversary, the coupling invariant, and the run-level agreement — is shared.
+(`tweakOfQuery`) and off a recorded entry (`tweakOfHist`). The two presentations then differ only
+in what they do when a query breaks the discipline: `roaChallengeOracle` refuses it, and
+`monitorChallengeOracle` answers and records it. Everything else is shared: the collection oracles,
+the wrapper that converts an adversary, the coupling invariant, and the agreement of whole runs.
 
 The parameters are the *data* of a challenge oracle, not an opaque handler with equational
-hypotheses. Both oracles are defined here, so a game relates itself to this file by an equation
-between two definitions rather than by re-deriving the argument.
+hypotheses. Because this file defines both oracles, a game relates itself to this file by an
+equation between two definitions, without repeating the argument.
 
 ## Main definitions
 
-- `roaChallengeOracle`, `roaOracles` — the rejection-on-arrival presentation
-- `monitorChallengeOracle`, `monitorOracles` — the source-final-validity presentation
-- `toMonitorOracles` — the wrapper: run the rejection test against a replica of the two tweak
-  histories and decline to forward a query that would poison the monitor
-- `Coupled` — the replica mirrors both monitor histories and the monitor is unpoisoned
+* `TweakableHash.ToFinalValidity.roaChallengeOracle`, `TweakableHash.ToFinalValidity.roaOracles`:
+  the rejection-on-arrival presentation.
+* `TweakableHash.ToFinalValidity.monitorChallengeOracle`,
+  `TweakableHash.ToFinalValidity.monitorOracles`: the source-final-validity presentation.
+* `TweakableHash.ToFinalValidity.toMonitorOracles`: the wrapper. It runs the rejection test against
+  its own copy of the two tweak histories and does not forward a query that would clear the
+  validity bit.
+* `TweakableHash.ToFinalValidity.Coupled`: the copy matches both histories of the monitor, and the
+  validity bit is set.
 
 ## Main statements
 
-- `fused_project_step`, `fused_preserves_coupled` — the two per-query facts the coupling rests on
-- `run_toMonitor_bind_eq` — a whole selection phase run against the wrapper, followed by any
-  continuation that ignores a valid monitor, equals the rejection-on-arrival run followed by the
-  corresponding continuation
+* `TweakableHash.ToFinalValidity.fused_project_step`,
+  `TweakableHash.ToFinalValidity.fused_preserves_coupled`: the two facts about one query on which
+  the coupling rests.
+* `TweakableHash.ToFinalValidity.run_toMonitor_bind_eq`: a whole selection phase run against the
+  wrapper, followed by any continuation that ignores a valid monitor, equals the
+  rejection-on-arrival run followed by the corresponding continuation.
 
-`run_toMonitor_bind_eq` is stated for arbitrary continuations, so a game obtains its
-experiment-level bridge by supplying its two winning conditions and the fact that they agree once
+`run_toMonitor_bind_eq` holds for arbitrary continuations. A game obtains its experiment-level
+equality by supplying its two winning conditions and the fact that they agree whenever
 `SourceFinalValidity.State.valid` holds.
 
 ## References
 
-- Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
+* [HK22] Hülsing and Kudinov, *Recovering the Tight Security Proof of SPHINCS+*,
   [ePrint 2022/346](https://eprint.iacr.org/2022/346), Def. 2, Def. 3 and Def. 7.
-- Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+, Formally
-  Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6 for the `VQS_t`
-  presentation the source-final-validity games render.
+* [BDHMS24] Barbosa, Dupressoir, Hülsing, Meijers and Strub, *A Tight Security Proof for SPHINCS+,
+  Formally Verified*, [ePrint 2024/910](https://eprint.iacr.org/2024/910), Fig. 5 and Fig. 6 for
+  the `VQS_t` presentation that the source-final-validity games follow.
 -/
 
 public section
@@ -260,30 +267,23 @@ theorem fused_project_step [DecidableEq Tweak]
         (project s) := by
   obtain ⟨⟨twsChal, twsColl⟩, ⟨qsChal, cs, valid⟩⟩ := s
   obtain ⟨h1, h2, h3⟩ := hs
-  simp only at h1 h2 h3
-  subst h1; subst h2; subst h3
-  cases t with
-  | inl q =>
-    rw [fused_run]
-    simp [toMonitorOracles, monitorOracles, roaOracles, project, QueryImpl.ofLift_apply,
+  dsimp only at h1 h2 h3
+  subst h1 h2 h3
+  rw [fused_run]
+  rcases t with q | tm | q
+  · simp [toMonitorOracles, monitorOracles, roaOracles, project, QueryImpl.ofLift_apply,
       Functor.map_map]
-  | inr t =>
-    cases t with
-    | inl tm =>
-      rw [fused_run]
-      simp [toMonitorOracles, monitorOracles, roaOracles, project,
-        toMonitorChallengeOracle, roaChallengeOracle, monitorChallengeOracle, Refuses,
-        SourceFinalValidity.State.recordTarget, tweakFresh_map_iff,
-        StateT.run_bind, Functor.map_map, hcoh]
-      split <;> simp [Functor.map_map]
-    | inr q =>
-      rw [fused_run]
-      simp [toMonitorOracles, monitorOracles, roaOracles, project,
-        toMonitorCollectionOracle, TweakableHash.collectionOracle,
-        SourceFinalValidity.collectionOracle,
-        SourceFinalValidity.State.recordCollection, tweakReserved_map_iff,
-        StateT.run_bind, Functor.map_map]
-      split <;> simp
+  · simp [toMonitorOracles, monitorOracles, roaOracles, project,
+      toMonitorChallengeOracle, roaChallengeOracle, monitorChallengeOracle, Refuses,
+      SourceFinalValidity.State.recordTarget, tweakFresh_map_iff,
+      StateT.run_bind, Functor.map_map, hcoh]
+    split <;> simp [Functor.map_map]
+  · simp [toMonitorOracles, monitorOracles, roaOracles, project,
+      toMonitorCollectionOracle, TweakableHash.collectionOracle,
+      SourceFinalValidity.collectionOracle,
+      SourceFinalValidity.State.recordCollection, tweakReserved_map_iff,
+      StateT.run_bind, Functor.map_map]
+    split <;> simp
 
 /-- One step of the fused handler stays coupled. The wrapper suppresses exactly the queries that
 would poison the monitor, so the monitor's validity bit survives every reachable step. -/
@@ -295,32 +295,25 @@ theorem fused_preserves_coupled [DecidableEq Tweak]
       Coupled tweakOfHist z.2 := by
   obtain ⟨⟨twsChal, twsColl⟩, ⟨qsChal, cs, valid⟩⟩ := s
   obtain ⟨h1, h2, h3⟩ := hs
-  simp only at h1 h2 h3
-  subst h1; subst h2; subst h3
-  cases t with
-  | inl q =>
-    rw [fused_run]
-    simp [toMonitorOracles, monitorOracles, Coupled, QueryImpl.ofLift_apply, Functor.map_map]
-  | inr t =>
-    cases t with
-    | inl tm =>
-      rw [fused_run]
-      by_cases hrej : numTargets ≤ qsChal.length ∨
-          ¬ TweakFresh tweakOfHist qsChal twsColl (tweakOfQuery tm)
-      · simp [toMonitorOracles, monitorOracles, toMonitorChallengeOracle, Refuses,
-          tweakFresh_map_iff, Coupled, hrej]
-      · rw [not_or, not_not, Nat.not_le] at hrej
-        simp [toMonitorOracles, monitorOracles, toMonitorChallengeOracle,
-          monitorChallengeOracle, Refuses,
-          SourceFinalValidity.State.recordTarget, tweakFresh_map_iff, Coupled,
-          Nat.not_le.mpr hrej.1, hrej.1, hrej.2, List.map_append, Functor.map_map, hcoh]
-    | inr q =>
-      rw [fused_run]
-      by_cases hrej : TweakReserved tweakOfHist qsChal q.2.1 <;>
-        simp [toMonitorOracles, monitorOracles, toMonitorCollectionOracle,
-          SourceFinalValidity.collectionOracle,
-          SourceFinalValidity.State.recordCollection, tweakReserved_map_iff, Coupled, hrej,
-          Functor.map_map]
+  dsimp only at h1 h2 h3
+  subst h1 h2 h3
+  rw [fused_run]
+  rcases t with q | tm | q
+  · simp [toMonitorOracles, monitorOracles, Coupled, QueryImpl.ofLift_apply, Functor.map_map]
+  · by_cases hrej : numTargets ≤ qsChal.length ∨
+        ¬ TweakFresh tweakOfHist qsChal twsColl (tweakOfQuery tm)
+    · simp [toMonitorOracles, monitorOracles, toMonitorChallengeOracle, Refuses,
+        tweakFresh_map_iff, Coupled, hrej]
+    · rw [not_or, not_not, Nat.not_le] at hrej
+      simp [toMonitorOracles, monitorOracles, toMonitorChallengeOracle,
+        monitorChallengeOracle, Refuses,
+        SourceFinalValidity.State.recordTarget, tweakFresh_map_iff, Coupled,
+        Nat.not_le.mpr hrej.1, hrej.1, hrej.2, List.map_append, Functor.map_map, hcoh]
+  · by_cases hrej : TweakReserved tweakOfHist qsChal q.2.1 <;>
+      simp [toMonitorOracles, monitorOracles, toMonitorCollectionOracle,
+        SourceFinalValidity.collectionOracle,
+        SourceFinalValidity.State.recordCollection, tweakReserved_map_iff, Coupled, hrej,
+        Functor.map_map]
 
 /-! ## The bridge -/
 

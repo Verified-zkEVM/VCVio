@@ -12,17 +12,38 @@ public import VCVio.OracleComp.QueryTracking.QueryBound
 /-!
 # Asymmetric Encryption Schemes: One-Time IND-CPA
 
-This file contains the standard two-phase one-time IND-CPA game and its advantage, the
-fixed-branch experiment `IND_CPA_OneTime_Experiment` that the game runs at its hidden bit, and
-admissibility of an adversary for a leakage function.
+This file defines the two-phase one-time IND-CPA game for a public-key encryption scheme. The
+challenger samples a uniform bit `b` and a key pair, and gives the public key to the adversary,
+which chooses two messages. The challenger encrypts the first message when `b = true` and the
+second when `b = false`. The adversary sees the ciphertext and outputs a guess `b'`, and the game
+returns `true` when `b' = b`. The advantage is the Boolean bias `|Pr[b' = b] - Pr[b' ≠ b]|` of
+the game under a `ProbCompRuntime`; when the game never fails this is `2 * |Pr[b' = b] - 1/2|`,
+twice the textbook advantage. The file also defines the experiment
+`IND_CPA_OneTime_Experiment` at a fixed bit and admissibility of an adversary for a leakage
+function.
 
 At the `ProbComp` runtime the advantage is the distance between the two fixed-branch experiments
 (`IND_CPA_OneTime_Advantage_eq_boolDist`), the one-time form of
-`IND_CPA_Advantage_eq_boolDist_LR`. The game places no restriction on the chosen messages, so
-against a scheme whose ciphertexts reveal something about the message, such as its length, an
-adversary can choose two messages that differ in it. Security of such a scheme is stated for
-adversaries that are admissible for that leakage (`IND_CPA_OneTime_Adversary.IsAdmissible`),
-the pairs `LeftOrRight.oracle` accepts.
+`AsymmEncAlg.IND_CPA_Advantage_eq_boolDist_LR`. The game places no restriction on the chosen
+messages. Against a scheme whose ciphertexts reveal something about the message, such as its
+length, an adversary can choose two messages that differ in it. Security of such a scheme is
+stated for adversaries that are admissible for that leakage
+(`AsymmEncAlg.IND_CPA_OneTime_Adversary.IsAdmissible`), the pairs `LeftOrRight.oracle` accepts.
+
+## Main definitions
+
+* `AsymmEncAlg.IND_CPA_OneTime_Adversary`: a two-phase adversary, `chooseMessages` and
+  `distinguish`.
+* `AsymmEncAlg.IND_CPA_OneTime_Experiment`: the experiment at a fixed bit, returning the guess.
+* `AsymmEncAlg.IND_CPA_OneTime_Game`, `AsymmEncAlg.IND_CPA_OneTime_Advantage`: the hidden-bit game
+  and its Boolean bias.
+* `AsymmEncAlg.IND_CPA_OneTime_Adversary.IsAdmissible`: the adversary only chooses pairs of
+  messages with equal leakage.
+
+## Main statements
+
+* `AsymmEncAlg.IND_CPA_OneTime_Advantage_eq_boolDist`: in `ProbComp`, the advantage is the
+  distance between the probabilities that the two fixed-bit experiments output `true`.
 -/
 
 @[expose] public section
@@ -39,7 +60,10 @@ section IND_CPA_TwoPhase
 
 variable {ι : Type} {spec : OracleSpec ι}
 
-/-- Two-phase adversary for IND-CPA security. -/
+/-- A two-phase one-time IND-CPA adversary. `chooseMessages` receives the public key and
+outputs two challenge messages and a state; `distinguish` receives the state and the challenge
+ciphertext and guesses which message was encrypted (`true` for the first). Both phases run in the
+scheme's monad `m`. -/
 structure IND_CPA_OneTime_Adversary (encAlg : AsymmEncAlg m M PK SK C) where
   /-- State carried from the message-choice phase to the distinguishing phase. -/
   State : Type
@@ -61,9 +85,9 @@ def IND_CPA_OneTime_Experiment {encAlg : AsymmEncAlg m M PK SK C}
 variable {encAlg : AsymmEncAlg (OracleComp spec) M PK SK C}
   (adv : IND_CPA_OneTime_Adversary encAlg)
 
-/-- One-time IND-CPA experiment for an asymmetric encryption algorithm:
-sample keys, let the adversary choose challenge messages, encrypt one branch, and return whether
-the adversary guessed the hidden bit. -/
+/-- The one-time IND-CPA game: sample a uniform bit `b` through `runtime`, generate keys, let the
+adversary choose two messages, encrypt the first if `b = true` and the second otherwise, and
+return `true` when the adversary's guess equals `b`. -/
 noncomputable def IND_CPA_OneTime_Game
     (runtime : ProbCompRuntime (OracleComp spec)) : OracleComp spec Bool := do
   let b : Bool ← runtime.liftProbComp ($ᵗ Bool)
@@ -74,7 +98,9 @@ noncomputable def IND_CPA_OneTime_Game
   let b' ← adv.distinguish state c
   return (b == b')
 
-/-- One-time IND-CPA advantage: the Boolean bias `Measure.boolBias` of `IND_CPA_OneTime_Game`. -/
+/-- The one-time IND-CPA advantage: the Boolean bias `|Pr[b' = b] - Pr[b' ≠ b]|` of
+`IND_CPA_OneTime_Game` under `runtime` (`Measure.boolBias`). When the game never fails this is
+`2 * |Pr[b' = b] - 1/2|`, twice the textbook advantage. -/
 noncomputable def IND_CPA_OneTime_Advantage
     (encAlg : AsymmEncAlg (OracleComp spec) M PK SK C)
     (runtime : ProbCompRuntime (OracleComp spec))

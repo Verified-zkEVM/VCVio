@@ -15,21 +15,46 @@ import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.GCongr
 
 /-!
-# A second-moment bound for counted Bernoulli trials
+# A quadratic reserve for Bernoulli trials
 
-Write n for the number of trials so far, v for their successes, and p for their common success rate.
-The centered count v/p - n has mean-zero increments with variance (1-p)/p.
-A quadratic function of the centered count therefore has a fixed expected cost per fresh trial.
+This file proves the real-number identities behind a second-moment bound for Bernoulli trials. A
+*trial* succeeds with probability `p`. Write `n` for the number of trials so far and `v` for the
+number of successes among them. The *centered count* `v / p - n` changes on each trial by
+`(1 - p) / p` on a success and by `-1` on a failure: an increment with mean `0` and variance
+`(1 - p) / p`.
+
+The *reserve* `α * n + β * (v / p - n) ^ 2` combines a linear term in the trial count with a
+quadratic term in the centered count. One more trial raises its expected value by exactly
+`α + β * ((1 - p) / p)`, whatever the counts so far (`OracleComp.BernoulliMoment.step`). The file
+has no probability theory: the expectation over the outcome of one trial is written out as
+`p * (value on success) + (1 - p) * (value on failure)`. `AdaptiveMoment.lean` turns the identity
+into a statement about the expected reserve of a computation that counts trials and stops
+adaptively (`OracleComp.BernoulliMoment.run_reserve`).
+
+## Main definitions
+
+* `OracleComp.BernoulliMoment.reserve p α β v n`: the reserve `α * n + β * (v / p - n) ^ 2`.
+
+## Main statements
+
+* `OracleComp.BernoulliMoment.step`: one more trial raises the expected reserve by
+  `α + β * ((1 - p) / p)`.
+* `OracleComp.BernoulliMoment.covers`: for suitable coefficients that depend on a cap `q ≥ n`,
+  the reserve is at least `(v / p) * c + (1 - p) * (v / p) ^ 2` for every `c ≤ n`.
 -/
 
 public section
 
 namespace OracleComp.BernoulliMoment
 
-/-- Linear credit for the trial count plus a reserve for deviations from its mean. -/
+/-- The reserve `α * n + β * (v / p - n) ^ 2` after `n` trials with `v` successes and success
+probability `p`: a linear term in the trial count plus a quadratic term in the centered count
+`v / p - n`. -/
 noncomputable def reserve (p α β v n : ℝ) : ℝ := α * n + β * (v / p - n) ^ 2
 
-/-- One Bernoulli trial consumes the same expected credit at every previous count. -/
+/-- For `p ≠ 0`, one more trial raises the expected reserve by `α + β * ((1 - p) / p)`, whatever
+the counts so far. With probability `p` the trial succeeds and the counts become
+`(v + 1, n + 1)`; with probability `1 - p` they become `(v, n + 1)`. -/
 theorem step {p : ℝ} (hp : p ≠ 0) (α β v n : ℝ) :
     p * reserve p α β (v + 1) (n + 1) + (1 - p) * reserve p α β v (n + 1) =
       reserve p α β v n + (α + β * ((1 - p) / p)) := by
@@ -37,17 +62,20 @@ theorem step {p : ℝ} (hp : p ≠ 0) (α β v n : ℝ) :
   field_simp
   ring
 
-/-- The reserve starts at zero, even if no trials occur. -/
+/-- The reserve is `0` at zero successes and zero trials. -/
 @[simp] theorem initial (p α β : ℝ) : reserve p α β 0 0 = 0 := by
   simp [reserve]
 
-/-- Positive coefficients give a nonnegative reserve on every reachable count. -/
+/-- With `0 ≤ α`, `0 ≤ β` and `0 ≤ n`, the reserve is nonnegative. -/
 theorem nonneg {p α β v n : ℝ} (ha : 0 ≤ α) (hb : 0 ≤ β) (hn : 0 ≤ n) :
     0 ≤ reserve p α β v n :=
   add_nonneg (mul_nonneg ha hn) (mul_nonneg hb (sq_nonneg _))
 
-/-- A bounded run can pay for the product of its success count and its occupied count.
-The scale and its reciprocal trade linear credit against the cost of fluctuations. -/
+/-- Let `0 < p ≤ 1`, `0 ≤ v`, and `c ≤ n ≤ q` with `0 ≤ n`. Then the reserve with linear
+coefficient `(2 - p + 3 * invScale / 2) * q` and quadratic coefficient `1 - p + 3 * scale / 2` is at
+least `(v / p) * c + (1 - p) * (v / p) ^ 2`, where `v / p` is the success count divided by the
+success probability. The nonnegative numbers `scale` and `invScale` are reciprocals; a larger
+`scale` moves weight from the linear term to the quadratic term. -/
 theorem covers {p v c n q scale invScale : ℝ} (hp : 0 < p) (hp1 : p ≤ 1)
     (hv : 0 ≤ v) (hn : 0 ≤ n) (hc : c ≤ n) (hq : n ≤ q)
     (hs : 0 ≤ scale) (hi : 0 ≤ invScale) (recip : invScale * scale = 1) :

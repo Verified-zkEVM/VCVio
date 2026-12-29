@@ -12,11 +12,18 @@ import ToCslib.MeasureTheory.Measure.Coupling.Bind
 /-!
 # A common random continuation after domination until bad
 
-Whole-run domination retains the result and the complete service state.
-A common random continuation may inspect both before choosing its output.
-The original bad event remains an alternative after that continuation.
-Its mass is retained because `ProbComp` continuations are lossless, including when an error is
-returned as ordinary data.
+This file proves `QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_bind_le_map_or_bad`, which
+extends the event form of domination until bad
+(`QueryImpl.DominatedUntilBad.prEvent_simulateQ_run_le_map_or_bad`) by a random continuation.
+Suppose `impl₁` is dominated by `impl₂` until `bad` through `f`, and run the same continuation
+`F : α × σ₂ → ProbComp γ` on the output and final state of each run, with the final state of
+the run of `impl₁` mapped through `f`. The continuation may read the whole state. Then an event
+of the result after the run of `impl₂` has at most the probability of the same event, or `bad`
+of the final state, after the run of `impl₁`.
+
+The bound uses that a `ProbComp` continuation never fails: it keeps the probability of the bad
+final states unchanged. A continuation that reports an error as an ordinary return value is
+covered.
 -/
 
 public section
@@ -25,10 +32,11 @@ open OracleComp MeasureTheory
 
 namespace QueryImpl.DominatedUntilBad
 
-/-- After the same lossless random continuation, an event in the second run is bounded by
-that event or the original bad final state in the first run.
-The continuation may inspect the complete returned result and mapped service state.
--/
+/-- If `impl₁` is dominated by `impl₂` until `bad` through `f` and preserves `inv` and `bad`, run
+the same continuation `F` on the output and final state of each run, with the final state of the
+run of `impl₁` mapped through `f`. From a state `s` satisfying `inv`, an event of the result after
+the run of `impl₂` from `f s` has at most the probability of the same event, or `bad` of the
+final state, after the run of `impl₁` from `s`. `F` may read the whole state. -/
 theorem prEvent_simulateQ_run_bind_le_map_or_bad
     {ι : Type} {spec : OracleSpec ι} {σ₁ σ₂ α γ : Type}
     {impl₁ : QueryImpl spec (StateT σ₁ ProbComp)}
@@ -48,7 +56,8 @@ theorem prEvent_simulateQ_run_bind_le_map_or_bad
   let second := (simulateQ impl₂ oa).run (f s)
   let φ : α × σ₁ → α × σ₂ := fun z => (z.1, f z.2)
   let good : Set (α × σ₁) := {z | ¬bad z.2}
-  -- The existing theorem supplies domination for every event of the entire joint state.
+  -- `prEvent_simulateQ_run_map_and_not_bad_le` gives domination for every event of the joint
+  -- output and state.
   have hμ : Measure.map φ ((𝒟[first]).restrict good) ≤ 𝒟[second] := by
     refine Measure.le_iff.2 fun A _ => ?_
     rw [Measure.map_apply Measurable.of_discrete MeasurableSet.of_discrete,

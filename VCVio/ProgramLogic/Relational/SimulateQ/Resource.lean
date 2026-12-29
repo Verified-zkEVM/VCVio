@@ -8,20 +8,52 @@ module
 
 public import VCVio.ProgramLogic.Relational.SimulateQ.StateDependent
 public import VCVio.OracleComp.EvalDist.Sum
+import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 
 /-!
-# Resource-charged and averaged-state bad-event bounds
+# Bounds on the probability of a bad event
 
-Over a state `σ × Bool` whose flag records a bad event, these results bound the probability that
-the flag is set at the end of a run, rather than leaving it as an additive remainder the way the
-identical-until-bad bounds do.
+This file bounds the probability that a single run of a handler ends with a bad event. For the
+flag bounds the handler's state is `σ × Bool`, where the flag records a bad event.
+`prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry` takes instead a set `bad` of
+states of a handler over `σ`. The identical-until-bad bounds of `SimulateQ/UntilBad.lean` and
+`SimulateQ/StateDependent.lean` leave this probability as an additive term. The results here
+bound it.
 
-* `prEvent_bad_simulateQ_run_le_expectedQuerySlack` charges each charged query a flip cost
-  `R s · ε` at the state it fires from, and bounds the bad mass by the resulting
-  `expectedQuerySlack`.
-* `avgBadM` averages the bad mass against a state measure `ν` instead of a fixed state. It
-  telescopes through the free monad like `expectedQuerySlack`, with the read charge taken
-  against the law of the state rather than at a single state.
+* `prEvent_bad_simulateQ_run_le_expectedQuerySlack` assumes that each charged query from a good
+  state `(s, false)` sets the flag with probability at most `R s * ε`, and bounds the
+  probability of a set flag by the resulting `expectedQuerySlack`.
+* `prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry` is the same bound for the
+  handler `QueryImpl.withBadEntry`, which sets a flag at each step from outside a set of states
+  `bad` into it. Its flag records that the run entered `bad` from outside it.
+* `prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry` bounds the probability that a
+  run from a state outside `bad` ends in `bad` by the same slack.
+* `avgBadM` averages the probability of a set flag over starting states with a weight function
+  `ν`, instead of fixing one starting state. It splits off one query at a time like
+  `expectedQuerySlack`, with the weights after the query given by `postStepJointM` and
+  `postStepOutM`.
+
+All declarations below are in the namespace `OracleComp.ProgramLogic.Relational`.
+
+## Main definitions
+
+* `avgBadM impl ν oa`: the sum over starting states `p` of `ν p` times the probability that
+  `(simulateQ impl oa).run p` ends with the flag set.
+* `postStepJointM impl ν t`: the weight on answer-state pairs after one query `t` from the
+  weighted states `ν`.
+* `postStepOutM impl ν t u`: the same weight on states, for the answer `u`.
+
+## Main statements
+
+* `prEvent_bad_simulateQ_run_le_expectedQuerySlack`: the probability that the flag is set at the
+  end of a run from a good state is at most `expectedQuerySlack` with slack `R s * ε`.
+* `prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry`: the probability that a run of
+  `QueryImpl.withBadEntry` from `(s, false)` enters `bad` from outside it is at most the same
+  slack for `QueryImpl.withBadEntry`.
+* `prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry`: the probability that a run from
+  a state outside `bad` ends in `bad` is at most the same slack for `QueryImpl.withBadEntry`.
+* `avgBadM_query_bind_eq_tsum_output`: `avgBadM` of `query t >>= cont` is the sum over answers
+  `u` of `avgBadM` of `cont u` with the weights `postStepOutM impl ν t u`.
 -/
 
 public section
@@ -31,13 +63,13 @@ open scoped OracleSpec.PrimitiveQuery
 
 namespace OracleComp.ProgramLogic.Relational
 
-/-! ## Single-world resource-charged bad accumulator
+/-! ## Bad-flag bound for a single run
 
-A charged query from a good state `(s, false)` may raise the flag with mass at most `R s · ε`;
-a free query never raises it. The bad mass at the end of a run is then at most
-`expectedQuerySlack impl charged (fun s => R s · ε)`, which the resource folds
-`expectedQuerySlack_resource_le` / `expectedQuerySlack_expected_resource_le` turn into a
-closed form. -/
+A charged query from a good state `(s, false)` may set the flag with probability at most
+`R s · ε`, and a free query never sets it. The probability that the flag is set at the end of a
+run is then at most `expectedQuerySlack impl charged (fun s => R s · ε)`, which
+`expectedQuerySlack_resource_le` and `expectedQuerySlack_expected_resource_le` bound in closed
+form. -/
 
 section SingleWorldResourceBad
 
@@ -45,17 +77,19 @@ variable {ι : Type} {spec : OracleSpec ι}
 variable {ι' : Type} {spec' : OracleSpec ι'} [AnswerMeasure spec']
 variable {σ γ : Type}
 
-/-- **Single-world resource-charged bad accumulator.**
+/-- **Bad-flag bound for a single run, charged per query.**
 
-For `simulateQ impl oa` over a state `σ × Bool` (resource `σ`, never-reset bad flag), if
+For `simulateQ impl oa` over a state `σ × Bool` (a state `σ` that carries the resource `R` and a
+bad flag that is never reset), if
 
-* every charged step from `(s, false)` raises the flag with mass at most `R s · ε` beyond the
-  bad mass its good post-states carry forward (`h_charged_step`), while
-* every free step carries forward only the bad mass of its good post-states
-  (`h_free_step`),
+* for every continuation `k`, a charged step from `(s, false)` followed by `k` ends with the flag
+  set with probability at most `R s · ε` plus the expected probability that `k` sets it from
+  the good states after the step (`h_charged_step`), and
+* a free step followed by `k` ends with the flag set with probability at most the expected
+  probability that `k` sets it from the good states after the step (`h_free_step`),
 
-then the probability the flag is set after the whole run from a good state is at most the
-resource-weighted query slack `expectedQuerySlack impl charged (fun s => R s * ε) oa qS (s, false)`.
+then the probability that the flag is set after the whole run from a good state is at most
+`expectedQuerySlack impl charged (fun s => R s * ε) oa qS (s, false)`.
 
 Both step premises quantify over an *arbitrary* continuation `k`, so a concrete handler
 discharges them once per query kind rather than once per computation. `R` and `ε` enter only
@@ -103,6 +137,114 @@ theorem prEvent_bad_simulateQ_run_le_expectedQuerySlack
         refine (h_free_step t s h _).trans (wp_mono _ fun z => ?_)
         simpa only [h, ↓reduceIte] using hpt z
 
+/-- A step followed by a continuation sets the flag with probability at most the probability
+that the step sets it, plus the expected probability that the continuation sets it from the
+unflagged outputs of the step. -/
+private lemma prEvent_flag_bind_le {β δ : Type} (mx : OracleComp spec' (β × σ × Bool))
+    (k : β × σ × Bool → OracleComp spec' (δ × σ × Bool)) :
+    Pr{let z ← mx >>= k}[z.2.2 = true] ≤ Pr{let z ← mx}[z.2.2 = true] +
+      wp mx fun z => if z.2.2 then 0 else Pr{let w ← k z}[w.2.2 = true] := by
+  rw [prEvent_eq_wp_indicator (mx >>= k), wp_bind, prEvent_eq_wp_indicator mx, ← wp_add]
+  refine wp_mono _ fun ⟨v, s, b⟩ => ?_
+  rw [← prEvent_eq_wp_indicator]
+  cases b <;> simp [prEvent_le_one]
+
+/-- **Bad-entry flag bound, charged per query.**
+
+Let `bad` be a set of states of a handler `impl` over `σ`. Suppose that a charged query from a
+state `s` outside `bad` leads into `bad` with probability at most `R s * ε` (`h_charged`).
+Suppose also that a free query from a state outside `bad` never leads into `bad` (`h_free`). Run
+the handler `impl.withBadEntry bad` on a computation making at most `qS` charged queries, from
+`(s, false)`. It ends with the flag set with probability at most
+`expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false)`.
+
+The flag of `QueryImpl.withBadEntry` records that the run entered `bad` from outside it, at some
+step. This is the event that identical-until-bad arguments use. It follows from
+`prEvent_bad_simulateQ_run_le_expectedQuerySlack` applied to `withBadEntry`. -/
+theorem prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry
+    (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop) [DecidablePred bad]
+    (charged : spec.Domain → Prop) [DecidablePred charged] (R : σ → ℝ≥0∞) (ε : ℝ≥0∞)
+    (h_charged : ∀ (t : spec.Domain) (s : σ), charged t → ¬ bad s →
+      Pr{let z ← (impl t).run s}[bad z.2] ≤ R s * ε)
+    (h_free : ∀ (t : spec.Domain) (s : σ), ¬ charged t → ¬ bad s →
+      Pr{let z ← (impl t).run s}[bad z.2] = 0)
+    (oa : OracleComp spec γ) {qS : ℕ} (h_qb : oa.IsQueryBoundP charged qS) (s : σ) :
+    Pr{let z ← (simulateQ (impl.withBadEntry bad) oa).run (s, false)}[z.2.2 = true] ≤
+      expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false) := by
+  -- From `(s, false)`, the lifted step sets the flag only if `impl` enters `bad` from `s`.
+  have hflag (t : spec.Domain) (s : σ) {c : ℝ≥0∞}
+      (h : ¬ bad s → Pr{let z ← (impl t).run s}[bad z.2] ≤ c) :
+      Pr{let z ← (impl.withBadEntry bad t).run (s, false)}[z.2.2 = true] ≤ c := by
+    by_cases hb : bad s <;> simp_all
+  exact prEvent_bad_simulateQ_run_le_expectedQuerySlack (impl.withBadEntry bad) charged R ε
+    (fun t s ht k => (prEvent_flag_bind_le _ k).trans
+      (add_le_add_left (hflag t s (h_charged t s ht)) _))
+    (fun t s ht k => (prEvent_flag_bind_le _ k).trans
+      ((add_le_add_left (hflag t s fun h => (h_free t s ht h).le) _).trans_eq (zero_add _)))
+    oa h_qb s
+
+/-- **Bad-event bound for a set of states, charged per query.**
+
+Let `bad` be a set of states of a handler `impl` over `σ`. Suppose that a charged query from a
+state `s` outside `bad` leads into `bad` with probability at most `R s * ε` (`h_charged`).
+Suppose also that a free query from a state outside `bad` never leads into `bad` (`h_free`). Then
+a run of a computation making at most `qS` charged queries, from a state `s` outside `bad`, ends
+in `bad` with probability at most
+`expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false)`.
+
+It follows from `prEvent_bad_simulateQ_run_le_expectedQuerySlack` applied to `withBadEntry`: a run
+that ends in `bad` has set the flag. The flag form is
+`prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry`. The bound needs no monotonicity
+of `bad`: the run may leave `bad` and enter it again. If `bad` is monotone (no step leaves it),
+then "the final state is in `bad`" is the event "the run ever entered `bad`". This is the
+monotone-predicate setting of prEvent_bad_simulateQ_le_q_mul in Google DeepMind's
+code-verification repository at `808b4b7` (`Computational/Proofs/GameHop/Fel.lean`).
+
+Related bounds:
+
+* DeepMind's prEvent_bad_simulateQ_le_q_mul charges a constant `δ` from the states outside `bad`
+  that satisfy an invariant `I`. When `I` does not depend on the budget, it follows from the
+  constant-slack case of this bound for the set `fun s => bad s ∨ ¬ I s`. There
+  `expectedQuerySlack_const_le_queryBudget_mul` bounds the slack by `qS * δ`. DeepMind derives
+  the budget-indexed case from wp_simulateQ_pot_le with its monotonicity hypothesis.
+  `OracleComp.lintegral_run_le_add_mul_of_isQueryBoundP` adapts that statement.
+* `OracleComp.prEvent_simulateQ_run_le_sum_of_isQueryBoundP` is the form for `ProbComp` handlers
+  with a counter in the state. Their charged step leads into `bad` with probability at most `w`
+  of the counter, for a monotone `w`, and raises the counter by at most one. It gives the closed
+  form `∑ i < q, w (cnt s + i)` and needs no monotonicity of `bad` either. Use it for such a
+  counter. Use this bound for a handler over `OracleComp spec'` with any answer measures, or for a
+  slack that the resource folds of `SimulateQ/StateDependent.lean` bound.
+* `OracleComp.IsPotentialStep.prEvent_le_expected` bounds the probability that a run of a
+  `ProbComp` handler from a state outside a set `P` ends in `P` by the expected final value of a
+  potential. No step lowers that potential, and a step from a state outside `P` that may enter `P`
+  raises it by at least the probability of entering. It has no query budget. -/
+theorem prEvent_bad_simulateQ_run_le_expectedQuerySlack_withBadEntry
+    (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop) [DecidablePred bad]
+    (charged : spec.Domain → Prop) [DecidablePred charged] (R : σ → ℝ≥0∞) (ε : ℝ≥0∞)
+    (h_charged : ∀ (t : spec.Domain) (s : σ), charged t → ¬ bad s →
+      Pr{let z ← (impl t).run s}[bad z.2] ≤ R s * ε)
+    (h_free : ∀ (t : spec.Domain) (s : σ), ¬ charged t → ¬ bad s →
+      Pr{let z ← (impl t).run s}[bad z.2] = 0)
+    (oa : OracleComp spec γ) {qS : ℕ} (h_qb : oa.IsQueryBoundP charged qS) (s : σ)
+    (hs : ¬ bad s) :
+    Pr{let z ← (simulateQ impl oa).run s}[bad z.2] ≤
+      expectedQuerySlack (impl.withBadEntry bad) charged (fun s => R s * ε) oa qS (s, false) := by
+  -- Forgetting the flag gives back the run of `impl`, and on that run `bad` implies the flag.
+  have hmap : Prod.map id Prod.fst <$> (simulateQ (impl.withBadEntry bad) oa).run (s, false) =
+      (simulateQ impl oa).run s :=
+    map_run_simulateQ_eq_of_query_map_eq (impl.withBadEntry bad) impl Prod.fst
+      (fun t ⟨s', b⟩ => by simp [Functor.map_map]) oa (s, false)
+  have hinv := simulateQ_run_preserves_inv_of_query (impl.withBadEntry bad)
+    (fun p : σ × Bool => bad p.1 → p.2 = true) (by
+      rintro t ⟨s', b⟩ hb y hy hby
+      simp only [QueryImpl.withBadEntry_apply_run, support_map] at hy
+      obtain ⟨⟨v, s''⟩, -, rfl⟩ := hy
+      by_cases h : bad s' <;> simp_all) oa (s, false) (fun h => absurd h hs)
+  rw [← hmap, prEvent_map]
+  exact (prEvent_mono_of_support _ _ _ hinv).trans
+    (prEvent_flag_simulateQ_run_le_expectedQuerySlack_withBadEntry impl bad charged R ε h_charged
+      h_free oa h_qb s)
+
 /-- The flag-guarded expectation over a step's outputs is the sum over its unflagged outputs.
 This is the form in which a handler discharges the step premises of
 `prEvent_bad_simulateQ_run_le_expectedQuerySlack` by summing over its good post-states. -/
@@ -117,32 +259,30 @@ theorem wp_ite_flag_eq_tsum [∀ t, Finite (spec'.Range t)]
 
 end SingleWorldResourceBad
 
-/-! ## Averaged-state-measure bad accumulator
+/-! ## Bad-flag probability averaged over starting states
 
-The single-world accumulator charges a flip cost `R s · ε` **at a fixed reachable state** `s`.
-That is the right shape for a handler that *draws the hidden randomness at the read* (the lazy /
-deferred-sampling handler), where the per-state read charge is the averaged guessing mass
-`R s · ε < 1`.
+The bound for a single run charges `R s · ε` **at a fixed state** `s`. That fits a handler that
+samples the hidden value at the read (a lazy or deferred-sampling handler): at each state, the
+probability that the read hits is at most `R s · ε < 1`.
 
-It is the *wrong* shape for an **eager** handler that *commits the hidden draw upstream*
-(at signing time) and then reads it back deterministically: at a committed state `s` the
-read-hit indicator `1_{mc ∈ slot(s)}` is `0` or `1`, never `ε`. The averaging that produces `ε`
-happened earlier, at the commit draw, and cannot be localized to any fixed read state.
+It does not fit an **eager** handler that samples the hidden value earlier, for example at
+signing time, stores it in its state, and later reads it back without new randomness. At a
+fixed state the read hits with probability `0` or `1`, never `ε`. The averaging that produces
+`ε` happened at the earlier sample and cannot be charged at any fixed state of the read.
 
-The fix carried here is to average not over a single fixed state but over a **state measure**
-`ν : σ × Bool → ℝ≥0∞`, the law of the eager handler's slot under the pending upstream draws.
-The averaged bad mass
+The definitions below therefore average over starting states with a weight function
+`ν : σ × Bool → ℝ≥0∞`, for example the distribution of the eager handler's stored value over
+the samples still pending. The averaged probability of a set flag
 
   `avgBadM impl ν oa := ∑' p, ν p · Pr{let z ← (simulateQ impl oa).run p}[z.2.2 = true]`
 
-telescopes through the free monad like `expectedQuerySlack`, but the read step's charge is now
-`∑' p, ν p · 1_{mc ∈ slot(p)}`, a probability over the state law.
+splits off one query at a time like `expectedQuerySlack`. The charge of a read is then the
+`ν`-weighted probability that the read hits, a probability over the stored value.
 
-The scaffold is stated over a **bare measure** `ν`: the telescoping identities and the
-free-monad induction only use `ν p` as an `ℝ≥0∞` weight, so an **aborting** signing step, whose
-post-step state law loses the rejection mass, is carried as it is. The telescoping splits a
-query step over its answers and successor states, so it assumes countable answer and state
-types. -/
+`ν` need not have total mass one: the identities below use `ν p` only as an `ℝ≥0∞` weight. A
+signing step that can abort, whose weights after the step lose the mass of the rejections, is
+covered as it is. The lemmas that split a query step, `avgBadM_query_bind_eq` and
+`avgBadM_query_bind_eq_tsum_output`, assume that every answer type of `spec'` is finite. -/
 
 section AveragedStateMeasureBad
 
@@ -150,18 +290,18 @@ variable {ι : Type} {spec : OracleSpec ι}
 variable {ι' : Type} {spec' : OracleSpec ι'} [AnswerMeasure spec']
 variable {σ γ : Type}
 
-/-- **Bare-measure averaged bad mass.** The per-state bad mass of a run, averaged against an
-arbitrary measure `ν : σ × Bool → ℝ≥0∞` rather than a probability law. No total-mass constraint
-is needed by the telescoping, so the average carries the sub-probability post-step laws emitted
-by an aborting step. -/
+/-- **Averaged bad-flag probability.** The probability that `(simulateQ impl oa).run p` ends
+with the bad flag set, summed over starting states `p` with weights `ν p`. The weight function
+`ν : σ × Bool → ℝ≥0∞` need not have total mass one. It can therefore be the weights after a
+step that may abort. `avgBadM_query_bind_eq_tsum_output` computes it one query at a time. -/
 @[expose] noncomputable def avgBadM
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (ν : σ × Bool → ℝ≥0∞) (oa : OracleComp spec γ) : ℝ≥0∞ :=
   ∑' p : σ × Bool, ν p * Pr{let z ← (simulateQ impl oa).run p}[z.2.2 = true]
 
 open scoped Classical in
-/-- `avgBadM` at a Dirac (single-point indicator) measure is the plain per-state bad
-probability. -/
+/-- `avgBadM` with all weight on one state `p₀` is the probability that the run from `p₀` ends
+with the flag set. -/
 lemma avgBadM_pure_state
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (p₀ : σ × Bool) (oa : OracleComp spec γ) :
@@ -171,8 +311,8 @@ lemma avgBadM_pure_state
     ite_eq_left rfl, one_mul]
 
 open scoped Classical in
-/-- **Linearity of `avgBadM` in the state measure.** The averaged bad mass over `ν` is the
-`ν`-weighted sum of the per-state (Dirac) bad masses. -/
+/-- **Linearity of `avgBadM` in the weights.** `avgBadM` over `ν` is the `ν`-weighted sum of
+`avgBadM` over the weights concentrated on single states. -/
 lemma avgBadM_eq_tsum_pure
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (ν : σ × Bool → ℝ≥0∞) (oa : OracleComp spec γ) :
@@ -181,8 +321,8 @@ lemma avgBadM_eq_tsum_pure
   rw [avgBadM]
   exact tsum_congr fun s' => by rw [avgBadM_pure_state]
 
-/-- **Pure base case of `avgBadM`.** With no queries, the bad mass is exactly the carried
-bad mass of the measure `ν`: the `ν`-mass on states with the flag already set. -/
+/-- **Base case of `avgBadM`.** A computation with no queries has `avgBadM` equal to the
+`ν`-weight of the states whose flag is already set. -/
 lemma avgBadM_pure
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (ν : σ × Bool → ℝ≥0∞) (x : γ) :
@@ -192,15 +332,15 @@ lemma avgBadM_pure
   refine tsum_congr fun p => ?_
   rw [simulateQ_pure, StateT.run_pure, prEvent_pure]
 
-/-- **One-step telescoping of `avgBadM` (joint-law form).** Moves one query off the front
-and exposes the post-step joint law, holding for any handler and any measure `ν`.
+/-- **One query step of `avgBadM`, as a double sum.** Splits off the first query of
+`query t >>= cont`, for any handler and any weights `ν`.
 
 The right-hand side is the double `tsum`, over the starting state `p` and then the step outcome
-`z`, with the per-state step mass `Pr{let x ← (impl t).run p}[x = z]` left exposed; apply this form
-when that step law itself has to be manipulated. `avgBadM_telescope_eq_tsum_postStep` regroups the
-same right-hand side as a single `tsum` against `postStepJointM`, and
-`avgBadM_query_bind_eq_tsum_output` chains the two into the output-indexed form that a
-free-monad induction consumes. -/
+`z`, with the one-step probability `Pr{let x ← (impl t).run p}[x = z]` left visible. Use this
+form when that one-step distribution has to be manipulated. `avgBadM_telescope_eq_tsum_postStep`
+regroups the same right-hand side as a single `tsum` against `postStepJointM`, and
+`avgBadM_query_bind_eq_tsum_output` combines the two into the sum over answers that an induction
+on the computation uses. -/
 lemma avgBadM_query_bind_eq
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (ν : σ × Bool → ℝ≥0∞) (t : spec.Domain) [∀ t, Finite (spec'.Range t)]
@@ -212,19 +352,20 @@ lemma avgBadM_query_bind_eq
   simp only [avgBadM, simulateQ_bind, simulateQ_query, OracleQuery.input_query,
     OracleQuery.cont_query, id_map, StateT.run_bind, OracleComp.prEvent_bind_eq_tsum]
 
-/-- **Post-step joint measure of a query step (bare-measure form).** The measure over
-`(output, post-state)` produced by averaging the per-state step mass
-`Pr{let x ← (impl t).run p}[x = z]` against the state measure `ν`. Stated as a `tsum` since `ν`
-need not be a probability law. -/
+/-- **Weights after one query step.** The weight of an answer-state pair `z` after one query
+`t` from the weighted states `ν`: the sum over starting states `p` of `ν p` times the
+probability that `(impl t).run p` returns `z`. It is a `tsum` because `ν` need not have total
+mass one. -/
 @[expose] noncomputable def postStepJointM
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (ν : σ × Bool → ℝ≥0∞) (t : spec.Domain) (z : spec.Range t × σ × Bool) : ℝ≥0∞ :=
   ∑' p : σ × Bool, ν p * Pr{let x ← (impl t).run p}[x = z]
 
 open scoped Classical in
-/-- **Output-grouped telescoping of the bare-measure average.** The telescoped one-step
-average regroups as a single `tsum` over the post-step joint measure `postStepJointM impl ν t`,
-weighting each `(output, post-state)` pair by the Dirac bad mass at the post-state. -/
+/-- **One query step of `avgBadM`, grouped by the result of the step.** The double sum of
+`avgBadM_query_bind_eq` is a single `tsum` over answer-state pairs `z`, weighted by
+`postStepJointM impl ν t z`, of the probability that the continuation run from the state of `z`
+ends with the flag set. -/
 lemma avgBadM_telescope_eq_tsum_postStep
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (ν : σ × Bool → ℝ≥0∞) (t : spec.Domain) (cont : spec.Range t → OracleComp spec γ) :
@@ -251,21 +392,20 @@ lemma avgBadM_telescope_eq_tsum_postStep
   refine tsum_congr fun p => ?_
   rw [mul_assoc]
 
-/-- **Per-output post-step state measure.** Grouping the post-step joint measure
-`postStepJointM impl ν t` by the query *output* `u`: the resulting state measure assigns to
-each post-state `s` the joint mass of producing `(u, s)`. -/
+/-- **Weights on states after one query step, for one answer.** The weight
+`postStepJointM impl ν t (u, s)` of the answer `u` together with the new state `s`, as a weight
+function on states for each fixed `u`. -/
 @[expose] noncomputable def postStepOutM
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (ν : σ × Bool → ℝ≥0∞) (t : spec.Domain) (u : spec.Range t) (s : σ × Bool) : ℝ≥0∞ :=
   postStepJointM impl ν t (u, s)
 
 open scoped Classical in
-/-- **Output-grouped one-step telescoping of `avgBadM`.** The telescoped one-step average
-regroups as a `tsum` over the query *output* `u`, each weighted by the averaged bad mass of
-the continuation `cont u` run from the per-output post-step state measure
-`postStepOutM impl ν t u`. This is the form the threaded-charge induction consumes: it applies
-the inductive hypothesis once per output, at a genuine state *measure* (not a Dirac), so the
-per-target charge of the post-step measure can be bounded as a measure. -/
+/-- **One query step of `avgBadM`, grouped by answer.** `avgBadM` of `query t >>= cont` is the
+sum over answers `u` of `avgBadM` of `cont u` with the weights `postStepOutM impl ν t u` on the
+new states. An induction on the computation applies its hypothesis once per answer, to a weight
+function rather than a single state. A charge on the weights after the step can therefore be
+bounded as a whole. -/
 lemma avgBadM_query_bind_eq_tsum_output
     (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
     (ν : σ × Bool → ℝ≥0∞) (t : spec.Domain) [∀ t, Finite (spec'.Range t)]
@@ -279,10 +419,11 @@ lemma avgBadM_query_bind_eq_tsum_output
   refine tsum_congr fun s => ?_
   rw [postStepOutM]
 
-/-- **Weighted post-step rearrangement.** Summing any post-state functional `F` against the
-post-step measure (over output `u` and post-state `s`) equals the `ν`-average of the per-state
-expected value of `F` after one step. The Fubini bridge used to push a per-state charge bound
-(e.g. ghost-size or membership-charge growth) through the post-step measure.
+/-- **Sums against the weights after one step.** Summing a function `F` of the new state
+against the weights `postStepOutM impl ν t u s`, over answers `u` and states `s`, equals the
+`ν`-weighted sum over starting states of the expected value of `F` after one step. It exchanges
+the order of summation, to push a bound on a per-state charge (for example the growth of a
+cache size) through one step.
 
 Unlike `avgBadM_query_bind_eq_tsum_output`, which regroups the bad mass of one specific
 continuation, this carries an arbitrary `ℝ≥0∞`-valued functional `F` of the post-state and

@@ -1,0 +1,24 @@
+name: Check downstream upgrade entry
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  upgrade-entry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.6"
+          enable-cache: false
+      - run: uv run --no-project --python 3.12 python scripts/test-check-upgrade-entry.py
+      - name: Check breaking-change title and entry
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: uv run --no-project --python 3.12 python scripts/check-upgrade-entry.py HEAD^1 HEAD -- "$PR_TITLE"

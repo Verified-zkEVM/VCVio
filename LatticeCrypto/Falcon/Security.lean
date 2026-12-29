@@ -37,16 +37,17 @@ The theorems here are about an **idealized Falcon model**, precisely:
 - Verification correctness is proved for the fuel-bounded signer `sign`, not for the modelled
   schemes: `verify_sign_correct` takes the codec round-trip and the coset identity
   (`s₁ + s₂ · h = c` on honest keys) as hypotheses, and `Extern.Falcon.SignCorrectness`
-  discharges both at the exact-FFT concrete primitives from key validity. Through the
-  floating-point inverse-FFT rounding in `Falcon.fromFFTPreimage` the coset identity remains
-  a hypothesis.
+  discharges both at the exact-FFT concrete primitives from key validity.
+  `Extern.Falcon.Binary64Coset` proves the coset identity with the FFT conversion fields computed
+  in binary64, for `2 ≤ logn ≤ 9`, wherever its deviation bound is below `1/2`; the bound on the
+  sampled coefficients is still a hypothesis there, and Falcon-1024 (`logn = 10`) is not covered.
 - No cost model is attached: the reductions are constructed explicitly but their polynomial
   runtime is not machine-checked. Besides the caller-supplied domain sampler `domainSample`,
   they perform no exhaustive search and no noncomputable steps beyond the ambient probabilistic
   semantics.
 - `hReg` requires `domainSample` to match the ideal sampler's joint distribution exactly. The
   collision term is a hardness assumption only when `domainSample` needs no trapdoor. The only
-  `domainSample` in the repository, in `LatticeCryptoTest.Falcon.NonVacuity`, samples with the
+  `domainSample` in the repository, in LatticeCryptoTest.Falcon.NonVacuity, samples with the
   basis. A discrete Gaussian does not meet the exact form either, since its image is only
   statistically close to uniform; regularity up to an additive statistical term is not
   formalized.
@@ -77,7 +78,7 @@ Falcon's parameters:
   reachable by taking Falcon's own attempt as the ideal one, which moves the precision question into
   `hReg` and the guessing bound.
 
-`LatticeCryptoTest.Falcon.NonVacuity` instantiates the hypotheses of `euf_cma_security` at an NTRU
+LatticeCryptoTest.Falcon.NonVacuity instantiates the hypotheses of `euf_cma_security` at an NTRU
 key with a sampler that can reject, and those of `euf_cma_collision_security_ntruSIS` at
 `εpp = 1`.
 

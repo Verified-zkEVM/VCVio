@@ -5,8 +5,9 @@ Authors: Kobi Gurkan, Quang Dao
 -/
 
 module
-public import VCVio.CryptoFoundations.GroupModel.LinearFunctional.LazyTable
+public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 import VCVio.OracleComp.QueryTracking.RandomOracle.FiniteSupport
+import VCVio.OracleComp.QueryTracking.RandomOracle.TableProjection
 public import VCVio.OracleComp.Traversal
 
 /-! # Finite proof covers for arbitrary labels
@@ -22,20 +23,6 @@ open OracleComp OracleSpec
 
 namespace GroupModel.LinearFunctional
 
-private theorem allPaths_mono {I α : Type} {spec : OracleSpec I}
-    {P P' : I → Prop} {Q Q' : α → Prop} (oa : OracleComp spec α)
-    (hp : ∀ q, P q → P' q) (hq : ∀ a, Q a → Q' a)
-    (h : allPathsSatisfy P Q (fun _ => Set.univ) oa) :
-    allPathsSatisfy P' Q' (fun _ => Set.univ) oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      simp only [allPathsSatisfy_pure] at h ⊢
-      exact hq a h
-  | query_bind q next ih =>
-      obtain ⟨hroot, htail⟩ := (allPathsSatisfy_query_bind q next).mp h
-      exact (allPathsSatisfy_query_bind q next).mpr
-        ⟨hp q hroot, fun r hr => ih r (htail r hr)⟩
-
 private theorem exists_cover {I α M : Type} {spec : OracleSpec I}
     [∀ q, Finite (spec.Range q)] (queries : I → Finset M) (outputs : α → Finset M)
     (oa : OracleComp spec α) :
@@ -50,11 +37,10 @@ private theorem exists_cover {I α M : Type} {spec : OracleSpec I}
       refine ⟨queries q ∪ Finset.univ.biUnion covers, ?_⟩
       apply (allPathsSatisfy_query_bind q next).mpr
       refine ⟨Finset.subset_union_left, fun r _ => ?_⟩
-      have hsub : covers r ⊆ queries q ∪ Finset.univ.biUnion covers := by
-        intro m hm
-        exact Finset.mem_union_right _ (Finset.mem_biUnion.mpr ⟨r, Finset.mem_univ _, hm⟩)
-      exact allPaths_mono (next r) (fun _ h => h.trans hsub)
-        (fun _ h => h.trans hsub) (hcovers r)
+      have hsub : covers r ⊆ queries q ∪ Finset.univ.biUnion covers :=
+        (Finset.subset_biUnion_of_mem covers (Finset.mem_univ r)).trans Finset.subset_union_right
+      exact allPathsSatisfy_mono (fun _ h => h.trans hsub)
+        (fun _ h => h.trans hsub) (fun _ => le_rfl) (hcovers r)
 
 /-- A finite family of finite-answer programs has a common finite label cover containing every
 query and output label on every adaptive path. The label type itself may be infinite. -/
@@ -67,11 +53,9 @@ theorem exists_finite_label_cover {I α M K : Type} {spec : OracleSpec I}
   let : Fintype K := Fintype.ofFinite _
   choose covers hcovers using fun k => exists_cover queries outputs (oa k)
   refine ⟨Finset.univ.biUnion covers, fun k => ?_⟩
-  have hsub : covers k ⊆ Finset.univ.biUnion covers := by
-    intro m hm
-    exact Finset.mem_biUnion.mpr ⟨k, Finset.mem_univ _, hm⟩
-  exact allPaths_mono (oa k) (fun _ h => h.trans hsub)
-    (fun _ h => h.trans hsub) (hcovers k)
+  have hsub := Finset.subset_biUnion_of_mem covers (Finset.mem_univ k)
+  exact allPathsSatisfy_mono (fun _ h => h.trans hsub)
+    (fun _ h => h.trans hsub) (fun _ => le_rfl) (hcovers k)
 
 /-- Private lookups stay inside a finite cover; ordinary randomness is unrestricted. -/
 @[expose] def QueriesCovered {M R α : Type} (S : Finset M)
@@ -80,10 +64,8 @@ theorem exists_finite_label_cover {I α M K : Type} {spec : OracleSpec I}
 
 private theorem queriesCovered_elim {M R α : Type} {S : Finset M}
     {oa : OracleComp (unifSpec + (M →ₒ R)) α} (h : QueriesCovered S oa) :
-    AllQueriesSatisfy oa (Sum.elim (fun _ => True) (· ∈ S)) := by
-  apply h.mono
-  intro q hq
-  cases q <;> exact hq
+    AllQueriesSatisfy oa (Sum.elim (fun _ => True) (· ∈ S)) :=
+  h.mono (by rintro (_ | _) hq <;> exact hq)
 
 private theorem restrict_rom {M R α : Type} [DecidableEq M] [SampleableType R]
     (S : Finset M) (oa : OracleComp (unifSpec + (M →ₒ R)) α) (h : QueriesCovered S oa)
@@ -105,7 +87,7 @@ private theorem restrict_table {M R α : Type} (S : Finset M)
   have he := congrArg (fun p => (fun z => z.1.1) <$> p)
     (fixedTableLoggedRun_restrictCache S table oa (queriesCovered_elim h) ∅)
   have project {D : Type} [DecidableEq D] (program : OracleComp (unifSpec + (D →ₒ R)) α)
-      (g : D → R) := fixedTableLoggedRun_completeTable_project program ∅ g
+      (g : D → R) := fst_fst_map_fixedTableLoggedRun program g ∅
   simp only [completeTable_empty] at project
   simpa only [Functor.map_map, extendLoggedResult, restrictCache_empty, project] using he
 
@@ -152,10 +134,8 @@ theorem extendTable_smul {M R G : Type} [Semiring R] [AddCommMonoid G] [Module R
 theorem exists_queriesCovered {I R α : Type} [Finite R]
     (oa : OracleComp (unifSpec + (I →ₒ R)) α) : ∃ S : Finset I, QueriesCovered S oa := by
   classical
-  refine ⟨possibleRandomOracleKeys oa, ?_⟩
-  apply (allQueriesSatisfy_possibleRandomOracleKeys oa).mono
-  intro q hq
-  cases q <;> exact hq
+  exact ⟨possibleRandomOracleKeys oa, (allQueriesSatisfy_possibleRandomOracleKeys oa).mono
+    (by rintro (_ | _) hq <;> exact hq)⟩
 
 /-- Every finitely covered lazy program has a finite-table interpretation, even for an infinite
 label type. The fallback is unobservable because all lookups belong to the cover. -/
@@ -169,14 +149,9 @@ theorem simulateQ_romImpl_evalDistEq_finite_table {M R α : Type}
   let : MeasurableSpace α := ⊤
   refine (EvalDistEq.of_evalDist_eq (evalDist_simulateQ_romImpl_run'_eq_completeTable
     (restrictRandomOracleQueries S oa (queriesCovered_elim h)) ∅)).trans ?_
-  apply _root_.EvalDistEq.bind_right
-  intro table
-  rw [completeTable_empty]
-  have he : (fun m : S => extendTable S fallback table m) = table := by
-    funext m
-    simp [extendTable]
-  have h := restrict_table S oa h (extendTable S fallback table)
-  rw [he] at h
-  rw [h]
+  refine _root_.EvalDistEq.bind_right _ fun table => ?_
+  have he : (fun m : S => extendTable S fallback table m) = table :=
+    funext fun m => by simp [extendTable]
+  rw [completeTable_empty, ← restrict_table S oa h, he]
 
 end GroupModel.LinearFunctional

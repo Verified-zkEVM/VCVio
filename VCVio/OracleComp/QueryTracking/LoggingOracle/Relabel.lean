@@ -16,16 +16,40 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingLens
 A program over `spec + (M →ₒ T)` can be run against a logging handler for `D →ₒ T` by first
 transporting it (`OracleComp.mapLens`) along the lens `OracleComp.translateLens spec f`, which
 sends each query `msg` to the query `f msg` and leaves `spec` alone. The resulting log records the
-translated inputs `f msg`; running the program directly against the logging handler for the
+translated inputs `f msg`. Running the program directly against the logging handler for the
 composite `msg ↦ tagFn (f msg)` records the original inputs instead. The two runs agree up to
 relabelling every log entry by `f` (`QueryImpl.run_simulateQ_withLogging_mapLens_translateLens`).
+Both runs have the form `OracleComp.runWithLoggedOracle impl oa`: queries to `spec` pass through
+and only the queries to the added oracle are logged, in execution order.
 
 This is the simulation step of domain-extension reductions such as hash-and-MAC and hash-and-sign,
 where the reduction hashes each chosen-message query before forwarding it. The other step is
 collision extraction: `QueryLog.collisionCandidate f msg log` pairs `msg` with the first logged
-message of the same image under `f`. When it is not a collision (`QueryLog.hasCollision`), an entry
-of the relabelled log at `f msg` comes from an entry of the log at `msg`
-(`QueryLog.mem_of_mem_relabel`, `QueryLog.mem_map_fst_of_mem_map_fst_relabel`).
+message other than `msg` that has the same image under `f`, or with `msg` itself if there is none.
+When this pair is not a collision of `f` (`QueryLog.hasCollision`), an entry of the relabelled log
+at `f msg` comes from an entry of the log at `msg` (`QueryLog.mem_of_mem_relabel`,
+`QueryLog.mem_map_fst_of_mem_map_fst_relabel`).
+
+## Main definitions
+
+* `OracleSpec.QueryLog.relabel f log`: replace the input of every entry by its image under `f`,
+  keeping the answers and the order.
+* `OracleSpec.QueryLog.collisionCandidate f msg log`: `msg` paired with the first logged message
+  other than `msg` that has the same image under `f`, or `(msg, msg)` if there is none.
+* `OracleSpec.QueryLog.hasCollision f msg log`: whether that pair is a collision of `f`.
+* `OracleComp.translateLens spec f`: the lens that sends each `(M →ₒ T)` query `msg` to the
+  `(D →ₒ T)` query `f msg` and leaves `spec` unchanged.
+
+## Main statements
+
+* `QueryImpl.run_simulateQ_withLogging_mapLens_translateLens`: the logged run of the translated
+  program is the logged run of the original program against the composite handler, with its log
+  relabelled by `f`.
+* `OracleSpec.QueryLog.hasCollision_of_mem`: a logged message other than `msg` with the same image
+  under `f` makes the candidate pair a collision.
+* `OracleSpec.QueryLog.mem_of_mem_relabel`,
+  `OracleSpec.QueryLog.mem_map_fst_of_mem_map_fst_relabel`: without a collision, an entry or query
+  at `f msg` in the relabelled log comes from one at `msg` in the log.
 -/
 
 public section
@@ -57,14 +81,7 @@ lemma relabel_singleton (f : M → D) (msg : M) (τ : T) :
 /-- An entry of a relabelled log comes from an entry of the original log. -/
 lemma mem_relabel_iff (f : M → D) (log : QueryLog (M →ₒ T)) (d : D) (τ : T) :
     (⟨d, τ⟩ : (_ : D) × T) ∈ relabel f log ↔ ∃ msg, f msg = d ∧ (⟨msg, τ⟩ : (_ : M) × T) ∈ log := by
-  simp only [relabel, List.mem_map]
-  constructor
-  · rintro ⟨⟨msg, τ'⟩, hmem, heq⟩
-    simp only [Sigma.mk.injEq, heq_eq_eq] at heq
-    obtain ⟨rfl, rfl⟩ := heq
-    exact ⟨msg, rfl, hmem⟩
-  · rintro ⟨msg, rfl, hmem⟩
-    exact ⟨⟨msg, τ⟩, hmem, rfl⟩
+  simp [relabel, Sigma.exists, and_comm, and_assoc]
 
 /-- The forged message `msg` paired with the first logged message that differs from it and has the
 same image under `f`, or `msg` twice if there is none. -/
@@ -85,16 +102,7 @@ same image under `f`, or `msg` twice if there is none. -/
 theorem hasCollision_of_mem [DecidableEq M] [DecidableEq D] (f : M → D) (msg : M)
     (log : QueryLog (M →ₒ T)) {e : (_ : M) × T} (he : e ∈ log) (hne : e.1 ≠ msg)
     (hf : f e.1 = f msg) : hasCollision f msg log = true := by
-  rw [hasCollision, decide_eq_true_eq]
-  unfold collisionCandidate
-  cases hfind : log.find? (fun e => decide (e.1 ≠ msg ∧ f e.1 = f msg)) with
-  | none =>
-    rw [List.find?_eq_none] at hfind
-    exact absurd (decide_eq_true ⟨hne, hf⟩) (hfind e he)
-  | some e' =>
-    have hp := List.find?_some hfind
-    simp only [decide_eq_true_eq] at hp
-    exact ⟨fun h => hp.1 h.symm, hp.2.symm⟩
+  grind [hasCollision, collisionCandidate]
 
 /-- Without a collision, a pair whose image under `f` occurs in the relabelled log occurs in the
 log itself. -/
@@ -111,11 +119,8 @@ queried in the log itself. -/
 theorem mem_map_fst_of_mem_map_fst_relabel [DecidableEq M] [DecidableEq D] (f : M → D) (msg : M)
     (log : QueryLog (M →ₒ T)) (hcoll : hasCollision f msg log = false)
     (hmem : f msg ∈ (relabel f log).map (·.1)) : msg ∈ log.map (·.1) := by
-  simp only [relabel, List.map_map, List.mem_map, Function.comp_apply] at hmem ⊢
-  obtain ⟨e, he, hf⟩ := hmem
-  by_cases hne : e.1 = msg
-  · exact ⟨e, he, hne⟩
-  · simp [hasCollision_of_mem f msg log he hne hf] at hcoll
+  obtain ⟨⟨_, τ⟩, hmem, rfl⟩ := List.mem_map.1 hmem
+  exact List.mem_map_of_mem (mem_of_mem_relabel f msg τ log hcoll hmem)
 
 end OracleSpec.QueryLog
 
@@ -143,9 +148,7 @@ theorem run_simulateQ_passthrough_add_liftM {κ : Type*} {spec' : OracleSpec.{_,
     (simulateQ (spec.passthrough + impl) (liftM oa : OracleComp (spec + spec') α)).run =
       (fun x => (x, [])) <$> oa := by
   rw [passthrough_add, simulateQ_add_liftM_left]
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t f ih => simp [ih, map_bind]
+  exact (writerT_run_simulateQ_liftTarget _ oa).trans (by simp)
 
 end QueryImpl
 

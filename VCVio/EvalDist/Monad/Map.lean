@@ -10,7 +10,13 @@ public import VCVio.EvalDist.Monad.Basic
 /-!
 # Support of computations with `map`
 
-The support of a constant map: `(fun _ => y) <$> mx` returns only `y` once `mx` has an output.
+The support of a constant map: `(fun _ => y) <$> mx` has support `{y}` when `mx` has a possible
+output. Its finite support is `{y}` when `mx` has a possible output, and empty otherwise.
+
+Support and finite support are `support` and `finSupport` from
+`VCVio/EvalDist/Defs/Support.lean`: the set of values a computation can return, given by
+`MonadAttach m`, and the same set as a `Finset`, given by `HasEvalFinset m`. The lemmas assume
+`[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`.
 -/
 
 @[expose] public section

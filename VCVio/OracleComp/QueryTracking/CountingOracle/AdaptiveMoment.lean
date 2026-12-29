@@ -12,11 +12,50 @@ public import VCVio.OracleComp.SimSemantics.StateT.PreservesInv
 import VCVio.EvalDist.ProbabilityBounds
 
 /-!
-# Adaptive use of a bounded Bernoulli trial counter
+# Second moment of an adaptively stopped Bernoulli trial count
 
-A caller may stop after observing any reply and may interleave operations that leave the counters
-alone. An active step spends one trial and increments the success count with a fixed probability.
-The expected quadratic reserve plus the credit for unspent trials stays constant.
+This file bounds the second moment of the number of successes in Bernoulli trials made by a
+computation that decides adaptively which queries to make and when to stop. The trials are
+counted by a stateful handler `so : QueryImpl spec (StateT σ ProbComp)` whose state carries a
+trial count `trials s` and a success count `successes s`. The predicate
+`OracleComp.BernoulliMoment.CountsTrials so trials successes p q` says that every query either
+leaves both counts unchanged on every path, or is a *trial*: the trial count is below the cap `q`
+and rises by one, and the success count rises by one with probability exactly `p` and otherwise
+stays the same. Probabilities are those of the `ProbComp` run `(simulateQ so oa).run s`, and an
+expectation is the sum `∑' z, Pr{let u ← (simulateQ so oa).run s}[u = z] * f z`.
+
+The main result, `OracleComp.BernoulliMoment.run_reserve`, starts from zero counts and says that
+the expected final reserve `α * n + β * (v / p - n) ^ 2` (`OracleComp.BernoulliMoment.reserve`)
+equals `α + β * ((1 - p) / p)` times the expected final trial count, where `n` and `v` are the
+final trial and success counts. With `α = 0` and `β = 1` it says
+`E[(v / p - n) ^ 2] = ((1 - p) / p) * E[n]`.
+
+## Main definitions
+
+* `OracleComp.BernoulliMoment.CountsTrials so trials successes p q`: every query of `so` leaves
+  the counts unchanged or is one trial with success probability `p`, below the cap `q`.
+* `OracleComp.BernoulliMoment.price p α β`: `α + β * ((1 - p) / p)`, the expected increase of the
+  reserve on one trial.
+* `OracleComp.BernoulliMoment.balance p α β q v n`: the reserve plus `price p α β` times the
+  number `q - n` of trials left.
+
+## Main statements
+
+* `OracleComp.BernoulliMoment.CountsTrials.trials_le`: a run whose trial count starts at most at
+  the cap never ends above it.
+* `OracleComp.BernoulliMoment.run_balance`: the expected final balance equals the initial
+  balance.
+* `OracleComp.BernoulliMoment.run_reserve`: from zero counts, the expected final reserve equals
+  `price p α β` times the expected final trial count.
+
+## Implementation notes
+
+The balance adds to the reserve a credit of `price p α β` for each trial left before the cap. A
+trial raises the expected reserve by the price and uses one credit, which leaves the expected
+balance unchanged (`OracleComp.BernoulliMoment.step_balance`), and a query that is not a trial
+changes neither. The expected balance is therefore constant however the computation chooses its
+queries and when it stops: the balance is a martingale and `run_balance` is optional stopping for
+it.
 -/
 
 public section
@@ -26,10 +65,14 @@ open scoped ENNReal
 
 namespace OracleComp.BernoulliMoment
 
-/-- The expected increase of the quadratic reserve on one counted trial. -/
+/-- The price `α + β * ((1 - p) / p)`: the expected increase of the reserve
+`OracleComp.BernoulliMoment.reserve p α β` on one trial (`OracleComp.BernoulliMoment.step`). -/
 @[expose] noncomputable def price (p α β : ℝ) : ℝ := α + β * ((1 - p) / p)
 
-/-- Credit for unspent trials pays for future increases in the reserve. -/
+/-- The balance `reserve p α β v n + price p α β * (q - n)` after `n` trials with `v` successes,
+with a cap of `q` trials: the reserve plus a credit of `price p α β` for each trial left (`q - n`
+is subtraction in `ℕ`). Its expected value stays constant during a run
+(`OracleComp.BernoulliMoment.run_balance`). -/
 @[expose] noncomputable def balance (p α β : ℝ) (q v n : ℕ) : ℝ :=
   reserve p α β v n + price p α β * (q - n : ℕ)
 
@@ -41,7 +84,9 @@ private theorem balance_nonneg {p α β : ℝ} (hp : 0 < p) (hp1 : p ≤ 1)
     (ha : 0 ≤ α) (hb : 0 ≤ β) (q v n : ℕ) : 0 ≤ balance p α β q v n :=
   add_nonneg (nonneg ha hb n.cast_nonneg) (mul_nonneg (price_nonneg hp hp1 ha hb) (by positivity))
 
-/-- The balance on an active trial is a martingale, including the last allowed trial. -/
+/-- For `0 < p ≤ 1`, `0 ≤ α`, `0 ≤ β` and `n < q`, one trial leaves the expected balance unchanged:
+`p` times the balance after a success plus `1 - p` times the balance after a failure is the
+balance before the trial. This holds for the last trial before the cap too. -/
 theorem step_balance {p α β : ℝ} (hp : 0 < p) (hp1 : p ≤ 1) (ha : 0 ≤ α) (hb : 0 ≤ β)
     {q n : ℕ} (room : n < q) (v : ℕ) :
     ENNReal.ofReal p * ENNReal.ofReal (balance p α β q (v + 1) (n + 1)) +
@@ -56,23 +101,12 @@ theorem step_balance {p α β : ℝ} (hp : 0 < p) (hp1 : p ≤ 1) (ha : 0 ≤ α
   simp only [balance, price, Nat.cast_add, Nat.cast_one, left]
   linear_combination step hp.ne' α β v n
 
-private theorem mean_two {γ : Type} (m : ProbComp γ) (f : γ → ℝ≥0∞) (hit : γ → Prop)
-    [DecidablePred hit] (yes no : ℝ≥0∞)
-    (two : ∀ z ∈ support m, f z = if hit z then yes else no) :
-    (∑' z, Pr{let u ← m}[u = z] * f z) =
-      Pr{let u ← m}[hit u] * yes + Pr{let u ← m}[¬hit u] * no := by
-  rw [prEvent_eq_tsum_ite m hit, prEvent_eq_tsum_ite m (fun u => ¬hit u),
-    ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_right, ← tsum_add]
-  refine tsum_congr fun z => ?_
-  by_cases ok : z ∈ support m
-  · rw [two z ok]
-    by_cases h : hit z <;> simp [h]
-  · rw [prEvent_eq_zero_of_not_mem_support m ok]
-    simp
-
 variable {ι σ γ : Type} {spec : OracleSpec ι}
 
-/-- Each operation leaves both counters alone or spends one fresh trial at the stated rate. -/
+/-- `CountsTrials so trials successes p q` says that each query `t` of `so`, from each state `s`,
+does one of two things. Either every reachable result leaves `trials` and `successes` unchanged,
+or the query is a trial: `trials s < q`, every reachable result has `trials` one higher and
+`successes` one higher or unchanged, and `successes` rises with probability exactly `p`. -/
 @[expose] def CountsTrials (so : QueryImpl spec (StateT σ ProbComp)) (trials successes : σ → ℕ)
     (p : ℝ) (q : ℕ) : Prop :=
   ∀ t s,
@@ -82,7 +116,8 @@ variable {ι σ γ : Type} {spec : OracleSpec ι}
       ∀ z ∈ support ((so t).run s), trials z.2 = trials s + 1 ∧
         (successes z.2 = successes s + 1 ∨ successes z.2 = successes s))
 
-/-- Every returned path respects the trial cap, regardless of when the caller stops. -/
+/-- If the trial count starts at most at the cap `q`, every reachable final state of
+`(simulateQ so oa).run s` has a trial count at most `q`, for every computation `oa`. -/
 theorem CountsTrials.trials_le {so : QueryImpl spec (StateT σ ProbComp)} {trials successes : σ → ℕ}
     {p : ℝ} {q : ℕ} (h : CountsTrials so trials successes p q) (oa : OracleComp spec γ)
     (s : σ) (start : trials s ≤ q) :
@@ -94,8 +129,10 @@ theorem CountsTrials.trials_le {so : QueryImpl spec (StateT σ ProbComp)} {trial
   · rw [(active z hz).1]
     exact Nat.succ_le_of_lt room
 
-/-- An adaptive run preserves the mean balance if each of its operations either leaves the counts
-fixed or takes one Bernoulli trial before the budget expires. -/
+/-- Let `so` count trials (`CountsTrials so trials successes p q`) with `0 < p ≤ 1`, `0 ≤ α` and
+`0 ≤ β`. For every computation `oa` and initial state `s`, the expected balance at the end of
+`(simulateQ so oa).run s` equals the balance at `s`. The computation may choose its queries and
+when to stop based on earlier answers. -/
 theorem run_balance (so : QueryImpl spec (StateT σ ProbComp)) (trials successes : σ → ℕ)
     (p α β : ℝ) (q : ℕ) (hp : 0 < p) (hp1 : p ≤ 1) (ha : 0 ≤ α) (hb : 0 ≤ β)
     (localLaw : CountsTrials so trials successes p q)
@@ -110,18 +147,14 @@ theorem run_balance (so : QueryImpl spec (StateT σ ProbComp)) (trials successes
     rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, tsum_prEvent_bind_mul]
     simp_rw [ih]
     rcases localLaw t s with idle | ⟨room, rate, counts⟩
-    · let b := ENNReal.ofReal (balance p α β q (successes s) (trials s))
-      have h := mean_two ((so t).run s)
-          (fun z => ENNReal.ofReal (balance p α β q (successes z.2) (trials z.2)))
-          (fun _ => True) b b (fun z hz => by
-        simp only [ite_self, b, (idle z hz).1, (idle z hz).2])
-      simpa using h
+    · exact tsum_prEvent_mul_of_const_on_support _ fun z hz => by
+        rw [(idle z hz).1, (idle z hz).2]
     · let hit (z : spec.Range t × σ) := successes z.2 = successes s + 1
       have miss : Pr{let z ← (so t).run s}[¬hit z] = ENNReal.ofReal (1 - p) := by
         rw [prEvent_not_eq_one_sub, show Pr{let z ← (so t).run s}[hit z] = _ from rate,
           ENNReal.ofReal_sub _ hp.le]
         simp
-      rw [mean_two ((so t).run s) _ hit
+      rw [tsum_prEvent_mul_eq_of_ite ((so t).run s) _ hit
         (ENNReal.ofReal (balance p α β q (successes s + 1) (trials s + 1)))
         (ENNReal.ofReal (balance p α β q (successes s) (trials s + 1))) (fun z hz => by
         obtain ⟨n, cases⟩ := counts z hz
@@ -132,8 +165,12 @@ theorem run_balance (so : QueryImpl spec (StateT σ ProbComp)) (trials successes
         show Pr{let z ← (so t).run s}[hit z] = _ from rate, miss]
       exact step_balance hp hp1 ha hb room (successes s)
 
-/-- The expected reserve equals the price times the expected number of trials actually taken.
-This retains savings on paths that stop early or spend their budget on other operations. -/
+/-- **Second-moment identity.** Let `so` count trials (`CountsTrials so trials successes p q`) with
+`0 < p ≤ 1`, `0 ≤ α` and `0 ≤ β`, and start from a state `s` with zero trials and zero successes.
+For every computation `oa`, the expected final reserve `α * n + β * (v / p - n) ^ 2` of
+`(simulateQ so oa).run s` equals `price p α β = α + β * ((1 - p) / p)` times the expected final
+trial count `n`. The right side uses the expected number of trials actually made, not the cap
+`q`. -/
 theorem run_reserve (so : QueryImpl spec (StateT σ ProbComp)) (trials successes : σ → ℕ)
     (p α β : ℝ) (q : ℕ) (hp : 0 < p) (hp1 : p ≤ 1) (ha : 0 ≤ α) (hb : 0 ≤ β)
     (localLaw : CountsTrials so trials successes p q) (oa : OracleComp spec γ) (s : σ)

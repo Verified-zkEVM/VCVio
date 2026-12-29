@@ -118,10 +118,8 @@ private theorem simulateQ_uniformInl {σ α : Type}
     (handler : QueryImpl spec (StateT σ ProbComp)) (mx : ProbComp α) :
     simulateQ (coins (S := σ) + handler) (simulateQ (uniformInl (spec := spec)) mx) =
       (liftM mx : StateT σ ProbComp α) := by
-  rw [QueryImpl.simulateQ_simulateQ_eq_of_apply
-    (impl := coins (S := σ)) (by
-      intro q
-      simp [uniformInl_apply, QueryImpl.add_apply_inl])]
+  rw [QueryImpl.simulateQ_simulateQ_eq_of_apply (impl := coins (S := σ))
+    fun q => by simp [uniformInl_apply]]
   simp [coins]
 
 @[simps]
@@ -172,31 +170,6 @@ private theorem replaceRight {κ T σ α : Type} {ctxSpec : OracleSpec κ}
   simpa only [stageRight_run', map_bind] using
     P.faithful_coins (Prod.fst <$> (simulateQ (stageRight ctx) oa).run t)
 
-@[simps]
-private def reassocQueries {κ : Type} {ctxSpec : OracleSpec κ} :
-    QueryImpl (unifSpec + (ctxSpec + spec)) (OracleComp ((unifSpec + ctxSpec) + spec)) where
-  toFun
-  | .inl q => query (spec := (unifSpec + ctxSpec) + spec) (.inl (.inl q))
-  | .inr (.inl q) => query (spec := (unifSpec + ctxSpec) + spec) (.inl (.inr q))
-  | .inr (.inr q) => query (spec := (unifSpec + ctxSpec) + spec) (.inr q)
-
-private theorem reassoc_run' {κ T σ α : Type} {ctxSpec : OracleSpec κ}
-    (ctx : QueryImpl ctxSpec (StateT T ProbComp))
-    (handler : QueryImpl spec (StateT σ ProbComp))
-    (oa : OracleComp (unifSpec + (ctxSpec + spec)) α) (t : T) (s : σ) :
-    (simulateQ (coins (S := T × σ) + QueryImpl.parallelStateT ctx handler) oa).run' (t, s) =
-      (simulateQ (QueryImpl.parallelStateT (coins (S := T) + ctx) handler)
-        (simulateQ reassocQueries oa)).run' (t, s) := by
-  have h : ∀ q, simulateQ (QueryImpl.parallelStateT (coins (S := T) + ctx) handler)
-      (reassocQueries q) = (coins (S := T × σ) + QueryImpl.parallelStateT ctx handler) q := by
-    intro q
-    rcases q with q | (q | q) <;>
-      apply StateT.ext <;> intro z <;>
-        simp [reassocQueries_apply, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-          QueryImpl.parallelStateT_apply, coins, Functor.map_map, Prod.map]
-  exact congrArg (fun x => x.run' (t, s))
-    (QueryImpl.simulateQ_simulateQ_eq_of_apply h oa).symm
-
 private theorem replaceRightCoins {κ T σ α : Type} {ctxSpec : OracleSpec κ}
     {init : ProbComp σ} {impl : QueryImpl spec (StateT σ ProbComp)}
     (P : ResetPolicy init impl) (ctx : QueryImpl ctxSpec (StateT T ProbComp))
@@ -207,8 +180,8 @@ private theorem replaceRightCoins {κ T σ α : Type} {ctxSpec : OracleSpec κ}
       (do
         let s ← init
         (simulateQ (coins (S := T × σ) + QueryImpl.parallelStateT ctx impl) oa).run' (t, s)) := by
-  simpa only [← reassoc_run'] using
-    replaceRight P (coins (S := T) + ctx) (simulateQ reassocQueries oa) t
+  simpa only [coins, QueryImpl.simulateQ_parallelStateT_liftComp_assoc] using
+    replaceRight P (coins (S := T) + ctx) (liftComp oa ((unifSpec + ctxSpec) + spec)) t
 
 @[simps]
 private def swapInnerQueries {κ : Type} {ctxSpec : OracleSpec κ} :
@@ -305,37 +278,17 @@ theorem productAnswer_commute (q₁ q₂ : (spec₁ + spec₂).Domain) (c₁ c�
       let z₂ ← (productAnswer P₁ P₂ q₂).run (w, c₂)
       let z₁ ← (productAnswer P₁ P₂ q₁).run (z₂.2.1, c₁)
       pure ((z₁.1, z₁.2.2), (z₂.1, z₂.2.2), z₁.2.1)) := by
-  cases q₁ with
-  | inl q₁ =>
-      cases q₂ with
-      | inl q₂ =>
-          simpa [productAnswer_apply, bind_map_left, map_bind, Function.comp_def] using
-            (P₁.commute q₁ q₂ c₁.1 c₂.1 w.1).map
-              (fun z => ((z.1.1, (z.1.2, c₁.2)),
-                (z.2.1.1, (z.2.1.2, c₂.2)), (z.2.2, w.2)))
-      | inr q₂ =>
-          let : MeasurableSpace
-              (((spec₁ + spec₂).Range (.inl q₁) × (P₁.Cursor × P₂.Cursor)) ×
-                ((spec₁ + spec₂).Range (.inr q₂) × (P₁.Cursor × P₂.Cursor)) ×
-                (P₁.World × P₂.World)) := ⊤
-          apply EvalDistEq.of_evalDist_eq
-          simp only [productAnswer_apply, StateT.run_mk, bind_map_left]
-          exact OracleComp.evalDist_bind_bind_swap _ _ _
-  | inr q₁ =>
-      cases q₂ with
-      | inl q₂ =>
-          let : MeasurableSpace
-              (((spec₁ + spec₂).Range (.inr q₁) × (P₁.Cursor × P₂.Cursor)) ×
-                ((spec₁ + spec₂).Range (.inl q₂) × (P₁.Cursor × P₂.Cursor)) ×
-                (P₁.World × P₂.World)) := ⊤
-          apply EvalDistEq.of_evalDist_eq
-          simp only [productAnswer_apply, StateT.run_mk, bind_map_left]
-          exact OracleComp.evalDist_bind_bind_swap _ _ _
-      | inr q₂ =>
-          simpa [productAnswer_apply, bind_map_left, map_bind, Function.comp_def] using
-            (P₂.commute q₁ q₂ c₁.2 c₂.2 w.2).map
-              (fun z => ((z.1.1, (c₁.1, z.1.2)),
-                (z.2.1.1, (c₂.1, z.2.1.2)), (w.1, z.2.2)))
+  rcases q₁ with q₁ | q₁ <;> rcases q₂ with q₂ | q₂
+  · simpa [productAnswer_apply, bind_map_left, map_bind, Function.comp_def] using
+      (P₁.commute q₁ q₂ c₁.1 c₂.1 w.1).map
+        (fun z => ((z.1.1, (z.1.2, c₁.2)), (z.2.1.1, (z.2.1.2, c₂.2)), (z.2.2, w.2)))
+  · simp only [productAnswer_apply, StateT.run_mk, bind_map_left]
+    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
+  · simp only [productAnswer_apply, StateT.run_mk, bind_map_left]
+    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
+  · simpa [productAnswer_apply, bind_map_left, map_bind, Function.comp_def] using
+      (P₂.commute q₁ q₂ c₁.2 c₂.2 w.2).map
+        (fun z => ((z.1.1, (c₁.1, z.1.2)), (z.2.1.1, (c₂.1, z.2.1.2)), (w.1, z.2.2)))
 
 private theorem productAnswer_coins_run' {α : Type}
     (oa : OracleComp (unifSpec + (spec₁ + spec₂)) α) (w : P₁.World × P₂.World)

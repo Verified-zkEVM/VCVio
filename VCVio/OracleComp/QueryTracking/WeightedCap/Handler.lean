@@ -13,9 +13,25 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 /-!
 # A query handler for a weighted cap
 
-The handler tests the remaining budget before issuing each query.
-Its state records the remainder at a normal return or a refusal.
-Forgetting that remainder recovers the syntactically capped caller under any interpretation.
+`OracleComp.WeightedCap.guard weight impl` enforces the cap of
+`OracleComp.WeightedCap.capCompOpt` as a handler into `OptionT (StateT ℕ m)`. Its state is the
+remaining budget. Before a query `t` it compares `weight t` with the remaining budget. If the
+weight fits, `impl t` answers the query and the weight is subtracted from the budget. If not, the
+handler answers `none` in the `OptionT` layer, which stops the run, and leaves the budget
+unchanged. The effects of `impl` on earlier queries are kept. Each query is charged its weight
+before `impl` runs, a repeated query included.
+
+## Main definitions
+
+* `OracleComp.WeightedCap.guard weight impl`: the handler that answers with `impl` while the
+  weights fit the remaining budget, and stops otherwise.
+
+## Main statements
+
+* `OracleComp.WeightedCap.run_guard`: forgetting the final budget of the guarded run gives the
+  run of `capCompOpt weight remaining oa` with `impl`, in any lawful monad `m`.
+* `OracleComp.WeightedCap.run_guard_free`: a computation whose queries all have weight `0` runs
+  as with `impl` and keeps its whole budget, even a budget of `0`.
 -/
 
 public section
@@ -25,14 +41,19 @@ open OracleSpec
 
 variable {ι α : Type} {spec : OracleSpec ι} {m : Type → Type} [Monad m] [LawfulMonad m]
 
-/-- Stop before an unaffordable query, keeping all earlier effects. -/
+/-- The handler `guard weight impl` keeps the remaining budget as its state. On a query `t` whose
+weight fits the budget, it answers with `impl t` and subtracts `weight t`. Otherwise it returns
+`none` before calling `impl`, which stops the run, and keeps the budget and all earlier effects.
+Run it as `((simulateQ (guard weight impl) oa).run).run budget`; `run_guard` relates it to
+`capCompOpt`. -/
 @[expose, simps -isSimp] def guard (weight : ι → Nat) (impl : QueryImpl spec m) :
     QueryImpl spec (OptionT (StateT Nat m)) where
   toFun t := OptionT.mk (StateT.mk fun remaining =>
   if weight t ≤ remaining then (fun a => (some a, remaining - weight t)) <$> impl t
   else pure (none, remaining))
 
-/-- Forgetting the remaining budget recovers the syntactically capped source. -/
+/-- Forgetting the remaining budget of the guarded run gives the run of the capped computation
+`capCompOpt weight remaining oa` with `impl`. -/
 theorem run_guard (weight : ι → Nat) (impl : QueryImpl spec m) (oa : OracleComp spec α)
     (remaining : Nat) :
     Prod.fst <$> ((simulateQ (guard weight impl) oa).run).run remaining =

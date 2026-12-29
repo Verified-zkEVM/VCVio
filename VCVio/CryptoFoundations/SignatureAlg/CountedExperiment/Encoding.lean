@@ -9,10 +9,14 @@ public import VCVio.CryptoFoundations.SignatureAlg.SigningView.Encoding
 public import VCVio.CryptoFoundations.SignatureAlg.CountedExperiment
 
 /-!
-# Cost and raw replies at the encoded signing boundary
+# Costs of rejected requests in the counted experiment
 
-Rejected requests and candidates perform no internal hash work. Every returned signing reply,
-including None, keeps its declared attempt charge and chronological raw log entry.
+Lemmas about the cost of `SignatureAlg.SigningView.rejectingEncoding`
+(`VCVio/CryptoFoundations/SignatureAlg/SigningView/Encoding.lean`) in the counted experiment
+(`VCVio/CryptoFoundations/SignatureAlg/CountedExperiment.lean`). Signing a request that does not
+parse, and verifying a request or wire signature that does not parse, make no oracle query and
+cost `0` under every cost policy. A signing query on a request that does not parse still costs
+its signing-attempt charge, and the request stays in the reply log with the reply `none`.
 -/
 
 public section
@@ -21,7 +25,8 @@ open OracleComp OracleSpec
 
 namespace SignatureAlg.SigningView
 
-/-- A rejected request has no inner signing cost under any declared policy. -/
+/-- Signing a request that does not parse returns `none`, makes no oracle query and costs `0`,
+for every cost policy. -/
 theorem costed_rejectingEncoding_sign_of_none {ι : Type} {spec : OracleSpec ι}
     {Request Msg PK SK Sig WireSig C : Type} [AddMonoid C]
     (policy : Event spec Request → C)
@@ -33,7 +38,8 @@ theorem costed_rejectingEncoding_sign_of_none {ι : Type} {spec : OracleSpec ι}
         pure (none, 0) := by
   simp only [rejectingEncoding_sign, hframe, costed_pure, AddWriterT.runAdd_pure]
 
-/-- An invalid final frame or signature has no verifier cost under any declared policy. -/
+/-- Verifying a request or wire signature that does not parse returns `false`, makes no oracle
+query and costs `0`, for every cost policy. -/
 theorem costed_rejectingEncoding_verify_of_none {ι : Type} {spec : OracleSpec ι}
     {Request Msg PK SK Sig WireSig C : Type} [AddMonoid C]
     (policy : Event spec Request → C)
@@ -49,7 +55,8 @@ theorem costed_rejectingEncoding_verify_of_none {ι : Type} {spec : OracleSpec �
   · cases hframe : frame request <;>
       simp only [rejectingEncoding_verify, hframe, hdecode, costed_pure, AddWriterT.runAdd_pure]
 
-/-- A returned rejection keeps exactly its attempt charge and its raw None log entry. -/
+/-- A signing query on a request that does not parse costs exactly its signing-attempt charge
+`policy (.signingAttempt request)`, returns `none`, and logs the request with the reply `none`. -/
 theorem countedPhase_rejectingEncoding_of_none {ι : Type} {spec : OracleSpec ι}
     {Request Msg PK SK Sig WireSig C : Type} [AddMonoid C]
     (policy : Event spec Request → C)

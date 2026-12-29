@@ -13,8 +13,12 @@ public import Mathlib.Data.List.InsertIdx
 /-!
 # Independent list sampling at a chosen position
 
-A chosen draw can be performed before the remaining draws without changing their joint law.
-Continuations may inspect that entry and the list with its position removed directly.
+The computation `pool.mapM child` samples one entry `child c` for each element `c` of the list
+`pool`, independently and in list order. The draw at a chosen position `i` can be made first,
+before the other draws, without changing the distribution of the list
+(`OracleComp.mapM_draw_first`). A continuation can then use that entry and the list with
+position `i` removed directly (`OracleComp.mapM_bind_eraseIdx`). Equality in distribution `=ᵈ`
+refers to the output measures of `ProbComp` computations, whose queries are answered uniformly.
 -/
 
 public section

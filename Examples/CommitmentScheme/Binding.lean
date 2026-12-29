@@ -37,7 +37,7 @@ reach for. `binding_bound_via_cr_chain` proves the same shape of bound by
 reduction through the standard-model collision-resistance layer
 (`bindingAdvantage_toCommitment_le_keyedCRAdvantage` in
 `VCVio/CryptoFoundations/HashCommitment.lean` composed with
-`romCRAdvantage_le_birthday`); it is looser by roughly `1 + 4/t²` for large
+`romCRAdvantage_le_birthday`); it is looser by roughly `1 + 4/t` for large
 `t` but composes directly out of generic primitives.
 
 ## Proof structure (for `binding_bound`)
@@ -132,7 +132,7 @@ private lemma binding_win_implies_collision {t : ℕ}
       simp only [cachingOracle.simulateQ_query] at hmem₃; exact hmem₃
     unfold cachingOracle at hmem₃_co
     exact QueryImpl.withCaching_cache_le
-      (QueryImpl.ofLift (CMOracle M S C) (OracleComp (CMOracle M S C)))
+      (QueryImpl.id' (CMOracle M S C))
       (m₁, s₁) cache₂ (c₁, cache₃) hmem₃_co
   rw [cachingOracle.simulateQ_query] at hmem₃
   have hcache₃ : cache₃ (m₁, s₁) = some c₁ :=
@@ -145,14 +145,8 @@ private lemma binding_win_implies_collision {t : ℕ}
 /-- `IsTotalQueryBound` for the binding game's inner computation: `t + 2`
 (adversary's `t` queries + 2 verification queries). -/
 private lemma bindingInner_totalBound {t : ℕ} (A : BindingAdversary M S C t) :
-    IsTotalQueryBound (bindingInner A) (t+2) := by
-  apply isTotalQueryBound_bind A.queryBound
-  intro ⟨c, m₀, s₀, m₁, s₁⟩
-  change IsTotalQueryBound _ 2
-  rw [isTotalQueryBound_query_bind_iff]
-  refine ⟨by omega, fun c₀ => ?_⟩
-  rw [isTotalQueryBound_query_bind_iff]
-  exact ⟨Nat.one_pos, fun _ => trivial⟩
+    IsTotalQueryBound (bindingInner A) (t+2) :=
+  isTotalQueryBound_bind A.queryBound fun _ => by simp
 
 /-! ## Fresh-query branch: bounding the verification-time guess -/
 
@@ -355,7 +349,7 @@ Pr[binding win] ≤ (t + 2)·(t + 1) / (2·|C|).
 ```
 
 Looser than `binding_bound` above by roughly `(t+2)(t+1) / (t(t-1)+2)` —
-about `1 + 4/t²` for large `t` — but produced by the same proof shape as
+about `1 + 4/t` for large `t` — but produced by the same proof shape as
 the standard-model `binding ≤ keyed-CR ≤ birthday` chain that runs through
 `bindingAdvantage_toCommitment_le_keyedCRAdvantage`
 (`VCVio/CryptoFoundations/HashCommitment.lean`) and

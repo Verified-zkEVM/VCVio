@@ -9,7 +9,6 @@ public import VCVio.CryptoFoundations.GroupModel.Interaction
 public import Mathlib.Algebra.Module.LinearMap.Defs
 public import Mathlib.Algebra.Module.BigOperators
 
-
 /-! # Linear interpretation of algebraic transcripts
 
 Linear maps commute with evaluation of a chronological coefficient vector (`evaluate_map`), so
@@ -29,18 +28,22 @@ theorem evaluate_map {F V W : Type} [Semiring F]
     [AddCommMonoid V] [Module F V] [AddCommMonoid W] [Module F W]
     (f : V →ₗ[F] W) (coeff : List F) (inputs : List V) :
     evaluate coeff (inputs.map f) = f (evaluate coeff inputs) := by
-  simp only [evaluate, map_list_sum]
-  congr 1
-  apply List.ext_getElem
-  · simp
-  · intro i hi hj
-    simp
+  rw [evaluate, evaluate, map_list_sum]
+  exact congrArg List.sum (List.ext_getElem (by simp) (by simp))
 
 /-- Evaluation consumes one chronological coefficient for each received input. -/
 theorem evaluate_cons {F V : Type} [Zero F] [AddMonoid V] [SMul F V]
     (coeff : List F) (v : V) (inputs : List V) :
     evaluate coeff (v :: inputs) = coeff.headD 0 • v + evaluate coeff.tail inputs := by
   cases coeff <;> simp [evaluate, List.mapIdx_cons]
+
+/-- Evaluation against inputs that are all zero is zero, whatever the coefficients. -/
+theorem evaluate_eq_zero {F V : Type} [Zero F] [AddMonoid V] [SMulZeroClass F V]
+    (coeff : List F) (inputs : List V) (h : ∀ v ∈ inputs, v = 0) :
+    evaluate coeff inputs = 0 := by
+  refine List.sum_eq_zero fun x hx => ?_
+  obtain ⟨i, hi, rfl⟩ := List.mem_mapIdx.mp hx
+  rw [h _ (List.getElem_mem hi), smul_zero]
 
 /-- Evaluation of mapped inputs as a finite sum over their original chronological indices. -/
 theorem evaluate_map_eq_sum {F V X : Type} [Semiring F] [AddCommMonoid V] [Module F V]

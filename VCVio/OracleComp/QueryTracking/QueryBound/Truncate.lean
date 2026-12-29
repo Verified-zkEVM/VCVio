@@ -13,34 +13,49 @@ public import VCVio.EvalDist.ProbabilityBounds
 /-!
 # Truncating a program at a round bound
 
-`truncate r k₀ oa` runs a round-structured program `oa : OracleComp (free + spec.batch) α` until
-it would submit round `r + 1`, and returns the fallback `k₀` there instead. Its queries to the
-summand `free`, which cost no round, are kept, and so is its output after the last permitted
-round. The truncation is defined on the free monad itself, so it never answers a query it cuts
-off.
+A round is one query to `spec.batch`: a list of points submitted to `spec` at once
+(`OracleSpec.batch`). `OracleComp.truncate r k₀ oa` runs a round-structured program
+`oa : OracleComp (free + spec.batch) α` until it would submit round `r + 1`, and returns the
+fallback `k₀` there instead. Its queries to the summand `free`, which cost no round, are kept, and
+so is its output after the last permitted round. The truncation is defined on the free monad
+itself: it never answers a query that it cuts off.
 
 The rounds a run completes are counted by instrumenting the handler: `runCountingRounds impl oa`
-is the run of `oa` under `impl` with an additive writer counting one per round
-(`QueryImpl.withAddCost`), and its first component is the plain run `simulateQ impl oa`
-(`fst_map_runCountingRounds`). A run *outputs `x` within `r` rounds* when it returns `(x, n)` with
-`n ≤ r`.
+is the run of `oa` under `impl.withAddCost roundCount`, which writes `1` to an additive writer
+when the program submits a round and `0` for a query to `free`, before `impl` answers the query.
+Its first component is the plain run `simulateQ impl oa` (`OracleComp.fst_map_runCountingRounds`).
+A run *outputs `x` within `r` rounds* when it returns `(x, n)` with `n ≤ r`.
+
+With a stateful handler `impl : QueryImpl (free + spec.batch) (StateT σ m)`, the writer sits
+outside the state: `(runCountingRounds impl oa).run s` returns `((x, n), s')`, with the round
+count `n` beside the output `x` and not in the final state `s'`.
+
+## Main definitions
+
+* `OracleComp.truncate r k₀ oa`: run `oa` until it would submit round `r + 1`, and return `k₀`
+  there.
+* `OracleComp.roundCount`: the rounds a single query submits, `1` for a round and `0` for a query
+  to `free`.
+* `OracleComp.runCountingRounds impl oa`: the run of `oa` under `impl`, together with the number
+  of rounds it completed.
 
 ## Main statements
 
-* `IsPointQueryBound.isOnlineQueryBound_truncate`: the truncation of a program with point budget
-  `q` has online budget `(r, q)`.
-* `IsPointQueryBound.truncate`: truncation preserves the point budget.
-* `truncate_eq_self_of_isOnlineQueryBound`: a program already within `r` rounds is unchanged.
-* `prEvent_runCountingRounds_le_truncate`: under any handler, the probability that `oa` outputs a
-  value satisfying `p` within `r` completed rounds is at most the probability that its truncation
-  outputs a value satisfying `p`.
-* `prEvent_run_runCountingRounds_le_truncate`: the same for a stateful handler run from any
-  state, with the event also reading the final state.
-* `simulateQ_runCountingRounds`, `simulateQ_runCountingRounds_unbatch`: counting the rounds and
-  then simulating the handler's answers, or unbatching, is counting the rounds under the composed
-  or batched handler.
-* `prEvent_run_runCountingRounds_le_of_isOnlineQueryBound`: under any stateful handler, a program
-  within `r` rounds completes at most `r` rounds.
+* `OracleComp.IsPointQueryBound.isOnlineQueryBound_truncate`: the truncation of a program with
+  point budget `q` has online budget `(r, q)`.
+* `OracleComp.IsPointQueryBound.truncate`: truncation preserves the point budget.
+* `OracleComp.truncate_eq_self_of_isOnlineQueryBound`: a program already within `r` rounds is
+  unchanged.
+* `OracleComp.prEvent_runCountingRounds_le_truncate`: under any handler, the probability that `oa`
+  outputs a value satisfying `p` within `r` completed rounds is at most the probability that its
+  truncation outputs a value satisfying `p`.
+* `OracleComp.prEvent_run_runCountingRounds_le_truncate`: the same for a stateful handler run from
+  any state, with the event also reading the final state.
+* `OracleComp.simulateQ_runCountingRounds`, `OracleComp.simulateQ_runCountingRounds_unbatch`:
+  counting the rounds and then simulating the handler's answers, or unbatching, is counting the
+  rounds under the composed or batched handler.
+* `OracleComp.prEvent_run_runCountingRounds_le_of_isOnlineQueryBound`: under any stateful handler,
+  a program within `r` rounds completes at most `r` rounds.
 -/
 
 public section
@@ -181,9 +196,7 @@ theorem prEvent_runCountingRounds_le_truncate [EvalDistSemantics m] [LawfulEvalD
         refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun u => ?_
         simpa using ih u
       · cases r with
-        | zero =>
-            refine le_trans (prEvent_bind_le_of_forall_le _ _ _ fun u => ?_) zero_le
-            simp
+        | zero => exact (prEvent_bind_le_of_forall_le _ _ _ fun u => by simp).trans zero_le
         | succ r =>
             rw [truncate_succ_query_bind_inr, simulateQ_bind, simulateQ_spec_query]
             refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun u => ?_
@@ -202,16 +215,13 @@ theorem prEvent_run_runCountingRounds_le_truncate [EvalDistSemantics m]
   | query_bind t k ih =>
       rw [runCountingRounds_query_bind, StateT.run_bind]
       rcases t with n | ts
-      · rw [truncate_query_bind_inl, simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
+      · rw [truncate_query_bind_inl, run_simulateQ_query_bind]
         refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun u => ?_
         simpa using ih u.1 u.2
       · cases r with
-        | zero =>
-            refine le_trans (prEvent_bind_le_of_forall_le _ _ _ fun u => ?_) zero_le
-            simp
+        | zero => exact (prEvent_bind_le_of_forall_le _ _ _ fun u => by simp).trans zero_le
         | succ r =>
-            rw [truncate_succ_query_bind_inr, simulateQ_bind, simulateQ_spec_query,
-              StateT.run_bind]
+            rw [truncate_succ_query_bind_inr, run_simulateQ_query_bind]
             refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun u => ?_
             simpa [add_comm 1] using ih u.1 u.2
 
@@ -243,12 +253,11 @@ lemma simulateQ_runCountingRounds_unbatch {m : Type → Type*} [Monad m] [Lawful
     (impl : QueryImpl (free + spec) m) (oa : OracleComp (free + spec.batch) α) :
     simulateQ impl (runCountingRounds spec.unbatch oa) = runCountingRounds impl.batch' oa := by
   refine simulateQ_runCountingRounds impl _ _ (fun t => ?_) oa
-  simpa using QueryImpl.simulateQ_simulateQ_unbatch impl
-    (liftM ((free + spec.batch).query t))
+  simpa using QueryImpl.simulateQ_simulateQ_unbatch impl (liftM ((free + spec.batch).query t))
 
 /-- Under any stateful handler run from any state `s`, a program within `r` rounds completes at
-most `r` rounds: an event of its round-counting run has the probability of the same event
-restricted to runs of at most `r` rounds. -/
+most `r` rounds: the probability of an event of its round-counting run is at most the probability
+of the same event together with a round count of at most `r`. -/
 theorem prEvent_run_runCountingRounds_le_of_isOnlineQueryBound {m : Type → Type*} [Monad m]
     [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m] {σ : Type}
     (impl : QueryImpl (free + spec.batch) (StateT σ m))

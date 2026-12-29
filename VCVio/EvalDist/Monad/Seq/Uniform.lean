@@ -11,8 +11,11 @@ public import ToCslib.Probability.UniformOn
 /-!
 # Combining independent uniform draws
 
-A bijective binary operation transports two independent uniform draws to a uniform draw.
-The operation's codomain can carry its own measurable structure.
+If `mx` and `my` have uniform measures on finite nonempty types and `my` does not read the result of
+`mx`, then `f <$> mx <*> my` is uniform whenever `Function.uncurry f` is a measurable bijection.
+The measures come from `EvalDistSemantics m` with `LawfulEvalDistSemantics m`, and the draws can
+be any computations whose `𝒟[·]` is `uniformOn Set.univ`. The codomain of `f` can carry any
+measurable structure with measurable singletons.
 -/
 
 public section
@@ -21,7 +24,8 @@ open MeasureTheory ProbabilityTheory
 
 universe u v
 
-/-- A measurable bijective combination of independent finite uniform draws is uniform. -/
+/-- If `𝒟[mx]` and `𝒟[my]` are uniform on finite nonempty types and `Function.uncurry f` is a
+measurable bijection, then `𝒟[f <$> mx <*> my]` is uniform. -/
 theorem evalDist_seq_map_eq_uniformOn {m : Type u → Type v} [Monad m] [LawfulMonad m]
     [EvalDistSemantics m] [LawfulEvalDistSemantics m] {α β γ : Type u}
     [MeasurableSpace α] [MeasurableSpace β] [MeasurableSpace γ]
@@ -31,7 +35,7 @@ theorem evalDist_seq_map_eq_uniformOn {m : Type u → Type v} [Monad m] [LawfulM
     (hx : 𝒟[mx] = uniformOn Set.univ) (hy : 𝒟[my] = uniformOn Set.univ)
     (hf : Measurable (Function.uncurry f)) (hbij : Function.Bijective (Function.uncurry f)) :
     𝒟[f <$> mx <*> my] = uniformOn Set.univ := by
-  let : Finite γ := Finite.of_surjective _ hbij.surjective
-  let : Nonempty γ := Nonempty.map (Function.uncurry f) inferInstance
+  have : Finite γ := .of_surjective _ hbij.surjective
+  have : Nonempty γ := .map (Function.uncurry f) inferInstance
   rw [evalDist_seq_map mx my f hf, hx, hy, ← uniformOn_univ_prod]
   exact map_uniformOn_univ_of_bijective hf hbij

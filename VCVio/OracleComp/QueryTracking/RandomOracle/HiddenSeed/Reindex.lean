@@ -36,25 +36,19 @@ variable {I X Y R : Type} (pub : OracleSpec I) (e : X ≃ Y)
 
 /-- The new table at `e x` contains the old entry at `x`. -/
 @[simp] theorem reindexState_apply (s : SplitCache pub X R) (x : X) :
-    (reindexState pub e s).2 (e x) = s.2 x := by
-  change s.2 (e.symm (e x)) = s.2 x
-  exact congrArg (β := Option R) (fun k : X => s.2 k) (e.symm_apply_apply x)
+    (reindexState pub e s).2 (e x) = s.2 x :=
+  congrArg (β := Option R) (fun k : X => s.2 k) (e.symm_apply_apply x)
 
 /-- Reindexing by the inverse restores both original caches. -/
 theorem reindexState_symm (s : SplitCache pub X R) :
-    reindexState pub e.symm (reindexState pub e s) = s := by
-  refine Prod.ext rfl ?_
-  apply QueryCache.ext
-  intro x
-  exact reindexState_apply pub e s x
+    reindexState pub e.symm (reindexState pub e s) = s :=
+  Prod.ext rfl <| QueryCache.ext fun x => reindexState_apply pub e s x
 
 private theorem reindex_store [DecidableEq X] [DecidableEq Y]
     (s : SplitCache pub X R) (x : X) (r : R) :
     reindexState pub e (s.1, s.2.cacheQuery x r) =
       (s.1, (reindexState pub e s).2.cacheQuery (e x) r) := by
-  refine Prod.ext rfl ?_
-  apply QueryCache.ext
-  intro y
+  refine Prod.ext rfl <| QueryCache.ext fun y => ?_
   by_cases h : y = e x
   · subst y
     rw [reindexState_apply, QueryCache.cacheQuery_self, QueryCache.cacheQuery_self]
@@ -76,8 +70,8 @@ theorem reindex_ideal {α : Type} (body : OracleComp (pub.withDerivations X R) �
   rw [← QueryImpl.simulateQ_compose]
   refine map_run_simulateQ_eq_of_query_map_eq _ _ _ ?_ _ _
   rintro ((n | t) | x) s
-  · simp [QueryImpl.compose, reindexQueries, idealImpl, Functor.map_map, Prod.map]
-  · simp [QueryImpl.compose, reindexQueries, idealImpl, reindexState, Functor.map_map, Prod.map]
+  · simp [QueryImpl.compose, reindexQueries, idealImpl, Prod.map]
+  · simp [QueryImpl.compose, reindexQueries, idealImpl, reindexState, Prod.map]
   · simp only [QueryImpl.compose, reindexQueries, simulateQ_spec_query]
     cases h : s.2 x with
     | some v =>

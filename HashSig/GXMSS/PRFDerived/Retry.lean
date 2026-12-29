@@ -13,8 +13,8 @@ public import HashSig.GXMSS.Scheme
 
 `retryRandomizers` is the list of the `budget` randomizers derived for one epoch and message, in
 attempt order. `retryResult` runs the first-success search of the encoding over a list of
-randomizers, and `signResult` maps the word it finds to a signature; the result records the number
-of the successful attempt and the randomizers consumed.
+randomizers (`FirstSuccess.list`), and `signResult` maps the word it finds to a signature; the
+result records the number of the successful attempt and the randomizers consumed.
 -/
 
 public section
@@ -67,8 +67,7 @@ the first word that encodes, with its randomizer. -/
 @[expose] def retryResult (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (pp : PP) (message : M) (epoch : Fin (2 ^ h)) (randomizers : List R) :
     FirstSuccess.Result R (Codeword v (2 ^ w) × R) :=
-  enc.retryIndexed (m := Id) pp message epoch randomizers.length
-    (fun attempt => randomizers.get attempt)
+  FirstSuccess.list (enc.attempt pp message epoch) randomizers
 
 /-- With no randomizers the result is exhaustion with nothing consumed. -/
 @[simp] theorem retryResult_nil (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
@@ -83,8 +82,7 @@ theorem retryResult_cons (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^
       match enc.encode pp message randomizer epoch with
       | some word => .success (word, randomizer) 1 [randomizer]
       | none => (retryResult enc pp message epoch remaining).prepend randomizer := by
-  simp only [retryResult, List.length_cons, IncomparableEncoding.retryIndexed_id_succ,
-    List.get_cons_zero]
+  rw [retryResult, retryResult, FirstSuccess.list_cons, IncomparableEncoding.attempt]
   cases enc.encode pp message randomizer epoch <;> rfl
 
 /-- A word and randomizer that `retryResult` returns encode the message. -/
@@ -149,24 +147,69 @@ theorem exists_encode_of_signResult_output (hash : HashInstance PP T X H h w v)
   obtain ⟨wr, hout, rfl⟩ := hsig
   exact ⟨wr, encode_of_retryResult_output enc sk.seed message epoch randomizers wr hout, rfl⟩
 
-/-- The randomizers that `signResult` consumes are a prefix of the list. On success the attempt
-number is the length of that prefix and is positive; on exhaustion the whole list is consumed. -/
-theorem signResult_prefix (hash : HashInstance PP T X H h w v)
+/-- The randomizers that `signResult` consumes are a prefix of the list. -/
+theorem consumed_signResult_prefix (hash : HashInstance PP T X H h w v)
     (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w))
     (sk : GXMSS.SecretKey PP H h v) (epoch : Fin (2 ^ h)) (message : M)
     (randomizers : List R) :
-    let result := signResult hash enc sk epoch message randomizers
-    result.consumed = randomizers.take result.consumed.length ∧
-      result.consumed.length ≤ randomizers.length ∧
-      match result with
-      | .success _ attempt _ => attempt = result.consumed.length ∧ 0 < attempt
-      | .exhausted _ => result.consumed.length = randomizers.length := by
-  have hobs := FirstSuccess.indexed_id_observations
-    (enc.attempt sk.seed message epoch) randomizers.length randomizers.get
-  simp only [List.ofFn_get] at hobs
-  cases hresult : FirstSuccess.indexed (m := Id) (enc.attempt sk.seed message epoch)
-      randomizers.length randomizers.get <;>
-    simpa only [signResult, retryResult, IncomparableEncoding.retryIndexed, hresult,
-      FirstSuccess.Result.map, FirstSuccess.Result.consumed] using hobs
+    (signResult hash enc sk epoch message randomizers).consumed <+: randomizers := by
+  rw [signResult, FirstSuccess.Result.consumed_map]
+  exact FirstSuccess.consumed_list_prefix _ randomizers
+
+/-- When `signResult` succeeds, its attempt number is the number of randomizers it consumed. -/
+theorem attempt_eq_length_of_signResult_eq_success {hash : HashInstance PP T X H h w v}
+    {enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)}
+    {sk : GXMSS.SecretKey PP H h v} {epoch : Fin (2 ^ h)} {message : M}
+    {randomizers : List R} {signature : Signature R H h v} {attempt : ℕ} {consumed : List R}
+    (hsign : signResult hash enc sk epoch message randomizers =
+      .success signature attempt consumed) :
+    attempt = consumed.length := by
+  rw [signResult, retryResult] at hsign
+  cases hresult : FirstSuccess.list (enc.attempt sk.seed message epoch) randomizers with
+  | success wr attempt' consumed' =>
+    rw [hresult] at hsign
+    simp only [FirstSuccess.Result.map, FirstSuccess.Result.success.injEq] at hsign
+    obtain ⟨-, rfl, rfl⟩ := hsign
+    exact FirstSuccess.attempt_eq_length_of_list_eq_success hresult
+  | exhausted consumed' =>
+    rw [hresult] at hsign
+    simp [FirstSuccess.Result.map] at hsign
+
+/-- When `signResult` succeeds, its attempt number is positive. -/
+theorem attempt_pos_of_signResult_eq_success {hash : HashInstance PP T X H h w v}
+    {enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)}
+    {sk : GXMSS.SecretKey PP H h v} {epoch : Fin (2 ^ h)} {message : M}
+    {randomizers : List R} {signature : Signature R H h v} {attempt : ℕ} {consumed : List R}
+    (hsign : signResult hash enc sk epoch message randomizers =
+      .success signature attempt consumed) :
+    0 < attempt := by
+  rw [signResult, retryResult] at hsign
+  cases hresult : FirstSuccess.list (enc.attempt sk.seed message epoch) randomizers with
+  | success wr attempt' consumed' =>
+    rw [hresult] at hsign
+    simp only [FirstSuccess.Result.map, FirstSuccess.Result.success.injEq] at hsign
+    obtain ⟨-, rfl, rfl⟩ := hsign
+    exact FirstSuccess.attempt_pos_of_list_eq_success hresult
+  | exhausted consumed' =>
+    rw [hresult] at hsign
+    simp [FirstSuccess.Result.map] at hsign
+
+/-- When `signResult` is exhaustion, it has consumed every randomizer of the list. -/
+theorem consumed_eq_of_signResult_eq_exhausted {hash : HashInstance PP T X H h w v}
+    {enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)}
+    {sk : GXMSS.SecretKey PP H h v} {epoch : Fin (2 ^ h)} {message : M}
+    {randomizers : List R} {consumed : List R}
+    (hsign : signResult hash enc sk epoch message randomizers = .exhausted consumed) :
+    consumed = randomizers := by
+  rw [signResult, retryResult] at hsign
+  cases hresult : FirstSuccess.list (enc.attempt sk.seed message epoch) randomizers with
+  | success wr attempt' consumed' =>
+    rw [hresult] at hsign
+    simp [FirstSuccess.Result.map] at hsign
+  | exhausted consumed' =>
+    rw [hresult] at hsign
+    simp only [FirstSuccess.Result.map, FirstSuccess.Result.exhausted.injEq] at hsign
+    subst hsign
+    exact FirstSuccess.consumed_eq_of_list_eq_exhausted hresult
 
 end GXMSS.PRFDerived

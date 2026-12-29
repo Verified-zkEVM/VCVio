@@ -2,6 +2,13 @@ module
 
 public meta import ProofWidgets.Component.Basic
 
+/-!
+# Reveal a source location
+
+`RevealLocation` is a clickable ProofWidgets component that reveals and selects a source range in
+the editor. The game-hop diagrams use it to link their elements to declarations.
+-/
+
 public meta section
 
 namespace VCVioWidgets

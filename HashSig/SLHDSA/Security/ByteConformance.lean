@@ -28,12 +28,13 @@ entry points remain available for existing consumers. Every FIPS 205 parameter s
 
 The right-hand side `internalAlg vp (shakePrimitives vp.params)` runs the deterministic
 `GeneralScheme.keygenInternal`, `signInternal` and `verifyInternal` after its draws. The
-executable `slhdsa_byte_model_tests` (`HashSigTest.SLHDSA.ByteModel`) checks these three at
-SLH-DSA-SHAKE-128f against NIST ACVP-Server SLH-DSA sample vectors (commit `975de31e`, stored in
-`HashSigTest/SLHDSA/ByteModelVectors/vectors.json`): keyGen test case 31, internal-interface
-sigGen test cases 137 (deterministic, `opt_rand = PK.seed`) and 448 (hedged), and
-internal-interface sigVer test cases 223 (accepted) and 219 (rejected). The other SHAKE
-parameter sets are not checked against scheme-level vectors there.
+executable `slhdsa_byte_model_tests` (`HashSigTest.SLHDSA.ByteModel`) checks these three against
+NIST ACVP-Server SLH-DSA sample records (commit `975de31e`) at SLH-DSA-SHAKE-128f, SHAKE-192f and
+SHAKE-256f: per set, one key generation, one deterministic (`opt_rand = PK.seed`) and one hedged
+internal-interface signing, and one accepting and one rejecting internal-interface verification.
+The case IDs and provenance are in `HashSigTest/SLHDSA/ByteModelVectors/NOTICE.md`. The same
+executable runs SHA2-128f and SHA2-192f records through the `approvedPrimitives` SHA-2 bundle,
+which is not the right-hand side of the statements here.
 
 ## Main statements
 

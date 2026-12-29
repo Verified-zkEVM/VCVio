@@ -13,17 +13,24 @@ public import VCVio.OracleComp.Coercions.SubSpec.Measure
 public import ToMathlib.MeasureTheory.Measure.UniformTable
 
 /-!
-# Oracle-Aware Unary WP Rules
+# Expectations under oracle simulation and lifting
 
-This file connects the quantitative weakest precondition (`wp`) to `simulateQ`,
-providing rules that let program logic proofs pass through oracle simulation boundaries.
+This file proves that the expectation `OracleComp.ProgramLogic.wp` of a postcondition does not
+change when a computation is run through a handler with `simulateQ`, or lifted to a larger oracle
+specification with `liftComp`, provided that each query keeps its answer distribution. A proof
+uses these rules to replace a simulated or lifted computation by the original one inside `wp`.
 
-## Main results
+## Main statements
 
-- `wp_simulateQ_eq`: If an oracle implementation preserves distributions, then `wp` is preserved.
-- `wp_liftComp`: Lifting a computation to a larger oracle spec preserves `wp`.
-- `wp_simulateQ_run'_eq`: Stateful oracle implementations that preserve distributions
-  preserve `wp`.
+* `OracleComp.ProgramLogic.wp_simulateQ_eq`: if the handler `impl` answers each query `t` with
+  the distribution of `query t`, then `wp (simulateQ impl oa) post = wp oa post`.
+* `OracleComp.ProgramLogic.wp_simulateQ_run'_eq`: the same for a handler with state, from any
+  initial state, after the final state is discarded.
+* `OracleComp.ProgramLogic.wp_liftComp_of_evalDistEq`: lifting from `spec` to `superSpec` keeps
+  `wp` when each lifted query has, in `superSpec`, the answer distribution it has in `spec`.
+* `OracleComp.ProgramLogic.wp_liftComp`: lifting along a lawful inclusion `spec ˡ⊂ₒ superSpec`
+  keeps `wp` when both specifications have uniform answer measures
+  (`OracleSpec.UniformAnswerMeasure`).
 -/
 
 @[expose] public section
@@ -60,7 +67,8 @@ then `wp` of the simulated computation equals `wp` of the original. -/
     simp_rw [ih]
     exact wp_congr_evalDist (hImpl t).evalDist_eq _ Measurable.of_discrete
 
-/-- A distribution-preserving signature inclusion preserves quantitative WP. -/
+/-- Lifting a computation from `spec` to `superSpec` keeps `wp` when each lifted query has, in
+`superSpec`, the answer distribution it has in `spec`. -/
 theorem wp_liftComp_of_evalDistEq {ι' : Type*} {superSpec : OracleSpec ι'}
     [OracleSpec.AnswerMeasure superSpec]
     [h : spec ⊂ₒ superSpec]
@@ -80,7 +88,9 @@ theorem wp_liftComp_of_evalDistEq {ι' : Type*} {superSpec : OracleSpec ι'}
 
 end answerMeasure
 
-/-- Cartesian lifting between uniform specifications preserves quantitative WP. -/
+/-- Lifting along a lawful inclusion `spec ˡ⊂ₒ superSpec` keeps `wp` when both specifications
+have uniform answer measures. A lawful inclusion translates the answers of each query by a
+bijection, which keeps the uniform distribution. -/
 @[game_rule] theorem wp_liftComp [OracleSpec.UniformAnswerMeasure spec]
     {ι' : Type*} {superSpec : OracleSpec ι'}
     [OracleSpec.UniformAnswerMeasure superSpec] [spec ⊂ₒ superSpec] [spec ˡ⊂ₒ superSpec]
@@ -92,8 +102,9 @@ section answerMeasure
 
 variable [OracleSpec.AnswerMeasure spec]
 
-/-- A stateful implementation preserving each configured answer measure preserves WP
-after its state is discarded. The hidden state needs no measurable-space instance. -/
+/-- If a handler with state `σ` answers each query, from every state, with the distribution of
+the query itself, then running `oa` through it from the state `s` and discarding the final state
+keeps `wp`. The state type needs no measurable-space instance. -/
 @[game_rule] theorem wp_simulateQ_run'_eq {σ : Type}
     (impl : QueryImpl spec (StateT σ (OracleComp spec)))
     (hImpl : ∀ (t : spec.Domain) (s : σ),

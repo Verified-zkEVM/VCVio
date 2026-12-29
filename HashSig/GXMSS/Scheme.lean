@@ -7,7 +7,7 @@ Authors: Matthias Meijers
 module
 public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Merkle
-public import VCVio.CryptoFoundations.IncomparableEncoding.Retry.Basic
+public import VCVio.CryptoFoundations.IncomparableEncoding.Retry
 public import VCVio.CryptoFoundations.SyncSignatureAlg.Basic
 public import VCVio.EvalDist.IndepProductMeasure
 
@@ -88,6 +88,18 @@ theorem evalDist_sampleStarts (H : Type) [SampleableType H] [MeasurableSpace H]
     (wr : Codeword v (2 ^ w) × R) : Signature R H h v :=
   ⟨wr.2, fun i => hash.chain sk.seed ep i 0 (wr.1 i) (sk.starts ep i),
     hash.authPath sk.seed sk.endpoints ep⟩
+
+/-- Completing the chain of every digit of `word`, from the chain value that `signatureOfWord`
+places in the signature, gives the stored endpoints of epoch `ep` when the stored endpoints are
+the full chains of the starts. -/
+theorem chain_complete_eq_endpoints (hash : HashInstance PP T X H h w v)
+    (sk : SecretKey PP H h v) (hend : sk.endpoints = endpoints hash sk.seed sk.starts)
+    (ep : Fin (2 ^ h)) (word : Codeword v (2 ^ w)) :
+    (fun i => hash.chain sk.seed ep i (word i) (2 ^ w - 1 - (word i).val)
+      (hash.chain sk.seed ep i 0 (word i) (sk.starts ep i))) = sk.endpoints ep := by
+  funext i
+  rw [hash.chain_complete_digit, hend]
+  rfl
 
 /-- First-success encoding retry, followed by prefix chains and the canonical path. -/
 @[expose] def sign [SampleableType R] (hash : HashInstance PP T X H h w v)

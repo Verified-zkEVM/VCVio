@@ -8,6 +8,7 @@ module
 
 public import VCVio.CryptoFoundations.SignatureAlg.Transcript
 public import VCVio.OracleComp.QueryTracking.QueryBound.Tagged
+import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 import VCVio.OracleComp.QueryTracking.SubSpec
 
 /-!
@@ -15,39 +16,42 @@ import VCVio.OracleComp.QueryTracking.SubSpec
 
 A budget on an unforgeability adversary, `IsQueryBoundP (adv.main pk) p n`, counts the queries
 of the adversary's own program. The experiment around it also queries the ambient oracles, to
-generate keys, answer signing queries and verify the forgery, so the budget is not a bound on the
-queries of the experiment. Tagging separates the two: the *tagged experiment* runs the scheme
-with every query tagged `k₀` and the adversary with every ambient query tagged `k₁`, over
-`spec.tagged K`.
-
-* `simulateQ_untag_unforgeableExperiment_tagWith`: forgetting the tags of the tagged experiment
-  gives the unforgeability experiment, so any statement about a run of the experiment under a
-  handler `so` is a statement about a run of the tagged experiment under `so ∘ₛ untag`.
-* `isQueryBoundP_unforgeableExperiment_tagWith`: the adversary's budget `n` for `p` is a budget
-  `n` of the whole tagged experiment for any predicate `q` that no `k₀`-tagged query satisfies
-  and whose `k₁`-tagged queries are `p`-queries.
-
-With `IsQueryBoundP.cnt_le_of_mem_support_run_extendState`, the two give a pathwise count of the
+generate keys, answer signing queries and verify the forgery. The budget is therefore not a bound
+on the queries of the experiment. Tagging separates the two: the *tagged experiment* runs the
+scheme with every query tagged `k₀` and the adversary with every ambient query tagged `k₁`, over
+`spec.tagged K`. The two tagged-experiment results below, together with
+`OracleComp.IsQueryBoundP.cnt_le_of_mem_support_run_extendState`, give a pathwise count of the
 adversary's queries on every run of the experiment under any stateful handler.
 
-The budget transport rests on `isQueryBoundP_runWithSigningOracle_simulateQ_addLift`: running a
-program through an interpretation of its ambient oracles and a signing oracle, where each
-`p`-query of the program, ambient or signing, costs at most one `q`-query and every other query
-costs none, a `p`-budget of the program becomes a `q`-budget of the run. When key generation makes
-no `q`-query and verification up to `V`, an adversary's budget `n` gives the budget `n + V` of the
-experiment (`isQueryBoundP_unforgeableExperiment_mapOracles_add`) and of its transcript
-(`isQueryBoundP_unforgeableTranscriptExperiment_mapOracles_add`). Two instances are named:
+The budget bounds rest on `isQueryBoundP_runWithSigningOracle_simulateQ_addLift`. Run a program
+through an interpretation `G` of its ambient oracles and a signing oracle, where each `p`-query of
+the program, ambient or signing, costs at most one `q`-query and every other query costs none.
+Then a `p`-budget of the program is a `q`-budget of the run.
 
-* key generation, signing and verification make no `q`-query, and the budget is a budget of the
-  experiment (`isQueryBoundP_unforgeableExperiment_mapOracles`) and of its transcript
-  (`isQueryBoundP_unforgeableTranscriptExperiment_mapOracles`); the tagged experiment is the case
-  in which `G` tags;
-* the budget counts signing queries, each signature makes at most one `q`-query and nothing else
-  makes any, and the number of signing queries bounds the `q`-queries of the transcript experiment
-  (`isQueryBoundP_unforgeableTranscriptExperiment_mapOracles_sign`).
+## Main statements
 
-The interpreted adversary makes only ambient queries of a predicate that every interpretation
-`G t` respects (`allQueriesSatisfy_mapOracles`).
+* `SignatureAlg.simulateQ_untag_unforgeableExperiment_tagWith`: forgetting the tags of the tagged
+  experiment gives the unforgeability experiment. Any statement about a run of the experiment
+  under a handler `so` is therefore a statement about a run of the tagged experiment under
+  `so ∘ₛ untag`.
+* `SignatureAlg.isQueryBoundP_unforgeableExperiment_tagWith`: the adversary's budget `n` for `p`
+  is a budget `n` of the whole tagged experiment for any predicate `q` that no `k₀`-tagged query
+  satisfies and whose `k₁`-tagged queries are `p`-queries.
+* `SignatureAlg.isQueryBoundP_runWithSigningOracle_simulateQ_addLift`: the budget bound for the
+  run with the signing oracle described above.
+* `SignatureAlg.isQueryBoundP_unforgeableExperiment_mapOracles_add`,
+  `SignatureAlg.isQueryBoundP_unforgeableTranscriptExperiment_mapOracles_add`: when key generation
+  makes no `q`-query and verification up to `V`, an adversary's budget `n` gives the budget
+  `n + V` of the experiment and of its transcript.
+* `SignatureAlg.isQueryBoundP_unforgeableExperiment_mapOracles`,
+  `SignatureAlg.isQueryBoundP_unforgeableTranscriptExperiment_mapOracles`: when key generation,
+  signing and verification make no `q`-query, the budget is a budget of the experiment and of its
+  transcript. The tagged experiment is the case in which `G` tags.
+* `SignatureAlg.isQueryBoundP_unforgeableTranscriptExperiment_mapOracles_sign`: when the budget
+  counts signing queries, each signature makes at most one `q`-query and nothing else makes any,
+  the number of signing queries bounds the `q`-queries of the transcript experiment.
+* `SignatureAlg.allQueriesSatisfy_mapOracles`: the interpreted adversary makes only ambient
+  queries of a predicate that every interpretation `G t` respects.
 -/
 
 public section
@@ -197,19 +201,14 @@ theorem allQueriesSatisfy_mapOracles {sigAlg : SignatureAlg (OracleComp spec) M 
     (hG : ∀ t, AllQueriesSatisfy (G t) allowed) (pk : PK) :
     AllQueriesSatisfy ((adv.mapOracles G (sigAlg' := sigAlg')).main pk)
       (Sum.elim allowed fun _ ↦ True) := by
-  classical
-  rw [UnforgeableAdversary.mapOracles_main, ← isQueryBoundP_zero_iff]
-  have h₀ := (isQueryBoundP_zero_iff (adv.main pk) (fun _ ↦ True)).2
-    (allQueriesSatisfy_of_forall (fun _ ↦ trivial) _)
-  simp only [not_true_eq_false] at h₀
-  refine IsQueryBoundP.simulateQ_of_step h₀ (fun _ h ↦ h.elim) ?_
+  rw [UnforgeableAdversary.mapOracles_main]
+  have h₀ := allQueriesSatisfy_of_forall (P := fun _ ↦ True) (fun _ ↦ trivial) (adv.main pk)
+  refine h₀.simulateQ ?_
   rintro (t | m) -
-  · simp only [QueryImpl.addLift_def, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply]
-    exact IsQueryBoundP.liftComp_subSpec (fun _ ↦ Iff.rfl)
-      ((isQueryBoundP_zero_iff (G t) allowed).2 (hG t))
-  · simp only [QueryImpl.addLift_def, QueryImpl.add_apply_inr, QueryImpl.liftTarget_apply]
-    exact IsQueryBoundP.liftComp_subSpec (q := fun t ↦ ¬Sum.elim allowed (fun _ ↦ True) t)
-      (p := fun _ ↦ False) (fun _ ↦ iff_of_false not_false (not_not_intro trivial)) (by simp)
+  · rw [QueryImpl.addLift_def, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply,
+      ← liftComp_eq_liftM, liftComp_def]
+    exact (hG t).simulateQ fun i hi ↦ (allQueriesSatisfy_query_iff _ _).2 hi
+  · exact (allQueriesSatisfy_query_iff _ _).2 trivial
 
 /-- An adversary whose ambient oracles are interpreted through `G` makes at most as many signing
 queries as a budget `n` of the adversary for a predicate `p` holding at every signing query: its
@@ -220,16 +219,15 @@ theorem isQueryBoundP_mapOracles_main_isRight {sigAlg : SignatureAlg (OracleComp
     IsQueryBoundP ((adv.mapOracles G (sigAlg' := sigAlg')).main pk) (fun t ↦ t.isRight = true)
       n := by
   rw [UnforgeableAdversary.mapOracles_main]
-  refine hadv.simulateQ_of_step (fun t _ ↦ ?_) fun t ht ↦ ?_ <;> rcases t with t | m <;>
-    simp only [QueryImpl.addLift_def, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-      QueryImpl.liftTarget_apply]
-  · exact (IsQueryBoundP.liftComp_subSpec (p := fun _ ↦ False) (fun _ ↦ by simp; rfl)
-      (isQueryBoundP_false (G t) 0)).mono zero_le_one
-  · exact IsQueryBoundP.liftComp_subSpec (p := fun _ ↦ True) (fun _ ↦ by simp; rfl)
-      ((isQueryBoundP_query_iff _ _ _).2 fun _ ↦ Nat.one_pos)
-  · exact IsQueryBoundP.liftComp_subSpec (p := fun _ ↦ False) (fun _ ↦ by simp; rfl)
-      (isQueryBoundP_false (G t) 0)
-  · exact (ht (hp m)).elim
+  have hG (t : ι) : IsQueryBoundP (G.addLift (QueryImpl.id' (M →ₒ S)) (.inl t) :
+      OracleComp (spec' + (M →ₒ S)) _) (fun t ↦ t.isRight = true) 0 :=
+    IsQueryBoundP.liftComp_subSpec (p := fun _ ↦ False)
+      (fun _ ↦ iff_of_false not_false Bool.false_ne_true) (isQueryBoundP_false (G t) 0)
+  refine hadv.simulateQ_of_step ?_ ?_ <;> rintro (t | m) h
+  · exact (hG t).mono zero_le_one
+  · exact (isQueryBoundP_query_iff _ _ _).2 fun _ ↦ Nat.one_pos
+  · exact hG t
+  · exact (h (hp m)).elim
 
 end MapOracles
 

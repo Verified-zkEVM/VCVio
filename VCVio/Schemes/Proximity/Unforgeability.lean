@@ -29,14 +29,14 @@ open OracleComp OracleSpec
 namespace Proximity
 
 /-- At most one of the signed messages lies on the forged message's slot, counting repeats. -/
-@[expose] def admissible {F Slot : Type} [DecidableEq Slot] {dimension : ℕ}
+@[expose] def Admissible {F Slot : Type} [DecidableEq Slot] {dimension : ℕ}
     (msg : Message F Slot dimension) (signed : List (Message F Slot dimension)) : Prop :=
   (signed.filter fun m => m.2 = msg.2).length ≤ 1
 
 /-- The slot rule is decidable from the signed messages and the forged slot. -/
 instance {F Slot : Type} [DecidableEq Slot] {dimension : ℕ}
     (msg : Message F Slot dimension) (signed : List (Message F Slot dimension)) :
-    Decidable (admissible msg signed) := by unfold admissible; infer_instance
+    Decidable (Admissible msg signed) := by unfold Admissible; infer_instance
 
 /-- The many-slot unforgeability experiment for proximity signatures. It is
 `SignatureAlg.unforgeableExperiment` with the slot rule added to the winning event: the forgery
@@ -55,7 +55,7 @@ once. Signing, verification and the adversary share the ambient oracles. -/
     pk sk (adv.main pk)
   let verified ← (scheme (Slot := Slot) (dimension := dimension) e g₂).verify pk msg σ
   let signed := log.map fun q => q.1
-  return !decide (msg ∈ signed) && decide (admissible msg signed) && verified
+  return !decide (msg ∈ signed) && decide (Admissible msg signed) && verified
 
 /-- Success probability in the many-slot unforgeability experiment under the supplied runtime. -/
 @[expose] noncomputable def unforgeableAdvantage {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}

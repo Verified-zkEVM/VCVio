@@ -11,41 +11,33 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 /-!
 # Combining query budgets from an interface partition
 
-Separate bounds for two complementary classes of operations give a total bound for the same
-adaptive program. This turns local tag and reader budgets into a finite runtime schedule.
+Split the queries of a program into two classes by a predicate `p` and its complement `q`. A bound
+on the queries in each class gives a total bound: if the program makes at most `left` queries
+satisfying `p` and at most `right` queries satisfying `q`, it makes at most `left + right` queries.
+The program may choose adaptively, from earlier answers, which class each query is in, since both
+class bounds and the total bound hold on every path. Repeated queries count each time.
+
+## Main statements
+
+* `OracleComp.isTotalQueryBound_of_partition`: class bounds `left` and `right` on complementary
+  classes give the total bound `left + right`.
 -/
 
 public section
 
 namespace OracleComp
 
-variable {ι α : Type} {spec : OracleSpec ι}
+universe u i
 
-/-- Complementary query classes cover every operation, so their budgets add to a total bound. -/
+variable {ι : Type i} {spec : OracleSpec.{i, u} ι} {α : Type u}
+
+/-- If `q` holds exactly where `p` fails, and `program` makes at most `left` queries satisfying
+`p` and at most `right` queries satisfying `q`, then it makes at most `left + right` queries. -/
 theorem isTotalQueryBound_of_partition (program : OracleComp spec α)
     (p q : ι → Prop) [DecidablePred p] [DecidablePred q]
     (hpartition : ∀ a, q a ↔ ¬ p a) (left right : ℕ)
     (hleft : IsQueryBoundP program p left) (hright : IsQueryBoundP program q right) :
     IsTotalQueryBound program (left + right) := by
-  induction program using OracleComp.inductionOn generalizing left right with
-  | pure value => trivial
-  | query_bind a next ih =>
-      rw [isQueryBoundP_query_bind_iff] at hleft hright
-      rw [isTotalQueryBound_query_bind_iff]
-      by_cases hp : p a
-      · have hq : ¬ q a := fun h => (hpartition a).1 h hp
-        have hl : 0 < left := hleft.1.resolve_left (not_not_intro hp)
-        refine ⟨by omega, fun answer => ?_⟩
-        have h := ih answer (left - 1) right
-          (by simpa [hp] using hleft.2 answer) (by simpa [hq] using hright.2 answer)
-        convert h using 1
-        omega
-      · have hq : q a := (hpartition a).2 hp
-        have hr : 0 < right := hright.1.resolve_left (not_not_intro hq)
-        refine ⟨by omega, fun answer => ?_⟩
-        have h := ih answer left (right - 1)
-          (by simpa [hp] using hleft.2 answer) (by simpa [hq] using hright.2 answer)
-        convert h using 1
-        omega
+  simpa [hpartition, em, isQueryBoundP_true_iff] using hleft.or hright
 
 end OracleComp

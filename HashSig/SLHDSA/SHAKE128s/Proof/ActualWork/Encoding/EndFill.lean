@@ -55,7 +55,7 @@ theorem fill_provenance_transfer
       ∃ r msg, q = .inl (.hmsg r s initialPK.pkRoot msg))
     (hsecret : ∀ k : PrfKey core,
       (st₀.2 (.inl (.inl k))).isSome ∨ .inl (.inl k) ∈ pending →
-        IsHonestKey params core k.1)
+        IsHonestKey params core k.val)
     (hactive : ∀ (o : core.Y) (msg : List Byte),
       (st₀.2 (.inl (.inr (o, msg)))).isSome ∨ .inl (.inr (o, msg)) ∈ pending →
         1 ≤ admittedS)
@@ -82,9 +82,9 @@ theorem fill_provenance_transfer
       rcases x with k | ⟨o, msg⟩
       · left
         change shakeRoute params (IsHonestKey params core) initialPK.pkSeed
-          (encode params (.inl (.thash initialPK.pkSeed k.1 [secret.1]))) =
-            some (.inl (.thash initialPK.pkSeed k.1 [secret.1]))
-        exact shakeRoute_encode_thash k.1 [secret.1]
+          (encode params (.inl (.thash initialPK.pkSeed k.val [secret.1]))) =
+            some (.inl (.thash initialPK.pkSeed k.val [secret.1]))
+        exact shakeRoute_encode_thash k.val [secret.1]
           (hsecret k ((hcell (.inl (.inl k))).1 hq))
       · exact Or.inr (Or.inr ⟨o, msg, rfl,
           hactive o msg ((hcell (.inl (.inr (o, msg)))).1 hq)⟩)
@@ -94,9 +94,9 @@ theorem fill_provenance_transfer
       · obtain ⟨κ, vs, _, rfl⟩ := hg
         left
         change shakeRoute params (IsHonestKey params core) initialPK.pkSeed
-          (encode params (.inl (.thash initialPK.pkSeed κ.1 vs))) =
-            some (.inl (.thash initialPK.pkSeed κ.1 vs))
-        exact shakeRoute_encode_thash κ.1 vs (isHonestKey_nodeKey κ)
+          (encode params (.inl (.thash initialPK.pkSeed κ.val vs))) =
+            some (.inl (.thash initialPK.pkSeed κ.val vs))
+        exact shakeRoute_encode_thash κ.val vs (isHonestKey_nodeKey κ)
       · rw [G.merge_apply_of_not_exists hg, hC] at hq
         rcases hpublic q hq with hfix | hhmsg
         · exact Or.inl hfix
@@ -168,7 +168,7 @@ theorem activated_clash_of_endFill
       ∃ r msg, q = .inl (.hmsg r s initialPK.pkRoot msg))
     (hsecret : ∀ k : PrfKey core,
       (st₀.2 (.inl (.inl k))).isSome ∨ .inl (.inl k) ∈ pending →
-        IsHonestKey params core k.1)
+        IsHonestKey params core k.val)
     (hactive : ∀ (o : core.Y) (msg : List Byte),
       (st₀.2 (.inl (.inr (o, msg)))).isSome ∨ .inl (.inr (o, msg)) ∈ pending →
         1 ≤ admittedS)

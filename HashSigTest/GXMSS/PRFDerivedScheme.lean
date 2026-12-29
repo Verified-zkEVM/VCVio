@@ -83,6 +83,34 @@ theorem shared_seed_first_success :
         [true] :=
   ⟨rfl, rfl⟩
 
+/-- The randomizers `signResult` consumes on the success trace are a prefix of the list. -/
+example :
+    (GXMSS.PRFDerived.signResult (ChainProbe.traceInstance 3 3) enc
+      (GXMSS.PRFDerived.transientCore (ChainProbe.traceInstance 3 3)
+        sharedSeedEvaluator sharedSeedInterpretation true) 2 () [true, false, true]).consumed <+:
+      [true, false, true] :=
+  GXMSS.PRFDerived.consumed_signResult_prefix _ _ _ _ _ _
+
+/-- On the success trace, the attempt number is the length of the consumed prefix and is
+positive. -/
+example {signature attempt consumed}
+    (h : GXMSS.PRFDerived.signResult (ChainProbe.traceInstance 3 3) enc
+      (GXMSS.PRFDerived.transientCore (ChainProbe.traceInstance 3 3)
+        sharedSeedEvaluator sharedSeedInterpretation true) 2 () [true, false, true] =
+      .success signature attempt consumed) :
+    attempt = consumed.length ∧ 0 < attempt :=
+  ⟨GXMSS.PRFDerived.attempt_eq_length_of_signResult_eq_success h,
+    GXMSS.PRFDerived.attempt_pos_of_signResult_eq_success h⟩
+
+/-- On the exhaustion trace, every randomizer of the list is consumed. -/
+example {consumed}
+    (h : GXMSS.PRFDerived.signResult (ChainProbe.traceInstance 3 3) enc
+      (GXMSS.PRFDerived.transientCore (ChainProbe.traceInstance 3 3)
+        sharedSeedEvaluator sharedSeedInterpretation true) 2 () [false, false, false] =
+      .exhausted consumed) :
+    consumed = [false, false, false] :=
+  GXMSS.PRFDerived.consumed_eq_of_signResult_eq_exhausted h
+
 /-- Signing at epoch two returns a signature, and it verifies at epoch two under the derived
 public key. -/
 theorem shared_seed_signature_verifies :

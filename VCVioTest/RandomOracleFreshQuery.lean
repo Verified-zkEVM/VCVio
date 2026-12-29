@@ -49,7 +49,7 @@ theorem latent_ancestor_bound :
     prEvent_tableQueryLog_bad_le target 1 (by
       change IsTotalQueryBound (liftM ((Bool →ₒ Bool).query true) >>= pure) 1
       rw [isTotalQueryBound_query_bind_iff]
-      exact ⟨by decide, fun _ => trivial⟩) bad _ local_bound
+      exact ⟨by decide, fun _ => isTotalQueryBound_pure _ _⟩) bad _ local_bound
 
 end FreshQueryConsumer
 
@@ -109,7 +109,8 @@ theorem infiniteKeys_consistent :
   apply le_antisymm ?_ zero_le
   have budget : IsTotalQueryBound infiniteKeys 3 := by
     simp only [infiniteKeys, isTotalQueryBound_query_bind_iff]
-    exact ⟨by decide, fun _ => ⟨by decide, fun _ => ⟨by decide, fun _ => trivial⟩⟩⟩
+    exact ⟨by decide, fun _ => ⟨by decide, fun _ => ⟨by decide,
+      fun _ => isTotalQueryBound_pure _ _⟩⟩⟩
   have bound := prEvent_randomOracle_le_of_bad_queries infiniteKeys 3 budget
     (fun result => result.1 ≠ result.2) (fun _ _ => False) 0
     (by intro t g; simp) (by
@@ -135,17 +136,17 @@ namespace FreshQueryConsumer
 
 private theorem query_weight (t : Bool) :
     WorstCaseCostBound (liftM ((ofFn Answer).query t) : OracleComp (ofFn Answer) (Answer t))
-      ⟨keyError⟩ (keyError t) := by
+      keyError (keyError t) := by
   have h : WorstCaseCostBound
       ((liftM ((ofFn Answer).query t) : OracleComp (ofFn Answer) (Answer t)) >>= pure)
-      ⟨keyError⟩ (keyError t) := by
+      keyError (keyError t) := by
     rw [worstCaseCostBound_query_bind_iff]
     simp [costDist, instrumentedRun]
   simpa using h
 
 /-- The actual instrumented adaptive client spends at most the sum of its two key charges. -/
 theorem nonuniformAdaptive_budget :
-    WorstCaseCostBound nonuniformAdaptive ⟨keyError⟩ (1 / 3 + 1 / 2) := by
+    WorstCaseCostBound nonuniformAdaptive keyError (1 / 3 + 1 / 2) := by
   unfold nonuniformAdaptive
   classical
   apply WorstCaseCostBound.bind (A := 1 / 3) (B := 1 / 2)
@@ -154,7 +155,7 @@ theorem nonuniformAdaptive_budget :
     split
     · simp
     · have h := WorstCaseCostBound.bind (query_weight false)
-        (fun second : Answer false => (worstCaseCostBound_pure (!second) ⟨keyError⟩ 0).mpr le_rfl)
+        (fun second : Answer false => (worstCaseCostBound_pure (!second) keyError 0).mpr le_rfl)
       simpa [keyError] using h
 
 /-- The actual cached failure event is bounded by `5 / 6`; a uniform two-query bound

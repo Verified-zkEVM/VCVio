@@ -220,7 +220,7 @@ theorem advantage_le_ntruSISProblemKeyed
 /-- **Conditional EUF-CMA bound for the idealized Falcon rejection-loop signer, in keyed NTRU-SIS
 terms.**  Conditional, and not below one at Falcon's parameters with what is proved so far: the only
 guessing bound proved is `εpp = 1` (`Falcon.idealSamplerGuessBound_one`), and no `ε_step` is proved
-for Falcon's floating-point sampler. `LatticeCryptoTest.Falcon.NonVacuity` discharges every
+for Falcon's floating-point sampler. LatticeCryptoTest.Falcon.NonVacuity discharges every
 hypothesis jointly at a toy key, at `εpp = 1`.
 
 For an adversary against the rejection-loop signer obeying the query bound `(qSign, qHash)`, under

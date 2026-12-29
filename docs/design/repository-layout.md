@@ -8,6 +8,7 @@ Status: current placement policy; the migration table distinguishes planned move
 |---|---|---|
 | `ToMathlib/` | General mathematical utilities intended for Mathlib | Below the cryptographic framework |
 | `VCVio/` | Oracle computations, probability, program logic, crypto interfaces and reusable constructions | Main public library |
+| `VCVio/Quantum/Foundations/` | Generic quantum lemmas that can move to QuantumFoundations | Imports only QuantumFoundations and Mathlib |
 | `VCVio/Algorithms/` | Pure implementations, encodings and functional-correctness results | May use Mathlib, ToMathlib, generic PolyFun/CSLib and sibling algorithms |
 | `VCVio/CryptoFoundations/` | Cryptographic interfaces, assumptions, games and generic reduction theory | Uses the framework; does not import concrete schemes |
 | `VCVio/Schemes/` | Named constructions with their correctness and security proofs | Uses algorithms and foundations, never Examples or widgets |
@@ -45,8 +46,8 @@ The `VCVioCslib` library, a one-file non-uniform P/poly facade over PolyFun's
 `ComplexityBackends.CslibSingleTape`, was removed. cslib-frontier has its own P/poly, so the
 crypto-facing non-uniform facade belongs in `VCVioFrontier`. The `VCVioComplexity` nested
 package, which pinned complexitylib at `b6738219`, was also removed: cslib-frontier is the
-renamed complexitylib, and its oracle machines replace the substrate and adequacy phases of the
-[complexity design](computational-complexity.md#delivery-phases)
+renamed complexitylib, and its machines give the definition of polynomial time in the
+[complexity design](computational-complexity.md)
 ([#906](https://github.com/Verified-zkEVM/VCVio/issues/906)). The removed sources remain in git
 history.
 
@@ -107,9 +108,11 @@ SLH-DSA adapters remain in HashSig and consume these implementations directly.
 
 `lake exe algorithm_tests` runs the pure regressions and checks the pinned shared corpus in
 `VCVioTest/Algorithms/HashVectors/`. It also runs the leanSeal known-answer tests against the
-vendored vectors in `VCVioTest/PointerChainPuzzle/LeanSealVectors/`. `slhdsa_primitive_tests` checks the scheme's address
-boundary and twelve profile fingerprints. The corpus split preserves the input/output bytes,
-source hashes and evidence classifications; it does not regenerate expected answers.
+vendored vectors in `VCVioTest/PointerChainPuzzle/LeanSealVectors/`, and the ideal K-PKE
+decryption round trip at ML-KEM-512 in `LatticeCryptoTest/MLKEM/SecurityINDCPA.lean`.
+`slhdsa_primitive_tests` checks the scheme's address boundary and twelve profile fingerprints.
+The corpus split preserves the input/output bytes, source hashes and evidence classifications; it
+does not regenerate expected answers.
 
 ## Documentation checks
 
@@ -122,8 +125,10 @@ Markdown and Lean comments. Dependency URLs and explicitly historical or planned
 are distinguished from live local references. Vendored submodules and ignored build artifacts
 are outside that inventory; the CLAUDE symlink is checked through its canonical AGENTS source.
 
-`scripts/check-doc-names.py --resolve` checks the agent guides against compiled declarations;
-its retired-name pass also checks design notes, reading notes and source comments. Optional
+`scripts/check-doc-names.py --resolve` checks the agent guides and the docstrings and comments
+of the proof libraries against compiled declarations. A docstring name that did not resolve
+when the Lean check began is listed in `scripts/doc_names_lean_baseline.txt`, and any other
+fails. Its retired-name pass also checks design notes, reading notes and source comments. Optional
 backend names must be resolved in their owning environment. The reference audit also includes
 build commands, dependency versions, upstream citations and script/CI consumers of moved files.
 Generated guide fragments remain checked by `scripts/extract-doc-fragments.py --check`.

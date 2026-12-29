@@ -104,12 +104,12 @@ theorem adv_signHashQueryBound (pk : Unit) :
         (spec := (unifSpec + (Unit × Unit →ₒ Bool)) + (Unit →ₒ (Unit × Bool)))
         (.inl (.inr ((), ()))))) >>= fun _ => pure ((), ((), false)) from rfl]
     rw [isQueryBoundP_query_bind_iff]
-    exact ⟨Or.inl (by decide), fun _ => trivial⟩
+    exact ⟨Or.inl (by decide), fun _ => isQueryBoundP_pure _ _ _⟩
   · rw [show adv.main pk = (liftM (OracleSpec.query
         (spec := (unifSpec + (Unit × Unit →ₒ Bool)) + (Unit →ₒ (Unit × Bool)))
         (.inl (.inr ((), ()))))) >>= fun _ => pure ((), ((), false)) from rfl]
     rw [isQueryBoundP_query_bind_iff]
-    exact ⟨Or.inr Nat.one_pos, fun _ => trivial⟩
+    exact ⟨Or.inr Nat.one_pos, fun _ => isQueryBoundP_pure _ _ _⟩
 
 /-- The witness PSF is correct: its trapdoor sampler is the identity, so every preimage hashes back
 to its target and passes the (constantly true) shortness predicate. -/

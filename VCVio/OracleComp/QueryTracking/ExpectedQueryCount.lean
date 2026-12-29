@@ -15,48 +15,60 @@ public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 /-!
 # Expected charged-query count of a simulated computation
 
-`expectedSimulatedQueryCount so charged oa s` is the expected number of queries of `oa` whose
-index satisfies `charged` when `oa` is interpreted by a stateful implementation
+`OracleComp.expectedSimulatedQueryCount so charged oa s` is the expected number of queries of `oa`
+whose index satisfies `charged` when `oa` is interpreted by a stateful implementation
 `so : QueryImpl spec (StateT σ m)` started from state `s`, for any monad `m` with a lawful
-successful-output measure semantics. It is defined by structural recursion on `oa`: each
-interpreted step contributes the indicator of its index plus the expectation, under the step's
-successful-output measure, of the count of the continuation. The implementation need not be
-lossless; a run that fails contributes the charged queries made up to and including the failing
-step. Expectations are written `∫⁻ r, r ∂𝒟[f <$> mx]`, so no statement places a measurable-space
-instance on the state type, the output type or the query ranges.
+successful-output measure semantics. Each charged query counts `1` when its step is interpreted,
+whatever `so` does to answer it, for example from a cache; an uncharged query counts `0`. The
+expectation is taken under the successful-output measure `𝒟` of `m` applied to each step
+`(so t).run s'`: the randomness is that of the implementation.
 
-## Main results
+The count is defined by structural recursion on `oa`: each interpreted step contributes the
+indicator of its index plus the expectation, under the step's successful-output measure, of the
+count of the continuation. The implementation need not be lossless; a run that fails contributes
+the charged queries made up to and including the failing step. Expectations are written
+`∫⁻ r, r ∂𝒟[f <$> mx]`. No statement therefore places a measurable-space instance on the state
+type, the output type or the query ranges.
 
-* `expectedSimulatedQueryCount_le_of_isQueryBoundP`: a pathwise bound `IsQueryBoundP oa charged q`
-  bounds the expected count by `q` under every implementation and from every initial state;
-  `mul_expectedSimulatedQueryCount_le_of_isQueryBoundP` is its form for a loss `ε` per query.
-* `expectedSimulatedQueryCount_bind`: the expected count of a bind is the count of its head plus
-  the expected count of its continuation over the head's interpreted run.
-* `lintegral_resource_le_add_expectedSimulatedQueryCount`: a resource on the state that grows by
-  at most one on each charged step and not at all on an uncharged one has expected final value at
-  most its initial value plus the expected count.
-* `expectedSimulatedQueryCount_extendState`: extending the implementation by a passive auxiliary
-  state (`QueryImpl.extendState`) does not change the expected count, so a count of the extended
-  implementation is the count of the base one.
-* `expectedSimulatedQueryCount_mono` and `expectedSimulatedQueryCount_or_of_disjoint`:
-  monotonicity in the charged predicate, and additivity over disjoint charged predicates.
-* `lintegral_run_le_of_isQueryBoundP`: a potential `Φ n` on the state, indexed by a remaining
-  budget `n` of charged queries, whose expectation a charged step raises by at most one budget
-  level and an uncharged step not at all, has expected final `Φ 0` at most `Φ n` of the initial
-  state when the computation makes at most `n` charged queries.
-  `prEvent_run_le_of_isQueryBoundP` is its Markov form, for an event on which `Φ 0` is at least
-  `1`. A potential that does not depend on `n` gives the plain supermartingale bound, and
+## Main definitions
+
+* `OracleComp.expectedSimulatedQueryCount`: the expected number of charged queries of a run of
+  `oa` under a stateful implementation.
+
+## Main statements
+
+* `OracleComp.expectedSimulatedQueryCount_le_of_isQueryBoundP`: a worst-case bound
+  `IsQueryBoundP oa charged q` bounds the expected count by `q` under every implementation and
+  from every initial state; `OracleComp.mul_expectedSimulatedQueryCount_le_of_isQueryBoundP` is
+  its form for a loss `ε` per query.
+* `OracleComp.expectedSimulatedQueryCount_bind`: the expected count of a bind is the count of its
+  head plus the expected count of its continuation over the head's interpreted run.
+* `OracleComp.lintegral_resource_le_add_expectedSimulatedQueryCount`: a resource on the state that
+  grows by at most one on each charged step and not at all on an uncharged one has expected final
+  value at most its initial value plus the expected count.
+* `OracleComp.expectedSimulatedQueryCount_extendState`: extending the implementation by a passive
+  auxiliary state (`QueryImpl.extendState`) does not change the expected count: a count of the
+  extended implementation is the count of the base one.
+* `OracleComp.expectedSimulatedQueryCount_mono` and
+  `OracleComp.expectedSimulatedQueryCount_or_of_disjoint`: monotonicity in the charged predicate,
+  and additivity over disjoint charged predicates.
+* `OracleComp.lintegral_run_le_of_isQueryBoundP`: a potential `Φ n` on the state, indexed by a
+  remaining budget `n` of charged queries, whose expectation a charged step raises by at most one
+  budget level and an uncharged step not at all, has expected final `Φ 0` at most `Φ n` of the
+  initial state when the computation makes at most `n` charged queries.
+  `OracleComp.prEvent_run_le_of_isQueryBoundP` is its Markov form, for an event on which `Φ 0` is
+  at least `1`. A potential that does not depend on `n` gives the plain supermartingale bound, and
   `Φ n s = resource s + n` gives the expected-resource bound that
-  `lintegral_resource_le_add_expectedSimulatedQueryCount` and
-  `expectedSimulatedQueryCount_le_of_isQueryBoundP` combine to. It bounds products of per-query
-  lotteries,
-  such as the probability that `u` designated values are all hit by at most `n` fresh uniform
-  draws from `Y`: the potential is `n ^ u / |Y| ^ u` with `u` the number of values still
-  pending, and its step inequality `n ^ u + u * n ^ (u - 1) ≤ (n + 1) ^ u` is
+  `OracleComp.lintegral_resource_le_add_expectedSimulatedQueryCount` and
+  `OracleComp.expectedSimulatedQueryCount_le_of_isQueryBoundP` combine to. It bounds products of
+  per-query lotteries, such as the probability that `u` designated values are all hit by at most
+  `n` fresh uniform draws from `Y`: the potential is `n ^ u / |Y| ^ u` with `u` the number of
+  values still pending, and its step inequality `n ^ u + u * n ^ (u - 1) ≤ (n + 1) ^ u` is
   `pow_add_mul_le_add_pow`.
 
-## Related notions
+## Implementation notes
 
+Related notions elsewhere in VCVio:
 `HasQuery.expectedQueryCost` is the expected weighted query cost of a computation run in a
 runtime monad with `[EvalDistSemantics m]`, which `StateT σ m` is not.
 `OracleComp.ProgramLogic.Relational.expectedQuerySlack` accumulates a state-dependent charge over
@@ -65,8 +77,10 @@ runtime monad with `[EvalDistSemantics m]`, which `StateT σ m` is not.
 grows along every path, against a budget on that potential rather than on the number of queries;
 it bounds sums of per-step firing masses, not products.
 
-The construction follows `formal/xmss/XmssSecurity/Proof/ExpectedQueryCount.lean` in
-`github.com/leanEthereum/leanVM`.
+## References
+
+* The construction follows `formal/xmss/XmssSecurity/Proof/ExpectedQueryCount.lean` in
+  `github.com/leanEthereum/leanVM`.
 -/
 
 public section
@@ -138,15 +152,12 @@ theorem expectedSimulatedQueryCount_le_of_isQueryBoundP (oa : OracleComp spec α
   | query_bind t k ih =>
     rw [isQueryBoundP_query_bind_iff] at hq
     rw [expectedSimulatedQueryCount_query_bind]
-    by_cases ht : charged t
-    · obtain _ | q := q
-      · exact absurd (hq.1.resolve_left (not_not_intro ht)) (lt_irrefl 0)
-      simp only [ht, ↓reduceIte, Nat.add_sub_cancel] at hq ⊢
-      rw [Nat.cast_succ, add_comm (q : ℝ≥0∞)]
-      exact add_le_add le_rfl
-        (lintegral_id_evalDist_map_le_of_le _ fun z => ih z.1 z.2 q (hq.2 z.1))
-    · simp only [ht, ↓reduceIte, zero_add] at hq ⊢
-      exact lintegral_id_evalDist_map_le_of_le _ fun z => ih z.1 z.2 q (hq.2 z.1)
+    refine (add_le_add le_rfl (lintegral_id_evalDist_map_le_of_le _
+      fun z : spec.Range t × σ => ih z.1 z.2 _ (hq.2 z.1))).trans ?_
+    split_ifs with ht
+    · have hpos : 0 < q := hq.1.resolve_left (not_not_intro ht)
+      exact_mod_cast (Nat.add_sub_cancel' hpos).le
+    · rw [zero_add]
 
 /-- Under a pathwise bound of `q` charged queries on `oa`, `ε` times its expected charged-query
 count under any stateful implementation and from any initial state is at most `q * ε`. -/
@@ -167,9 +178,8 @@ theorem expectedSimulatedQueryCount_mono {left right : spec.Domain → Prop} [De
   | query_bind t k ih =>
     rw [expectedSimulatedQueryCount_query_bind, expectedSimulatedQueryCount_query_bind]
     refine add_le_add ?_ (lintegral_id_evalDist_map_mono _ fun z => ih z.1 z.2)
-    by_cases hl : left t
-    · simp [hl, hsub t hl]
-    · simp [hl]
+    have := hsub t
+    split_ifs <;> simp_all
 
 /-- The expected count of a bind is the expected count of its head plus the expectation, over
 the head's interpreted run, of the expected count of the continuation. -/
@@ -209,12 +219,8 @@ theorem expectedSimulatedQueryCount_extendState {Q : Type}
   induction oa using OracleComp.inductionOn generalizing s r with
   | pure x => simp only [expectedSimulatedQueryCount_pure]
   | query_bind t k ih =>
-    rw [expectedSimulatedQueryCount_query_bind, expectedSimulatedQueryCount_query_bind,
-      QueryImpl.extendState_apply]
-    congr 1
-    simp only [map_bind, map_pure, ih]
-    rw [map_eq_bind_pure_comp]
-    rfl
+    simp only [expectedSimulatedQueryCount_query_bind, QueryImpl.extendState_apply, ih,
+      bind_pure_comp, Functor.map_map]
 
 /-- A resource on the state that grows by at most one on each interpreted charged step, and not
 at all on an uncharged one, has expected value on the final state of the interpreted run at most
@@ -231,21 +237,9 @@ theorem lintegral_resource_le_add_expectedSimulatedQueryCount [MonadAttach m]
   | query_bind t k ih =>
     rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
       lintegral_id_evalDist_map_bind, expectedSimulatedQueryCount_query_bind]
-    calc ∫⁻ r, r ∂𝒟[(fun z => ∫⁻ r, r
-              ∂𝒟[(fun w => resource w.2) <$> (simulateQ so (k z.1)).run z.2]) <$> (so t).run s]
-        ≤ ∫⁻ r, r ∂𝒟[(fun z => resource z.2 +
-            expectedSimulatedQueryCount so charged (k z.1) z.2) <$> (so t).run s] :=
-          lintegral_id_evalDist_map_mono _ fun z => ih z.1 z.2
-      _ = (∫⁻ r, r ∂𝒟[(fun z => resource z.2) <$> (so t).run s]) +
-            ∫⁻ r, r ∂𝒟[(fun z => expectedSimulatedQueryCount so charged (k z.1) z.2) <$>
-              (so t).run s] := lintegral_id_evalDist_map_add _ _ _
-      _ ≤ (resource s + if charged t then 1 else 0) +
-            ∫⁻ r, r ∂𝒟[(fun z => expectedSimulatedQueryCount so charged (k z.1) z.2) <$>
-              (so t).run s] :=
-          add_le_add (lintegral_id_evalDist_map_le_of_le_of_mem_support _ (hstep t s)) le_rfl
-      _ = resource s + ((if charged t then 1 else 0) +
-            ∫⁻ r, r ∂𝒟[(fun z => expectedSimulatedQueryCount so charged (k z.1) z.2) <$>
-              (so t).run s]) := add_assoc _ _ _
+    refine (lintegral_id_evalDist_map_mono _ fun z : spec.Range t × σ => ih z.1 z.2).trans ?_
+    rw [lintegral_id_evalDist_map_add, ← add_assoc]
+    exact add_le_add (lintegral_id_evalDist_map_le_of_le_of_mem_support _ (hstep t s)) le_rfl
 
 /-- The expected count for the disjunction of two disjoint charged predicates is the sum of
 their expected counts. -/
@@ -261,9 +255,8 @@ theorem expectedSimulatedQueryCount_or_of_disjoint (left right : spec.Domain →
       expectedSimulatedQueryCount_query_bind]
     have hind : (if left t ∨ right t then (1 : ℝ≥0∞) else 0) =
         (if left t then 1 else 0) + (if right t then 1 else 0) := by
-      by_cases hl : left t <;> by_cases hr : right t
-      · exact absurd ⟨hl, hr⟩ (hdisj t)
-      all_goals simp [hl, hr]
+      have := hdisj t
+      split_ifs <;> simp_all
     simp only [ih, hind]
     rw [lintegral_id_evalDist_map_add]
     ac_rfl
@@ -287,22 +280,15 @@ theorem lintegral_run_le_of_isQueryBoundP (Φ : ℕ → σ → ℝ≥0∞)
     (oa : OracleComp spec α) (n : ℕ) (hq : oa.IsQueryBoundP charged n) (s : σ) :
     ∫⁻ r, r ∂𝒟[(fun z => Φ 0 z.2) <$> (simulateQ so oa).run s] ≤ Φ n s := by
   induction oa using OracleComp.inductionOn generalizing s n with
-  | pure x =>
-    simpa [simulateQ_pure] using hmono s (Nat.zero_le n)
+  | pure x => simpa using hmono s n.zero_le
   | query_bind t k ih =>
     rw [isQueryBoundP_query_bind_iff] at hq
     rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, lintegral_id_evalDist_map_bind]
-    by_cases ht : charged t
-    · obtain _ | n := n
-      · exact absurd (hq.1.resolve_left (not_not_intro ht)) (lt_irrefl 0)
-      simp only [ht, ↓reduceIte, Nat.add_sub_cancel] at hq
-      refine (lintegral_id_evalDist_map_mono _ fun z : spec.Range t × σ =>
-        ih z.1 n (hq.2 z.1) z.2).trans ?_
-      simpa only [ht, ↓reduceIte] using hstep t s n
-    · simp only [ht, ↓reduceIte] at hq
-      refine (lintegral_id_evalDist_map_mono _ fun z : spec.Range t × σ =>
-        ih z.1 n (hq.2 z.1) z.2).trans ?_
-      simpa only [ht, ↓reduceIte, add_zero] using hstep t s n
+    refine (lintegral_id_evalDist_map_mono _ fun z : spec.Range t × σ =>
+      ih z.1 _ (hq.2 z.1) z.2).trans ((hstep t s _).trans_eq (congrArg (Φ · s) ?_))
+    split_ifs with ht
+    · exact Nat.sub_add_cancel (hq.1.resolve_left (not_not_intro ht))
+    · rfl
 
 /-- **The budgeted expected-potential bound, as an event probability.**  `Φ n s` is a potential
 on the state, indexed by a remaining budget `n` of charged queries and monotone in it, whose

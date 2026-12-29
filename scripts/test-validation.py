@@ -31,14 +31,19 @@ class ValidationTests(unittest.TestCase):
                      "test-interop-subprojects.py", "test-check-imports.py", "test-validation.py",
                      "test-lint.py", "check-agent-docs.py",
                      "extract-doc-fragments.py", "test-migrate-native-probability.py",
-                     "test-classify-migration-errors.py", "check-doc-names.py",
-                     "test-check-writing.py"):
+                     "test-classify-migration-errors.py", "test-slh-dsa-byte-vectors.py",
+                     "check-doc-names.py", "test-check-writing.py",
+                     "test-module-docstrings.py", "check-module-docstrings.py"):
             (scripts / name).write_text("pass\n")
         # Not a no-op stub: the default pass has to be shown to reach it.
         (scripts / "check-comment-fences.py").write_text(
             'print("comment fences: stub")\n')
         (scripts / "check-kernel-bypass.py").write_text(
             'print("kernel bypass: stub")\n')
+        # The NIST-corpus pass downloads, so it must run only on request.
+        for name in ("fetch-slh-dsa-acvp-corpus.py", "check-slh-dsa-byte-vectors.py"):
+            (scripts / name).write_text(
+                f'import sys\nprint("{name}", *sys.argv[1:])\n')
         frontier = self.root / "VCVioFrontier" / "scripts"
         frontier.mkdir(parents=True)
         (frontier / "check-pins.py").write_text(
@@ -51,6 +56,9 @@ printf '%s\\n' "$*" >> "$VALIDATION_CALLS"
 if [ "$1" = test ]; then
   printf '%s\\n' "${VALIDATION_WARNING:-}"
   exit "${VALIDATION_TEST_EXIT:-0}"
+fi
+if [ "$1" = build ]; then
+  printf '%s\\n' "${VALIDATION_BUILD_WARNING:-}"
 fi
 ''')
         self.script(binary / "git", 'exit 0\n')
@@ -95,10 +103,38 @@ exec {shlex.quote(sys.executable)} "$@"
                 result = self.validate("--test", VALIDATION_WARNING=
                                        f"warning: {library}/Canary.lean:1:1: unused tactic")
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("test-library warnings", result.stdout + result.stderr)
+                self.assertIn("non-sorry warnings in lake test", result.stdout + result.stderr)
+
+    def test_test_warning_outside_the_test_libraries_fails(self):
+        for warning in ("warning: Aeneas/Std/WP.lean:1:1: unused tactic",
+                        "warning: building from source; failed to fetch GitHub release"):
+            with self.subTest(warning=warning):
+                result = self.validate("--test", VALIDATION_WARNING=warning)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("non-sorry warnings in lake test", result.stdout + result.stderr)
 
     def test_dependency_sorry_does_not_spend_test_budget(self):
         result = self.validate("--test", VALIDATION_WARNING=
+                               "warning: VCVio/Existing.lean:1:1: declaration uses `sorry`")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_test_library_sorry_fails(self):
+        result = self.validate("--test", VALIDATION_WARNING=
+                               "warning: VCVioTest/Canary.lean:1:1: declaration uses `sorry`")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("test-library warnings", result.stdout + result.stderr)
+
+    def test_build_warning_anywhere_fails(self):
+        for warning in ("warning: VCVio/Canary.lean:1:1: unused variable",
+                        "warning: lakefile.lean:1:1: unused variable",
+                        "warning: native backend stub"):
+            with self.subTest(warning=warning):
+                result = self.validate(VALIDATION_BUILD_WARNING=warning)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("non-sorry warnings", result.stdout + result.stderr)
+
+    def test_build_sorry_does_not_spend_build_budget(self):
+        result = self.validate(VALIDATION_BUILD_WARNING=
                                "warning: VCVio/Existing.lean:1:1: declaration uses `sorry`")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -120,10 +156,27 @@ exec {shlex.quote(sys.executable)} "$@"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("comment fences: stub", result.stdout)
 
+    def test_module_docstring_failure_propagates_in_the_default_pass(self):
+        (self.root / "scripts" / "check-module-docstrings.py").write_text("raise SystemExit(23)\n")
+        result = self.validate()
+        self.assertEqual(result.returncode, 23, result.stdout + result.stderr)
+
     def test_kernel_bypass_check_runs_in_the_default_pass(self):
         result = self.validate()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("kernel bypass: stub", result.stdout)
+
+    def test_acvp_corpus_pass_runs_only_on_request(self):
+        result = self.validate()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("slh-dsa-acvp", result.stdout)
+        result = self.validate("--acvp")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        fetch = "fetch-slh-dsa-acvp-corpus.py .lake/slh-dsa-acvp"
+        check = "check-slh-dsa-byte-vectors.py .lake/slh-dsa-acvp"
+        self.assertIn(fetch, result.stdout)
+        self.assertIn(check, result.stdout)
+        self.assertLess(result.stdout.index(fetch), result.stdout.index(check))
 
     def test_frontier_isolation_runs_in_the_default_pass(self):
         result = self.validate()

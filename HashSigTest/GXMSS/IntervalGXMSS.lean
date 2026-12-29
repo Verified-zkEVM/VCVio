@@ -23,20 +23,20 @@ namespace GXMSS.IntervalGXMSSProbe
 open GXMSS.IntervalMerkle
 
 /-- A height-three interval used by the examples below. -/
-def interval25 : Interval 3 := ⟨2, 5, by decide⟩
+def interval25 : NonemptyInterval (Fin (2 ^ 3)) := ⟨(2, 5), by decide⟩
 
 /-- A height-three interval used by the examples below. -/
-def interval16 : Interval 3 := ⟨1, 6, by decide⟩
+def interval16 : NonemptyInterval (Fin (2 ^ 3)) := ⟨(1, 6), by decide⟩
 
 /-- A height-three interval used by the examples below. -/
-def singleton3 : Interval 3 := ⟨3, 3, by decide⟩
+def singleton3 : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 3), by decide⟩
 
 example :
-    Epoch.IsActive interval25 2 := by decide
+    2 ∈ interval25 := by decide
 example :
-    Epoch.IsActive interval25 5 := by decide
+    5 ∈ interval25 := by decide
 example :
-    ¬ Epoch.IsActive interval25 1 := by decide
+    1 ∉ interval25 := by decide
 example :
     Subtree.DisjointFromInterval interval25 0 8 := by decide
 example :
@@ -67,12 +67,12 @@ example :
     frontierLevel singleton3 (0 : Fin 8) = 1 := by decide
 
 /-- A height-three interval used by the examples below. -/
-def interval24 : Interval 3 := ⟨2, 4, by decide⟩
+def interval24 : NonemptyInterval (Fin (2 ^ 3)) := ⟨(2, 4), by decide⟩
 
 example :
-    Epoch.IsActive interval24 2 ∧ Epoch.IsActive interval24 4 := by decide
+    2 ∈ interval24 ∧ 4 ∈ interval24 := by decide
 example :
-    ¬ Epoch.IsActive interval24 1 ∧ ¬ Epoch.IsActive interval24 5 := by decide
+    1 ∉ interval24 ∧ 5 ∉ interval24 := by decide
 example :
     Subtree.IsInactiveFrontier interval24 1 0 := by decide
 example :
@@ -93,5 +93,18 @@ example :
 /-- At an active epoch no ancestor is disjoint from the interval and `frontierLevel` is `0`. -/
 example :
     frontierLevel interval24 (3 : Fin 8) = 0 := by decide
+
+/-! ## Subtrees inside a disjoint subtree -/
+
+/-- The pair over leaves zero and one is disjoint from `[3, 3]`, so leaf one inside it is too. -/
+example : Subtree.DisjointFromInterval singleton3 0 1 :=
+  (show Subtree.DisjointFromInterval singleton3 1 0 by decide).of_contained
+    (level := 0) (index := 1) (by decide) (by decide)
+
+/-- Leaf three lies past the pair over leaves zero and one, which is disjoint from `[3, 3]`, and it
+is not disjoint: the upper containment bound fails. -/
+example : Subtree.DisjointFromInterval singleton3 1 0 ∧
+    ¬ Subtree.DisjointFromInterval singleton3 0 3 ∧ ¬ (3 + 1) * 2 ^ 0 ≤ (0 + 1) * 2 ^ 1 := by
+  decide
 
 end GXMSS.IntervalGXMSSProbe

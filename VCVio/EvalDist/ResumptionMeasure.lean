@@ -12,22 +12,49 @@ public import VCVio.EvalDist.MeasureSemantics
 /-!
 # Measure semantics of resumptions
 
-PolyFun's `PFunctor.Resumption` represents computations that may expose infinitely many visible
-queries and never return. The primitive denotational observations here follow its existing
-`Resumption.truncate` surface:
+PolyFun's `PFunctor.Resumption P β` represents computations that may make infinitely many
+visible queries and never return. This file gives them output distributions, with each query
+answered by the distribution given by `P.AnswerMeasure`. It builds them from
+`Resumption.truncate k`, which runs a computation for at most `k` visible queries.
 
-* `truncateMeasure k computation` is a probability measure on `Option β`; `none` records that the
-  computation did not return within `k` visible queries;
-* `outputMeasure k computation` discards the `none` mass and is therefore a subprobability measure
-  on returned values;
-* `returnedMeasure computation` is the monotone supremum of those finite observations and records
-  divergence as missing mass.
+`truncateMeasure k computation` is a measure on `Option β`, where `none` records that the
+computation did not return within `k` visible queries. When the answer types are discrete it is a
+probability measure (`isProbabilityMeasure_truncateMeasure`). `outputMeasure k computation`
+discards the `none` mass and keeps the values returned within `k` queries; its total mass is at
+most one. `returnedMeasure computation` is the supremum over `k` of these measures, the
+distribution of returned values with no bound on the number of queries. Its missing mass is the
+probability that the computation never returns.
 
-The total truncation and returned-output views are deliberately separate. A nonterminating
-computation is not a failed ordinary result, and an infinite trace distribution is not determined
-by pretending an arbitrary Lean continuation is measurable. A future infinite-trace semantics
-should be constructed from a measurable coalgebra using Mathlib kernels and Ionescu--Tulcea; the
-finite marginals here are the observable compatibility boundary such a construction must extend.
+## Main definitions
+
+* `PFunctor.Resumption.truncateMeasure k computation`: the distribution on `Option β` of the
+  computation cut off after `k` visible queries.
+* `PFunctor.Resumption.outputMeasure k computation`: the measure of the values returned within
+  `k` visible queries.
+* `PFunctor.Resumption.returnedMeasure computation`: the supremum over `k` of
+  `outputMeasure k computation`, for discrete answer types.
+
+## Main statements
+
+* `PFunctor.Resumption.monotone_outputMeasure`: `outputMeasure k computation` increases with `k`.
+* `PFunctor.Resumption.returnedMeasure_apply`: on a measurable event, `returnedMeasure` is the
+  supremum of the probabilities of the event under `outputMeasure k`.
+* `PFunctor.Resumption.returnedMeasure_apply_univ_le_one`: `returnedMeasure` has total mass at
+  most one.
+* `PFunctor.Resumption.returnedMeasure_toResumption`: for a finite program `c : FreeM P α` with a
+  bound on its number of queries, `returnedMeasure` of `c` viewed as a resumption is the measure
+  `FreeM.denote c` of `c`.
+
+## Implementation notes
+
+The cut-off measure `truncateMeasure` and the returned-output measures are kept separate. A
+computation that never returns is not a failed ordinary result: the returned-output measures
+record it as missing mass rather than as an outcome.
+
+This file defines no measure on infinite traces. Such a measure is not determined by treating an
+arbitrary Lean continuation as measurable. It would be built from a measurable coalgebra with
+Mathlib kernels and the Ionescu–Tulcea theorem, and its finite marginals would have to agree with
+the measures in this file.
 -/
 
 @[expose] public section
@@ -41,7 +68,8 @@ namespace PFunctor.Resumption
 variable {P : PFunctor.{uA, u}} [∀ a, MeasurableSpace (P.B a)] [P.AnswerMeasure]
   {β : Type u}
 
-/-- The measure of the `k`-query truncation of a possibly nonterminating computation. -/
+/-- The distribution on `Option β` of `computation` run for at most `k` visible queries: `some b`
+when it returns `b` within `k` queries, and `none` when it reaches a further query. -/
 noncomputable def truncateMeasure [MeasurableSpace β] (k : ℕ)
     (computation : Resumption P β) : Measure (Option β) :=
   FreeM.denote (truncate k computation)
@@ -97,13 +125,20 @@ theorem isProbabilityMeasure_truncateMeasure [∀ a, DiscreteMeasurableSpace (P.
 /-- Returned-output mass at finite fuel is at most one. -/
 theorem outputMeasure_apply_univ_le_one [∀ a, DiscreteMeasurableSpace (P.B a)]
     [MeasurableSpace β] (k : ℕ) (computation : Resumption P β) :
-    outputMeasure k computation Set.univ ≤ 1 := by
-  calc
-    outputMeasure k computation Set.univ ≤ truncateMeasure k computation Set.univ :=
-      Measure.dropNone_apply_univ_le _
-    _ = 1 := (isProbabilityMeasure_truncateMeasure k computation).measure_univ
+    outputMeasure k computation Set.univ ≤ 1 :=
+  (Measure.dropNone_apply_univ_le _).trans_eq
+    (isProbabilityMeasure_truncateMeasure k computation).measure_univ
 
 /-! ## The returned-output limit -/
+
+omit [∀ a, MeasurableSpace (P.B a)] [P.AnswerMeasure] in
+/-- A resumption returns a value or makes a visible query. -/
+private theorem eq_pure_or_eq_query (computation : Resumption P β) :
+    (∃ result, computation = pure result) ∨
+      ∃ position next, computation = query position next := by
+  rcases h : dest computation with result | node
+  · exact .inl ⟨result, eq_of_dest_eq (by simpa using h)⟩
+  · exact .inr ⟨node.fst, node.snd, eq_of_dest_eq (by simpa using h)⟩
 
 /-- Returned-output mass grows monotonically as more visible queries are observed. -/
 theorem outputMeasure_le_succ [∀ a, DiscreteMeasurableSpace (P.B a)]
@@ -111,30 +146,14 @@ theorem outputMeasure_le_succ [∀ a, DiscreteMeasurableSpace (P.B a)]
     outputMeasure k computation ≤ outputMeasure (k + 1) computation := by
   induction k generalizing computation with
   | zero =>
-      rcases hdest : dest computation with result | node
-      · have hcomputation : computation = pure (p := P) result :=
-          eq_of_dest_eq (by simpa using hdest)
-        subst computation
-        simp
-      · have hcomputation : computation = query node.fst node.snd :=
-          eq_of_dest_eq (by simpa using hdest)
-        subst computation
-        rw [outputMeasure_query_zero]
-        exact bot_le
+      obtain ⟨_, rfl⟩ | ⟨_, _, rfl⟩ := eq_pure_or_eq_query computation <;>
+        simp [outputMeasure_query_zero, Measure.zero_le]
   | succ k ih =>
-      rcases hdest : dest computation with result | node
-      · have hcomputation : computation = pure (p := P) result :=
-          eq_of_dest_eq (by simpa using hdest)
-        subst computation
-        simp
-      · have hcomputation : computation = query node.fst node.snd :=
-          eq_of_dest_eq (by simpa using hdest)
-        subst computation
-        rw [outputMeasure_query_succ, outputMeasure_query_succ]
-        gcongr with direction
-        · exact Measurable.of_discrete.aemeasurable
-        · exact Measurable.of_discrete.aemeasurable
-        · exact ih (node.snd direction)
+      obtain ⟨_, rfl⟩ | ⟨_, next, rfl⟩ := eq_pure_or_eq_query computation
+      · simp
+      · rw [outputMeasure_query_succ, outputMeasure_query_succ]
+        exact Measure.bind_mono_right_of_forall Measurable.of_discrete.aemeasurable
+          Measurable.of_discrete.aemeasurable fun direction => ih (next direction)
 
 /-- The finite returned-output observations form an increasing sequence of measures. -/
 theorem monotone_outputMeasure [∀ a, DiscreteMeasurableSpace (P.B a)]
@@ -198,16 +217,8 @@ theorem outputMeasure_toResumption (c : FreeM P α) {k : ℕ}
 theorem returnedMeasure_toResumption (c : FreeM P α) {k : ℕ}
     (h : c.IsTotalRollBound k) :
     Resumption.returnedMeasure (FreeM.toResumption c) = FreeM.denote c := by
-  apply le_antisymm
-  · apply iSup_le
-    intro j
-    calc
-      Resumption.outputMeasure j (FreeM.toResumption c) ≤
-          Resumption.outputMeasure (max j k) (FreeM.toResumption c) :=
-        Resumption.monotone_outputMeasure _ (le_max_left j k)
-      _ = FreeM.denote c := outputMeasure_toResumption c (h.mono (le_max_right j k))
-  · rw [← outputMeasure_toResumption c h]
-    exact Resumption.outputMeasure_le_returnedMeasure k _
+  rw [Resumption.returnedMeasure, ← (Resumption.monotone_outputMeasure _).iSup_nat_add k]
+  simp [outputMeasure_toResumption c (h.mono (Nat.le_add_left k _))]
 
 end FinitePrograms
 

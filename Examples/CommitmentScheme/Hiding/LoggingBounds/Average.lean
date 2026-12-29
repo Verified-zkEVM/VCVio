@@ -175,7 +175,7 @@ theorem hidingReal_eq_impl₁ {AUX : Type} {t : ℕ}
     (hidingImpl₁ s) cachingOracle Prod.fst (fun ms st => by
       obtain ⟨cache, cnt⟩ := st
       simp only [hidingImpl₁, cachingOracle, QueryImpl.withCaching_apply,
-        QueryImpl.ofLift, StateT.run_bind, StateT.run_get, pure_bind]
+        StateT.run_bind, StateT.run_get, pure_bind]
       cases hc : cache ms with
       | some u =>
         simp [StateT.run_pure, Prod.map]

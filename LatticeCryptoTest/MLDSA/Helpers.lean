@@ -25,27 +25,19 @@ namespace MLDSA.Test
 
 /-! ## Concrete parameter-set interfaces -/
 
--- All parameter sets expose their byte encodings and arithmetic carrier types to importers.
+-- Each parameter set's encoding and primitive bundle unfolds for importers. One field per bundle
+-- checks its `@[expose]`, and the fields that the bundles share through `concreteEncoding` and
+-- `concretePrimitives` are checked once: ML-DSA-65's carriers here, its encodings by the
+-- serializers below. This fails if a bundle loses `@[expose]` or a carrier stops unfolding.
 example (bytes : ByteArray) : mldsa44Encoding.EncodedPK := bytes
-example (bytes : ByteArray) : mldsa44Encoding.EncodedSK := bytes
-example (bytes : ByteArray) : mldsa44Encoding.EncodedSig := bytes
 example (value : High) : mldsa44Primitives.High := value
-example (value : Power2High) : mldsa44Primitives.Power2High := value
-example (value : Hint) : mldsa44Primitives.Hint := value
 
-example (bytes : ByteArray) : mldsa65Encoding.EncodedPK := bytes
-example (bytes : ByteArray) : mldsa65Encoding.EncodedSK := bytes
-example (bytes : ByteArray) : mldsa65Encoding.EncodedSig := bytes
 example (value : High) : mldsa65Primitives.High := value
 example (value : Power2High) : mldsa65Primitives.Power2High := value
 example (value : Hint) : mldsa65Primitives.Hint := value
 
 example (bytes : ByteArray) : mldsa87Encoding.EncodedPK := bytes
-example (bytes : ByteArray) : mldsa87Encoding.EncodedSK := bytes
-example (bytes : ByteArray) : mldsa87Encoding.EncodedSig := bytes
 example (value : High) : mldsa87Primitives.High := value
-example (value : Power2High) : mldsa87Primitives.Power2High := value
-example (value : Hint) : mldsa87Primitives.Hint := value
 
 /-! ## Test harness -/
 
@@ -63,6 +55,12 @@ def check (ref : IO.Ref TestState) (name : String) (ok : Bool)
   else
     IO.println s!"  ✗ {name} {detail}"
     ref.modify fun s => { s with failed := s.failed + 1 }
+
+/-- The value a native call returns on an input it must accept. A `none` means the backend
+rejected a valid input, so the run stops with an error naming the call. -/
+def requireNative {α : Type} (what : String) : Option α → IO α
+  | some a => pure a
+  | none => throw <| IO.userError s!"{what}: the native backend rejected a valid input"
 
 /-! ## Hex formatting -/
 

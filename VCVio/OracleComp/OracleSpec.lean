@@ -10,22 +10,44 @@ public import PolyFun.PFunctor.Basic
 /-!
 # Specifications of Available Oracles
 
-An `OracleSpec ι` specifies a collection of oracles indexed by `ι`, given as the map sending
-each index to the output type of that oracle. It is the same data as a `PFunctor`, and the
-bridge `toPFunctor` / `ofPFunctor` exposes that algebra: oracle specifications can be combined
-with `+` (a disjoint sum of oracle sets), `*`, `OracleSpec.sigma`, and `OracleSpec.pi`. The
-empty specification `[]ₒ` provides no oracles.
+An `OracleSpec ι` says which oracles a computation may query: a query is an input `t : ι`, and
+the oracle answers it with a value of type `spec t`. A computation `OracleComp spec α` makes
+queries to these oracles. The specification fixes only the input and answer types. What an
+oracle does is chosen later, by a handler (`QueryImpl`) or by a distribution on the answers
+(`OracleSpec.AnswerMeasure`).
 
-This file also defines the standard sampling specifications `coinSpec`, `unifSpec`, and
-`probSpec`.
+An oracle specification is the same data as a polynomial functor, and `OracleSpec.toPFunctor` and
+`OracleSpec.ofPFunctor` convert between the two. Specifications combine like polynomial functors:
+`spec₁ + spec₂` gives access to both sets of oracles, and `*`, `OracleSpec.sigma` and
+`OracleSpec.pi` are the product, dependent sum and dependent product.
+
+## Main definitions
+
+* `OracleSpec ι`: oracles with inputs `ι`, given by the answer type of each input.
+* `OracleSpec.Domain`, `OracleSpec.Range`: the input type and the answer type of each input.
+* `OracleSpec.ofFn` and the notation `A →ₒ B`: one oracle with inputs `A` and answers `B`.
+* `spec₁ + spec₂`: access to the oracles of both specifications, with inputs in `ι₁ ⊕ ι₂`.
+* `OracleSpec.sigma`, `OracleSpec.pi`, `spec₁ * spec₂`: the dependent sum, dependent product and
+  product of specifications.
+* `OracleSpec.emptySpec`, written `[]ₒ`: no oracles.
+* `coinSpec`, `unifSpec`, `probSpec`: the sampling oracles. `ProbComp = OracleComp unifSpec` is
+  the type of probabilistic computations.
+* `OracleSpec.toPFunctor`, `OracleSpec.ofPFunctor`: the conversions to and from `PFunctor`.
+
+## Implementation notes
+
+`OracleSpec ι` is a `def` for `ι → Type v` with the attribute `implicit_reducible`, and
+`Domain`, `Range` and `ofFn` are reducible. The comments at the attribute and in the section on
+typeclass data explain why, and why type class instances about answer types are stated as
+hypotheses over `spec.Range t` rather than as global instances.
 -/
 
 @[expose] public section
 
 universe u u' v w
 
-/-- An `OracleSpec ι` specifies a set of oracles indexed by `ι`.
-Defined as a map from each input to the type of the oracle's output. -/
+/-- An `OracleSpec ι` specifies a set of oracles with inputs in `ι`: the oracle answers a query on
+input `t : ι` with a value of type `spec t`. It is the type parameter of `OracleComp spec`. -/
 def OracleSpec (ι : Type u) : Type (max u (v + 1)) :=
   ι → Type v
 
@@ -115,7 +137,9 @@ lemma add_def {ι ι'} (spec : OracleSpec ι) (spec' : OracleSpec ι') :
 @[simp] lemma add_apply_inr {ι ι'} (spec : OracleSpec ι) (spec' : OracleSpec ι')
     (t : ι') : (spec + spec') (.inr t) = spec' t := rfl
 
-/-- Deliberately not `@[simp]`: `toPFunctor` occurs inside the (instance-carrying)
+/-- The polynomial functor of `spec + spec'` is the sum of the two polynomial functors.
+
+Deliberately not `@[simp]`: `toPFunctor` occurs inside the (instance-carrying)
 type of an `OracleComp`, so rewriting with this under a `simulateQ`/`liftM` strands
 the goal in a form the `simulateQ_query` family can no longer match. -/
 lemma toPFunctor_add {ι : Type u} {ι' : Type u'}
@@ -174,7 +198,7 @@ section mul
 
 /-- `spec₁ * spec₂` represents an oracle that takes in a pair of inputs for each set,
 and returns an element in the output of one oracle or the other.
-The corresponds exactly to multiplication in `PFunctor`. -/
+This corresponds exactly to multiplication in `PFunctor`. -/
 instance {ι ι'} : HMul (OracleSpec ι) (OracleSpec ι') (OracleSpec (ι × ι'))
   where hMul spec spec' := fun t => spec.Range t.1 ⊕ spec'.Range t.2
 
@@ -226,14 +250,19 @@ end emptySpec
 
 end OracleSpec
 
-/-- Access to a coin flipping oracle. Because of termination rules in Lean this is slightly
-weaker than `unifSpec`, as we have only finitely many coin flips. -/
+/-- A single coin-flipping oracle: the one input `()` is answered with a `Bool`. The instance
+`OracleSpec.UniformAnswerMeasure.coinSpec` makes each answer a fair coin flip. Because a
+computation makes finitely many queries on each path, every output probability of a computation
+with `coinSpec` has the form `k / 2 ^ n`. This makes `coinSpec` weaker than `unifSpec`, which can
+sample uniformly from `Fin 3`. -/
 @[reducible] def coinSpec : OracleSpec.{0, 0} Unit := Unit →ₒ Bool
 
 section unifSpec
 
-/-- Access to oracles for uniformly selecting from `Fin (n + 1)` for arbitrary `n : ℕ`.
-By adding `1` to the index we avoid selection from the empty type `Fin 0 ≃ empty`. -/
+/-- The uniform sampling oracles: the oracle at input `n : ℕ` answers with a value in `Fin (n + 1)`,
+and the instance `OracleSpec.UniformAnswerMeasure.unifSpec` makes that answer uniform. The shift
+by `1` keeps every answer type nonempty. `ProbComp = OracleComp unifSpec` is the type of
+probabilistic computations. -/
 @[inline, reducible] def unifSpec : OracleSpec ℕ :=
   OracleSpec.ofFn fun n => Fin (n + 1)
 

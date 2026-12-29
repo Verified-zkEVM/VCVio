@@ -13,23 +13,34 @@ import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 /-!
 # Query bounds as pathwise counters
 
-`IsQueryBoundP oa p q` is a syntactic statement about the computation `oa`: along every
-response path it makes at most `q` queries satisfying `p`. This file reads it as a statement
-about runs. Extend any stateful handler with a natural-number counter
-(`QueryImpl.extendState`) that grows by at most one on a `p`-query and not at all otherwise;
-then on every output in the support of the extended run, the counter has grown by at most `q`
-(`IsQueryBoundP.cnt_le_of_mem_support_run_extendState`). The handler itself is arbitrary: it
-may answer queries from a cache, a tape or any other state, and may make its own queries. The
-counter is the cost `Prod.snd` of `IsQueryBoundP.cost_le_of_mem_support_run_simulateQ`, which
-bounds any natural-number cost of the state that grows by at most one on a `p`-query and not at
-all on any other query; `IsQueryBoundP.resource_le_add_of_mem_support_run_simulateQ` is the same
-bound for an `ℕ∞`-valued resource.
+`IsQueryBoundP oa p q` is a statement about the tree of the computation `oa`: along every
+response path it makes at most `q` queries satisfying `p`, with repeated queries counted each
+time. This file reads it as a statement about runs. Extend any stateful handler with a
+natural-number counter (`QueryImpl.extendState`) that grows by at most one on a `p`-query and not
+at all otherwise. Then on every output in the support of the extended run, the counter has grown
+by at most `q`. The handler itself is arbitrary: it may answer queries from a cache, a tape or any
+other state, and may make its own queries. The counter is the cost `Prod.snd` of
+`OracleComp.IsQueryBoundP.cost_le_of_mem_support_run_simulateQ`, which bounds any natural-number
+cost of the state that grows by at most one on a `p`-query and not at all on any other query.
+`OracleComp.IsQueryBoundP.resource_le_add_of_mem_support_run_simulateQ` is the same bound for an
+`ℕ∞`-valued resource.
 
-A handler that *caches only its query's point* (`QueryImpl.CachesOnlyQueryPoint`) adds to a
-cache read off its state, on each step, at most the point of that step's query. If `p` holds at
-every query whose point lies in a set `D`, the cache of every run gains at most as many points of
-`D` as the run makes `p`-queries
-(`QueryImpl.CachesOnlyQueryPoint.encard_inter_le_add_of_mem_support_simulateQ`).
+A handler that *caches only its query's point* adds to a cache read off its state, on each step,
+at most the point of that step's query. If `p` holds at every query whose point lies in a set
+`D`, the cache of every run gains at most as many points of `D` as the run makes `p`-queries.
+
+## Main definitions
+
+* `QueryImpl.CachesOnlyQueryPoint impl cached pt`: each step of `impl` adds to the cache
+  `cached s` at most the point `pt t` of its query.
+
+## Main statements
+
+* `OracleComp.IsQueryBoundP.cnt_le_of_mem_support_run_extendState`: a counter that grows by at
+  most one at each `p`-query grows by at most `q` over a run of a computation with at most `q`
+  such queries.
+* `QueryImpl.CachesOnlyQueryPoint.encard_inter_le_add_of_mem_support_simulateQ`: over such a
+  run, a handler that caches only its query's point gains at most `q` cached points of `D`.
 -/
 
 public section
@@ -91,14 +102,11 @@ theorem encard_inter_le_add_of_mem_support (himpl : impl.CachesOnlyQueryPoint ca
     (D ∩ cached w.2).encard ≤ (D ∩ cached s).encard + if p t then 1 else 0 := by
   have hsub : D ∩ cached w.2 ⊆ D ∩ cached s ∪ D ∩ {k | pt t = some k} := fun k ⟨hD, hk⟩ ↦
     (himpl t s w hw hk).imp (⟨hD, ·⟩) (⟨hD, ·⟩)
-  refine (Set.encard_le_encard hsub).trans ((Set.encard_union_le _ _).trans ?_)
-  by_cases hpt : p t
-  · have hone : (D ∩ {k | pt t = some k}).encard ≤ 1 :=
-      Set.encard_le_one_iff.2 fun a b ha hb ↦ Option.some_injective _ (ha.2.symm.trans hb.2)
-    simpa only [hpt, ↓reduceIte] using add_le_add le_rfl hone
-  · have hemp : D ∩ {k | pt t = some k} = ∅ :=
-      Set.eq_empty_of_forall_notMem fun k hk ↦ hpt (hp t k hk.2 hk.1)
-    simp only [hpt, ↓reduceIte, hemp, Set.encard_empty, add_zero, le_refl]
+  refine (Set.encard_mono hsub).trans ((Set.encard_union_le _ _).trans (add_le_add le_rfl ?_))
+  split_ifs with hpt
+  · exact Set.encard_le_one_iff.2 fun a b ha hb ↦ Option.some_injective _ (ha.2.symm.trans hb.2)
+  · refine (Set.encard_eq_zero.2 ?_).le
+    exact Set.eq_empty_of_forall_notMem fun k hk ↦ hpt (hp t k hk.2 hk.1)
 
 /-- **Cached points are charged queries.** Run a `p`-bounded-by-`q` computation under a handler
 caching only its query's point, where `p` holds at every query whose point lies in a set `D`. On

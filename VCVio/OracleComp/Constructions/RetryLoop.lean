@@ -167,11 +167,11 @@ reproduces the conditional. -/
 theorem ResamplesTo.uniform_filter {D : Type} [Fintype D] [SampleableType D]
     (P : D → Prop) [DecidablePred P] [Nonempty {δ : D // P δ}] (F : D → α) :
     ResamplesTo ((fun δ => if P δ then some (F δ) else none) <$> ($ᵗ D))
-      ((fun δ : {δ // P δ} => F δ.1) <$>
+      ((fun δ : {δ // P δ} => F δ.val) <$>
         (@uniformSample {δ // P δ} (SampleableType.ofFintype _))) := by
   classical
   let _ : SampleableType {δ : D // P δ} := SampleableType.ofFintype _
-  set cond : ProbComp α := (fun δ : {δ : D // P δ} => F δ.1) <$> ($ᵗ {δ : D // P δ}) with hcond
+  set cond : ProbComp α := (fun δ : {δ : D // P δ} => F δ.val) <$> ($ᵗ {δ : D // P δ}) with hcond
   unfold ResamplesTo
   -- Replacing a rejection by a draw from `cond` is: draw `δ`, return `F δ` if accepted, else
   -- draw from `cond`.

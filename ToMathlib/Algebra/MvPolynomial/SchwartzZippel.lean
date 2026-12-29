@@ -9,6 +9,7 @@ public import Mathlib.Algebra.MvPolynomial.SchwartzZippel
 public import Mathlib.Algebra.Order.Ring.NNRat
 public import Mathlib.Basic.ENNReal.BigOperators
 public import Mathlib.Basic.ENNReal.Real
+public import ToMathlib.Data.ENNReal.NatCast
 
 /-! ## Counting zeros of multivariate polynomials
 
@@ -90,31 +91,10 @@ lemma card_filter_pi_subtype_eq_piFinset
     (P : (ι → F) → Prop) [DecidablePred P] :
     (Finset.univ.filter (fun (x : ∀ i, ↥(S i)) => P fun i => (↑(x i) : F))).card =
     (Finset.filter P (Fintype.piFinset (fun i => (S i).toFinset))).card := by
-  classical
-  refine Finset.card_bij ?_ ?_ ?_ ?_
-  · use fun a ha => fun i => a i
-  · grind
-  · exact fun a₁ ha₁ a₂ ha₂ h => funext fun i => Subtype.ext <| congr_fun h i
-  · simp only [Finset.mem_filter, Fintype.mem_piFinset, Set.mem_toFinset, Finset.mem_univ,
-    true_and, exists_prop, and_imp]
-    exact fun b hb hb' => ⟨fun i => ⟨b i, hb i⟩, hb', rfl⟩
-
-/-- If `k * m ≤ d * n` with `m > 0`, then `k / n ≤ d / m` in `ℝ≥0∞`. -/
-lemma ENNReal.div_le_div_of_mul_le {k n d m : ℕ}
-    (hm_pos : 0 < m) (h : k * m ≤ d * n) :
-    (k : ℝ≥0∞) / n ≤ d / m := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn_pos
-  · have hk : k = 0 := by
-      rcases Nat.eq_zero_or_pos k with hk | hk
-      · exact hk
-      · simp at h; omega
-    simp [hk]
-  rw [ENNReal.div_le_iff_le_mul] <;> norm_cast
-  · rw [← ENNReal.toReal_le_toReal] <;> norm_num
-    · rw [div_mul_eq_mul_div, le_div_iff₀] <;> norm_cast
-    · exact ENNReal.mul_ne_top (ENNReal.div_ne_top (by aesop) (by aesop)) (by aesop)
-  · grind
-  · exact Or.inl <| ENNReal.natCast_ne_top _
+  refine Finset.card_bij (fun x _ i => x i) (by grind)
+    (fun _ _ _ _ h => funext fun i => Subtype.ext (congr_fun h i)) fun b hb => ?_
+  simp only [Finset.mem_filter, Fintype.mem_piFinset, Set.mem_toFinset] at hb
+  exact ⟨fun i => ⟨b i, hb.1 i⟩, by simpa using hb.2, rfl⟩
 
 /-- A nonzero polynomial of total degree at most `D` over a finite integral domain has at most
 `D * |F| ^ (|ι| - 1)` zeros, for any finite type `ι` of variables. With no variables the bound
@@ -125,7 +105,6 @@ theorem MvPolynomial.card_zeros_le_of_totalDegree_le
     (f : MvPolynomial ι F) (hf : f ≠ 0) {D : ℕ} (hd : f.totalDegree ≤ D) :
     (Finset.univ.filter (fun x : ι → F => MvPolynomial.eval x f = 0)).card ≤
       D * Fintype.card F ^ (Fintype.card ι - 1) := by
-  classical
   have hq : 0 < Fintype.card F := Fintype.card_pos
   have key := schwartz_zippel_counting f hf (fun _ => Finset.univ) D (Fintype.card F) hd
     (fun _ => by simp)

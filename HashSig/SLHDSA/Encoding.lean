@@ -97,8 +97,10 @@ def base2bGo (b : ℕ) : ℕ → List Byte → ℕ → ℕ → List ℕ
       ((r.2.1 >>> bits') % 2 ^ b) :: base2bGo b out r.1 r.2.1 bits'
 
 /-- `base2b(X, b, outLen)`: the first `outLen` big-endian `b`-bit digits of the byte string `X`
-(FIPS 205 Algorithm 4). Requires `X` to have at least `⌈outLen·b / 8⌉` bytes; missing bits read
-as zero. -/
+(FIPS 205 Algorithm 4). Requires `X` to have at least `⌈outLen·b / 8⌉` bytes. On a shorter `X`,
+a digit that needs more bits than remain is the low `b` bits of the whole consumed prefix read as a
+big-endian integer, not the remaining bits followed by zeros:
+`base2b [0xAB] 4 4 = [10, 11, 11, 11]`. -/
 def base2b (x : List Byte) (b outLen : ℕ) : List ℕ :=
   base2bGo b outLen x 0 0
 

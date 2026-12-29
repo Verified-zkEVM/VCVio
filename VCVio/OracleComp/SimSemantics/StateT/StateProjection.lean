@@ -9,39 +9,56 @@ module
 public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
+import PolyFun.PFunctor.Handler.Stateful.Projection
 
 /-!
-# State-Projection Lemmas for `simulateQ`
+# Projecting the state of a `StateT` simulation
 
-If projecting the state after each query gives the same computation as running the base
-handler, the projection also commutes with `simulateQ` for the whole program. This equality
-holds in any lawful base monad. For `ProbComp`, a separate theorem lifts equality in
-distribution of the projected steps to equality in distribution of the full runs.
+This file lets a proof replace a stateful handler by a simpler one when a projection of the state
+agrees. Suppose `impl₁` and `impl₂` are handlers in `StateT σ₁ m` and `StateT σ₂ m`, and
+`proj : σ₁ → σ₂` forgets part of the state, such as a log or a counter. If one query of `impl₁`
+followed by `proj` on the final state equals the same query of `impl₂` started from the projected
+state, then the same holds for the run of every oracle computation. The equality holds in any
+lawful monad `m`; that basic form is in `VCVio.OracleComp.SimSemantics.StateT.Basic`. This file
+adds variants in which the query condition holds only on states satisfying an invariant that
+`impl₁` preserves, or only in distribution in a monad with a lawful measure semantics.
 
-## Main results
+The file also builds two handlers whose runs project to a base run: `QueryImpl.extendState` adds
+bookkeeping state that the base handler never reads, and `QueryImpl.fixSndStateT` moves a
+read-only component out of the threaded state.
 
-- `OracleComp.map_run_simulateQ_eq_of_query_map_eq` (and its `_inv'` variant): if every oracle
-  step of `impl₁` becomes the corresponding `impl₂` step after mapping the state by `proj`, then
-  the full simulation does too.
-- `OracleComp.run'_simulateQ_eq_of_query_map_eq` (and variants): the `run'` (output-only)
-  projection corollaries.
-- `OracleComp.evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq`: the transport of
-  `map_run_simulateQ_eq_of_query_map_eq` for handlers into `StateT σ ProbComp` whose steps agree
-  only in distribution (`=ᵈ`).
-- `QueryImpl.StateOrnament`: a package for the recurring pattern where one
-  stateful handler refines another by carrying extra bookkeeping state.
-- `QueryImpl.fixSndStateT` supplies the same second component to each query.
-  `OracleComp.simulateQ_run_eq_of_snd_invariant` recovers the original run when every
-  supported step from that component preserves it.
-- `QueryImpl.extendState` adds bookkeeping to a base handler. Dropping the bookkeeping from
-  a full run recovers the base run (`OracleComp.extendState_run_proj_eq`).
-  `QueryImpl.mem_support_extendState_run_iff` describes the possible outcomes of one step.
+## Main definitions
 
-## Layering
+* `QueryImpl.StateOrnament decorated base`: an invariant and a projection under which every query
+  of `decorated` projects to the same query of `base`.
+* `QueryImpl.fixSndStateT impl q₀`: the handler on `σ` that runs `impl` on `σ × Q` with second
+  component `q₀` and discards the second component of the final state.
+* `QueryImpl.extendState so aux`: the handler on `σ × Q` that answers like `so` on `σ` and updates
+  the auxiliary component `Q` with `aux`.
+* `QueryImpl.extendStateLeft so aux`: the same with the auxiliary component on the left.
 
-This file is below `ProgramLogic` and is depended on by both `ProgramLogic/Relational/SimulateQ`
-(which proves the genuinely relational corollaries) and `OracleComp/QueryTracking/*` files that
-need to project away bookkeeping state from cached / programmed / seeded oracles.
+## Main statements
+
+* `OracleComp.map_run_simulateQ_eq_of_query_map_eq_inv'`: if every query of `impl₁` followed by
+  `proj` equals the query of `impl₂` from the projected state, on states satisfying an invariant
+  that every query of `impl₁` preserves, the same holds for whole runs. The form without an
+  invariant, `OracleComp.map_run_simulateQ_eq_of_query_map_eq`, is in `StateT.Basic`.
+* `OracleComp.evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq`: the same for handlers
+  whose queries agree only in distribution (`=ᵈ`).
+* `OracleComp.run'_simulateQ_eq_of_query_map_eq_inv'` and the other `run'` corollaries: the
+  outputs of the two runs are equal.
+* `QueryImpl.StateOrnament.run_eq`: a state ornament projects whole runs of `decorated` onto runs
+  of `base`.
+* `OracleComp.simulateQ_run_eq_of_snd_invariant`: if no query changes the second component `q₀`,
+  the run of `impl` from `(s, q₀)` is the run of `QueryImpl.fixSndStateT impl q₀` from `s`, with
+  `q₀` put back into the final state.
+* `OracleComp.extendState_run_proj_eq`: dropping the auxiliary state from a run of
+  `QueryImpl.extendState so aux` gives the run of `so`.
+
+## Implementation notes
+
+This file imports no `ProgramLogic` file. The relational forms of these statements are in
+`VCVio/ProgramLogic/Relational/SimulateQ.lean`.
 -/
 
 @[expose] public section
@@ -56,59 +73,31 @@ variable {α : Type u}
 
 /-! ## State-projection: all states -/
 
-/-- State-projection transport for `simulateQ.run`.
+/-- A projection that commutes with each query sends every supported run to a supported
+run of the projected handler, with the same return value. -/
+theorem mem_support_run_simulateQ_of_query_map_eq
+    {ι : Type*} {spec : OracleSpec ι} {σ τ : Type u}
+    {m : Type u → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
+    (decorated : QueryImpl spec (StateT σ m)) (base : QueryImpl spec (StateT τ m))
+    (proj : σ → τ) (h : ∀ t s, Prod.map id proj <$> (decorated t).run s = (base t).run (proj s))
+    (oa : OracleComp spec α) (s : σ) {z : α × σ}
+    (hz : z ∈ support ((simulateQ decorated oa).run s)) :
+    (z.1, proj z.2) ∈ support ((simulateQ base oa).run (proj s)) := by
+  rw [← map_run_simulateQ_eq_of_query_map_eq decorated base proj h, MonadAttach.support_map]
+  exact ⟨z, hz, rfl⟩
 
-If each oracle call under `impl₁` becomes the corresponding `impl₂` call after mapping the state
-with `proj`, then the full simulated runs agree under the same projection. -/
-theorem map_run_simulateQ_eq_of_query_map_eq
-    {ι : Type u} {spec : OracleSpec ι}
-    {m : Type u → Type v} [Monad m] [LawfulMonad m]
-    {σ₁ σ₂ : Type _}
-    (impl₁ : QueryImpl spec (StateT σ₁ m))
-    (impl₂ : QueryImpl spec (StateT σ₂ m))
-    (proj : σ₁ → σ₂)
-    (hproj : ∀ t s,
-      Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
-    (oa : OracleComp spec α) (s : σ₁) :
-    Prod.map id proj <$> (simulateQ impl₁ oa).run s =
-      (simulateQ impl₂ oa).run (proj s) := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x =>
-      simp
-  | query_bind t oa ih =>
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind, map_bind]
-      rw [← hproj t s, bind_map_left]
-      exact bind_congr fun x => by simpa using ih x.1 x.2
-
-/-- `run'` projection corollary of `map_run_simulateQ_eq_of_query_map_eq`. -/
-theorem run'_simulateQ_eq_of_query_map_eq
-    {ι : Type u} {spec : OracleSpec ι}
-    {m : Type u → Type v} [Monad m] [LawfulMonad m]
-    {σ₁ σ₂ : Type _}
-    (impl₁ : QueryImpl spec (StateT σ₁ m))
-    (impl₂ : QueryImpl spec (StateT σ₂ m))
-    (proj : σ₁ → σ₂)
-    (hproj : ∀ t s,
-      Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
-    (oa : OracleComp spec α) (s : σ₁) :
-    (simulateQ impl₁ oa).run' s = (simulateQ impl₂ oa).run' (proj s) := by
-  have hmap := congrArg (fun p => Prod.fst <$> p)
-    (map_run_simulateQ_eq_of_query_map_eq impl₁ impl₂ proj hproj oa s)
-  simpa [StateT.run'_eq, Functor.map_map, Function.comp_def] using hmap
-
-/-- **State-projection transport in distribution (differing state types).** If every oracle step of
-`impl₁ : QueryImpl spec (StateT σ₁ ProbComp)` becomes the corresponding `impl₂` step after mapping
-the state with `proj : σ₁ → σ₂` *in distribution*, then the full simulated runs agree under the same
-projection in distribution.  This is the distributional relaxation of
-`OracleComp.map_run_simulateQ_eq_of_query_map_eq`: the per-query hypothesis may discard a lossless
-answer-irrelevant draw (e.g. a write-only trapdoor sample) that breaks the *monadic* equality but
-preserves the distribution. -/
+/-- **State projection in distribution.** If every query of `impl₁`, with `proj : σ₁ → σ₂` applied
+to its final state, has the same distribution as the query of `impl₂` from the projected state,
+then the same holds for the run of every oracle computation. The handlers take values in any
+monad with a lawful measure semantics, such as `ProbComp`. This is the distributional form of
+`OracleComp.map_run_simulateQ_eq_of_query_map_eq`. It applies when `impl₁` makes an extra random
+draw that never fails and does not affect the answer, such as a trapdoor sample that is only
+written to the state: the draw breaks equality of computations but not equality of
+distributions. -/
 theorem evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq
-    {ι : Type} {spec : OracleSpec ι}
-    {σ₁ σ₂ : Type} {α : Type}
-    (impl₁ : QueryImpl spec (StateT σ₁ ProbComp))
-    (impl₂ : QueryImpl spec (StateT σ₂ ProbComp))
+    {ι : Type*} {spec : OracleSpec ι} {m : Type → Type v} [Monad m] [LawfulMonad m]
+    [EvalDistSemantics m] [LawfulEvalDistSemantics m] {σ₁ σ₂ α : Type}
+    (impl₁ : QueryImpl spec (StateT σ₁ m)) (impl₂ : QueryImpl spec (StateT σ₂ m))
     (proj : σ₁ → σ₂)
     (hproj : ∀ t s,
       (Prod.map id proj <$> (impl₁ t).run s) =ᵈ ((impl₂ t).run (proj s)))
@@ -117,80 +106,71 @@ theorem evalDistEq_map_run_simulateQ_eq_of_query_evalDistEq_map_eq
   induction oa using OracleComp.inductionOn generalizing s with
   | pure x => simp
   | query_bind t oa ih =>
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind, map_bind]
-      refine (EvalDistEq.bind_right ((impl₁ t).run s) (fun x => ih x.1 x.2)).trans ?_
-      rw [show ((impl₁ t).run s >>= fun x => (simulateQ impl₂ (oa x.1)).run (proj x.2))
-            = ((Prod.map id proj <$> (impl₁ t).run s) >>= fun x =>
-                (simulateQ impl₂ (oa x.1)).run x.2) from by
-        rw [bind_map_left]; rfl]
-      exact (hproj t s).bind_left _
+      simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind]
+      refine (EvalDistEq.bind_right ((impl₁ t).run s) fun x => ih x.1 x.2).trans ?_
+      simpa only [bind_map_left, Prod.map, id_eq] using
+        (hproj t s).bind_left fun x => (simulateQ impl₂ (oa x.1)).run x.2
 
 /-! ## State-projection: invariant-gated -/
 
-/-- Invariant-gated state-projection theorem: if `proj` commutes with each oracle
-step *under* a state invariant `inv` that is preserved by every step, then it
-commutes with the full simulation starting from any state satisfying `inv`. This
-is the natural strengthening of `map_run_simulateQ_eq_of_query_map_eq` for
-projections that only agree on a reachable subset of states. -/
+/-- State projection under an invariant: if every query of `impl₁` preserves `inv`, and the query
+condition of `map_run_simulateQ_eq_of_query_map_eq` holds on states satisfying `inv`, then the
+projected run of every oracle computation from a state satisfying `inv` equals its run under
+`impl₂` from the projected state. The handlers take values in any lawful monad with supports. Use
+it when the projection agrees only on the reachable states. -/
 theorem map_run_simulateQ_eq_of_query_map_eq_inv'
-    {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
-    {σ₁ σ₂ : Type _}
-    (impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec')))
-    (impl₂ : QueryImpl spec (StateT σ₂ (OracleComp spec')))
+    {ι : Type*} {spec : OracleSpec ι} {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    [MonadAttach m] [WeaklyLawfulMonadAttach m] {σ₁ σ₂ : Type u}
+    (impl₁ : QueryImpl spec (StateT σ₁ m))
+    (impl₂ : QueryImpl spec (StateT σ₂ m))
     (inv : σ₁ → Prop) (proj : σ₁ → σ₂)
-    (hinv : ∀ t s, inv s →
-      ∀ y ∈ support (m := OracleComp spec') ((impl₁ t).run s), inv y.2)
+    (hinv : ∀ t s, inv s → ∀ y ∈ support ((impl₁ t).run s), inv y.2)
     (hproj : ∀ t s, inv s →
       Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
     (oa : OracleComp spec α) (s : σ₁) (hs : inv s) :
     Prod.map id proj <$> (simulateQ impl₁ oa).run s =
-      (simulateQ impl₂ oa).run (proj s) := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x => simp
-  | query_bind t oa ih =>
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind, map_bind]
-      rw [← hproj t s hs, bind_map_left]
-      exact bind_congr_of_forall_mem_support _ fun x hx => by
-        simpa using ih x.1 x.2 (hinv t s hs x hx)
+      (simulateQ impl₂ oa).run (proj s) :=
+  PFunctor.Handler.Stateful.IsProjection.run_eq (decorated := impl₁.toHandler)
+    (base := impl₂.toHandler) ⟨hinv, hproj⟩ oa s hs
 
-/-- Query-step invariant preservation lifts to any full simulation. This is the
-support-preservation half of `map_run_simulateQ_eq_of_query_map_eq_inv'`,
-exposed separately for projected continuations after a simulated prefix. -/
+/-- If every query of `impl` preserves `inv`, the run of every oracle computation from a state
+satisfying `inv` ends only in states satisfying `inv`. This is the invariant part of
+`map_run_simulateQ_eq_of_query_map_eq_inv'`, stated on its own for a run followed by a
+continuation. -/
 theorem simulateQ_run_preserves_inv_of_query
-    {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
-    {σ : Type _}
-    (impl : QueryImpl spec (StateT σ (OracleComp spec')))
-    (inv : σ → Prop)
-    (hinv : ∀ t s, inv s →
-      ∀ y ∈ support (m := OracleComp spec') ((impl t).run s), inv y.2)
+    {ι : Type*} {spec : OracleSpec ι} {σ : Type u}
+    {m : Type u → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [LawfulMonadAttach m]
+    (impl : QueryImpl spec (StateT σ m)) (inv : σ → Prop)
+    (hinv : ∀ t s, inv s → ∀ y ∈ support ((impl t).run s), inv y.2)
     (oa : OracleComp spec α) (s : σ) (hs : inv s) :
-    ∀ y ∈ support (m := OracleComp spec') ((simulateQ impl oa).run s), inv y.2 := by
+    ∀ y ∈ support ((simulateQ impl oa).run s), inv y.2 := by
   induction oa using OracleComp.inductionOn generalizing s with
-  | pure x => simpa using hs
+  | pure x =>
+    intro y hy
+    rw [simulateQ_pure, StateT.run_pure] at hy
+    rw [← LawfulMonadAttach.eq_of_canReturn_pure hy]
+    exact hs
   | query_bind t oa ih =>
-      intro y hy
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind, mem_support_bind_iff] at hy
-      obtain ⟨x, hx, hyx⟩ := hy
-      exact ih x.1 x.2 (hinv t s hs x hx) y hyx
+    intro y hy
+    rw [run_simulateQ_query_bind] at hy
+    obtain ⟨x, hx, hyx⟩ := LawfulMonadAttach.canReturn_bind_imp' hy
+    exact ih x.1 x.2 (hinv t s hs x hx) y hyx
 
-/-- Invariant-gated state-projection theorem for a simulated prefix followed by
-a stateful continuation. -/
+/-- State projection under an invariant for a simulated computation followed by stateful
+continuations `k₁` and `k₂` that also satisfy the projection condition on states satisfying
+`inv`. -/
 theorem map_run_simulateQ_bind_eq_of_query_map_eq_inv'
-    {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
-    {σ₁ σ₂ : Type _} {β : Type u}
-    (impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec')))
-    (impl₂ : QueryImpl spec (StateT σ₂ (OracleComp spec')))
+    {ι : Type*} {spec : OracleSpec ι} {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    [MonadAttach m] [LawfulMonadAttach m] {σ₁ σ₂ β : Type u}
+    (impl₁ : QueryImpl spec (StateT σ₁ m))
+    (impl₂ : QueryImpl spec (StateT σ₂ m))
     (inv : σ₁ → Prop) (proj : σ₁ → σ₂)
-    (hinv : ∀ t s, inv s →
-      ∀ y ∈ support (m := OracleComp spec') ((impl₁ t).run s), inv y.2)
+    (hinv : ∀ t s, inv s → ∀ y ∈ support ((impl₁ t).run s), inv y.2)
     (hproj : ∀ t s, inv s →
       Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
     (oa : OracleComp spec α)
-    (k₁ : α → StateT σ₁ (OracleComp spec') β)
-    (k₂ : α → StateT σ₂ (OracleComp spec') β)
+    (k₁ : α → StateT σ₁ m β)
+    (k₂ : α → StateT σ₂ m β)
     (hk : ∀ x s, inv s →
       Prod.map id proj <$> (k₁ x).run s = (k₂ x).run (proj s))
     (s : σ₁) (hs : inv s) :
@@ -200,17 +180,16 @@ theorem map_run_simulateQ_bind_eq_of_query_map_eq_inv'
   have hpres := simulateQ_run_preserves_inv_of_query impl₁ inv hinv oa s hs
   rw [← map_run_simulateQ_eq_of_query_map_eq_inv' impl₁ impl₂ inv proj hinv hproj oa s hs,
     bind_map_left]
-  exact bind_congr_of_forall_mem_support _ fun x hx => hk x.1 x.2 (hpres x hx)
+  exact MonadAttach.bind_congr_of_forall_mem_support _ fun x hx => hk x.1 x.2 (hpres x hx)
 
 /-- `run'` projection corollary of `map_run_simulateQ_eq_of_query_map_eq_inv'`. -/
 theorem run'_simulateQ_eq_of_query_map_eq_inv'
-    {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
-    {σ₁ σ₂ : Type _}
-    (impl₁ : QueryImpl spec (StateT σ₁ (OracleComp spec')))
-    (impl₂ : QueryImpl spec (StateT σ₂ (OracleComp spec')))
+    {ι : Type*} {spec : OracleSpec ι} {m : Type u → Type v} [Monad m] [LawfulMonad m]
+    [MonadAttach m] [WeaklyLawfulMonadAttach m] {σ₁ σ₂ : Type u}
+    (impl₁ : QueryImpl spec (StateT σ₁ m))
+    (impl₂ : QueryImpl spec (StateT σ₂ m))
     (inv : σ₁ → Prop) (proj : σ₁ → σ₂)
-    (hinv : ∀ t s, inv s →
-      ∀ y ∈ support (m := OracleComp spec') ((impl₁ t).run s), inv y.2)
+    (hinv : ∀ t s, inv s → ∀ y ∈ support ((impl₁ t).run s), inv y.2)
     (hproj : ∀ t s, inv s →
       Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
     (oa : OracleComp spec α) (s : σ₁) (hs : inv s) :
@@ -223,12 +202,11 @@ end OracleComp
 
 namespace QueryImpl
 
-/-- A state ornament packages the data needed to project a decorated stateful
-query implementation onto a base implementation.
-
-The decorated implementation may carry extra bookkeeping state. The projection
-only needs to commute with each query on states satisfying `inv`, and `inv` must
-be preserved by each query step. -/
+/-- A state ornament of `base` by `decorated` is an invariant `inv` and a projection
+`proj : σ → τ` such that every query of `decorated` preserves `inv`, and on states satisfying
+`inv` each query of `decorated` followed by `proj` equals the same query of `base` from the
+projected state. The decorated handler typically carries extra bookkeeping state. By
+`QueryImpl.StateOrnament.run_eq`, whole runs of `decorated` then project onto runs of `base`. -/
 structure StateOrnament
     {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
     {σ τ : Type _}
@@ -238,9 +216,13 @@ structure StateOrnament
   inv : σ → Prop
   /-- The map forgetting the bookkeeping in a decorated state, leaving the base state. -/
   proj : σ → τ
+  /-- Every query of `decorated` from a state satisfying `inv` ends only in states satisfying
+  `inv`. -/
   preserves_inv :
     ∀ t s, inv s →
       ∀ y ∈ support (m := OracleComp spec') ((decorated t).run s), inv y.2
+  /-- On states satisfying `inv`, a query of `decorated` followed by `proj` equals the query of
+  `base` from the projected state. -/
   project_step :
     ∀ t s, inv s →
       Prod.map id proj <$> (decorated t).run s = (base t).run (proj s)
@@ -252,8 +234,8 @@ variable {σ τ : Type _}
 variable {decorated : QueryImpl spec (StateT σ (OracleComp spec'))}
 variable {base : QueryImpl spec (StateT τ (OracleComp spec'))}
 
-/-- A state ornament projects full simulations of the decorated implementation
-onto simulations of the base implementation. -/
+/-- A state ornament projects whole runs of the decorated handler from a state satisfying `inv`
+onto runs of the base handler from the projected state. -/
 theorem run_eq {α : Type}
     (orn : StateOrnament decorated base)
     (oa : OracleComp spec α) (s : σ) (hs : orn.inv s) :

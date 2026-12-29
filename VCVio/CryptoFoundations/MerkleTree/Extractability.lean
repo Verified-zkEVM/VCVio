@@ -7,6 +7,7 @@ Authors: Quang Dao, Bolton Bailey
 module
 
 public import VCVio.CryptoFoundations.MerkleTree.ExtractionKernel
+public import VCVio.CryptoFoundations.MerkleTree.ExtractorCost
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.QueryBound
 public import VCVio.OracleComp.QueryTracking.Collision
 public import ToMathlib.Data.IndexedBinaryTree.Lemmas
@@ -150,8 +151,16 @@ private lemma verifyOpening_isTotalQueryBound_skeleton_depth [DecidableEq Y]
     (AddressedMerkleTree.isTotalQueryBound_getPutativeRootAddressedM_skeleton_depth
       (fun position left right =>
         liftM ((Query →ₒ Y).query (model.mkQuery (addressKey position) (left, right))))
-      idx leaf proof (fun _ _ _ => ⟨Nat.zero_lt_one, fun _ => trivial⟩))
-    fun _ => trivial
+      idx leaf proof (fun _ _ _ => (isTotalQueryBound_query_iff _ _).2 Nat.one_pos))
+    fun _ => isTotalQueryBound_pure _ _
+
+/-- **The commit log is no longer than the query bound.** On every run of the committing phase
+of an adversary with two-phase total query bound `qb`, the log that the extractor reads has at
+most `qb` entries. -/
+theorem Adversary.commit_log_length_le {s : Skeleton} (𝒜 : Adversary Query Y s) {qb : ℕ}
+    (h : 𝒜.IsTwoPhaseTotalQueryBound qb) {z : (Y × 𝒜.AuxState) × QueryLog (Query →ₒ Y)}
+    (hz : z ∈ support 𝒜.commit.withQueryLog) : z.2.length ≤ qb :=
+  log_length_le_of_mem_support_run_simulateQ (IsTotalQueryBound.of_bind_left h) hz
 
 variable [DecidableEq Address] [DecidableEq Y]
 
@@ -344,12 +353,11 @@ theorem extractabilityInner_isTotalQueryBound
     IsTotalQueryBound (extractabilityInner model addressKey 𝒜) (qb + s.depth) := by
   rw [extractabilityInner_eq_bind_verifyOpening]
   exact isTotalQueryBound_bind (n₁ := qb) (n₂ := s.depth)
-    ((isQueryBound_iff_of_map_eq (extractabilityInner_logged_prefix_map_unit_eq 𝒜)
-      (fun _ b => 0 < b) (fun _ b => b - 1)).mpr h)
+    ((isTotalQueryBound_iff_of_map_eq (extractabilityInner_logged_prefix_map_unit_eq 𝒜)).mpr h)
     fun (⟨⟨root, _aux⟩, _queryLog⟩, ⟨idx, leaf, proof⟩) =>
       isTotalQueryBound_bind (n₁ := s.depth) (n₂ := 0)
         (verifyOpening_isTotalQueryBound_skeleton_depth model addressKey idx leaf root proof)
-        fun _ => trivial
+        fun _ => isTotalQueryBound_pure _ _
 
 /-- The shared-cache random-oracle experiment makes at most as many underlying fresh
 queries as `extractabilityInner`. Cache hits skip the underlying query, so the implication
@@ -360,10 +368,10 @@ theorem extractabilityExperiment_isTotalQueryBound [DecidableEq Query]
     (𝒜 : Adversary Query Y s) (qb : ℕ)
     (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
     IsTotalQueryBound (extractabilityExperiment model addressKey 𝒜) (qb + s.depth) := by
-  apply (isQueryBound_map_iff _ _ (qb + s.depth) _ _).mpr
+  apply (isTotalQueryBound_map_iff _ _ (qb + s.depth)).mpr
   exact IsTotalQueryBound.simulateQ_run_withCaching (QueryImpl.ofLift _ _)
     (extractabilityInner_isTotalQueryBound model addressKey 𝒜 qb h)
-    (fun t => (isQueryBound_query_iff t 1 _ _).mpr Nat.one_pos) ∅
+    (fun t => (isTotalQueryBound_query_iff t 1).mpr Nat.one_pos) ∅
 
 /-- Pointwise deterministic reduction for the cached suffix: once the commit cache is
 collision-free, a winning opening must add a fresh cache entry whose answer is one of the
@@ -438,7 +446,7 @@ private lemma extractability_rest_noCollision_le_of_opening_bound [DecidableEq Q
       hopening fun ⟨idx, leaf, proof⟩ =>
         isTotalQueryBound_bind (n₁ := s.depth) (n₂ := 0)
           (verifyOpening_isTotalQueryBound_skeleton_depth model addressKey idx leaf root proof)
-          fun _ => trivial
+          fun _ => isTotalQueryBound_pure _ _
   calc
     Pr{let z ← (simulateQ (Query →ₒ Y).cachingOracle
         (extractabilityRest model addressKey 𝒜 root aux log)).run
@@ -502,8 +510,8 @@ private lemma extractabilityRunFrom_le_potential [DecidableEq Query]
           have hmapped : IsTotalQueryBound
               ((fun _ => ()) <$> 𝒜.opening x.2) terminalRemaining := by
             simpa using hopening
-          exact (isQueryBound_map_iff (𝒜.opening x.2) (fun _ => ())
-            terminalRemaining _ _).mp hmapped
+          exact (isTotalQueryBound_map_iff (𝒜.opening x.2) (fun _ => ())
+            terminalRemaining).mp hmapped
         have htargets :
             (extractedTargets model s addressKey terminalLog x.1).toFinset.card ≤
               targetCount terminalCached := by
@@ -594,6 +602,40 @@ theorem extractability_rom_bound [DecidableEq Query]
   simpa only [extractabilityExactPotential, extractabilityEnergy,
     adaptivePrefixPotential, adaptivePrefixEnergy,
     extractabilityROMErrorNumerator, Nat.mul_zero, Nat.zero_add, hcard] using hbound
+
+/-- **Merkle extractability: running time and failure bound.** Fix a price for each step of the
+transcript extractor (`MerkleTreeExtractor.TreeAtPrices`). For a two-phase adversary with total
+query bound `qb`, on a skeleton with `ℓ` leaves:
+
+* the priced program `treeAtProg` is the experiment's extractor: answering its inspections by the
+  actual comparisons gives `MerkleTreeExtractor.tree`;
+* on every run of the committing phase, the extractor on that run's root and log costs at most
+  `(ℓ - 1) · qb · t_inspect + (2ℓ - 1) · t_node`;
+* extraction fails in the random-oracle experiment with probability at most
+  `extractabilityROMErrorNumerator s qb / |Y|`.
+
+The experiment runs the extractor on the log of one such run of the committing phase. -/
+theorem extractability_runningTime_and_rom_bound [DecidableEq Query] [Fintype Y]
+    [UniformAnswerMeasure (Query →ₒ Y)]
+    (model : NodeQueryModel Query Address Y) {s : Skeleton}
+    (addressKey : SkeletonInternalIndex s → Address)
+    (𝒜 : Adversary Query Y s) (qb : ℕ)
+    (h : 𝒜.IsTwoPhaseTotalQueryBound qb) (p : MerkleTreeExtractor.TreeAtPrices) :
+    (∀ log root, evalWithAnswerFn MerkleTreeExtractor.treeAtImpl
+        (MerkleTreeExtractor.treeAtProg model.view s addressKey log root) =
+      MerkleTreeExtractor.tree model.view s addressKey log root) ∧
+    (∀ z ∈ support 𝒜.commit.withQueryLog,
+      PFunctor.FreeM.IsChargeBound
+        (MerkleTreeExtractor.treeAtProg model.view s addressKey z.2 z.1.1) p.charge
+        ((s.leafCount - 1) * qb * p.inspect + (2 * s.leafCount - 1) * p.node)) ∧
+    Pr{let z ← extractabilityExperiment model addressKey 𝒜}[OpeningExtractionFailure z] ≤
+      (extractabilityROMErrorNumerator s qb : ENNReal) * (Fintype.card Y : ENNReal)⁻¹ := by
+  refine ⟨MerkleTreeExtractor.evalWithAnswerFn_treeAtImpl_treeAtProg model.view s addressKey,
+    fun z hz => ?_, extractability_rom_bound model addressKey 𝒜 qb h⟩
+  refine (MerkleTreeExtractor.treeAtProg_isChargeBound p model.view s addressKey z.2
+    z.1.1).mono ?_
+  have := 𝒜.commit_log_length_le h hz
+  gcongr
 
 private lemma target_mul_sub_add_choose_le_choose
     (targetCount qb commitMisses : ℕ)

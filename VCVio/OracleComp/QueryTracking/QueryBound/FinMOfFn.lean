@@ -7,13 +7,16 @@ Authors: Matthias Meijers
 module
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import ToMathlib.Control.Monad.Fold
+import PolyFun.PFunctor.Free.Cost.Loops
 
 /-!
 # Structural query bounds for finite sequencing
 
-Sequencing `n` components with a uniform prefix bound `k` has prefix bound `n * k`.
-Predicate-only query restrictions pass through the same traversal. These bounds also constrain
-an issued query whose answer type is empty.
+If each of `n` components makes at most `k` queries on every path, the sequence
+`Fin.mOfFn n f` makes at most `n * k` (`OracleComp.isTotalQueryBound_fin_mOfFn`). If every query
+of each component satisfies a predicate, then every query of the sequence satisfies it
+(`OracleComp.allQueriesSatisfy_fin_mOfFn`). These bounds count every query on a path, repeated
+queries included, and they also constrain a query whose answer type is empty.
 -/
 
 public section
@@ -28,19 +31,7 @@ variable {ι : Type u} {spec : OracleSpec.{u, u} ι} {α : Type u}
 theorem isTotalQueryBound_fin_mOfFn {n k : ℕ} (f : Fin n → OracleComp spec α)
     (hf : ∀ i, IsTotalQueryBound (f i) k) :
     IsTotalQueryBound (Fin.mOfFn n f) (n * k) := by
-  induction n with
-  | zero => simp [Fin.mOfFn, IsTotalQueryBound]
-  | succ n ih =>
-    simp only [Fin.mOfFn, Nat.succ_mul]
-    rw [Nat.add_comm (n * k) k]
-    apply isTotalQueryBound_bind (hf 0)
-    intro value
-    have htail := isTotalQueryBound_bind (n₂ := 0)
-      (ih (fun i => f i.succ) (fun i => hf i.succ))
-      (fun values : Fin n → α => (show IsTotalQueryBound
-        (pure (Fin.cons (α := fun _ : Fin (n + 1) => α) value values) : OracleComp spec _)
-          0 from trivial))
-    simpa using htail
+  simpa [IsTotalQueryBound] using PFunctor.FreeM.isChargeBound_mOfFn (B := fun _ => k) hf
 
 /-- Every query in a finite traversal satisfies a predicate when each component does. -/
 theorem allQueriesSatisfy_fin_mOfFn {n : ℕ} (f : Fin n → OracleComp spec α)
@@ -57,5 +48,20 @@ theorem allQueriesSatisfy_fin_mOfFn {n : ℕ} (f : Fin n → OracleComp spec α)
     apply allQueriesSatisfy_bind (ih (fun i => f i.succ) (fun i => hf i.succ))
     intro values
     exact allQueriesSatisfy_pure _ _
+
+/-- When every query has an answer, a finite traversal satisfies a query predicate exactly when
+each component does. -/
+theorem allQueriesSatisfy_fin_mOfFn_iff [∀ t, Nonempty (spec.Range t)] {n : ℕ}
+    {f : Fin n → OracleComp spec α} {P : ι → Prop} :
+    AllQueriesSatisfy (Fin.mOfFn n f) P ↔ ∀ i, AllQueriesSatisfy (f i) P := by
+  refine ⟨fun h => ?_, allQueriesSatisfy_fin_mOfFn f P⟩
+  induction n with
+  | zero => exact fun i => i.elim0
+  | succ n ih =>
+    simp only [Fin.mOfFn] at h
+    refine Fin.cases (AllQueriesSatisfy.of_bind_left h) (fun i => ?_)
+    obtain ⟨a, ha⟩ := support_nonempty (f 0)
+    exact ih (f := fun i => f i.succ)
+      (AllQueriesSatisfy.of_bind_left (AllQueriesSatisfy.of_bind_right h a ha)) i
 
 end OracleComp

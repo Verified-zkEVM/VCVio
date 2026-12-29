@@ -58,51 +58,31 @@ theorem plainExperiment_ofGeneric_le [FinEnum ι]
   classical
   let tbl : Tbl (fun _ : Unit => MvPolynomial ι F) :=
     fun _ => List.ofFn (MvPolynomial.X ∘ FinEnum.equiv.symm)
-  have hd : DegreeLE (fun _ => 1) tbl := by
-    intro s p hp
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hp
-    simp
-  let E := fun (x : ι → F)
-      (z : (ι → F) × Tbl (fun _ : Unit => MvPolynomial ι F)) =>
-    z.1 ≠ 0 ∧ ∑ i, z.1 i * x i = 0
   have hr (x : ι → F) :
       runGen (Model.group G) (fun _ => id) A
         (fun _ => List.ofFn (fun j => x (FinEnum.equiv.symm j) • g)) =
         Prod.map id (mapTbl (fun _ => evalAt g x)) <$>
           runGen (symbolic F groupSig ι) (fun _ p => MvPolynomial.eval x p) A tbl := by
-    have ht : mapTbl (fun _ : Unit => evalAt g x) tbl =
-        (fun _ => List.ofFn (fun j => x (FinEnum.equiv.symm j) • g)) := by
-      funext u
-      simp [mapTbl, tbl, evalAt_apply, List.map_ofFn, Function.comp_def]
-    rw [← ht]
-    exact runGen_group_mapTbl_evalAt g hg x A tbl
+    refine (congrArg _ (funext fun _ => ?_)).trans (runGen_group_mapTbl_evalAt g hg _ A tbl)
+    simp [mapTbl, tbl, evalAt_apply, Function.comp_def]
   have he : Pr{let b ← plainExperiment g (Adversary.ofGeneric (G := G) A)}[b = true] =
       Pr{let x ← $ᵗ (ι → F); let z ← (runGen (symbolic F groupSig ι)
-        (fun _ p => MvPolynomial.eval x p) A tbl)}[E x z] := by
+        (fun _ p => MvPolynomial.eval x p) A tbl)}[z.1 ≠ 0 ∧ ∑ i, z.1 i * x i = 0] := by
     simp only [plainExperiment, Adversary.ofGeneric, experiment, plainAdversary, StateT.run'_eq,
       map_run_plainImpl, Function.comp_def, hr, prEvent_norm, decide_eq_true_eq, Prod.map, id_eq,
-      smul_smul, ← Finset.sum_smul, smul_eq_zero, hg, or_false, E]
+      smul_smul, ← Finset.sum_smul, smul_eq_zero, hg, or_false]
   rw [he]
-  let W := fun (z : (ι → F) × Tbl (fun _ : Unit => MvPolynomial ι F)) =>
-    ∑ i, MvPolynomial.C (z.1 i) * MvPolynomial.X i
-  have hW (z : (ι → F) × Tbl (fun _ : Unit => MvPolynomial ι F)) :
-      (W z).totalDegree ≤ 1 :=
-    totalDegree_sum_C_mul_X_le_one z.1
-  have hE (x : ι → F)
-      (z : (ι → F) × Tbl (fun _ : Unit => MvPolynomial ι F))
-      (he : E x z) : W z ≠ 0 ∧ MvPolynomial.eval x (W z) = 0 := by
-    constructor
-    · exact sum_C_mul_X_ne_zero z.1 he.1
-    · simpa [W] using he.2
-  have h := prEvent_runGen_symbolic_le_add_of_polynomial ($ᵗ (ι → F))
-    (degreeClosed_discreteSig (fun _ : Unit => 1))
-    (fun _ f hf hd => prEvent_eval_eq_zero_univ_le_div f hf hd) A
-    (fun s => hq.appendsTo s) tbl hd W 1 (fun z _ => hW z) E
-    (fun x z _ he => hE x z he)
-    (fun f hf hd => prEvent_eval_eq_zero_univ_le_div f hf hd)
-  refine h.trans_eq ?_
-  simp only [Fintype.sum_unique, tbl, List.length_ofFn, Nat.cast_one,
-    Nat.add_comm (FinEnum.card ι) q, Nat.cast_add, ENNReal.add_div]
-  simp [div_eq_mul_inv]
+  have hroot {d : ℕ} (f : MvPolynomial ι F) (hf : f ≠ 0) (hd : f.totalDegree ≤ d) :=
+    prEvent_eval_eq_zero_univ_le_div f hf hd
+  refine (prEvent_runGen_symbolic_le_add_of_polynomial ($ᵗ (ι → F))
+    (degreeClosed_discreteSig (fun _ : Unit => 1)) (fun _ => hroot) A
+    (fun s => hq.appendsTo s) tbl (by simp [DegreeLE, tbl])
+    (fun z => ∑ i, MvPolynomial.C (z.1 i) * MvPolynomial.X i) 1
+    (fun z _ => totalDegree_sum_C_mul_X_le_one z.1) _
+    (fun x z _ he => ⟨sum_C_mul_X_ne_zero z.1 he.1, by simpa using he.2⟩) hroot).trans_eq ?_
+  simp only [Finset.univ_unique, Finset.sum_singleton, tbl, List.length_ofFn,
+    Nat.add_comm (FinEnum.card ι) q]
+  push_cast [div_eq_mul_inv]
+  ring
 
 end DiscreteLogRelation

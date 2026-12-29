@@ -19,15 +19,52 @@ public import PolyFun.Control.Do.Spec
 public import PolyFun.PFunctor.Free.Measure.WP
 
 /-!
-# Quantitative weakest preconditions
+# Expectation weakest preconditions for oracle computations
 
-The expectation algebra on `OracleComp spec` gives a core `WPMonad` interpretation
-with `ℝ≥0∞` assertions. Enable it with `open scoped OracleComp.Lower`.
-The algebra-to-WP bridge and lattice instances come from PolyFun. The transformer
-lemmas describe expectation after running state, reader, option, exception, and writer layers.
+This file defines the expectation reading of `OracleComp spec`, called the lower reading. Each
+query is answered by a sample from the answer measure that `[OracleSpec.AnswerMeasure spec]`
+assigns to it, and `wp oa post` is the expected value of the postcondition `post : α → ℝ≥0∞` over
+the outputs of `oa`. For a measurable `post` this is `∫⁻ x, post x ∂𝒟[oa]`
+(`ExpectationWP.Lower.wp_eq_lintegral`). A core triple `⦃ r ⦄ oa ⦃ post ⦄` in this reading states
+the lower bound `r ≤ wp oa post` on the expectation. Enable the reading with
+`open scoped OracleComp.Lower`.
 
-This interpretation is quantitative. Structural reachability and its qualitative
-interpretation are independent of the choice of probability semantics.
+The other weakest-precondition readings of `OracleComp spec` are:
+
+* `OracleComp.Probabilistic.instWP_prob`: the same expectation, for postconditions with values in
+  `Prob`, the interval `[0, 1]`;
+* `OracleComp.Necessary.instWP`: `Prop`-valued, `wp oa post` holds when `post` holds at every
+  possible output of `oa`.
+
+The second half of the file computes `wp` for programs in `StateT`, `OptionT`, `ExceptT`,
+`ReaderT` and `WriterT` over `OracleComp spec`.
+
+## Main definitions
+
+* `OracleComp.ProgramLogic.instMAlgOrdered`: the expectation algebra, which sends a computation
+  `oa : OracleComp spec ℝ≥0∞` to the expected value of its output.
+* `OracleComp.ProgramLogic.μ oa`: that expected value.
+* `OracleComp.Lower.instWP`: the lower reading, as a scoped `Std.WP.WPMonad` instance.
+
+## Main statements
+
+* `OracleComp.Lower.instWP_eq_expectationWPMonad`: the lower reading equals PolyFun's
+  `PFunctor.FreeM.expectationWPMonad`, which integrates against the answer measure one query at a
+  time.
+* `OracleComp.Lower.wp_StateT_bind`, `OracleComp.Lower.wp_OptionT_bind`,
+  `OracleComp.Lower.wp_ExceptT_bind`, `OracleComp.Lower.wp_ReaderT_bind`,
+  `OracleComp.Lower.WriterT.wp_bind`: the weakest precondition of `x >>= f` in each transformer is
+  that of `x` for the postcondition given by the weakest precondition of `f`.
+* `OracleComp.Lower.wp_OptionT_failure`, `OracleComp.Lower.wp_ExceptT_throw`: failure and a
+  thrown error take the value that the exception postcondition assigns to them.
+
+## Implementation notes
+
+The instance is `ExpectationWP.Lower.instWP` of `VCVio.ProgramLogic.Unary.WP.Measure` for the
+monad `OracleComp spec`, built on PolyFun's expectation algebra `ExpectationWP.algebra`. PolyFun
+also supplies the step from an ordered algebra to a weakest-precondition reading, and the lattice
+instances. This reading depends on the answer measures. The possible outputs `support oa` and the
+`Prop`-valued reading `OracleComp.Necessary.instWP` do not.
 -/
 
 @[expose] public section
@@ -46,11 +83,13 @@ variable {α β : Type}
 
 /-! ## The expectation algebra -/
 
-/-- The nonnegative expectation algebra under the configured oracle answer measures. -/
+/-- The expectation algebra of `OracleComp spec`: it sends `oa : OracleComp spec ℝ≥0∞` to the
+expected value of its output, with each query answered according to its answer measure. -/
 noncomputable instance instMAlgOrdered : MAlgOrdered (OracleComp spec) ℝ≥0∞ :=
   ExpectationWP.algebra (OracleComp spec)
 
-/-- The expectation of the identity under the configured oracle answer measures. -/
+/-- The expected value of the output of `oa : OracleComp spec ℝ≥0∞` under the answer measures of
+`spec`. -/
 noncomputable def μ (oa : OracleComp spec ℝ≥0∞) : ℝ≥0∞ :=
   MAlgOrdered.μ oa
 
@@ -64,14 +103,18 @@ variable {ι : Type u} {spec : OracleSpec ι}
 variable [OracleSpec.AnswerMeasure spec]
 variable {α β : Type}
 
-/-- Core weakest preconditions from the quantitative expectation algebra.
-Enable with `open scoped OracleComp.Lower`. -/
+/-- The lower reading of `OracleComp spec`: `wp oa post` is the expected value of
+`post : α → ℝ≥0∞` over the outputs of `oa`, with each query answered according to its answer
+measure. A triple `⦃ r ⦄ oa ⦃ post ⦄` states `r ≤ wp oa post`. There is no exception
+postcondition (`EStack⟨⟩`). Enable with `open scoped OracleComp.Lower`. -/
 noncomputable scoped instance instWP :
     Std.WP.WPMonad (OracleComp spec) ℝ≥0∞ EStack⟨⟩ :=
   ExpectationWP.Lower.instWP (OracleComp spec)
 
-/-- The successful-output measure interpretation is the free-program expectation reading under
-the oracle's discrete answer measures. -/
+/-- The lower reading, defined from the output measure `𝒟[oa]`, equals PolyFun's
+`PFunctor.FreeM.expectationWPMonad` for the answer measures of `spec`. That reading computes the
+expectation on the query tree, integrating against the answer measure of each query in turn.
+Answer types carry the discrete σ-algebra. -/
 theorem instWP_eq_expectationWPMonad : instWP (spec := spec) =
     @PFunctor.FreeM.expectationWPMonad spec.toPFunctor (fun _ => ⊤)
       OracleSpec.AnswerMeasure.toMeasure := by
@@ -103,15 +146,14 @@ theorem wp_StateT_bind' {σ : Type} (x : StateT σ (OracleComp spec) α)
 
 theorem wp_StateT_pure {σ : Type} (x : α) (post : α → σ → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp (pure x : StateT σ (OracleComp spec) α) post epost =
-      fun s => post x s := by
-  funext s
-  exact ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost) (x, s)
-    (fun p : α × σ => post p.1 p.2)
+      fun s => post x s :=
+  ExactWPMonad.wp_pure x post epost
 
 theorem wp_StateT_get {σ : Type} (post : σ → σ → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp (MonadStateOf.get : StateT σ (OracleComp spec) σ) post epost =
       fun s => post s s := by
   funext s
+  rw [StateT.wp_apply_eq]
   exact ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost) (s, s)
     (fun p : σ × σ => post p.1 p.2)
 
@@ -120,6 +162,7 @@ theorem wp_StateT_set {σ : Type} (s' : σ) (post : PUnit → σ → ℝ≥0∞)
     Std.WP.wp (MonadStateOf.set s' : StateT σ (OracleComp spec) PUnit) post
       epost = fun _ => post ⟨⟩ s' := by
   funext s
+  rw [StateT.wp_apply_eq]
   exact ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞)
       (epost := epost) (PUnit.unit, s')
     (fun p : PUnit × σ => post p.1 p.2)
@@ -128,6 +171,7 @@ theorem wp_StateT_modifyGet {σ : Type} (f : σ → α × σ) (post : α → σ 
     Std.WP.wp (MonadStateOf.modifyGet f : StateT σ (OracleComp spec) α) post
       epost = fun s => post (f s).1 (f s).2 := by
   funext s
+  rw [StateT.wp_apply_eq]
   exact ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost) (f s)
     (fun p : α × σ => post p.1 p.2)
 
@@ -152,14 +196,13 @@ theorem wp_OptionT_bind (x : OptionT (OracleComp spec) α)
 theorem wp_OptionT_pure (x : α) (post : α → ℝ≥0∞)
     (epost : EStack⟨Unit → ℝ≥0∞⟩) :
     Std.WP.wp (pure x : OptionT (OracleComp spec) α) post epost = post x :=
-  ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
-    (some x) (Lean.Order.pushOption post epost.fst)
+  ExactWPMonad.wp_pure x post epost
 
 theorem wp_OptionT_failure (post : α → ℝ≥0∞)
     (epost : EStack⟨Unit → ℝ≥0∞⟩) :
     Std.WP.wp (failure : OptionT (OracleComp spec) α) post epost = epost.fst () :=
-  ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
-    none (Lean.Order.pushOption post epost.fst)
+  (OptionT.wp_apply_eq _ _ _).trans <| ExactWPMonad.wp_pure (m := OracleComp spec)
+    none (Lean.Order.pushOption post epost.fst) _
 
 theorem wp_OptionT_monadLift (oa : OracleComp spec α) (post : α → ℝ≥0∞)
     (epost : EStack⟨Unit → ℝ≥0∞⟩) :
@@ -173,6 +216,22 @@ theorem wp_OptionT_lift (oa : OracleComp spec α) (post : α → ℝ≥0∞)
     Std.WP.wp (OptionT.lift oa : OptionT (OracleComp spec) α) post epost =
       Std.WP.wp oa post Lean.Order.bot :=
   wp_OptionT_monadLift oa post epost
+
+theorem wp_OptionT_liftM (oa : OracleComp spec α) (post : α → ℝ≥0∞)
+    (epost : EStack⟨Unit → ℝ≥0∞⟩) :
+    Std.WP.wp (liftM oa : OptionT (OracleComp spec) α) post epost =
+      Std.WP.wp oa post Lean.Order.bot :=
+  wp_OptionT_monadLift oa post epost
+
+/-- `OptionT.mk mx` runs `mx`; an absent result takes the exception postcondition. -/
+theorem wp_OptionT_mk (mx : OracleComp spec (Option α)) (post : α → ℝ≥0∞)
+    (epost : EStack⟨Unit → ℝ≥0∞⟩) :
+    Std.WP.wp (OptionT.mk mx) post epost =
+      Std.WP.wp mx (fun o => o.elim (epost.fst ()) post) epost.snd := by
+  rw [OptionT.wp_apply_eq]
+  congr 1
+  funext o
+  cases o <;> rfl
 
 theorem wp_OptionT_map (f : α → β) (x : OptionT (OracleComp spec) α)
     (post : β → ℝ≥0∞) (epost : EStack⟨Unit → ℝ≥0∞⟩) :
@@ -191,14 +250,13 @@ theorem wp_ExceptT_bind {ε : Type} (x : ExceptT ε (OracleComp spec) α)
 theorem wp_ExceptT_pure {ε : Type} (x : α) (post : α → ℝ≥0∞)
     (epost : EStack⟨ε → ℝ≥0∞⟩) :
     Std.WP.wp (pure x : ExceptT ε (OracleComp spec) α) post epost = post x :=
-  ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
-    (Except.ok x) (Lean.Order.pushExcept post epost.fst)
+  ExactWPMonad.wp_pure x post epost
 
 theorem wp_ExceptT_throw {ε : Type} (e : ε) (post : α → ℝ≥0∞)
     (epost : EStack⟨ε → ℝ≥0∞⟩) :
     Std.WP.wp (throw e : ExceptT ε (OracleComp spec) α) post epost = epost.fst e :=
-  ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost.snd)
-    (Except.error e) (Lean.Order.pushExcept post epost.fst)
+  (ExceptT.wp_apply_eq _ _ _).trans <| ExactWPMonad.wp_pure (m := OracleComp spec)
+    (Except.error e) (Lean.Order.pushExcept post epost.fst) _
 
 theorem wp_ExceptT_monadLift {ε : Type} (oa : OracleComp spec α) (post : α → ℝ≥0∞)
     (epost : EStack⟨ε → ℝ≥0∞⟩) :
@@ -221,16 +279,14 @@ theorem wp_ReaderT_bind {ρ : Type} (x : ReaderT ρ (OracleComp spec) α)
 theorem wp_ReaderT_pure {ρ : Type} (x : α) (post : α → ρ → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp (pure x : ReaderT ρ (OracleComp spec) α) post epost =
       fun r => post x r :=
-  funext fun r => ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞)
-      (epost := epost)
-    x (fun a => post a r)
+  ExactWPMonad.wp_pure x post epost
 
 @[simp]
 theorem wp_ReaderT_read {ρ : Type} (post : ρ → ρ → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp (MonadReaderOf.read : ReaderT ρ (OracleComp spec) ρ) post epost =
       fun r => post r r :=
-  funext fun r => ExactWPMonad.wp_pure (m := OracleComp spec) (Pred := ℝ≥0∞)
-      (epost := epost)
+  funext fun r => (ReaderT.wp_apply_eq _ _ _ _).trans <| ExactWPMonad.wp_pure
+      (m := OracleComp spec) (Pred := ℝ≥0∞) (epost := epost)
     r (fun a => post a r)
 
 end OracleComp.Lower

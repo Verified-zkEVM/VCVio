@@ -27,7 +27,7 @@ namespace VCVioFrontier
 /-- Frontier and VCVio use the same free programs over uniform finite choices. -/
 theorem probComp_eq (α : Type*) : _root_.ProbComp α = Cslib.ProbComp α := rfl
 
-/-- The VCVio measure of a uniform-choice program is the measure of Frontier's PMF. -/
+/-- The VCVio measure of a uniform-choice program is the measure of cslib-frontier's PMF. -/
 theorem evalDist_eq_toMeasure {α : Type*} [MeasurableSpace α] (p : _root_.ProbComp α) :
     𝒟[p] = (Cslib.ProbComp.eval p).toMeasure := by
   induction p using Cslib.OracleComp.induction with
@@ -55,7 +55,7 @@ theorem evalDist_eq_toMeasure {α : Type*} [MeasurableSpace α] (p : _root_.Prob
     rw [mul_comm]
     exact congrArg (fun m : Measure α => _ * m s) (ih i)
 
-/-- VCVio's typed uniform sampler has Frontier's uniform PMF. -/
+/-- VCVio's typed uniform sampler has cslib-frontier's uniform PMF. -/
 theorem eval_uniformSample (α : Type) [Fintype α] [SampleableType α] :
     Cslib.ProbComp.eval ($ᵗ α : _root_.ProbComp α) = Cslib.Probability.PMF.uniformOfFintype α := by
   let _ : MeasurableSpace α := ⊤
@@ -64,7 +64,7 @@ theorem eval_uniformSample (α : Type) [Fintype α] [SampleableType α] :
     SampleableType.evalDist_uniformSample_singleton, Cslib.Probability.PMF.uniformOfFintype_apply]
   exact measurableSet_singleton a
 
-/-- Answer each source coin request with Frontier's fair bit. -/
+/-- Answer each source coin request with cslib-frontier's fair bit. -/
 @[expose, simps] noncomputable def fairBits : QueryImpl coinSpec _root_.ProbComp where
   toFun _ := Cslib.ProbComp.uniform Bool
 

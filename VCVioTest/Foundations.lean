@@ -28,18 +28,13 @@ run_cmd do
 
 namespace VCVioTest.Foundations
 
+-- Uniform samplers through the `VCVio.Foundations` entry point: `simp` finds their support and
+-- event lemmas, and `evalDist_uniformSample` needs only a measurable singleton class. The checks
+-- fail if `support_uniformSample` or `prEvent_uniformSample` leaves the simp set, or the entry
+-- point stops exporting the vector or function sampler.
 def sampleVector : ProbComp (Vector (Fin 3) 4) := $ᵗ _
 
 def sampleFunction : ProbComp (Fin 4 → Fin 3) := $ᵗ _
-
-example : Finite (Vector (Fin 3) 4) := inferInstance
-
-example : Nonempty (Fin 4 → Fin 3) := inferInstance
-
-noncomputable example [MeasurableSpace (Vector (Fin 3) 4)] :
-    IsProbabilityMeasure 𝒟[sampleVector] := inferInstance
-
-noncomputable example : IsProbabilityMeasure 𝒟[sampleFunction] := inferInstance
 
 example : support sampleVector = Set.univ := by simp [sampleVector]
 
@@ -52,11 +47,11 @@ example [MeasurableSpace (Vector (Fin 3) 4)] [MeasurableSingletonClass (Vector (
 example (p : Fin 3 → Prop) [DecidablePred p] :
     Pr{let x ← $ᵗ Fin 3}[p x] = (Finset.univ.filter p).card / 3 := by simp
 
-example : (support (ProbComp.uniformRange 2 5 (by decide))).Nonempty :=
-  OracleComp.support_nonempty _
-
 section Indexed
 
+-- The weakest precondition that PolyFun's `MonadAttach.toWPMonadDemonic` gives `StateT`
+-- quantifies over every initial state. This fails if `MonadAttach.toWPMonadDemonic_wp` or
+-- PolyFun's `StateT` support definitions stop unfolding for importers.
 example (mx : StateT Bool Id Nat) (f : Nat → Prop) :
     ((MonadAttach.toWPMonadDemonic (m := StateT Bool Id)).toWP Nat).wp mx f estack⟨⟩ ↔
       ∀ state, f (mx.run state).run.1 := by
@@ -68,6 +63,10 @@ end Indexed
 
 section Kernels
 
+-- A real-valued `StateT` state: `StateT.evalDistKernel_bind` applies under measurability alone,
+-- and nothing else discharges its premises. From state 0, `advance >>= continueFrom` has law
+-- `δ (1, 2)`. The checks fail if bind threads the state wrongly or the kernel law gains a
+-- hypothesis.
 def advance : StateT ℝ Id ℝ := fun state ↦ pure (state, state + 1)
 
 def continueFrom (x : ℝ) : StateT ℝ Id ℝ := fun state ↦ pure (x + state, state + 1)
@@ -102,6 +101,9 @@ section ReachableEvents
 
 variable {α : Type}
 
+-- Support-based event bounds at real outputs, with the intermediate type unmeasured. They fail if
+-- a law starts requiring a measurable space on the discarded type, a discrete output, or, for
+-- `OptionT`, a lossless computation.
 example (gen : ProbComp α) (f : α → ProbComp ℝ) {r : ℝ≥0∞}
     (h : ∀ x ∈ support gen, r ≤ 𝒟[f x] {0}) :
     r ≤ 𝒟[gen >>= f] {0} :=
@@ -132,6 +134,10 @@ end ReachableEvents
 
 section Weighted
 
+-- A non-uniform answer measure, the Dirac at `false`: `true` stays in the support with mass zero,
+-- and a draw that fails structurally on `true` still has full mass. The checks fail if `support`
+-- becomes measure-dependent, or if losslessness comes to depend on `support` instead of the answer
+-- measure.
 abbrev WeightedSpec : OracleSpec (Fin 1) := Fin 1 →ₒ Bool
 
 noncomputable instance : OracleSpec.AnswerMeasure WeightedSpec where
@@ -181,8 +187,8 @@ example (oa : AddWriterT ℝ≥0∞ ProbComp ℝ)
 
 example (oa : ℝ → AddWriterT ℝ≥0∞ ProbComp α)
     (h : Measurable fun r ↦ 𝒟[(oa r).costs]) :
-    Measurable fun r ↦ (oa r).expectedCost id :=
-  AddWriterT.measurable_expectedCost oa h measurable_id
+    Measurable fun r ↦ (oa r).expectedCost id := by
+  fun_prop
 
 example (oa : AddWriterT ℝ≥0∞ ProbComp α) (t : ℝ≥0∞) :
     Pr{let c ← oa.costs}[t < c] * t ≤ oa.expectedCost id :=

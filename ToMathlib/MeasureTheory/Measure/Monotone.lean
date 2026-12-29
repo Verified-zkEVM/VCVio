@@ -46,46 +46,20 @@ theorem bind_mono_right_of_forall {μ : Measure α} {f g : α → Measure β}
     μ.bind f ≤ μ.bind g :=
   bind_mono_right hf hg (Filter.Eventually.of_forall hfg)
 
-private theorem iSup_tsum_of_monotone (f : ℕ → ℕ → ENNReal)
-    (hf : ∀ i, Monotone fun n => f n i) :
-    (⨆ n, ∑' i, f n i) = ∑' i, ⨆ n, f n i := by
-  calc
-    (⨆ n, ∑' i, f n i) = ⨆ n, ⨆ s : Finset ℕ, ∑ i ∈ s, f n i := by
-      simp_rw [tsum_eq_iSup_sum]
-    _ = ⨆ s : Finset ℕ, ⨆ n, ∑ i ∈ s, f n i := iSup_comm
-    _ = ⨆ s : Finset ℕ, ∑ i ∈ s, ⨆ n, f n i := by
-      congr 1
-      funext s
-      exact (ENNReal.finsetSum_iSup_of_monotone (s := s) hf).symm
-    _ = ∑' i, ⨆ n, f n i := tsum_eq_iSup_sum.symm
-
-/-- The measure whose value on a measurable set is the supremum of an increasing sequence. -/
-private noncomputable def monotoneLimit (μ : ℕ → Measure α) (hμ : Monotone μ) : Measure α :=
-  Measure.ofMeasurable
-    (fun s _ => ⨆ n, μ n s)
-    (by simp)
-    (by
-      intro s hs hdisjoint
-      simp_rw [measure_iUnion hdisjoint hs]
-      exact iSup_tsum_of_monotone (fun n i => μ n (s i)) fun i _ _ hnm => hμ hnm (s i))
-
-private theorem monotoneLimit_apply (μ : ℕ → Measure α) (hμ : Monotone μ)
-    (s : Set α) (hs : MeasurableSet s) :
-    monotoneLimit μ hμ s = ⨆ n, μ n s :=
-  Measure.ofMeasurable_apply s hs
-
 /-- The lattice supremum of an increasing sequence of measures is pointwise on measurable sets. -/
 theorem iSup_apply_of_monotone (μ : ℕ → Measure α) (hμ : Monotone μ)
     (s : Set α) (hs : MeasurableSet s) :
     (⨆ n, μ n) s = ⨆ n, μ n s := by
-  have hSup : (⨆ n, μ n) = monotoneLimit μ hμ := by
-    apply le_antisymm
-    · refine iSup_le fun n => Measure.le_iff.mpr fun t ht => ?_
-      rw [monotoneLimit_apply μ hμ t ht]
-      exact le_iSup (fun k => μ k t) n
-    · refine Measure.le_iff.mpr fun t ht => ?_
-      rw [monotoneLimit_apply μ hμ t ht]
-      exact iSup_le fun n => (le_iSup (fun k => μ k) n) t
-  rw [hSup, monotoneLimit_apply μ hμ s hs]
+  -- The pointwise supremum is itself a measure, so it bounds the lattice supremum.
+  let m : Measure α := Measure.ofMeasurable (fun t _ => ⨆ n, μ n t) (by simp) fun t ht hd => by
+    simp_rw [measure_iUnion hd ht, tsum_eq_iSup_sum,
+      ENNReal.finsetSum_iSup_of_monotone fun i _ _ h => hμ h (t i)]
+    exact iSup_comm
+  have hm (t : Set α) (ht : MeasurableSet t) : m t = ⨆ n, μ n t := Measure.ofMeasurable_apply t ht
+  refine le_antisymm ?_ (iSup_le fun n => le_iSup μ n s)
+  rw [← hm s hs]
+  refine (iSup_le fun n => Measure.le_iff.2 fun t ht => ?_ : ⨆ n, μ n ≤ m) s
+  rw [hm t ht]
+  exact le_iSup (fun k => μ k t) n
 
 end MeasureTheory.Measure

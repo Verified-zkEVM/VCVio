@@ -14,8 +14,8 @@ import Mathlib.Tactic.Finiteness
 /-!
 # First-success observation regressions
 
-Stateful and indexed controls distinguish the first successful draw from later draws and keep
-returned exhaustion separate from missing output mass. A mixed finite experiment checks the
+Stateful, indexed and list controls distinguish the first successful draw from later draws and
+keep returned exhaustion separate from missing output mass. A mixed finite experiment checks the
 quantitative exhaustion, success and missing-mass equations together.
 -/
 
@@ -50,6 +50,25 @@ example : indexed (m := Id) (fun n => if n = 12 then some n else none) 4
 example : indexed (m := Id) accept 0 (fun i => nomatch i) = .exhausted [] := rfl
 example : indexed (m := Id) (fun _ : ℕ => (none : Option ℕ)) 3 (fun i => i.val) =
     .exhausted [0, 1, 2] := rfl
+
+/-- List search stops at the second entry and does not consume the third. -/
+theorem list_second_trace : list accept [false, true, false] = .success 7 2 [false, true] := rfl
+
+example : list accept [] = .exhausted [] := rfl
+example : list accept [true, true] = .success 7 1 [true] := rfl
+example : list accept [false, false] = .exhausted [false, false] := rfl
+example : list (fun n => if n = 12 then some n else none) [10, 11, 12, 13] =
+    .success 12 3 [10, 11, 12] := rfl
+example : list accept [false, true] = indexed (m := Id) accept 2 (fun i => [false, true].get i) :=
+  list_eq_indexed accept [false, true]
+example : list accept [false, true, false] = (list accept [true, false]).prepend false :=
+  list_cons accept false [true, false]
+example : (list accept [false, true, false]).consumed <+: [false, true, false] :=
+  consumed_list_prefix accept [false, true, false]
+example : 2 = [false, true].length := attempt_eq_length_of_list_eq_success list_second_trace
+example : 0 < 2 := attempt_pos_of_list_eq_success list_second_trace
+example : [false, false] = [false, false] :=
+  consumed_eq_of_list_eq_exhausted (accept := accept) (draws := [false, false]) rfl
 
 /-- Mapping payloads preserves the actual prefix and one-based successful attempt. -/
 theorem mapped_second_trace :

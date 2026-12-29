@@ -18,12 +18,20 @@ queries to the ambient oracles, the program `post pk out` on its public key `pk`
 adversary perform computations, a verification of its own forgery for instance, whose queries the
 experiment then records like any other query of the adversary.
 
-The experiment against `adv.withPost post` is the experiment of the scheme verifying by `post`
-(`SignatureAlg.withVerify`) against `adv`, followed by the scheme's own verification of the
-forgery (`SignatureAlg.unforgeableTranscriptExperiment_withPost`). Under a stateful handler, an
-event of the former has probability at most that of any event of the latter satisfied by all of
-its extensions (`SignatureAlg.prEvent_run_withVerify_le_prEvent_run_withPost`).
+## Main definitions
 
+* `SignatureAlg.UnforgeableAdversary.withPost`: the adversary `adv` followed by the program
+  `post` on its public key and output.
+
+## Main statements
+
+* `SignatureAlg.unforgeableTranscriptExperiment_withPost`: the experiment against
+  `adv.withPost post` is the experiment of the scheme verifying by `post`
+  (`SignatureAlg.withVerify`) against `adv`, followed by the scheme's own verification of the
+  forgery.
+* `SignatureAlg.prEvent_run_withVerify_le_prEvent_run_withPost`: under a stateful handler, an
+  event of the former experiment has probability at most that of any event of the latter
+  satisfied by all of its extensions.
 * `SignatureAlg.UnforgeableAdversary.RomQueryBound.withPost`: in the random oracle model the
   budget adds up. If `adv` makes at most `qh` hash and `qs` signing queries and every
   `post pk out` at most `v` hash queries, the adversary followed by `post` makes at most `qh + v`
@@ -41,14 +49,9 @@ theorem OracleComp.run_simulateQ_passthrough_add_liftComp {ι ιs : Type} {spec 
     {β : Type} (P : OracleComp spec β) :
     (simulateQ (spec.passthrough + so) (liftComp P (spec + sig))).run =
       (·, ([] : QueryLog sig)) <$> P := by
-  rw [QueryImpl.passthrough_add, QueryImpl.simulateQ_add_liftComp_left]
-  induction P using OracleComp.inductionOn with
-  | pure x => rfl
-  | query_bind t k ih =>
-    rw [simulateQ_bind, WriterT.run_bind', simulateQ_spec_query, QueryImpl.liftTarget_apply]
-    change ((·, ([] : QueryLog sig)) <$> (QueryImpl.id' spec t)) >>= _ = _
-    simp only [bind_map_left, map_bind, ih]
-    simp [QueryImpl.id'_apply]
+  rw [QueryImpl.passthrough_add, QueryImpl.simulateQ_add_liftComp_left,
+    writerT_run_simulateQ_liftTarget, simulateQ_id']
+  rfl
 
 namespace SignatureAlg
 
@@ -160,11 +163,11 @@ theorem UnforgeableAdversary.RomQueryBound.withPost {hs : OracleSpec ι}
   have hsign : ∀ t : (unifSpec + hs).Domain,
       False ↔ IsSignQuery (hs := hs) (M := M) (S := S) (.inl t) := by
     rintro (n | t) <;> simp [IsSignQuery]
-  refine ⟨isQueryBoundP_bind hh fun out _ => ?_, (isQueryBoundP_bind hsq fun out _ => ?_).mono
-    (Nat.add_zero qs).le⟩
-  · exact (isQueryBoundP_bind ((hpost pk out).liftComp_subSpec hhash)
-      fun _ _ => isQueryBoundP_pure _ _ 0).mono (Nat.add_zero v).le
-  · exact isQueryBoundP_bind ((isQueryBoundP_false (post pk out) 0).liftComp_subSpec hsign)
-      fun _ _ => isQueryBoundP_pure _ _ 0
+  exact ⟨isQueryBoundP_bind hh fun out _ =>
+      isQueryBoundP_bind (m := 0) ((hpost pk out).liftComp_subSpec hhash)
+        fun _ _ => isQueryBoundP_pure _ _ 0,
+    isQueryBoundP_bind (m := 0) hsq fun out _ =>
+      isQueryBoundP_bind_zero _ _ ((isQueryBoundP_false (post pk out) 0).liftComp_subSpec hsign)
+        fun _ => isQueryBoundP_pure _ _ 0⟩
 
 end SignatureAlg

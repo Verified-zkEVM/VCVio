@@ -621,7 +621,7 @@ instance (c : Rq 2) : Nonempty {δ : Box // accepts c δ} := ⟨⟨center, toy_c
 /-- Uniform over the accepting box points, mapped to their candidates: the attempt conditioned
 on acceptance. -/
 @[expose] noncomputable def condSample (c : Rq 2) : ProbComp (Rq 2 × Rq 2) :=
-  (fun δ : {δ : Box // accepts c δ} => sOf c δ.1) <$>
+  (fun δ : {δ : Box // accepts c δ} => sOf c δ.val) <$>
     (@uniformSample {δ : Box // accepts c δ} (SampleableType.ofFintype _))
 
 /-- The ideal preimage-sampleable function: Falcon's `eval` and `isShort`, with the trapdoor

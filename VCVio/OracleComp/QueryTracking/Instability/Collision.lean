@@ -12,16 +12,18 @@ public import VCVio.OracleComp.QueryTracking.Birthday
 /-!
 # Instability of the collision property
 
-The collision property is the set of databases with equal answers at two distinct inputs
-(`OracleComp.CacheHasCollision`; answers at different inputs may have different types and are
-compared by heterogeneous equality). Extending a database never removes a collision, whatever the
+This file bounds the instability (`OracleSpec.QueryCache.instability`) of the collision property:
+the set of databases that have equal answers at two distinct inputs
+(`OracleComp.CacheHasCollision`). Answers at different inputs may have different types and are
+compared by heterogeneous equality. Extending a database never removes a collision, whatever the
 answer measure.
 
-For the quantitative bound, answers are uniform on finite answer types with at least `n` elements
-each. A database with fewer than `t` entries stores at most `t - 1` answers, and a fresh answer
-creates a collision only by equalling one of them. So the instability of the collision property
-with query bound `t` is at most `(t - 1) / n`. Here `t - 1` is subtraction in `ℕ`, so the bound is
-`0` at `t = 0`, and division is in `ℝ≥0∞`, so `n = 0` is allowed.
+For the quantitative bound, every answer type is finite with at least `n` elements, and the fresh
+answer is drawn uniformly (`OracleSpec.UniformAnswerMeasure`). A database with fewer than `t`
+entries stores at most `t - 1` answers, and a fresh answer creates a collision only by equalling
+one of them. The instability of the collision property with query bound `t` is therefore at most
+`(t - 1) / n`. Here `t - 1` is subtraction in `ℕ`, which makes the bound `0` at `t = 0`, and the
+division is in `ℝ≥0∞`, which allows `n = 0`.
 
 This is a classical bound for one fresh extension. A quantum collision-success bound also needs
 the compressed-oracle norm estimate and an argument accumulating amplitude across queries.
@@ -30,11 +32,6 @@ game, using the associated property (with the empty database outside it) and the
 This is not obtained by summing the classical one-step probabilities. No quantum accumulation
 theorem is proved here.
 
-Collision persistence supports arbitrary equal input and answer universes, as does
-`CacheHasCollision`. The quantitative counting API is restricted to `Type` by the existing
-`Birthday` counting lemma. The Merkle application separately inherits its `Type` query and label
-restriction from `MerkleTreeExtractability.NodeQueryModel`.
-
 ## Main statements
 
 * `OracleComp.CacheHasCollision.mono`: collisions persist when a database is extended.
@@ -42,9 +39,18 @@ restriction from `MerkleTreeExtractability.NodeQueryModel`.
   "no collision" is `0`.
 * `OracleSpec.QueryCache.flip_compl_cacheHasCollision_le`: the flip probability from
   "no collision" to "collision" is at most `(t - 1) / n`.
-* `OracleSpec.QueryCache.instability_cacheHasCollision_le`: the resulting instability bound, with
-  the corollaries `instability_cacheHasCollision_le_div` (the bound `t / n`) and
-  `instability_cacheHasCollision_lt` (the strict bound `t / n` for `0 < t` and `0 < n`).
+* `OracleSpec.QueryCache.instability_cacheHasCollision_le`: the instability of the collision
+  property is at most `(t - 1) / n`.
+* `OracleSpec.QueryCache.instability_cacheHasCollision_le_div`: the weaker bound `t / n`.
+* `OracleSpec.QueryCache.instability_cacheHasCollision_lt`: the strict bound `< t / n` for `0 < t`
+  and `0 < n`.
+
+## Implementation notes
+
+`OracleComp.CacheHasCollision.mono` and `OracleSpec.QueryCache.flip_cacheHasCollision_compl` allow
+input and answer types in any one universe, as `OracleComp.CacheHasCollision` does. The
+quantitative bounds take types in `Type`, because the counting lemma
+`OracleComp.card_responses_creating_cacheCollision_le` is stated for `OracleSpec.{0, 0}`.
 
 ## References
 
@@ -80,15 +86,9 @@ universe u
 theorem flip_cacheHasCollision_compl {ι : Type u} {spec : OracleSpec.{u, u} ι}
     [DecidableEq ι] [AnswerMeasure spec] (t : ℕ) :
     flip {D : QueryCache spec | CacheHasCollision D} {D | CacheHasCollision D}ᶜ t = 0 := by
-  apply nonpos_iff_eq_zero.mp
-  apply flip_le_iff.mpr
-  intro D hD _ x hx
-  have hempty : {a : spec.Range x | D.cacheQuery x a ∈
-      ({D : QueryCache spec | CacheHasCollision D}ᶜ)} = ∅ := by
-    ext a
-    simp only [Set.mem_ofPred_eq, Set.mem_compl_iff, Set.mem_empty_iff_false, iff_false]
-    exact not_not.mpr (CacheHasCollision.mono (le_cacheQuery D hx) hD)
-  rw [updateProb, hempty, MeasureTheory.measure_empty]
+  refine nonpos_iff_eq_zero.mp (flip_le_iff.mpr fun D hD _ x hx => ?_)
+  refine (MeasureTheory.measure_mono_null (t := ∅) (fun a ha => ?_) MeasureTheory.measure_empty).le
+  exact ha (CacheHasCollision.mono (le_cacheQuery D hx) hD)
 
 variable {ι : Type} {spec : OracleSpec.{0, 0} ι} [DecidableEq ι]
 

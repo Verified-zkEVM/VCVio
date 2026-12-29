@@ -12,8 +12,26 @@ public import VCVio.Prelude.Core
 /-!
 # Possible outputs under monadic operations
 
-Pure, bind, and map preserve operational reachability through `ExactMonadAttach`.
-Finite-support equations add enumeration assumptions without choosing probabilities.
+This file computes the support and the finite support of `pure x`, `mx >>= my` and `f <$> mx` in
+a monad `m`. The support `support mx` is the set of values that `mx` can return: PolyFun's
+`MonadAttach.support`, the set of `a` with `MonadAttach.CanReturn mx a`, which
+`VCVio/EvalDist/Defs/Support.lean` re-exports. The finite support `finSupport mx` is the same set
+as a `Finset`, for result types with decidable equality; a `HasEvalFinset m` instance, defined in
+the same file, provides it. Neither notion involves probabilities.
+
+The lemmas assume `[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`. PolyFun's
+`ExactMonadAttach` adds two laws: `pure a` can return `a`, and possible outputs compose along
+`bind`. These laws give the equations below. The file also unfolds `allOutputsSatisfy` and
+`someOutputSatisfies`, the "every output" and "some output" predicates of
+`VCVio/EvalDist/Defs/Support.lean`, through `pure` and `bind`.
+
+## Main statements
+
+* `support_pure`: the support of `pure x` is `{x}`.
+* `support_bind`: the support of `mx >>= my` is the union of the supports of `my x` over the
+  possible outputs `x` of `mx`.
+* `support_map`: the support of `f <$> mx` is the image under `f` of the support of `mx`.
+* `finSupport_pure`, `finSupport_bind`, `finSupport_map`: the same equations for `finSupport`.
 -/
 
 public section
@@ -22,12 +40,12 @@ universe u v
 
 variable {α β : Type u} {m : Type u → Type v} [Monad m]
 
-
 @[grind =] lemma support_pure [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (x : α) :
     support (pure x : m α) = {x} := MonadAttach.support_pure x
 
 lemma mem_support_pure_iff [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (x y : α) :
     x ∈ support (pure y : m α) ↔ x = y := by grind
+
 lemma mem_support_pure_iff' [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (x y : α) :
     x ∈ support (pure y : m α) ↔ y = x := by aesop
 
@@ -43,10 +61,10 @@ lemma finSupport_pure [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] [HasE
 
 lemma mem_finSupport_pure_iff [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] [HasEvalFinset m]
     [DecidableEq α] (x y : α) : x ∈ finSupport (pure y : m α) ↔ x = y := by grind
-lemma mem_finSupport_pure_iff' [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
-    [HasEvalFinset m]
-    [DecidableEq α] (x y : α) : x ∈ finSupport (pure y : m α) ↔ y = x := by aesop
 
+lemma mem_finSupport_pure_iff' [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
+    [HasEvalFinset m] [DecidableEq α] (x y : α) :
+    x ∈ finSupport (pure y : m α) ↔ y = x := by aesop
 
 @[grind =]
 lemma support_bind [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (mx : m α) (my : α → m β) :
@@ -75,19 +93,16 @@ lemma mem_finSupport_bind_iff [LawfulMonad m] [MonadAttach m] [ExactMonadAttach 
     [DecidableEq α] [DecidableEq β] (mx : m α) (my : α → m β) (y : β) : y ∈ finSupport (mx >>= my) ↔
       ∃ x ∈ finSupport mx, y ∈ finSupport (my x) := by aesop
 
-
 @[grind =]
-lemma support_map [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
-    (f : α → β) (mx : m α) :
-    support (f <$> mx) = f '' support mx := by
-  exact MonadAttach.support_map f mx
+lemma support_map [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (f : α → β) (mx : m α) :
+    support (f <$> mx) = f '' support mx :=
+  MonadAttach.support_map f mx
 
 @[simp, grind =]
 lemma finSupport_map [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] [HasEvalFinset m]
-    [DecidableEq α] [DecidableEq β]
-    (f : α → β) (mx : m α) : finSupport (f <$> mx) = (finSupport mx).image f := by
+    [DecidableEq α] [DecidableEq β] (f : α → β) (mx : m α) :
+    finSupport (f <$> mx) = (finSupport mx).image f := by
   grind [map_eq_bind_pure_comp]
-
 
 section forall_support
 

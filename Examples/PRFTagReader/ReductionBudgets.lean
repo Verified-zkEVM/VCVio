@@ -8,6 +8,7 @@ module
 
 public import Examples.PRFTagReader.PRFReductions.Reductions
 import VCVio.OracleComp.QueryTracking.Iter
+import VCVio.OracleComp.QueryTracking.QueryBound.Weighted
 import VCVio.OracleComp.QueryTracking.SubSpec
 
 /-!
@@ -40,34 +41,14 @@ private theorem fanout {I S A : Type} {target : OracleSpec I}
     (hTag : IsQueryBoundP program (·.isLeft) qTag) (state : S) :
     IsQueryBoundP ((simulateQ impl program).run state) p
       (qReader * readerCost + qTag * tagCost) := by
-  have joint := hReader.and_isQueryBound_pair hTag
-  refine joint.simulateQ_run_of_step
-    (impl := impl) (canQuery' := fun t b => ¬ p t ∨ 0 < b)
-    (cost' := fun t b => if p t then b - 1 else b)
-    (combine := (· + ·)) (mapBudget := fun b => b.1 * readerCost + b.2 * tagCost)
-    (stepBudget := fun q _ => if q.isRight then readerCost else tagCost)
-    ?_ ?_ ?_ state
-  · exact fun h₁ h₂ => isQueryBoundP_bind h₁ (fun x _ => h₂ x)
-  · intro q b s hcan
-    exact hstep q s
-  · intro q b hb
-    rcases b with ⟨qr, qt⟩
-    cases q with
-    | inl tag =>
-        simp only [Sum.isRight_inl, Bool.false_eq_true, not_false_eq_true,
-          true_or, Sum.isLeft_inl, not_true_eq_false, false_or, true_and,
-          ↓reduceIte] at hb ⊢
-        nlinarith [Nat.sub_add_cancel (show 1 ≤ qt by omega)]
-    | inr transcript =>
-        simp only [Sum.isRight_inr, not_true_eq_false, false_or,
-          Sum.isLeft_inr, Bool.false_eq_true, not_false_eq_true, true_or, and_true,
-          ↓reduceIte] at hb ⊢
-        nlinarith [Nat.sub_add_cancel (show 1 ≤ qr by omega)]
-
-/-- An actual PRF call spends one unit of the PRF-only budget. -/
-private theorem functionQuery_bound {D R : Type} (d : D) :
-    IsQueryBoundP (PRFScheme.functionQuery (R := R) d) (·.isRight) 1 := by
-  simp [PRFScheme.functionQuery]
+  unfold IsQueryBoundP at hReader hTag
+  have joint := (hReader.nsmul readerCost).add (hTag.nsmul tagCost)
+  simp only [smul_eq_mul, mul_zero, add_zero, mul_ite, mul_one, mul_comm readerCost qReader,
+    mul_comm tagCost qTag] at joint
+  refine isQueryBoundP_run_simulateQ_of_isChargeBound (impl := impl) ?_ joint state
+  intro q s
+  specialize hstep q s
+  cases q <;> simpa using hstep
 
 /-- The reader scans every slot, including after an earlier matching digest. -/
 private theorem reader_map_bound {Slot : Type} [Fintype Slot] (nonce : Nonce) :
@@ -76,7 +57,7 @@ private theorem reader_map_bound {Slot : Type} [Fintype Slot] (nonce : Nonce) :
         (fun slot => PRFScheme.functionQuery (R := Digest) (slot, nonce)))
       (·.isRight) (Fintype.card Slot) := by
   simpa using isQueryBoundP_listMapM_const
-    (fun slot => functionQuery_bound (R := Digest) (slot, nonce))
+    (fun slot => PRFScheme.isQueryBoundP_functionQuery (R := Digest) (slot, nonce))
     (Finset.univ : Finset Slot).toList
 
 /-- A multiple-session reader queries every tag once. -/
@@ -120,7 +101,7 @@ theorem multiple_tag_bound (tag : TagId) (state : UnlinkState TagId) :
       StateT.run_pure, StateT.run_set, pure_bind]
     exact isQueryBoundP_bind (m := 1) (private_randomness_bound _) fun nonce _ => by
       simp only [bind_pure_comp, isQueryBoundP_map_iff]
-      exact functionQuery_bound _
+      exact PRFScheme.isQueryBoundP_functionQuery _
   · simp [hs]
 
 /-- A single-session tag issues at most one PRF call, including exhausted sessions. -/
@@ -135,7 +116,7 @@ theorem single_tag_bound (tag : TagId) (state : UnlinkState TagId) :
       StateT.run_pure, StateT.run_set, pure_bind]
     exact isQueryBoundP_bind (m := 1) (private_randomness_bound _) fun nonce _ => by
       simp only [bind_pure_comp, isQueryBoundP_map_iff]
-      exact functionQuery_bound _
+      exact PRFScheme.isQueryBoundP_functionQuery _
   · simp [hs]
 
 variable [Fintype TagId] [DecidableEq Digest]

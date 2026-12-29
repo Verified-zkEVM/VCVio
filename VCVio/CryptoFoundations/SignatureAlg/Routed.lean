@@ -8,6 +8,7 @@ module
 
 public import VCVio.CryptoFoundations.SignatureAlg.RomQueryCount
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Encoded
+import VCVio.OracleComp.MapLens
 import VCVio.OracleComp.QueryTracking.SubSpec
 
 /-!
@@ -37,7 +38,9 @@ handler-held router are those of the experiment of the scheme against the routed
 (`OracleComp.simulateQ_handlerRouterImpl_run_simulateQ_passthrough_add_withLogging`). A router
 reading the public key agrees with a fixed router at every key the key generation can output
 (`SignatureAlg.map_run_simulateQ_handlerRouterImpl_unforgeableTranscriptExperiment_evalDistEq`).
-A router making at most one hash query per raw query keeps the adversary's budget
+If every run of the router on a raw query makes at most one query to the typed oracles `hs`,
+the routed adversary keeps the bound `RomQueryBound qh qs` of the adversary on the common
+interface, whose `qh` counts its typed and raw queries together
 (`SignatureAlg.UnforgeableAdversary.RomQueryBound.route`).
 
 For an encoding of typed random oracles into one random oracle
@@ -47,6 +50,32 @@ private values in its state (`RandomOracleEncoding.typedImpl_eq_handlerRouterImp
 experiment against an adversary over the single oracle is then bounded by the experiment against
 the routed adversary in the random oracle model of the typed oracles, or a clash
 (`RandomOracleEncoding.prEvent_simulateQ_romImpl_run_unforgeableTranscriptExperiment_le`).
+The typed world `RandomOracleEncoding.typedImpl`, the single-oracle world
+`RandomOracleEncoding.singleImpl` and a clash `RandomOracleEncoding.Clash` are defined in
+`VCVio/OracleComp/QueryTracking/RandomOracle/Encoded.lean`.
+
+## Main definitions
+
+* `OracleComp.liftTypedImpl`, `OracleComp.liftRawImpl`: the queries of the scheme and of an
+  adversary over the raw oracles, as queries of the common interface.
+* `OracleComp.handlerRouterImpl ro R`: the router held by the handler.
+* `OracleComp.programRouterImpl R`: the router held by the program.
+* `SignatureAlg.UnforgeableAdversary.route R s₀ adv`: the adversary that holds the router.
+* `OracleComp.RandomOracleEncoding.tableRouter`: the router of an encoding, which keeps the table
+  of private values in its state.
+
+## Main statements
+
+* `SignatureAlg.map_run_simulateQ_handlerRouterImpl_unforgeableTranscriptExperiment`: the
+  handler-held router and the routed adversary give the same unforgeability experiment.
+* `SignatureAlg.UnforgeableAdversary.RomQueryBound.route`: the routed adversary keeps the hash and
+  signing query bounds.
+* `OracleComp.RandomOracleEncoding.typedImpl_eq_handlerRouterImpl`: the typed world is the
+  handler-held router of the typed random oracle and `tableRouter`.
+* `OracleComp.RandomOracleEncoding.prEvent_simulateQ_romImpl_run_unforgeableTranscriptExperiment_le`
+  bounds the probability of an event against an adversary over the single oracle by that of the
+  same event, or a clash, against the routed adversary in the random oracle model of the typed
+  oracles.
 -/
 
 public section
@@ -87,19 +116,19 @@ left summand. -/
 along the inclusion of `unifSpec + hs` in `unifSpec + (hs + ext)`. -/
 theorem simulateQ_liftTypedImpl {α : Type} (oa : OracleComp (unifSpec + hs) α) :
     simulateQ (liftTypedImpl (ext := ext)) oa = liftComp oa (unifSpec + (hs + ext)) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => simp
-  | query_bind t k ih =>
-    rcases t with n | t <;> simp [liftTypedImpl_apply, ih] <;> rfl
+  rw [liftComp_eq_mapLens_liftLens, mapLens_eq_simulateQ]
+  congr 1
+  ext t : 1
+  rcases t with n | t <;> rfl
 
 /-- Lifting the queries of a program over `unifSpec + ext` to the common interface is its lift
 along the inclusion of `unifSpec + ext` in `unifSpec + (hs + ext)`. -/
 theorem simulateQ_liftRawImpl {α : Type} (oa : OracleComp (unifSpec + ext) α) :
     simulateQ (liftRawImpl (hs := hs)) oa = liftComp oa (unifSpec + (hs + ext)) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => simp
-  | query_bind t k ih =>
-    rcases t with n | t <;> simp [liftRawImpl_apply, ih] <;> rfl
+  rw [liftComp_eq_mapLens_liftLens, mapLens_eq_simulateQ]
+  congr 1
+  ext t : 1
+  rcases t with n | t <;> rfl
 
 /-- Lifting the queries of a program over `unifSpec + hs` along the left summand is its lift along
 the inclusion of `unifSpec + hs` in `(unifSpec + hs) + sig`. -/
@@ -107,8 +136,6 @@ theorem simulateQ_liftAmbientImpl {α : Type} (oa : OracleComp (unifSpec + hs) �
     simulateQ (liftAmbientImpl (sig := sig)) oa = liftComp oa ((unifSpec + hs) + sig) := by
   rw [liftComp_def]
   congr 1
-  ext t : 1
-  rcases t with n | t <;> rfl
 
 /-- The router held by the program: a raw query `x` is answered by `R x` on the router's state,
 and every other query is passed on. The router's queries are lifted to `(unifSpec + hs) + sig`
@@ -146,11 +173,9 @@ answered by `ro` on the first. -/
 /-- A probabilistic computation lifted to `unifSpec + hs` makes sampling queries only. -/
 theorem allQueriesSatisfy_liftM_sum_elim {α : Type} (oa : ProbComp α) (P : ι → Prop) :
     AllQueriesSatisfy (liftM oa : OracleComp (unifSpec + hs) α) (Sum.elim (fun _ => True) P) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => exact allQueriesSatisfy_pure _ _
-  | query_bind n k ih =>
-    rw [liftM_bind]
-    exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 trivial) ih
+  rw [← liftComp_eq_liftM, liftComp_def]
+  exact (allQueriesSatisfy_of_forall (P := fun _ => True) (fun _ => trivial) oa).simulateQ
+    fun n _ => (allQueriesSatisfy_query_iff _ _).2 trivial
 
 /-- At a raw query, the router held by the program makes, on `(unifSpec + hs) + sig`, the queries
 of the router lifted along the left summand. -/
@@ -215,32 +240,10 @@ theorem simulateQ_handlerRouterImpl_run_simulateQ_passthrough_add_withLogging
   | pure a => simp
   | query_bind t k ih =>
     have hC := @run_simulateQ_passthrough_add_withLogging_simulateQ_liftAmbientImpl _ _ _ _ f
-    simp only [OracleSpec.passthrough, QueryImpl.passthrough_add] at ih hC
-    rcases t with (n | t | x) | m
-    pick_goal 4
-    · simp only [QueryImpl.passthrough_add, add_apply_inr, simulateQ_bind, simulateQ_query,
-        OracleQuery.input_query, OracleQuery.cont_query, QueryImpl.add_apply_inr,
-        QueryImpl.withLogging_apply, bind_pure_comp, map_bind, Functor.map_map, id_eq, bind_assoc,
-        bind_map_left, WriterT.run_bind, WriterT.run_liftM, List.empty_eq, WriterT.run_tell,
-        pure_bind, List.cons_append, List.nil_append, simulateQ_map, StateT.run_bind,
-        simulateQ_handlerRouterImpl_simulateQ_liftTypedImpl_run, StateT.run_map,
-        programRouterImpl_apply, HasQuery.instOfMonadLift_query, id_map, StateT.run_monadLift,
-        monadLift_self]
-      refine bind_congr fun a => ?_
-      rw [ih a.1 a.2 s]
-      simp
-    all_goals
-      simp only [QueryImpl.passthrough_add, add_apply_inl, add_apply_inr, simulateQ_bind,
-        simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query, QueryImpl.add_apply_inl,
-        QueryImpl.liftTarget_apply, QueryImpl.id'_apply, id_map,
-        WriterT.run_bind, WriterT.run_liftM, List.empty_eq, bind_map_left, List.nil_append,
-        Prod.mk.eta, id_map', handlerRouterImpl_apply, StateT.run_bind, StateT.run_mk,
-        programRouterImpl_apply,
-        HasQuery.instOfMonadLift_query, StateT.run_monadLift, monadLift_self, bind_pure_comp,
-        hC, map_bind]
-      first
-      | exact bind_congr fun a => ih a.1 a.2 s
-      | exact bind_congr fun a => ih a.1.1 a.2 a.1.2
+    simp only [OracleSpec.passthrough, QueryImpl.passthrough_add] at ih hC ⊢
+    rcases t with (n | t | x) | m <;>
+      simp [programRouterImpl_apply, handlerRouterImpl_apply, QueryImpl.withLogging_apply,
+        simulateQ_handlerRouterImpl_simulateQ_liftTypedImpl_run, hC, ih]
 
 end OracleComp
 
@@ -303,11 +306,7 @@ theorem run_simulateQ_unforgeableTranscriptExperiment_route_congr
         (unforgeableTranscriptExperiment (sigAlg := sigAlg) (adv.route R' s))).run c := by
   simp only [unforgeableTranscriptExperiment_def, simulateQ_bind, StateT.run_bind]
   refine EvalDistEq.bind_congr_of_support _ fun z hz => ?_
-  have hk : z.1 ∈ support sigAlg.keygen :=
-    support_simulateQ_run'_subset ro sigAlg.keygen c (by
-      rw [StateT.run'_eq, MonadAttach.support_map]; exact Set.mem_image_of_mem _ hz)
-  simp only [UnforgeableAdversary.route, h z.1 hk]
-  exact EvalDistEq.refl _
+  simp [UnforgeableAdversary.route, h z.1 (mem_support_of_mem_support_simulateQ_run ro _ c hz)]
 
 /-- **Internalising a router that reads the public key.** If the router `R pk` is `R₀` at every
 public key the key generation can output, the experiment on the common interface under the routed
@@ -332,8 +331,9 @@ theorem map_run_simulateQ_handlerRouterImpl_unforgeableTranscriptExperiment_eval
 /-! ## The budget of the routed adversary -/
 
 /-- **The budget of an adversary with its oracles read by a handler.** If the handler `G` answers
-each raw query of `unifSpec + ext` with at most one hash query of `unifSpec + hs'` and each
-uniform draw with none, an adversary over `unifSpec + ext` read through `G` keeps its budget. -/
+each raw query of `unifSpec + ext` with at most one hash query of `unifSpec + hs'` on every path
+and each uniform draw with none, an adversary over `unifSpec + ext` read through `G` keeps its
+bound `RomQueryBound qh qs`: at most `qh` hash and `qs` signing queries on every path. -/
 theorem UnforgeableAdversary.RomQueryBound.mapOracles_of_step {ιh : Type} {hs' : OracleSpec ιh}
     {sigAlg' : SignatureAlg (OracleComp (unifSpec + ext)) M PK SK' S}
     {sigAlg : SignatureAlg (OracleComp (unifSpec + hs')) M PK SK S}
@@ -369,9 +369,11 @@ theorem UnforgeableAdversary.RomQueryBound.mapOracles_liftRawImpl
   hadv.mapOracles_of_step (fun _ => (isQueryBoundP_query_iff _ _ _).2 fun _ => Nat.one_pos)
     fun _ => (isQueryBoundP_query_iff _ _ _).2 fun h => by simp at h
 
-/-- **The budget of the routed adversary.** If the router makes at most one hash query per raw
-query, the adversary that holds it makes at most as many hash and signing queries as the
-adversary on the common interface makes hash or raw queries and signing queries. -/
+/-- **The budget of the routed adversary.** If every run of the router on a raw query makes at
+most one query to the typed oracles `hs`, and the adversary on the common interface satisfies
+`RomQueryBound qh qs`, at most `qh` typed and raw queries together and `qs` signing queries on
+every path, then the adversary that holds the router makes at most `qh` hash queries and `qs`
+signing queries on every path. -/
 theorem UnforgeableAdversary.RomQueryBound.route
     {sigAlg' : SignatureAlg (OracleComp (unifSpec + (hs + ext))) M PK SK' S}
     {sigAlg : SignatureAlg (OracleComp (unifSpec + hs)) M PK SK S}
@@ -387,13 +389,8 @@ theorem UnforgeableAdversary.RomQueryBound.route
     · simp [programRouterImpl_apply, IsHashQuery]
     · refine isQueryBoundP_run_programRouterImpl_inr_inr x s ((hR pk x s).of_imp ?_)
       rintro (n | t) h <;> simp_all [IsHashQuery]
-  · rintro ((n | t | x) | m) ht s
-    · simp [programRouterImpl_apply, IsHashQuery]
-    · exact (ht trivial).elim
-    · exact (ht trivial).elim
-    · simp [programRouterImpl_apply, IsHashQuery]
-  · rintro ((n | t | x) | m) ht s <;> simp only [IsSignQuery] at ht
-    simp [programRouterImpl_apply, IsSignQuery]
+  · rintro ((n | t | x) | m) ht s <;> simp_all [programRouterImpl_apply, IsHashQuery]
+  · rintro ((n | t | x) | m) ht s <;> simp_all [programRouterImpl_apply, IsSignQuery]
   · rintro ((n | t | x) | m) ht s
     · simp [programRouterImpl_apply, IsSignQuery]
     · simp [programRouterImpl_apply, IsSignQuery]
@@ -419,19 +416,12 @@ theorem UnforgeableAdversary.allQueriesSatisfy_route_of_raw
     (s₀ : σ) (pk : PK) :
     AllQueriesSatisfy ((adv.route (sigAlg := sigAlg) R s₀).main pk)
       (Sum.elim (Sum.elim (fun _ => True) (P pk)) fun _ => True) := by
-  refine (allQueriesSatisfy_def _ _).2 ((isQueryBound_map_iff _ _ _ _ _).2
-    ((allQueriesSatisfy_def _ _).1 ((hadv pk).simulateQ_run ?_ s₀)))
+  refine (allQueriesSatisfy_map_iff _ _ _).2 ((hadv pk).simulateQ_run ?_ s₀)
   rintro ((n | t | x) | m) ht s
-  · simp only [programRouterImpl_apply, StateT.run_monadLift]
-    exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 trivial) fun _ =>
-      allQueriesSatisfy_pure _ _
-  · simp only [programRouterImpl_apply, StateT.run_monadLift]
-    exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 ht) fun _ =>
-      allQueriesSatisfy_pure _ _
+  · simp [programRouterImpl_apply]
+  · simpa [programRouterImpl_apply] using ht
   · exact (hR pk x ht s).simulateQ fun t ht => (allQueriesSatisfy_query_iff _ _).2 ht
-  · simp only [programRouterImpl_apply, StateT.run_monadLift]
-    exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 trivial) fun _ =>
-      allQueriesSatisfy_pure _ _
+  · simp [programRouterImpl_apply]
 
 /-- **The typed queries of the routed adversary.** If every run of the router at the public key
 `pk` queries the typed oracles only at points satisfying `P pk`, and the adversary on the common
@@ -491,7 +481,7 @@ theorem isQueryBoundP_run_tableRouter (x : D) (pv : (D →ₒ M).QueryCache) :
     fun z _ => ?_).mono le_rfl
   cases E.route x with
   | some q => simp
-  | none => trivial
+  | none => exact isQueryBoundP_pure _ _ _
 
 /-- At a raw input read as no typed point, the router holding its table makes no query to the
 typed oracles. -/
@@ -499,7 +489,8 @@ theorem isQueryBoundP_run_tableRouter_of_route_eq_none {x : D} (hx : E.route x =
     (pv : (D →ₒ M).QueryCache) :
     IsQueryBoundP ((E.tableRouter x).run pv) (fun t => t.isRight) 0 := by
   simp only [tableRouter_apply, StateT.run_mk, hx]
-  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_isRight _) fun _ => trivial
+  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_isRight _) fun _ =>
+    isQueryBoundP_pure _ _ _
 
 /-- The router holding its table queries the typed oracles only at the point it reads its raw
 input as. -/
@@ -507,13 +498,8 @@ theorem allQueriesSatisfy_run_tableRouter_route (x : D) (pv : (D →ₒ M).Query
     AllQueriesSatisfy ((E.tableRouter x).run pv)
       (Sum.elim (fun _ => True) fun t => E.route x = some t) := by
   simp only [tableRouter_apply, StateT.run_mk]
-  refine allQueriesSatisfy_bind ?_ fun z => ?_
-  · exact allQueriesSatisfy_liftM_sum_elim _ _
-  · cases h : E.route x with
-    | none => exact allQueriesSatisfy_pure _ _
-    | some q =>
-      exact (allQueriesSatisfy_def _ _).2 ((isQueryBound_map_iff _ _ _ _ _).2
-        ((allQueriesSatisfy_def _ _).1 ((allQueriesSatisfy_query_iff _ _).2 rfl)))
+  refine allQueriesSatisfy_bind (allQueriesSatisfy_liftM_sum_elim _ _) fun z => ?_
+  cases E.route x <;> simp
 
 /-- The router holding its table queries the typed oracles only at a point the router reads
 back from its own encoding. -/
@@ -523,8 +509,7 @@ theorem allQueriesSatisfy_run_tableRouter (x : D) (pv : (D →ₒ M).QueryCache)
   refine (allQueriesSatisfy_run_tableRouter_route x pv).mono ?_
   rintro (n | t) ht
   · trivial
-  · change E.route (E.encode t) = some t
-    rw [E.encode_eq_of_route_eq_some ht, ht]
+  · exact (congrArg E.route (E.encode_eq_of_route_eq_some ht)).trans ht
 
 variable [DecidableEq ι]
 
@@ -540,8 +525,7 @@ theorem typedImpl_eq_handlerRouterImpl :
   · change (E.typedHashImpl (.inr x)).run (c, pv) = _
     rw [typedHashImpl_inr_run]
     simp only [handlerRouterImpl_apply, tableRouter_apply, StateT.run_mk, simulateQ_bind,
-      StateT.run_bind,
-      OracleSpec.simulateQ_romImpl_liftM_run, bind_map_left, map_bind]
+      StateT.run_bind, OracleSpec.simulateQ_romImpl_liftM_run, bind_map_left, map_bind]
     refine bind_congr fun z => ?_
     cases E.route x with
     | some q => simp [OracleSpec.romImpl]
@@ -557,8 +541,9 @@ open SignatureAlg
 
 variable [DecidableEq D] {Msg PK SK SK' S : Type}
 
-/-- The adversary holding the routers of encodings read off the public key keeps the budget of
-the adversary over the single oracle. -/
+/-- The adversary holding the routers of encodings read off the public key keeps the bound
+`RomQueryBound qh qs` of the adversary over the single oracle. Each single-oracle query becomes
+at most one typed hash query. -/
 theorem romQueryBound_route_tableRouter
     {sigAlg' : SignatureAlg (OracleComp (unifSpec + (D →ₒ M))) Msg PK SK' S}
     {sigAlg : SignatureAlg (OracleComp (unifSpec + spec)) Msg PK SK S}

@@ -36,7 +36,19 @@ query restriction as a hypothesis, for example a one-query bound
 The ideal oracle samples from the fixed type `C`. Schemes whose ciphertext length depends on the
 message are modelled by instantiating `C` per length.
 
-## Main results
+## Main definitions
+
+* `DetSymmEncAlg M K C`: probabilistic key generation and pure encryption and decryption.
+* `DetSymmEncAlg.toSymmEncAlg`: the same scheme as a `SymmEncAlg ProbComp M K C`.
+* `DetSymmEncAlg.PerfectlyCorrect`: under every key, decryption inverts encryption.
+* `DetSymmEncAlg.INDDollarAdversary`: an adversary with uniform sampling and an encryption oracle.
+* `DetSymmEncAlg.indDollarRealExperiment`, `DetSymmEncAlg.indDollarIdealExperiment`: the
+  adversary against encryption under a hidden key, and against uniform ciphertexts.
+* `DetSymmEncAlg.indDollarAdvantage`: `|Pr[real outputs true] - Pr[ideal outputs true]|`.
+* `DetSymmEncAlg.oneTimeINDCPAReduction`: the one-query IND$-CPA adversary built from a one-time
+  IND-CPA adversary.
+
+## Main statements
 
 * `DetSymmEncAlg.completeWith_toSymmEncAlg`: pointwise correctness gives measure-level
   completeness of the induced monadic scheme.
@@ -161,7 +173,7 @@ def indDollarIdealExperiment [SampleableType C] (adversary : INDDollarAdversary 
   simulateQ (indDollarIdealQueryImpl (M := M) (C := C)) adversary
 
 /-- IND$-CPA advantage: the distinguishing advantage `Measure.boolDist` between the real and
-ideal experiments. -/
+ideal experiments, `|Pr[real experiment outputs true] - Pr[ideal experiment outputs true]|`. -/
 @[expose]
 noncomputable def indDollarAdvantage [SampleableType C] (scheme : DetSymmEncAlg M K C)
     (adversary : INDDollarAdversary M C) : ℝ≥0∞ :=
@@ -218,30 +230,20 @@ def oneTimeINDCPAReduction (scheme : DetSymmEncAlg M K C)
 
 /-- A computation lifted from `ProbComp` makes no encryption queries. -/
 lemma isQueryBoundP_liftComp_isEncQuery {α : Type} (oa : ProbComp α) :
-    IsQueryBoundP (liftComp oa (INDDollarOracleSpec M C)) IsEncQuery 0 := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t mx ih =>
-      rw [liftComp_bind, liftComp_query]
-      change IsQueryBoundP (liftM ((INDDollarOracleSpec M C).query (Sum.inl t)) >>=
-        fun u ↦ liftComp (mx u) (INDDollarOracleSpec M C)) IsEncQuery 0
-      rw [isQueryBoundP_query_bind_iff]
-      exact ⟨by simp [IsEncQuery], fun u ↦ by simpa [IsEncQuery] using ih u⟩
+    IsQueryBoundP (liftComp oa (INDDollarOracleSpec M C)) IsEncQuery 0 :=
+  isQueryBoundP_liftM_isRight oa
 
 /-- The reduction makes at most one encryption query. -/
 theorem isQueryBoundP_oneTimeINDCPAReduction (scheme : DetSymmEncAlg M K C)
     (adv : scheme.toSymmEncAlg.IND_CPA_OneTime_Adversary) :
     IsQueryBoundP (scheme.oneTimeINDCPAReduction adv) IsEncQuery 1 := by
   unfold oneTimeINDCPAReduction
-  refine (isQueryBoundP_bind (n := 0) (m := 1) (isQueryBoundP_liftComp_isEncQuery _)
-    fun b _ ↦ ?_).mono (by omega)
-  refine (isQueryBoundP_bind (n := 0) (m := 1) (isQueryBoundP_liftComp_isEncQuery _)
-    fun msgs _ ↦ ?_).mono (by omega)
-  refine (isQueryBoundP_bind (n := 1) (m := 0) ?_ fun c _ ↦ ?_).mono (by omega)
-  · simp [encQuery, IsEncQuery]
-  · refine (isQueryBoundP_bind (n := 0) (m := 0) (isQueryBoundP_liftComp_isEncQuery _)
-      fun _ _ ↦ ?_).mono (by omega)
-    simp
+  refine isQueryBoundP_bind_le (isQueryBoundP_liftComp_isEncQuery _) (fun b _ ↦ ?_)
+    (zero_add 1).le
+  refine isQueryBoundP_bind_le (isQueryBoundP_liftComp_isEncQuery _) (fun msgs _ ↦ ?_)
+    (zero_add 1).le
+  refine isQueryBoundP_bind (m := 0) (by simp [encQuery, IsEncQuery]) fun c _ ↦ ?_
+  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftComp_isEncQuery _) (by simp)
 
 /-- Against the real oracle, the reduction runs the one-time IND-CPA game. -/
 lemma indDollarRealExperiment_oneTimeINDCPAReduction (scheme : DetSymmEncAlg M K C)
@@ -282,17 +284,5 @@ theorem IND_CPA_OneTime_Advantage_eq_two_mul_indDollarAdvantage [SampleableType 
     indDollarRealExperiment_oneTimeINDCPAReduction,
     Measure.boolBias_eq_two_mul_absDiff_half_of_isProbabilityMeasure, Measure.boolDist,
     evalDist_indDollarIdealExperiment_oneTimeINDCPAReduction_true]
-
-/-- If every IND$-CPA adversary making at most one encryption query has advantage at most `ε`,
-then every one-time IND-CPA adversary against the induced scheme has advantage at most `2 * ε`. -/
-theorem IND_CPA_OneTime_Advantage_le_of_indDollarAdvantage_le [SampleableType C]
-    (scheme : DetSymmEncAlg M K C) {ε : ℝ≥0∞}
-    (hsecure : ∀ adversary : INDDollarAdversary M C,
-      IsQueryBoundP adversary IsEncQuery 1 → scheme.indDollarAdvantage adversary ≤ ε)
-    (adv : scheme.toSymmEncAlg.IND_CPA_OneTime_Adversary) :
-    SymmEncAlg.IND_CPA_OneTime_Advantage adv ≤ 2 * ε := by
-  rw [IND_CPA_OneTime_Advantage_eq_two_mul_indDollarAdvantage]
-  gcongr
-  exact hsecure _ (scheme.isQueryBoundP_oneTimeINDCPAReduction adv)
 
 end DetSymmEncAlg

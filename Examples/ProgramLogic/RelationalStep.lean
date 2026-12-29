@@ -9,11 +9,13 @@ module
 public import VCVio.ProgramLogic.Tactics.Relational
 public import VCVio.OracleComp.Constructions.Replicate.Basic
 public import VCVio.OracleComp.Constructions.ReplicateMeasure
+public import VCVio.OracleComp.SimSemantics.QueryImpl.Basic
 
 /-!
 # Relational VCGen Step Examples
 
-This file validates one-step relational tactic behavior.
+This file validates one-step relational tactic behavior, and the branching rule for two handlers
+whose guards agree on related states.
 -/
 
 @[expose] public section
@@ -334,6 +336,24 @@ example {c : Prop} [Decidable c]
     ⟪(if c then oa₁ else oa₂) ~ (if c then ob₁ else ob₂) | EqRel α⟫ := by
   rvcstep
 
+/-- A handler that answers whether its counter is zero, and counts the other queries. -/
+@[simps]
+def counterImpl : QueryImpl (Unit →ₒ Bool) (StateT ℕ ProbComp) where
+  toFun _ := StateT.mk fun n => if n = 0 then pure (true, n) else pure (false, n + 1)
+
+/-- A handler that answers its flag. -/
+@[simps]
+def flagImpl : QueryImpl (Unit →ₒ Bool) (StateT Bool ProbComp) where
+  toFun _ := StateT.mk fun b => if b then pure (true, b) else pure (false, b)
+
+/-- The two handlers branch on different guards, which agree on related states. -/
+example (oa : OracleComp (Unit →ₒ Bool) α) (n : ℕ) (b : Bool) (hs : n = 0 ↔ b = true) :
+    ⟪(simulateQ counterImpl oa).run' n ~ (simulateQ flagImpl oa).run' b | EqRel α⟫ :=
+  relTriple_simulateQ_run' _ _ (fun n b => n = 0 ↔ b = true) oa (fun _ n b hs => by
+    simp only [counterImpl, flagImpl, StateT.run_mk]
+    exact relTriple_if_of_iff hs (fun _ => relTriple_pure_pure ⟨rfl, hs⟩)
+      fun h => relTriple_pure_pure ⟨rfl, by simp_all⟩) n b hs
+
 /-! ## Auto relational hint consumption -/
 
 example {oa₁ oa₂ : OracleComp spec α}
@@ -402,6 +422,21 @@ example {oa : OracleComp spec α} {f g : α → OracleComp spec β}
     subst h
     exact hf a₁
   · exact relTriple_refl (oa := ob)
+
+/-! ## Continuation of an opaque function
+
+A bind step on `(oa >>= f) =ᵈ (oa' >>= f)` leaves the continuation goal
+`∀ a b, EqRel α a b → ⟪f a ~ f b | EqRel β⟫`, a relational triple only once its binders are
+introduced, after which `a` and `b` are in the goal's local context only. `rvcgen` introduces
+them, closes the continuation, and leaves the first two computations, which `h` relates. The
+example fails if a relational step reads the triple under the goal's binders (`unexpected bound
+variable`, or a closer that elaborates against the arrow and recurses), or inspects the goal
+outside its local context (`unknown free variable`). -/
+
+example {oa oa' : OracleComp spec α} {f : α → OracleComp spec β} (h : oa =ᵈ oa') :
+    (oa >>= f) =ᵈ (oa' >>= f) := by
+  rvcgen
+  exact relTriple_eqRel_of_evalDistEq h
 
 /-! ## Quantitative `VCVio.ProgramLogic.RelTriple` path -/
 

@@ -13,7 +13,7 @@ public import VCVio.OracleComp.QueryTracking.Structures
 A query log `log : QueryLog spec` lists query-answer pairs. This file defines three checks of a
 log against an oracle:
 
-* `QueryLog.Consistent log`: any two entries with the same query are equal, so no query is logged
+* `QueryLog.Consistent log`: any two entries with the same query are equal: no query is logged
   with two different answers;
 * `QueryLog.agreesWith cache log`: every logged answer is the answer stored in the partial table
   `cache`; a logged query with no cached answer rejects;
@@ -25,6 +25,29 @@ value of `H` at its query (`QueryLog.evalWithAnswerFn_recheck`), which is `agree
 total table of `H` (`QueryLog.agreesWith_ofFn_some`). Removing duplicate entries preserves
 `agreesWith` and the acceptance of `recheck` against a fixed answer function
 (`QueryLog.agreesWith_dedup`, `QueryLog.evalWithAnswerFn_recheck_dedup`).
+
+## Main definitions
+
+* `OracleSpec.QueryLog.Consistent log`: no query is logged with two different answers.
+* `OracleSpec.QueryLog.agreesWith cache log`: every logged answer is the answer that `cache`
+  stores at its query.
+* `OracleSpec.QueryLog.recheck log`: query every logged input again, in log order, and accept
+  when every answer is the logged one.
+
+## Main statements
+
+* `OracleSpec.QueryLog.evalWithAnswerFn_recheck`: against a fixed function `H`, `recheck log`
+  accepts exactly when every logged answer is the value of `H` at its query.
+* `OracleSpec.QueryLog.agreesWith_ofFn_some`: `agreesWith` against the total table of `H` is
+  `recheck` evaluated at `H`.
+* `OracleSpec.QueryLog.agreesWith_dedup`, `OracleSpec.QueryLog.evalWithAnswerFn_recheck_dedup`:
+  removing duplicate entries does not change either check.
+
+## References
+
+* A. Chiesa, Z. Di, Z. Hu, Y. Zheng, *How to Prove Post-Quantum Security for Succinct
+  Non-Interactive Reductions*, ePrint 2025/2166 (CDHZ25 in `REFERENCES.md`). `recheck` is the
+  paper's `CheckIO^f` (Definition 8.1, p. 52) and `agreesWith` is its `CheckIO^D` (p. 53).
 -/
 
 public section
@@ -57,17 +80,14 @@ theorem consistent_nil : Consistent ([] : QueryLog spec) := by
 /-- A log with one entry is consistent. -/
 @[simp]
 theorem consistent_singleton (p : (t : spec.Domain) × spec.Range t) : Consistent [p] := by
-  intro q hq r hr _
-  rw [List.mem_singleton.mp hq, List.mem_singleton.mp hr]
+  simp [Consistent]
 
 /-- For a single function oracle, a log is consistent when entries with the same input have the
 same output. -/
 theorem consistent_iff {X : Type u} {Y : Type v} {log : QueryLog (X →ₒ Y)} :
     log.Consistent ↔ ∀ p ∈ log, ∀ q ∈ log, p.1 = q.1 → p.2 = q.2 := by
-  refine forall₂_congr fun p _ ↦ forall₂_congr fun q _ ↦ imp_congr_right fun h ↦ ?_
-  obtain ⟨x, y⟩ := p
-  obtain ⟨x', y'⟩ := q
-  obtain rfl : x = x' := h
+  refine forall₂_congr fun ⟨x, y⟩ _ ↦ forall₂_congr fun ⟨x', y'⟩ _ ↦ imp_congr_right ?_
+  rintro (rfl : x = x')
   simp
 
 end Consistent
@@ -90,11 +110,10 @@ theorem agreesWith_eq_true_iff (cache : QueryCache spec) (log : QueryLog spec) :
     agreesWith cache log = true ↔ ∀ p ∈ log, cache p.1 = some p.2 := by
   simp [agreesWith]
 
-/-- Repeating a check is idempotent: removing duplicate entries does not change acceptance. -/
+/-- Removing duplicate entries from the log does not change whether `agreesWith` accepts. -/
 theorem agreesWith_dedup [DecidableEq ι] (cache : QueryCache spec) (log : QueryLog spec) :
-    agreesWith cache log.dedup = agreesWith cache log := by
-  rw [Bool.eq_iff_iff, agreesWith_eq_true_iff, agreesWith_eq_true_iff]
-  simp [List.mem_dedup]
+    agreesWith cache log.dedup = agreesWith cache log :=
+  Bool.eq_iff_iff.2 (by simp [agreesWith_eq_true_iff])
 
 end agreesWith
 
@@ -130,9 +149,7 @@ private theorem evalWithAnswerFn_foldlM_recheckStep (H : (t : spec.Domain) → s
       (acc && log.all fun p ↦ decide (H p.1 = p.2)) := by
   induction log generalizing acc with
   | nil => simp
-  | cons p log ih =>
-      rw [List.foldlM_cons, evalWithAnswerFn_bind, ih, evalWithAnswerFn_recheckStep]
-      simp [Bool.and_assoc]
+  | cons p log ih => simp [ih, Bool.and_assoc]
 
 /-- Against a fixed function `H`, `recheck log` accepts exactly when every logged answer is the
 value of `H` at its query. -/

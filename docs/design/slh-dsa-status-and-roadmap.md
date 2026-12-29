@@ -282,12 +282,12 @@ pushed, so a quoted one goes stale without notice.
 | G3 intrinsic signature shapes | DONE | #602 | `ForsTreeSigCore`, `ForsSigCore`, `XmssSigCore`, `HtSigCore`, `SignatureCore` | none |
 | G4 general hypertree | DONE | #603 | `GeneralHypertree.signM/rootM/pkFromSigM/verifyM`, `verify_sign`, `HypertreeGeneral/QueryBound.lean` | none |
 | G5 general internal scheme | DONE | #617 | `keygenInternalM/signInternalM/verifyInternalM`, `verifyInternal_signInternal`, `DepthOneCompatibility` | the depth-one bridge for signing, `signInternalM_toOneLayer_eq`, is not an equality with `slhSignInternalM`: the general signer's trace carries one additional, discarded XMSS recovery. Consumers must use that form |
-| G6 exact wire codecs | DONE | #619 | `WireCodec`, `signatureCodec`, `WireLayout.*` slice theorems, `Concrete.approvedWireCodec`, legacy-decoder reconciliation | same-length tamper test at 128f only (issue #629 item 3) |
+| G6 exact wire codecs | DONE | #619 | `WireCodec`, `signatureCodec`, `WireLayout.*` slice theorems, `Concrete.approvedWireCodec`, legacy-decoder reconciliation | same-length tamper test at the six `s` sets (issue #629 item 3) |
 | G7 SHA2 and SHAKE suites | DONE | #626 | `sha2Primitives`, `shakePrimitives`, `approvedPrimitives`, `Sha2Address`, `sha2AdrsKey_injective_of_domain`, `compressSha2_injective_of_fits` | several primitives, among them SHA-384, SHA-512/224, SHA-512/256, and both MGF1 variants, are regression-pinned rather than covered by independent NIST vectors (`VCVioTest/Algorithms/HashVectors/NOTICE.md`); abstract `F`/`T₁` identification at arity 1 (#629 item 1) |
 | FORS and hypertree conformance ports | DONE | #627, #628 | `ForsConformance.lean`, `HypertreeConformance.lean`, typed trajectory traces, concrete address bounds | none |
 | G8 external interfaces and prehash | DONE | #611 | `External.lean` (`requireContext`, `signPure*`, `verifyPure*`, prehash variants), `Concrete/Prehash.lean` (12 ACVP names, OIDs), pinned `opt_rand = PK.seed` | The byte-model ACVP cases exercise internal signing. Full-corpus external-interface testing belongs to G10. |
 | G9 efficient refinement-linked execution | NOT MERGED | frozen branch `feat/slhdsa-g9-efficient-execution-20260831`, tip `0529cefa` (still hosted) | branch-only `HashSig/SLHDSA/Execution.lean` with the full `*_eq_spec` refinement chain | the frozen branch carries stale pre-merge copies of the G4–G8 files; re-slice it instead of rebasing the whole branch (see below) |
-| G10 ACVP and KAT coverage | Partial | `slhdsa_byte_model_tests`, `slhdsa_primitive_tests`, `slhdsa_external_tests`, `slhdsa_data_codec_tests`, `Sha2KAT.lean`, `C13KAT.lean` | Fifteen NIST ACVP internal-interface records run across SHAKE-128f, 192f and 256f. All six approved SHA-2 sets have primitive fingerprints, and SHA2-128f has pure, prehash and wire-format round trips. Separate KATs cover reduced SHA2-128-24 and C13. [SHA-2 test scope](../agents/slh-dsa.md#sha-2-parameter-sets) | Full-scheme ACVP execution for the approved SHA-2 sets and full-corpus external-interface testing remain open. |
+| G10 ACVP and KAT coverage | Partial | `slhdsa_byte_model_tests`, `slhdsa_primitive_tests`, `slhdsa_external_tests`, `slhdsa_data_codec_tests`, `Sha2KAT.lean`, `C13KAT.lean` | The driver runs 25 NIST ACVP internal-interface records, five each at SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f and SHA2-192f: one key generation, one deterministic and one hedged signing, and one accepted and one rejected full-length signature. The SHA-2 records run through `approvedPrimitives`. SHA2-128f uses SHA-256 throughout; SHA2-192f uses SHA-256 for F and PRF and SHA-512 for H, T_ℓ, PRF_msg and H_msg. `scripts/check-slh-dsa-byte-vectors.py` checks every fixture against the pinned corpus. All six approved SHA-2 sets have primitive fingerprints, and SHA2-128f has pure, prehash and wire-format round trips. Separate KATs cover reduced SHA2-128-24 and C13. [SHA-2 test scope](../agents/slh-dsa.md#sha-2-parameter-sets) · [Cases and provenance](../../HashSigTest/SLHDSA/ByteModelVectors/NOTICE.md) | The pinned corpus's internal-interface records for SHA2-256f and the six slow sets, and its external pure and prehash records for all twelve sets, remain open. |
 | CF1 final-validity games | DONE | #594, #622, #624 | `TweakableHash/FinalValidity.lean`, `SMDTTCRFinalValidity`, `SMDTPREFinalValidity`, `ToFinalValidity.lean` | none |
 | CF2 DSPR, OpenPRE, UD, ITSR | DONE | #596, #623, #625 | `SMDTDSPRFinalValidity`, `SMDTOpenPREFinalValidity`, `SMDTUDFinalValidity` (message-subspace parameter), `KeyedHash/ITSR.lean`, `OpenPREFromTCRDSPR.lean` (`toTCR`, `toDSPR`, `CountingInterface`) | the OpenPRE probability coupling remains an explicit interface, as the plan allows |
 | CF3 generic SUF surface | DONE | #601 | `SignatureAlg.StrongUnforgeableAdversary`, `sameMessageStrongUnforgeableAdvantage`, `strongUnforgeableAdvantage_eq_euf_add_sameMessage` | SLH-DSA must use the per-adversary partition, not `SameMessageBinding` (#629 item 2b) |
@@ -352,9 +352,10 @@ already proved in `Codec.lean`; prehash-mode collision accounting remains open. 
 | The target at every SHAKE and FIPS SHA-2 bundle whose address fields fit their widths, and so at all twelve parameter sets | `securityTarget_shake`, `securityTarget_sha2` | `HashSigTest/SLHDSA/CoverageBound.lean` |
 
 The hypotheses are the byte laws, the key discipline (`CorePrimitives.KeyDiscipline`) and
-`|Y| ≤ |SK.prf|`; all three are discharged at every FIPS 205 bundle. The adversary's budget counts
-its own hash queries `q_h` and signing queries `q_s`; key generation, signing and verification are
-not charged.
+`|Y| ≤ |SK.prf|`; all three are discharged at every FIPS 205 bundle. The structural caps count the
+adversary's own hash queries `q_h` and signing requests `q_s`, and no hash of key generation, signing
+or verification. The bound separately includes `V`, an upper bound on the verifier's queries
+(`verifyInternalQueryBound`, 3,824 at SHAKE-128s), and the signer enters through `q_s`.
 
 #766 also states the byte-level model of the SHAKE parameter sets, identifies it with FIPS 205,
 and bounds the strong forging advantage in it:
@@ -363,7 +364,7 @@ and bounds the strong forging advantage in it:
 |---|---|---|
 | SLH-DSA over one SHAKE256 random oracle on byte strings with `m`-byte answers, every hash a query at its FIPS 205 §11.1 layout; the advantage, and its averaging over the public seed | `shakeRomScheme`, `shakeStrongAdvantage`, `shakeStrongAdvantage_le_lintegral` | `Security/ByteModel.lean` |
 | Answering that oracle with SHAKE256 gives the library's FIPS 205 SHAKE internal algorithms, in both signing modes and for every public-seed distribution | `shakeRomScheme_map_shakeAnswer`, `shakeRomScheme_map_shakeAnswer_validatedParams` | `Security/ByteConformance.lean` |
-| The internal algorithms reproduce 15 NIST ACVP-Server records (commit `975de31e`) at SHAKE-128f, 192f and 256f. Each set exercises key generation, deterministic and hedged signing, and one accepting and one rejecting verification. | `slhdsa_byte_model_tests` | [Runner](../../HashSigTest/SLHDSA/ByteModel.lean), [cases and provenance](../../HashSigTest/SLHDSA/ByteModelVectors/NOTICE.md) |
+| The SHAKE internal algorithms reproduce 15 NIST ACVP-Server records (commit `975de31e`) at SHAKE-128f, SHAKE-192f and SHAKE-256f. Each set exercises key generation, deterministic and hedged signing, and one accepting and one rejecting verification. The same driver also runs 10 SHA-2 internal-interface records, listed under G10. | `slhdsa_byte_model_tests` | [Runner](../../HashSigTest/SLHDSA/ByteModel.lean), [cases and provenance](../../HashSigTest/SLHDSA/ByteModelVectors/NOTICE.md) |
 | The strong forging advantage over one SHAKE256 oracle, per public seed, for `16 ≤ n ≤ 32`, `n ≤ m` and address fields within their FIPS 205 widths (`CanonicalAddressBounds`): at most `securityBound p 2^{8n} 2 1 q_h q_s + (q_s + 1) / 2^{8n} + weakKeyMass vp PK.seed`, in both signing modes | `shakeStrongAdvantage_pure_le_securityBound` | `Security/ByteBound.lean` |
 | Per public seed of weak-key mass zero, and at `n = 32` per public seed outside the weak set, without the weak-key term | `shakeStrongAdvantage_pure_le_securityBound_of_weakKeyMass_eq_zero`, `shakeStrongAdvantage_pure_le_securityBound_of_n_eq_32` | `Security/ByteBound.lean` |
 | At `n = 32`, at every public seed, weak seeds included: at most `securityBound p 2^256 2 1 (q_h + V) q_s + 2 (q_s + 1) / 2^256`, `V` the verifier's query bound, through the verification redirected at the linked points; per seed, the smaller of this and the per-seed bound | `shakeStrongAdvantage_pure_le_securityBound_add_of_n_eq_32`, `shakeStrongAdvantage_pure_le_min_of_n_eq_32` | `Security/LinkedHazards.lean`, `Security/ByteBound.lean` |
@@ -418,7 +419,7 @@ records key-generation and signer hashes separately and excludes them from this 
 The original public-key interface is structured. The bridge theorem
 `Bridge.strongUnforgeableAdvantage_eq_fixedContext` identifies its fixed-context adaptation with
 that actual byte-public-key wire game. `Bridge.withinSigningLimit_fixedContext` and
-`Bridge.fixedContextAdversary_hasQueryBound` derive the actual probability-one caps from a wire
+`Bridge.hasQueryBound_fixedContext` derive the actual probability-one caps from a wire
 adversary's `RomQueryBound q_h q_s`. The work transport needs no lifetime premise; the signing
 limit and both security corollaries additionally use `q_s ≤ 2^64`. The external verifier has a
 proved universal cap of 3824 calls, including rejected signatures and invalid contexts.
@@ -429,6 +430,12 @@ proved universal cap of 3824 calls, including rejected signatures and invalid co
 corollaries follow by weakening the verifier allowance. These
 wire corollaries share deterministic signing, one fixed valid context, independent uniform seeds,
 and the fixed 30-byte oracle. The original variable-context theorem remains unchanged.
+
+The QROM proof uses per-request contexts, coherent hash access and classical signing.
+It bounds strong-forgery advantage below `2^-27` under syntactic caps of `2^48`
+direct hash calls and `2^64` signing requests. The experiment uses a single shared
+random oracle with 30-byte answers.
+[Production theorem](../../HashSig/SLHDSA/SHAKE128s/Statement/Theorems/QuantumStrongUnforgeability.lean) · [QROM proof and scope](slh-dsa-qrom-suf-cma.md)
 
 The original general-depth results, all-six-set deterministic/hedged SHAKE bounds, pure-wire
 reductions, exact evaluators, certified table and three-oracle range certificates remain
@@ -585,8 +592,8 @@ longer true on `main`:
 
 ## Follow-ups outside the security lane
 
-- Issue #629: abstract `F`/`T₁` identification, reduction-checklist items, all-profile
-  same-length wire-tamper test, two doc nits.
+- Issue #629: abstract `F`/`T₁` identification, reduction-checklist items, the same-length
+  wire-tamper test at the six small (`s`) parameter sets, two doc nits.
 - `HashSigTest/SLHDSA/GeneralScheme.lean` says no executable `d > 1` primitive instance exists;
   `DataCodecTests`, `External`, and `HypertreeConformanceTests` now execute SHA2-128f (`d = 22`).
 - The depth-one compatibility signer (`slhSignInternalM`) and the general signer coexist, related

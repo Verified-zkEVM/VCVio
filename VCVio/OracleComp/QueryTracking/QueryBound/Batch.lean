@@ -12,34 +12,43 @@ public import VCVio.OracleComp.SimSemantics.Batch
 /-!
 # Query budgets for rounds of parallel queries
 
-Budgets for a two-phase adversary, counted by the path-wise `IsQueryBound` and `IsQueryBoundP`.
+A round is a list of points `ts : List ι` that a program submits to `spec` at once, as a single
+query to `spec.batch`, and that is answered with one answer per point (`OracleSpec.batch`, in
+`VCVio/OracleComp/SimSemantics/Batch.lean`). This file defines budgets for a two-phase adversary:
+upper bounds on its queries, its rounds and the points in its rounds. Each budget is path-wise,
+built on `OracleComp.IsQueryBound` or `OracleComp.IsQueryBoundP`: it holds when no path exceeds
+it, and a path may use less.
+
 Every budget is stated on a sum and charges only its right summand. The preprocessing phase runs
 on `unifSpec + spec`, so its local coins are free. The online phase runs on `free + spec.batch`
 for any oracles `free`, whose queries cost nothing: local coins `unifSpec` in a delay game, and in
 a hiding game local coins together with the challenger's encryption oracle.
 
-* Preprocessing, on `unifSpec + spec`: `IsPreprocessingQueryBound oa Q` allows at most `Q`
+## Main definitions
+
+* `OracleComp.IsPreprocessingQueryBound oa Q`: on `unifSpec + spec`, `oa` makes at most `Q`
   queries to `spec`.
-* Online, on `free + spec.batch`: `IsOnlineQueryBound oa (r, q)` allows at most `r` rounds holding
-  at most `q` points in total. A round `ts` needs `0 < r` and `ts.length ≤ q`, and costs
-  `(1, ts.length)`.
-* Points only, on `free + spec.batch`: `IsPointQueryBound oa q` allows at most `q` points in total,
-  in any number of rounds.
+* `OracleComp.IsOnlineQueryBound oa (r, q)`: on `free + spec.batch`, `oa` submits at most `r`
+  rounds holding at most `q` points in total. A round `ts` is allowed when the remaining budget
+  `(r, q)` has `0 < r` and `ts.length ≤ q`, and it uses `(1, ts.length)` of it.
+* `OracleComp.IsPointQueryBound oa q`: on `free + spec.batch`, `oa` submits rounds holding at most
+  `q` points in total, in any number of rounds.
 
 ## Main statements
 
-* `IsPointQueryBound.isQueryBoundP_simulateQ_unbatch`: rewriting the rounds of a program with
-  point budget `q` as single queries gives a program making at most `q` queries to `spec`.
-* `IsOnlineQueryBound.simulateQ_of_step`: a handler sending each query to `free` to a program with
-  no rounds, and each round to a program with one round of at most as many points, preserves the
-  online budget.
-* `IsOnlineQueryBound.liftComp`: lifting a program through a `SubSpec` inclusion preserves the
-  online budget.
-* `isOnlineQueryBound_liftComp`: a program on oracles inside `free`, such as local coins, submits
-  no rounds.
-* `isOnlineQueryBound_queryRound₂`, `isOnlineQueryBound_queryRound`,
-  `isOnlineQueryBound_queryPoint`: each of the typed rounds costs one round and one point per
-  point it holds.
+* `OracleComp.IsPointQueryBound.isQueryBoundP_simulateQ_unbatch`: rewriting the rounds of a program
+  with point budget `q` as single queries gives a program making at most `q` queries to `spec`.
+* `OracleComp.isOnlineQueryBound_bind`: the online budgets of the two halves of a bind add.
+* `OracleComp.IsOnlineQueryBound.simulateQ_of_step`: a handler sending each query to `free` to a
+  program with no rounds, and each round to a program with one round of at most as many points,
+  preserves the online budget.
+* `OracleComp.IsOnlineQueryBound.liftComp`: lifting a program through a `SubSpec` inclusion
+  preserves the online budget.
+* `OracleComp.isOnlineQueryBound_liftComp`: a program on oracles inside `free`, such as local
+  coins, submits no rounds.
+* `OracleComp.isOnlineQueryBound_queryRound₂`, `OracleComp.isOnlineQueryBound_queryRound`,
+  `OracleComp.isOnlineQueryBound_queryPoint`: each of the typed rounds costs one round and one
+  point per point it holds.
 -/
 
 public section
@@ -131,33 +140,26 @@ lemma isOnlineQueryBound_query_bind_inr_iff (ts : List ι)
       (0 < b.1 ∧ ts.length ≤ b.2) ∧ ∀ u, IsOnlineQueryBound (mx u) (b.1 - 1, b.2 - ts.length) :=
   Iff.rfl
 
+/-- An online budget is a charge bound for the charge `onlineStep`. -/
+private lemma isOnlineQueryBound_iff_isChargeBound (oa : OracleComp (free + spec.batch) α)
+    (b : ℕ × ℕ) : IsOnlineQueryBound oa b ↔ PFunctor.FreeM.IsChargeBound oa onlineStep b := by
+  rw [PFunctor.FreeM.isChargeBound_iff_isRollBound_orderedSub, tsub_zero, and_iff_right zero_le]
+  exact isQueryBound_congr (by rintro (n | ts) b <;> simp [Prod.le_def, Nat.succ_le_iff])
+    (by rintro (n | ts) b <;> rfl)
+
 /-- Composing online budgets: the budgets of the two halves of a `bind` add. -/
 lemma isOnlineQueryBound_bind {oa : OracleComp (free + spec.batch) α}
     {ob : α → OracleComp (free + spec.batch) β} {b₁ b₂ : ℕ × ℕ}
     (h₁ : IsOnlineQueryBound oa b₁) (h₂ : ∀ x, IsOnlineQueryBound (ob x) b₂) :
     IsOnlineQueryBound (oa >>= ob) (b₁ + b₂) := by
-  refine isQueryBound_bind (· + ·) (fun t b₁' b₂' b hb => ?_) (fun t b₁' b₂' b hb => ?_) h₁ h₂
-  · rcases t with n | ts
-    · simp
-    · simp only [onlineCanQuery_inr, Prod.fst_add, Prod.snd_add] at hb ⊢
-      omega
-  · rcases t with n | ts
-    · simp
-    · simp only [onlineCanQuery_inr] at hb
-      refine ⟨Prod.ext ?_ ?_, Prod.ext ?_ ?_⟩ <;> simp <;> omega
+  rw [isOnlineQueryBound_iff_isChargeBound] at h₁ ⊢
+  exact h₁.bind fun x => (isOnlineQueryBound_iff_isChargeBound _ _).1 (h₂ x)
 
 /-- A larger online budget, coordinatewise, is still a budget. -/
 lemma IsOnlineQueryBound.mono {oa : OracleComp (free + spec.batch) α} {b b' : ℕ × ℕ}
     (h : IsOnlineQueryBound oa b) (hb : b ≤ b') : IsOnlineQueryBound oa b' := by
-  induction oa using OracleComp.inductionOn generalizing b b' with
-  | pure _ => trivial
-  | query_bind t mx ih =>
-      rcases t with n | ts
-      · exact ⟨trivial, fun u => ih u (h.2 u) hb⟩
-      · obtain ⟨⟨h₁, h₂⟩, hk⟩ := h
-        obtain ⟨hb₁, hb₂⟩ := Prod.mk_le_mk.mp hb
-        refine ⟨⟨by omega, by omega⟩, fun u => ih u (hk u) ?_⟩
-        exact Prod.mk_le_mk.mpr ⟨by simp; omega, by simp; omega⟩
+  rw [isOnlineQueryBound_iff_isChargeBound] at h ⊢
+  exact h.mono hb
 
 /-- An online budget `(r, q)` bounds the points by `q`. -/
 lemma IsOnlineQueryBound.isPointQueryBound {oa : OracleComp (free + spec.batch) α}
@@ -233,18 +235,11 @@ making at most `q` queries to `spec`. -/
 theorem IsPointQueryBound.isQueryBoundP_simulateQ_unbatch
     {oa : OracleComp (free + spec.batch) α} {q : ℕ} (h : IsPointQueryBound oa q) :
     IsQueryBoundP (simulateQ spec.unbatch oa) (·.isRight) q := by
-  induction oa using OracleComp.inductionOn generalizing q with
-  | pure x => exact isQueryBoundP_pure _ _ _
-  | query_bind t mx ih =>
-      obtain ⟨ht, hk⟩ := (isQueryBound_query_bind_iff _ _ _ _ _).mp h
-      rw [simulateQ_bind, simulateQ_spec_query]
-      rcases t with n | ts
-      · rw [← Nat.zero_add q]
-        refine isQueryBoundP_bind ?_ fun u _ => ih u (by simpa using hk u)
-        simp
-      · have hq : q = ts.length + (q - ts.length) := by simp at ht; omega
-        rw [hq]
-        exact isQueryBoundP_bind (isQueryBoundP_batch_query ts) fun u _ => ih u (hk u)
+  refine ((PFunctor.FreeM.isChargeBound_iff_isRollBound_nat (P := (free + spec.batch).toPFunctor)
+    oa pointCount q).2 h).liftM spec.unbatch ?_
+  rintro (n | ts)
+  · exact (isQueryBoundP_query_iff _ _ _).2 (by simp)
+  · exact isQueryBoundP_batch_query ts
 
 /-- Rewriting the rounds of a program with online budget `(r, q)` as single queries gives a
 program making at most `q` queries to `spec`. -/
@@ -264,18 +259,8 @@ theorem IsOnlineQueryBound.simulateQ_of_step {τ' ι' : Type} {free' : OracleSpe
     {oa : OracleComp (free + spec.batch) α} {b : ℕ × ℕ}
     (h : IsOnlineQueryBound oa b) (hstep : ∀ t, IsOnlineQueryBound (so t) (onlineStep t)) :
     IsOnlineQueryBound (simulateQ so oa) b := by
-  induction oa using OracleComp.inductionOn generalizing b with
-  | pure x => trivial
-  | query_bind t mx ih =>
-      obtain ⟨ht, hk⟩ := (isQueryBound_query_bind_iff _ _ _ _ _).mp h
-      rw [simulateQ_bind, simulateQ_spec_query]
-      have hb : onlineStep t + onlineCost t b = b := by
-        rcases t with n | ts
-        · simp
-        · simp only [onlineCanQuery_inr] at ht
-          refine Prod.ext ?_ ?_ <;> simp <;> omega
-      rw [← hb]
-      exact isOnlineQueryBound_bind (hstep t) fun u => ih u (hk u)
+  rw [isOnlineQueryBound_iff_isChargeBound] at h ⊢
+  exact h.liftM so fun t => (isOnlineQueryBound_iff_isChargeBound _ _).1 (hstep t)
 
 /-- Lifting a program through a `SubSpec` inclusion `spec ⊂ₒ superSpec`, which sends each round
 to the round of its translated points, preserves the online budget. -/

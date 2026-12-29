@@ -102,7 +102,7 @@ theorem fst_map_run_sealBy_evalDistEq_of_fresh (j : Fin qEnc) (pz : ByteArray) (
     absurd (instanceIndex_injective h).1 (by decide)
   set G : List (Bytes 32) → ProbComp ByteArray := fun bs =>
     ($ᵗ Bytes 32 : ProbComp (Bytes 32)) >>= fun t => pure ((⟨(signedBytes codec pz nonce
-      (xorBytes msg.1.data.toList ((bs.flatMap fun x => x.toList).take msg.1.size)) ++
+      (xorBytes msg.val.data.toList ((bs.flatMap fun x => x.toList).take msg.val.size)) ++
         t.toList).toArray⟩ : ByteArray)) with hG
   simp only [sealBy, StateT.run_bind, map_bind, StateT.run_pure]
   refine (EvalDistEq.bind_congr_of_support (g := fun z => G z.1) _ fun z hz => ?_).trans ?_
@@ -170,12 +170,11 @@ private theorem run_simulateQ_runImpl_liftComp {α : Type}
   | pure x => simp
   | query_bind t k ih =>
     rcases t with u | t
-    · simp [ih]
-      congr 1
+    · simp only [liftComp_eq_liftM] at ih
+      simp [ih, OracleSpec.query, simulateQ_liftM_query, liftM_liftM_query, unifFwdImpl]
     · rcases t with t | t | t <;>
       · simp only [liftComp_bind, simulateQ_bind, StateT.run_bind, ih, simulateQ_liftM_query]
-        simp [OracleSpec.query, simulateQ_liftM_query]
-        rfl
+        simp [OracleSpec.query, simulateQ_liftM_query, liftM_liftM_query]
 
 /-- A prefix that queries only the hiding adversary's own oracles runs in the ideal world as
 its random-oracle simulation. -/

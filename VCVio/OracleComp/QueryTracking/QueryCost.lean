@@ -9,12 +9,58 @@ module
 public import VCVio.OracleComp.QueryTracking.WriterCost
 
 /-!
-# Query Cost Accounting
+# Query Cost of Programs Generic over `HasQuery`
 
-This file defines the `HasQuery`-level accounting surface for direct-style query programs.
-A direct-style program is evaluated against a concrete `QueryImpl`, and query-cost statements
-are phrased by running that implementation through the writer-cost instrumentation from
-`WriterCost.lean`.
+This file measures the oracle queries of a program written for any monad with query access. Such
+a program, `HasQuery.Program spec m α`, is a function of a `HasQuery spec m` instance. To measure
+it, the file runs it with a handler `runtime : QueryImpl spec m` wrapped in
+`QueryImpl.withAddCost runtime costFn` (`HasQuery.Program.withAddCost`). Each query `t` first adds
+the charge `costFn t` to an additive cost kept in an `AddWriterT ω m` layer, and `runtime` then
+answers it. The charge depends only on the query input, and every query is charged, including
+one that `runtime` answers from a cache of its own. With `costFn := fun _ ↦ 1` the cost is the
+number of queries.
+
+Two kinds of statement are made about this run. The worst-case predicates
+`HasQuery.UsesCostExactly`, `HasQuery.UsesCostAtMost` and `HasQuery.UsesCostAtLeast` say that the
+recorded cost is exactly, at most or at least `w` on every execution. The expected cost
+`HasQuery.expectedQueryCost` integrates a valuation `val : ω → ℝ≥0∞` of the recorded cost against
+the subprobability distribution that `EvalDistSemantics m` gives to the run; the mass of failed
+executions contributes `0`. Notations such as `Queries[ oa in runtime ] ≤ n` and
+`ExpectedQueries[ oa in runtime ]` elaborate to these definitions without explicit monad
+annotations.
+
+## Main definitions
+
+* `HasQuery.Program spec m α`: a program generic over a `HasQuery spec m` instance.
+* `HasQuery.Program.eval`: runs a program with a handler `impl : QueryImpl spec m`.
+* `HasQuery.Program.withAddCost`: runs a program with `impl.withAddCost costFn`, which records the
+  sum of the charges.
+* `HasQuery.UsesCostExactly`, `HasQuery.UsesCostAtMost`, `HasQuery.UsesCostAtLeast`: the recorded
+  cost is exactly, at most or at least `w` on every execution.
+* `HasQuery.UsesExactlyQueries`, `HasQuery.UsesAtMostQueries`, `HasQuery.UsesAtLeastQueries`: the
+  same with unit charges: every execution makes exactly, at most or at least `n` queries.
+* `HasQuery.expectedQueryCost`: the expected value of `val` at the recorded cost.
+* `HasQuery.expectedQueries`: the expected number of queries.
+* `HasQuery.queryCostDist`, `HasQuery.queryCountDist`: the recorded cost, or the number of
+  queries, as a computation in `m`.
+* The notations `Queries[ oa in runtime ]`, `QueryCost[ oa in runtime by costFn ]` (with `=`, `≤`
+  or `≥`), `ExpectedQueries[ oa in runtime ]` and
+  `ExpectedQueryCost[ oa in runtime by costFn using val ]`.
+
+## Main statements
+
+* `HasQuery.expectedQueryCost_le_of_usesCostAtMost`: a worst-case bound `w` gives the expected
+  bound `val w` for a monotone measurable valuation `val`.
+* `HasQuery.expectedQueries_le_of_usesAtMostQueries`: at most `n` queries on every execution give
+  at most `n` queries in expectation.
+* `HasQuery.expectedQueries_eq_of_usesExactlyQueries`: exactly `n` queries on every execution give
+  exactly `n` in expectation, when the run loses no mass.
+* `HasQuery.expectedQueries_eq_tsum_tail_probs`: the expected number of queries is
+  `∑ i, Pr[i < number of queries]`.
+
+## Implementation notes
+
+`HasQuery.Computation` and `HasQuery.Program` are the same type `[HasQuery spec m] → m α`.
 -/
 
 @[expose] public section
@@ -27,13 +73,15 @@ section programInstantiation
 
 variable {ι : Type} {spec : OracleSpec ι} {m : Type → Type*} {α : Type}
 
-/-- A direct-style computation parameterized by an oracle-query capability. -/
+/-- A program generic over a `HasQuery spec m` instance: given query access in `m`, it returns
+a computation `m α`. Run it with a handler using `HasQuery.Program.eval`, or measure its queries
+with `HasQuery.Program.withAddCost`. -/
 abbrev Program (spec : OracleSpec ι) (m : Type → Type*) (α : Type) :=
   [HasQuery spec m] → m α
 
 namespace Program
 
-/-- Evaluate a direct-style query program against a concrete implementation. -/
+/-- Run the program `oa` with the handler `impl`, which answers each of its queries. -/
 def eval (oa : Program spec m α) (impl : QueryImpl spec m) : m α := by
   letI := impl.toHasQuery
   exact oa
@@ -42,14 +90,16 @@ section instrumentation
 
 variable [Monad m]
 
-/-- Evaluate a direct-style query program against an additive-cost instrumentation of `impl`. -/
+/-- Run the program `oa` with `impl.withAddCost costFn`: each query `t` first adds `costFn t` to
+an additive cost in the `AddWriterT ω` layer and is then answered by `impl`. The result carries
+the output and the sum of the charges. -/
 def withAddCost {ω : Type} [AddMonoid ω]
     (oa : Program spec (AddWriterT ω m) α)
     (impl : QueryImpl spec m) (costFn : spec.Domain → ω) : AddWriterT ω m α := by
   letI := (impl.withAddCost costFn).toHasQuery
   exact oa
 
-/-- Additive instrumentation preserves the sequencing of direct-style programs. -/
+/-- Running a sequenced program with additive cost runs the two parts in sequence. -/
 @[simp]
 lemma withAddCost_bind {ω β : Type} [AddMonoid ω]
     (oa : Program spec (AddWriterT ω m) α) (f : α → Program spec (AddWriterT ω m) β)
@@ -57,7 +107,7 @@ lemma withAddCost_bind {ω β : Type} [AddMonoid ω]
     withAddCost (fun [HasQuery spec (AddWriterT ω m)] ↦ oa >>= fun a ↦ f a) impl costFn =
       withAddCost oa impl costFn >>= fun a ↦ withAddCost (f a) impl costFn := rfl
 
-/-- Additive instrumentation preserves pure direct-style programs. -/
+/-- A pure program run with additive cost is pure and records no cost. -/
 @[simp]
 lemma withAddCost_pure {ω : Type} [AddMonoid ω] (a : α)
     (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
@@ -73,7 +123,8 @@ lemma withAddCost_query {ω : Type} [AddMonoid ω]
       impl costFn = (do AddWriterT.addTell (costFn t); liftM (impl t)) := by
   simp [withAddCost]
 
-/-- Evaluate a direct-style query program against the unit-cost instrumentation of `impl`. -/
+/-- Run the program `oa` with `impl`, charging `1` per query: the recorded cost is the number
+of queries. -/
 abbrev withUnitCost (oa : Program spec (AddWriterT ℕ m) α)
     (impl : QueryImpl spec m) : AddWriterT ℕ m α :=
   withAddCost oa impl (fun _ ↦ 1)
@@ -111,11 +162,8 @@ lemma queryBoundedAboveBy_withUnitCost_query
         (fun [HasQuery spec (AddWriterT ℕ m)] =>
           HasQuery.query (spec := spec) (m := AddWriterT ℕ m) t)
         runtime)
-      1 := by
-  simpa [HasQuery.Program.withUnitCost, HasQuery.Program.withAddCost] using
-    AddWriterT.queryBoundedAboveBy_bind (n₁ := 1) (n₂ := 0)
-      (AddWriterT.queryBoundedAboveBy_addTell 1)
-      fun _ ↦ AddWriterT.queryBoundedAboveBy_monadLift (runtime t)
+      1 :=
+  AddWriterT.pathwiseCostAtMost_of_hasCost (hasCost_withAddCost_query runtime _ t) le_rfl
 
 lemma queryBoundedBelowBy_withUnitCost_query
     [MonadAttach m] [ExactMonadAttach m]
@@ -125,11 +173,8 @@ lemma queryBoundedBelowBy_withUnitCost_query
         (fun [HasQuery spec (AddWriterT ℕ m)] =>
           HasQuery.query (spec := spec) (m := AddWriterT ℕ m) t)
         runtime)
-      1 := by
-  simpa [HasQuery.Program.withUnitCost, HasQuery.Program.withAddCost] using
-    AddWriterT.queryBoundedBelowBy_bind (n₁ := 1) (n₂ := 0)
-      (AddWriterT.queryBoundedBelowBy_addTell 1)
-      fun _ ↦ AddWriterT.queryBoundedBelowBy_monadLift (runtime t)
+      1 :=
+  AddWriterT.pathwiseCostAtLeast_of_hasCost (hasCost_withAddCost_query runtime _ t) le_rfl
 
 lemma queryCostExactly_withUnitCost_query
     [MonadAttach m] [ExactMonadAttach m]
@@ -149,7 +194,8 @@ section costAccounting
 
 variable {ι : Type} {spec : OracleSpec ι} {m : Type → Type*} {α : Type}
 
-/-- A computation generic over a `HasQuery spec m` capability. -/
+/-- A computation generic over a `HasQuery spec m` instance. It is the same type as
+`HasQuery.Program spec m α`. -/
 abbrev Computation (spec : OracleSpec ι) (m : Type → Type*) (α : Type) :=
   [HasQuery spec m] → m α
 
@@ -157,30 +203,31 @@ section genericCost
 
 variable [Monad m]
 
-/-- Running `oa` in the additive-cost instrumentation of `runtime` yields an output-dependent
-cost described by `f`. -/
+/-- When `oa` is run with `runtime.withAddCost costFn`, the recorded cost is `f` of the output
+on every execution. -/
 def UsesCostAs {ω : Type} [AddMonoid ω]
     (oa : Computation spec (AddWriterT ω m) α) (runtime : QueryImpl spec m)
     (costFn : spec.Domain → ω) (f : α → ω) : Prop :=
   AddWriterT.CostsAs (HasQuery.Program.withAddCost oa runtime costFn) f
 
-/-- Running `oa` in the additive-cost instrumentation of `runtime` incurs constant cost `w`. -/
+/-- When `oa` is run with `runtime.withAddCost costFn`, every execution records the same cost
+`w`. -/
 def UsesCostExactly {ω : Type} [AddMonoid ω]
     (oa : Computation spec (AddWriterT ω m) α) (runtime : QueryImpl spec m)
     (costFn : spec.Domain → ω) (w : ω) : Prop :=
   Cost[ HasQuery.Program.withAddCost oa runtime costFn ] = w
 
-/-- Running `oa` in the additive-cost instrumentation of `runtime` incurs cost at most `w` on
-every execution path. This is a semantic support bound, not merely an output-indexed cost
-description. -/
+/-- Worst-case upper bound: when `oa` is run with `runtime.withAddCost costFn`, every possible
+result of the run, in the support given by `MonadAttach m`, records cost at most `w`. Unlike
+`HasQuery.UsesCostAs`, it does not describe the cost as a function of the output. -/
 def UsesCostAtMost {ω : Type} [AddMonoid ω] [Preorder ω] [MonadAttach m]
     [ExactMonadAttach m]
     (oa : Computation spec (AddWriterT ω m) α) (runtime : QueryImpl spec m)
     (costFn : spec.Domain → ω) (w : ω) : Prop :=
   AddWriterT.PathwiseCostAtMost (HasQuery.Program.withAddCost oa runtime costFn) w
 
-/-- Running `oa` in the additive-cost instrumentation of `runtime` incurs cost at least `w` on
-every execution path. -/
+/-- Worst-case lower bound: when `oa` is run with `runtime.withAddCost costFn`, every possible
+result of the run records cost at least `w`. -/
 def UsesCostAtLeast {ω : Type} [AddMonoid ω] [Preorder ω] [MonadAttach m]
     [ExactMonadAttach m]
     (oa : Computation spec (AddWriterT ω m) α) (runtime : QueryImpl spec m)
@@ -211,22 +258,23 @@ lemma usesCostAtMost_query_of_le {ω : Type} [AddMonoid ω] [Preorder ω]
       (fun [HasQuery spec (AddWriterT ω m)] =>
         HasQuery.query (spec := spec) (m := AddWriterT ω m) t)
       runtime costFn b :=
-  usesCostAtMost_of_usesCostExactly
-    (hasCost_withAddCost_query (runtime := runtime) (costFn := costFn) (t := t))
-    ht
+  usesCostAtMost_of_usesCostExactly (hasCost_withAddCost_query runtime costFn t) ht
 
-/-- Unit-cost specialization: every query contributes cost `1`. -/
+/-- Every execution of `oa` with `runtime` makes exactly `n` queries: `HasQuery.UsesCostExactly`
+with the charge `1` per query. -/
 def UsesExactlyQueries (oa : Computation spec (AddWriterT ℕ m) α)
     (runtime : QueryImpl spec m) (n : ℕ) : Prop :=
   HasQuery.UsesCostExactly oa runtime (fun _ ↦ 1) n
 
-/-- Unit-cost specialization: every query contributes cost `1`, with an upper bound. -/
+/-- Every possible execution of `oa` with `runtime` makes at most `n` queries: the cost of the
+run with the charge `1` per query is at most `n` on every possible result. -/
 def UsesAtMostQueries [MonadAttach m] [ExactMonadAttach m]
     (oa : Computation spec (AddWriterT ℕ m) α)
     (runtime : QueryImpl spec m) (n : ℕ) : Prop :=
   AddWriterT.QueryBoundedAboveBy (HasQuery.Program.withUnitCost oa runtime) n
 
-/-- Unit-cost specialization: every query contributes cost `1`, with a lower bound. -/
+/-- Every possible execution of `oa` with `runtime` makes at least `n` queries: the cost of the
+run with the charge `1` per query is at least `n` on every possible result. -/
 def UsesAtLeastQueries [MonadAttach m] [ExactMonadAttach m]
     (oa : Computation spec (AddWriterT ℕ m) α)
     (runtime : QueryImpl spec m) (n : ℕ) : Prop :=
@@ -252,11 +300,10 @@ section expectedCost
 
 variable [Monad m] [EvalDistSemantics m]
 
-/-- The expected weighted query cost of `oa`, instantiated in `runtime` and instrumented by
-`costFn`.
-
-This is the primary expectation notion for generic `HasQuery` computations. It is computed from
-the additive cost marginal in the base monad's subdistribution semantics, valued by `val`.
+/-- The expected weighted query cost of `oa` run with `runtime.withAddCost costFn`, valued by
+`val`. Each query `t` is charged `costFn t`. The expectation integrates `val` of the recorded cost
+against the subprobability distribution that `EvalDistSemantics m` gives to the run; failed
+executions contribute `0`.
 
 The unit-cost query-counting notion [`HasQuery.expectedQueries`] is a specialization of this
 definition with `costFn := fun _ ↦ 1` and `val := fun n ↦ (n : ENNReal)`. -/
@@ -265,37 +312,39 @@ noncomputable def expectedQueryCost {ω : Type} [MeasurableSpace ω] [AddMonoid 
     (costFn : spec.Domain → ω) (val : ω → ENNReal) : ENNReal :=
   AddWriterT.expectedCost (HasQuery.Program.withAddCost oa runtime costFn) val
 
-/-- The marginal distribution of weighted query costs induced by running `oa` in `runtime` with
-query-cost function `costFn`. -/
+/-- The recorded cost of `oa` run with `runtime.withAddCost costFn`, as a computation in `m`. -/
 abbrev queryCostDist {ω : Type} [AddMonoid ω]
     (oa : Computation spec (AddWriterT ω m) α) (runtime : QueryImpl spec m)
     (costFn : spec.Domain → ω) : m ω :=
   AddWriterT.costs (HasQuery.Program.withAddCost oa runtime costFn)
 
-/-- The marginal distribution of the unit-cost query count induced by running `oa` in `runtime`. -/
+/-- The number of queries that `oa` makes when run with `runtime`, as a computation in `m`. -/
 abbrev queryCountDist
     (oa : Computation spec (AddWriterT ℕ m) α) (runtime : QueryImpl spec m) : m ℕ :=
   HasQuery.queryCostDist oa runtime (fun _ ↦ 1)
 
-/-- Expected number of oracle queries made by `oa` when run in `runtime`, counting each query
-with unit additive cost. -/
+/-- The expected number of oracle queries made by `oa` when run with `runtime`, under the
+distribution that `EvalDistSemantics m` gives to the run. -/
 noncomputable abbrev expectedQueries
     (oa : Computation spec (AddWriterT ℕ m) α) (runtime : QueryImpl spec m) : ENNReal :=
   HasQuery.expectedQueryCost oa runtime (fun _ ↦ 1) (fun n ↦ (n : ENNReal))
 
-/-- The successful mass of the weighted query-cost marginal. -/
+/-- The total mass of the recorded cost of `oa` run with `runtime.withAddCost costFn`: the
+probability that the run does not fail. -/
 noncomputable def queryCostMass {ω : Type} [MeasurableSpace ω] [AddMonoid ω]
     (oa : Computation spec (AddWriterT ω m) α) (runtime : QueryImpl spec m)
     (costFn : spec.Domain → ω) : ENNReal :=
   AddWriterT.costMass (HasQuery.Program.withAddCost oa runtime costFn)
 
-/-- The weighted query cost is at most `w` almost everywhere under the denotational semantics. -/
+/-- The recorded cost of `oa` run with `runtime.withAddCost costFn` is at most `w` almost
+surely under the distribution of `EvalDistSemantics m`. -/
 noncomputable def AEUsesCostAtMost {ω : Type} [MeasurableSpace ω] [AddMonoid ω] [Preorder ω]
     (oa : Computation spec (AddWriterT ω m) α) (runtime : QueryImpl spec m)
     (costFn : spec.Domain → ω) (w : ω) : Prop :=
   AddWriterT.AECostAtMost (HasQuery.Program.withAddCost oa runtime costFn) w
 
-/-- The weighted query cost is at least `w` almost everywhere under the denotational semantics. -/
+/-- The recorded cost of `oa` run with `runtime.withAddCost costFn` is at least `w` almost
+surely under the distribution of `EvalDistSemantics m`. -/
 noncomputable def AEUsesCostAtLeast {ω : Type} [MeasurableSpace ω] [AddMonoid ω] [Preorder ω]
     (oa : Computation spec (AddWriterT ω m) α) (runtime : QueryImpl spec m)
     (costFn : spec.Domain → ω) (w : ω) : Prop :=
@@ -344,10 +393,8 @@ lemma expectedQueries_eq_tsum_tail_probs
     [LawfulMonad m] [LawfulEvalDistSemantics m]
     (oa : Computation spec (AddWriterT ℕ m) α) (runtime : QueryImpl spec m) :
     HasQuery.expectedQueries oa runtime =
-      ∑' i : ℕ, Pr{let c ← HasQuery.queryCountDist oa runtime}[i < c] := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.queryCountDist, HasQuery.queryCostDist,
-    AddWriterT.expectedCostNat, HasQuery.Program.withUnitCost_eq_withAddCost] using
-    AddWriterT.expectedCostNat_eq_tsum_tail_probs (oa := HasQuery.Program.withUnitCost oa runtime)
+      ∑' i : ℕ, Pr{let c ← HasQuery.queryCountDist oa runtime}[i < c] :=
+  AddWriterT.expectedCostNat_eq_tsum_tail_probs _
 
 /-- Tail domination bounds expected query count.
 
@@ -372,11 +419,8 @@ lemma expectedQueries_eq_sum_tail_probs_of_usesAtMostQueries
     (h : HasQuery.UsesAtMostQueries oa runtime n) :
     HasQuery.expectedQueries oa runtime =
       ∑ i ∈ Finset.range n,
-        Pr{let c ← HasQuery.queryCountDist oa runtime}[i < c] := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.queryCostDist,
-    HasQuery.Program.withUnitCost_eq_withAddCost] using
-    (AddWriterT.expectedCostNat_eq_sum_tail_probs_of_pathwiseCostAtMost
-      (oa := HasQuery.Program.withUnitCost oa runtime) h)
+        Pr{let c ← HasQuery.queryCountDist oa runtime}[i < c] :=
+  AddWriterT.expectedCostNat_eq_sum_tail_probs_of_pathwiseCostAtMost h
 
 lemma expectedQueryCost_le_of_usesCostAtMost
     [LawfulMonad m] [LawfulEvalDistSemantics m]
@@ -407,11 +451,8 @@ lemma expectedQueries_le_of_usesAtMostQueries
     [MonadAttach m] [ExactMonadAttach m]
     {oa : Computation spec (AddWriterT ℕ m) α} {runtime : QueryImpl spec m} {n : ℕ}
     (h : HasQuery.UsesAtMostQueries oa runtime n) :
-    HasQuery.expectedQueries oa runtime ≤ n := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.Program.withUnitCost_eq_withAddCost] using
-    (AddWriterT.expectedCost_le_of_pathwiseCostAtMost
-      (oa := HasQuery.Program.withUnitCost oa runtime) (w := n) (val := fun k ↦ (k : ENNReal)) h
-      Nat.mono_cast Measurable.of_discrete)
+    HasQuery.expectedQueries oa runtime ≤ n :=
+  expectedQueryCost_le_of_usesCostAtMost h Nat.mono_cast .of_discrete
 
 end expectedCost
 
@@ -428,10 +469,8 @@ lemma le_expectedQueryCost_of_usesCostAtLeast
     [MeasureTheory.IsProbabilityMeasure 𝒟[HasQuery.queryCostDist oa runtime costFn]]
     (h : HasQuery.UsesCostAtLeast oa runtime costFn w) (hval : Monotone val)
     (hvalMeas : Measurable val) :
-    val w ≤ HasQuery.expectedQueryCost oa runtime costFn val := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.Program.withUnitCost_eq_withAddCost] using
-    (AddWriterT.le_expectedCost_of_pathwiseCostAtLeast
-      (oa := HasQuery.Program.withAddCost oa runtime costFn) (w := w) (val := val) h hval hvalMeas)
+    val w ≤ HasQuery.expectedQueryCost oa runtime costFn val :=
+  AddWriterT.le_expectedCost_of_pathwiseCostAtLeast h hval hvalMeas
 
 lemma expectedQueryCost_eq_of_usesCostExactly
     {ω : Type} [MeasurableSpace ω] [AddMonoid ω]
@@ -439,20 +478,16 @@ lemma expectedQueryCost_eq_of_usesCostExactly
     {costFn : spec.Domain → ω} {w : ω} {val : ω → ENNReal}
     [MeasureTheory.IsProbabilityMeasure 𝒟[HasQuery.queryCostDist oa runtime costFn]]
     (h : HasQuery.UsesCostExactly oa runtime costFn w) (hval : Measurable val) :
-    HasQuery.expectedQueryCost oa runtime costFn val = val w := by
-  exact AddWriterT.expectedCost_eq_of_hasCost
-    (HasQuery.Program.withAddCost oa runtime costFn) val hval h
+    HasQuery.expectedQueryCost oa runtime costFn val = val w :=
+  AddWriterT.expectedCost_eq_of_hasCost _ val hval h
 
 lemma le_expectedQueries_of_usesAtLeastQueries
     [MonadAttach m] [ExactMonadAttach m]
     {oa : Computation spec (AddWriterT ℕ m) α} {runtime : QueryImpl spec m} {n : ℕ}
     [MeasureTheory.IsProbabilityMeasure 𝒟[HasQuery.queryCountDist oa runtime]]
     (h : HasQuery.UsesAtLeastQueries oa runtime n) :
-    (n : ENNReal) ≤ HasQuery.expectedQueries oa runtime := by
-  simpa [HasQuery.expectedQueryCost, HasQuery.Program.withUnitCost_eq_withAddCost] using
-    (AddWriterT.le_expectedCost_of_pathwiseCostAtLeast
-      (oa := HasQuery.Program.withUnitCost oa runtime) (w := n) (val := fun k ↦ (k : ENNReal)) h
-      Nat.mono_cast Measurable.of_discrete)
+    (n : ENNReal) ≤ HasQuery.expectedQueries oa runtime :=
+  le_expectedQueryCost_of_usesCostAtLeast h Nat.mono_cast .of_discrete
 
 lemma expectedQueries_eq_of_usesAtMostQueries_of_usesAtLeastQueries
     [MonadAttach m] [ExactMonadAttach m]
@@ -472,7 +507,6 @@ lemma expectedQueries_eq_of_usesExactlyQueries
     (h : HasQuery.UsesExactlyQueries oa runtime n) :
     HasQuery.expectedQueries oa runtime = n :=
   expectedQueries_eq_of_usesAtMostQueries_of_usesAtLeastQueries
-    (m := m) (oa := oa) (runtime := runtime) (n := n)
     (usesAtMostQueries_of_usesExactlyQueries h le_rfl)
     (usesAtLeastQueries_of_usesExactlyQueries h le_rfl)
 
@@ -598,16 +632,16 @@ macro_rules
           (((fun [HasQuery _ _] => $oa) : [HasQuery _ (AddWriterT ℕ _)] → AddWriterT ℕ _ _))
           $runtime (fun _ ↦ 1) (fun n ↦ (n : ENNReal)))
 
-/-- `ExpectedQueryCost[ oa in runtime by costFn via val ]` is the expected weighted query cost of
+/-- `ExpectedQueryCost[ oa in runtime by costFn using val ]` is the expected weighted query cost of
 `oa` when instantiated in `runtime`.
 
 Each query `t` contributes additive cost `costFn t`, and the total cost is then valued by
 `val : ω → ENNReal` before taking expectation. This is the primary expected-cost term for generic
 `HasQuery` constructions. -/
-syntax:max "ExpectedQueryCost[ " term " in " term " by " term " via " term " ]" : term
+syntax:max "ExpectedQueryCost[ " term " in " term " by " term " using " term " ]" : term
 
 macro_rules
-  | `(ExpectedQueryCost[ $oa in $runtime by $costFn via $val ]) =>
+  | `(ExpectedQueryCost[ $oa in $runtime by $costFn using $val ]) =>
       `(HasQuery.expectedQueryCost
           (((fun [HasQuery _ _] => $oa) : [HasQuery _ (AddWriterT _ _)] → AddWriterT _ _ _))
           $runtime $costFn $val)
@@ -619,7 +653,7 @@ The result is an `ℝ≥0∞` expectation, so it can be compared directly agains
 bounds such as `ExpectedQueries[ oa in runtime ] ≤ n`.
 
 This is the unit-cost specialization of
-[`ExpectedQueryCost[ oa in runtime by costFn via val ]`], with `costFn := fun _ ↦ 1` and
+[`ExpectedQueryCost[ oa in runtime by costFn using val ]`], with `costFn := fun _ ↦ 1` and
 `val := fun n ↦ (n : ENNReal)`. -/
 syntax:max "ExpectedQueries[ " term " in " term " ]" : term
 

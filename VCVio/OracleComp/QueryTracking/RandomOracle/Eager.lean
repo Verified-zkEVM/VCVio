@@ -10,14 +10,38 @@ public import VCVio.OracleComp.Constructions.GenerateSeed
 /-!
 # Eager Random Oracle
 
-The eager random oracle serves answers from a pre-generated `QuerySeed`, consuming values
-sequentially and falling back to fresh uniform sampling when exhausted. Different calls to
-the same oracle consume different seed values. State: `QuerySeed`.
+This file defines `eagerRandomOracle`, an oracle that answers queries from answers sampled before
+the run. Its state is a seed of type `QuerySeed spec`, which holds a list of answers for each
+input. On a query at `t`, it returns the first answer in the list at `t` and removes it from the
+list. When that list is empty, it samples a fresh answer with `$ᵗ spec.Range t` and leaves the seed
+unchanged. Two queries at the same input use different seed values and get independent answers.
+The lazy random oracle `OracleSpec.randomOracle` instead answers every query at the same input
+with the same answer.
 
-This gives INDEPENDENT samples (each call consumes a different seed value), unlike
-`randomOracle` which gives CONSISTENT samples (same input → same output via caching).
-When averaged over a uniformly sampled seed, the eager version has the output measure of the
-fresh independent-query semantics.
+`OracleComp.generateSeed spec qc js` samples the seed up front: `qc j` independent uniform answers
+for each input `j` in the list `js`. Run against such a seed, the eager random oracle has the
+output distribution `𝒟[oa]` of the computation itself under the answer measures of
+`OracleSpec.UniformAnswerMeasure`, in which each query gets an independent uniform answer. The
+equivalence of the lazy random oracle with an answer table sampled up front is in
+`RandomOracle/EagerTable.lean` and `RandomOracle/DependentTable.lean`.
+
+## Main definitions
+
+* `eagerRandomOracle`: answers each query with the next seed value at its input, and with a fresh
+  uniform sample when the seed has none left.
+
+## Main statements
+
+* `eagerRandomOracle.evalDist_simulateQ_run'_empty`: from the empty seed, the eager random oracle
+  has the output distribution `𝒟[oa]`.
+* `eagerRandomOracle_evalDist_generateSeed_bind`: from a seed sampled by `generateSeed`, the
+  eager random oracle has the output distribution `𝒟[oa]`.
+
+## Implementation notes
+
+`eagerRandomOracle` is definitionally equal to `uniformSampleImpl.withPregen`, defined in
+`QueryTracking/SeededOracle.lean`. It works in `ProbComp`, while `OracleSpec.seededOracle` falls
+back to querying the oracle in `OracleComp spec` when the seed is empty.
 -/
 
 @[expose] public section
@@ -30,16 +54,13 @@ open scoped OracleSpec.PrimitiveQuery
 
 variable {ι : Type u} [DecidableEq ι] {spec : OracleSpec ι}
 
-/-- The eager random oracle: serves answers from a pre-generated `QuerySeed`, consuming
-seed values sequentially and falling back to fresh uniform sampling when exhausted.
+/-- The eager random oracle: it answers queries from a seed of pre-sampled answers, one list per
+input, and samples uniformly when the list at the queried input is empty. On a query `t`:
+- If `seed t` is not empty, it returns the head and replaces `seed t` by the tail.
+- If `seed t` is empty, it samples `$ᵗ spec.Range t` and leaves the seed unchanged.
 
-Concretely, on query `t`:
-- If `seed t` is non-empty, return the head and advance to the tail.
-- If `seed t` is empty, sample `$ᵗ spec.Range t` uniformly and leave the seed unchanged.
-
-**Important**: This gives INDEPENDENT samples (each call consumes a different seed value),
-unlike `randomOracle` which gives CONSISTENT samples (same input → same output via caching).
-The two models agree when no oracle index is queried more than once.
+Each query uses a different seed value. Two queries at the same input therefore get independent
+answers, while `OracleSpec.randomOracle` gives them the same answer.
 
 This is definitionally equal to `uniformSampleImpl.withPregen` (from `SeededOracle.lean`). -/
 @[inline, simps] def eagerRandomOracle {ι} [DecidableEq ι] {spec : OracleSpec ι}
@@ -82,16 +103,9 @@ theorem evalDist_simulateQ_run'_empty {α : Type} [MeasurableSpace α] (oa : Ora
   | pure a => simp
   | query_bind t f ih =>
     let : MeasurableSpace (spec₀.Range t) := ⊤
-    rw [simulateQ_bind,
-      show simulateQ eagerRandomOracle (liftM (query t)) = eagerRandomOracle t by
-        rw [simulateQ_query]; simp [OracleQuery.cont_query, OracleQuery.input_query, id_map]]
-    have hsimp : (eagerRandomOracle t >>= fun u =>
-        simulateQ eagerRandomOracle (f u)).run' (∅ : QuerySeed spec₀) =
+    have hsimp : (simulateQ eagerRandomOracle (liftM (query t) >>= f)).run' ∅ =
         $ᵗ spec₀.Range t >>= fun u => (simulateQ eagerRandomOracle (f u)).run' ∅ := by
-      change Prod.fst <$> ((eagerRandomOracle t).run ∅ >>= fun p =>
-          (simulateQ eagerRandomOracle (f p.1)).run p.2) =
-        $ᵗ spec₀.Range t >>= fun u => Prod.fst <$> (simulateQ eagerRandomOracle (f u)).run ∅
-      simp [eagerRandomOracle_apply]
+      simp [StateT.run'_eq, eagerRandomOracle_apply]
     rw [hsimp]
     exact evalDist_bind_eq_query_bind_of_uniform t _ SampleableType.evalDist_uniformSample _ f ih
 
@@ -105,12 +119,8 @@ private lemma eagerRandomOracle_run'_nil {ι₀ : Type} [DecidableEq ι₀]
     (seed : QuerySeed spec₀) (ht : seed t = []) :
     (eagerRandomOracle t >>= fun u => simulateQ eagerRandomOracle (f u)).run' seed =
     ($ᵗ spec₀.Range t) >>= fun u => (simulateQ eagerRandomOracle (f u)).run' seed := by
-  change Prod.fst <$> ((eagerRandomOracle t).run seed >>= fun p =>
-      (simulateQ eagerRandomOracle (f p.1)).run p.2) = _
-  have h : (eagerRandomOracle (spec := spec₀) t).run seed =
-      (fun u => (u, seed)) <$> ($ᵗ spec₀.Range t) := by
-    exact eagerRandomOracle.run_nil ht
-  rw [h]; simp
+  simp only [StateT.run'_eq, StateT.run_bind, eagerRandomOracle.run_nil ht, bind_map_left,
+    map_bind]
 
 /-- Helper: the `run'` of the eager oracle bind consumes the head
 when `seed t = u :: us`. -/
@@ -121,17 +131,11 @@ private lemma eagerRandomOracle_run'_cons {ι₀ : Type} [DecidableEq ι₀]
     (ht : seed t = u :: us) :
     (eagerRandomOracle t >>= fun v => simulateQ eagerRandomOracle (f v)).run' seed =
     (simulateQ eagerRandomOracle (f u)).run' (seed.update t us) := by
-  change Prod.fst <$> ((eagerRandomOracle t).run seed >>= fun p =>
-      (simulateQ eagerRandomOracle (f p.1)).run p.2) = _
-  have h : (eagerRandomOracle (spec := spec₀) t).run seed =
-      pure (u, seed.update t us) := by
-    exact eagerRandomOracle.run_cons ht
-  rw [h, pure_bind]
-  exact (StateT.run'_eq (simulateQ eagerRandomOracle (f u)) (seed.update t us)).symm
+  simp only [StateT.run'_eq, StateT.run_bind, eagerRandomOracle.run_cons ht, pure_bind]
 
-/-- The eager random oracle, averaged over a uniformly sampled seed, has the output measure of
-the fresh independent-query semantics: the pre-sampled seed values are independent uniform
-answers, exactly matching fresh oracle queries.
+/-- Sampling a seed with `generateSeed spec₀ qc js` and running `oa` against the eager random
+oracle from it gives the output distribution `𝒟[oa]` of `oa` itself, in which each query gets an
+independent uniform answer. The seed values are independent uniform answers, each used once.
 
 This is the analog of `seededOracle.evalDist_liftComp_generateSeed_bind_simulateQ_run'` for
 `eagerRandomOracle`, which falls back to `ProbComp` rather than `OracleComp spec`. -/
@@ -143,18 +147,11 @@ theorem eagerRandomOracle_evalDist_generateSeed_bind {ι₀ : Type} [DecidableEq
     𝒟[do
       let seed ← generateSeed spec₀ qc js
       (simulateQ (eagerRandomOracle (spec := spec₀)) oa).run' seed] = 𝒟[oa] := by
-  classical
-  revert qc js
-  induction oa using OracleComp.inductionOn with
-  | pure a => intro qc js; simp
+  induction oa using OracleComp.inductionOn generalizing qc js with
+  | pure a => simp
   | query_bind t f ih =>
     let : MeasurableSpace (spec₀.Range t) := ⊤
-    intro qc js
-    have hsimQ : ∀ seed : QuerySeed spec₀,
-        (simulateQ eagerRandomOracle (liftM (query t) >>= f)).run' seed =
-        (eagerRandomOracle t >>= fun u => simulateQ eagerRandomOracle (f u)).run' seed :=
-      fun _ => by congr 1
-    simp_rw [hsimQ]
+    simp only [simulateQ_bind, simulateQ_spec_query]
     by_cases hcount : qc t * js.count t = 0
     · -- Every generated seed is empty at `t`, so the query falls through to a fresh draw.
       rw [evalDist_bind_congr_of_support _ _

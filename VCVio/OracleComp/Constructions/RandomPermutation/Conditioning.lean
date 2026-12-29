@@ -13,21 +13,62 @@ public import VCVio.OracleComp.Constructions.UniformPreimage
 /-!
 # Uniform permutations extending a finite trace
 
-The extension subtype records all forward constraints in a finite trace, including repetitions.
-Nonemptiness of this subtype is the compatibility assumption. For a fresh input, the answer lies
-among the unused outputs. Swapping two unused outputs preserves every recorded constraint and
-gives a bijection between the corresponding answer fibers.
+This file studies a uniformly random permutation of a finite type `α` conditioned on a finite
+trace of query answers. A trace is a list of edges `(x, y)`, each recording that the permutation
+maps `x` to `y`. The permutations that satisfy every edge are the extensions of the trace,
+`Extensions trace`. The trace is consistent when it has an extension, and most results assume
+that `Extensions trace` is nonempty.
 
-The sampling lemmas identify the eager uniform-extension distribution with first sampling a
-uniform unused answer and then a uniform extension in that answer's fiber. Inverse queries are
-handled by reversing all trace edges and inverting the permutation.
+The results justify two ways of handling a random permutation in a proof. The first is lazy
+sampling. A uniform extension maps a fresh input `x`, one that is not the source of an edge, to
+a uniform unused output, one that is not the target of an edge. Sampling a uniform extension has
+the same law as first sampling that output `y` and then a uniform extension among those that map
+`x` to `y`. Inverse queries reduce to forward ones: inverting the permutation and reversing every
+edge preserves the uniform law. The second is programming. Post-composing an extension `p` with
+the swap of `p x` and `y` makes it map `x` to `y`. Applied edge by edge (`install`), these swaps
+send a uniform extension of the trace to a uniform extension of the trace with a list of new
+edges, provided the new sources are distinct and fresh and the new targets are distinct and
+unused. A new source may equal a new target.
 
-For a fixed program with distinct fresh sources and distinct fresh targets, the left-to-right
-swap algorithm `install` sends uniform old-trace extensions to uniform extensions of
-the combined trace. Sources and targets need not be disjoint from each other.
+The key fact is that swapping two unused outputs preserves every edge of the trace. The swap of
+`y` and `z` is a bijection between the extensions that answer `x` with `y` and those that answer
+`x` with `z`. Hence every unused answer is equally likely.
 
-Samplers are `ProbComp`s; equalities of laws are stated for `𝒟[·]` under the discrete
-σ-algebra on the sampled type.
+## Main definitions
+
+* `OracleComp.PermutationConditioning.Extensions trace`: the permutations satisfying every edge
+  of `trace`.
+* `OracleComp.PermutationConditioning.answer trace x p`: the output `p x` of an extension at a
+  fresh input, as an unused output.
+* `OracleComp.PermutationConditioning.uniformExtensions`,
+  `OracleComp.PermutationConditioning.uniformPermutations`: a uniform extension of the trace, as
+  an element of `Extensions trace` or as a permutation.
+* `OracleComp.PermutationConditioning.programExtension`: make an extension map a fresh input to
+  a chosen unused output by one swap of outputs.
+* `OracleComp.PermutationConditioning.FreshProgram trace program`: the edges of `program` have
+  distinct sources that are not sources in `trace` and distinct targets that are not targets in
+  `trace`.
+* `OracleComp.PermutationConditioning.install p program`: post-compose `p` with one swap per edge
+  of `program`, from left to right.
+
+## Main statements
+
+* `OracleComp.PermutationConditioning.map_answer_uniformExtensions`: the answer of a uniform
+  extension at a fresh input is a uniform unused output.
+* `OracleComp.PermutationConditioning.uniformExtensions_eq_bind_fibers`: a uniform extension is
+  a uniform answer followed by a uniform extension with that answer.
+* `OracleComp.PermutationConditioning.map_inverse_uniformExtensions`: inverting a uniform
+  extension gives a uniform extension of the reversed trace.
+* `OracleComp.PermutationConditioning.map_swap_uniformPermutations`: one swap sends a uniform
+  extension of the trace to a uniform extension of the trace with one fresh edge.
+* `OracleComp.PermutationConditioning.map_install_uniformPermutations`: `install` sends a uniform
+  extension of the trace to a uniform extension of the trace with a list of fresh edges.
+
+## Implementation notes
+
+Samplers are `ProbComp`s. Equalities of laws are stated for `𝒟[·]` under the discrete σ-algebra
+on the sampled type. A trace may repeat an edge. The order and repetition of edges do not change
+the uniform law (`uniformPermutations_congr`).
 -/
 
 public section
@@ -53,12 +94,13 @@ abbrev UnusedInputs (trace : List (α × α)) :=
 abbrev UnusedOutputs (trace : List (α × α)) :=
   {y : α // ∀ edge ∈ trace, y ≠ edge.2}
 
-/-- A fresh forward query can only return an unused output. -/
+/-- The output `p x` of an extension `p` at an input `x` that the trace does not constrain,
+as an unused output. It lies outside the trace because `p` is injective. -/
 @[expose] def answer (trace : List (α × α)) (x : UnusedInputs trace) (p : Extensions trace) :
     UnusedOutputs trace :=
-  ⟨p.1 x.1, by
+  ⟨p.val x.val, by
     intro edge hedge heq
-    exact x.2 edge hedge (p.1.injective (heq.trans (p.2 edge hedge).symm))⟩
+    exact x.property edge hedge (p.val.injective (heq.trans (p.property edge hedge).symm))⟩
 
 section Swap
 
@@ -67,11 +109,11 @@ variable [DecidableEq α]
 /-- Swapping unused outputs preserves the trace constraints. -/
 @[expose] def swapOutputs (trace : List (α × α)) (y z : UnusedOutputs trace)
     (p : Extensions trace) : Extensions trace :=
-  ⟨p.1.trans (Equiv.swap y.1 z.1), by
+  ⟨p.val.trans (Equiv.swap y.val z.val), by
     intro edge hedge
-    change Equiv.swap y.1 z.1 (p.1 edge.1) = edge.2
-    rw [p.2 edge hedge]
-    exact Equiv.swap_apply_of_ne_of_ne (y.2 edge hedge).symm (z.2 edge hedge).symm⟩
+    change Equiv.swap y.val z.val (p.val edge.1) = edge.2
+    rw [p.property edge hedge]
+    exact Equiv.swap_apply_of_ne_of_ne (y.property edge hedge).symm (z.property edge hedge).symm⟩
 
 /-- Swapping the same two unused outputs twice restores the extension. -/
 theorem swapOutputs_involutive (trace : List (α × α)) (y z : UnusedOutputs trace) :
@@ -80,7 +122,7 @@ theorem swapOutputs_involutive (trace : List (α × α)) (y z : UnusedOutputs tr
   apply Subtype.ext
   apply Equiv.ext
   intro a
-  exact Equiv.swap_apply_self y.1 z.1 (p.1 a)
+  exact Equiv.swap_apply_self y.val z.val (p.val a)
 
 end Swap
 
@@ -92,40 +134,42 @@ theorem answer_surjective (trace : List (α × α)) (x : UnusedInputs trace)
   intro y
   refine ⟨swapOutputs trace (answer trace x p) y p, ?_⟩
   apply Subtype.ext
-  exact Equiv.swap_apply_left (p.1 x.1) y.1
+  exact Equiv.swap_apply_left (p.val x.val) y.val
 
 /-- The fiber of extensions giving one particular unused answer. -/
 abbrev AnswerFiber (trace : List (α × α)) (x : UnusedInputs trace)
     (y : UnusedOutputs trace) := {p : Extensions trace // answer trace x p = y}
 
-/-- Equal-size answer fibers are related by swapping the two unused outputs. -/
+/-- Post-composing with the swap of the unused outputs `y` and `z` maps the extensions that
+answer `x` with `y` bijectively onto those that answer `x` with `z`. Hence all answer fibers
+have the same size (`card_answerFiber_eq`). -/
 @[expose] def answerFiberEquiv [DecidableEq α] (trace : List (α × α)) (x : UnusedInputs trace)
     (y z : UnusedOutputs trace) : AnswerFiber trace x y ≃ AnswerFiber trace x z where
-  toFun p := ⟨swapOutputs trace y z p.1, by
+  toFun p := ⟨swapOutputs trace y z p.val, by
     apply Subtype.ext
-    change Equiv.swap y.1 z.1 (p.1.1 x.1) = z.1
-    rw [show p.1.1 x.1 = y.1 from congrArg Subtype.val p.2]
-    exact Equiv.swap_apply_left y.1 z.1⟩
-  invFun p := ⟨swapOutputs trace y z p.1, by
+    change Equiv.swap y.val z.val (p.val.val x.val) = z.val
+    rw [show p.val.val x.val = y.val from congrArg Subtype.val p.property]
+    exact Equiv.swap_apply_left y.val z.val⟩
+  invFun p := ⟨swapOutputs trace y z p.val, by
     apply Subtype.ext
-    change Equiv.swap y.1 z.1 (p.1.1 x.1) = y.1
-    rw [show p.1.1 x.1 = z.1 from congrArg Subtype.val p.2]
-    exact Equiv.swap_apply_right y.1 z.1⟩
-  left_inv p := Subtype.ext (swapOutputs_involutive trace y z p.1)
-  right_inv p := Subtype.ext (swapOutputs_involutive trace y z p.1)
+    change Equiv.swap y.val z.val (p.val.val x.val) = y.val
+    rw [show p.val.val x.val = z.val from congrArg Subtype.val p.property]
+    exact Equiv.swap_apply_right y.val z.val⟩
+  left_inv p := Subtype.ext (swapOutputs_involutive trace y z p.val)
+  right_inv p := Subtype.ext (swapOutputs_involutive trace y z p.val)
 
 /-- Conditioning on an answer is exactly adding that forward edge to the trace. -/
 @[expose] def answerFiberEquivExtended (trace : List (α × α)) (x : UnusedInputs trace)
     (y : UnusedOutputs trace) :
-    AnswerFiber trace x y ≃ Extensions ((x.1, y.1) :: trace) where
-  toFun p := ⟨p.1.1, by
+    AnswerFiber trace x y ≃ Extensions ((x.val, y.val) :: trace) where
+  toFun p := ⟨p.val.val, by
     intro edge hedge
     rcases List.mem_cons.mp hedge with rfl | hedge
-    · exact congrArg Subtype.val p.2
-    · exact p.1.2 edge hedge⟩
-  invFun p := ⟨⟨p.1, fun edge hedge => p.2 edge (List.mem_cons_of_mem _ hedge)⟩, by
+    · exact congrArg Subtype.val p.property
+    · exact p.val.property edge hedge⟩
+  invFun p := ⟨⟨p.val, fun edge hedge => p.property edge (List.mem_cons_of_mem _ hedge)⟩, by
     apply Subtype.ext
-    exact p.2 (x.1, y.1) (List.mem_cons_self ..)⟩
+    exact p.property (x.val, y.val) (List.mem_cons_self ..)⟩
   left_inv _ := rfl
   right_inv _ := rfl
 
@@ -136,25 +180,28 @@ theorem unusedOutputs_nonempty (trace : List (α × α)) (x : UnusedInputs trace
 
 /-! ## Programming a fixed fresh edge -/
 
-/-- Install a fixed fresh edge by the output swap of one step of `install`. -/
+/-- Program the fresh edge `(x, y)` into an extension `p`: post-compose `p` with the swap of
+`p x` and `y`. The result maps `x` to `y` and still satisfies the trace. It is one step of
+`install`. -/
 @[expose] def programExtension [DecidableEq α] (trace : List (α × α)) (x : UnusedInputs trace)
-    (y : UnusedOutputs trace) (p : Extensions trace) : Extensions ((x.1, y.1) :: trace) :=
+    (y : UnusedOutputs trace) (p : Extensions trace) : Extensions ((x.val, y.val) :: trace) :=
   answerFiberEquivExtended trace x y
     ⟨swapOutputs trace (answer trace x p) y p, by
       apply Subtype.ext
-      exact Equiv.swap_apply_left (p.1 x.1) y.1⟩
+      exact Equiv.swap_apply_left (p.val x.val) y.val⟩
 
 /-- A fresh edge can always be appended to a satisfiable trace. -/
 theorem extensions_cons_nonempty (trace : List (α × α)) (x : UnusedInputs trace)
     (y : UnusedOutputs trace) (htrace : Nonempty (Extensions trace)) :
-    Nonempty (Extensions ((x.1, y.1) :: trace)) := by
+    Nonempty (Extensions ((x.val, y.val) :: trace)) := by
   classical
   exact htrace.map (programExtension trace x y)
 
 /-! ## Fixed fresh programs -/
 
-/-- Sources and targets are each distinct and avoid the corresponding side of the old trace.
-Sources may equal targets, including targets of other programmed edges. -/
+/-- The edges of `program` can be programmed into extensions of `trace`: their sources are
+distinct and are not sources in `trace`, and their targets are distinct and are not targets in
+`trace`. A source may equal a target, including the target of another programmed edge. -/
 structure FreshProgram (trace program : List (α × α)) : Prop where
   /-- The programmed sources are pairwise distinct. -/
   sourcesNodup : (program.map Prod.fst).Nodup
@@ -185,8 +232,8 @@ theorem FreshProgram.tail {trace rest : List (α × α)} {edge : α × α}
 /-- Reordering or repeating identical trace constraints does not change the extension space. -/
 @[expose] def extensionsEquivOfMemIff (trace other : List (α × α))
     (h : ∀ edge, edge ∈ trace ↔ edge ∈ other) : Extensions trace ≃ Extensions other where
-  toFun p := ⟨p.1, fun edge hedge => p.2 edge ((h edge).mpr hedge)⟩
-  invFun p := ⟨p.1, fun edge hedge => p.2 edge ((h edge).mp hedge)⟩
+  toFun p := ⟨p.val, fun edge hedge => p.property edge ((h edge).mpr hedge)⟩
+  invFun p := ⟨p.val, fun edge hedge => p.property edge ((h edge).mp hedge)⟩
   left_inv _ := rfl
   right_inv _ := rfl
 
@@ -213,7 +260,8 @@ section Uniform
 
 variable [DecidableEq α] [Fintype α]
 
-/-- Uniform sampling among permutations extending the recorded edges. -/
+/-- Sample a uniform extension of `trace`: a uniform permutation conditioned on mapping every
+edge's source to its target. -/
 @[expose] def uniformExtensions (trace : List (α × α)) (htrace : Nonempty (Extensions trace)) :
     ProbComp (Extensions trace) :=
   letI := htrace
@@ -319,13 +367,13 @@ theorem uniformExtensions_eq_bind_fibers (trace : List (α × α)) (x : UnusedIn
 /-- Inversion turns extensions of a forward trace into extensions of its reversed edges. -/
 @[expose] def inverseExtensionsEquiv (trace : List (α × α)) :
     Extensions trace ≃ Extensions (trace.map Prod.swap) where
-  toFun p := ⟨p.1.symm, by
+  toFun p := ⟨p.val.symm, by
     intro edge hedge
     obtain ⟨original, horiginal, rfl⟩ := List.mem_map.mp hedge
-    exact p.1.symm_apply_eq.mpr (p.2 original horiginal).symm⟩
-  invFun p := ⟨p.1.symm, by
+    exact p.val.symm_apply_eq.mpr (p.property original horiginal).symm⟩
+  invFun p := ⟨p.val.symm, by
     intro edge hedge
-    exact p.1.symm_apply_eq.mpr (p.2 edge.swap (List.mem_map.mpr ⟨edge, hedge, rfl⟩)).symm⟩
+    exact p.val.symm_apply_eq.mpr (p.property edge.swap (List.mem_map.mpr ⟨edge, hedge, rfl⟩)).symm⟩
   left_inv _ := rfl
   right_inv _ := rfl
 
@@ -349,26 +397,26 @@ to the uniform distribution of extensions with that fixed new edge. -/
 theorem map_programExtension_uniformAnswerFiber (trace : List (α × α))
     (x : UnusedInputs trace) (htrace : Nonempty (Extensions trace))
     (y z : UnusedOutputs trace) :
-    (letI : MeasurableSpace (Extensions ((x.1, z.1) :: trace)) := ⊤
+    (letI : MeasurableSpace (Extensions ((x.val, z.val) :: trace)) := ⊤
     𝒟[programExtension trace x z <$> uniformAnswerFiber trace x htrace y] =
-      𝒟[uniformExtensions ((x.1, z.1) :: trace)
+      𝒟[uniformExtensions ((x.val, z.val) :: trace)
         (extensions_cons_nonempty trace x z htrace)]) := by
   classical
-  let : MeasurableSpace (Extensions ((x.1, z.1) :: trace)) := ⊤
+  let : MeasurableSpace (Extensions ((x.val, z.val) :: trace)) := ⊤
   let _ := OracleComp.UniformPreimage.preimage_nonempty (answer trace x)
     (answer_surjective trace x htrace) y
   let _ : SampleableType (AnswerFiber trace x y) := SampleableType.ofFintype _
   let _ := extensions_cons_nonempty trace x z htrace
-  let _ := SampleableType.ofFintype (Extensions ((x.1, z.1) :: trace))
+  let _ := SampleableType.ofFintype (Extensions ((x.val, z.val) :: trace))
   let e := (answerFiberEquiv trace x y z).trans (answerFiberEquivExtended trace x z)
-  have he : (fun p : AnswerFiber trace x y => programExtension trace x z p.1) = e := by
+  have he : (fun p : AnswerFiber trace x y => programExtension trace x z p.val) = e := by
     funext p
     apply Subtype.ext
-    change p.1.1.trans (Equiv.swap (p.1.1 x.1) z.1) =
-      p.1.1.trans (Equiv.swap y.1 z.1)
-    rw [show p.1.1 x.1 = y.1 from congrArg Subtype.val p.2]
+    change p.val.val.trans (Equiv.swap (p.val.val x.val) z.val) =
+      p.val.val.trans (Equiv.swap y.val z.val)
+    rw [show p.val.val x.val = y.val from congrArg Subtype.val p.property]
   change 𝒟[programExtension trace x z <$> (Subtype.val <$>
-    ($ᵗ (AnswerFiber trace x y)))] = 𝒟[$ᵗ (Extensions ((x.1, z.1) :: trace))]
+    ($ᵗ (AnswerFiber trace x y)))] = 𝒟[$ᵗ (Extensions ((x.val, z.val) :: trace))]
   rw [Functor.map_map, he]
   exact (SampleableType.map_uniformSample_evalDistEq_of_bijective e.bijective).evalDist_eq
 
@@ -376,22 +424,22 @@ theorem map_programExtension_uniformAnswerFiber (trace : List (α × α))
 theorem map_programExtension_uniformExtensions (trace : List (α × α))
     (x : UnusedInputs trace) (y : UnusedOutputs trace)
     (htrace : Nonempty (Extensions trace)) :
-    (letI : MeasurableSpace (Extensions ((x.1, y.1) :: trace)) := ⊤
+    (letI : MeasurableSpace (Extensions ((x.val, y.val) :: trace)) := ⊤
     𝒟[programExtension trace x y <$> uniformExtensions trace htrace] =
-      𝒟[uniformExtensions ((x.1, y.1) :: trace)
+      𝒟[uniformExtensions ((x.val, y.val) :: trace)
         (extensions_cons_nonempty trace x y htrace)]) := by
-  let : MeasurableSpace (Extensions ((x.1, y.1) :: trace)) := ⊤
+  let : MeasurableSpace (Extensions ((x.val, y.val) :: trace)) := ⊤
   let : MeasurableSpace (UnusedOutputs trace) := ⊤
   rw [map_eq_bind_pure_comp,
     ((evalDistEq_iff_evalDist_eq.mpr
       (uniformExtensions_eq_bind_fibers trace x htrace)).bind_left _).evalDist_eq,
-    bind_assoc, evalDist_bind_congr _ _ (fun _ => uniformExtensions ((x.1, y.1) :: trace)
+    bind_assoc, evalDist_bind_congr _ _ (fun _ => uniformExtensions ((x.val, y.val) :: trace)
       (extensions_cons_nonempty trace x y htrace)) fun z => by
         rw [← map_eq_bind_pure_comp]
         exact map_programExtension_uniformAnswerFiber trace x htrace z y,
     _root_.evalDist_bind_const, measure_univ, one_smul]
 
-/-- Uniform trace extensions viewed as a distribution on the underlying permutations. -/
+/-- A uniform extension of `trace`, returned as a permutation of `α`. -/
 @[expose] def uniformPermutations (trace : List (α × α)) (htrace : Nonempty (Extensions trace)) :
     ProbComp (Equiv.Perm α) := Subtype.val <$> uniformExtensions trace htrace
 
@@ -418,8 +466,8 @@ theorem map_swap_uniformPermutations (trace : List (α × α))
     (x : UnusedInputs trace) (y : UnusedOutputs trace)
     (htrace : Nonempty (Extensions trace)) :
     (letI : MeasurableSpace (Equiv.Perm α) := ⊤
-    𝒟[(fun p => p.trans (Equiv.swap (p x.1) y.1)) <$> uniformPermutations trace htrace] =
-      𝒟[uniformPermutations ((x.1, y.1) :: trace)
+    𝒟[(fun p => p.trans (Equiv.swap (p x.val) y.val)) <$> uniformPermutations trace htrace] =
+      𝒟[uniformPermutations ((x.val, y.val) :: trace)
         (extensions_cons_nonempty trace x y htrace)]) := by
   let : MeasurableSpace (Equiv.Perm α) := ⊤
   have h := ((evalDistEq_iff_evalDist_eq.mpr
@@ -431,13 +479,15 @@ end Uniform
 
 /-! ## Sequential programming of a fixed fresh program -/
 
-/-- Install a list of edges by left-to-right output swaps. -/
+/-- Program the edges of a list into `p` from left to right: for each edge `(x, y)`,
+post-compose the current permutation with the swap of its value at `x` and `y`. -/
 @[expose] def install [DecidableEq α] : Equiv.Perm α → List (α × α) → Equiv.Perm α
   | p, [] => p
   | p, edge :: rest => install (p.trans (Equiv.swap (p edge.1) edge.2)) rest
 
-/-- Sequential swaps map uniform extensions of the original trace to uniform extensions of
-the trace with the complete fixed program appended. No source-target disjointness is required. -/
+/-- Programming the edges of a fresh `program` (`FreshProgram`) into a uniform extension of
+`trace` with `install` gives a uniform extension of `trace ++ program`. The sources need not be
+disjoint from the targets. -/
 theorem map_install_uniformPermutations [DecidableEq α] [Fintype α] (trace program : List (α × α))
     (h : FreshProgram trace program) (htrace : Nonempty (Extensions trace)) :
     (letI : MeasurableSpace (Equiv.Perm α) := ⊤
@@ -454,7 +504,7 @@ theorem map_install_uniformPermutations [DecidableEq α] [Fintype α] (trace pro
     let hcons := extensions_cons_nonempty trace x y htrace
     calc
       𝒟[(fun p => install p (edge :: rest)) <$> uniformPermutations trace htrace] =
-          𝒟[(fun p => install p rest) <$> ((fun p => p.trans (Equiv.swap (p x.1) y.1)) <$>
+          𝒟[(fun p => install p rest) <$> ((fun p => p.trans (Equiv.swap (p x.val) y.val)) <$>
             uniformPermutations trace htrace)] := by
         rw [Functor.map_map]
         rfl

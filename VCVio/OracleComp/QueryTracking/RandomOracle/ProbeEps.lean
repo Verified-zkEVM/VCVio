@@ -12,10 +12,8 @@ public import VCVio.OracleComp.EvalDist.Measure
 # ε-Cell First-Fire Bound
 
 This file develops the *first-fire bound* for a hidden value drawn from an arbitrary sampler
-`oa : ProbComp R` whose every outcome has probability at most `ε`. Where the uniform development
-(`FirstFire.lean`) charges a state-dependent `1 / (|R| - S.card)` per genuine read and needs an
-exact telescope to fold the growing exclusion sets, the ε-development charges a single uniform `ε`
-per read, valid in *every* state. The first-fire telescope collapses to a plain union bound: an
+`oa : ProbComp R` whose every outcome has probability at most `ε`. The file charges the same `ε`
+to every read, valid in *every* state, which makes the first-fire bound a plain union bound: an
 adaptive `q`-read strategy fires with probability at most `q · ε`.
 
 ## The model
@@ -52,7 +50,8 @@ variable {R : Type}
 
 /-! ## Iterated draws: the explicit front-block key list
 
-Stage A defers a *single* output-irrelevant draw. `drawList` lifts this to `n` interleaved draws
+`OracleComp.prEvent_bind_fire_eq_defer`, later in this file, defers a *single*
+output-irrelevant draw. `drawList` lifts this to `n` interleaved draws
 by collecting them into an explicit front block: draw a list of `n` independent keys up front,
 against which a run's hidden draws can be exhibited and then charged by the abstract
 `hiddenReadList` union bound. -/
@@ -102,26 +101,8 @@ theorem readMany_true_iff (w : R) (q : ℕ) (σ : List Bool → R) :
   induction q generalizing σ with
   | zero => simp [readMany]
   | succ q ih =>
-    rw [readMany]
-    simp only [Bool.or_eq_true, decide_eq_true_eq]
-    constructor
-    · rintro (h | h)
-      · exact ⟨0, Nat.succ_pos q, by simpa using h.symm⟩
-      · by_cases hhead : σ [] = w
-        · exact ⟨0, Nat.succ_pos q, hhead.symm⟩
-        · rw [decide_eq_false (by simpa using hhead)] at h
-          obtain ⟨j, hj, hwj⟩ := (ih (fun h => σ (false :: h))).1 h
-          exact ⟨j + 1, Nat.succ_lt_succ hj, by simpa [List.replicate_succ] using hwj⟩
-    · rintro ⟨j, hj, hwj⟩
-      cases j with
-      | zero => left; simpa using hwj.symm
-      | succ j =>
-        by_cases hhead : σ [] = w
-        · exact Or.inl hhead
-        · refine Or.inr ?_
-          rw [decide_eq_false (by simpa using hhead)]
-          exact (ih (fun h => σ (false :: h))).2
-            ⟨j, Nat.lt_of_succ_lt_succ hj, by simpa [List.replicate_succ] using hwj⟩
+    rw [readMany, Nat.exists_lt_succ_left]
+    by_cases h : σ [] = w <;> simp [h, eq_comm (a := w), ih, List.replicate_succ]
 
 /-- **Hidden-target adaptive first-fire bound.** A FIXED target `w ← oa` drawn **once** and probed
 by `q` adaptive reads fires with probability at most `q · ε`, whenever every outcome of `oa` has
@@ -131,14 +112,9 @@ union of the `q` fixed singletons `{w = σ (replicate j false)}`, each of mass a
 theorem prEvent_hiddenReadMany_le {oa : ProbComp R} {ε : ℝ≥0∞}
     (hε : ∀ r : R, Pr{let w ← oa}[w = r] ≤ ε) (q : ℕ) (σ : List Bool → R) :
     Pr{let b ← hiddenReadMany oa q σ}[b = true] ≤ (q : ℝ≥0∞) * ε := by
-  calc Pr{let b ← hiddenReadMany oa q σ}[b = true]
-      = Pr{let w ← oa}[∃ j ∈ Finset.range q, w = σ (List.replicate j false)] := by
-        simp only [hiddenReadMany, prEvent_norm]
-        exact prEvent_congr _ _ _ fun w => by simp [readMany_true_iff]
-    _ ≤ ∑ j ∈ Finset.range q, Pr{let w ← oa}[w = σ (List.replicate j false)] :=
-        prEvent_exists_finset_le _ _ _
-    _ ≤ ∑ _j ∈ Finset.range q, ε := Finset.sum_le_sum fun j _ => hε _
-    _ = (q : ℝ≥0∞) * ε := by rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+  simp only [hiddenReadMany, prEvent_norm, readMany_true_iff]
+  simpa using prEvent_exists_finset_le_card_mul (Finset.range q) oa
+    (fun j w => w = σ (List.replicate j false)) fun _ _ => hε _
 
 /-- The multi-key fixed-target game: a list `ws` of hidden keys, each probed by the same `q`
 adaptive reads; fires iff some read hits some key. Used to model the eager ghost run, whose ghost
@@ -148,8 +124,8 @@ noncomputable def readManyList (ws : List R) (q : ℕ) (σ : List Bool → R) : 
 
 /-- The list game fires iff some individual key's game fires. -/
 theorem readManyList_true_iff (ws : List R) (q : ℕ) (σ : List Bool → R) :
-    readManyList ws q σ = true ↔ ∃ w ∈ ws, readMany w q σ = true := by
-  simp [readManyList, List.any_eq_true]
+    readManyList ws q σ = true ↔ ∃ w ∈ ws, readMany w q σ = true :=
+  List.any_eq_true
 
 /-- The probabilistic multi-key game: draw `n` hidden targets independently from `oa`, one per
 rejected signing attempt, and probe each by the same `q` adaptive reads; fire iff some read hits
@@ -183,7 +159,7 @@ theorem prEvent_hiddenReadList_le {oa : ProbComp R} {ε : ℝ≥0∞}
           prEvent_bind_le_prEvent_add _ _ (fun w => readMany w q σ = true) _ fun w hw => by
             rw [Bool.not_eq_true] at hw
             simpa only [hw, Bool.false_or, bind_pure] using ih
-      _ ≤ (q : ℝ≥0∞) * ε + (n : ℝ≥0∞) * ((q : ℝ≥0∞) * ε) := add_le_add hhead le_rfl
+      _ ≤ (q : ℝ≥0∞) * ε + (n : ℝ≥0∞) * ((q : ℝ≥0∞) * ε) := by gcongr
       _ = (↑(n + 1) : ℝ≥0∞) * ((q : ℝ≥0∞) * ε) := by push_cast; ring
 
 /-! ## Averaging the key count and the run-factorization bridge
@@ -237,13 +213,11 @@ a single hidden draw out of an arbitrary run when that draw is used *only output
 i.e. it influences neither the run's visible output nor the read points, only the boolean "fire"
 flag computed by membership tests against an adaptive read sequence.
 
-The key observation (cf. `ghostHybridImpl_proj_trans`: the ghost cache is a per-step deterministic
-projection of the single ghost-blind run, and the read answer is independent of the ghost value) is
-that such a draw can be *deferred* past its continuation. Concretely, a run `oa >>= k` whose
-continuation `k w` is built from a `w`-free generator `gen` (producing both the visible output and
-the read strategy) with `w` entering only through `readMany w q σ`, has its fire-marginal equal to
-that of the deferred game `gen >>= fun p => oa >>= fun w => …`. Each generated branch is then a
-`hiddenReadMany` game on a *fixed* strategy `p.2`, charged `q · ε` by
+The key observation is that such a draw can be *deferred* past its continuation. Concretely, a
+run `oa >>= k` whose continuation `k w` is built from a `w`-free generator `gen` (producing both
+the visible output and the read strategy) with `w` entering only through `readMany w q σ`, has its
+fire-marginal equal to that of the deferred game `gen >>= fun p => oa >>= fun w => …`. Each
+generated branch is then a `hiddenReadMany` game on a *fixed* strategy `p.2`, charged `q · ε` by
 `prEvent_hiddenReadMany_le`. This converts "front-load the draw across the opaque continuation"
 into a local `bind`-commutation, the tractable route. -/
 
@@ -260,9 +234,7 @@ theorem prEvent_bind_fire_eq_defer {α : Type} (oa : ProbComp R)
       = Pr{let z ← gen >>= fun p => oa >>= fun w =>
           (pure (p.1, readMany w q p.2) : ProbComp (α × Bool))}[z.2 = true] := by
   rw [show k = fun w => gen >>= fun p => pure (p.1, readMany w q p.2) from funext hk]
-  refine (evalDistEq_iff_evalDist_eq.mpr ?_).prEvent_eq _
-  let : MeasurableSpace (α × Bool) := ⊤
-  exact OracleComp.evalDist_bind_bind_swap _ _ _
+  exact (OracleComp.EvalDistEq.bind_bind_swap _ _ _).prEvent_eq _
 
 /-- **Single output-irrelevant draw first-fire bound (structural form).** A run `oa >>= k` that
 draws one hidden value `w ← oa` (each outcome of mass at most `ε`) and feeds it to a continuation

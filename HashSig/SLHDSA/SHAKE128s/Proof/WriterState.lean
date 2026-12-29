@@ -61,7 +61,7 @@ theorem run_simulateQ_withAddCost {ι : Type} {spec : OracleSpec ι} {ω : Type}
   | query_bind queried next ih =>
     rw [simulateQ_bind, simulateQ_spec_query, WriterT.run_bind, run_withAddCost_apply,
       simulateQ_bind, simulateQ_spec_query, WriterT.run_bind, addCostOracle,
-      run_withAddCost_apply, QueryImpl.ofLift_apply, simulateQ_bind, simulateQ_map,
+      run_withAddCost_apply, QueryImpl.id'_apply, simulateQ_bind, simulateQ_map,
       simulateQ_spec_query, bind_map_left, bind_map_left]
     refine bind_congr fun value => ?_
     simp only []

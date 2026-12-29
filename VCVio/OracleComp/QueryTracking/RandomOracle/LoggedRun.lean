@@ -8,6 +8,7 @@ module
 public import VCVio.OracleComp.QueryTracking.RandomOracle.FreshQuery
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.ProgramLogic.Unary.HoareTriple
+import VCVio.OracleComp.QueryTracking.CachingLoggingOracle
 
 /-!
 # Logged runs of interleaved private sampling and a cached random oracle
@@ -220,66 +221,19 @@ theorem randomOracleLoggedRun_project [DecidableEq D]
     (oa : OracleComp (unifSpec + ofFn R) α)
     (cache : (ofFn R).QueryCache) :
     (fun z => (z.1.1, z.2)) <$> randomOracleLoggedRun oa cache =
-      (simulateQ (ofFn R).romImpl oa).run cache := by
-  induction oa using OracleComp.inductionOn generalizing cache with
-  | pure a =>
-      simp [randomOracleLoggedRun]
-  | query_bind t k ih =>
-      cases t with
-      | inl n =>
-          have hleft :
-              (fun z => (z.1.1, z.2)) <$>
-                  randomOracleLoggedRun (liftM ((unifSpec + ofFn R).query (.inl n)) >>= k)
-                    cache =
-                ((unifSpec.passthrough : QueryImpl unifSpec
-                  (WriterT (QueryLog (ofFn R))
-                    (StateT (ofFn R).QueryCache ProbComp))) n).run.run cache >>= fun p =>
-                  (fun z => (z.1.1, z.2)) <$> randomOracleLoggedRun (k p.1.1) p.2 := by
-            simp [randomOracleLoggedRun, WriterT.run_bind,
-              StateT.run_bind]
-          have hright :
-              (simulateQ (ofFn R).romImpl
-                (liftM ((unifSpec + ofFn R).query (.inl n)) >>= k)).run cache =
-                (unifFwdImpl (ofFn R) n).run cache >>= fun p =>
-                  (simulateQ (ofFn R).romImpl (k p.1)).run p.2 := by
-            simp [StateT.run_bind]
-          rw [hleft, hright]
-          have hfirst :
-              ((unifSpec.passthrough : QueryImpl unifSpec
-                (WriterT (QueryLog (ofFn R))
-                  (StateT (ofFn R).QueryCache ProbComp))) n).run.run cache =
-                (fun u => ((u, ([] : QueryLog (ofFn R))), cache)) <$>
-                  (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp) n) := rfl
-          simp only [QueryImpl.liftTarget_apply, QueryImpl.id'_apply] at hfirst
-          simp only [QueryImpl.liftTarget_apply, QueryImpl.id'_apply]
-          rw [hfirst]
-          have hforward :
-              (unifFwdImpl (ofFn R) n).run cache =
-                (fun u => (u, cache)) <$>
-                  (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp) n) := rfl
-          rw [hforward]
-          simp only [bind_map_left]
-          apply bind_congr
-          intro u
-          simpa only [randomOracleLoggedRun, QueryImpl.passthrough_add] using ih u cache
-      | inr t =>
-          have hleft :
-              (fun z => (z.1.1, z.2)) <$>
-                  randomOracleLoggedRun (liftM ((unifSpec + ofFn R).query (.inr t)) >>= k)
-                    cache =
-                ((ofFn R).randomOracle t).run cache >>= fun p =>
-                  (fun z => (z.1.1, z.2)) <$> randomOracleLoggedRun (k p.1) p.2 := by
-            simp [randomOracleLoggedRun, WriterT.run_bind,
-              StateT.run_bind]
-          have hright :
-              (simulateQ (ofFn R).romImpl
-                (liftM ((unifSpec + ofFn R).query (.inr t)) >>= k)).run cache =
-                ((ofFn R).randomOracle t).run cache >>= fun p =>
-                  (simulateQ (ofFn R).romImpl (k p.1)).run p.2 := by
-            simp [StateT.run_bind]
-          rw [hleft, hright]
-          apply bind_congr
-          intro p
-          exact ih p.1 p.2
+      (simulateQ (ofFn R).romImpl oa).run cache :=
+  map_run_simulateQ_passthrough_add_withLogging (ofFn R).randomOracle oa cache
+
+/-- A key cached at the end of a fixed-table run was cached at the start or appears in the log. -/
+theorem cache_ne_none_or_mem_freshKeysOfLog_of_mem_support_fixedTableLoggedRun [DecidableEq D]
+    (g : ∀ d, R d) (program : OracleComp (unifSpec + ofFn R) α) (cache : (ofFn R).QueryCache)
+    {z : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache}
+    (hz : z ∈ support (fixedTableLoggedRun program g cache)) (q : D) (hq : z.2 q ≠ none) :
+    cache q ≠ none ∨ q ∈ freshKeysOfLog z.1.2 := by
+  have h := QueryImpl.isCached_of_mem_support_run_withCaching_withLogging
+    ((QueryImpl.ofFn g).liftTarget ProbComp) program cache hz q
+  simpa only [QueryCache.isCached, Bool.or_eq_true, Option.isSome_iff_ne_none,
+    QueryLog.wasQueried_eq_decide_mem_map_fst, decide_eq_true_eq, freshKeysOfLog, List.mem_toFinset]
+    using h.symm.trans (Option.isSome_iff_ne_none.mpr hq)
 
 end OracleComp

@@ -38,13 +38,8 @@ variable {A B R X : Type u}
 theorem evalWithAnswerFn_route (encode : A → B) (program : OracleComp (A →ₒ R) X)
     (table : B → R) :
     evalWithAnswerFn (QueryImpl.ofFn table) (route encode program) =
-      evalWithAnswerFn (QueryImpl.ofFn (table ∘ encode)) program := by
-  induction program using OracleComp.inductionOn with
-  | pure x => rfl
-  | query_bind a k ih =>
-      change evalWithAnswerFn (QueryImpl.ofFn table)
-        (.queryBind (encode a) fun r => route encode (k r)) = _
-      exact ih (table (encode a))
+      evalWithAnswerFn (QueryImpl.ofFn (table ∘ encode)) program :=
+  simulateQ_mapLens _ _ _
 
 end Structural
 
@@ -67,7 +62,9 @@ theorem evalDist_route_eager [Finite A] [Finite B] [Finite R] [Nonempty R]
   rw [← evalDist_map_of_discrete, ← evalDist_map_of_discrete, Functor.map_map] at hm
   exact hm
 
-/-- Injective input routing preserves the full output measure of an initially empty lazy oracle. -/
+/-- Injective input routing preserves the full output measure of an initially empty lazy oracle.
+`RandomOracleRouting.evalDistEq_run'_relabel` states the same law alongside uniform-sampling
+queries, with answers read through bijections and without finiteness assumptions. -/
 theorem evalDist_route_lazy [DecidableEq A] [DecidableEq B]
     [Finite A] [Finite B] [Finite R] [Nonempty R]
     [MeasurableSpace R] [MeasurableSingletonClass R] [MeasurableSpace X]

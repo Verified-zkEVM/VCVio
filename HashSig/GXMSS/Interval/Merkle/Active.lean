@@ -23,9 +23,9 @@ variable {h : ℕ}
 
 /-- The leaf at an active epoch is the hash of its endpoint vector. -/
 theorem leaf_isActive {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (e : Fin (2 ^ h)) (he : Epoch.IsActive I e) :
+    (e : Fin (2 ^ h)) (he : e ∈ I) :
     leaf P I pp xs fillers e.val = P.leafHash pp e (xs e) := by
   have hnot : ¬ Subtree.IsInactiveFrontier I 0 e.val := by
     simpa using Epoch.isActive_ancestor_not_isInactiveFrontier I e he 0
@@ -33,8 +33,8 @@ theorem leaf_isActive {PP T X H : Type} {w v : ℕ}
 
 /-- Every parent hash on an active path is the ordinary addressed pair hash. -/
 theorem node_isActive_ancestor {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
-    (fillers : Fillers I H) (e : Fin (2 ^ h)) (he : Epoch.IsActive I e)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
+    (fillers : Fillers I H) (e : Fin (2 ^ h)) (he : e ∈ I)
     (subtreeHeight : ℕ) (hl : subtreeHeight ≤ h) (left right : H) :
     node P I pp fillers subtreeHeight (e.val / 2 ^ subtreeHeight) left right =
       P.nodeHash pp ⟨subtreeHeight, by omega⟩
@@ -47,7 +47,7 @@ theorem node_isActive_ancestor {PP T X H : Type} {w v : ℕ}
 /-- Strictly above the frontier node of an inactive epoch, each node on the epoch's path is the
 pair hash of its children. -/
 theorem node_above_frontier {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (fillers : Fillers I H) (e : Fin (2 ^ h))
     (subtreeHeight : ℕ) (hlt : frontierLevel I e < subtreeHeight) (hle : subtreeHeight ≤ h)
     (left right : H) :
@@ -64,7 +64,7 @@ theorem node_above_frontier {PP T X H : Type} {w v : ℕ}
 
 /-- A finite mixed-tree path is the engine's leaf-first list. -/
 private theorem ofFn_authPath {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (e : Fin (2 ^ h)) :
     List.ofFn (authPath P I pp xs fillers e) =
@@ -76,7 +76,7 @@ private theorem ofFn_authPath {PP T X H : Type} {w v : ℕ}
 
 /-- Each mixed authentication-path entry is the digest of its exact sibling subtree. -/
 theorem authPath_eq_subtreeRoot {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (e : Fin (2 ^ h)) (z : Fin h) :
     authPath P I pp xs fillers e z = subtreeRoot P I pp xs fillers z.val
@@ -88,9 +88,9 @@ theorem authPath_eq_subtreeRoot {PP T X H : Type} {w v : ℕ}
 /-- For every active epoch, `HashInstance.recoverRoot` applied to its endpoint vector and
 mixed-tree `authPath` yields `root`, using the addressed pair-hash recurrence. -/
 theorem recoverRoot_authPath_isActive {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (e : Fin (2 ^ h)) (he : Epoch.IsActive I e) :
+    (e : Fin (2 ^ h)) (he : e ∈ I) :
     P.recoverRoot pp e (xs e) (authPath P I pp xs fillers e) =
       root P I pp xs fillers := by
   have hn : ∀ subtreeHeight, 0 < subtreeHeight → subtreeHeight ≤ h → ∀ l r,
@@ -114,7 +114,7 @@ theorem recoverRoot_authPath_isActive {PP T X H : Type} {w v : ℕ}
 /-- A maximal inactive subtree contributes exactly its sampled digest, irrespective of the
 complete start and endpoint arrays below it. -/
 theorem subtreeRoot_isInactiveFrontier {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (subtreeHeight subtreeIndex : ℕ)
     (hf : Subtree.IsInactiveFrontier I subtreeHeight subtreeIndex) :
@@ -132,10 +132,10 @@ theorem subtreeRoot_isInactiveFrontier {PP T X H : Type} {w v : ℕ}
 
 /-- A subtree whose parent meets the active interval ignores all inactive endpoint entries. -/
 private theorem subtreeRoot_eq_of_active_endpoints_eq {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (hactive : ∀ e, Epoch.IsActive I e → xs e = ys e)
-    (z i : ℕ) (hz : z ≤ h) (hspan : (i + 1) * 2 ^ z ≤ 2 ^ h)
+    (hactive : ∀ e, e ∈ I → xs e = ys e)
+    (z i : ℕ) (hspan : (i + 1) * 2 ^ z ≤ 2 ^ h)
     (hparent : ¬ Subtree.DisjointFromInterval I (z + 1) (i / 2)) :
     subtreeRoot P I pp xs fillers z i = subtreeRoot P I pp ys fillers z i := by
   induction z generalizing i with
@@ -143,11 +143,10 @@ private theorem subtreeRoot_eq_of_active_endpoints_eq {PP T X H : Type} {w v : �
     have hi : i < 2 ^ h := by simpa using hspan
     by_cases hd : Subtree.DisjointFromInterval I 0 i
     · have hf : Subtree.IsInactiveFrontier I 0 i :=
-        (Subtree.isInactiveFrontier_iff_expanded I 0 i).2
-          ⟨hz, hspan, hd, Or.inr hparent⟩
+        ⟨hd.height_lt hspan, hspan, hd, hparent⟩
       rw [subtreeRoot_isInactiveFrontier P I pp xs fillers 0 i hf,
         subtreeRoot_isInactiveFrontier P I pp ys fillers 0 i hf]
-    · have he : Epoch.IsActive I (⟨i, hi⟩ : Fin (2 ^ h)) := by
+    · have he : (⟨i, hi⟩ : Fin (2 ^ h)) ∈ I := by
         by_contra hn
         exact hd ((Subtree.disjointFromInterval_leaf_iff I ⟨i, hi⟩).2 hn)
       simp only [subtreeRoot, PerfectMerkleTree.merkleRoot_zero]
@@ -156,19 +155,12 @@ private theorem subtreeRoot_eq_of_active_endpoints_eq {PP T X H : Type} {w v : �
   | succ z ih =>
     by_cases hd : Subtree.DisjointFromInterval I (z + 1) i
     · have hf : Subtree.IsInactiveFrontier I (z + 1) i :=
-        (Subtree.isInactiveFrontier_iff_expanded I (z + 1) i).2
-          ⟨hz, hspan, hd, Or.inr hparent⟩
+        ⟨hd.height_lt hspan, hspan, hd, hparent⟩
       rw [subtreeRoot_isInactiveFrontier P I pp xs fillers (z + 1) i hf,
         subtreeRoot_isInactiveFrontier P I pp ys fillers (z + 1) i hf]
-    · have hp : 0 < 2 ^ z := by positivity
-      have hl : (2 * i + 1) * 2 ^ z ≤ 2 ^ h := by
-        rw [pow_succ] at hspan
-        nlinarith
-      have hr : (2 * i + 1 + 1) * 2 ^ z ≤ 2 ^ h := by
-        rw [pow_succ] at hspan
-        nlinarith
-      have hleft := ih (2 * i) (by omega) hl (by simpa using hd)
-      have hright := ih (2 * i + 1) (by omega) hr (by
+    · have hleft := ih (2 * i) (PerfectMerkleTree.left_child_fits hspan)
+        (by simpa using hd)
+      have hright := ih (2 * i + 1) (PerfectMerkleTree.right_child_fits hspan) (by
         have hi : (2 * i + 1) / 2 = i := by omega
         simpa only [hi] using hd)
       change node P I pp fillers (z + 1) i
@@ -179,14 +171,13 @@ private theorem subtreeRoot_eq_of_active_endpoints_eq {PP T X H : Type} {w v : �
 
 /-- The root depends only on the endpoint vectors at active epochs and on the fillers. -/
 theorem root_eq_of_active_endpoints_eq {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (hactive : ∀ e, Epoch.IsActive I e → xs e = ys e) :
+    (hactive : ∀ e, e ∈ I → xs e = ys e) :
     root P I pp xs fillers = root P I pp ys fillers := by
-  apply subtreeRoot_eq_of_active_endpoints_eq P I pp xs ys fillers hactive h 0 le_rfl
-    (by simp)
-  let first := I.first
-  have he : Epoch.IsActive I first := ⟨le_rfl, I.ordered⟩
+  apply subtreeRoot_eq_of_active_endpoints_eq P I pp xs ys fillers hactive h 0 (by simp)
+  let first := I.fst
+  have he : first ∈ I := ⟨le_rfl, I.fst_le_snd⟩
   have hi : first.val < 2 ^ (h + 1) := by
     have hf := first.isLt
     rw [pow_succ]
@@ -197,10 +188,10 @@ theorem root_eq_of_active_endpoints_eq {PP T X H : Type} {w v : ℕ}
 /-- An honest active authentication path ignores inactive endpoint entries, including entries
 strictly below an inactive frontier of positive height. -/
 theorem authPath_eq_of_active_endpoints_eq {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs ys : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
-    (hactive : ∀ e, Epoch.IsActive I e → xs e = ys e)
-    (e : Fin (2 ^ h)) (he : Epoch.IsActive I e) :
+    (hactive : ∀ e, e ∈ I → xs e = ys e)
+    (e : Fin (2 ^ h)) (he : e ∈ I) :
     authPath P I pp xs fillers e = authPath P I pp ys fillers e := by
   funext z
   rw [authPath_eq_subtreeRoot, authPath_eq_subtreeRoot]
@@ -215,7 +206,7 @@ theorem authPath_eq_of_active_endpoints_eq {PP T X H : Type} {w v : ℕ}
     split_ifs <;> omega
   obtain ⟨_, _, hbound⟩ := PerfectMerkleTree.ancestor_reachable e (z.val + 1) (by omega) (by omega)
   rw [hdiv, pow_succ] at hbound
-  apply subtreeRoot_eq_of_active_endpoints_eq P I pp xs ys fillers hactive z.val _ (by omega)
+  apply subtreeRoot_eq_of_active_endpoints_eq P I pp xs ys fillers hactive z.val _
   · nlinarith [Nat.mul_le_mul_right (2 ^ z.val) hs]
   · simpa only [hsib] using hparent
 

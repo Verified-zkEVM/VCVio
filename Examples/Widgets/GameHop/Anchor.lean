@@ -5,6 +5,13 @@ public meta import Lean.Data.Lsp.Utf16
 public meta import Lean.Server.Utils
 public import Examples.Widgets.GameHop.Model
 
+/-!
+# Resolving declaration anchors
+
+An `AnchorRef` names a declaration that a game-hop diagram refers to. This file resolves it to
+the source URI and range that the editor reveals, and gives the role label shown beside it.
+-/
+
 public meta section
 
 namespace VCVioWidgets

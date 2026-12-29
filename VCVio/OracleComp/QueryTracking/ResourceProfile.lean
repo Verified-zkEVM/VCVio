@@ -12,20 +12,36 @@ public import Mathlib.Data.Finsupp.Order
 /-!
 # Structured Resource Profiles
 
-This file defines a compositional resource profile for open computations.
-
+This file defines resource profiles for open computations, that is computations that call
+external capabilities, such as an adversary or a subroutine, whose cost is not yet known.
 A `ResourceProfile ω κ` separates two kinds of cost:
 
 - `intrinsic : ω`, the concrete runtime cost of the code itself;
-- `usage : κ →₀ ℕ`, a symbolic count of how often the code invokes each external capability.
+- `usage : κ →₀ ℕ`, the number of times the code calls each external capability `k : κ`.
 
-This split is useful for reduction proofs. We can first analyze an open reduction body in terms of
-its intrinsic overhead and interface usage, and only later instantiate those interface calls with
-the cost profiles of the adversaries or subroutines that implement them.
+This split is useful for reduction proofs. A reduction body is first analyzed by its own cost and
+its calls to the interface. Later, `ResourceProfile.instantiate` replaces each call by the profile
+of the adversary or subroutine that implements it, and `ResourceProfile.eval` turns a profile into
+a single cost once each capability has a price. Profiles are plain data: this file does not
+attach them to an `OracleComp` or say when a call is charged.
+
+## Main definitions
+
+* `ResourceProfile ω κ`: an intrinsic cost in `ω` and a call count for each capability in `κ`.
+* `ResourceProfile.eval c w`: the total cost `c.intrinsic + c.usage.sum (fun k n ↦ n • w k)` when
+  one call of capability `k` costs `w k`.
+* `ResourceProfile.instantiate c impl`: the profile obtained by replacing each call of `k` in `c`
+  by the profile `impl k`, keeping the intrinsic cost of `c`.
+
+## Main statements
+
+* `ResourceProfile.eval_instantiate`: evaluating an instantiated profile is evaluating the outer
+  profile with the evaluated implementations as prices.
+* `ResourceProfile.instantiate_assoc`: instantiating twice is instantiating once with the
+  composite implementations.
 -/
 
 @[expose] public section
-
 
 /-- Structured resource profile for open computations.
 
@@ -105,14 +121,8 @@ noncomputable instance [AddMonoid ω] : AddMonoid (ResourceProfile ω κ) where
   zero_add a := by ext <;> simp
   add_zero a := by ext <;> simp
   add_assoc a b c := by ext <;> simp [add_assoc]
-  nsmul_zero a := by
-    apply ResourceProfile.ext
-    · exact AddMonoid.nsmul_zero a.intrinsic
-    · exact AddMonoid.nsmul_zero a.usage
-  nsmul_succ n a := by
-    apply ResourceProfile.ext
-    · exact AddMonoid.nsmul_succ n a.intrinsic
-    · exact AddMonoid.nsmul_succ n a.usage
+  nsmul_zero a := ResourceProfile.ext (zero_nsmul a.intrinsic) (zero_nsmul a.usage)
+  nsmul_succ n a := ResourceProfile.ext (succ_nsmul a.intrinsic n) (succ_nsmul a.usage n)
 
 @[simp] lemma intrinsic_nsmul [AddMonoid ω] (n : ℕ) (a : ResourceProfile ω κ) :
     (n • a).intrinsic = n • a.intrinsic := rfl
@@ -153,11 +163,14 @@ instance [AddCommMonoid ω] [PartialOrder ω] [IsOrderedAddMonoid ω] :
     IsOrderedAddMonoid (ResourceProfile ω κ) where
   add_le_add_left _ _ hab _ := ⟨add_le_add_left hab.1 _, add_le_add_left hab.2 _⟩
 
-/-- Evaluate a structured resource profile against concrete per-capability costs. -/
+/-- The total cost of the profile `c` when one call of capability `k` costs `w k`: the intrinsic
+cost plus `n • w k` for each capability `k` called `n` times. -/
 def eval [AddCommMonoid ω] (c : ResourceProfile ω κ) (w : κ → ω) : ω :=
   c.intrinsic + c.usage.sum (fun k n ↦ n • w k)
 
-/-- Instantiate the symbolic capability usage in `c` with open implementations `impl`. -/
+/-- Replace each call of capability `k` in `c` by the profile `impl k` of its implementation,
+counted as many times as `c` calls `k`, and keep the intrinsic cost of `c`. The implementations
+may themselves call capabilities in `κ'`. -/
 noncomputable def instantiate [AddCommMonoid ω]
     (c : ResourceProfile ω κ) (impl : κ → ResourceProfile ω κ') :
     ResourceProfile ω κ' :=
@@ -283,19 +296,9 @@ profile, is the same as substituting the composite implementation
     (impl₂ : κ' → ResourceProfile ω κ'') :
     (c.instantiate impl₁).instantiate impl₂ =
       c.instantiate (fun k ↦ (impl₁ k).instantiate impl₂) := by
-  have hu : ∀ u : κ →₀ ℕ,
-      ((ofUsage (ω := ω) u).instantiate impl₁).instantiate impl₂ =
-        (ofUsage (ω := ω) u).instantiate (fun k ↦ (impl₁ k).instantiate impl₂) := fun u => by
-    induction u using Finsupp.induction with
-    | zero => simp [instantiate]
-    | @single_add a n u ha hn ih =>
-        have hsplit : ofUsage (ω := ω) (Finsupp.single a n + u) = single a n + ofUsage u := by
-          ext <;> simp [ofUsage, single]
-        simp only [hsplit, instantiate_add, instantiate_single, instantiate_nsmul, ih]
-  have hc : c = ofIntrinsic (κ := κ) c.intrinsic + ofUsage (ω := ω) c.usage := by
-    ext <;> simp [ofUsage]
-  rw [hc]
-  simp only [instantiate_add, instantiate_ofIntrinsic, hu]
+  refine (instantiate_add _ _ impl₂).trans (congrArg₂ _ (instantiate_ofIntrinsic _ _) ?_)
+  exact (map_finsuppSum (instantiateAddMonoidHom impl₂) _ _).trans
+    (Finsupp.sum_congr fun _ _ => instantiate_nsmul _ _ _)
 
 /-- Evaluating a purely intrinsic profile after instantiation leaves the intrinsic cost
 unchanged. -/
@@ -311,7 +314,7 @@ lemma eval_instantiate_ofUsage [AddCommMonoid ω]
     (u : κ →₀ ℕ) (impl : κ → ResourceProfile ω κ') (weights : κ' → ω) :
     ((ofUsage (ω := ω) u).instantiate impl).eval weights =
       (ofUsage (ω := ω) u).eval (fun k => (impl k).eval weights) := by
-  simp [instantiate_ofUsage, Finsupp.sum]
+  simp [Finsupp.sum]
 
 /-- Evaluating a resource profile after instantiating its symbolic capabilities is the same as
 evaluating the outer profile against the scalar costs induced by the implementations. -/
@@ -321,7 +324,8 @@ evaluating the outer profile against the scalar costs induced by the implementat
     (weights : κ' → ω) :
     (c.instantiate impl).eval weights =
       c.eval (fun k => (impl k).eval weights) := by
-  rw [show c = ofIntrinsic c.intrinsic + ofUsage c.usage by ext <;> simp [ofUsage],
-    instantiate_add, eval_add, eval_instantiate_ofIntrinsic, eval_instantiate_ofUsage, eval_add]
+  refine (eval_add _ _ weights).trans (congrArg₂ _ (eval_ofIntrinsic _ _) ?_)
+  exact (map_finsuppSum (evalAddMonoidHom weights) _ _).trans
+    (Finsupp.sum_congr fun _ _ => eval_nsmul _ _ _)
 
 end ResourceProfile

@@ -142,18 +142,7 @@ theorem phase_query_normalforms :
     have queryForward :
         (liftM (Native.query input) : OracleQuery Common (Native.Range input)) =
           Common.query (.inl input) := by
-      change (liftM (liftM (liftM (Native.query input) :
-        OracleQuery (unifSpec + (H + (Raw + O))) (Native.Range input)) :
-        OracleQuery (unifSpec + ((H + Raw) + O)) (Native.Range input)) :
-        OracleQuery Common (Native.Range input)) = _
-      rcases input with n | (typed | bytes)
-      · rw [OracleQuery.liftM_right_add_right_add_query,
-          OracleQuery.liftM_right_add_right_add_query, OracleQuery.liftM_add_assoc_query]
-      · simp only [OracleQuery.liftM_right_add_right_add_query,
-          OracleQuery.liftM_add_assoc_query, OracleQuery.liftM_add_right_query]
-      · simp only [OracleQuery.liftM_right_add_right_add_query,
-          OracleQuery.liftM_add_left_query, OracleQuery.liftM_add_right_query,
-          OracleQuery.liftM_add_assoc_query]
+      rcases input with n | (typed | bytes) <;> rfl
     have forward :
         (liftM (Native.query input) : OracleComp Common (Native.Range input)) =
           (liftM (Common.query (.inl input)) : OracleComp Common (Native.Range input)) := by
@@ -185,7 +174,7 @@ theorem resolve_native_blocks :
         (liftM (Native.query (.inr (.inl typed))) : OracleComp Native (H.Range typed))) ∧
     (∀ key : PrfKey FIPS205.core,
       resolveNative pkSeed secret (.inl (.inr (.inl key))) =
-        (liftM (Native.query (.inr (.inl (.inl (.thash pkSeed key.1 [secret.1]))))) :
+        (liftM (Native.query (.inr (.inl (.inl (.thash pkSeed key.val [secret.1]))))) :
           OracleComp Native FIPS205.core.Y)) ∧
     (∀ (salt : FIPS205.core.Y) (message : List Byte),
       resolveNative pkSeed secret (.inl (.inr (.inr (salt, message)))) =
@@ -332,7 +321,7 @@ theorem guarded_phase_query_square :
         (by simpa only [id_map] using blocks.1 n) rfl
     · exact nativeTransfer _ (.inr (.inl typed)) id
         (by simpa only [id_map] using blocks.2.1 typed) rfl
-    · exact nativeTransfer _ (.inr (.inl (.inl (.thash pkSeed key.1 [secret.1])))) id
+    · exact nativeTransfer _ (.inr (.inl (.inl (.thash pkSeed key.val [secret.1])))) id
         (by simpa only [id_map] using blocks.2.2.1 key) rfl
     · exact nativeTransfer _ (.inr (.inl (.inr ⟨secret.2, salt, message⟩))) id
         (by simpa only [id_map] using blocks.2.2.2.1 salt message) rfl

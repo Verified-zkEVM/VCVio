@@ -40,8 +40,8 @@ def unitAddressQueryModel :
     MerkleTreeExtractability.NodeQueryModel (α × α) Unit α where
   view := Extractor.queryView
   mkQuery _ input := input
-  address_mkQuery := by simp [Extractor.queryView]
-  input_mkQuery := by intro _ input; rfl
+  address_mkQuery _ _ := rfl
+  input_mkQuery _ _ := rfl
 
 /-- A two-phase adversary for the ordinary unaddressed Merkle extractability game. -/
 structure Adversary (α : Type) (s : Skeleton) where
@@ -81,8 +81,7 @@ private lemma getPutativeRoot_unitAddress_eq {s : Skeleton}
   induction idx with
   | ofLeaf => rfl
   | ofLeft idx ih | ofRight idx ih =>
-      simp only [AddressedMerkleTree.getPutativeRootAddressedM, getPutativeRoot]
-      rw [ih]
+      simp only [AddressedMerkleTree.getPutativeRootAddressedM, getPutativeRoot, ih]
       rfl
 
 /-- Concrete expansion of the canonical specialization in the established unaddressed API. -/
@@ -124,24 +123,18 @@ private theorem openingExtractionFailure_eq_generic
         ((idx : SkeletonLeafIndex s) × α × List.Vector α idx.depth ×
          FullData (Option α) s × List.Vector (Option α) idx.depth × Bool) → Prop) =
       MerkleTreeExtractability.OpeningExtractionFailure := by
-  funext z
-  rcases z with ⟨_, _, ⟨_, _, _, _, _, _⟩⟩
+  funext ⟨_, _, _, _, _, _, _, _⟩
   rfl
 
 theorem extractabilityInner_isTotalQueryBound [DecidableEq α] {s : Skeleton}
     (𝒜 : Adversary α s) (qb : ℕ) (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
-    IsTotalQueryBound (extractabilityInner 𝒜) (qb + s.depth) := by
-  simpa [extractabilityInner] using
-    MerkleTreeExtractability.extractabilityInner_isTotalQueryBound
-      unitAddressQueryModel (fun _ => ()) 𝒜.toGeneric qb h
+    IsTotalQueryBound (extractabilityInner 𝒜) (qb + s.depth) :=
+  MerkleTreeExtractability.extractabilityInner_isTotalQueryBound _ _ 𝒜.toGeneric qb h
 
 theorem extractabilityExperiment_isTotalQueryBound [DecidableEq α]
     {s : Skeleton} (𝒜 : Adversary α s) (qb : ℕ) (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
-    IsTotalQueryBound (extractabilityExperiment 𝒜) (qb + s.depth) := by
-  simpa [extractabilityExperiment, extractabilityInner,
-    MerkleTreeExtractability.extractabilityExperiment] using
-    MerkleTreeExtractability.extractabilityExperiment_isTotalQueryBound
-      unitAddressQueryModel (fun _ => ()) 𝒜.toGeneric qb h
+    IsTotalQueryBound (extractabilityExperiment 𝒜) (qb + s.depth) :=
+  MerkleTreeExtractability.extractabilityExperiment_isTotalQueryBound _ _ 𝒜.toGeneric qb h
 
 /-- Exact stopping-time numerator inherited from the query-parametric theorem. -/
 def extractabilityROMErrorNumerator (s : Skeleton) (qb : ℕ) : ℕ :=
@@ -155,10 +148,7 @@ theorem extractability_rom_bound [DecidableEq α] [Fintype α]
       (extractabilityROMErrorNumerator s qb : ENNReal) *
     (Fintype.card α : ENNReal)⁻¹ := by
   rw [openingExtractionFailure_eq_generic]
-  simpa [extractabilityExperiment, extractabilityInner, extractabilityROMErrorNumerator,
-    MerkleTreeExtractability.extractabilityExperiment] using
-    MerkleTreeExtractability.extractability_rom_bound
-      unitAddressQueryModel (fun _ => ()) 𝒜.toGeneric qb h
+  exact MerkleTreeExtractability.extractability_rom_bound _ _ 𝒜.toGeneric qb h
 
 theorem extractability_rom_bound_coarse [DecidableEq α] [Fintype α]
     [UniformAnswerMeasure (spec α)]
@@ -169,10 +159,7 @@ theorem extractability_rom_bound_coarse [DecidableEq α] [Fintype α]
         (2 * s.leafCount - 1) * s.depth : ℕ) : ENNReal) *
         (Fintype.card α : ENNReal)⁻¹ := by
   rw [openingExtractionFailure_eq_generic]
-  simpa [extractabilityExperiment, extractabilityInner,
-    MerkleTreeExtractability.extractabilityExperiment] using
-    MerkleTreeExtractability.extractability_rom_bound_coarse
-      unitAddressQueryModel (fun _ => ()) 𝒜.toGeneric qb h
+  exact MerkleTreeExtractability.extractability_rom_bound_coarse _ _ 𝒜.toGeneric qb h
 
 theorem extractability_rom_bound_birthday_dominates
     [DecidableEq α] [Fintype α]
@@ -184,10 +171,8 @@ theorem extractability_rom_bound_birthday_dominates
       ((qb.choose 2 + (2 * s.leafCount - 1) * s.depth : ℕ) : ENNReal) *
         (Fintype.card α : ENNReal)⁻¹ := by
   rw [openingExtractionFailure_eq_generic]
-  simpa [extractabilityExperiment, extractabilityInner,
-    MerkleTreeExtractability.extractabilityExperiment] using
-    MerkleTreeExtractability.extractability_rom_bound_birthday_dominates
-      unitAddressQueryModel (fun _ => ()) 𝒜.toGeneric qb h hqb
+  exact MerkleTreeExtractability.extractability_rom_bound_birthday_dominates _ _ 𝒜.toGeneric qb h
+    hqb
 
 theorem extractability_rom_bound_quadratic
     [DecidableEq α] [Fintype α]
@@ -199,10 +184,8 @@ theorem extractability_rom_bound_quadratic
     Pr{let z ← extractabilityExperiment 𝒜}[OpeningExtractionFailure z] ≤
       (qb : ENNReal) ^ 2 / (2 * Fintype.card α) := by
   rw [openingExtractionFailure_eq_generic]
-  simpa [extractabilityExperiment, extractabilityInner,
-    MerkleTreeExtractability.extractabilityExperiment] using
-    MerkleTreeExtractability.extractability_rom_bound_quadratic
-      unitAddressQueryModel (fun _ => ()) 𝒜.toGeneric qb h hdominance hdepth
+  exact MerkleTreeExtractability.extractability_rom_bound_quadratic _ _ 𝒜.toGeneric qb h
+    hdominance hdepth
 
 private lemma singleHash_withQueryLog (a b : α) :
     (singleHash (m := OracleComp (spec α)) a b).withQueryLog =
@@ -232,26 +215,6 @@ def ChainInLog {s : Skeleton} (log : (spec α).QueryLog) (leaf root : α) :
       ∃ ancestor : α,
         (⟨(proof.head, ancestor), root⟩ : (_ : α × α) × α) ∈ log ∧
         ChainInLog log leaf ancestor idxRight proof.tail
-
-private lemma extractor_internal_eq_of_find?_eq [DecidableEq α]
-    (sl sr : Skeleton) (log : (spec α).QueryLog) (root x y : α)
-    (h_find : log.find? (fun ⟨_, r⟩ => r == root) = some ⟨(x, y), root⟩) :
-    extractor (.internal sl sr) log root =
-      FullData.internal (some root) (extractor sl log x) (extractor sr log y) :=
-  Extractor.tree_internal_eq_of_find?_eq sl sr log root x y h_find
-
-private lemma extractor_internal_get_eq_none_of_find?_eq_none [DecidableEq α]
-    (sl sr : Skeleton) (log : (spec α).QueryLog) (root : α)
-    (idx : SkeletonNodeIndex sl ⊕ SkeletonNodeIndex sr)
-    (hf : log.find? (fun ⟨_, r⟩ => r == root) = none) :
-    (extractor (.internal sl sr) log root).get
-        (idx.elim SkeletonNodeIndex.ofLeft SkeletonNodeIndex.ofRight) = none := by
-  change (Extractor.tree (.internal sl sr) log root).get
-    (idx.elim SkeletonNodeIndex.ofLeft SkeletonNodeIndex.ofRight) = none
-  rw [Extractor.tree_internal_of_children_eq_none sl sr log root
-    (Extractor.children_eq_none_of_find?_eq_none log root hf)]
-  cases idx <;>
-    exact populateDown_none_get_eq_none (Option.bindPair (Extractor.children log)) rfl _
 
 private lemma chainInLog_mono {s : Skeleton} (idx : SkeletonLeafIndex s)
     {log1 log2 : (spec α).QueryLog} {root leaf : α}
@@ -326,82 +289,16 @@ theorem logHasCollision_of_chainInLog_of_ne
   induction idx generalizing root x y with
   | ofLeaf =>
     exact absurd (Prod.ext (hc₁.trans hc₂.symm) (List.Vector.ext (fun i => i.elim0))) hne
-  | @ofLeft sl sr idxLeft ih =>
+  | ofLeft idx ih | ofRight idx ih =>
     obtain ⟨a₁, h₁_mem, hc₁⟩ := hc₁
     obtain ⟨a₂, h₂_mem, hc₂⟩ := hc₂
-    by_cases hpair : (a₁, proof₁.head) = (a₂, proof₂.head)
-    · obtain ⟨rfl, hhead⟩ := Prod.mk.inj hpair
-      refine ih _ _ _ _ _ (fun heq => hne ?_) hc₁ hc₂
-      obtain ⟨rfl, htail⟩ := Prod.mk.inj heq
-      exact Prod.ext rfl (((List.Vector.eq_cons_iff _ _ _).mpr
-        ⟨hhead, htail⟩).trans proof₂.cons_head_tail)
-    · exact LogHasCollision.of_mem (fun h => hpair (congrArg Sigma.fst h))
-        h₁_mem h₂_mem (heq_of_eq rfl)
-  | @ofRight sl sr idxRight ih =>
-    obtain ⟨a₁, h₁_mem, hc₁⟩ := hc₁
-    obtain ⟨a₂, h₂_mem, hc₂⟩ := hc₂
-    by_cases hpair : (proof₁.head, a₁) = (proof₂.head, a₂)
-    · obtain ⟨hhead, rfl⟩ := Prod.mk.inj hpair
-      refine ih _ _ _ _ _ (fun heq => hne ?_) hc₁ hc₂
-      obtain ⟨rfl, htail⟩ := Prod.mk.inj heq
-      exact Prod.ext rfl (((List.Vector.eq_cons_iff _ _ _).mpr
-        ⟨hhead, htail⟩).trans proof₂.cons_head_tail)
-    · exact LogHasCollision.of_mem (fun h => hpair (congrArg Sigma.fst h))
-        h₁_mem h₂_mem (heq_of_eq rfl)
-
-/-- Post-IH assembly for the `ofLeft` case of `chainInLog_of_extractor_get_ne_none`.
-Given a recursive witness on the left subtree (with ancestor `x`), repackage it
-into the witness for the full internal node, using the log entry `⟨(x, y), root⟩`
-and consing the sibling `y` onto the extracted proof. -/
-private lemma chainInLog_of_extractor_internal_step_left
-    [DecidableEq α]
-    {sl sr : Skeleton} (idxLeft : SkeletonLeafIndex sl)
-    (log : (spec α).QueryLog) (root x y : α)
-    (hf : log.find? (fun ⟨_, r⟩ => r == root) = some ⟨(x, y), root⟩)
-    (h_rec : ∃ extLeaf : α, ∃ extProof : List.Vector α idxLeft.depth,
-        (extractor sl log x).get idxLeft.toNodeIndex = some extLeaf ∧
-        (generateProof (extractor sl log x) idxLeft).toList = extProof.toList.map some ∧
-        ChainInLog log extLeaf x idxLeft extProof) :
-    ∃ extLeaf : α, ∃ extProof : List.Vector α
-        (SkeletonLeafIndex.ofLeft (right := sr) idxLeft).depth,
-      (extractor (Skeleton.internal sl sr) log root).get
-          (SkeletonLeafIndex.ofLeft (right := sr) idxLeft).toNodeIndex = some extLeaf ∧
-      (generateProof (extractor (Skeleton.internal sl sr) log root)
-          (SkeletonLeafIndex.ofLeft (right := sr) idxLeft)).toList = extProof.toList.map some ∧
-      ChainInLog log extLeaf root (SkeletonLeafIndex.ofLeft (right := sr) idxLeft) extProof := by
-  obtain ⟨extLeaf, extProof, h_extLeaf, h_extProof, h_chain⟩ := h_rec
-  rw [extractor_internal_eq_of_find?_eq sl sr log root x y hf]
-  refine ⟨extLeaf, y ::ᵥ extProof, h_extLeaf, ?_, x, List.mem_of_find?_eq_some hf, h_chain⟩
-  have h_root_value : (extractor sr log y).getRootValue = some y :=
-    Extractor.tree_getRootValue sr log y
-  grind [Nat.succ_eq_add_one, List.Vector.toList_cons, SkeletonLeafIndex.depth]
-
-/-- Post-IH assembly for the `ofRight` case of `chainInLog_of_extractor_get_ne_none`.
-Symmetric to `chainInLog_of_extractor_internal_step_left`: the recursive witness
-lives on the right subtree (ancestor `y`) and the sibling `x` is consed onto the
-extracted proof. -/
-private lemma chainInLog_of_extractor_internal_step_right
-    [DecidableEq α]
-    {sl sr : Skeleton} (idxRight : SkeletonLeafIndex sr)
-    (log : (spec α).QueryLog) (root x y : α)
-    (hf : log.find? (fun ⟨_, r⟩ => r == root) = some ⟨(x, y), root⟩)
-    (h_rec : ∃ extLeaf : α, ∃ extProof : List.Vector α idxRight.depth,
-        (extractor sr log y).get idxRight.toNodeIndex = some extLeaf ∧
-        (generateProof (extractor sr log y) idxRight).toList = extProof.toList.map some ∧
-        ChainInLog log extLeaf y idxRight extProof) :
-    ∃ extLeaf : α, ∃ extProof : List.Vector α
-        (SkeletonLeafIndex.ofRight (left := sl) idxRight).depth,
-      (extractor (Skeleton.internal sl sr) log root).get
-          (SkeletonLeafIndex.ofRight (left := sl) idxRight).toNodeIndex = some extLeaf ∧
-      (generateProof (extractor (Skeleton.internal sl sr) log root)
-          (SkeletonLeafIndex.ofRight (left := sl) idxRight)).toList = extProof.toList.map some ∧
-      ChainInLog log extLeaf root (SkeletonLeafIndex.ofRight (left := sl) idxRight) extProof := by
-  obtain ⟨extLeaf, extProof, h_extLeaf, h_extProof, h_chain⟩ := h_rec
-  rw [extractor_internal_eq_of_find?_eq sl sr log root x y hf]
-  refine ⟨extLeaf, x ::ᵥ extProof, h_extLeaf, ?_, y, List.mem_of_find?_eq_some hf, h_chain⟩
-  have h_root_value : (extractor sl log x).getRootValue = some x :=
-    Extractor.tree_getRootValue sl log x
-  grind [Nat.succ_eq_add_one, List.Vector.toList_cons, SkeletonLeafIndex.depth]
+    by_contra hno
+    have hpair := by_contra fun h => hno (.of_mem h h₁_mem h₂_mem HEq.rfl)
+    simp only [Sigma.mk.injEq, Prod.mk.injEq, heq_eq_eq, and_true] at hpair
+    refine hno (ih a₁ x y proof₁.tail proof₂.tail (fun heq => hne ?_) hc₁ (by grind))
+    obtain ⟨rfl, htail⟩ := Prod.mk.inj heq
+    rw [← proof₁.cons_head_tail, ← proof₂.cons_head_tail, htail]
+    simp [hpair]
 
 /-- **Extractor recovery to a log chain.** When the extractor's path at `idx`
 is intact (the value there is `≠ none`), the extracted leaf value and proof
@@ -419,21 +316,16 @@ theorem chainInLog_of_extractor_get_ne_none
       ChainInLog log extLeaf root idx extProof := by
   induction idx generalizing root with
   | ofLeaf => exact ⟨root, ⟨[], rfl⟩, rfl, rfl, rfl⟩
-  | @ofLeft sl sr idxLeft ih =>
-    rcases hf : log.find? (fun ⟨_, r⟩ => r == root) with _ | ⟨⟨x, y⟩, r⟩
-    · exact absurd (extractor_internal_get_eq_none_of_find?_eq_none
-        sl sr log root (Sum.inl idxLeft.toNodeIndex) hf) h_ne_none
-    rw [show r = root by grind [find?_eq_some_iff_getElem]] at hf
-    exact chainInLog_of_extractor_internal_step_left idxLeft log root x y hf
-      (ih x (fun he =>
-        h_ne_none (by rw [extractor_internal_eq_of_find?_eq sl sr log root x y hf]; exact he)))
-  | @ofRight sl sr idxRight ih =>
-    rcases hf : log.find? (fun ⟨_, r⟩ => r == root) with _ | ⟨⟨x, y⟩, r⟩
-    · exact absurd (extractor_internal_get_eq_none_of_find?_eq_none
-        sl sr log root (Sum.inr idxRight.toNodeIndex) hf) h_ne_none
-    rw [show r = root by grind [find?_eq_some_iff_getElem]] at hf
-    exact chainInLog_of_extractor_internal_step_right idxRight log root x y hf
-      (ih y (fun he =>
-        h_ne_none (by rw [extractor_internal_eq_of_find?_eq sl sr log root x y hf]; exact he)))
+  | @ofLeft sl sr idx ih | @ofRight sl sr idx ih =>
+    rcases hfind : log.find? (fun ⟨_, r⟩ => r == root) with _ | ⟨⟨x, y⟩, r⟩
+    · rw [extractor, Extractor.tree_internal_of_children_eq_none sl sr log root
+        (Extractor.children_eq_none_of_find?_eq_none log root hfind)] at h_ne_none
+      exact (h_ne_none (populateDown_none_get_eq_none _ (Option.bindPair_none _) _)).elim
+    · obtain rfl : r = root := by simpa using List.find?_some hfind
+      rw [extractor, Extractor.tree_internal_eq_of_find?_eq sl sr log r x y hfind]
+        at h_ne_none ⊢
+      obtain ⟨extLeaf, extProof, h_leaf, h_proof, h_chain⟩ := ih _ h_ne_none
+      exact ⟨extLeaf, _ ::ᵥ extProof, h_leaf, by simp [generateProof, h_proof], _,
+        List.mem_of_find?_eq_some hfind, h_chain⟩
 
 end InductiveMerkleTree

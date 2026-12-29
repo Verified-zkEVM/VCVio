@@ -66,6 +66,15 @@ theorem boxDecode_get (c : ℕ) {k w : ℕ} (a : BoxSample k w) (j : Fin k) (i :
   rw [boxDecode, Poly.get_vectorOfFn]
   exact Poly.get_ofPi _ i
 
+/-- Decoding reads each component of a raw sample on its own. -/
+theorem boxDecode_get_eq_of_get_eq (c : ℕ) {k w : ℕ} {a b : BoxSample k w} {j : Fin k}
+    (h : a.get j = b.get j) : (boxDecode c a).get j = (boxDecode c b).get j :=
+  Poly.ext_get_eq fun i => by rw [boxDecode_get, boxDecode_get, h]
+
+/-- There are `w ^ (256 k)` raw samples. -/
+theorem card_boxSample (k w : ℕ) : Fintype.card (BoxSample k w) = w ^ (ringDegree * k) := by
+  rw [Fintype.card_arrayVector, Fintype.card_arrayVector, Fintype.card_fin, ← pow_mul]
+
 /-- The centered representative of a decoded coefficient is `c - v` when `2c < q` and
 `w ≤ 2c + 1`. -/
 theorem centeredRepr_boxDecodeCoeff {c w : ℕ} (hq : 2 * c < modulus) (hw : w ≤ 2 * c + 1)
@@ -142,27 +151,27 @@ private lemma natCard_coeffBox (k : ℕ) {a b : ℤ} (ha : -(modulus : ℤ) < a 
     Nat.card {v : RqVec k // ∀ (j : Fin k) (i : Fin ringDegree),
         a < centeredRepr ((v.get j).get i) ∧ centeredRepr ((v.get j).get i) ≤ b} =
       (b - a).toNat ^ (ringDegree * k) := by
-  have hcast : ∀ z : Set.Ioc a b, centeredRepr ((z.1 : ℤ) : Coeff) = z.1 := fun z =>
-    centeredRepr_intCast_eq z.1 (by have := z.2.1; omega) (by have := z.2.2; omega)
+  have hcast : ∀ z : Set.Ioc a b, centeredRepr ((z.val : ℤ) : Coeff) = z.val := fun z =>
+    centeredRepr_intCast_eq z.val (by have := z.property.1; omega) (by have := z.property.2; omega)
   have hget : ∀ (f : Fin k → Fin ringDegree → Set.Ioc a b) (j : Fin k) (i : Fin ringDegree),
-      ((Vector.ofFn fun j => (Poly.ofPi fun i => ((f j i).1 : Coeff) : Rq)).get j).get i =
-        ((f j i).1 : Coeff) := fun f j i => by
+      ((Vector.ofFn fun j => (Poly.ofPi fun i => ((f j i).val : Coeff) : Rq)).get j).get i =
+        ((f j i).val : Coeff) := fun f j i => by
     rw [Poly.get_vectorOfFn]
     exact Poly.get_ofPi _ i
   let e : {v : RqVec k // ∀ (j : Fin k) (i : Fin ringDegree),
         a < centeredRepr ((v.get j).get i) ∧ centeredRepr ((v.get j).get i) ≤ b} ≃
       (Fin k → Fin ringDegree → Set.Ioc a b) :=
-    { toFun := fun v j i => ⟨centeredRepr ((v.1.get j).get i), v.2 j i⟩
-      invFun := fun f => ⟨Vector.ofFn fun j => (Poly.ofPi fun i => ((f j i).1 : Coeff) : Rq),
-        fun j i => by rw [hget, hcast]; exact (f j i).2⟩
+    { toFun := fun v j i => ⟨centeredRepr ((v.val.get j).get i), v.property j i⟩
+      invFun := fun f => ⟨Vector.ofFn fun j => (Poly.ofPi fun i => ((f j i).val : Coeff) : Rq),
+        fun j i => by rw [hget, hcast]; exact (f j i).property⟩
       left_inv := fun v => Subtype.ext <| Vector.ext fun j hj => Poly.ext_get_eq fun i => by
-        have := hget (fun j i => ⟨centeredRepr ((v.1.get j).get i), v.2 j i⟩) ⟨j, hj⟩ i
-        exact this.trans (centeredRepr_intCast ((v.1.get ⟨j, hj⟩).get i)).symm
+        have := hget (fun j i => ⟨centeredRepr ((v.val.get j).get i), v.property j i⟩) ⟨j, hj⟩ i
+        exact this.trans (centeredRepr_intCast ((v.val.get ⟨j, hj⟩).get i)).symm
       right_inv := fun f => by
         funext j i
         refine Subtype.ext ?_
         change centeredRepr ((Vector.ofFn fun j =>
-          (Poly.ofPi fun i => ((f j i).1 : Coeff) : Rq)).get j |>.get i) = _
+          (Poly.ofPi fun i => ((f j i).val : Coeff) : Rq)).get j |>.get i) = _
         rw [hget, hcast] }
   rw [Nat.card_congr e, Nat.card_eq_fintype_card]
   simp [pow_mul]
@@ -175,10 +184,6 @@ theorem prEvent_sampleMaskVec_polyVecNorm_lt (k : ℕ) {gamma1 b : ℕ} [NeZero 
       ((2 * b - 1 : ℕ) : ℝ≥0∞) ^ (ringDegree * k) /
         ((2 * gamma1 : ℕ) : ℝ≥0∞) ^ (ringDegree * k) := by
   classical
-  have hden : Fintype.card (BoxSample k (2 * gamma1)) = (2 * gamma1) ^ (ringDegree * k) := by
-    rw [Fintype.card_congr (arrayVectorEquivFin _ _), Fintype.card_fun,
-      Fintype.card_congr (arrayVectorEquivFin _ _), Fintype.card_fun, Fintype.card_fin,
-      Fintype.card_fin, Fintype.card_fin, ← pow_mul]
   have hgate : ∀ v : RqVec k, polyVecNorm v < b ↔ ∀ (j : Fin k) (i : Fin ringDegree),
       -(b : ℤ) < centeredRepr ((v.get j).get i) ∧
         centeredRepr ((v.get j).get i) ≤ (b : ℤ) - 1 := fun v => by
@@ -191,17 +196,18 @@ theorem prEvent_sampleMaskVec_polyVecNorm_lt (k : ℕ) {gamma1 b : ℕ} [NeZero 
         {v : RqVec k // ∀ (j : Fin k) (i : Fin ringDegree),
           -(b : ℤ) < centeredRepr ((v.get j).get i) ∧
             centeredRepr ((v.get j).get i) ≤ (b : ℤ) - 1} :=
-      Equiv.ofBijective (fun a => ⟨boxDecode gamma1 a.1, (hgate _).mp a.2⟩)
+      Equiv.ofBijective (fun a => ⟨boxDecode gamma1 a.val, (hgate _).mp a.property⟩)
         ⟨fun a a' h => Subtype.ext (boxDecode_injective hq (by omega) (congrArg Subtype.val h)),
           fun v => by
             obtain ⟨a, ha⟩ := exists_boxDecode_eq_of_polyVecNorm_lt
-              (((hgate _).mpr v.2).trans_le hbgamma1)
-            exact ⟨⟨a, ha ▸ (hgate _).mpr v.2⟩, Subtype.ext ha⟩⟩
+              (((hgate _).mpr v.property).trans_le hbgamma1)
+            exact ⟨⟨a, ha ▸ (hgate _).mpr v.property⟩, Subtype.ext ha⟩⟩
     rw [Nat.card_congr e, natCard_coeffBox k (a := -(b : ℤ)) (b := (b : ℤ) - 1)
       (by omega) (by omega)]
     congr 1
     omega
-  rw [sampleMaskVec, sampleBoxVec, prEvent_map, SampleableType.prEvent_uniformSample, hnum, hden]
+  rw [sampleMaskVec, sampleBoxVec, prEvent_map, SampleableType.prEvent_uniformSample, hnum,
+    card_boxSample]
   push_cast
   rfl
 
