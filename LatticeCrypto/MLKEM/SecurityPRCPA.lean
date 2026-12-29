@@ -34,9 +34,9 @@ The proof joins seven games by the triangle inequality of `Measure.boolDist`:
 6. the real `t̂` with the simulated ciphertext, the real experiment of `prKeysRestoreReduction`;
 7. the real key generation noise with the simulated ciphertext, which is the ideal experiment.
 
-No property of `ring`, `encoding` or `prims` is assumed beyond the field
-`Encoding.byteDecode12Vec_byteEncode12Vec`. The bound says nothing when one of the four problems
-is easy.
+The proof uses the public-key round trip `Encoding.byteDecode12Vec_byteEncode12Vec`.
+It requires no further laws of `encoding` and no laws of `ring` or `prims`. A numerical
+conclusion requires bounds on the advantages of the six reductions for the given distinguisher.
 
 ## Main definitions
 
@@ -305,9 +305,9 @@ private theorem boolDist_le_add_six (μ₀ μ₁ μ₂ μ₃ μ₄ μ₅ μ₆ :
 
 /-! ## The bound -/
 
-/-- **PR-CPA security of the seed-expanded K-PKE.** No hypothesis on the parameter record, the
-transform operations `ring`, the encoding or the primitive bundle `prims` is needed. The PR-CPA
-advantage of every distinguisher `D` against the concrete K-PKE for the simulator
+/-- **PR-CPA security of the seed-expanded K-PKE.** The proof uses the public-key round trip
+bundled in `Encoding` and needs no additional hypotheses. The PR-CPA advantage of every
+distinguisher `D` against the concrete K-PKE for the simulator
 `uniformCiphertext` is at most `prCpaBound ring prims D`. That bound adds the advantages of
 `prKeygenExpansionReduction` and `prKeygenRestoreReduction` against `keygenExpansion`, of
 `prEncExpansionReduction` against `encExpansion`, of `prKeysReduction` and
