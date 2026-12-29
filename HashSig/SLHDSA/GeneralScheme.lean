@@ -9,15 +9,25 @@ public import HashSig.SLHDSA.HypertreeGeneral
 public import HashSig.SLHDSA.Scheme
 
 /-!
-# General internal SLH-DSA scheme (FIPS 205 Algorithms 18--20)
+# Internal SLH-DSA algorithms for arbitrary hypertree depth
 
-This module is the arbitrary-`d` construction boundary.  It retains every output of `H_msg`, uses
-the digest-derived FORS address, and invokes the general hypertree from the typed layer-zero
-position.  Key generation computes the root of the top-layer XMSS tree.
+Key generation computes the root of the top XMSS tree. Signing and verification
+derive the FORS address and the position in the bottom layer of the hypertree from
+the message digest. The algorithms use the key and signature types in `SLHDSA.Scheme`.
 
-The structured key and signature types are the canonical types owned by `SLHDSA.Scheme`; this
-module implements the algorithms without introducing a parallel wire representation.  The
-proof-required `d = 1` API is an explicit compatibility surface for depth-one security consumers.
+## Main definitions
+
+* `SLHDSA.GeneralScheme.keygenInternal` takes three seeds and returns the public key
+  first and the secret key second.
+* `SLHDSA.GeneralScheme.signInternal` takes a message, secret key and randomizer input.
+* `SLHDSA.GeneralScheme.verifyInternal` checks the recovered root against the public key.
+* `SLHDSA.GeneralScheme.InternalAlgorithms` groups these operations for a given parameter
+  set and primitive bundle.
+
+## Main statements
+
+`SLHDSA.GeneralScheme.verifyInternal_signInternal` proves that a signature generated
+with the secret key verifies under the corresponding public key.
 
 ## References
 
@@ -189,9 +199,10 @@ def verifyInternal (vp : ValidatedParams) (prims : Primitives vp.params)
 
 /-! ### Direct evaluation
 
-The three interpretations above build a tree of queries and then answer it. The compiled ones run
-the same programs in `Id`, where the functions in `prims` answer each query as it is made. The
-`@[csimp]` lemmas prove them equal by naturality. -/
+The specifications interpret the oracle programs with `simulateQ`. The compiled
+functions run the same programs in `Id` and answer each query directly with `prims`.
+The naturality lemmas justify the three compiler substitutions.
+-/
 
 /-- `keygenInternal` run in `Id`. -/
 @[inline] def keygenInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
@@ -358,9 +369,9 @@ theorem keygenInternal_snd (vp : ValidatedParams) (prims : Primitives vp.params)
   simp only [simulateQ_bind]
   rfl
 
-/-- FIPS 205 Algorithm 19 in one equation. The randomizer `R` comes from `SK.prf`, and the digest of
-the message under `R` gives the FORS indices and the position in the hypertree. The signature is
-`R`, a FORS signature, and the hypertree signature of the FORS public key. -/
+/-- In FIPS 205 Algorithm 19 the message PRF computes `R` from `SK.prf`, the randomizer input
+and the message. The digest determines the FORS indices and the position in the hypertree.
+The result contains `R`, the FORS signature and the hypertree signature of the FORS public key. -/
 theorem signInternal_eq (vp : ValidatedParams) (prims : Primitives vp.params) (msg : List Byte)
     (sk : SecretKeyCore prims.core) (addrnd : prims.Y) :
     signInternal vp prims msg sk addrnd =

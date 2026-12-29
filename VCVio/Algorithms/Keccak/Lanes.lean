@@ -11,16 +11,20 @@ public import Mathlib.Data.UInt
 /-!
 # Keccak-f[1600] on 25 named lanes
 
-The Keccak-f[1600] permutation of FIPS 202 on a structure of 25 `UInt64` lanes. Each step
-mapping is written out lane by lane, so compiled code keeps the lanes in machine words, and
-`State.keccakF` runs eight rounds per call of `State.rounds8`. What runs is
-`State.keccakFComplement`, which keeps six lanes complemented and allocates nothing between
-rounds: the `@[csimp]` lemma `State.keccakF_eq_keccakFComplement` proves it equal to
-`State.keccakF`.
+`VCVio.Algorithms.Keccak.State` stores the 25 lanes of Keccak-f[1600] in separate
+`UInt64` fields. The permutation applies 24 rounds in three groups of eight.
 
-The `@[csimp]` lemma `VCVio.Algorithms.Keccak.f1600_eq_f1600Lanes` proves the array permutation
-`VCVio.Algorithms.Keccak.f1600` equal to `f1600Lanes`, so the compiler rewrites calls of `f1600`
-into calls of `f1600Lanes`.
+## Main statements
+
+`VCVio.Algorithms.Keccak.State.keccakF_eq_keccakFComplement` proves that complementing
+six lanes between rounds preserves the permutation. The `@[csimp]` attribute selects
+this implementation for subsequent calls to `State.keccakF`.
+
+## Implementation notes
+
+`VCVio.Algorithms.Keccak.f1600Lanes` converts between the array representation and
+the named lanes. The module `VCVio.Algorithms.Keccak` proves agreement with the array
+permutation.
 
 ## References
 
@@ -145,11 +149,10 @@ def keccakF (A : State) : State :=
 
 /-! ### Lane complementing
 
-χ negates one operand of each of its 25 lanes. When the state carries the complements of the six
-lanes `a1`, `a2`, `a8`, `a12`, `a17` and `a20`, De Morgan's laws leave five negations per round.
-`keccakFComplement` runs the rounds on that form of the state, with the lanes as arguments of a
-loop, so nothing is allocated between rounds. `keccakF_eq_keccakFComplement` proves it equal to
-`keccakF`, and the compiler rewrites the later calls of `keccakF` into calls of it. -/
+The usual χ step negates one operand per lane. Complementing lanes `a1`, `a2`, `a8`,
+`a12`, `a17` and `a20` lets us apply De Morgan's laws to reduce the count to five
+negations per round. The loop passes the lanes as individual arguments between rounds.
+-/
 
 /-- The state with lanes `a1`, `a2`, `a8`, `a12`, `a17` and `a20` complemented. -/
 @[inline] def complement (A : State) : State :=

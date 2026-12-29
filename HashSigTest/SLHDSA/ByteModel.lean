@@ -13,43 +13,37 @@ public import HashSig.SLHDSA.External.Wire
 public import Lean.Data.Json.Parser
 
 /-!
-# SLH-DSA over a single SHAKE256 oracle and NIST ACVP records, checked
+# SLH-DSA byte encodings and NIST ACVP tests
 
-`HashSig.SLHDSA.Security.ByteModel` states SLH-DSA over one random oracle on byte strings, and
-`HashSig.SLHDSA.Security.ByteConformance` identifies it, with the oracle answered by SHAKE256,
-with FIPS 205's SHAKE internal algorithms. This file checks both at concrete parameter sets. Its
-executable also runs NIST ACVP internal-interface records against the approved SHAKE and SHA-2
-primitive bundles.
+The Lean examples check the single-oracle model with SHAKE256 for deterministic
+SHAKE-128s signing and hedged SHAKE-256f signing. The executable checks byte layouts
+and compares the SHAKE and SHA-2 implementations with NIST vectors. The single-oracle
+conformance result applies only to SHAKE.
 
-* **Conformance at the shipped sets, both signing modes.** At SLH-DSA-SHAKE-128s with
-  deterministic signing (`opt_rand = PK.seed`) and at SLH-DSA-SHAKE-256f with hedged signing
-  (`opt_rand` uniform), the single-oracle scheme answered by SHAKE256 is `internalAlg` at the
-  SHAKE bundle; key generation, signing and verification are restated one by one.
-* **The per-role equations evaluate**, in the `slhdsa_byte_model_tests` executable. At 128s the
-  `n`-byte prefix of the SHAKE256 answer at the tweakable-hash and `PRF_msg` layouts, and the
-  whole answer at the `H_msg` layout (with `R ≠ PK.root`), equal the landed `shakeThash`,
-  `shakePRFmsg` and `shakeHmsg` on concrete inputs; the same answer at a layout with `PK.seed` and
-  `ADRS` swapped, or with `R` and `PK.root` swapped, does not (negative controls). Prefix
-  consistency evaluates at the 256s widths `n = 32`, `m = 47`.
-* **Approved SHAKE and SHA-2 implementations against NIST vectors.** The same executable runs
-  five internal-interface ACVP records per set at SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f
-  and SHA2-192f, through `approvedPrimitives` and `approvedWireCodec`, so the SHA-2 sets run the
-  FIPS 205 §11.2 bundle `sha2Primitives`. Each fixture checks both generated keys, exact
-  deterministic and hedged signature bytes, and one accepting and one rejecting verification of a
-  full-length signature. Each record is checked through both compiled forms of the internal
-  algorithms (`compiledForms`). A perturbed `SK.seed` is a negative control for key generation. The
-  record IDs and source digests are in `ByteModelVectors/`. Only the SHAKE cases exercise the
-  concrete side of the single-oracle conformance theorem. A fixture must declare
-  `schema_version` 1, and each byte field must be an even number of hexadecimal digits: anything
-  else stops the executable with an error naming the file, record and field, and the executable
-  checks those rejections on malformed values.
-* **The oracle does not separate roles.** A tweakable-hash string and a `PRF_msg` string can be the
-  same bytes, so the two queries are one oracle point (`encode_thash_eq_encode_prfMsg`): the model
-  is a single function, as FIPS 205's SHAKE instantiation is, unlike the three-oracle model of
-  `HashSig.SLHDSA.Security.Target`.
-* **Layout shapes**: the `F`, `H_msg` and `PRF_msg` strings at 128s have `64`, `48 + |M|` and
-  `32 + |M|` bytes; every encoded query at a FIPS 205 parameter set has at least `2n` bytes; zero
-  padding of `bytesOfList`.
+## Byte layouts
+
+For SHAKE-128s, F takes 64 input bytes. For a message of length `|M|`, H_msg takes
+`48 + |M|` bytes and PRF_msg takes `32 + |M|` bytes. The tests compare SHAKE256 at
+each input layout with the corresponding primitive function. For negative controls,
+the tests swap the public seed and address or the randomizer and public root.
+SHAKE-256s tests prefix consistency at widths 32 and 47 bytes.
+
+A tweakable hash and PRF_msg can encode the same query. In that case the single
+oracle gives both roles the same answer.
+
+## Test vectors
+
+Run `lake exe slhdsa_byte_model_tests` for the 25 internal ACVP records in
+`ByteModelVectors/`. The fixtures cover SHAKE-128f, SHAKE-192f, SHAKE-256f, SHA2-128f
+and SHA2-192f. Each set has one key generation case, two signing cases and two
+verification cases. The tests compare both generated keys and the exact deterministic
+and hedged signature bytes. They check acceptance and rejection of full-length
+signatures. Changing the secret seed provides a negative control for key generation.
+
+The tests run each record through the byte-vector and approved implementations
+in `SLHDSA.ByteModelTest.compiledForms`. Both can pass if the compiler omits a
+substitution. The fixture reader requires schema version 1 and an even number of
+hexadecimal digits per byte field. The tests cover both kinds of malformed input.
 -/
 
 public section
@@ -156,8 +150,8 @@ def ensure (label : String) (condition : Bool) : IO Unit :=
   unless condition do
     throw (IO.userError s!"byte-model check failed: {label}")
 
-/-- The SHAKE256 answer at each layout, read at the role's width, against the landed SHAKE
-function of that role, with a layout-order negative control and prefix consistency. -/
+/-- Compare each slice of the SHAKE256 output with the corresponding hash function. Test
+field order by swapping inputs and check that shorter outputs are prefixes of longer ones. -/
 def checkRoles : IO Unit := do
   ensure "F at 128s is shakeThash"
     (prefixBytes 16 (shakeAnswer vp128s (encode vp128s (.inl (.thash seed16 adrs.toVector
@@ -300,8 +294,7 @@ def checkSchemaVersionRejections : IO Unit := do
     (← throwsExactly (checkSchemaVersion "vectors-test.json" (Lean.Json.mkObj []))
       "ACVP fixture vectors-test.json: field schema_version is missing")
 
-/-- The internal algorithms at an approved parameter set in their two compiled forms: over byte
-vectors, and as `approvedAlgorithms`. -/
+/-- The byte-vector and approved implementations for comparison on the same ACVP records. -/
 def compiledForms (set : FipsParameterSet) : List (String ×
     GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set)) :=
   [("byte vectors", GeneralScheme.internalAlgorithms _ _),

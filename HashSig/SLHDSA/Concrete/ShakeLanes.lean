@@ -13,18 +13,27 @@ import all VCVio.Algorithms.Keccak.Sponge
 import VCVio.Algorithms.Keccak.SpongeLemmas
 
 /-!
-# The SHAKE bundle on Keccak lanes
+# SLH-DSA with SHAKE on Keccak lanes
 
-A node of SLH-DSA has 16, 24 or 32 bytes, which are two, three or four lanes of the Keccak state.
-Nearly every hash of the scheme is of one or two nodes, and fits in one block with its seed and
-address. Computed from lanes, such a hash is one permutation, with no byte string in between.
+Each approved SHAKE set uses nodes of 16, 24 or 32 bytes. These occupy two, three or
+four 64-bit lanes. For a hash of one or two nodes, the public seed, address, nodes and
+padding fit in a single 136-byte SHAKE256 block. The implementation assembles the block
+from lanes and applies Keccak-f[1600] once.
 
-Each step is an equation with the definitions on bytes:
+## Main definitions
 
-* `LaneNode.bytes_ofBytes`: reading a node into lanes and writing it back changes nothing.
-* `laneThash_ofBytes`: `laneThash` on lanes is `shakeThash` on bytes.
-* `laneThash_eq_laneThashBlock`: for one or two nodes, `laneThash` is one permuted block of lanes.
-* `laneAlgorithms_eq`: the internal algorithms run on lanes are those over `shakePrimitives`.
+* `SLHDSA.Concrete.LaneNode` stores a seed or node in four lanes.
+* `SLHDSA.Concrete.laneAlgorithms` runs key generation, signing and verification
+  on lanes while keeping the byte interface of the SHAKE primitives.
+
+## Main statements
+
+* `SLHDSA.Concrete.LaneNode.bytes_ofBytes` proves that conversion to lanes and back
+  preserves every node of at most 32 bytes.
+* `SLHDSA.Concrete.laneThash_eq_laneThashBlock` justifies the single-block computation
+  for nodes of up to four whole lanes. Other input counts use the general hash.
+* `SLHDSA.Concrete.laneAlgorithms_eq` proves that both representations give the same
+  results when the node width is at most 32 bytes.
 
 ## References
 
@@ -43,7 +52,7 @@ open VCVio.Algorithms.Keccak.State (laneAt laneOf byteAt ofBytes)
 
 /-- Four lanes, which hold a node or a seed of at most 32 bytes. -/
 structure LaneNode where
-  /-- Bytes 0 to 7, the first the low byte. -/
+  /-- Bytes 0 to 7, with byte 0 least significant. -/
   a0 : UInt64
   /-- Bytes 8 to 15. -/
   a1 : UInt64
@@ -96,6 +105,7 @@ theorem ofByteArray_bytes (A : State) {s : ℕ} (hs : s ≤ 4) :
     · exact State.laneOf_byteAt_of_size_le (by rw [State.size_bytes] <;> omega)
   exact congr (congr (congr (congrArg _ (h 0)) (h 1)) (h 2)) (h 3)
 
+/-- For inputs of at most 32 bytes, converting to lanes and back yields the original array. -/
 theorem byteArray_ofBytes {n : ℕ} (hn : n ≤ 32) (x : Bytes n) :
     (ofBytes x).byteArray n = bytesToByteArray x := by
   refine State.bytes_eq_of_lane_eq x.size_toArray (by omega) fun i hi => ?_
@@ -103,6 +113,7 @@ theorem byteArray_ofBytes {n : ℕ} (hn : n ≤ 32) (x : Bytes n) :
   match i with
   | 0 | 1 | 2 | 3 => exact State.laneAt_eq_laneOf ..
 
+/-- Taking a prefix of the full array length preserves all bytes. -/
 theorem bytesToByteArray_prefix {b : ByteArray} {n : ℕ} (h : b.size = n) :
     bytesToByteArray (byteArrayPrefixOrZero b n) = b := by
   subst h
@@ -131,6 +142,8 @@ end LaneNode
   | 2 => wordsLane a.type.toUInt32 a.word1.toUInt32
   | _ => wordsLane a.word2.toUInt32 a.word3.toUInt32
 
+/-- Each of the four lanes from the address words agrees with the corresponding eight
+bytes of the serialized SHAKE address. -/
 theorem laneOf_shakeAddressKey (a : Adrs) {i : ℕ} (hi : i < 4) :
     laneOf (byteAt (shakeAddressKey a.toVector)) (8 * i) = adrsLane a i := by
   have h : shakeAddressKey a.toVector = ⟨a.toWordBytes⟩ := by
@@ -141,12 +154,13 @@ theorem laneOf_shakeAddressKey (a : Adrs) {i : ℕ} (hi : i < 4) :
 
 /-! ## The tweakable hash -/
 
-/-- `shakeThash` on lanes: SHAKE256 of the seed, the address and the nodes `xs`. -/
+/-- Apply SHAKE256 to the concatenation of the public seed, address and nodes `xs`. -/
 def laneThash (p : Params) (pk : LaneNode) (a : Adrs) (xs : List LaneNode) : LaneNode :=
   .ofByteArray <| shake256 (pk.byteArray p.n ++ shakeAddressKey a.toVector ++
     xs.foldl (fun out x => out ++ x.byteArray p.n) .empty) p.n
 
-/-- `laneThash` on lanes is `shakeThash` on bytes. -/
+/-- For nodes of at most 32 bytes, converting the inputs of `shakeThash` to lanes before
+hashing gives the same result as converting the output. -/
 theorem laneThash_ofBytes {p : Params} (hp : p.n ≤ 32) (pk : Bytes p.n) (a : Adrs)
     (xs : List (Bytes p.n)) :
     laneThash p (.ofBytes pk) a (xs.map .ofBytes) = .ofBytes (shakeThash p pk a.toVector xs) := by
@@ -210,6 +224,8 @@ theorem ofByteArray_shake256 {s v : ℕ} (hs : s ≤ 4) (hv : s + 4 + v < 17) (p
       blockLane s (2 * s) pk a (fun j => if j < s then l.lane j else r.lane (j - s)) i
   | xs => laneThash p pk a xs
 
+/-- For nodes of `s ≤ 4` whole lanes, the single-block implementation agrees with
+`laneThash` on one or two nodes and falls back to it for other input counts. -/
 theorem laneThash_eq_laneThashBlock {p : Params} {s : ℕ} (hp : p.n = 8 * s) (hs : s ≤ 4)
     (pk : LaneNode) (a : Adrs) (xs : List LaneNode) :
     laneThash p pk a xs = laneThashBlock p s pk a xs := by
@@ -250,8 +266,8 @@ theorem laneThash_eq_laneThashBlock {p : Params} {s : ℕ} (hp : p.n = 8 * s) (h
 
 /-! ## The bundle -/
 
-/-- `shakePrimitives` with its seeds and nodes held as lanes. `PRF` is the hash of the secret seed,
-as in FIPS 205 §11.1. The two functions of the message work on bytes. -/
+/-- Store the public seed, secret seed and nodes in lanes. The message functions `PRFmsg`
+and `Hmsg` operate on bytes. The message-PRF key also stays in byte form. -/
 @[expose, inline] def lanePrimitives (p : Params) : Primitives p where
   PkSeed := LaneNode
   SkSeed := LaneNode
@@ -294,7 +310,8 @@ def laneAlgorithms (vp : ValidatedParams) (hp : vp.params.n ≤ 32) :
     GeneralScheme.InternalAlgorithms vp (shakePrimitives vp.params) :=
   (laneHom hp).algorithms (LaneNode.bytes vp.params.n)
 
-/-- `laneAlgorithms` are the internal algorithms over the SHAKE bundle. -/
+/-- For node widths up to 32 bytes, running the internal algorithms on lanes preserves
+the generated keys, signatures and verification results. -/
 theorem laneAlgorithms_eq (vp : ValidatedParams) (hp : vp.params.n ≤ 32) :
     laneAlgorithms vp hp = GeneralScheme.internalAlgorithms vp (shakePrimitives vp.params) :=
   (laneHom hp).algorithms_eq (LaneNode.bytes_ofBytes hp)

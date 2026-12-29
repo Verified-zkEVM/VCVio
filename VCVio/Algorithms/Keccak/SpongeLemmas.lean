@@ -11,16 +11,18 @@ import all VCVio.Algorithms.Keccak.Sponge
 import Mathlib.Tactic.SplitIfs
 
 /-!
-# What the lane sponge computes
+# Byte semantics of the Keccak lane operations
 
-The functions of `VCVio.Algorithms.Keccak.Sponge` read and write whole lanes at machine-word
-indices. The lemmas below say what each one computes, a byte at a time.
+These lemmas relate reads and writes of 64-bit lanes to individual bytes in
+little-endian order. They justify the byte-wise interpretation of the sponge
+in `VCVio.Algorithms.Keccak`.
 
-* Reading: `byteAt b i` is byte `i` of a buffer, and `laneOf g o` is the lane of the bytes
-  `g o, …, g (o + 7)`. Every read is such a lane, whichever bounds check it goes through.
-* Writing: `A.byte k` is byte `k` of a state, and `A.bytes n` is the first `n` of them.
+## Main statements
 
-`VCVio.Algorithms.Keccak` proves `State.sponge` equal to its byte-wise sponge from these.
+* `VCVio.Algorithms.Keccak.State.laneAt_eq_laneOf` expresses a lane read as eight
+  byte reads, with zero for each byte beyond the buffer.
+* `VCVio.Algorithms.Keccak.State.bytes_eq_ofFn` identifies the first `n` output bytes
+  with the corresponding state bytes for `n ≤ 200`.
 -/
 
 public section
@@ -92,7 +94,8 @@ theorem padLane_eq_laneOf (b : ByteArray) (pad : UInt8) {r base : ℕ} (i : Fin 
 
 /-! ## Absorbing whole blocks -/
 
-/-- `absorbBlocks` absorbs its last block last. -/
+/-- Absorbing `count + 1` blocks amounts to absorbing `count` blocks, XORing the last
+block into the state and applying the permutation once more. -/
 theorem absorbBlocks_succ (r : ℕ) (b : ByteArray) (off count : ℕ) (A : State) :
     absorbBlocks r b off (count + 1) A =
       ((absorbBlocks r b off count A).xorBlock r b (off + count * (8 * r))).keccakF := by

@@ -10,20 +10,31 @@ public import VCVio.Algorithms.Encoding
 import Mathlib.Tactic.IntervalCases
 
 /-!
-# Pure-Lean SHA-2 with MGF1 and HMAC
+# SHA-2, MGF1 and HMAC in Lean
 
-Executable, FFI-free SHA-224, SHA-256, SHA-384, SHA-512, SHA-512/224, and SHA-512/256 over
-`ByteArray`, together with the SHA-256 and SHA-512 variants of
-MGF1 (RFC 8017 B.2.1) and HMAC (FIPS 198-1). The SLH-DSA SHA2 instantiations select these
-functions exactly as prescribed by FIPS 205 Sections 11.2.1 and 11.2.2.
+The hash functions take byte arrays and return big-endian digests. The SHA-256
+family includes SHA-224. The SHA-512 family includes SHA-384, SHA-512/224 and
+SHA-512/256. MGF1 and HMAC each have SHA-256 and SHA-512 variants.
 
-Arithmetic is `UInt32`, `UInt64`, and `UInt8`, with the required wrapping semantics; words and
-length fields are big-endian.
+## Main definitions
 
-Compiled compression expands the message schedule in groups of sixteen words.
-The compiler also reads digest bytes directly from state words in both families.
-The `@[csimp]` equalities relate these operations to the array loops and big-endian
-byte serializations.
+* `VCVio.Algorithms.Sha2.sha256Family` processes 64-byte blocks with 32-bit words.
+* `VCVio.Algorithms.Sha2.sha512Family` processes 128-byte blocks with 64-bit words.
+
+Each variant selects an initial state and digest length. Both families use
+big-endian length fields and unsigned arithmetic with wraparound.
+
+## Main statements
+
+* `VCVio.Algorithms.Sha2.compress_eq_compressWords` and
+  `VCVio.Algorithms.Sha2.compress512_eq_compress512Words` justify expanding the schedule
+  in groups of sixteen words for every state, input buffer and offset.
+* `VCVio.Algorithms.Sha2.stateBytes32_eq_stateBytes32Direct` and
+  `VCVio.Algorithms.Sha2.stateBytes64_eq_stateBytes64Direct` justify extracting
+  digest bytes directly from the state words before truncation.
+
+The `@[csimp]` attribute on these four theorems selects the optimized functions
+when Lean compiles the two families.
 
 ## References
 
@@ -227,6 +238,8 @@ private theorem read_set {α : Type} [Inhabited α] (a : Array α) (i j : Nat) (
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1400000 in
 -- Reduce all schedule reads against their preceding writes in a single simplifier pass.
+/-- The sixteen-word schedule gives the same SHA-256 compression result as the full
+schedule for any initial state, input buffer and block offset. -/
 @[csimp] theorem compress_eq_compressWords : @compress = @compressWords := by
   funext st m base
   simp only [compress, loadSchedule256, expandSchedule256, runRounds256,
@@ -250,6 +263,8 @@ def stateBytes32Direct (st : Array UInt32) : ByteArray :=
   ByteArray.mk (Array.ofFn fun i : Fin 32 =>
     (st[i.val / 4]! >>> (8 * (3 - i.val % 4)).toUInt32).toUInt8)
 
+/-- Extracting bytes directly from the 32-bit words gives the same big-endian encoding
+as serializing each word separately. -/
 @[csimp] theorem stateBytes32_eq_stateBytes32Direct : @stateBytes32 = @stateBytes32Direct := by
   funext st
   unfold stateBytes32 stateBytes32Direct
@@ -452,6 +467,8 @@ def compress512Words (st : Array UInt64) (m : ByteArray) (base : Nat) : Array UI
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 2400000 in
 -- Reduce all schedule reads against their preceding writes in a single simplifier pass.
+/-- The sixteen-word schedule gives the same SHA-512 compression result as the full
+schedule for any initial state, input buffer and block offset. -/
 @[csimp] theorem compress512_eq_compress512Words : @compress512 = @compress512Words := by
   funext st m base
   simp only [compress512, Std.Legacy.Range.forIn_eq_forIn_range', List.forIn_pure_yield_eq_foldl]
@@ -475,6 +492,8 @@ def stateBytes64Direct (st : Array UInt64) : ByteArray :=
   ByteArray.mk (Array.ofFn fun i : Fin 64 =>
     (st[i.val / 8]! >>> (8 * (7 - i.val % 8)).toUInt64).toUInt8)
 
+/-- Extracting bytes directly from the 64-bit words gives the same big-endian encoding
+as serializing each word separately. -/
 @[csimp] theorem stateBytes64_eq_stateBytes64Direct : @stateBytes64 = @stateBytes64Direct := by
   funext st
   unfold stateBytes64 stateBytes64Direct

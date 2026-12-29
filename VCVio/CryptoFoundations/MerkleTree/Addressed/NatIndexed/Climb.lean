@@ -8,13 +8,12 @@ module
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Option
 
 /-!
-# Splitting a climb along a path
+# Root recovery along a Merkle authentication path
 
-Pure forms of `climbM_concat` and `climbM_append`: a climb along `auth ++ [a]` is one more hash on
-top of the climb along `auth`, and a climb along `auth₁ ++ auth₂` is the climb along `auth₁`
-followed by a climb along `auth₂` in the tree above height `auth₁.length`.
-
-`climbM` compiles to `climbLoopM`, a loop from the bottom of the path.
+Appending one sibling to an authentication path adds one hash to the climb.
+For a path `auth₁ ++ auth₂`, first climb along `auth₁`, then continue along `auth₂`
+from height `auth₁.length`. The compiler uses `climbLoopM` to traverse the path
+from the bottom up.
 -/
 
 public section

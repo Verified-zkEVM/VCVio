@@ -553,7 +553,7 @@ lean_exe slhdsa_wots_integration_tests where
   srcDir := "scripts"
   root := `SLHDSAWotsIntegrationTests
 
-/-- Timings of SHAKE256 and of the SLH-DSA internal algorithms. Not a test. -/
+/-- Benchmark SHAKE256 and the internal SLH-DSA algorithms. -/
 lean_exe slhdsa_bench where
   srcDir := "scripts"
   root := `SLHDSABench

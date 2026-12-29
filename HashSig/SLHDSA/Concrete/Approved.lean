@@ -9,26 +9,34 @@ module
 public import HashSig.SLHDSA.Concrete.ShakeLanes
 
 /-!
-# The internal algorithms at the approved parameter sets
+# Internal SLH-DSA algorithms for the approved parameter sets
 
-`approvedAlgorithms set` is FIPS 205 Algorithms 18 to 20 at an approved parameter set, over
-`approvedPrimitives set`. At the SHAKE sets it compiles to `laneAlgorithms`.
+`SLHDSA.Concrete.approvedAlgorithms` selects FIPS 205 Algorithms 18–20 for a named
+parameter set. The internal signing and verification functions take a framed message.
+The external interface applies the framing for pure or prehash mode.
 
-`approvedAlgorithms_eq_approvedAlgorithmsLanes` states that the two are equal, at every set and on
-every input. A reader who wants to know what the algorithms compute reads `approvedAlgorithms`: the
-lanes occur in the compiled code and in the proof only.
+## Main statements
+
+`SLHDSA.Concrete.approvedAlgorithms_eq_approvedAlgorithmsLanes` proves that the
+lane implementation agrees with the specification on every input at all twelve
+parameter sets. Lean uses this equality when it compiles calls to `approvedAlgorithms`.
+
+## Implementation notes
+
+The SHAKE implementation stores nodes in Keccak lanes.
+The SHA-2 sets use the byte-vector algorithms.
 -/
 
 public section
 
 namespace SLHDSA.Concrete
 
-/-- The internal algorithms at an approved parameter set. -/
+/-- Key generation, signing and verification with the primitives of the selected parameter set. -/
 @[expose] def approvedAlgorithms (set : FipsParameterSet) :
     GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set) :=
   GeneralScheme.internalAlgorithms set.validatedParams (approvedPrimitives set)
 
-/-- `approvedAlgorithms`, on nodes of lanes at the SHAKE sets. -/
+/-- Use Keccak lanes for SHAKE nodes and byte vectors for SHA-2 nodes. -/
 def approvedAlgorithmsLanes : (set : FipsParameterSet) →
     GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set)
   | .SLHDSA_SHAKE_128s | .SLHDSA_SHAKE_128f | .SLHDSA_SHAKE_192s | .SLHDSA_SHAKE_192f
