@@ -302,8 +302,11 @@ a collision bound of one sixteenth for eight replies.
 
 ### Computing the coefficients of a small program
 
-With executable samplers, `occupiedLawFrom p c` gives a sparse rational distribution
-even on an infinite key type. Use `occupiedMomentFrom` for its binomial moments
+With executable samplers, `occupiedLawFrom p c` gives a rational distribution with
+finite support even when the initial cache has infinitely many entries. Count
+distinct queried keys absent from `c`. The raw array may repeat a count, so use
+`(occupiedLawFrom p c).prob n` for its total weight.
+Use `occupiedMomentFrom` for the binomial moments
 and `occupiedTailRatFrom p c q` for the probability of **more than** `q` distinct
 new reads. The proofs identify these quantities with the Hasse derivatives at
 one and the sum of coefficients above the budget.

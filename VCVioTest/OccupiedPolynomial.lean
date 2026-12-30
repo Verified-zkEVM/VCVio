@@ -181,6 +181,12 @@ def repeatString : OracleComp (unifSpec + strings) Unit := do
     let _ ← liftM ((unifSpec + strings).query (.inr [true]))
     return ()
 
+-- Both caches are infinite. The odd-length key is still new on the branch that reads it.
+private def evenLengths : strings.QueryCache :=
+  ⟨fun key => if key.length % 2 = 0 then some false else none⟩
+
+example : occupiedTailRatFrom repeatString evenLengths 0 = 1 / 2 := by decide +kernel
+
 example : (occupiedLawFrom repeatString ∅).prob 1 = 1 / 2 := by decide +kernel
 example : occupiedMomentFrom repeatString ∅ 2 = 0 := by decide +kernel
 example : occupiedTailRatFrom repeatString ∅ 0 = 1 / 2 := by decide +kernel
