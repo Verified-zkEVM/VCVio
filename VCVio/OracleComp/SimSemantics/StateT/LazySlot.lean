@@ -93,9 +93,10 @@ Caching each answer of a sampler on first use is compared with a table drawn up 
 `OracleComp.evalDist_simulateQ_withCaching_run'_eq_table` and
 `OracleComp.evalDist_simulateQ_withCaching_run'_eq_mPi`. `PRFScheme.firstUseImpl` draws a PRF key
 at the first use of a name. DeepMind's association-list caches are not ported.
-`RandomOracle/Commute.lean` covers their commutation for the uniform random oracle.
-`QueryImpl.ListCache.adaptive_projection` and `QueryImpl.withCaching_run_some` cover their
-congruence and idempotence.
+`QueryImpl.evalDist_withCaching_run_bind_run_swap` covers their commutation for any handler that
+answers in `OracleComp spec` under answer measures with countable answer types.
+`QueryImpl.ListCache.adaptive_projection` and `QueryImpl.withCaching_run_of_mem_support` cover
+their congruence and idempotence.
 -/
 
 public section

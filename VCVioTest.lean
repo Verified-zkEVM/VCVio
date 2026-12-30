@@ -78,6 +78,7 @@ public import VCVioTest.FiniteQuerySimulation
 public import VCVioTest.FirstSuccess
 public import VCVioTest.FischlinExpectedCost
 public import VCVioTest.FischlinExtraction
+public import VCVioTest.FischlinScore
 public import VCVioTest.ForkBounds
 public import VCVioTest.Forking.BlockChildren
 public import VCVioTest.Forking.BlockCoordinateWise
@@ -178,6 +179,7 @@ public import VCVioTest.OracleComp.QueryTracking.QueryLog
 public import VCVioTest.OracleComp.QueryTracking.RunLog
 public import VCVioTest.OracleComp.QueryTracking.SlotRenaming
 public import VCVioTest.OracleComp.SchwartzZippel
+public import VCVioTest.OracleComp.Scripted
 public import VCVioTest.OracleComp.SecurityFamily
 public import VCVioTest.OracleComp.SimSemantics.StateT.FactoredProjection
 public import VCVioTest.OracleComp.SimSemantics.StateT.LazySlot
@@ -251,6 +253,7 @@ public import VCVioTest.ProgramLogic.StepCoverage
 public import VCVioTest.ProgramLogic.UntilBad
 public import VCVioTest.ProgramLogic.UntilBadCoupling
 public import VCVioTest.ProgramLogic.VCGenCoreDelegation
+public import VCVioTest.Quantum.AdaptiveProgramming
 public import VCVioTest.Quantum.Basic
 public import VCVioTest.Quantum.ChargeWeight
 public import VCVioTest.Quantum.CheckedRead
@@ -262,6 +265,8 @@ public import VCVioTest.Quantum.Emulated
 public import VCVioTest.Quantum.Hybrid
 public import VCVioTest.Quantum.InstabilityBound
 public import VCVioTest.Quantum.Kraus
+public import VCVioTest.Quantum.MaskedChain
+public import VCVioTest.Quantum.MaskedChainRootBounds
 public import VCVioTest.Quantum.MultiExtractableModule
 public import VCVioTest.Quantum.NumberedQueries
 public import VCVioTest.Quantum.Oracle
@@ -272,8 +277,12 @@ public import VCVioTest.Quantum.ParallelPlantedPreimage
 public import VCVioTest.Quantum.ParallelPreimage
 public import VCVioTest.Quantum.ParallelSearch
 public import VCVioTest.Quantum.ParallelSecurity
+public import VCVioTest.Quantum.PointerChainCoupling
 public import VCVioTest.Quantum.PointerChainEncoding
+public import VCVioTest.Quantum.PointerChainFrontier
+public import VCVioTest.Quantum.PointerChainProgramming
 public import VCVioTest.Quantum.Pure
+public import VCVioTest.Quantum.QueryBoundedPreprocessing
 public import VCVioTest.Quantum.RankPrefix
 public import VCVioTest.Quantum.SaltedMerkleMultiExtractable
 public import VCVioTest.Quantum.Sequentialize
@@ -297,6 +306,7 @@ public import VCVioTest.RandomOracleAcceptedScan
 public import VCVioTest.RandomOracleAcceptedScanMass
 public import VCVioTest.RandomOracleChildren
 public import VCVioTest.RandomOracleClassIndexedTape
+public import VCVioTest.RandomOracleCommute
 public import VCVioTest.RandomOracleControls
 public import VCVioTest.RandomOracleDefer
 public import VCVioTest.RandomOracleDependentScan

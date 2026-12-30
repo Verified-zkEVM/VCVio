@@ -13,10 +13,10 @@ public import VCVio.OracleComp.FinRatPMF
 /-!
 # Computing the generating polynomial of new cache entries
 
-Run the client with the lazy random oracle, project to the increase in cache size,
-and enumerate the remaining uniform draws with `FinRatPMF.finRatImpl`. This works
-for small closed programs with executable samplers. The number of branches can
-grow exponentially in the number of draws.
+Count the distinct keys that the client reads from the lazy random oracle and that were
+absent from the initial cache. Enumerate the remaining uniform draws with
+`FinRatPMF.finRatImpl`. This works for small closed programs with executable samplers.
+The number of branches can grow exponentially in the number of draws.
 
 ## Main definitions
 
@@ -41,7 +41,9 @@ namespace OracleComp
 variable {D α : Type} {R : D → Type} [DecidableEq D] [∀ d, SampleableType (R d)]
     (p : OracleComp (unifSpec + ofFn R) α) (c : (ofFn R).QueryCache)
 
-/-- An executable presentation of the logged handler for kernel reduction. -/
+/-- The logged handler written out for kernel reduction. In an importing module, the
+ordinary logging path goes through PolyFun definitions whose bodies are hidden.
+`recordReplies_eq` relates this implementation to the standard handler. -/
 @[expose, simps -isSimp] def recordReplies :
     QueryImpl (ofFn R) (WriterT (QueryLog (ofFn R)) (StateT (ofFn R).QueryCache ProbComp)) :=
   ⟨fun t => do
@@ -67,6 +69,12 @@ theorem coeff_occupiedPolynomialFrom_eq_prob (n : ℕ) :
     ← prEvent_eq_evalDist_singleton, FinRatPMF.finRatImpl.prEvent_simulateQ,
     prEvent_map, coeff_occupiedPolynomialFrom]
   rfl
+
+private theorem support_occupiedPolynomialFrom :
+    (occupiedPolynomialFrom p c).support = (occupiedLawFrom p c).support := by
+  ext n
+  rw [mem_support_iff, coeff_occupiedPolynomialFrom_eq_prob, FinRatPMF.Raw.mem_support_iff]
+  simp
 
 section Dense
 variable [Fintype D]
@@ -115,15 +123,8 @@ end Dense
 theorem hasseDeriv_occupiedPolynomialFrom_eval_one (k : ℕ) :
     (hasseDeriv k (occupiedPolynomialFrom p c)).eval 1 =
       ((occupiedMomentFrom p c k : ℝ≥0) : ℝ≥0∞) := by
-  have hs : (occupiedPolynomialFrom p c).support ⊆
-      (occupiedLawFrom p c).support := by
-    intro n hn
-    by_contra h
-    apply (mem_support_iff.mp hn)
-    rw [coeff_occupiedPolynomialFrom_eq_prob, FinRatPMF.Raw.prob_eq_zero_of_not_mem_support _ h]
-    simp
-  rw [← sum_monomial_eq (occupiedPolynomialFrom p c),
-    sum_eq_of_subset _ (fun i => map_zero (monomial i)) hs]
+  rw [← sum_monomial_eq (occupiedPolynomialFrom p c), Polynomial.sum,
+    support_occupiedPolynomialFrom]
   simp only [map_sum, eval_finsetSum, hasseDeriv_monomial, eval_monomial, one_pow, mul_one,
     coeff_occupiedPolynomialFrom_eq_prob, occupiedMomentFrom, NNRat.cast_sum,
     ENNReal.ofNNReal_finsetSum, NNRat.cast_mul, NNRat.cast_natCast, ENNReal.coe_mul,
@@ -149,11 +150,8 @@ theorem occupiedTailFrom_eq_prEvent (q : ℕ) :
 
 theorem occupiedTailFrom_eq_rat (q : ℕ) :
     occupiedTailFrom p c q = ((occupiedTailRatFrom p c q : ℝ≥0) : ℝ≥0∞) := by
-  have hs : (occupiedPolynomialFrom p c).support = (occupiedLawFrom p c).support := by
-    ext i
-    rw [mem_support_iff, coeff_occupiedPolynomialFrom_eq_prob, FinRatPMF.Raw.mem_support_iff]
-    simp
-  simp only [occupiedTailFrom, hs, coeff_occupiedPolynomialFrom_eq_prob, occupiedTailRatFrom,
+  simp only [occupiedTailFrom, support_occupiedPolynomialFrom,
+    coeff_occupiedPolynomialFrom_eq_prob, occupiedTailRatFrom,
     NNRat.cast_sum, ENNReal.ofNNReal_finsetSum]
 
 /-- For a client starting with an empty cache, it suffices to check a rational bound
