@@ -137,6 +137,7 @@ public import VCVio.CryptoFoundations.GroupModel.GenericDLog11
 public import VCVio.CryptoFoundations.GroupModel.GenericHardness
 public import VCVio.CryptoFoundations.GroupModel.GenericPairing
 public import VCVio.CryptoFoundations.GroupModel.GenericRelation
+public import VCVio.CryptoFoundations.GroupModel.GenericRelationReduction
 public import VCVio.CryptoFoundations.GroupModel.GenericSDH
 public import VCVio.CryptoFoundations.GroupModel.GenericSXDH
 public import VCVio.CryptoFoundations.GroupModel.GenericUber

@@ -18,7 +18,8 @@ group operations, its relation-finding probability in the plain experiment is at
 (`DiscreteLogRelation.plainExperiment_ofGeneric_le`). The master bound T3 compares the
 hidden-point run directly with the exact symbolic run; a nonzero output coefficient vector then
 defines a nonzero linear polynomial, bounded by Schwartz–Zippel. No reduction cost certificate is
-needed.
+needed. `DiscreteLogRelation.plainExperiment_ofGeneric_le_transfer` gives a weaker bound
+through the reduction to DLog, written as a generic program with a cost certificate.
 
 The bound depends on the basis cardinality: free equality tests among the given elements reveal
 relations on collisions. The generator is not an additional initial table entry.

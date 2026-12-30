@@ -1359,7 +1359,7 @@ against the paper before a theorem cites it).
 | Belohorec, Dvořák, Hoffmann, Hubáček, Mašková, Pastyřík, ePrint 2025/514 | out of scope: KZG extraction in the standard model | not planned | abstract |
 | Chiesa, Guan, Knabenhans, Yu, ePrint 2025/902, Definition 9.6 | ARSDH, as stated in ArkLib | T8 target | ArkLib's statement was read |
 | Tessaro, Zhu, ePrint 2023/275 | BBS under `q`-SDH, a later application of T8 | not planned yet | abstract |
-| Jaeger, Mohan, ePrint 2025/2121 | T5 | counting half proved (`CostCertificate.transfer_per_kind`); the BLS instance proved (`BLS.unforgeableAdvantage_le_generic`) | abstract |
+| Jaeger, Mohan, ePrint 2025/2121 | T5 | counting half proved (`CostCertificate.transfer_per_kind`); the BLS instance proved (`BLS.unforgeableAdvantage_le_generic`); the discrete-log relation instance proved (`DiscreteLogRelation.plainExperiment_ofGeneric_le_transfer`) | abstract |
 | *Hashing in generic groups*, ePrint 2026/466 | T5 for schemes that hash group elements | open | abstract |
 | Kastner, Pan, ePrint 2019/1018 | out of scope: instantiating the algebraic model under a knowledge assumption | not planned | recalled |
 | Katz, Loss, Xu, *On the security of time-lock puzzles and timed commitments* (TCC 2020) | out of scope: the strong algebraic model for groups of unknown order | not planned | recalled |
@@ -1440,12 +1440,17 @@ T4 is proved in `GenericHardness.lean` as `dlogExperiment_ofGeneric_le` and
 `cdhExperiment_ofGeneric_le`, for the adversaries that `DLogAdversary.ofGeneric` and
 `CDHAdversary.ofGeneric` induce from generic computations.
 
-The relation-problem bounds are proved in `DiscreteLogRelation.lean` and `GenericRelation.lean`.
+The relation-problem bounds are proved in `DiscreteLogRelation.lean`, `GenericRelation.lean` and
+`GenericRelationReduction.lean`.
 `DiscreteLogRelation.experiment_le` bounds relation finding on `n` elements by the DLog success
 of the named reduction plus `1/|F|`, for any nonzero generator.
 `DiscreteLogRelation.plainExperiment_ofGeneric_le` bounds the adversary that
 `DiscreteLogRelation.Adversary.ofGeneric` induces from a generic computation with `q` group
 operations by `((q + n + 1).choose 2 + 1)/|F|`.
+`DiscreteLogRelation.plainExperiment_ofGeneric_le_transfer` gives a T5 instance, the weaker bound
+`((q + 3n + 4).choose 2 + 2)/|F|`, through the generic program
+`DiscreteLogRelation.reductionProgram` with `q + 3n + 1` group operations, one of them for the zero
+entry that `virtualize` needs.
 
 T7 is proved in `Decisional.lean` as `measureETVDist_runGen_sameKernel_le`, at `discreteSig S`
 with one total group-operation budget `q` and one degree bound for each table, rather than the
@@ -1456,7 +1461,7 @@ Schwartz–Zippel specialization for uniform points is
 as `XDH.advantage_ofGeneric_le`.
 
 Everything else is a paper argument or theorem target: T5 beyond its cost certificate and its BLS
-instance, T7 in its
+and discrete-log relation instances, T7 in its
 per-sort form at `discreteSig S` and at the Type 1 and Type 2 signatures, T8 for problems other than `(q₁, q₂)`-DLog and uber at Type 3, S1–S3,
 P1–P3, restriction along a map of signatures, the invariant at the target sort over `CoeffsT`,
 the free and tracking models for Types 1 and 2, the polynomial-table
