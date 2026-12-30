@@ -77,7 +77,7 @@ requirement authoritative over their inherited pins and makes
 -/
 require PolyFun from git
   "https://github.com/Verified-zkEVM/PolyFun" @
-  "1ac520e7f63378560fbb70ade6de0dfc7fcb148f"
+  "e257e755c55ed4b9bdd9ee9fe8455960c79744af"
 
 /-
 The Mathlib-only quantum foundation (matrix maps, instruments, registers,
@@ -399,8 +399,8 @@ collide. -/
 lean_lib HashSigTest where
   globs := #[.submodules `HashSigTest]
 
-/-- Pure hash regressions, the leanSeal known-answer tests and the ideal K-PKE round trip at
-ML-KEM-512, without native backends. -/
+/-- Pure hash regressions, the leanSeal known-answer tests, the ideal K-PKE round trip at
+ML-KEM-512 and the pure ML-DSA-44 verification known answers, without native backends. -/
 lean_exe algorithm_tests where
   srcDir := "scripts"
   root := `AlgorithmTests
@@ -552,6 +552,11 @@ lean_exe slhdsa_wots_tests where
 lean_exe slhdsa_wots_integration_tests where
   srcDir := "scripts"
   root := `SLHDSAWotsIntegrationTests
+
+/-- Timings of SHAKE256 and of the SLH-DSA internal algorithms. Not a test. -/
+lean_exe slhdsa_bench where
+  srcDir := "scripts"
+  root := `SLHDSABench
 
 /-- Bounded XMSS construction, address-domain, and selected concrete-profile exercise. -/
 lean_exe slhdsa_xmss_tests where
