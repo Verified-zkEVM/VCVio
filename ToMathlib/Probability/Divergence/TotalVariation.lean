@@ -22,14 +22,12 @@ Writing `m = ∫ min f g` and `M = ∫ max f g`, the two pointwise identities `m
 `|f - g| + 2·min f g = f + g` give `m + M = 2` and `TV + m = 1`, hence `M = 1 + TV`. Since
 `min · max = f · g`, Cauchy-Schwarz — Hölder at exponents `1/2` and `1/2`, so the *same*
 `ENNReal.lintegral_mul_norm_pow_le` that powers the log-convexity step — bounds
-`BC ≤ m^{1/2} M^{1/2}`, whence `BC² ≤ m·M` and `BC² + TV² ≤ 1`.
+`BC ≤ m^{1/2} M^{1/2}`, whence `BC² ≤ m·M`. The two identities also give `m·M + TV² = 1`, and
+truncated subtraction appears only when these are combined.
 
 Stating it for a pair of densities rather than a pair of measures keeps it free of
-Radon-Nikodym bookkeeping, and lets the discrete corollary instantiate at a counting measure while
-a measure-level one instantiates at `Measure.rnDeriv` against a common dominating measure.
-
-The whole argument is additive: `BC² + TV² ≤ 1` is established first, and truncated subtraction
-appears only in the final restatement.
+Radon-Nikodym bookkeeping. The bound for measures, in
+`ToMathlib.Probability.Divergence.RenyiTotalVariation`, takes the densities `μ.rnDeriv ν` and `1`.
 -/
 
 @[expose] public section
@@ -49,54 +47,35 @@ theorem lintegral_absDiff_div_two_rpow_two_le (μ : Measure α) {f g : α → �
     ((∫⁻ x, ENNReal.absDiff (f x) (g x) ∂μ) / 2) ^ (2:ℝ)
       ≤ 1 - (∫⁻ x, (f x * g x) ^ (1/2:ℝ) ∂μ) ^ (2:ℝ) := by
   set m := ∫⁻ x, f x ⊓ g x ∂μ with hm
-  set M := ∫⁻ x, f x ⊔ g x ∂μ with hMdef
-  set D := ∫⁻ x, ENNReal.absDiff (f x) (g x) ∂μ with hD
-  set T := D / 2 with hT
+  set M := ∫⁻ x, f x ⊔ g x ∂μ with hM
+  set T := (∫⁻ x, ENNReal.absDiff (f x) (g x) ∂μ) / 2 with hT
+  set B := ∫⁻ x, (f x * g x) ^ (1/2:ℝ) ∂μ with hB
   have hmin : AEMeasurable (fun x => f x ⊓ g x) μ := hf.inf hg
   have habs : AEMeasurable (fun x => ENNReal.absDiff (f x) (g x)) μ :=
     (hf.sub hg).add (hg.sub hf)
   have hmM : m + M = 2 := by
-    have h := lintegral_congr (μ := μ) (fun x => min_add_max (f x) (g x))
-    rw [lintegral_add_left' hmin, lintegral_add_left' hf, hf1, hg1] at h
-    rw [hm, hMdef, h]; norm_num
-  have hDm : D + 2 * m = 2 := by
-    have h := lintegral_congr (μ := μ) (fun x => ENNReal.absDiff_add_two_mul_min (f x) (g x))
-    rw [lintegral_add_left' habs, lintegral_const_mul' _ _ (by norm_num : (2:ℝ≥0∞) ≠ ⊤),
-      lintegral_add_left' hf, hf1, hg1] at h
-    rw [hD, hm, h]; norm_num
-  have hmT : T + m = 1 := by
-    have h2 : (D + 2 * m) / 2 = 2 / 2 := by rw [hDm]
-    rwa [ENNReal.add_div, mul_comm (2:ℝ≥0∞) m,
-      ENNReal.mul_div_cancel_right (by norm_num) (by norm_num),
-      ENNReal.div_self (by norm_num) (by norm_num)] at h2
-  have hmtop : m ≠ ⊤ := by
-    intro h; rw [h, add_top] at hmT; exact ENNReal.top_ne_one hmT
-  have hM : M = 1 + T := by
-    refine (ENNReal.add_right_inj hmtop).mp ?_
-    rw [hmM, show m + (1 + T) = (T + m) + 1 from by ring, hmT]
-    norm_num
-  have hMtop : M ≠ ⊤ := by
-    intro h; rw [h] at hmM; simp at hmM
-  set B := ∫⁻ x, (f x * g x) ^ (1/2:ℝ) ∂μ with hB
-  have hCS : B ≤ m ^ (1/2:ℝ) * M ^ (1/2:ℝ) := by
-    have key := ENNReal.lintegral_mul_norm_pow_le (μ := μ)
-      (f := fun x => f x ⊓ g x) (g := fun x => f x ⊔ g x) (p := 1/2) (q := 1/2)
-      hmin (hf.sup hg) (by norm_num) (by norm_num) (by norm_num)
-    refine le_trans (le_of_eq ?_) key
-    refine lintegral_congr fun x => ?_
-    rw [← ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), min_mul_max]
-  have hB2 : B ^ (2:ℝ) ≤ m * M := by
-    have h := ENNReal.rpow_le_rpow hCS (by norm_num : (0:ℝ) ≤ 2)
-    rwa [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), ← ENNReal.rpow_mul, ← ENNReal.rpow_mul,
-      show (1/2:ℝ) * 2 = 1 by norm_num, ENNReal.rpow_one, ENNReal.rpow_one] at h
-  have hkey : m * M + T ^ (2:ℝ) = 1 := by
-    rw [hM, ENNReal.rpow_two, sq, mul_add, mul_one, add_assoc, ← add_mul,
-      add_comm m T, hmT, one_mul, add_comm m T, hmT]
-  have hsum : B ^ (2:ℝ) + T ^ (2:ℝ) ≤ 1 := by
-    calc B ^ (2:ℝ) + T ^ (2:ℝ) ≤ m * M + T ^ (2:ℝ) := by gcongr
-      _ = 1 := hkey
-  have hBtop : B ^ (2:ℝ) ≠ ⊤ :=
-    ne_top_of_le_ne_top (ENNReal.mul_ne_top hmtop hMtop) hB2
-  exact ENNReal.le_sub_of_add_le_left hBtop hsum
+    rw [hm, hM, ← lintegral_add_left' hmin, lintegral_congr fun x => min_add_max (f x) (g x),
+      lintegral_add_left' hf, hf1, hg1, one_add_one_eq_two]
+  have hTm : T + m = 1 := by
+    have h : ∫⁻ x, ENNReal.absDiff (f x) (g x) ∂μ + m * 2 = 2 := by
+      rw [mul_comm, hm, ← lintegral_const_mul' _ _ ENNReal.ofNat_ne_top, ← lintegral_add_left' habs,
+        lintegral_congr fun x => ENNReal.absDiff_add_two_mul_min (f x) (g x),
+        lintegral_add_left' hf, hf1, hg1, one_add_one_eq_two]
+    rw [hT, ← ENNReal.mul_div_cancel_right (a := m) two_ne_zero ENNReal.ofNat_ne_top,
+      ← ENNReal.add_div, h, ENNReal.div_self two_ne_zero ENNReal.ofNat_ne_top]
+  have hmtop : m ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hTm ▸ le_add_self)
+  have hMT : M = 1 + T := by
+    refine (ENNReal.add_right_inj hmtop).1 ?_
+    rw [hmM, add_left_comm, add_comm m, hTm, one_add_one_eq_two]
+  have hCS : B ^ (2:ℝ) ≤ m * M := by
+    rw [← ENNReal.le_rpow_inv_iff two_pos, ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), ← one_div]
+    refine le_of_eq_of_le (lintegral_congr fun x => ?_) (ENNReal.lintegral_mul_norm_pow_le
+      (g := fun x => f x ⊔ g x) hmin (hf.sup hg) one_half_pos.le one_half_pos.le (add_halves 1))
+    rw [← ENNReal.mul_rpow_of_nonneg _ _ one_half_pos.le, min_mul_max]
+  have hsum : m * M + T ^ (2:ℝ) = 1 := by
+    rw [hMT, ENNReal.rpow_two, sq, mul_add, mul_one, add_assoc, ← add_mul, add_comm m T, hTm,
+      one_mul, add_comm, hTm]
+  have hmM' : m * M ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hsum ▸ le_self_add)
+  exact (ENNReal.le_sub_of_add_le_left hmM' hsum.le).trans (tsub_le_tsub_left hCS 1)
 
 end InformationTheory

@@ -89,6 +89,14 @@ theorem pairing_sum_signatures {F G₁ G₂ Gₜ : Type} [Field F]
     congr 1
     simp [publicKeyOf, add_smul, mul_smul, mul_comm]
 
+/-- A fixed period table answers a hash query with its entry. -/
+private theorem simulateQ_unifFwdAnswerImpl_query {Period G₁ : Type}
+    (f : QueryImpl (Period →ₒ G₁) Id) (t : Period) :
+    simulateQ (unifFwdAnswerImpl f)
+      (liftM ((Period →ₒ G₁).query t) : OracleComp (unifSpec + (Period →ₒ G₁)) G₁) =
+      pure (f t).run :=
+  QueryImpl.simulateQ_add_liftM_query_right unifSpec.passthrough (f.liftTarget ProbComp) t
+
 /-- With a consistently interpreted period hash, every honest aggregate verifies. -/
 theorem aggregateVerify_honest {F Period G₁ G₂ Gₜ : Type} [Field F] [SampleableType F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -104,29 +112,8 @@ theorem aggregateVerify_honest {F Period G₁ G₂ Gₜ : Type} [Field F] [Sampl
   cases signers with
   | nil => simp [scheme]
   | cons p ps =>
-    have hId (a : G₁) : (liftM (m := Id) (a : Id G₁) : ProbComp G₁) = pure a := rfl
-    simpa [scheme, List.map_map, Function.comp_def, unifFwdAnswerImpl,
-      QueryImpl.simulateQ_add_liftM_query_right, hId, add_assoc, add_left_comm, add_comm] using
-      congrArg (pure : Bool → ProbComp Bool) (decide_eq_true hp)
-
-private theorem aggregateVerify_certified_head {F Period G₁ G₂ Gₜ : Type} [Field F]
-    [SampleableType F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-    [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ] [DecidableEq Period]
-    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₂ : G₂) (x y : F) (tm : Period × F)
-    (others : List ((F × F) × F)) (σ : G₁) :
-    (scheme e g₂).aggregateVerify
-      ((publicKeyOf g₂ (x, y), tm) ::
-        others.map (fun p => (publicKeyOf g₂ p.1, (tm.1, p.2)))) σ = (do
-          let h ← (Period →ₒ G₁).query tm.1
-          return decide (e h ((x + y * tm.2 + offset others) • g₂) = e σ g₂)) := by
-  simp only [scheme, publicKeyOf, bind_pure_comp, add_smul, mul_smul, map_add, map_smul,
-    List.all_eq_true, decide_eq_true_eq, Prod.forall, not_forall,
-    List.sum_map_add, ite_not, List.all_cons, decide_true, List.all_map, Function.comp_def,
-    Bool.true_and, implies_true, ↓reduceIte, List.map_cons, List.map_map, List.sum_cons,
-    add_left_comm, add_assoc, offset, mul_comm, List.sum_smul]
-  congr 1
-  funext h
-  rw [smul_comm y tm.2 (e h g₂)]
+    simpa [scheme, Function.comp_def, simulateQ_unifFwdAnswerImpl_query, Id.run, add_assoc,
+      add_left_comm] using hp
 
 /-- A nonempty list whose messages share one period verifies by one pairing equation against the
 sum of its keys at their messages. -/
@@ -139,15 +126,11 @@ private theorem aggregateVerify_common_period {F Period G₁ G₂ Gₜ : Type} [
     (scheme e g₂).aggregateVerify pairs σ = (do
       let h ← (Period →ₒ G₁).query t
       return decide (e h (pairs.map (fun p => p.1.1 + p.2.2 • p.1.2)).sum = e σ g₂)) := by
-  match pairs, hne, hp with
-  | (k, tm) :: rest, _, hp =>
-    have ht : tm.1 = t := hp _ List.mem_cons_self
-    subst ht
-    have hall : (((k, tm) :: rest).all fun p => decide (p.2.1 = tm.1)) = true := by
-      simp only [List.all_eq_true, decide_eq_true_eq]
-      exact hp
-    simp only [scheme, hall, not_true_eq_false, ↓reduceIte, bind_pure_comp, List.map_cons,
-      List.sum_cons]
+  obtain ⟨⟨k, tm⟩, rest, rfl⟩ := List.exists_cons_of_ne_nil hne
+  obtain rfl : tm.1 = t := hp _ List.mem_cons_self
+  have hall : (((k, tm) :: rest).all fun p => decide (p.2.1 = tm.1)) = true := by
+    simpa only [List.all_eq_true, decide_eq_true_eq] using hp
+  simp only [scheme, hall, not_true_eq_false, ↓reduceIte]
 
 /-- Certified co-signers, before and after the honest key, contribute their known scalar offset
 to the honest pairing equation. -/
@@ -162,26 +145,18 @@ theorem aggregateVerify_certified {F Period G₁ G₂ Gₜ : Type} [Field F] [Sa
           after.map (fun p => (publicKeyOf g₂ p.1, (tm.1, p.2)))) σ = (do
           let h ← (Period →ₒ G₁).query tm.1
           return decide (e h ((x + y * tm.2 + offset (before ++ after)) • g₂) = e σ g₂)) := by
-  rw [← aggregateVerify_certified_head]
-  have hperiod : ∀ l : List ((G₂ × G₂) × (Period × F)), l ≠ [] →
-      (∀ p ∈ l, p.2.1 = tm.1) →
-      (scheme e g₂).aggregateVerify l σ = (do
-        let h ← (Period →ₒ G₁).query tm.1
-        return decide (e h (l.map (fun p => p.1.1 + p.2.2 • p.1.2)).sum = e σ g₂)) :=
-    fun l hne hp => aggregateVerify_common_period e g₂ tm.1 l σ hne hp
-  have hperm : ((before.map fun p => (publicKeyOf g₂ p.1, (tm.1, p.2))) ++
-      (publicKeyOf g₂ (x, y), tm) :: after.map fun p => (publicKeyOf g₂ p.1, (tm.1, p.2))).Perm
-      ((publicKeyOf g₂ (x, y), tm) ::
-        (before ++ after).map fun p => (publicKeyOf g₂ p.1, (tm.1, p.2))) := by
-    rw [List.map_append]
-    exact List.perm_middle
-  have hmem : ∀ l : List ((F × F) × F), ∀ p ∈ (publicKeyOf g₂ (x, y), tm) ::
-      l.map (fun p => (publicKeyOf g₂ p.1, (tm.1, p.2))), p.2.1 = tm.1 := by
-    intro l p hp
-    simp only [List.mem_cons, List.mem_map] at hp
-    rcases hp with rfl | ⟨q, _, rfl⟩ <;> rfl
-  rw [hperiod _ (by simp) (fun p hp => hmem _ p (hperm.subset hp)),
-    hperiod _ (by simp) (hmem _), (hperm.map _).sum_eq]
+  have hsum (l : List ((F × F) × F)) :
+      (l.map fun p => p.1.1 • g₂ + p.2 • p.1.2 • g₂).sum = offset l • g₂ := by
+    simp only [offset, List.sum_smul, List.map_map, Function.comp_def, add_smul, mul_comm,
+      mul_smul]
+  rw [aggregateVerify_common_period e g₂ tm.1 _ σ (by simp)]
+  · simp only [publicKeyOf, List.map_append, List.map_cons, List.map_map, Function.comp_def,
+      List.sum_append, List.sum_cons, hsum]
+    congr! 6
+    simp only [offset, List.map_append, List.sum_append]
+    module
+  · simp only [List.mem_append, List.mem_cons, List.mem_map]
+    rintro _ (⟨_, _, rfl⟩ | rfl | ⟨_, _, rfl⟩) <;> rfl
 
 /-- Honest signing, aggregation and verification succeed with probability one under the
 shared random-oracle runtime, for any period and any list of certified keys and messages. -/
@@ -200,7 +175,6 @@ theorem aggregate_correctness {F Period G₁ G₂ Gₜ : Type} [Field F] [Sample
   change 𝒟[(simulateQ (Period →ₒ G₁).romImpl _).run' ∅] {b | b = true} = 1
   rw [evalDist_apply_setOf_simulateQ_romImpl_run'_eq_one_iff]
   intro f _
-  have hId (a : G₁) : (liftM (m := Id) (a : Id G₁) : ProbComp G₁) = pure a := rfl
   have hs (ps : List ((F × F) × F)) :
       simulateQ (unifFwdAnswerImpl f)
         (ps.mapM fun p => (scheme e g₂).sign (publicKeyOf g₂ p.1) p.1 (t, p.2)) =
@@ -209,20 +183,11 @@ theorem aggregate_correctness {F Period G₁ G₂ Gₜ : Type} [Field F] [Sample
     | nil => simp
     | cons p ps ih =>
       simp only [List.mapM_cons, simulateQ_bind, simulateQ_pure, ih]
-      simp [scheme, unifFwdAnswerImpl, QueryImpl.simulateQ_add_liftM_query_right, hId, Id.run]
-  simp only [simulateQ_bind, hs, pure_bind]
-  change 𝒟[simulateQ (unifFwdAnswerImpl f)
-    (pure (signers.map (fun p => (p.1.1 + p.1.2 * p.2) • (f t).run)).sum >>= fun σ =>
-      (scheme e g₂).aggregateVerify
-        (signers.map (fun p => (publicKeyOf g₂ p.1, (t, p.2)))) σ)] {b | b = true} = 1
-  simp only [pure_bind]
-  have hv : simulateQ (unifFwdAnswerImpl f)
-      ((scheme e g₂).aggregateVerify
-        (signers.map (fun p => (publicKeyOf g₂ p.1, (t, p.2))))
-        (signers.map (fun p => (p.1.1 + p.1.2 * p.2) • (f t).run)).sum) =
-      (pure true : ProbComp Bool) :=
+      simp [scheme, simulateQ_unifFwdAnswerImpl_query]
+  have hv : simulateQ (unifFwdAnswerImpl f) _ = _ :=
     aggregateVerify_honest e g₂ (fun t => (f t).run) t signers
-  rw [hv]
+  have ha (sigs : List G₁) : (scheme (Period := Period) e g₂).aggregate sigs = pure sigs.sum := rfl
+  simp only [simulateQ_bind, hs, pure_bind, ha, hv]
   simp
 
 end SynchronizedPS

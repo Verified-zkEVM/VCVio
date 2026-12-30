@@ -24,9 +24,9 @@ queried pairs (`getPutativeRootWithHash_eq_or_collision_mem_openingHashQueries`)
 
 The unaddressed tree is the addressed tree of `VCVio.CryptoFoundations.MerkleTree.Addressed` at
 the constant address `Unit` (`openingQueries_unit`), so the queried-domain results here are
-corollaries of `AddressedMerkleTree.opening_unique_of_queryInjectiveOn` and
-`AddressedMerkleTree.findCollisionAddressed_mem_openingQueries`. The statements under global
-`Function.Injective2 h` are the special case where the log is the union of both transcripts.
+corollaries of `AddressedMerkleTree.findCollisionAddressed_mem_openingQueries`. The statements
+under global `Function.Injective2 h` are the special case where the log is the union of both
+transcripts.
 
 Combined with `getPutativeRootWithHash_binding` from `Binding.lean`, this
 gives a complete picture of Merkle commitment security:
@@ -110,9 +110,7 @@ theorem openingQueries_unit (h : α → α → α) {s : Skeleton} (idx : Skeleto
       (openingHashQueries h idx leaf proof).map (fun p => ⟨(), p⟩) := by
   induction idx with
   | ofLeaf => rfl
-  | ofLeft idx ih =>
-      simp [openingQueries, openingHashQueries, getPutativeRootAddressed_const, ih]
-  | ofRight idx ih =>
+  | ofLeft idx ih | ofRight idx ih =>
       simp [openingQueries, openingHashQueries, getPutativeRootAddressed_const, ih]
 
 /-- Membership in a unit-tagged transcript is membership of the underlying child pair. -/
@@ -130,10 +128,9 @@ theorem findCollision_mem_openingHashQueries [DecidableEq α] (h : α → α →
       (w.2.2.1, w.2.2.2) ∈ openingHashQueries h idx y proof₂ := by
   rw [← findCollisionAddressed_const] at hw
   obtain ⟨w', hw', rfl⟩ := Option.map_eq_some_iff.mp hw
-  obtain ⟨h₁, h₂⟩ := findCollisionAddressed_mem_openingQueries (Address := Unit) (fun _ => ())
-    (fun _ => h) idx proof₁ proof₂ x y w' hw'
-  rw [openingQueries_unit, unit_mem_map_iff] at h₁ h₂
-  exact ⟨h₁, h₂⟩
+  simpa only [openingQueries_unit, unit_mem_map_iff] using
+    findCollisionAddressed_mem_openingQueries (Address := Unit) (fun _ => ()) (fun _ => h)
+      idx proof₁ proof₂ x y w' hw'
 
 /-- **Transcript-local collision.** Two openings at the same index that recompute the same root
 either agree, or some pair queried by the first opening and some pair queried by the second are
@@ -146,27 +143,22 @@ theorem getPutativeRootWithHash_eq_or_collision_mem_openingHashQueries
       ∃ p₁ ∈ openingHashQueries h idx x proof₁, ∃ p₂ ∈ openingHashQueries h idx y proof₂,
         p₁ ≠ p₂ ∧ h p₁.1 p₁.2 = h p₂.1 p₂.2 := by
   classical
-  by_cases hagree : x = y ∧ proof₁ = proof₂
-  · exact Or.inl hagree
-  refine Or.inr ?_
-  have hopening : (x, proof₁) ≠ (y, proof₂) := fun hpair =>
-    hagree ⟨congrArg Prod.fst hpair, congrArg Prod.snd hpair⟩
+  refine or_iff_not_imp_left.mpr fun hagree => ?_
   have hsome := findCollisionAddressed_isSome_of_opening_ne (fun _ => h) idx proof₁ proof₂ x y
-    (by simpa only [getPutativeRootAddressed_const] using heq) hopening
+    (by simpa only [getPutativeRootAddressed_const] using heq) (hagree <| Prod.mk.inj ·)
   rw [← Option.isSome_map (f := fun w => w.2), findCollisionAddressed_const] at hsome
   obtain ⟨⟨l₁, r₁, l₂, r₂⟩, hw⟩ := Option.isSome_iff_exists.mp hsome
   obtain ⟨hmem₁, hmem₂⟩ := findCollision_mem_openingHashQueries h idx proof₁ proof₂ x y _ hw
-  obtain ⟨hne, hcol⟩ := findCollision_sound h idx proof₁ proof₂ x y l₁ r₁ l₂ r₂ hw
-  exact ⟨_, hmem₁, _, hmem₂, hne, hcol⟩
+  exact ⟨_, hmem₁, _, hmem₂, findCollision_sound h idx proof₁ proof₂ x y l₁ r₁ l₂ r₂ hw⟩
 
 /-! ## Uniqueness -/
 
 /-- **Queried-domain Merkle opening uniqueness.** If two openings at the same leaf index are
 covered by one transcript on which `h` is injective, equality of their putative roots forces
-equality of both the leaf value and the authentication path.
+equality of both the leaf value and the authentication path. Otherwise the two transcripts would
+contain a collision.
 
-This is `AddressedMerkleTree.opening_unique_of_queryInjectiveOn` at the constant address
-`Unit`. -/
+The addressed counterpart is `AddressedMerkleTree.opening_unique_of_queryInjectiveOn`. -/
 theorem getPutativeRootWithHash_unique_of_queryInjectiveOn
     (h : α → α → α) (log : List (α × α)) (hinj : HashInjectiveOnQueries h log)
     {s : Skeleton} (idx : SkeletonLeafIndex s)
@@ -175,21 +167,10 @@ theorem getPutativeRootWithHash_unique_of_queryInjectiveOn
     (hcovered₂ : OpeningHashCovered h log idx y proof₂)
     (heq : getPutativeRootWithHash idx x proof₁ h
          = getPutativeRootWithHash idx y proof₂ h) :
-    x = y ∧ proof₁ = proof₂ := by
-  have hcovered : ∀ {leaf : α} {proof : List.Vector α idx.depth},
-      OpeningHashCovered h log idx leaf proof →
-        OpeningCovered (fun _ => ()) (fun _ => h) (log.map fun p => ⟨(), p⟩) idx leaf proof := by
-    intro leaf proof hcov q hq
-    rw [openingQueries_unit] at hq
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
-    exact (unit_mem_map_iff p log).mpr (hcov p hp)
-  refine opening_unique_of_queryInjectiveOn (Address := Unit) (fun _ => ()) (fun _ => h)
-    (log.map fun p => ⟨(), p⟩) ?_ idx proof₁ proof₂ x y (hcovered hcovered₁)
-    (hcovered hcovered₂) (by simpa only [getPutativeRootAddressed_const] using heq)
-  rintro _ hq₁ _ hq₂ heval
-  obtain ⟨p₁, hp₁, rfl⟩ := List.mem_map.mp hq₁
-  obtain ⟨p₂, hp₂, rfl⟩ := List.mem_map.mp hq₂
-  rw [hinj p₁ hp₁ p₂ hp₂ heval]
+    x = y ∧ proof₁ = proof₂ :=
+  (getPutativeRootWithHash_eq_or_collision_mem_openingHashQueries h idx proof₁ proof₂ x y
+    heq).resolve_right fun ⟨p₁, hp₁, p₂, hp₂, hne, hcol⟩ =>
+      hne (hinj p₁ (hcovered₁ p₁ hp₁) p₂ (hcovered₂ p₂ hp₂) hcol)
 
 /-- **Merkle opening uniqueness under a globally injective hash.** When `h` is injective, two
 openings at the same leaf index that produce the same root must agree on both the leaf value and

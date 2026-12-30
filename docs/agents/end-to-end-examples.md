@@ -82,6 +82,17 @@ The reusable replay bound is in
 checks zero-query acceptance with a challenge-independent verifier, adaptive final-query
 cache hits and misses, and the corresponding extraction budgets.
 
+`FiatShamir/Sigma/ReprogramExtraction.lean` extracts by reprogramming one random-oracle entry
+(Attema, Fehr and Klooß, Section 4): `FiatShamir.reprogramTranscripts` is the one-round case of
+`Rewinding.lazySubextractorTree`. `FiatShamir.reprogramExtractor_success` needs
+`SigmaProtocol.TranscriptsSpeciallySoundAt`, and `FiatShamir.reprogramExtractor_success_two`
+gives it from special soundness with `SigmaProtocol.pairExtract`. The bound is affine in the
+acceptance probability. The reruns draw their challenges from `Rewinding.challengePool`, which
+lists the whole challenge set, so the extractor as written runs only for small challenge sets;
+with `[FinEnum Chal]` the next unused challenge could instead be drawn by a uniform index into
+the remaining ones. Tests: `VCVioTest/FiatShamirKnowledgeExtraction.lean`,
+`VCVioTest/Schemes/Schnorr/Transforms.lean`.
+
 ## Restricted Schnorr Challenges
 
 [`VCVio/CryptoFoundations/SigmaProtocol/ChallengeRestriction.lean`](../../VCVio/CryptoFoundations/SigmaProtocol/ChallengeRestriction.lean)
@@ -251,6 +262,16 @@ resampling between phases accepts with probability `1/2`. Clearing memoization w
 keeping the same underlying fixed hash function still accepts, as
 `reset_same_table_accepts` proves. This distinguishes a representation change from a
 change to the oracle's stateful behavior.
+
+The last section runs the game in the random oracle model through
+`MerkleTreeMultiExtractability.extractabilityInnerOfCoins`. A fair coin, drawn before the game,
+decides whether the adversary makes the late query and opens its claim. The recorded checkpoint is
+the same on both sides of the coin. The frozen-checkpoint failure and the drift are `1/4`
+(`coinGame_publicFailure`, `coinGame_drift`), and the terminal-log observer still reports zero
+(`coinGame_lateFailure`). `coinGame_strongBound` applies
+`MerkleTreeMultiExtractability.anyCheckpointDisagreement_romImpl_bound_of_coins` with a budget of
+one Merkle query; the coin draw is not charged. With two digests that bound is `3`, and
+`VCVioTest/MerkleCheckpoints.lean` has the same game with 32-bit digests, where it is `6 / 2 ^ 32`.
 
 ## Bounded Schnorr transform guarantees
 

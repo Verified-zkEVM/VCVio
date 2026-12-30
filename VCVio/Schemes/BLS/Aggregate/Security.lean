@@ -56,18 +56,11 @@ theorem unforgeableAdvantage_le {F G₁ G₂ Gₜ M : Type}
     mul_prEvent_isoExperiment_coCDHReduction]
   let : MeasurableSpace F := ⊤
   rw [prEvent_bind_of_discrete]
-  calc
-    _ ≤ ∫⁻ x : F, ∑ j : Fin (max 1 (qH + qS + N)),
-        Pr{let h ← ($ᵗ G₁ : ProbComp G₁)
-           let y ← coCDHReductionAt ψ A j.val g₂ (x • g₂) h}[y = x • h]
-        ∂𝒟[($ᵗ F : ProbComp F)] :=
-      lintegral_mono fun x => prEvent_winning_le_sum_coCDHReductionAt ψ A hg₁ hg₂ he x qH qS N hQ
-    _ = _ := by
-      rw [lintegral_finsetSum _ (fun _ _ => Measurable.of_discrete)]
-      apply Finset.sum_congr rfl
-      intro j _
-      simp only [CoCDH.isoExperiment, prEvent_norm]
-      rw [prEvent_bind_of_discrete]
-      simp only [decide_eq_true_eq]
+  refine (lintegral_mono fun x =>
+    prEvent_winning_le_sum_coCDHReductionAt ψ A hg₁ hg₂ he x qH qS N hQ).trans_eq ?_
+  rw [lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  simp only [CoCDH.isoExperiment, prEvent_norm, decide_eq_true_eq]
+  rw [prEvent_bind_of_discrete]
 
 end BLS.Aggregate

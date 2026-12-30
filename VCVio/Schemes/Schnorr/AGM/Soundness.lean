@@ -82,20 +82,17 @@ private theorem finish_sound [Field F] [AddCommGroup G] [Module F G]
   rw [mem_support_bind_iff] at h
   obtain ⟨⟨c, t⟩, ht, hresult⟩ := h
   simp only [support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hresult
-  rcases hresult with ⟨ha, rfl⟩
-  subst answer
-  have hread := read_spec g (x • g) s hs
+  rcases hresult with ⟨rfl, rfl⟩
+  obtain ⟨hvalid, -, -, e, he, hc⟩ := read_spec g (x • g) s hs
     (out.value.data.1, (out.value.groups ()).headD 0)
     (flatten ((out.coefficients ()).headD []) s.representations) heval c s' ht
-  obtain ⟨e, he, hc⟩ := hread.2.2.2
   have hw : out.value.data.1 ∉ s'.signed ∧
       out.value.data.2 • g = (out.value.groups ()).headD 0 + c • (x • g) := by
     simpa using hwin
   simp only [he]
-  have hsol := cached_extract g hg x s' hread.1 out.value.data.1 _ c out.value.data.2
+  have hsol := cached_extract g hg x s' hvalid out.value.data.1 _ c out.value.data.2
     e he hc hw.1 hw.2 hbad
-  cases e with
-  | mk ec er => cases er <;> exact hsol
+  rcases e with ⟨ec, _ | a⟩ <;> exact hsol
 
 private theorem handler_spec [Field F] [AddCommGroup G] [Module F G]
     [DecidableEq F] [DecidableEq G] [DecidableEq M] [SampleableType F]
@@ -125,10 +122,7 @@ private theorem handler_spec [Field F] [AddCommGroup G] [Module F G]
       rcases h with ⟨rfl, rfl⟩
       have hr := read_spec g pk s hs (m, (groups ()).headD 0)
         (flatten ((coeffs ()).headD []) s.representations) heval c t hc
-      refine ⟨hr.1, ?_⟩
-      rw [hr.2.1]
-      funext u
-      simp [extend, scalarReply]
+      exact ⟨hr.1, by rw [hr.2.1]; funext u; simp [extend, scalarReply]⟩
   | sign m =>
       simp only [handler, StateT.run] at h
       rw [mem_support_bind_iff] at h

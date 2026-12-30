@@ -26,6 +26,7 @@ public section
 
 open OracleComp PFunctor.FreeM MonadAttach
 open PFunctor.FreeM.HandlerMachine
+open AsymmEncAlg (oneTimeINDCPASpec oneTimeINDCPAImpl)
 
 namespace elGamalAsymmEnc
 
@@ -46,7 +47,9 @@ theorem executeHandlers_complete
     AllOutputs (fun out => ∃ value, out.phase = Phase.caller (PFunctor.FreeM.pure value))
       (executeHandlers impl inner g A B T) :=
   runPrefix_complete impl _ 3 inner
-    (IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound g A B T) himpl
+    ((isTotalQueryBound_iff_isRollBound _ _).mp
+      (IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound g A B T))
+    (fun a => (isTotalQueryBound_iff_isRollBound _ _).mp (himpl a))
 
 /-- Erasing the completed dispatcher recovers the same ordered inner oracle program. -/
 theorem executeHandlers_result
@@ -56,7 +59,9 @@ theorem executeHandlers_result
       some <$> simulateQ impl
         (IND_CPA_OneTime_DDHReduction_openOracle (State := State) g A B T) := by
   exact map_result_runPrefix impl _ 3 inner
-    (IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound g A B T) himpl
+    ((isTotalQueryBound_iff_isRollBound _ _).mp
+      (IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound g A B T))
+    (fun a => (isTotalQueryBound_iff_isRollBound _ _).mp (himpl a))
 
 section Closed
 
@@ -69,10 +74,10 @@ theorem executeHandlers_reduction
     (adv : AsymmEncAlg.IND_CPA_OneTime_Adversary (elGamalAsymmEnc F G gen))
     (inner : ℕ)
     (himpl : ∀ a, IsTotalQueryBound
-      ((oneTimeINDCPAImpl (gen := gen) adv + oneTimeDDHFairCoinImpl) a) inner)
+      ((oneTimeINDCPAImpl adv + oneTimeDDHFairCoinImpl) a) inner)
     (g A B T : G) :
     (fun out => result out.phase) <$>
-        executeHandlers (oneTimeINDCPAImpl (gen := gen) adv + oneTimeDDHFairCoinImpl)
+        executeHandlers (oneTimeINDCPAImpl adv + oneTimeDDHFairCoinImpl)
           inner g A B T =
       some <$> IND_CPA_OneTime_DDHReduction (F := F) (G := G) (gen := gen) adv g A B T := by
   rw [executeHandlers_result _ inner himpl,

@@ -24,22 +24,14 @@ theorem toList_loop_eq (bs : ByteArray) (i : Nat) (acc : List UInt8) :
     toList.loop bs i acc = acc.reverse ++ bs.data.toList.drop i := by
   fun_induction toList.loop bs i acc with
   | case1 i acc h ih =>
-      rw [ih]
-      have hi : i < bs.data.toList.length := by rw [Array.length_toList]; exact h
-      rw [List.drop_eq_getElem_cons hi]
-      simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
-      congr 2
-      cases bs with
-      | mk bs =>
-        change bs[i]! = _
-        rw [getElem!_pos bs i (show i < bs.size from h), Array.getElem_toList]
+    rw [ih, List.reverse_cons, List.append_assoc, List.singleton_append,
+      List.drop_eq_getElem_cons (l := bs.data.toList) (i := i) (by simpa using h)]
+    simp [get!, getElem!_pos bs.data i h]
   | case2 i acc h =>
-      have : bs.data.toList.length ≤ i := by
-        rw [Array.length_toList]; exact Nat.le_of_not_lt h
-      rw [List.drop_eq_nil_of_le this]; simp
+    rw [List.drop_eq_nil_of_le (by simp; omega), List.append_nil]
 
 /-- `ByteArray.toList` lists the bytes of the underlying array. -/
 theorem toList_eq_toList_data (bs : ByteArray) : bs.toList = bs.data.toList := by
-  rw [toList, toList_loop_eq]; simp
+  simp [toList, toList_loop_eq]
 
 end ByteArray

@@ -13,7 +13,7 @@ public import VCVio.OracleComp.Constructions.SampleableType
 
 The sum forms of `VCVio.OracleComp.EvalDist.Sum` on uniform sampling: masses sum to one, an event
 is the sum of its outputs' masses, a bind event is a prefix-weighted sum, and `pure` and maps reduce
-weighted sums.
+weighted sums. An event indicator on the support also works for arbitrary answer measures.
 -/
 
 public section
@@ -58,5 +58,13 @@ example (oa : ProbComp ℕ) (w : ℕ → ℝ≥0∞) :
 example (oa : ProbComp ℕ) (w : ℕ → ℝ≥0∞) (h : ∀ n ∈ support oa, w n = 2) :
     ∑' n, Pr{let y ← oa}[y = n] * w n = 2 :=
   tsum_prEvent_mul_of_const_on_support oa h
+
+-- The answer measure can be nonuniform. Only reachable counts must be zero or one.
+example {ι : Type*} {spec : OracleSpec.{_, 0} ι} [spec.AnswerMeasure] [∀ t, Finite (spec.Range t)]
+    (oa : OracleComp spec ℕ) (h : ∀ n ∈ support oa, n ≤ 1) :
+    (∑' n, Pr{let y ← oa}[y = n] * (n : ℝ≥0∞)) = Pr{let y ← oa}[y = 1] := by
+  rw [tsum_prEvent_mul_eq_of_ite oa _ (· = 1) 1 0 (fun n hn => by
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp (h n hn) with rfl | rfl <;> simp)]
+  simp
 
 end VCVioTest.OracleCompSum

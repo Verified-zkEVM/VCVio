@@ -31,7 +31,7 @@ def encapsulationKeyCheck (encoding : Encoding params) [DecidableEq encoding.Enc
     (encoding : Encoding params) [DecidableEq encoding.EncodedTHat]
     (prims : Primitives params encoding) (d : Seed32) :
     encapsulationKeyCheck encoding (KPKE.keygenFromSeed ring encoding prims d).1 = true := by
-  unfold encapsulationKeyCheck KPKE.keygenFromSeed
+  unfold encapsulationKeyCheck KPKE.keygenFromSeed KPKE.keygenCore
   simp
 
 @[simp] theorem encapsulationKeyCheck_keygenInternal_eq_true (ring : NTTRingOps)

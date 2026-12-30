@@ -79,21 +79,15 @@ theorem prEvent_run_add_withLogging_le (outer : QueryImpl spec (StateT σ ProbCo
       simp only [simulateQ_map, StateT.run_map, prEvent_map]
       exact (ih a (hoa.2 a) (hq.2 a) hs).trans (by gcongr; split_ifs <;> omega)
     | inr t =>
-      have hq0 : 0 < q := hq.1.resolve_left (not_not_intro (hp t))
+      obtain ⟨q, rfl⟩ := Nat.exists_eq_add_one.2 (hq.1.resolve_left (not_not_intro (hp t)))
+      simp only [hp t, ↓reduceIte, Nat.add_sub_cancel] at hq
       rw [QueryImpl.add_apply_inr, QueryImpl.run_withLogging_apply, simulateQ_bind,
-        StateT.run_bind, bind_assoc]
-      refine (prEvent_bind_le_prEvent_add_of_support _ _ (fun w ↦ bad w.2) _
-        (ε := (q - 1 : ℕ) * ε) fun w _ hw ↦ ?_).trans ?_
-      · simp only [simulateQ_pure, StateT.run_pure, pure_bind, simulateQ_map, StateT.run_map,
-          prEvent_map]
-        have h := hq.2 w.1
-        simp only [hp t, ↓reduceIte] at h
-        exact ih w.1 (hoa.2 _) h hw
-      · calc _ ≤ ε + (q - 1 : ℕ) * ε := add_le_add (hsign t s₀ h₀) le_rfl
-          _ = q * ε := by
-            rw [← one_add_mul]
-            norm_cast
-            rw [Nat.add_sub_cancel' hq0]
+        StateT.run_bind, bind_assoc, Nat.cast_succ, add_one_mul, add_comm]
+      refine (prEvent_bind_le_prEvent_add_of_support _ _ (fun w ↦ bad w.2) _ (ε := q * ε)
+        fun w _ hw ↦ ?_).trans (by gcongr; exact hsign t s₀ h₀)
+      simp only [simulateQ_pure, StateT.run_pure, pure_bind, simulateQ_map, StateT.run_map,
+        prEvent_map]
+      exact ih w.1 (hoa.2 _) (hq.2 w.1) hw
 
 end QueryImpl
 

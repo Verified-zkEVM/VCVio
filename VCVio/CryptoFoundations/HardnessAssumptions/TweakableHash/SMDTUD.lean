@@ -366,30 +366,13 @@ theorem SM_DT_UD_registerTargets_run_of_fresh (ts : List Tweak) (hnodup : ts.Nod
   induction ts generalizing qsChal with
   | nil => simp [SM_DT_UD_registerTargets]
   | cons t ts ih =>
-    have ht : t ∉ ts := (List.nodup_cons.mp hnodup).1
-    have hlen : qsChal.length < prob.numTargets := by
-      simp only [List.length_cons] at hcap
-      omega
-    have hfresh' : ∀ t' ∈ ts, TweakFresh id (qsChal ++ [t]) twsColl t' := by
-      intro t' ht'
-      obtain ⟨hres, hcoll⟩ := hfresh t' (List.mem_cons_of_mem t ht')
-      refine ⟨?_, hcoll⟩
-      rw [not_tweakReserved_iff] at hres ⊢
-      intro e he
-      rcases List.mem_append.mp he with he | he
-      · exact hres e he
-      · rw [List.mem_singleton.mp he]
-        intro heq
-        exact ht ((id_eq t ▸ heq : t = t') ▸ ht')
-    have hcap' : (qsChal ++ [t]).length + ts.length ≤ prob.numTargets := by
-      simp only [List.length_append, List.length_cons, List.length_nil] at hcap ⊢
-      omega
+    rw [List.nodup_cons] at hnodup
+    rw [List.length_cons] at hcap
     simp only [SM_DT_UD_registerTargets, simulateQ_bind, StateT.run_bind]
     rw [SM_DT_UD_oracles_run_challenge,
-      SM_DT_UD_challengeOracle_run_of_fresh hlen (hfresh t (List.mem_cons_self ..))]
-    simp only [bind_map_left, simulateQ_bind, StateT.run_bind,
-      ih (List.nodup_cons.mp hnodup).2 hfresh' hcap']
-    simp [map_bind, Functor.map_map, bind_pure_comp]
+      SM_DT_UD_challengeOracle_run_of_fresh (by omega) (hfresh t List.mem_cons_self)]
+    simp [ih hnodup.2 (qsChal := qsChal ++ [t]) (by grind [TweakFresh, TweakReserved]) (by grind),
+      Functor.map_map]
 
 end Registration
 

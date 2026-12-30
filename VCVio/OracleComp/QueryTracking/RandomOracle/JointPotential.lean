@@ -120,10 +120,8 @@ private theorem exists_charge_or {α : Type} [SampleableType α]
       ∀ u, w + (Φ₁ + Φ₂) st ≤ (Φ₁ + Φ₂) (f u) := by
   obtain ⟨w₁, hw₁, hp₁⟩ := h₁
   obtain ⟨w₂, hw₂, hp₂⟩ := h₂
-  refine ⟨w₁ + w₂, (prEvent_or_le _ _ _).trans (add_le_add hw₁ hw₂), fun u ↦ ?_⟩
-  calc w₁ + w₂ + (Φ₁ + Φ₂) st = (w₁ + Φ₁ st) + (w₂ + Φ₂ st) := by
-        simp only [Pi.add_apply]; ring
-    _ ≤ _ := add_le_add (hp₁ u) (hp₂ u)
+  exact ⟨w₁ + w₂, (prEvent_or_le _ _ _).trans (add_le_add hw₁ hw₂), fun u ↦
+    (add_add_add_comm w₁ w₂ (Φ₁ st) (Φ₂ st)).trans_le (add_le_add (hp₁ u) (hp₂ u))⟩
 
 section Charged
 
@@ -342,14 +340,11 @@ theorem potential_le_two_mul (st : RelabelState pub X K R) :
   unfold potential
   gcongr
   rw [ENat.toENNReal_add, two_mul]
-  have h1 : nk.completeEntries st ⊆ nk.keyEntries st.1 := by
-    rintro t ⟨hC, k, hk, -⟩
-    exact ⟨hC, by rw [hk]; rfl⟩
-  have h2 : nk.labelledEntries st ⊆ nk.keyEntries st.1 := by
-    rintro t ⟨hC, k, hk, -⟩
-    exact ⟨hC, by rw [hk]; rfl⟩
-  exact add_le_add (ENat.toENNReal_le.2 (Set.encard_le_encard h1))
-    (ENat.toENNReal_le.2 (Set.encard_le_encard h2))
+  have h1 : nk.completeEntries st ⊆ nk.keyEntries st.1 := fun _ ⟨hC, k, hk, _⟩ ↦
+    ⟨hC, by simp [hk]⟩
+  have h2 : nk.labelledEntries st ⊆ nk.keyEntries st.1 := fun _ ⟨hC, k, hk, _⟩ ↦
+    ⟨hC, by simp [hk]⟩
+  gcongr
 
 @[simp] theorem potential_empty : nk.potential ((∅, ∅) : RelabelState pub X K R) = 0 := by
   simp [potential, completeEntries, labelledEntries]
@@ -367,13 +362,9 @@ no two elements of `A` to one element, bounds `A.encard` by `T.encard`. -/
 private theorem encard_le_of_rel {α β : Type} {A : Set α} {T : Set β} (r : α → β → Prop)
     (h1 : ∀ a ∈ A, ∃ b ∈ T, r a b) (h2 : ∀ a ∈ A, ∀ a' ∈ A, ∀ b, r a b → r a' b → a = a') :
     A.encard ≤ T.encard := by
-  rcases A.eq_empty_or_nonempty with rfl | ⟨a₀, ha₀⟩
-  · rw [Set.encard_empty]
-    exact zero_le
-  have : Nonempty β := ⟨(h1 a₀ ha₀).choose⟩
-  choose! f hfT hfr using h1
-  exact Set.encard_le_encard_of_injOn hfT fun a ha a' ha' he ↦
-    h2 a ha a' ha' _ (hfr a ha) (he ▸ hfr a' ha')
+  choose f hfT hfr using h1
+  exact Function.Embedding.encard_le ⟨fun ⟨a, ha⟩ ↦ ⟨f a ha, hfT a ha⟩, fun ⟨a, ha⟩ ⟨a', ha'⟩ he ↦
+    Subtype.ext <| h2 a ha a' ha' _ (hfr a ha) (Subtype.mk.inj he ▸ hfr a' ha')⟩
 
 variable [DecidableEq X] [DecidableEq K]
 
@@ -430,10 +421,8 @@ private theorem encard_conflict_le {st : RelabelState pub X K R}
     · rintro ⟨-, k', hk', hall⟩
       obtain rfl : k = k' := Option.some_inj.1 ((nk.node_pt hlen).symm.trans hk')
       obtain ⟨vs', hvs'⟩ := Option.isSome_iff_exists.1 (G.isSome_childVals_iff.2 hall)
-      have h := G.childVals_mono
+      obtain rfl : vs = vs' := Option.some_inj.1 <| hk.symm.trans <| G.childVals_mono
         (⟨le_rfl, QueryCache.le_cacheQuery _ hc⟩ : st ≤ (st.1, st.2.cacheQuery c u)) hvs'
-      rw [hk] at h
-      cases h
       exact hst (Or.inl ⟨k, _, hvs', hC⟩)
   · rintro u - u' - t ⟨k, vs, hk, rfl, hC⟩ ⟨k', vs', hk', hpt, -⟩
     obtain ⟨rfl, rfl⟩ := G.eq_of_childVals_of_pt_eq hk hk' hpt.symm
@@ -462,10 +451,8 @@ private theorem encard_tcHazard_le {st : RelabelState pub X K R}
     subst hℓ
     refine ⟨t, ⟨⟨by rw [hC]; rfl, k, h, Or.inl rfl⟩, ?_⟩, k, h, rfl, hC⟩
     rintro ⟨-, k', hk', hl'⟩
-    rw [h] at hk'
-    cases hk'
-    rw [hc] at hl'
-    exact absurd hl' Bool.false_ne_true
+    obtain rfl : k = k' := Option.some_inj.1 (h.symm.trans hk')
+    simp [hc] at hl'
   · rintro u - u' - t ⟨k, h, -, hC⟩ ⟨k', h', -, hC'⟩
     obtain rfl : k = k' := Option.some_inj.1 (h.symm.trans h')
     rw [hC] at hC'
@@ -513,9 +500,8 @@ private theorem tcHazard_cacheQuery_pub {st : RelabelState pub X K R}
     ∃ k ℓ, ∃ hk : nk.node t = some k, st.2 (.inr k) = some ℓ ∧
       (st.1.cacheQuery t u) t = some (cast (nk.range_eq hk).symm ℓ) := by
   obtain ⟨t', k, ℓ, hk, hℓ, hC⟩ := h
-  by_cases ht : t' = t
-  · subst ht
-    exact ⟨k, ℓ, hk, hℓ, hC⟩
+  obtain rfl | ht := eq_or_ne t' t
+  · exact ⟨k, ℓ, hk, hℓ, hC⟩
   · exact absurd (Or.inr ⟨t', k, ℓ, hk, hℓ, by rwa [QueryCache.cacheQuery_of_ne _ _ ht] at hC⟩)
       hst
 
@@ -551,21 +537,17 @@ private theorem exists_pub_charge [∀ t, SampleableType (pub.Range t)]
         ENat.toENNReal_one]
     · have hins : insert t (nk.labelledEntries st) ⊆
           nk.labelledEntries (st.1.cacheQuery t u, st.2) :=
-        Set.insert_subset ⟨by rw [QueryCache.cacheQuery_self]; rfl, k, hk, by rw [hℓ]; rfl⟩
+        Set.insert_subset ⟨by simp, k, hk, by simp [hℓ]⟩
           (labelledEntries_mono (hle u))
-      have hnot : t ∉ nk.labelledEntries st := fun h ↦ by
-        rw [labelledEntries, Set.mem_ofPred_eq, ht] at h
-        exact Bool.false_ne_true h.1
+      have hnot : t ∉ nk.labelledEntries st := by simp [labelledEntries, ht]
       have h1 := Set.encard_le_encard hins
       rw [Set.encard_insert_of_notMem hnot] at h1
       have h2 := Set.encard_le_encard (completeEntries_mono (nk := nk) (hle u))
       rw [potential, potential, ← ENNReal.add_div]
       gcongr
-      rw [show (1 : ℝ≥0∞) = ((1 : ℕ∞) : ℝ≥0∞) from ENat.toENNReal_one.symm, ← ENat.toENNReal_add,
-        ENat.toENNReal_le]
-      calc 1 + ((nk.completeEntries st).encard + (nk.labelledEntries st).encard)
-          = (nk.completeEntries st).encard + ((nk.labelledEntries st).encard + 1) := by ring
-        _ ≤ _ := add_le_add h2 h1
+      rw [← ENat.toENNReal_one, ← ENat.toENNReal_add, ENat.toENNReal_le, add_left_comm,
+        add_comm 1]
+      exact add_le_add h2 h1
   · refine ⟨0, le_of_eq (prEvent_eq_zero_of_forall_not _ _ fun u hu ↦ ?_),
       fun u ↦ by rw [zero_add]; exact potential_mono (hle u)⟩
     rcases hu with hc | htc
@@ -782,8 +764,8 @@ theorem prEvent_deferredFillDraw_add_initial_potential_le_expected_charge
       bad result.2.1 ∨ hazard result.2.2 result.2.1] + potential (∅, ∅) ≤
       ∫⁻ charge, charge ∂𝒟[(fun result =>
         upper result.2.1.1 + hazardCharge result.2.1.1) <$>
-          (simulateQ G.deferredImpl program).run ((∅, ∅), [])] := by
-  exact prEvent_deferredFillDraw_add_initial_potential_le_expected_output_charge
+          (simulateQ G.deferredImpl program).run ((∅, ∅), [])] :=
+  prEvent_deferredFillDraw_add_initial_potential_le_expected_output_charge
     G bad potential charged initiallyGood upper potentialBound seeds
     (fun _ => hazard) (fun _ => hazardCharge) (fun _ => hazardRate) program
 

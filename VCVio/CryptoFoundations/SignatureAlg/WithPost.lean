@@ -49,14 +49,9 @@ theorem OracleComp.run_simulateQ_passthrough_add_liftComp {ι ιs : Type} {spec 
     {β : Type} (P : OracleComp spec β) :
     (simulateQ (spec.passthrough + so) (liftComp P (spec + sig))).run =
       (·, ([] : QueryLog sig)) <$> P := by
-  rw [QueryImpl.passthrough_add, QueryImpl.simulateQ_add_liftComp_left]
-  induction P using OracleComp.inductionOn with
-  | pure x => rfl
-  | query_bind t k ih =>
-    rw [simulateQ_bind, WriterT.run_bind', simulateQ_spec_query, QueryImpl.liftTarget_apply]
-    change ((·, ([] : QueryLog sig)) <$> (QueryImpl.id' spec t)) >>= _ = _
-    simp only [bind_map_left, map_bind, ih]
-    simp [QueryImpl.id'_apply]
+  rw [QueryImpl.passthrough_add, QueryImpl.simulateQ_add_liftComp_left,
+    writerT_run_simulateQ_liftTarget, simulateQ_id']
+  rfl
 
 namespace SignatureAlg
 
@@ -168,11 +163,11 @@ theorem UnforgeableAdversary.RomQueryBound.withPost {hs : OracleSpec ι}
   have hsign : ∀ t : (unifSpec + hs).Domain,
       False ↔ IsSignQuery (hs := hs) (M := M) (S := S) (.inl t) := by
     rintro (n | t) <;> simp [IsSignQuery]
-  refine ⟨isQueryBoundP_bind hh fun out _ => ?_, (isQueryBoundP_bind hsq fun out _ => ?_).mono
-    (Nat.add_zero qs).le⟩
-  · exact (isQueryBoundP_bind ((hpost pk out).liftComp_subSpec hhash)
-      fun _ _ => isQueryBoundP_pure _ _ 0).mono (Nat.add_zero v).le
-  · exact isQueryBoundP_bind ((isQueryBoundP_false (post pk out) 0).liftComp_subSpec hsign)
-      fun _ _ => isQueryBoundP_pure _ _ 0
+  exact ⟨isQueryBoundP_bind hh fun out _ =>
+      isQueryBoundP_bind (m := 0) ((hpost pk out).liftComp_subSpec hhash)
+        fun _ _ => isQueryBoundP_pure _ _ 0,
+    isQueryBoundP_bind (m := 0) hsq fun out _ =>
+      isQueryBoundP_bind_zero _ _ ((isQueryBoundP_false (post pk out) 0).liftComp_subSpec hsign)
+        fun _ => isQueryBoundP_pure _ _ 0⟩
 
 end SignatureAlg

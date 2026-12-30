@@ -128,15 +128,13 @@ theorem tableRun_rawProgram_valid [DecidableEq Label] [SampleableType G]
       (reply <$> (liftM ((unifSpec + (Label →ₒ G)).query (.inr l)) : OracleComp _ _))).run s) at hw
     simp only [simulateQ_map, simulateQ_spec_query, StateT.run_map, support_map] at hw
     obtain ⟨v, hv, rfl⟩ := hw
-    have h := table_log g (.inr l) s v hv
-    simpa only [reply, List.append_assoc] using congrArg (fixed ++ ·) h
+    simpa only [reply, List.append_assoc] using congrArg (fixed ++ ·) (table_log g (.inr l) s v hv)
   · change w ∈ support ((simulateQ impl
       ((fun x => (⟨x, fun _ => []⟩ : Message (Fin (k + 1)) (fun _ : Unit => G))) <$>
         (liftM ((unifSpec + (Label →ₒ G)).query (.inl k)) : OracleComp _ _))).run s) at hw
     simp only [simulateQ_map, simulateQ_spec_query, StateT.run_map, support_map] at hw
     obtain ⟨v, hv, rfl⟩ := hw
-    have h := table_log g (.inl k) s v hv
-    simpa only [List.append_assoc] using congrArg (fixed ++ ·) h
+    simpa only [List.append_assoc] using congrArg (fixed ++ ·) (table_log g (.inl k) s v hv)
 
 /-! ## The recording oracle
 
