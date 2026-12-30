@@ -108,8 +108,10 @@ extra commitment-validation call.
 
 ## The idealized masked-chain puzzle
 
-`MaskedChainPuzzle.scheme q` instantiates this interface with `q + 1` masked links over a
-finite abelian group. `MaskedChainPuzzle.gen` samples `q + 2` independent uniform vertices
+`MaskedChainPuzzle.scheme q` instantiates
+[`Quantum.TimeLockPuzzle`](#a-challenge-generated-between-two-adversary-phases)
+with `q + 1` masked links over a finite abelian group.
+`MaskedChainPuzzle.gen` samples `q + 2` independent uniform vertices
 and queries all chain inputs together. It publishes the first vertex and the masks
 `H(xᵢ) + xᵢ₊₁`, retains the full tuple as the auxiliary secret, and uses the final vertex
 as the recovery key. The online adversary receives only the public puzzle.
