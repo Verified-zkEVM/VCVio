@@ -334,3 +334,78 @@ into independent target labels and a reference table avoiding the target. Their 
 `1 / |Y|`; singleton responses are handled separately by the probability cap. Exact zero-point
 laws retain successful mass divided by `|Y|`, permitting empty rounds and subnormalized inputs.
 No compressed-oracle result is used by this argument.
+
+### 13. Quantum delay experiments
+
+`CryptoFoundations/TimeLockPuzzle/Quantum.lean` defines the two-phase quantum adversary and
+honest puzzle interface. The generator returns the public puzzle, key and auxiliary secret;
+the online adversary receives only the public puzzle and its own retained preprocessing state.
+`delayInstrument` composes preprocessing, framed honest generation and online execution with
+one persistent runtime-private register. `delayLawWith` initializes the joint state once and
+observes the full transcript, retaining correlations with hidden challenger data. Lost mass
+counts as failure. `DelayBudget` separates preprocessing rounds and points from online rounds,
+points and maximum width; honest generation is outside the online clock. Retained memory is
+unrestricted. These are query-bounded preprocessing resources, not auxiliary-input advice bounds.
+
+`CryptoFoundations/TimeLockPuzzle/QuantumClassical.lean` embeds classical generators retaining
+arbitrary hidden data. Its observed-law equality is an exact classical generator average of
+quantum preprocessing followed by online execution for the same fixed function. Each online
+branch receives its actual preprocessing post-state. The observer may inspect the preprocessing
+branch, key and secret jointly with the leaf. The scalar-generation specialization uses the
+trivial private register of a fixed-function runtime; the underlying instrument factorization
+preserves private memory for general runtimes.
+
+### 14. Auxiliary-input security remains separate
+
+Auxiliary-input security allows an unbounded preprocessing computation on the oracle and
+limits the advice retained for the online attack. It is a different model from query-bounded
+preprocessing with unrestricted retained memory. See Chung–Guo–Liu–Qian,
+[*Tight Quantum Time-Space Tradeoffs for Function Inversion*](https://arxiv.org/abs/2006.05650v2),
+§3.1, Definition 3.1: the first algorithm is an arbitrary function of the oracle and outputs
+an `S`-qubit advice state; the second algorithm has a query bound. Classical advice and quantum
+advice require distinct statements.
+
+An advice budget must count all retained
+information, including the classical branch state, rather than only the quantum register's
+dimension. Bit-fixing, presampling and their quantum variants are a separate proof track.
+Guo–Li–Liu–Zhang,
+[*Unifying Presampling via Concentration Bounds*](https://eprint.iacr.org/2020/1589), Definition 1,
+specifies unbounded preprocessing with bounded classical advice; its discussion of barriers
+to classical presampling against quantum queries is relevant when choosing that track's
+intermediate model. Neither this model nor bounded quantum advice is formalized here.
+
+### 15. Exact pointer-chain encoding prerequisites
+
+The exact pointer-chain puzzle has six oracle families with different state and link widths,
+ordinary iterated hash chains, an accumulator and a published key commitment. Even with one
+chain and no public masked links, obtaining the key requires the internal chain, accumulator
+and key hash. leanSeal §4.4 states that its
+exact-encoding theorem is classical. Its §4.4 cites the idealized quantum puzzle of
+[Afshar et al.](https://eprint.iacr.org/2023/932), and §8.3 item 4 asks to extend that analysis
+to truncated links, the accumulator and the commitment.
+
+The raw interface supplies the raw finite-window oracle, its injective honest-input encoding
+`hashInputWindow_injective`, and fixed-oracle agreement of the honest generator and solver
+with the byte algorithms. Coherent superpositions across labels, unused response bytes and
+outside-image inputs remain available.
+
+A separate encoding result, `Equiv.tableSplit`, decomposes a raw table into typed-answer,
+tail and outside-image tables. Its uniform reparameterization laws preserve observations
+jointly with the hidden table while leaving the quantum query signature unchanged. These are
+standalone table-encoding results; they are separate from the raw encoding interface.
+
+The homogeneous QROM model requires a finite input type. `ByteArray.Bounded`
+contains every byte string up to a stated maximum length, including malformed and unlabelled
+inputs. Honest leanSeal hash inputs have lengths `52` (steps), `54+b` (starts), `81` (masks),
+`80` (accumulator and key), and `83` (commitments). A window of at least `max(54+b,83)` includes
+them all; `86` suffices for valid link widths. An exact theorem in that window must retain
+its explicit input-length scope. It is not a theorem for arbitrary-length byte queries.
+The honest algorithms use structured public puzzles and agree with the source `gen` and
+`solve` for every fixed byte-answer function restricted to the window. A serialized public
+puzzle interface and a theorem for arbitrary serialized solver inputs are not covered.
+
+The honest quantum program `quantumWindowDerive` has round bound
+`keyRound n m = n*(m+2)+1` and point bound `n*(m+3)`.
+`evalDist_quantumWindowDerive_genWith` proves that its fixed-oracle honest-generation law is
+a point mass at the generated key. The checked solver uses one further commitment-validation
+call; its full budget is `keyRound n m + 1` rounds and `solvePoints n m` points.

@@ -37,7 +37,7 @@ abbrev SignatureCore (vp : ValidatedParams) (core : CorePrimitives vp.params) :=
 
 /-- FIPS Algorithm 18: derive the public root from layer `d - 1`, tree zero. The pair is
 returned as `(PK, SK)`, the repository-wide keygen convention; FIPS 205 lists `(SK, PK)`. -/
-def keygenInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def keygenInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (skSeed : core.SkSeed) (skPrf : core.SkPrf) (pkSeed : core.PkSeed) :
     m (PublicKeyCore core × SecretKeyCore core) :=
@@ -47,7 +47,7 @@ def keygenInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
 /-- FIPS Algorithm 19 with the message randomizer supplied rather than derived.  `SK.prf` is
 absent from the signature: the randomizer `R` is the only value `PRF_msg` contributes, so a
 caller holding `R` signs from the secret seed and the public material alone. -/
-def signInternalWithRandomizerM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def signInternalWithRandomizerM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (msg : List Byte) (skSeed : core.SkSeed) (pkSeed : core.PkSeed) (pkRoot : core.Y)
     (R : core.Y) : m (SignatureCore vp core) :=
@@ -58,7 +58,7 @@ def signInternalWithRandomizerM (vp : ValidatedParams) (core : CorePrimitives vp
     (fun forsSignature hypertreeSignature => ⟨R, forsSignature, hypertreeSignature⟩)
 
 /-- FIPS Algorithm 19: randomized internal signing for every validated parameter set. -/
-def signInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def signInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (msg : List Byte) (sk : SecretKeyCore core) (addrnd : core.Y) :
     m (SignatureCore vp core) :=
@@ -79,7 +79,7 @@ theorem signInternalM_eq_signInternalWithRandomizerM (vp : ValidatedParams)
 
 /-- FIPS Algorithm 20: recover the FORS and hypertree roots along the same typed position
 trajectory used by signing. -/
-def verifyInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def verifyInternalM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m] [DecidableEq core.Y]
     (msg : List Byte) (sig : SignatureCore vp core) (pk : PublicKeyCore core) : m Bool :=
   Scheme.Program.verify
@@ -187,6 +187,73 @@ def verifyInternal (vp : ValidatedParams) (prims : Primitives vp.params)
   simulateQ (PublicHash.impl prims)
     (verifyInternalM vp prims.core msg sig pk : OracleComp (publicHashSpec prims.core) Bool)
 
+/-! ### Direct evaluation
+
+The three interpretations above build a tree of queries and then answer it. The compiled ones run
+the same programs in `Id`, where the functions in `prims` answer each query as it is made. The
+`@[csimp]` lemmas prove them equal by naturality. -/
+
+/-- `keygenInternal` run in `Id`. -/
+@[inline] def keygenInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
+    (skSeed : prims.SkSeed) (skPrf : prims.SkPrf) (pkSeed : prims.PkSeed) :
+    PublicKeyCore prims.core × SecretKeyCore prims.core :=
+  letI := (PublicHash.impl prims).toHasQuery
+  keygenInternalM vp prims.core (m := Id) skSeed skPrf pkSeed
+
+/-- Calls of `keygenInternal` compile as calls of `keygenInternalId`. -/
+@[csimp] theorem keygenInternal_eq_keygenInternalId : @keygenInternal = @keygenInternalId := by
+  funext vp prims skSeed skPrf pkSeed
+  let := (PublicHash.impl prims).toHasQuery
+  exact keygenInternalM_natural vp prims.core
+    (HasQuery.QueryHom.ofSimulateQ (m := Id)) skSeed skPrf pkSeed
+
+/-- `signInternal` run in `Id`. -/
+@[inline] def signInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
+    (msg : List Byte) (sk : SecretKeyCore prims.core) (addrnd : prims.Y) :
+    SignatureCore vp prims.core :=
+  letI := (PublicHash.impl prims).toHasQuery
+  signInternalM vp prims.core (m := Id) msg sk addrnd
+
+/-- Calls of `signInternal` compile as calls of `signInternalId`. -/
+@[csimp] theorem signInternal_eq_signInternalId : @signInternal = @signInternalId := by
+  funext vp prims msg sk addrnd
+  let := (PublicHash.impl prims).toHasQuery
+  exact signInternalM_natural vp prims.core
+    (HasQuery.QueryHom.ofSimulateQ (m := Id)) msg sk addrnd
+
+/-- `verifyInternal` run in `Id`. -/
+@[inline] def verifyInternalId (vp : ValidatedParams) (prims : Primitives vp.params)
+    [DecidableEq prims.Y]
+    (msg : List Byte) (sig : SignatureCore vp prims.core) (pk : PublicKeyCore prims.core) : Bool :=
+  letI := (PublicHash.impl prims).toHasQuery
+  verifyInternalM vp prims.core (m := Id) msg sig pk
+
+/-- Calls of `verifyInternal` compile as calls of `verifyInternalId`. -/
+@[csimp] theorem verifyInternal_eq_verifyInternalId : @verifyInternal = @verifyInternalId := by
+  funext vp prims _ msg sig pk
+  let := (PublicHash.impl prims).toHasQuery
+  exact verifyInternalM_natural vp prims.core
+    (HasQuery.QueryHom.ofSimulateQ (m := Id)) msg sig pk
+
+/-- The internal algorithms of FIPS 205 (Algorithms 18 to 20) over a bundle of primitives. -/
+structure InternalAlgorithms (vp : ValidatedParams) (prims : Primitives vp.params) where
+  /-- Key generation from the three seeds. -/
+  keygen (skSeed : prims.SkSeed) (skPrf : prims.SkPrf) (pkSeed : prims.PkSeed) :
+    PublicKeyCore prims.core × SecretKeyCore prims.core
+  /-- Signing with the randomizer input `addrnd`. -/
+  sign (msg : List Byte) (sk : SecretKeyCore prims.core) (addrnd : prims.Y) :
+    SignatureCore vp prims.core
+  /-- Verification. -/
+  verify (msg : List Byte) (sig : SignatureCore vp prims.core) (pk : PublicKeyCore prims.core) :
+    Bool
+
+/-- `keygenInternal`, `signInternal` and `verifyInternal` in one record. -/
+def internalAlgorithms (vp : ValidatedParams) (prims : Primitives vp.params)
+    [DecidableEq prims.Y] : InternalAlgorithms vp prims where
+  keygen := keygenInternal vp prims
+  sign := signInternal vp prims
+  verify := verifyInternal vp prims
+
 /-- Interpreting the public-hash queries with the concrete primitives gives the same key pair as
 internal key generation on the supplied seeds. -/
 @[simp]
@@ -289,6 +356,22 @@ theorem keygenInternal_snd (vp : ValidatedParams) (prims : Primitives vp.params)
       ⟨skSeed, skPrf, pkSeed, GeneralHypertree.root vp prims skSeed pkSeed⟩ := by
   unfold keygenInternal keygenInternalM Scheme.Program.keygen GeneralHypertree.root
   simp only [simulateQ_bind]
+  rfl
+
+/-- FIPS 205 Algorithm 19 in one equation. The randomizer `R` comes from `SK.prf`, and the digest of
+the message under `R` gives the FORS indices and the position in the hypertree. The signature is
+`R`, a FORS signature, and the hypertree signature of the FORS public key. -/
+theorem signInternal_eq (vp : ValidatedParams) (prims : Primitives vp.params) (msg : List Byte)
+    (sk : SecretKeyCore prims.core) (addrnd : prims.Y) :
+    signInternal vp prims msg sk addrnd =
+      (let R := prims.PRFmsg sk.skPrf addrnd msg
+       let parts := splitDigest vp.params (prims.Hmsg R sk.pkSeed sk.pkRoot msg)
+       let fors := forsSign prims parts.md.toList sk.skSeed sk.pkSeed parts.forsAdrs
+       let forsPk := forsPkFromSig prims fors parts.md.toList sk.pkSeed parts.forsAdrs
+       ⟨R, fors, GeneralHypertree.sign vp prims forsPk sk.skSeed sk.pkSeed parts⟩) := by
+  unfold signInternal signInternalM signInternalWithRandomizerM Scheme.Program.sign
+    GeneralHypertree.sign forsPkFromSig forsSign
+  simp only [simulateQ_bind, PublicHash.simulateQ_hmsg]
   rfl
 
 /-- FIPS 205 Algorithm 20 in one equation: split the digest the signature's *own* randomizer
