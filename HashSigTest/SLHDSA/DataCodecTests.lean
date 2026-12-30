@@ -192,9 +192,6 @@ Honest keygen / sign / encode / decode / verify at the six fast (`f`) parameter 
 the general scheme over `Concrete.approvedPrimitives` and crossing the byte boundary through
 `Concrete.encodeApprovedSignature` / `Concrete.decodeApprovedSignature`. -/
 
-instance (set : FipsParameterSet) : DecidableEq (Concrete.approvedPrimitives set).Y := by
-  cases set <;> exact inferInstanceAs (DecidableEq (Bytes _))
-
 def seedBytes (n salt : ℕ) : Bytes n :=
   Vector.ofFn fun i => UInt8.ofNat (salt + 17 * i.val)
 
