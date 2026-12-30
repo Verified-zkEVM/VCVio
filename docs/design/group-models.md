@@ -338,9 +338,11 @@ Everything else is an extra oracle beside `spec F`, with a handler that shares t
   `GroupModel/HashToGroup/` has the oracle for one group, where every reply is received, fresh or
   cached; programmed answers, which simulate it perfectly; and the collision bound of Section 8.2.
   A lookup that pushes nothing and the tracking and symbolic instances are not part of it.
-- **Decoding oracle** `E →ₒ Handle`, with `dec : E → Option G`. The adversary turns a bit string
-  into a table entry whose logarithm nobody tracks. This is oblivious sampling (Lipmaa, Parisella
-  and Siim).
+- **Decoding oracle** `decSpec E`, where `E : S → Type`: query `⟨s, e⟩` with `e : E s` returns
+  `Option Handle`. Its real handler `decImpl dec`, with `dec s : E s → Option (G s)`, appends the
+  decoded element and returns its fresh handle, or returns `none` when `e` decodes to nothing. The
+  adversary turns a bit string into a table entry whose logarithm nobody tracks. This is oblivious
+  sampling (Lipmaa, Parisella and Siim). Its tracking and symbolic instances are not part of it.
 
 ### 4.6 Sorts
 
@@ -1062,6 +1064,10 @@ it, whatever it computes.
   away from the group and build the handle with one `smul`. A separation needs a bound on that
   computation, which this model does not express (Section 3). This is the kind of example by
   which Katz, Zhang and Zhou, and Zhandry, compare the models: the encoding carries information.
+  In the library the game is `recoveryExperiment`, the equality is `recoveryExperiment_toDecoding`
+  for the named reduction `recoveryReduction`, and the attacks are
+  `recoveryExperiment_recoveryDecodingAttack_eq_one` and, for `enc` injective on `F • g`,
+  `elementRecoveryExperiment_elementRecoveryAttack_eq_one_of_injOn`.
 - **S3, labels matter.** Recorded as documentation, with Zhandry's examples as the reference: the
   Fiat–Shamir transform over group elements is expressible against `genSpec F` plus a label
   oracle and not against `genSpec F`.
@@ -1352,9 +1358,9 @@ against the paper before a theorem cites it).
 | Gurkan, Jovanovic, Novakovic, *OOPS: One-time Oblivious Polynomial Signatures*, ePrint 2025/2340 | OOPS and its degree rule (Section 5.1.1) | proved (`OOPS.unforgeableAdvantage_le_of_algebraic`); the rule counts distinct messages where the paper counts queries, which admits more wins | read (the scheme and Section 5, December 2025 revision) |
 | Angeris, Gurkan, *Proximity Signatures* (2026) | the single-signer core of the many-slot construction (Section 3.2) and its game (Section 2.3.1) | proved (`Proximity.unforgeableAdvantage_le_of_algebraic`); the plain game with the affine-collision term (`Proximity.signatureAlg_unforgeableAdvantage_le_add_affineCollision`); the key is `x • g₂`, not the paper's `κ⁻¹ • g₂`, and batching and the proximity proof are not modelled | read (Sections 2.3, 3.2 and 3.3) |
 | Bauer, Fuchsbauer, Plouviez, ePrint 2021/866 | one-more discrete log, beyond T3 (Section 8.5) | not planned | abstract |
-| Katz, Zhang, Zhou, ePrint 2022/210 | S2 | target | recalled |
+| Katz, Zhang, Zhou, ePrint 2022/210 | S2 | S2 proved as a reduction (`recoveryExperiment_toDecoding`) | abstract |
 | Zhandry, ePrint 2022/226; Zhandry, Zhang, ePrint 2021/240 | S1, S3; the two encoding variants | target | abstract |
-| Lipmaa, Parisella, Siim, ePrint 2023/1504 | decoding oracle | target | abstract |
+| Lipmaa, Parisella, Siim, ePrint 2023/1504 | decoding oracle | the oracle defined (`decSpec`, `decImpl`); the statements in their model a target | abstract |
 | Belohorec, Hubáček, Stejskal, ePrint 2026/201 | lifting a theorem to the model with decoding | open | abstract |
 | Belohorec, Dvořák, Hoffmann, Hubáček, Mašková, Pastyřík, ePrint 2025/514 | out of scope: KZG extraction in the standard model | not planned | abstract |
 | Chiesa, Guan, Knabenhans, Yu, ePrint 2025/902, Definition 9.6 | ARSDH, as stated in ArkLib | T8 target | ArkLib's statement was read |
@@ -1455,9 +1461,14 @@ Schwartz–Zippel specialization for uniform points is
 `DecisionalPairing.lean` as `measureETVDist_runGen_pairing_sameKernel_le`, and generic XDH follows
 as `XDH.advantage_ofGeneric_le`.
 
+S2 is proved in `DecodingSeparation.lean` as `recoveryExperiment_toDecoding`, for the reduction
+`recoveryReduction` and the decoding oracle `decImpl` of `Encoding.lean`, with the trivial attacks
+`recoveryExperiment_recoveryDecodingAttack_eq_one` and
+`elementRecoveryExperiment_elementRecoveryAttack_eq_one_of_injOn`.
+
 Everything else is a paper argument or theorem target: T5 beyond its cost certificate and its BLS
 instance, T7 in its
-per-sort form at `discreteSig S` and at the Type 1 and Type 2 signatures, T8 for problems other than `(q₁, q₂)`-DLog and uber at Type 3, S1–S3,
+per-sort form at `discreteSig S` and at the Type 1 and Type 2 signatures, T8 for problems other than `(q₁, q₂)`-DLog and uber at Type 3, S1 and S3,
 P1–P3, restriction along a map of signatures, the invariant at the target sort over `CoeffsT`,
 the free and tracking models for Types 1 and 2, the polynomial-table
 instance of T6, and the numeric constants in Section 8 other than those of T4, T7, the relation

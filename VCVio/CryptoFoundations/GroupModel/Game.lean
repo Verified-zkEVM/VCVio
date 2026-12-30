@@ -156,4 +156,30 @@ theorem run_toAlgebraic {F : Type} [CommSemiring F] [DecidableEq S] {σ : Sig S}
       (.inr (.inr t)))) = _
     simp
 
+/-- Granting a computation one more oracle summand after its last one, which it does not query,
+preserves the exact computation: the run uses only the handlers of the summands the computation
+queries. -/
+theorem run_liftComp {F : Type} [CommSemiring F] [DecidableEq S] {σ : Sig S}
+    [∀ s, AddCommMonoid (G s)] [∀ s, Module F (G s)]
+    {U : S → Type} [∀ s, DecidableEq (U s)] (M : Model F σ G)
+    (obs : (s : S) → G s → U s) {N : Type → Type} [Monad N] [LawfulMonad N]
+    {ι₁ ι₂ ι₃ : Type} {Δ : OracleSpec ι₁} {Γ : OracleSpec ι₂} {Γ' : OracleSpec ι₃}
+    (impl₁ : QueryImpl Δ (StateT (Tbl G) N)) (impl₂ : QueryImpl Γ (StateT (Tbl G) N))
+    (game : QueryImpl Γ' (StateT (Tbl G) N))
+    {α : Type} (A : OracleComp (spec F σ + (Δ + Γ)) α) (tbl : Tbl G) :
+    run M obs (impl₁ + (impl₂ + game)) (liftComp A (spec F σ + (Δ + (Γ + Γ')))) tbl =
+      run M obs (impl₁ + impl₂) A tbl := by
+  unfold run
+  congr 1
+  rw [liftComp_def, ← QueryImpl.simulateQ_compose]
+  congr 1
+  ext t : 1
+  rcases t with t | t | t
+  · change simulateQ _ (liftM ((spec F σ + (Δ + (Γ + Γ'))).query (.inl t))) = _
+    simp
+  · change simulateQ _ (liftM ((spec F σ + (Δ + (Γ + Γ'))).query (.inr (.inl t)))) = _
+    simp
+  · change simulateQ _ (liftM ((spec F σ + (Δ + (Γ + Γ'))).query (.inr (.inr (.inl t))))) = _
+    simp
+
 end GroupModel
