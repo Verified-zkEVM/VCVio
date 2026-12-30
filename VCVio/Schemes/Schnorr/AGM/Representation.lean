@@ -102,8 +102,6 @@ theorem extract [Field F] [AddCommGroup G] [Module F G]
     (z - a.const) / (a.lin + c) = x := by
   have hz : z = a.const + (a.lin + c) * x := hg (by
     simpa [evalPoint, add_smul, mul_smul, add_assoc] using hv)
-  apply (div_eq_iff hne).2
-  rw [hz]
-  ring
+  exact (div_eq_iff hne).2 (by linear_combination hz)
 
 end Schnorr.AGM

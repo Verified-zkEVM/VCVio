@@ -67,21 +67,14 @@ theorem retry_succ (enc : IncomparableEncoding PP M R E n radix) (sample : m R)
       sample >>= fun r => match enc.encode pp msg r ep with
         | none => enc.retry sample pp msg ep k
         | some word => pure (some (word, r)) := by
-  rw [retry, FirstSuccess.runWith_succ]
-  congr 1
-  funext r
-  unfold attempt
-  cases enc.encode pp msg r ep <;> rfl
+  exact bind_congr fun r => by unfold attempt; cases enc.encode pp msg r ep <;> rfl
 
 /-- One attempt returns the optional word paired with that attempt's randomizer. -/
 theorem retry_one (enc : IncomparableEncoding PP M R E n radix) (sample : m R)
     (pp : PP) (msg : M) (ep : E) :
     enc.retry sample pp msg ep 1 = sample >>= fun r => pure (enc.attempt pp msg ep r) := by
   rw [retry_succ]
-  congr 1
-  funext r
-  unfold attempt
-  cases enc.encode pp msg r ep <;> rfl
+  exact bind_congr fun r => by unfold attempt; cases enc.encode pp msg r ep <;> rfl
 
 /-- Fixed-sampler retries have exactly the optional-output observation of indexed retries. -/
 theorem retry_eq_indexed_constant [LawfulMonad m]
@@ -100,9 +93,7 @@ theorem encode_eq_some_of_mem_retry [LawfulMonad m] [MonadAttach m] [LawfulMonad
     (hs : some (word, r) ∈ MonadAttach.support (enc.retry sample pp msg ep k)) :
     enc.encode pp msg r ep = some word := by
   induction k with
-  | zero =>
-    have heq := LawfulMonadAttach.eq_of_canReturn_pure hs
-    simp at heq
+  | zero => simpa using LawfulMonadAttach.eq_of_canReturn_pure hs
   | succ k ih =>
     rw [retry_succ] at hs
     obtain ⟨r', _, hs⟩ := LawfulMonadAttach.canReturn_bind_imp' hs
@@ -110,9 +101,7 @@ theorem encode_eq_some_of_mem_retry [LawfulMonad m] [MonadAttach m] [LawfulMonad
     | none => exact ih (by simpa [hv] using hs)
     | some word' =>
       have hpure := LawfulMonadAttach.eq_of_canReturn_pure (by simpa [hv] using hs)
-      have heq : word = word' ∧ r = r' := by simpa using hpure.symm
-      rcases heq with ⟨rfl, rfl⟩
-      exact hv
+      grind
 
 end Retry
 

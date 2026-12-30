@@ -414,7 +414,7 @@ theorem repeatedFailure_bound : SigningQueryBound 3 repeatedFailure := by
         (fun q => q.isRight = true) 0 by
     simpa [repeatedFailure] using this
   intro answer
-  trivial
+  exact isQueryBoundP_pure _ _ _
 
 /-- Counting only distinct epochs or successful replies would incorrectly give budget two. -/
 theorem repeatedFailure_not_two : ¬ SigningQueryBound 2 repeatedFailure := by

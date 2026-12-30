@@ -83,12 +83,8 @@ theorem tableSplit_symm_apply_encode (encode : I → D) (hinj : Function.Injecti
     (i : I) :
     (tableSplit encode hinj split).symm tables (encode i) =
       (split i).symm (tables.1.1 i, tables.1.2 i) := by
-  apply (split i).injective
-  have h := (tableSplit encode hinj split).apply_symm_apply tables
-  have h₁ := congrArg (fun t ↦ t.1.1 i) h
-  have h₂ := congrArg (fun t ↦ t.1.2 i) h
-  rw [apply_symm_apply]
-  exact Prod.ext h₁ h₂
+  obtain ⟨H, rfl⟩ := (tableSplit encode hinj split).surjective tables
+  simp
 
 /-- Completing a split table preserves the supplied value at every outside-image input. -/
 @[simp]
@@ -97,7 +93,8 @@ theorem tableSplit_symm_apply_junk (encode : I → D) (hinj : Function.Injective
     (tables : ((∀ i, A i) × (∀ i, Tail i)) × ({x : D // x ∉ Set.range encode} → M))
     (x : {x : D // x ∉ Set.range encode}) :
     (tableSplit encode hinj split).symm tables x = tables.2 x := by
-  exact congrArg (fun t ↦ t.2 x) ((tableSplit encode hinj split).apply_symm_apply tables)
+  obtain ⟨H, rfl⟩ := (tableSplit encode hinj split).surjective tables
+  simp
 
 end Equiv
 
@@ -112,12 +109,8 @@ theorem uniformOn_univ_bind_equiv {α β γ : Type*} [Finite β]
     (uniformOn Set.univ : Measure β).bind f =
       (uniformOn Set.univ : Measure α).bind (fun a ↦ f (e a)) := by
   have : Finite α := Finite.of_equiv β e.symm
-  let : Fintype α := Fintype.ofFinite α
-  let : Fintype β := Fintype.ofFinite β
-  ext s hs
-  rw [uniformOn_univ_bind_apply _ _ hs, uniformOn_univ_bind_apply _ _ hs,
-    Fintype.card_congr e]
-  exact (e.sum_comp (fun b ↦ (Fintype.card β : ENNReal)⁻¹ * f b s)).symm
+  rw [← uniformOn_univ_map_equiv e, Measure.bind_map Measurable.of_discrete.aemeasurable
+    Measurable.of_discrete.aemeasurable]
 
 /-- Splitting a uniformly sampled finite raw table gives a uniformly sampled complete split
 parameter. Its visible values, fixed tails and outside-image cells are all retained. -/

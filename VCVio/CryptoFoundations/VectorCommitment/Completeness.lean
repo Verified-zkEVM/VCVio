@@ -101,25 +101,13 @@ theorem perfectlyComplete_iff [MeasurableSpace (X → Y)]
     vc.PerfectlyComplete D ↔ ∀ (m : Fin ℓ → Msg) (Q : Finset (Fin ℓ)), ∀ᵐ H ∂D,
       ∀ b ∈ support (simulateQ (fixedOracleImpl H) (vc.completenessExp m Q)), b = true := by
   refine forall₂_congr fun m Q ↦ ?_
-  set p : (X → Y) → ENNReal :=
-    fun H ↦ Pr{let b ← simulateQ (fixedOracleImpl H) (vc.completenessExp m Q)}[b = true]
-  have hp : ∀ H, p H = 1 ↔
-      ∀ b ∈ support (simulateQ (fixedOracleImpl H) (vc.completenessExp m Q)), b = true :=
-    fun H ↦ prEvent_eq_one_iff _ _
-  have hle : ∀ H, p H ≤ 1 := fun H ↦ prEvent_le_one _
-  change ∫⁻ H, p H ∂D = 1 ↔ _
-  constructor
-  · intro h
-    obtain ⟨g, hg, hgp, hint⟩ := exists_measurable_le_lintegral_eq D p
-    have hg1 : g =ᵐ[D] fun _ ↦ 1 :=
-      ae_eq_of_ae_le_of_lintegral_le (Filter.Eventually.of_forall fun H ↦ (hgp H).trans (hle H))
-        (by rw [← hint, h]; exact ENNReal.one_ne_top) aemeasurable_const
-        (by rw [← hint, h, lintegral_const, measure_univ, mul_one])
-    filter_upwards [hg1] with H hH
-    exact (hp H).mp (le_antisymm (hle H) (hH ▸ hgp H))
-  · intro h
-    rw [lintegral_congr_ae (h.mono fun H hH ↦ (hp H).mpr hH), lintegral_const, measure_univ,
-      mul_one]
+  have hle (H : X → Y) :
+      Pr{let b ← simulateQ (fixedOracleImpl H) (vc.completenessExp m Q)}[b = true] ≤ 1 :=
+    prEvent_le_one _
+  have hint : vc.completenessProb D m Q ≠ ⊤ :=
+    ne_top_of_le_ne_top (by simp) (lintegral_mono hle)
+  simpa [completenessProb, Filter.EventuallyEq, prEvent_eq_one_iff] using
+    lintegral_eq_iff_ae_eq_of_ae_le hint aemeasurable_const (.of_forall hle)
 
 /-- Completeness against every fixed function gives `PerfectlyComplete D` for every oracle
 distribution `D`. -/

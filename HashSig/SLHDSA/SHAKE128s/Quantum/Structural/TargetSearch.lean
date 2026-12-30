@@ -295,7 +295,7 @@ theorem sum_uniformVerifierTargetHit_le (I : L.Interp) (address : X → Bytes)
       calc
         _ = (mean ^ (2⁻¹ : ℝ)) ^ (2 : ℕ) := by
           rw [← ENNReal.rpow_natCast, Nat.cast_ofNat, rpow_inv_two_rpow_two]
-        _ ≤ _ := pow_le_pow_left' root 2
+        _ ≤ _ := pow_le_pow_left root 2
     _ = _ := by rw [← Finset.sum_mul, sum_weight, one_mul]
 
 open QuantumGame RandomizerGate

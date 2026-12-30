@@ -18,9 +18,8 @@ and takes the hit relation as a parameter. The FORS machinery states everything 
 two, and the hit relation `BlockHit` the game needs: a fresh answer whose fourteen FORS leaves are
 all disclosed by the block.
 
-`DigestTape.viewTape_uniform` already says a uniform *word* parses to a uniform tape. What is
-missing is that `padding` draws a uniform word at all (it draws one answer at a time), and that is
-`evalDist_padding_eq_ofFn`, by splitting a uniform function type at its first coordinate.
+`evalDist_padding_eq_ofFn` reads the independent draws as one uniform word.
+`DigestTape.viewTape_uniform` then parses the word to a uniform tape.
 -/
 
 public section
@@ -33,57 +32,15 @@ open DigestTape TapeFactor
 
 /-! ## A block is a uniform word -/
 
-/-- Consing one answer onto a word is a bijection from the pair. -/
-theorem cons_bijective (length : Nat) :
-    Function.Bijective (fun pair : HashOutput × (Fin length → HashOutput) =>
-      Fin.cons pair.1 pair.2 : HashOutput × (Fin length → HashOutput) →
-        Fin (length + 1) → HashOutput) := by
-  constructor
-  · intro left right hsame
-    have hhead := congrFun hsame 0
-    have htail : ∀ index : Fin length, left.2 index = right.2 index := fun index => by
-      have := congrFun hsame index.succ
-      simpa using this
-    exact Prod.ext (by simpa using hhead) (funext htail)
-  · intro word
-    exact ⟨(word 0, Fin.tail word), Fin.cons_self_tail word⟩
-
 /-- **A block of independent draws is a uniform word.** `padding` draws one answer at a time;
 the FORS machinery wants a function off `Fin length`. They agree. -/
 theorem evalDist_padding_eq_ofFn (length : Nat) :
     padding length =ᵈ
       (List.ofFn <$> ($ᵗ (Fin length → HashOutput) :
         ProbComp (Fin length → HashOutput))) := by
-  induction length with
-  | zero =>
-    refine evalDistEq_iff_evalDist_eq.mpr ?_
-    rw [padding, show (List.ofFn : (Fin 0 → HashOutput) → List HashOutput) =
-        fun _ => ([] : List HashOutput) from by funext word; simp]
-    simp
-  | succ remaining ih =>
-    have hbijection :=
-      SampleableType.map_uniformSample_evalDistEq_of_bijective (cons_bijective remaining)
-    calc padding (remaining + 1)
-        = (($ᵗ HashOutput : ProbComp HashOutput) >>= fun value =>
-            padding remaining >>= fun rest => (pure (value :: rest) : ProbComp _)) := rfl
-      _ =ᵈ (($ᵗ HashOutput : ProbComp HashOutput) >>= fun value =>
-            (List.ofFn <$> ($ᵗ (Fin remaining → HashOutput) : ProbComp _)) >>= fun rest =>
-              (pure (value :: rest) : ProbComp _)) :=
-          EvalDistEq.bind_right _ fun _ => ih.bind_left _
-      _ = (fun pair : HashOutput × (Fin remaining → HashOutput) =>
-              pair.1 :: List.ofFn pair.2) <$>
-            ($ᵗ (HashOutput × (Fin remaining → HashOutput)) : ProbComp _) := by
-          rw [SampleableType.uniformSample_prod_eq_bind]
-          simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-      _ = List.ofFn <$> ((fun pair : HashOutput × (Fin remaining → HashOutput) =>
-              (Fin.cons pair.1 pair.2 : Fin (remaining + 1) → HashOutput)) <$>
-            ($ᵗ (HashOutput × (Fin remaining → HashOutput)) : ProbComp _)) := by
-          rw [Functor.map_map]
-          congr 1
-          funext pair
-          simp [List.ofFn_succ]
-      _ =ᵈ List.ofFn <$> ($ᵗ (Fin (remaining + 1) → HashOutput) : ProbComp _) :=
-          hbijection.map _
+  rw [← iidTapeList_uniform_eq_padding, AnswerTape.iidTapeList_uniform_eq_tapeList,
+    AnswerTape.tapeList_eq_map_answerTape]
+  exact (AnswerTape.evalDistEq_answerTape_uniformSample HashOutput length).map _
 
 /-! ## The block as a tape -/
 

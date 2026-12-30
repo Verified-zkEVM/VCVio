@@ -50,19 +50,15 @@ theorem functional_batch_completeness {s : Skeleton}
     = (buildMerkleTreeWithHash leaves hash).getRootValue := by
   induction sel with
   | leaf b =>
-    cases leaves with
-    | leaf a =>
-      cases b with
-      | false => simp [LeafData.anySelected] at h
-      | true => rfl
+    cases leaves
+    cases b with
+    | false => cases h
+    | true => rfl
   | internal l r ihl ihr =>
-    cases leaves with
-    | internal la ra =>
-      simp only [LeafData.anySelected, Bool.or_eq_true] at h
-      simp only [buildMerkleTreeWithHash, populateUp, generateBatchProof]
-      split
-      all_goals simp_all [getPutativeBatchRootWithHash, selectedValues,
-        buildMerkleTreeWithHash]
+    cases leaves
+    simp only [LeafData.anySelected, Bool.or_eq_true] at h
+    simp only [buildMerkleTreeWithHash, populateUp, generateBatchProof]
+    split <;> simp_all [getPutativeBatchRootWithHash, selectedValues, buildMerkleTreeWithHash]
 
 /--
 Batch completeness theorem for Merkle trees: building the tree honestly, generating the

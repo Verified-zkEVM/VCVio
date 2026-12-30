@@ -78,35 +78,31 @@ theorem queryCostExactly_bind {γ δ : Type} {oa : AddWriterT ℕ m γ}
   ⟨queryBoundedAboveBy_bind h₁.toAbove (fun a => (h₂ a).toAbove),
     queryBoundedBelowBy_bind h₁.toBelow (fun a => (h₂ a).toBelow)⟩
 
+omit [Monad m] [LawfulMonad m] [LawfulMonadAttach m] in
+private theorem queryCostExactly_of_forall_eq {γ : Type} {oa : AddWriterT ℕ m γ} {n : ℕ}
+    (h : ∀ z ∈ support oa.run, Multiplicative.toAdd z.2 = n) : AddWriterT.QueryCostExactly oa n :=
+  ⟨fun z hz => (h z hz).le, fun z hz => (h z hz).ge⟩
+
 /-- Returning a value has zero cost on every reachable result. -/
 theorem queryCostExactly_pure {γ : Type} (x : γ) :
     AddWriterT.QueryCostExactly (pure x : AddWriterT ℕ m γ) 0 := by
-  have h : ∀ z ∈ support (pure x : AddWriterT ℕ m γ).run, Multiplicative.toAdd z.2 = 0 := by
-    intro z hz
-    rw [WriterT.run_pure] at hz
-    rw [← LawfulMonadAttach.eq_of_canReturn_pure hz]
-    rfl
-  exact ⟨fun z hz => (h z hz).le, fun z hz => (h z hz).ge⟩
+  refine queryCostExactly_of_forall_eq fun z hz => ?_
+  rw [WriterT.run_pure] at hz
+  exact LawfulMonadAttach.eq_of_canReturn_pure hz ▸ rfl
 
 /-- Telling a natural-number cost records that cost on every reachable result. -/
 theorem queryCostExactly_addTell (w : ℕ) :
     AddWriterT.QueryCostExactly (AddWriterT.addTell (M := m) w) w := by
-  have h : ∀ z ∈ support (AddWriterT.addTell (M := m) w).run, Multiplicative.toAdd z.2 = w := by
-    intro z hz
-    rw [AddWriterT.run_addTell] at hz
-    rw [← LawfulMonadAttach.eq_of_canReturn_pure hz]
-    rfl
-  exact ⟨fun z hz => (h z hz).le, fun z hz => (h z hz).ge⟩
+  refine queryCostExactly_of_forall_eq fun z hz => ?_
+  rw [AddWriterT.run_addTell] at hz
+  exact LawfulMonadAttach.eq_of_canReturn_pure hz ▸ rfl
 
 /-- Lifting a base computation contributes zero writer cost on every reachable result. -/
 theorem queryCostExactly_monadLift {γ : Type} (x : m γ) :
     AddWriterT.QueryCostExactly (monadLift x : AddWriterT ℕ m γ) 0 := by
-  have h : ∀ z ∈ support (monadLift x : AddWriterT ℕ m γ).run, Multiplicative.toAdd z.2 = 0 := by
-    intro z hz
-    rw [WriterT.run_monadLift] at hz
-    obtain ⟨a, -, rfl⟩ := LawfulMonadAttach.canReturn_map_imp' hz
-    rfl
-  exact ⟨fun z hz => (h z hz).le, fun z hz => (h z hz).ge⟩
-
+  refine queryCostExactly_of_forall_eq fun z hz => ?_
+  rw [WriterT.run_monadLift] at hz
+  obtain ⟨a, -, rfl⟩ := LawfulMonadAttach.canReturn_map_imp' hz
+  rfl
 
 end AddWriterT.LawfulAttach

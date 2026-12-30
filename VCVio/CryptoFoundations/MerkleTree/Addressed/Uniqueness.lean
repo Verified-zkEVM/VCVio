@@ -62,7 +62,7 @@ theorem findCollisionAddressed_mem_openingQueries {s : Skeleton}
   induction idx with
   | ofLeaf => simp [findCollisionAddressed] at hw
   | ofLeft idx ih =>
-      rw [findCollisionAddressed] at hw
+      simp only [findCollisionAddressed] at hw
       split at hw
       · simp only [Option.map_eq_some_iff] at hw
         obtain ⟨w', hw', rfl⟩ := hw
@@ -79,7 +79,7 @@ theorem findCollisionAddressed_mem_openingQueries {s : Skeleton}
           simp [openingQueries]
         · simp at hw
   | ofRight idx ih =>
-      rw [findCollisionAddressed] at hw
+      simp only [findCollisionAddressed] at hw
       split at hw
       · simp only [Option.map_eq_some_iff] at hw
         obtain ⟨w', hw', rfl⟩ := hw
