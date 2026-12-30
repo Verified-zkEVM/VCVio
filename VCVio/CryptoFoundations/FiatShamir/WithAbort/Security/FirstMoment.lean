@@ -81,37 +81,20 @@ attempt-count charge `∑_{a≤maxAttempts} p^a`. -/
 lemma geomSum_le {p_abort : ℝ} (hp₀ : 0 ≤ p_abort) (hp : p_abort < 1) (n : ℕ) :
     (∑ a ∈ Finset.range n, ENNReal.ofReal p_abort ^ a)
       ≤ ENNReal.ofReal (1 / (1 - p_abort)) := by
-  calc
-    _ ≤ ∑' a : ℕ, ENNReal.ofReal p_abort ^ a := sum_le_tsum _
-    _ = _ := by rw [ENNReal.tsum_geometric, one_div, ENNReal.ofReal_inv_of_pos (sub_pos.mpr hp),
-      ENNReal.ofReal_sub _ hp₀, ENNReal.ofReal_one]
+  simp only [← ENNReal.ofReal_pow hp₀, ← ENNReal.ofReal_sum_of_nonneg fun a _ => pow_nonneg hp₀ a]
+  gcongr
+  simpa [Nat.Ico_zero_eq_range] using geom_sum_Ico_le_of_lt_one (m := 0) hp₀ hp
 
 /-- Domination of the membership count by the per-element coincidence count: the number of recorded
 read-commits lying in the drawn list is at most `Σ_{rc ∈ readlist} drawnlist.count rc`, the total
 number of coinciding `(read, draw)` pairs. -/
 lemma countP_mem_le_sum_count {α : Type} [DecidableEq α] (l d : List α) :
     l.countP (fun rc => decide (rc ∈ d)) ≤ (l.map (fun rc => d.count rc)).sum := by
-  induction l with
-  | nil => simp
-  | cons a t ih =>
-      rw [List.countP_cons, List.map_cons, List.sum_cons]
-      by_cases h : a ∈ d
-      · simp only [decide_eq_true_eq, h, ite_true]
-        have : 1 ≤ d.count a := List.one_le_count_iff.mpr h
-        omega
-      · simp only [decide_eq_true_eq, h, ite_false]
-        omega
-
-/-- Expressing a `List.count` as a sum of equality indicators over the list. -/
-private lemma count_eq_sum_map_ite {α : Type} [DecidableEq α] (d : List α) (a : α) :
-    (d.map (fun w => (if w = a then 1 else 0))).sum = d.count a := by
-  induction d with
-  | nil => simp
-  | cons x d ih =>
-      simp only [List.map_cons, List.sum_cons, ih, List.count_cons]
-      by_cases h : x = a
-      · simp [h]; ring
-      · simp [h]
+  rw [List.countP_eq_sum_map]
+  refine List.sum_le_sum fun a _ => ?_
+  split_ifs with h
+  · exact List.one_le_count_iff.mpr (of_decide_eq_true h)
+  · exact zero_le
 
 /-- **Symmetric double-count of two lists.** Summing `d.count rc` over `rc ∈ l` equals summing
 `l.count w` over `w ∈ d`; both count the coinciding `(read, draw)` pairs
@@ -122,16 +105,24 @@ lemma sum_map_count_comm {α : Type} [DecidableEq α] (l d : List α) :
   induction l with
   | nil => simp
   | cons a l ih =>
-      simp only [List.map_cons, List.sum_cons, ih]
-      have key : (d.map (fun w => (a :: l).count w)).sum
-          = (d.map (fun w => (if w = a then 1 else 0))).sum + (d.map (fun w => l.count w)).sum := by
-        rw [← List.sum_map_add]
-        refine congrArg _ (List.map_congr_left fun w _ => ?_)
-        rw [List.count_cons]
-        by_cases h : w = a
-        · subst h; simp [add_comm]
-        · simp [h, Ne.symm h]
-      rw [key, count_eq_sum_map_ite, add_comm]
+      simp only [List.map_cons, List.sum_cons, ih, List.count_cons, List.sum_map_add]
+      rw [add_comm, List.count_eq_countP, List.countP_eq_sum_map]
+      simp only [BEq.comm]
+
+/-- One step of the read-recording handler never shortens the signed or drawn list. It adds at
+most one entry to the read list, and none unless the query is a random-oracle read. -/
+private lemma deferredDrawReadImpl_run_support (pk : Stmt) (sk : Wit)
+    (t : ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))).Domain)
+    (s : DeferredReadState M Commit Chal) :
+    ∀ z ∈ support ((deferredDrawReadImpl ids M maxAttempts pk sk t).run s),
+      s.1.1.1.2.length ≤ z.2.1.1.1.2.length ∧ s.1.1.2.length ≤ z.2.1.1.2.length ∧
+        z.2.2.length ≤ s.2.length + 1 ∧
+        ((∀ mc, t ≠ .inl (.inr mc)) → z.2.2.length ≤ s.2.length) := by
+  intro z hz
+  rcases t with (n | mc) | msg <;>
+  · rw [deferredDrawReadImpl_apply, StateT.run_mk, support_map] at hz
+    obtain ⟨_, _, rfl⟩ := hz
+    simp
 
 /-- **Deterministic readlist-length bound.** Every reachable final state of the read-recording run
 records at most `qH` new read-commits, where `qH` bounds the random-oracle (read) queries `oa` makes
@@ -146,51 +137,11 @@ theorem deferredDrawReadImpl_run_readlist_length_le {γ : Type} (pk : Stmt) (sk 
       ∀ (s : DeferredReadState M Commit Chal)
         (z : γ × DeferredReadState M Commit Chal),
         z ∈ support ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run s) →
-        z.2.2.length ≤ s.2.length + qH := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      intro qH _ s z hz
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      subst hz; simp
-  | query_bind t ob ih =>
-      intro qH hQ s z hz
-      rw [OracleComp.isQueryBoundP_query_bind_iff] at hQ
-      obtain ⟨hQ1, hQ2⟩ := hQ
-      rw [simulateQ_query_bind, StateT.run_bind, mem_support_bind_iff] at hz
-      obtain ⟨x, hx, hzx⟩ := hz
-      rcases t with (n | mc) | msg
-      · -- UNIFORM: readlist untouched; budget unchanged.
-        have hxs : x ∈ support ((fun u => (u, s)) <$>
-            (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)) n) := hx
-        rw [support_map] at hxs
-        obtain ⟨u, _, rfl⟩ := hxs
-        have hih := ih u qH (by simpa using hQ2 u) s z hzx
-        simpa using hih
-      · -- READ: readlist grows by one; budget decrements by one (`0 < qH`).
-        have hpos : 0 < qH := by
-          rcases hQ1 with hno | hpos
-          · exact absurd rfl hno
-          · exact hpos
-        have hxs : x ∈ support ((fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
-            (cu.1, ((((cu.2, s.1.1.1.2), s.1.1.2), s.1.2 || decide (mc.2 ∈ s.1.1.2)),
-                mc.2 :: s.2))) <$>
-              roStep M s.1.1.1.1 mc) := hx
-        rw [support_map] at hxs
-        obtain ⟨cu, _, rfl⟩ := hxs
-        have hih := ih cu.1 (qH - 1) (by simpa using hQ2 cu.1)
-          ((((cu.2, s.1.1.1.2), s.1.1.2), s.1.2 || decide (mc.2 ∈ s.1.1.2)), mc.2 :: s.2) z hzx
-        simp only [List.length_cons] at hih
-        omega
-      · -- SIGN: readlist untouched; budget unchanged.
-        have hxs : x ∈ support ((fun alc : (Option (Commit × Resp) × List Commit) ×
-            (M × Commit →ₒ Chal).QueryCache =>
-            (alc.1.1, ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2))) <$>
-              (ghostSignDrawBody ids M pk sk msg maxAttempts).run s.1.1.1.1) := hx
-        rw [support_map] at hxs
-        obtain ⟨alc, _, rfl⟩ := hxs
-        have hih := ih alc.1.1 qH (by simpa using hQ2 alc.1.1)
-          ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2) z hzx
-        simpa using hih
+        z.2.2.length ≤ s.2.length + qH :=
+  fun _ hQ s => hQ.cost_le_of_mem_support_run_simulateQ (fun s => s.2.length)
+    (fun t _ s z hz => (deferredDrawReadImpl_run_support ids M maxAttempts pk sk t s z hz).2.2.1)
+    (fun t ht s z hz => (deferredDrawReadImpl_run_support ids M maxAttempts pk sk t s z hz).2.2.2
+      (by rintro mc rfl; exact ht rfl)) s
 
 /-- A signing query grows the expected combined draw and signing count by at most
 `∑ a ∈ range (maxAttempts + 1), p_abort ^ a`. The count includes one entry for every signing
@@ -282,10 +233,9 @@ lemma deferredDrawReadImpl_step_expected_attemptCount_le (pk : Stmt) (sk : Wit)
           (if (t matches Sum.inr _) then ENNReal.ofReal (1 / (1 - p_abort)) else 0) := by
   refine (deferredDrawReadImpl_step_expected_attemptCount_le_bounded ids M maxAttempts pk sk
     hAbort t s).trans ?_
-  apply add_le_add_right
+  gcongr
   split_ifs
-  · exact geomSum_le hp₀ hp (maxAttempts + 1)
-  · exact le_rfl
+  exacts [geomSum_le hp₀ hp _, le_rfl]
 
 /-- The expected growth of the combined draw and signing count over a run is at most its
 signing-query budget times the finite per-query geometric sum. -/
@@ -387,11 +337,9 @@ theorem deferredDrawRead_run_expected_attemptCount_le {γ : Type} (pk : Stmt) (s
           Pr{let x ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run s}[x = z] *
             ((z.2.1.1.2.length + z.2.1.1.1.2.length : ℕ) : ℝ≥0∞))
           ≤ ((s.1.1.2.length + s.1.1.1.2.length : ℕ) : ℝ≥0∞) +
-              (qSrem : ℝ≥0∞) * ENNReal.ofReal (1 / (1 - p_abort)) := by
-  intro qSrem hQ s
-  refine (deferredDrawRead_run_expected_attemptCount_le_bounded ids M maxAttempts pk sk
-    hAbort oa qSrem hQ s).trans ?_
-  exact add_le_add_right (mul_le_mul' le_rfl (geomSum_le hp₀ hp (maxAttempts + 1))) _
+              (qSrem : ℝ≥0∞) * ENNReal.ofReal (1 / (1 - p_abort)) :=
+  fun qSrem hQ s => (deferredDrawRead_run_expected_attemptCount_le_bounded ids M maxAttempts pk sk
+    hAbort oa qSrem hQ s).trans (by gcongr; exact geomSum_le hp₀ hp _)
 
 /-- **The signed-message list of the read-recording run grows.** From any start state the recorded
 signed-message list only ever gets longer, so its start length `l.length` is a lower bound on every
@@ -401,33 +349,10 @@ theorem deferredDrawRead_run_signed_prefix {γ : Type} (pk : Stmt) (sk : Wit)
     ∀ (s : DeferredReadState M Commit Chal)
       (z : γ × DeferredReadState M Commit Chal),
       z ∈ support ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run s) →
-      s.1.1.1.2.length ≤ z.2.1.1.1.2.length := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      intro s z hz
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      subst hz; exact le_rfl
-  | query_bind t ob ih =>
-      intro s z hz
-      rw [simulateQ_query_bind, StateT.run_bind, mem_support_bind_iff] at hz
-      obtain ⟨x, hx, hzx⟩ := hz
-      refine le_trans ?_ (ih x.1 x.2 z hzx)
-      rcases t with (n | mc) | msg
-      · have hxs : x ∈ support ((fun u => (u, s)) <$>
-            (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)) n) := hx
-        rw [support_map] at hxs
-        obtain ⟨u, _, rfl⟩ := hxs; exact le_rfl
-      · have hxs : x ∈ support ((fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
-            (cu.1, ((((cu.2, s.1.1.1.2), s.1.1.2), s.1.2 || decide (mc.2 ∈ s.1.1.2)),
-                mc.2 :: s.2))) <$> roStep M s.1.1.1.1 mc) := hx
-        rw [support_map] at hxs
-        obtain ⟨cu, _, rfl⟩ := hxs; exact le_rfl
-      · have hxs : x ∈ support ((fun alc : (Option (Commit × Resp) × List Commit) ×
-            (M × Commit →ₒ Chal).QueryCache =>
-            (alc.1.1, ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2))) <$>
-              (ghostSignDrawBody ids M pk sk msg maxAttempts).run s.1.1.1.1) := hx
-        rw [support_map] at hxs
-        obtain ⟨alc, _, rfl⟩ := hxs; simp
+      s.1.1.1.2.length ≤ z.2.1.1.1.2.length :=
+  fun s => simulateQ_run_preserves_inv_of_query _ (fun s' => s.1.1.1.2.length ≤ s'.1.1.1.2.length)
+    (fun t s' hs z hz =>
+      hs.trans (deferredDrawReadImpl_run_support ids M maxAttempts pk sk t s' z hz).1) oa s le_rfl
 
 /-- **The drawn-list of the read-recording run grows.** From any start state the recorded drawn
 (rejected-commit) list only ever gets longer: uniform and read steps leave it untouched, signing
@@ -438,33 +363,10 @@ theorem deferredDrawRead_run_drawn_prefix {γ : Type} (pk : Stmt) (sk : Wit)
     ∀ (s : DeferredReadState M Commit Chal)
       (z : γ × DeferredReadState M Commit Chal),
       z ∈ support ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run s) →
-      s.1.1.2.length ≤ z.2.1.1.2.length := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-      intro s z hz
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      subst hz; exact le_rfl
-  | query_bind t ob ih =>
-      intro s z hz
-      rw [simulateQ_query_bind, StateT.run_bind, mem_support_bind_iff] at hz
-      obtain ⟨x, hx, hzx⟩ := hz
-      refine le_trans ?_ (ih x.1 x.2 z hzx)
-      rcases t with (n | mc) | msg
-      · have hxs : x ∈ support ((fun u => (u, s)) <$>
-            (HasQuery.toQueryImpl (spec := unifSpec) (m := ProbComp)) n) := hx
-        rw [support_map] at hxs
-        obtain ⟨u, _, rfl⟩ := hxs; exact le_rfl
-      · have hxs : x ∈ support ((fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
-            (cu.1, ((((cu.2, s.1.1.1.2), s.1.1.2), s.1.2 || decide (mc.2 ∈ s.1.1.2)),
-                mc.2 :: s.2))) <$> roStep M s.1.1.1.1 mc) := hx
-        rw [support_map] at hxs
-        obtain ⟨cu, _, rfl⟩ := hxs; exact le_rfl
-      · have hxs : x ∈ support ((fun alc : (Option (Commit × Resp) × List Commit) ×
-            (M × Commit →ₒ Chal).QueryCache =>
-            (alc.1.1, ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2))) <$>
-              (ghostSignDrawBody ids M pk sk msg maxAttempts).run s.1.1.1.1) := hx
-        rw [support_map] at hxs
-        obtain ⟨alc, _, rfl⟩ := hxs; simp
+      s.1.1.2.length ≤ z.2.1.1.2.length :=
+  fun s => simulateQ_run_preserves_inv_of_query _ (fun s' => s.1.1.2.length ≤ s'.1.1.2.length)
+    (fun t s' hs z hz =>
+      hs.trans (deferredDrawReadImpl_run_support ids M maxAttempts pk sk t s' z hz).2.1) oa s le_rfl
 
 /-- With an empty start draw list, bound the expected number of new recorded draws plus new
 signing queries by the signing-query budget times the finite per-query geometric sum. -/
@@ -479,53 +381,22 @@ theorem deferredDrawRead_attemptKn_mean_le_bounded {γ : Type} (pk : Stmt) (sk :
             ((((re, l), []), false), []))}[x = z] *
           ((z.2.1.1.2.length + (z.2.1.1.1.2.length - l.length) : ℕ) : ℝ≥0∞))
       ≤ (qSrem : ℝ≥0∞) * (∑ a ∈ Finset.range (maxAttempts + 1), ENNReal.ofReal p_abort ^ a) := by
-  classical
-  set run : ProbComp (γ × DeferredReadState M Commit Chal) :=
-    (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run ((((re, l), []), false), [])
-    with hrun
-  have hmass : (∑' z : γ × DeferredReadState M Commit Chal, Pr{let x ← run}[x = z]) = 1 := by
-    rw [hrun]
-    exact OracleComp.tsum_prEvent_eq_one _
-  -- Recover the total combined size by adding back `l.length`; the start drawn list is empty.
-  have hsplit : (∑' z : γ × DeferredReadState M Commit Chal, Pr{let x ← run}[x = z] *
-        ((z.2.1.1.2.length + (z.2.1.1.1.2.length - l.length) : ℕ) : ℝ≥0∞)) +
-        ((l.length : ℕ) : ℝ≥0∞)
-      = ∑' z : γ × DeferredReadState M Commit Chal, Pr{let x ← run}[x = z] *
-          ((z.2.1.1.2.length + z.2.1.1.1.2.length : ℕ) : ℝ≥0∞) := by
-    rw [show ((l.length : ℕ) : ℝ≥0∞)
-          = ∑' z : γ × DeferredReadState M Commit Chal, Pr{let x ← run}[x = z]
-              * ((l.length : ℕ) : ℝ≥0∞) by
-        rw [ENNReal.tsum_mul_right, hmass, one_mul]]
-    rw [← tsum_add]
-    refine tsum_congr fun z => ?_
-    rw [← mul_add]
-    by_cases hz : z ∈ support run
-    · have hpre : l.length ≤ z.2.1.1.1.2.length := by
-        have := deferredDrawRead_run_signed_prefix ids M maxAttempts pk sk oa
-          ((((re, l), []), false), []) z (by rwa [hrun] at hz)
-        simpa using this
-      congr 1
-      rw [← Nat.cast_add]
-      congr 1
-      omega
-    · rw [prEvent_eq_zero_of_not_mem_support _ hz, zero_mul, zero_mul]
-  -- Bound the total combined size by the starting length plus the finite attempt charge.
-  have htot : (∑' z : γ × DeferredReadState M Commit Chal, Pr{let x ← run}[x = z] *
-        ((z.2.1.1.2.length + z.2.1.1.1.2.length : ℕ) : ℝ≥0∞))
-      ≤ ((l.length : ℕ) : ℝ≥0∞) +
-          (qSrem : ℝ≥0∞) * (∑ a ∈ Finset.range (maxAttempts + 1), ENNReal.ofReal p_abort ^ a) := by
-    rw [hrun]
-    have := deferredDrawRead_run_expected_attemptCount_le_bounded ids M maxAttempts pk sk hAbort
-      oa qSrem hQ ((((re, l), []), false), [])
-    simpa using this
-  -- Subtract `l.length` from both sides of `hsplit ≤ htot` (it is a finite quantity ≤ both).
-  have hle : (∑' z : γ × DeferredReadState M Commit Chal, Pr{let x ← run}[x = z] *
-        ((z.2.1.1.2.length + (z.2.1.1.1.2.length - l.length) : ℕ) : ℝ≥0∞)) +
-        ((l.length : ℕ) : ℝ≥0∞)
-      ≤ ((qSrem : ℝ≥0∞) * (∑ a ∈ Finset.range (maxAttempts + 1), ENNReal.ofReal p_abort ^ a)) +
-          ((l.length : ℕ) : ℝ≥0∞) := by
-    rw [hsplit, add_comm ((qSrem : ℝ≥0∞) * _)]; exact htot
-  exact ENNReal.le_of_add_le_add_right (by simp) hle
+  -- Add `l.length` to both sides. On every reachable state it completes the truncated subtraction
+  -- to the full signed-list length, which the run-level bound controls.
+  have htot := deferredDrawRead_run_expected_attemptCount_le_bounded ids M maxAttempts pk sk hAbort
+    oa qSrem hQ ((((re, l), []), false), [])
+  refine ENNReal.le_of_add_le_add_right (ENNReal.natCast_ne_top l.length)
+    (le_of_eq_of_le ?_ (htot.trans (by simp [add_comm])))
+  rw [← one_mul (l.length : ℝ≥0∞), ← OracleComp.tsum_prEvent_eq_one
+    ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
+      ((((re, l), []), false), [])), ← ENNReal.tsum_mul_right, ← tsum_add]
+  refine tsum_congr fun z => ?_
+  by_cases hz : z ∈ support ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
+      ((((re, l), []), false), []))
+  · have hpre : l.length ≤ z.2.1.1.1.2.length :=
+      deferredDrawRead_run_signed_prefix ids M maxAttempts pk sk oa _ z hz
+    rw [← mul_add, ← Nat.cast_add, add_assoc, Nat.sub_add_cancel hpre]
+  · simp [prEvent_eq_zero_of_not_mem_support _ hz]
 
 /-- **Read-recording attempt-count mean.** The constructed attempt count
 `(drawnlist.length) + (signedlist.length - l.length)` (= #rejects + #signing-queries, the count that
@@ -545,9 +416,9 @@ theorem deferredDrawRead_attemptKn_mean_le {γ : Type} (pk : Stmt) (sk : Wit)
         Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
             ((((re, l), []), false), []))}[x = z] *
           ((z.2.1.1.2.length + (z.2.1.1.1.2.length - l.length) : ℕ) : ℝ≥0∞))
-      ≤ (qSrem : ℝ≥0∞) * ENNReal.ofReal (1 / (1 - p_abort)) := by
-  exact (deferredDrawRead_attemptKn_mean_le_bounded ids M maxAttempts pk sk
-    hAbort oa qSrem hQ re l).trans (mul_le_mul' le_rfl (geomSum_le hp₀ hp (maxAttempts + 1)))
+      ≤ (qSrem : ℝ≥0∞) * ENNReal.ofReal (1 / (1 - p_abort)) :=
+  (deferredDrawRead_attemptKn_mean_le_bounded ids M maxAttempts pk sk
+    hAbort oa qSrem hQ re l).trans (by gcongr; exact geomSum_le hp₀ hp _)
 
 end scaffold
 

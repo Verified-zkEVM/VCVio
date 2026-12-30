@@ -32,10 +32,13 @@ of two expectations tries `compute` before `pointwise` and `lower`:
 * **`support`.** `∀ x ∈ support oa, p x`, or the same over `finSupport oa`, is `wp oa p ⊥` in the
   necessary reading (`OracleComp.Necessary.wp_iff_forall_support`), and so are
   `∀ x, CanReturn oa x → p x`, `AllOutputs p oa` and `support oa ⊆ s`, by definition. Core `vcgen`
-  steps it with that reading's rules. A program that `vcgen` has no rule for is replaced by its
-  support, as passing `OracleComp.Necessary.Spec.ofSupport` for it would, and an optional or
-  exceptional result is split by its constructors. The finish closes the conditions it can. If it
-  cannot close them all, `pvcgen` tries no later route, since the finish has already simplified
+  steps it with that reading's rules, and proves the code after a conditional once (`vcgen +jp`):
+  its condition assumes the disjunction of the branches, so a program with `n` conditionals in
+  sequence leaves `n` disjunctions, not `2ⁿ` conditions. A program that `vcgen` has no rule for is
+  replaced by its support, as passing `OracleComp.Necessary.Spec.ofSupport` for it would, and an
+  optional or exceptional result is split by its constructors. The finish closes the conditions it
+  can, and `grind`, which splits a disjunction only as it needs to, those that remain. If some are
+  still open, `pvcgen` tries no later route, since the finish has already simplified
   each condition. It also tries the finishing `simp` once on the goal as stated. For a bind
   starting with a call indexed by `simp`, it tries this first, while the call is visible.
   On failure it leaves the conditions, with bound variables named as in the program.
@@ -62,7 +65,8 @@ of two expectations tries `compute` before `pointwise` and `lower`:
   probability.
 * **`programs`.** Queries and simulations in their normal form, for the default simp set.
 
-Before routing, the laws of the simp set `pvcgen_events` rewrite the goal and the hypotheses: an
+Before routing, the laws of the simp set `pvcgen_events` rewrite the goal and the hypotheses,
+keeping the `have` that the `do` notation binds the code after a conditional with: an
 equality in distribution becomes an equality of every expectation (`evalDistEq_iff_forall_wp_eq`),
 and the mass `𝒟[p <$> oa] {True}` becomes `Pr{let x ← oa}[p x]` (`prEvent_eq_evalDist_map`). When
 the goal or a hypothesis mentions `OptionT`, the laws of the simp set `pvcgen_optionT` then read
@@ -293,7 +297,7 @@ expectation over the programs it runs, and the mass `𝒟[p <$> oa] {True}` is t
 def events : TacticM Unit := do
   evalTactic (← `(tactic| (
     try rw [@eq_comm ENNReal 1]
-    try simp only [pvcgen_events] at *)))
+    try simp -zetaHave only [pvcgen_events] at *)))
   stepOptionT
   evalTactic (← `(tactic| try intro _))
 
@@ -313,7 +317,7 @@ elaborate is an error here, before any route runs. -/
 def normalize (args : Args) : TacticM Unit := do
   let lemmas := args.filter (·.getKind != ``Lean.Parser.Tactic.simpErase)
   if lemmas.isEmpty then return
-  let stx := withArgs lemmas (← `(tactic| simp -failIfUnchanged only [pvcgen_events]))
+  let stx := withArgs lemmas (← `(tactic| simp -failIfUnchanged -zetaHave only [pvcgen_events]))
   withoutRecover <| withMainContext do
     let { ctx, simprocs, dischargeWrapper, .. } ← mkSimpContext stx (eraseLocal := false)
     let own ← argHyps lemmas
@@ -546,10 +550,18 @@ filters of explicit finite sets and reindexings of `pvcgen_finish`, without the 
 the arguments `args`. Unless `empty`, the default set's `IsEmpty.forall_iff` and
 `IsEmpty.exists_iff` are left out: each try synthesizes `IsEmpty α`, and on a type with no such
 instance the search fails slowly. `empty` is for a goal with a hypothesis that a type is empty
-(`assumesEmpty`), where they remove its quantifiers. -/
-def finishSimpGoal (args : Args) (empty : Bool) : TacticM (TSyntax `tactic) := do
-  let simp ← if empty then `(tactic| simp [pvcgen_finish, add_comm])
-    else `(tactic| simp [pvcgen_finish, add_comm, -IsEmpty.forall_iff, -IsEmpty.exists_iff])
+(`assumesEmpty`), where they remove its quantifiers. Unless `zetaHave`, each `have` in the goal
+stays. -/
+def finishSimpGoal (args : Args) (empty : Bool) (zetaHave : Bool := true) :
+    TacticM (TSyntax `tactic) := do
+  let simp ← match empty, zetaHave with
+    | true, true => `(tactic| simp [pvcgen_finish, add_comm])
+    | false, true =>
+        `(tactic| simp [pvcgen_finish, add_comm, -IsEmpty.forall_iff, -IsEmpty.exists_iff])
+    | true, false => `(tactic| simp -zetaHave [pvcgen_finish, add_comm])
+    | false, false =>
+        `(tactic| simp -zetaHave [pvcgen_finish, add_comm, -IsEmpty.forall_iff,
+          -IsEmpty.exists_iff])
   return withArgs args simp
 
 /-- The finishing `simp`: first on the goal alone, keeping its progress (`finishSimpGoal`), then
@@ -685,12 +697,19 @@ def runRoute (r : Route) (inv? : Option Term) (args : Args) : TacticM Unit := do
 
 /-- A `wp oa post ⊥` of the necessary reading that core `vcgen` left, because it has no rule for
 `oa`, as `∀ a ∈ support oa, post a` with `a` and its support hypothesis introduced
-(`OracleComp.Necessary.wp_iff_forall_support`). `a` takes the name of the program's bound variable,
-which `vcgen` records with `binderNameHint`; the support hypothesis is inaccessible. The result of
-an `OptionT` or `ExceptT` program is split by its constructors. -/
+(`OracleComp.Necessary.wp_iff_forall_support`). The `wp` of a transformer program is first the
+`wp` of its run (`OptionT.wp_apply_eq` and its siblings). `a` takes the name of the program's bound
+variable, which `vcgen` records with `binderNameHint`; the support hypothesis is inaccessible. The
+result of an `OptionT` or `ExceptT` program is split by its constructors. -/
 def openSupport : TacticM Unit := do
-  evalTactic (← `(tactic|
-    refine (OracleComp.Necessary.wp_iff_forall_support _ _).mpr ?_))
+  evalTactic (← `(tactic| (
+    open scoped OracleComp.Necessary in
+    repeat first
+      | refine (Std.WP.OptionT.wp_apply_eq _ _ _).mpr ?_
+      | refine (Std.WP.ExceptT.wp_apply_eq _ _ _).mpr ?_
+      | refine (Std.WP.StateT.wp_apply_eq _ _ _ _).mpr ?_
+      | refine (Std.WP.ReaderT.wp_apply_eq _ _ _ _).mpr ?_
+    refine (OracleComp.Necessary.wp_iff_forall_support _ _).mpr ?_)))
   let g ← getMainGoal
   let name ← g.withContext do
     let .forallE n _ (.forallE _ _ body _) _ ← instantiateMVars (← g.getType) | return `a
@@ -712,16 +731,17 @@ def openSupport : TacticM Unit := do
     Lean.Order.pushOption_none, Lean.Order.pushExcept_ok,
     Lean.Order.pushExcept_error, binderNameHint]))
 
-/-- Core `vcgen` under the necessary reading, with the arguments `args`, and again on each program
-that it has no rule for, once that program is replaced by its support (`openSupport`), for at most
-`fuel` programs in sequence. -/
+/-- Core `vcgen` under the necessary reading, with the code after a conditional proved once
+(`+jp`) and with the arguments `args`, and again on each program that it has no rule for, once
+that program is replaced by its support (`openSupport`), for at most `fuel` programs in
+sequence. -/
 partial def necessaryVCGen (args : Args) (fuel : Nat) : TacticM Unit := do
   if ← vcgenApplies then
     let specs : Syntax.TSepArray [``Lean.Parser.Tactic.simpStar, ``Lean.Parser.Tactic.simpErase,
       ``Lean.Parser.Tactic.simpLemma] "," := .ofElems (args.map (⟨·⟩))
-    let vc ← if args.isEmpty then `(tactic| vcgen (errorOnMissingSpec := false))
-      else `(tactic| vcgen (errorOnMissingSpec := false) [$specs,*])
-    evalTactic (← `(tactic| (open scoped OracleComp.Necessary in
+    let vc ← if args.isEmpty then `(tactic| vcgen +jp (errorOnMissingSpec := false))
+      else `(tactic| vcgen +jp (errorOnMissingSpec := false) [$specs,*])
+    evalTactic (← `(tactic| (open scoped Std.WP OracleComp.Necessary in
       set_option experimental.vcgen true in $vc:tactic)))
   if fuel == 0 then return
   let mut goals := #[]
@@ -772,7 +792,9 @@ def computeRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := d
   return (false, left?)
 
 /-- The `support` route on the main goal: a support goal as `wp oa p ⊥` in the necessary reading,
-stepped by `necessaryVCGen`, and each verification condition finished with the arguments `args`.
+stepped by `necessaryVCGen`, and each verification condition finished with the arguments `args`,
+or else by `grind`. `simp_all` does not split the disjunction of branches that the code after a
+conditional assumes, and `grind` does.
 Returns whether it closed the goal and, if not, the state with the conditions that the finish
 could not close. Like `attempt`, it runs without error recovery and discards the info trees of a
 run that does not close the goal. -/
@@ -781,13 +803,15 @@ def supportRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := d
   try withoutRecover do
     unless ← prepareSupport do return (false, none)
     evalTactic (← `(tactic| (
-      try simp only [mem_finSupport_iff_mem_support]
+      try simp -zetaHave only [mem_finSupport_iff_mem_support]
       refine (OracleComp.Necessary.wp_iff_forall_support _ _).mp ?_)))
     necessaryVCGen args 32
     let mut rest := #[]
     for g in ← getGoals do
       setGoals [g]
-      unless ← closes (do finish args; ensureClosed) do
+      let closed ← closes (do finish args; ensureClosed) <||>
+        closes (evalTactic (← `(tactic| grind)))
+      unless closed do
         evalTactic (← `(tactic| try dsimp only))
         rest := rest ++ (← getGoals)
     setGoals rest.toList
@@ -804,10 +828,12 @@ support goal as stated, with its output reverted (`prepareSupport`), so that an 
 value is substituted; fails unless it closes the goal. Here `simp` meets each program before core
 `vcgen` unfolds its reducible definitions, so a lemma that evaluates the program applies even when
 it needs the folded form, as one does that asks for an instance on a reducible protocol
-specification. The `compute` route's finish begins with the same `simp`. -/
+specification. It keeps each `have`, since the `do` notation binds the code after a conditional
+with one, and replacing it by its value copies that code into every branch. -/
 def simpAsStated (args : Args) : TacticM Unit := do
   unless ← prepareSupport do throwError "pvcgen: not a support goal"
-  evalTactic (← `(tactic| classical $(← finishSimpGoal args (← assumesEmpty)):tactic))
+  evalTactic (← `(tactic|
+    classical $(← finishSimpGoal args (← assumesEmpty) (zetaHave := false)):tactic))
   ensureClosed
 
 /-- Candidate bad events for a bound `Pr{let x ← oa}[p x] ≤ Pr{let x ← oa}[q x] + ε`: the
@@ -1150,9 +1176,10 @@ and `lower`:
 
 * `support`: `∀ x ∈ support oa, p x`, `∀ x ∈ finSupport oa, p x`, `∀ x, CanReturn oa x → p x`,
   `AllOutputs p oa` or `support oa ⊆ s`, as `wp oa p ⊥` in the necessary reading, stepped by core
-  `vcgen`, with the support of each program that `vcgen` has no rule for. The finishing `simp`
-  also tries the goal as stated, before stepping a bind whose first call is indexed by
-  `simp` or after stepping other programs. If both fail, the conditions remain.
+  `vcgen`, with the support of each program that `vcgen` has no rule for, and with the code after
+  a conditional proved once for all its branches. The finish and `grind` close the conditions. The
+  finishing `simp` also tries the goal as stated, before stepping a bind whose first call is indexed
+  by `simp` or after stepping other programs. If all of these fail, the conditions remain.
 * `triple`: core `vcgen` on the triple as stated. A `List.foldlM` loop without an invariant tries
   the postcondition of the goal, and that of each hypothesis about the loop body, as the
   invariant.

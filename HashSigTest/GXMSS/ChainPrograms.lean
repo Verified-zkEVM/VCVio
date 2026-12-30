@@ -52,7 +52,7 @@ private theorem one_position_ud (state : ChainUDState Bool 3 1 1 middle) :
   simp [chainUndetectabilityReduction]
 
 private def candidate (ep : Fin 8) : ChainSpliceResult Unit Bool Bool Unit 3 1 :=
-  let (pk, sk) := GXMSS.Interval.keys hash middle () starts fillers
+  let (pk, sk) := GXMSS.Interval.intervalKeys hash middle () starts fillers
   let sig := GXMSS.Interval.signatureOfWord hash middle sk ep ((fun _ => 0), ())
   ⟨pk, sk.complete, (ep, true, sig), emptyHistory⟩
 

@@ -55,7 +55,7 @@ theorem addProgram_realizes {Input : Type} (view : Input → Nat × Nat) (coordi
 /-- The one certified addition has one unit in its selected coordinate. -/
 theorem addProgram_costAtMost {Input : Type} (view : Input → Nat × Nat) (coordinate : Bool) :
     (addProgram view coordinate).CostAtMost (fun kind => if kind = coordinate then 1 else 0) :=
-  MeasuredProgram.costAtMost_of_runAdd_le _ _ (fun _ _ result => Subtype.ext result.2)
+  MeasuredProgram.costAtMost_of_runAdd_le _ _ (fun _ _ result => Subtype.ext result.property)
     (fun _ => by
       simp [addProgram, QueryImpl.withAddCost_apply]
       rfl)
@@ -192,7 +192,7 @@ example :
   simp [choiceProgram, shortBranch, QueryImpl.withAddCost_apply]
   rfl
 
-example : ¬ WorstCaseCostBound choiceProgram (⟨fun _ => 1⟩ : CostModel choiceSpec Nat) 1 := by
+example : ¬ WorstCaseCostBound choiceProgram ((fun _ => 1) : choiceSpec.Domain → Nat) 1 := by
   intro bound
   have recorded := worstCaseCostBound_runAdd_withAddCost_le bound
     longBranch
@@ -210,11 +210,11 @@ its weight, whatever its response. -/
 example {ω : Type} [AddCommMonoid ω] [Preorder ω] (weight : ω) :
     (weightedInstruction weight).CostAtMost weight :=
   ((weightedInstruction weight).costAtMost_iff_worstCaseCostBound weight).mpr fun _ =>
-    worstCaseCostBound_query () ⟨fun _ => weight⟩
+    worstCaseCostBound_query () (fun _ => weight)
 
 /-- The all-path budget of the increment is a worst-case cost bound on each of its views. -/
 example (values : Nat × Nat) :
-    WorstCaseCostBound (increment.program values) ⟨increment.cost⟩
+    WorstCaseCostBound (increment.program values) increment.cost
       (fun kind => if kind = false then 1 else 0) :=
   (addProgram_costAtMost _ _).worstCaseCostBound values
 

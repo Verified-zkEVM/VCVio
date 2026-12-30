@@ -87,15 +87,11 @@ theorem prEvent_isSome_blockChildren_table [∀ j, Fintype (S j)]
       simp only
       rw [hdraws, Functor.map_map, prEvent_map]
       simp only [hlen]
-      by_cases hgood : c₀ ∈ blockGoodSet k ρ
-      · rw [ite_eq_left hgood]
-        refine prEvent_eq_one_of_forall_mem_support _ _ fun d hd => ?_
+      split_ifs with hgood
+      · refine prEvent_eq_one_of_forall_mem_support _ _ fun d hd => ?_
         simp [(forall_length_filter_blockDraws_iff hacc hd).mpr hgood]
-      · rw [ite_eq_right hgood]
-        refine prEvent_eq_zero_of_forall_mem_support _ _ fun d hd => ?_
-        have h : ¬ ∀ j, ((d j).filter ρ).length = k j - 1 := fun h =>
-          hgood ((forall_length_filter_blockDraws_iff hacc hd).mp h)
-        simp [h]
+      · refine prEvent_eq_zero_of_forall_mem_support _ _ fun d hd => ?_
+        simp [mt (forall_length_filter_blockDraws_iff hacc hd).mp hgood]
 
 /-- **The block step with probabilistic children.** Draw a uniform centre and run the block step
 on it from the counter `0`, with `child c` giving the result of the child at `c` and its cost. The
@@ -135,13 +131,9 @@ theorem prEvent_isSome_blockChildren_table_uniform [∀ j, Fintype (S j)]
           (neighbourPool c₀)).run 0)}[z.1.isSome] =
       ((blockGoodSet k (fun c => (T c).1.isSome)).card : ℝ≥0∞) /
         Fintype.card ((i : ι) → S i) := by
-  classical
-  let _ : MeasurableSpace ((i : ι) → S i) := ⊤
-  let _ : MeasurableSingletonClass ((i : ι) → S i) := ⟨fun _ => trivial⟩
-  rw [prEvent_bind_eq_lintegral_of_discrete, SampleableType.evalDist_uniformSample,
-    ProbabilityTheory.lintegral_uniformOn_univ]
-  simp only [prEvent_isSome_blockChildren_table]
-  rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_one]
+  rw [prEvent_bind_eq_sum_fintype]
+  simp only [SampleableType.prEvent_uniformSample_eq_singleton, prEvent_isSome_blockChildren_table]
+  simp [div_eq_mul_inv]
 
 /-- **The success clause.** If a uniformly drawn child succeeds with probability `ε`, the block step
 with these children succeeds with a probability `p` such that `ε ≤ κ + (1 - κ) p`, where
@@ -151,30 +143,22 @@ theorem prEvent_child_le_blockChildStep [∀ j, Fintype (S j)] [SampleableType (
     Pr{let z ← (do let c ← $ᵗ ((i : ι) → S i); child c)}[z.1.isSome] ≤
       blockError (S := S) k + (1 - blockError (S := S) k) *
         Pr{let z ← blockChildStep child k}[z.1.isSome] := by
-  rw [blockError]
-  classical
-  have : ∀ j, Nonempty (S j) := fun j => ⟨(Classical.arbitrary ((i : ι) → S i)) j⟩
+  have : ∀ j, Nonempty (S j) := Classical.nonempty_pi.mp inferInstance
   let _ : MeasurableSpace (((i : ι) → S i) → Option W × ℕ) := ⊤
-  let _ : DiscreteMeasurableSpace (((i : ι) → S i) → Option W × ℕ) := ⟨fun _ => trivial⟩
-  set κ : ℝ≥0∞ := ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) / (Fintype.card (S j) : ℝ≥0∞) with hκ
   rw [(FinEnum.uniformSample_bind_evalDistEq_mPi child).prEvent_eq,
     (blockChildStep_eager child k).prEvent_eq, prEvent_bind_eq_lintegral_of_discrete,
     prEvent_bind_eq_lintegral_of_discrete]
-  simp only [prEvent_isSome_blockChildren_table_uniform]
-  simp only [bind_pure_comp, Functor.map_map, SampleableType.prEvent_uniformSample]
-  calc ∫⁻ T, ((Finset.univ.filter fun c => (T c).1.isSome = true).card : ℝ≥0∞) /
-          Fintype.card ((i : ι) → S i) ∂𝒟[FinEnum.mPi child]
-      ≤ ∫⁻ T, κ + (1 - κ) * (((blockGoodSet k (fun c => (T c).1.isSome)).card : ℝ≥0∞) /
-          Fintype.card ((i : ι) → S i)) ∂𝒟[FinEnum.mPi child] := by
-        refine lintegral_mono fun T => ?_
-        have h := CoordinateWise.div_card_filter_le_affine_pi
-          (accept := fun c => (T c).1.isSome = true) k
-        rw [hκ]
-        simpa [blockGoodSet] using h
-    _ = κ + (1 - κ) * ∫⁻ T, ((blockGoodSet k (fun c => (T c).1.isSome)).card : ℝ≥0∞) /
-          Fintype.card ((i : ι) → S i) ∂𝒟[FinEnum.mPi child] := by
+  simp only [prEvent_isSome_blockChildren_table_uniform, bind_pure_comp, Functor.map_map,
+    SampleableType.prEvent_uniformSample]
+  calc _ ≤ ∫⁻ T, blockError (S := S) k + (1 - blockError (S := S) k) *
+          (((blockGoodSet k (fun c => (T c).1.isSome)).card : ℝ≥0∞) /
+            Fintype.card ((i : ι) → S i)) ∂𝒟[FinEnum.mPi child] :=
+        lintegral_mono fun T => by
+          simpa [blockGoodSet, blockError] using CoordinateWise.div_card_filter_le_affine_pi
+            (accept := fun c => (T c).1.isSome = true) k
+    _ = _ := by
         rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
-          lintegral_const_mul _ Measurable.of_discrete]
+          lintegral_const_mul _ .of_discrete]
 
 omit [Fintype ι] [FinEnum ι] in
 /-- The weight of a neighbour pool is the weight of the other values of the coordinate. -/
@@ -198,32 +182,14 @@ theorem sum_drawWeight_neighbourPool_le [∀ j, Fintype (S j)] (ρ : ((i : ι) �
   classical
   refine le_trans (Finset.sum_le_sum fun c _ => ?_)
     (sum_accept_column_weight_le (accept := fun c => ρ c = true) j w ((k j - 1 : ℕ) : ℝ≥0))
-  by_cases hacc : ρ c = true
-  · simp only [hacc, ↓reduceIte]
-    refine (drawWeight_le_split ρ w (k j - 1) (neighbourPool c j)).trans (le_of_eq ?_)
-    have hcount : (neighbourPool c j).countP ρ + 1 = columnCount (fun c => ρ c = true) j c := by
-      rw [countP_neighbourPool]; exact card_hitSet_succ hacc j
-    have hc : (columnCount (fun c => ρ c = true) j c - 1 : ℕ) = (neighbourPool c j).countP ρ := by
-      omega
-    rw [hc, ← hcount, Nat.cast_add, Nat.cast_one, listWeight_neighbourPool,
-      listWeight_neighbourPool]
-    congr 2
-    · rw [Finset.sum_ite, Finset.sum_const_zero, add_zero]
-      congr 1
-      ext y
-      simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, true_and, and_true]
-    · rw [Finset.sum_ite, Finset.sum_const_zero, add_zero]
-      congr 1
-      ext y
-      simp only [Finset.mem_filter, Finset.mem_erase, Finset.mem_univ, true_and, and_true,
-        Bool.not_eq_true']
-      constructor
-      · exact fun h => by simpa using h.2
-      · intro h
-        refine ⟨fun hy => ?_, by simpa using h⟩
-        subst hy
-        simp [Function.update_eq_self, hacc] at h
-  · simp only [hacc, Bool.false_eq_true, ↓reduceIte, le_refl]
+  split_ifs with hacc
+  · refine (drawWeight_le_split ρ w (k j - 1) (neighbourPool c j)).trans (le_of_eq ?_)
+    rw [← card_hitSet_succ hacc j, Nat.add_sub_cancel, ← countP_neighbourPool, Nat.cast_add,
+      Nat.cast_one, listWeight_neighbourPool, listWeight_neighbourPool, ← Finset.sum_filter,
+      ← Finset.sum_filter, Finset.filter_erase, Finset.filter_erase,
+      Finset.erase_eq_of_notMem (s := Finset.univ.filter fun y => (!ρ _) = true) (by simp [hacc])]
+    simp
+  · exact le_rfl
 
 /-- **The cost clause.** If the children cost `expectedCalls (child c)` in expectation, the block
 step with these children costs at most `1 + ∑ j, (k j - 1)` times their average cost: the centre's

@@ -91,18 +91,12 @@ theorem erase_run (register : Register pub Notice K V) (role : ι → Option K)
   · change _ = ((unifFwdImpl pub + pub.randomOracle) (.inl i)).run s.cache
     rw [roSim.run_apply_inl]
     simp [impl, StateT.run, Functor.map_map]
-  · change _ = (pub.randomOracle t).run s.cache
-    simp only [public_run, Functor.map_map]
-    have idMap : (fun z : pub.Range t × pub.QueryCache =>
+  · have idMap : (fun z : pub.Range t × pub.QueryCache =>
         (z.1, (update role project s t z.1 z.2).cache)) = id := by
       funext z
-      unfold update
-      split
-      · rfl
-      · split <;> rfl
-    change (fun z : pub.Range t × pub.QueryCache => (z.1, (update role project s t z.1 z.2).cache))
-      <$> (pub.randomOracle t).run s.cache = _
-    rw [idMap, id_map]
+      grind [update]
+    rw [public_run, Functor.map_map]
+    exact idMap ▸ id_map _
   · rfl
 
 /-- Erase notices before interpreting or counting any original operation. -/
@@ -119,11 +113,9 @@ theorem forget_run (register : Register pub Notice K V) (role : ι → Option K)
     (fun z => (z.1, z.2.cache)) <$> (simulateQ (impl register role project) caller).run s =
       (simulateQ (unifFwdImpl pub + pub.randomOracle) (simulateQ forget caller)).run s.cache := by
   rw [erase_run, ← QueryImpl.simulateQ_compose]
-  have coincide : QueryImpl.compose (unifFwdImpl pub + pub.randomOracle)
-      (forget (pub := pub) (Notice := Notice)) = erase := by
-    ext input : 1
-    cases input <;> simp [QueryImpl.compose, forget, erase]
-  rw [coincide]
+  congr 2
+  ext input : 1
+  cases input <;> simp [QueryImpl.compose, forget, erase]
 
 /-- One cold query pays at most its singleton match probability, even across target changes. -/
 theorem charged (register : Register pub Notice K V)
@@ -140,16 +132,9 @@ theorem charged (register : Register pub Notice K V)
       rfl
     · rw [public_run, support_map] at hz
       obtain ⟨w, _, rfl⟩ := hz
-      unfold update
-      split
-      · exact le_rfl
-      · split
-        · exact le_rfl
-        · gcongr
-          exact Nat.le_succ _
-    · change z ∈ support (pure _) at hz
-      rw [mem_support_pure_iff] at hz
-      subst z
+      gcongr
+      grind [update]
+    · obtain rfl := (mem_support_pure_iff _ _).1 hz
       exact le_rfl
   · rintro ((i | t) | n) s good
     · exact Or.inr ⟨liftM (unifSpec.query i), fun _ => s, 0, rfl, by simp [good], fun _ => by simp⟩
@@ -173,14 +158,9 @@ theorem charged (register : Register pub Notice K V)
           · rw [QueryImpl.withCaching_run_none _ cached]
             simp [uniformSampleImpl, Functor.map_map, update, cached, active]
           · obtain ⟨k, hk, _⟩ := Option.bind_eq_some_iff.mp active
-            apply (prEvent_mono _ _ (fun w : pub.Range t => project t w = v) ?_).trans
-              (rate t k hk v)
-            intro w matched
-            simpa only [Bool.or_eq_true, good, Bool.false_eq_true, false_or, decide_eq_true_eq]
-              using matched
+            simpa [good] using rate t k hk v
           · intro w
-            simp only [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-            rw [add_comm]
+            rw [Nat.cast_succ, add_mul, one_mul, add_comm]
     · exact Or.inl ⟨(), _, rfl, good⟩
 
 /-- With the flag initially clear, the joint probability of a hit and a final paid counter at

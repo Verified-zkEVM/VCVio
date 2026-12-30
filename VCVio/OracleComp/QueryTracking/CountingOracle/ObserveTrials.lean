@@ -74,27 +74,16 @@ theorem counts_observe (so : QueryImpl spec (StateT σ ProbComp)) (q : ℕ)
     (rate : ∀ t s, eligible t s → Pr{let z ← (so t).run s}[accept t z.1] = ENNReal.ofReal p) :
     CountsTrials (observe so q eligible accept) (fun s => s.2.1) (fun s => s.2.2) p q := by
   intro t ⟨s, n, v⟩
+  have counts : ∀ z ∈ support ((observe so q eligible accept t).run (s, n, v)),
+      z.2.2 = update q eligible accept t s z.1 z.2.1 (n, v) := fun z hz =>
+    ((QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz).2
   by_cases active : eligible t s = true ∧ n < q
-  · refine Or.inr ⟨active.2, ?_, ?_⟩
-    · simp only [observe, QueryImpl.extendState_apply, bind_pure_comp, prEvent_norm, update,
-        active.1, active.2, decide_true, Bool.and_self, ite_true]
-      convert rate t s active.1 using 1
-      apply congrArg prEvent
-      apply congrArg (fun f : spec.Range t × σ → Prop => f <$> (so t).run s)
-      funext z
-      cases accept t z.1 <;> simp
-    · intro z hz
-      have cnt := (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz |>.2
-      change z.2.2 = update q eligible accept t s z.1 z.2.1 (n, v) at cnt
-      simp only [update, active.1, active.2, decide_true, Bool.and_self, ite_true] at cnt
-      cases ok : accept t z.1 <;> simp only [ok, Bool.false_eq_true, ite_false, ite_true] at cnt
-      · exact ⟨congrArg Prod.fst cnt, Or.inr (show z.2.2.2 = v from congrArg Prod.snd cnt)⟩
-      · exact ⟨congrArg Prod.fst cnt, Or.inl (congrArg Prod.snd cnt)⟩
-  · left
-    intro z hz
-    have cnt := (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).1 hz |>.2
-    change z.2.2 = update q eligible accept t s z.1 z.2.1 (n, v) at cnt
-    have unchanged : z.2.2 = (n, v) := by simpa [update, active] using cnt
-    exact ⟨congrArg Prod.fst unchanged, congrArg Prod.snd unchanged⟩
+  · refine Or.inr ⟨active.2, ?_, fun z hz => ?_⟩
+    · rw [← rate t s active.1]
+      simp only [observe, QueryImpl.extendState_apply, bind_pure_comp, prEvent_norm]
+      refine prEvent_congr _ _ _ fun z => ?_
+      cases h : accept t z.1 <;> simp [update, active, h]
+    · cases h : accept t z.1 <;> simp [counts z hz, update, active, h]
+  · exact Or.inl fun z hz => by simp [counts z hz, update, active]
 
 end OracleComp.BernoulliMoment

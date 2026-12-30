@@ -122,9 +122,9 @@ theorem runJoint_ae (program : FreeM P α) {state : S × T} (hstate : R state.1 
     (hresult : ∀ x s t, R s t → post (x, s) (x, t)) :
     ∀ᵐ out ∂contract.runJoint program state, post out.1 out.2 := by
   rw [runJoint, Kernel.map_apply _ measurable_split]
-  apply (ae_map_iff measurable_split.aemeasurable hpost).2
-  exact (FreeM.runKernel_ae_invariant contract.joint contract.measurable_relation
-    contract.invariant program hstate).mono fun out hout => hresult out.1 out.2.1 out.2.2 hout
+  exact (ae_map_iff measurable_split.aemeasurable hpost).2 <|
+    (FreeM.runKernel_ae_invariant contract.joint contract.measurable_relation
+      contract.invariant program hstate).mono fun out => hresult out.1 out.2.1 out.2.2
 
 include contract in
 /-- If the starting laws `μ` on `S` and `ν` on `T` are coupled on `R`, then the runs of any
@@ -136,11 +136,11 @@ theorem bind_state_laws {μ : Measure S} {ν : Measure T}
     (hpost : MeasurableSet {out : (α × S) × (α × T) | post out.1 out.2})
     (hresult : ∀ x s t, R s t → post (x, s) (x, t)) :
     ExpectationWP.CouplingPost (μ.bind (FreeM.runKernel left program))
-      (ν.bind (FreeM.runKernel right program)) post := by
-  exact hinit.bind (FreeM.runKernel left program).measurable
+      (ν.bind (FreeM.runKernel right program)) post :=
+  hinit.bind (FreeM.runKernel left program).measurable
     (FreeM.runKernel right program).measurable (contract.runJoint program).measurable hpost
-      fun state hstate => ⟨contract.runJoint_isCoupling program hstate,
-        contract.runJoint_ae program hstate hpost hresult⟩
+    fun _ hstate => ⟨contract.runJoint_isCoupling program hstate,
+      contract.runJoint_ae program hstate hpost hresult⟩
 
 end KernelHandler.CouplingContract
 

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Thomas Coratger, Quang Dao. All rights reserved.
+Copyright (c) 2026 Thomas Coratger, Quang Dao, Nicolas Consigny. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Thomas Coratger, Quang Dao
+Authors: Thomas Coratger, Quang Dao, Nicolas Consigny
 -/
 
 module
@@ -13,7 +13,10 @@ public import Mathlib.Data.UInt
 
 The Keccak-f[1600] permutation of FIPS 202 on a structure of 25 `UInt64` lanes. Each step
 mapping is written out lane by lane, so compiled code keeps the lanes in machine words, and
-`State.keccakF` runs eight rounds per call of `State.rounds8`.
+`State.keccakF` runs eight rounds per call of `State.rounds8`. What runs is
+`State.keccakFComplement`, which keeps six lanes complemented and allocates nothing between
+rounds: the `@[csimp]` lemma `State.keccakF_eq_keccakFComplement` proves it equal to
+`State.keccakF`.
 
 The `@[csimp]` lemma `VCVio.Algorithms.Keccak.f1600_eq_f1600Lanes` proves the array permutation
 `VCVio.Algorithms.Keccak.f1600` equal to `f1600Lanes`, so the compiler rewrites calls of `f1600`
@@ -22,6 +25,8 @@ into calls of `f1600Lanes`.
 ## References
 
 - FIPS 202, §3.1–§3.4
+- G. Bertoni, J. Daemen, M. Peeters, G. Van Assche, R. Van Keer, *Keccak implementation overview*,
+  version 3.2, 2012, for the lane complementing transform.
 - `State` and the step mappings `theta`, `rho`, `pi` and `chi` are copied from
   `EthLib/Cryptography/Hash/Keccak.lean` of EthLib (github.com/ethereum/EthLib, CC0-1.0), at commit
   `5d48beec1d3a`, without its per-lane comments. `rounds8` takes EthLib's grouping of eight
@@ -137,6 +142,103 @@ def rounds8 (i : ℕ) (A : State) : State :=
 /-- Keccak-f[1600] (FIPS 202 §3.4): rounds 0 to 23 in order. -/
 def keccakF (A : State) : State :=
   rounds8 16 (rounds8 8 (rounds8 0 A))
+
+/-! ### Lane complementing
+
+χ negates one operand of each of its 25 lanes. When the state carries the complements of the six
+lanes `a1`, `a2`, `a8`, `a12`, `a17` and `a20`, De Morgan's laws leave five negations per round.
+`keccakFComplement` runs the rounds on that form of the state, with the lanes as arguments of a
+loop, so nothing is allocated between rounds. `keccakF_eq_keccakFComplement` proves it equal to
+`keccakF`, and the compiler rewrites the later calls of `keccakF` into calls of it. -/
+
+/-- The state with lanes `a1`, `a2`, `a8`, `a12`, `a17` and `a20` complemented. -/
+@[inline] def complement (A : State) : State :=
+  { A with
+    a1 := ~~~A.a1, a2 := ~~~A.a2, a8 := ~~~A.a8, a12 := ~~~A.a12, a17 := ~~~A.a17, a20 := ~~~A.a20 }
+
+/-- χ within a round on a complemented state: `A` is that state after θ, ρ and π, and the result is
+complemented again. -/
+@[inline] def chiComplement (A : State) : State :=
+  ⟨A.a0 ^^^ (A.a1 ||| A.a2), A.a1 ^^^ (~~~A.a2 ||| A.a3), A.a2 ^^^ (A.a3 &&& A.a4),
+   A.a3 ^^^ (A.a4 ||| A.a0), A.a4 ^^^ (A.a0 &&& A.a1),
+   A.a5 ^^^ (A.a6 ||| A.a7), A.a6 ^^^ (A.a7 &&& A.a8), A.a7 ^^^ (A.a8 ||| ~~~A.a9),
+   A.a8 ^^^ (A.a9 ||| A.a5), A.a9 ^^^ (A.a5 &&& A.a6),
+   A.a10 ^^^ (A.a11 ||| A.a12), A.a11 ^^^ (A.a12 &&& A.a13), A.a12 ^^^ (~~~A.a13 &&& A.a14),
+   ~~~A.a13 ^^^ (A.a14 ||| A.a10), A.a14 ^^^ (A.a10 &&& A.a11),
+   A.a15 ^^^ (A.a16 &&& A.a17), A.a16 ^^^ (A.a17 ||| A.a18), A.a17 ^^^ (~~~A.a18 ||| A.a19),
+   ~~~A.a18 ^^^ (A.a19 &&& A.a15), A.a19 ^^^ (A.a15 ||| A.a16),
+   A.a20 ^^^ (~~~A.a21 &&& A.a22), ~~~A.a21 ^^^ (A.a22 ||| A.a23), A.a22 ^^^ (A.a23 &&& A.a24),
+   A.a23 ^^^ (A.a24 ||| A.a20), A.a24 ^^^ (A.a20 &&& A.a21)⟩
+
+/-- One round with constant `rc`, from a complemented state to a complemented state. -/
+@[inline] def roundComplement (rc : UInt64) (A : State) : State :=
+  iota rc (chiComplement (pi (rho (theta A))))
+
+/-- The rounds with the constants `cs`, four per step, from the lanes of a complemented state to the
+plain state. The last `cs.length % 4` constants are ignored. -/
+def roundsComplement : (cs : List UInt64) →
+    (a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 :
+      UInt64) → State
+  | c0 :: c1 :: c2 :: c3 :: cs,
+    a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
+    a21, a22, a23, a24 =>
+    let A := roundComplement c3 <| roundComplement c2 <| roundComplement c1 <| roundComplement c0
+      ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
+      a20, a21, a22, a23, a24⟩
+    roundsComplement cs
+      A.a0 A.a1 A.a2 A.a3 A.a4 A.a5 A.a6 A.a7 A.a8 A.a9 A.a10 A.a11 A.a12 A.a13 A.a14 A.a15 A.a16
+      A.a17 A.a18 A.a19 A.a20 A.a21 A.a22 A.a23 A.a24
+  | _,
+    a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20,
+    a21, a22, a23, a24 =>
+    complement
+      ⟨a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
+      a20, a21, a22, a23, a24⟩
+
+/-- The round constants in order. -/
+def roundConstantList : List UInt64 := roundConstants.toList
+
+/-- `roundsComplement` on the lanes of `A`. -/
+@[inline] def roundsFrom (cs : List UInt64) (A : State) : State :=
+  roundsComplement cs
+    A.a0 A.a1 A.a2 A.a3 A.a4 A.a5 A.a6 A.a7 A.a8 A.a9 A.a10 A.a11 A.a12 A.a13 A.a14 A.a15 A.a16
+    A.a17 A.a18 A.a19 A.a20 A.a21 A.a22 A.a23 A.a24
+
+/-- Keccak-f[1600] on complemented lanes. -/
+@[inline] def keccakFComplement (A : State) : State :=
+  roundsFrom roundConstantList A.complement
+
+private theorem rotl_not (v : UInt64) {n : UInt64} (hn : n.toNat < 64) :
+    rotl (~~~v) n = ~~~rotl v n := by
+  apply UInt64.toBitVec_inj.mp
+  ext i hi
+  simp [rotl]
+  grind
+
+private theorem or_eq_not_and_not (a b : UInt64) : a ||| b = ~~~(~~~a &&& ~~~b) := by
+  simp [← UInt64.toBitVec_inj, BitVec.not_and]
+
+/-- `roundComplement` on a complemented state is `round`, complemented again. -/
+private theorem roundComplement_complement (rc : UInt64) (A : State) :
+    roundComplement rc A.complement = (round rc A).complement := by
+  simp (discharger := decide) only [roundComplement, round, complement, theta, rho, pi, rotl_not,
+    chiComplement, chi, iota, or_eq_not_and_not, UInt64.not_xor, UInt64.xor_not, UInt64.not_not]
+
+private theorem complement_complement (A : State) : A.complement.complement = A := by
+  simp [complement]
+
+/-- `roundsFrom` on a complemented state runs four rounds, then the remaining ones. -/
+private theorem roundsFrom_cons (c0 c1 c2 c3 : UInt64) (cs : List UInt64) (A : State) :
+    roundsFrom (c0 :: c1 :: c2 :: c3 :: cs) A.complement =
+      roundsFrom cs (round c3 (round c2 (round c1 (round c0 A)))).complement := by
+  simp only [← roundComplement_complement]
+  rfl
+
+/-- Calls of `keccakF` compile as calls of `keccakFComplement`. -/
+@[csimp] theorem keccakF_eq_keccakFComplement : @keccakF = @keccakFComplement := by
+  funext A
+  simp only [keccakFComplement, roundConstantList, roundConstants, roundsFrom_cons]
+  exact (complement_complement _).symm
 
 end State
 

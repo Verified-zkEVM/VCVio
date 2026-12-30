@@ -32,11 +32,9 @@ private theorem evRepr_append_singleton [Field F] (Q : List (MvPolynomial ι F))
   rw [evRepr_apply, evRepr_apply, List.length_append, List.length_singleton,
     Finset.sum_range_succ]
   congr 1
-  · apply Finset.sum_congr rfl
-    intro i hi
-    rw [List.getD_append _ _ _ _ (Finset.mem_range.mp hi)]
-  · rw [List.getD_append_right _ _ _ _ le_rfl]
-    simp
+  · exact Finset.sum_congr rfl fun i hi => by
+      rw [List.getD_append _ _ _ _ (Finset.mem_range.mp hi)]
+  · simp
 
 private theorem evReprT_append_singleton [Field F] (P R Q : List (MvPolynomial ι F))
     (f : MvPolynomial ι F) (r : CoeffsT F) :
@@ -48,32 +46,20 @@ private theorem evReprT_append_singleton [Field F] (P R Q : List (MvPolynomial �
 private theorem evReprT_mem [Field F] (P R Q : List (MvPolynomial ι F)) (r : CoeffsT F) :
     evReprT (LinearMap.mul F _) P R Q r ∈ accessibleSpan pairingSig (uberTable P R Q) .gₜ := by
   let V := accessibleSpan pairingSig (uberTable P R Q)
-  have hm : ∀ s p, p ∈ uberTable P R Q s → p ∈ V s := fun s _ hp =>
-    mem_accessibleSpan _ _ s hp
-  have hl := lookup_mem_submodule hm
+  have hl := lookup_mem_submodule (V := V) fun s _ hp => mem_accessibleSpan _ _ s hp
   rw [evReprT_apply, evRepr_apply]
-  apply (V .gₜ).add_mem
-  · exact (V .gₜ).sum_mem (fun i _ => (V .gₜ).smul_mem _ (hl .gₜ i))
-  · apply (V .gₜ).sum_mem
-    intro i _
-    apply (V .gₜ).sum_mem
-    intro j _
-    exact (V .gₜ).smul_mem _ ((accessibleSpan_spanClosed pairingSig _).2 () _ _
-      (hl .g₁ i) (hl .g₂ j))
+  exact (V .gₜ).add_mem ((V .gₜ).sum_mem fun i _ => (V .gₜ).smul_mem _ (hl .gₜ i))
+    ((V .gₜ).sum_mem fun i _ => (V .gₜ).sum_mem fun j _ => (V .gₜ).smul_mem _
+      ((accessibleSpan_spanClosed pairingSig _).2 () _ _ (hl .g₁ i) (hl .g₂ j)))
 
 private theorem add_smul_eq_zero_iff [Field F] (V : Submodule F (MvPolynomial ι F))
     {p f : MvPolynomial ι F} (hp : p ∈ V) (hf : f ∉ V) (c : F) :
     p + c • f = 0 ↔ p = 0 ∧ c = 0 := by
-  constructor
-  · intro h
-    have hc : c = 0 := by
-      by_contra hc
-      exact hf ((V.smul_mem_iff hc).mp (by
-        rw [eq_neg_of_add_eq_zero_right h]
-        exact V.neg_mem hp))
-    exact ⟨by simpa [hc] using h, hc⟩
-  · rintro ⟨rfl, rfl⟩
-    simp
+  refine ⟨fun h => ?_, by rintro ⟨rfl, rfl⟩; simp⟩
+  have hc : c = 0 := by
+    by_contra hc
+    exact hf ((V.smul_mem_iff hc).mp (eq_neg_of_add_eq_zero_right h ▸ V.neg_mem hp))
+  exact ⟨by simpa [hc] using h, hc⟩
 
 /-- Appending either of two targets outside the initial accessible span gives the same
 Type 3 relation kernel, without independence assumptions on the original lists. -/
@@ -99,14 +85,12 @@ private theorem map_mem_accessibleSpan [CommSemiring F] {κ : Type}
     {p : MvPolynomial ι F} (hp : p ∈ accessibleSpan pairingSig tbl s) :
     φ p ∈ accessibleSpan pairingSig (mapTbl (fun _ => φ) tbl) s := by
   let V := accessibleSpan pairingSig (mapTbl (fun _ => φ) tbl)
-  apply accessibleSpan_le pairingSig tbl (fun s => (V s).comap φ.toLinearMap) ?_ ?_ s hp
-  · refine ⟨fun o => o.elim, ?_⟩
-    intro o p q hp hq
-    change φ (p * q) ∈ V .gₜ
-    rw [map_mul]
-    exact (accessibleSpan_spanClosed pairingSig _).2 () _ _ hp hq
-  · intro t q hq
-    exact mem_accessibleSpan _ _ t (List.mem_map.mpr ⟨q, hq, rfl⟩)
+  refine accessibleSpan_le pairingSig tbl (fun s => (V s).comap φ.toLinearMap)
+    ⟨fun o => o.elim, fun o p q hp hq => ?_⟩
+    (fun t q hq => mem_accessibleSpan _ _ t (List.mem_map_of_mem hq)) s hp
+  change φ (p * q) ∈ V .gₜ
+  rw [map_mul]
+  exact (accessibleSpan_spanClosed pairingSig _).2 () _ _ hp hq
 
 private noncomputable def specialize [CommSemiring F] (c : MvPolynomial ι F) :
     MvPolynomial (Option ι) F →ₐ[F] MvPolynomial ι F := aeval (fun z => Option.elim z c X)
@@ -166,19 +150,12 @@ private theorem uberTable_degreeLE_rename_append [Field F]
     (ht : t.totalDegree ≤ D .gₜ) :
     DegreeLE D (uberTable (P.map (rename some)) (R.map (rename some))
       (Q.map (rename some) ++ [t])) := by
-  intro s p hp
-  cases s with
-  | g₁ =>
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-    exact (totalDegree_rename_le _ _).trans (hd .g₁ q hq)
-  | g₂ =>
-    obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-    exact (totalDegree_rename_le _ _).trans (hd .g₂ q hq)
-  | gₜ =>
-    rcases List.mem_append.mp hp with hp | hp
-    · obtain ⟨q, hq, rfl⟩ := List.mem_map.mp hp
-      exact (totalDegree_rename_le _ _).trans (hd .gₜ q hq)
-    · exact (List.mem_singleton.mp hp) ▸ ht
+  have h s : ∀ q ∈ uberTable P R Q s, (rename some q).totalDegree ≤ D s :=
+    fun q hq => (totalDegree_rename_le _ _).trans (hd s q hq)
+  rintro (_ | _ | _)
+  · exact List.forall_mem_map.mpr (h .g₁)
+  · exact List.forall_mem_map.mpr (h .g₂)
+  · exact List.forall_mem_append.mpr ⟨List.forall_mem_map.mpr (h .gₜ), by simpa using ht⟩
 
 end GroupModel
 
@@ -211,6 +188,10 @@ private theorem runGen_uber_challenge [Field F] [DecidableEq F]
       (fun _ p => MvPolynomial.eval x p) A
       (uberTable (P.map (rename some)) (R.map (rename some))
         (Q.map (rename some) ++ [t])) := by
+  have h {G : Type} [AddCommGroup G] [Module F G] (g : G) (L : List (MvPolynomial (Fin v) F)) :
+      (L.map (rename some)).map (fun p => MvPolynomial.eval x p • g) =
+        L.map (fun p => MvPolynomial.eval (x ∘ some) p • g) := by
+    simp [eval_rename]
   have ht : mapTbl (fun s => (evalHom.pairing e g₁ g₂ x).toFun s)
       (uberTable (P.map (rename some)) (R.map (rename some))
         (Q.map (rename some) ++ [t])) =
@@ -221,19 +202,9 @@ private theorem runGen_uber_challenge [Field F] [DecidableEq F]
     rw [mapTbl_uberTable_evalHom]
     funext s
     cases s with
-    | g₁ =>
-      change ((P.map (rename some)).map (fun p => MvPolynomial.eval x p • g₁) : List G₁) = _
-      simp only [List.map_map, Function.comp_def, eval_rename]
-      rfl
-    | g₂ =>
-      change ((R.map (rename some)).map (fun p => MvPolynomial.eval x p • g₂) : List G₂) = _
-      simp only [List.map_map, Function.comp_def, eval_rename]
-      rfl
-    | gₜ =>
-      change ((Q.map (rename some) ++ [t]).map
-        (fun p => MvPolynomial.eval x p • e g₁ g₂) : List Gₜ) = _
-      simp only [List.map_append, List.map_cons, List.map_nil, List.map_map,
-        Function.comp_def, eval_rename]
+    | g₁ => exact h g₁ P
+    | g₂ => exact h g₂ R
+    | gₜ => exact List.map_append.trans (congrArg (· ++ _) (h (G := Gₜ) _ Q))
   unfold DecisionalAdversary.ofGeneric
   erw [← ht]
   rw [runGen_pairing_mapTbl_evalHom e g₁ g₂ he]
@@ -252,27 +223,15 @@ private theorem real_experiment_evalDistEq [Field F] [DecidableEq F] [Sampleable
             (fun _ p => MvPolynomial.eval x p) A
             (uberTable (P.map (rename some)) (R.map (rename some))
               (Q.map (rename some) ++ [rename some f]))) := by
-  let run (x : Option (Fin v) → F) := DecisionalAdversary.ofGeneric e A
-    (P.map (fun p => MvPolynomial.eval (x ∘ some) p • g₁))
-    (R.map (fun p => MvPolynomial.eval (x ∘ some) p • g₂))
-    (Q.map (fun p => MvPolynomial.eval (x ∘ some) p • e g₁ g₂))
-    (MvPolynomial.eval (x ∘ some) f • e g₁ g₂)
-  have hs := (uniform_option (F := F) (v := v)).bind_left run
-  have hc := EvalDistEq.bind_right ($ᵗ (Fin v → F) : ProbComp _) (fun x =>
-    OracleComp.EvalDistEq.bind_const ($ᵗ F) (run (fun z => Option.elim z 0 x)))
-  have heq := hc.symm.trans (by
-    simpa only [bind_assoc, pure_bind, run, Function.comp_def, Option.elim_some] using hs)
-  have hr (x : Option (Fin v) → F) : run x =
-      Prod.fst <$> runGen (symbolic F pairingSig (Option (Fin v)))
-        (fun _ p => MvPolynomial.eval x p) A
-        (uberTable (P.map (rename some)) (R.map (rename some))
-          (Q.map (rename some) ++ [rename some f])) := by
-    simpa only [run, eval_rename] using
-      runGen_uber_challenge e g₁ g₂ he P R Q (rename some f) A x
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa only [realExperiment, ← hr, run, Function.comp_def, Option.elim_some, prEvent_norm]
-    using heq.prEvent_eq p
+  simp only [← runGen_uber_challenge e g₁ g₂ he, eval_rename]
+  refine .trans (EvalDistEq.bind_right _ fun x =>
+    (OracleComp.EvalDistEq.bind_const ($ᵗ F) _).symm) ?_
+  simpa only [bind_assoc, pure_bind, Function.comp_def, Option.elim_some] using
+    (uniform_option (F := F) (v := v)).bind_left fun x => DecisionalAdversary.ofGeneric e A
+      (P.map (fun p => MvPolynomial.eval (x ∘ some) p • g₁))
+      (R.map (fun p => MvPolynomial.eval (x ∘ some) p • g₂))
+      (Q.map (fun p => MvPolynomial.eval (x ∘ some) p • e g₁ g₂))
+      (MvPolynomial.eval (x ∘ some) f • e g₁ g₂)
 
 private theorem random_experiment_evalDistEq [Field F] [DecidableEq F] [SampleableType F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -286,16 +245,12 @@ private theorem random_experiment_evalDistEq [Field F] [DecidableEq F] [Sampleab
             (fun _ p => MvPolynomial.eval x p) A
             (uberTable (P.map (rename some)) (R.map (rename some))
               (Q.map (rename some) ++ [X none]))) := by
-  have hs := (uniform_option (F := F) (v := v)).bind_left (fun x =>
-    DecisionalAdversary.ofGeneric e A
+  simpa only [randomExperiment, bind_assoc, pure_bind, Function.comp_def, Option.elim_some,
+    Option.elim_none, ← runGen_uber_challenge e g₁ g₂ he, eval_X] using
+    (uniform_option (F := F) (v := v)).bind_left fun x => DecisionalAdversary.ofGeneric e A
       (P.map (fun p => MvPolynomial.eval (x ∘ some) p • g₁))
       (R.map (fun p => MvPolynomial.eval (x ∘ some) p • g₂))
-      (Q.map (fun p => MvPolynomial.eval (x ∘ some) p • e g₁ g₂)) (x none • e g₁ g₂))
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa only [randomExperiment, bind_assoc, pure_bind, Function.comp_def,
-    Option.elim_some, Option.elim_none, prEvent_norm,
-    ← runGen_uber_challenge e g₁ g₂ he, eval_X] using hs.prEvent_eq p
+      (Q.map (fun p => MvPolynomial.eval (x ∘ some) p • e g₁ g₂)) (x none • e g₁ g₂)
 
 /-- Generic decisional uber at Type 3, for a target outside the accessible span of the supplied
 lists, generators whose pairing is nonzero, and free equality queries: the advantage is at most
@@ -321,48 +276,22 @@ theorem advantage_ofGeneric_le [Field F] [Fintype F] [SampleableType F]
           Fintype.card F) := by
   classical
   let : MeasurableSpace ((Option (Fin v) → F) × Bool) := ⊤
-  let T₀ := uberTable (P.map (rename some)) (R.map (rename some))
-    (Q.map (rename some) ++ [rename some f])
-  let T₁ := uberTable (P.map (rename some)) (R.map (rename some))
-    (Q.map (rename some) ++ [X none])
-  let left : ProbComp ((Option (Fin v) → F) × Bool) := do
-    let x ← $ᵗ (Option (Fin v) → F)
-    let z ← runGen (symbolic F pairingSig (Option (Fin v)))
-      (fun _ p => MvPolynomial.eval x p) A T₀
-    pure (x, z.1)
-  let right : ProbComp ((Option (Fin v) → F) × Bool) := do
-    let x ← $ᵗ (Option (Fin v) → F)
-    let z ← runGen (symbolic F pairingSig (Option (Fin v)))
-      (fun _ p => MvPolynomial.eval x p) A T₁
-    pure (x, z.1)
-  have hl : realExperiment e g₁ g₂ P R Q f (DecisionalAdversary.ofGeneric e A) =ᵈ
-      Prod.snd <$> left := by
-    simpa only [left, map_bind, map_pure, bind_pure_comp, Functor.map_map, Function.comp_def]
-      using real_experiment_evalDistEq e g₁ g₂ he P R Q f A
-  have hr : randomExperiment e g₁ g₂ P R Q (DecisionalAdversary.ofGeneric e A) =ᵈ
-      Prod.snd <$> right := by
-    simpa only [right, map_bind, map_pure, bind_pure_comp, Functor.map_map, Function.comp_def]
-      using random_experiment_evalDistEq e g₁ g₂ he P R Q A
-  have hb := measureETVDist_runGen_pairing_sameKernel_uniform_le hD₀ hD₁ A hn T₀ T₁
+  have hb := measureETVDist_runGen_pairing_sameKernel_uniform_le hD₀ hD₁ A hn _ _
     (uberTable_degreeLE_rename_append P R Q hd₀ _ ((totalDegree_rename_le _ _).trans hdeg))
     (uberTable_degreeLE_rename_append P R Q hd₁ _ (by simpa using hone))
     (uberTables_sameKernel P R Q f hf)
-  rw [advantage, hl.evalDist_eq, hr.evalDist_eq]
-  calc
-    _ ≤ measureETVDist (Prod.snd <$> left) (Prod.snd <$> right) :=
-      measure_absDiff_apply_le_measureETVDist _ _ (MeasurableSet.singleton true)
-    _ ≤ measureETVDist left right := measureETVDist_map_le _ _ _ Measurable.of_discrete
-    _ ≤ ∑ s, (((T₀ s).length + n s + 1).choose 2 : ℝ≥0∞) *
-        ((D₀ s : ℝ≥0∞) / Fintype.card F + (D₁ s : ℝ≥0∞) / Fintype.card F) := hb
-    _ = _ := by
-      change (∑ s ∈ ({.g₁, .g₂, .gₜ} : Finset PSort),
-        (((T₀ s).length + n s + 1).choose 2 : ℝ≥0∞) *
-          ((D₀ s : ℝ≥0∞) / Fintype.card F + (D₁ s : ℝ≥0∞) / Fintype.card F)) = _
-      rw [Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton]
-      simp only [T₀, uberTable, List.length_map, List.length_append, List.length_singleton]
-      rw [Nat.add_right_comm Q.length 1 (n .gₜ)]
-      simp only [Nat.add_assoc, Nat.reduceAdd, Nat.cast_add, Nat.cast_mul, div_eq_mul_inv]
-      ring
+  have hm := (measureETVDist_map_le _ _ Prod.snd Measurable.of_discrete).trans hb
+  simp only [map_bind, bind_pure_comp, Functor.map_map] at hm
+  rw [advantage, (real_experiment_evalDistEq e g₁ g₂ he P R Q f A).evalDist_eq,
+    (random_experiment_evalDistEq e g₁ g₂ he P R Q A).evalDist_eq]
+  refine ((measure_absDiff_apply_le_measureETVDist _ _
+    (MeasurableSet.singleton true)).trans hm).trans_eq ?_
+  rw [show (Finset.univ : Finset PSort) = {.g₁, .g₂, .gₜ} from rfl,
+    Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton]
+  simp only [uberTable, List.length_map, List.length_append, List.length_singleton]
+  rw [show Q.length + 1 + n .gₜ + 1 = Q.length + n .gₜ + 2 by omega]
+  push_cast [div_eq_mul_inv]
+  ring
 
 /-- A total group-operation budget supplies each per-sort budget in `advantage_ofGeneric_le`,
 under the same conditions on the target and the pairing. -/

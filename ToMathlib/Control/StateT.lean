@@ -22,8 +22,6 @@ namespace StateT
 variable {m : Type u → Type v} {m' : Type u → Type w}
   {σ α β : Type u}
 
-
-
 /-- Running a computation lifted through the direct core monad-lift interface retains state. -/
 @[simp]
 theorem run_core_monadLift [Monad m] (x : m α) (s : σ) :
@@ -55,7 +53,7 @@ lemma monad_failure_eq [AlternativeMonad m] :
 @[simp]
 lemma run_failure' [AlternativeMonad m] :
     (failure : StateT σ m α).run = fun _ => failure := by
-  funext s
+  ext
   simp
 
 @[simp]
@@ -70,32 +68,30 @@ variable [Monad m] [LawfulMonad m]
 
 lemma run'_pure' (x : α) (s : σ) :
     (pure x : StateT σ m α).run' s = pure x := by
-  simp [StateT.run'_eq]
+  simp
 
 lemma run'_bind' (x : StateT σ m α) (f : α → StateT σ m β) (s : σ) :
     (x >>= f).run' s = x.run s >>= fun ⟨a, s'⟩ => (f a).run' s' := by
-  simp only [StateT.run'_eq, StateT.run, monad_bind_def, StateT.bind,
-    map_eq_bind_pure_comp, bind_assoc]
+  simp [map_bind]
 
 lemma run'_map' (x : StateT σ m α) (f : α → β) (s : σ) :
     (f <$> x).run' s = f <$> x.run' s := by
-  simp [StateT.run'_eq, Functor.map_map]
+  simp
 
 lemma run'_lift' (x : m α) (s : σ) :
     (StateT.lift x : StateT σ m α).run' s = x := by
-  simp [StateT.run'_eq, map_eq_bind_pure_comp, bind_assoc]
+  simp
 
 /-- A lifted base computation can be sampled before running a stateful continuation from the
 unchanged initial state. -/
 lemma run'_liftM_bind (x : m α) (f : α → StateT σ m β) (s : σ) :
     ((liftM x : StateT σ m α) >>= f).run' s = x >>= fun a => (f a).run' s := by
-  rw [run'_bind', run_liftM]
   simp
 
 /-- A lifted base-monad continuation can be moved outside a discarded-state run. -/
 lemma run'_bind_liftM (x : StateT σ m α) (f : α → m β) (s : σ) :
     (x >>= fun a => (liftM (f a) : StateT σ m β)).run' s = x.run' s >>= f := by
-  simp [StateT.run'_eq, bind_map_left]
+  simp [bind_map_left]
 
 /-- If two `StateT` computations agree after mapping into a common result type, then they
 still agree after projecting away the final state with `run'` from any initial state. -/
@@ -103,13 +99,13 @@ lemma map_run'_eq_of_map_eq {γ : Type u} {f : α → γ} {g : β → γ}
     {mx : StateT σ m α} {my : StateT σ m β} (s : σ)
     (h : f <$> mx = g <$> my) :
     f <$> mx.run' s = g <$> my.run' s := by
-  rw [← StateT.run'_map', ← StateT.run'_map', h]
+  rw [← run'_map', ← run'_map', h]
 
 end run'
 
 /-- Reading the state and continuing runs the continuation at the initial state. -/
 theorem run_get_bind [Monad m] [LawfulMonad m] (f : σ → StateT σ m α) (s : σ) :
     ((get : StateT σ m σ) >>= f).run s = (f s).run s := by
-  rw [StateT.run_bind, StateT.run_get, pure_bind]
+  simp
 
 end StateT

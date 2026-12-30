@@ -80,26 +80,6 @@ theorem chain_complete_digit (P : HashInstance PP T X H h w v) (pp : PP)
       P.chain pp e i 0 (2 ^ w - 1) x :=
   P.chain_complete pp e i digit x (by omega)
 
-/-- The two hash instances agree at the same public seed on finite positions
-visited by this span. -/
-@[expose] def ChainHashAgreement (P Q : HashInstance PP T X H h w v) (pp : PP)
-    (e : Fin (2 ^ h)) (i : Fin v) (k s : ℕ) : Prop :=
-  ∀ j : Fin (2 ^ w - 1), k ≤ j.val → j.val < k + s → ∀ x,
-    (HashInstance.thf P).eval pp (P.chainTweak (e, i, j)) (P.digestInput x) =
-      (HashInstance.thf Q).eval pp (Q.chainTweak (e, i, j)) (Q.digestInput x)
-
-/-- A total chain depends only on hashes at its visited finite positions. -/
-theorem chain_congr (P Q : HashInstance PP T X H h w v) (pp : PP)
-    (e : Fin (2 ^ h)) (i : Fin v) (k s : ℕ) (x : H)
-    (hagree : P.ChainHashAgreement Q pp e i k s) :
-    P.chain pp e i k s x = Q.chain pp e i k s x := by
-  apply VCVio.Algorithms.IndexedChain.chain_congr
-  intro j hj hjs y
-  by_cases hlegal : j < 2 ^ w - 1
-  · rw [chainStep_of_lt _ _ _ _ _ _ hlegal, chainStep_of_lt _ _ _ _ _ _ hlegal]
-    exact hagree ⟨j, hlegal⟩ hj hjs y
-  · simp [chainStep, hlegal]
-
 end HashInstance
 
 end GXMSS

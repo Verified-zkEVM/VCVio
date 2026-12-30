@@ -121,11 +121,9 @@ def Factorizes {γ τ : Type} (run : ProbComp γ) (tape : ProbComp τ)
 theorem Factorizes.bind {γ τ δ : Type} {run : ProbComp γ} {tape : ProbComp τ}
     {tapeRun : τ → ProbComp γ} (h : Factorizes run tape tapeRun) (k : γ → ProbComp δ) :
     Factorizes (run >>= k) tape (fun t => tapeRun t >>= k) := by
-  let : MeasurableSpace γ := ⊤
   let : MeasurableSpace δ := ⊤
-  change 𝒟[run >>= k] = 𝒟[tape >>= fun t => tapeRun t >>= k]
-  rw [← bind_assoc, evalDist_bind_of_discrete, evalDist_bind_of_discrete (tape >>= tapeRun)]
-  exact congrArg (Measure.bind · fun x => 𝒟[k x]) h
+  rw [Factorizes, ← bind_assoc]
+  exact ((evalDistEq_iff_evalDist_eq.mpr h).bind_left k).evalDist_eq
 
 /-! ## The answer-irrelevant step commute (the framework induction step)
 
@@ -160,14 +158,9 @@ theorem evalDistEq_step_commute_tape {γ S Ans τ ρ : Type}
       (tape >>= fun t =>
           proj <$>
             (((fun p : Ans × S => (p.1, (p.2, t))) <$> step) >>= fun p => tapeCont p.1 p.2)) := by
-  refine evalDistEq_iff_evalDist_eq.mpr ?_
-  let : MeasurableSpace (γ × S) := ⊤
-  rw [evalDist_bind_congr_of_support step (fun p => defCont p.1 p.2)
-      (fun p => tape >>= fun t => proj <$> tapeCont p.1 (p.2, t))
-      fun p _ => (hcont p.1 p.2).evalDist_eq,
-    OracleComp.evalDist_bind_bind_swap step tape]
-  refine evalDist_bind_congr_of_support tape _ _ fun t _ => ?_
-  rw [bind_map_left, map_bind]
+  refine (EvalDistEq.bind_right step fun p => hcont p.1 p.2).trans ?_
+  simpa only [bind_map_left, map_bind] using
+    EvalDistEq.bind_bind_swap step tape fun p t => proj <$> tapeCont p.1 (p.2, t)
 
 /-! ## State-relation transfer for expected output functionals
 
@@ -208,18 +201,14 @@ theorem lintegral_simulateQ_run_eq_of_rel
   induction oa using OracleComp.inductionOn with
   | pure a =>
       intro F hF s₁ s₂ hs
-      simp only [simulateQ_pure, StateT.run_pure, evalDist_pure]
-      rw [lintegral_dirac' _ Measurable.of_discrete, lintegral_dirac' _ Measurable.of_discrete]
-      exact hF a s₁ s₂ hs
+      simpa only [simulateQ_pure, StateT.run_pure, evalDist_pure, lintegral_dirac] using
+        hF a s₁ s₂ hs
   | query_bind t ob ih =>
       intro F hF s₁ s₂ hs
       let : MeasurableSpace (spec.Range t × σ) := ⊤
       simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
-      rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete,
-        Measure.lintegral_bind Measurable.of_discrete.aemeasurable
-          Measurable.of_discrete.aemeasurable,
-        Measure.lintegral_bind Measurable.of_discrete.aemeasurable
-          Measurable.of_discrete.aemeasurable]
+      rw [lintegral_evalDist_bind_of_discrete _ _ Measurable.of_discrete,
+        lintegral_evalDist_bind_of_discrete _ _ Measurable.of_discrete]
       exact hstep t s₁ s₂ hs _ fun b t₁ t₂ ht => ih b F hF t₁ t₂ ht
 
 end OracleComp.DeferredSampling

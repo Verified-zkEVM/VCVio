@@ -47,7 +47,7 @@ theorem l2_opNorm_readRecordingDefect_le
     (hlocal : ∀ keys : Finset (TpIC k Cm),
       ‖readPermutationDefect
         (fun s ↦ RecReg.swapEquiv (RecReg.restrictedExtractor ME keys s₀)
-          (fun q ↦ ME.extract q.1 s)) M *
+          (fun q ↦ ME.extract q.val s)) M *
         diagonal (fun a : S × RecReg k Cm Dm Cell ↦
           if g a.1 + keys.card ≤ t then (1 : ℂ) else 0)‖ ≤ c) :
     ‖readPermutationDefect (RecReg.swapEquiv ME) M *
@@ -74,7 +74,7 @@ theorem l2_opNorm_readRecordingDefect_le
   · intro keys
     let K := readPermutationDefect
       (fun s ↦ RecReg.swapEquiv (RecReg.restrictedExtractor ME keys s₀)
-        (fun q ↦ ME.extract q.1 s)) M *
+        (fun q ↦ ME.extract q.val s)) M *
       diagonal (fun a : S × RecReg k Cm Dm Cell ↦
         if g a.1 + keys.card ≤ t then (1 : ℂ) else 0)
     have he : (readPermutationDefect (RecReg.swapEquiv ME) M *
@@ -85,8 +85,8 @@ theorem l2_opNorm_readRecordingDefect_le
         K.submatrix (Subtype.val : {a : (S × RecReg k Cm Dm Cell) × A // β a.1 = keys} → _)
           (Subtype.val : {a // β a = keys} → _) := by
       ext a b
-      have hb : RecReg.occupied bot b.1.2 = keys := b.2
-      have hs (s : S) := RecReg.swap_restrictedExtractor ME keys s₀ s bot b.1.2
+      have hb : RecReg.occupied bot b.val.2 = keys := b.property
+      have hs (s : S) := RecReg.swap_restrictedExtractor ME keys s₀ s bot b.val.2
         (Finset.Subset.trans (Finset.Subset.refl _) (by rw [hb]))
       simp only [submatrix_apply, mul_diagonal, readPermutationDefect, RecReg.swapEquiv,
         Equiv.coe_fn_mk, hs, RecReg.population, hb, K]
@@ -147,7 +147,7 @@ theorem l2_opNorm_familyReadDefect_source_le (i : Fin k)
     (M : A → Matrix (Database X Y) (Database X Y) ℂ)
     (F : A → Matrix (Fin k → Database X Y) (Fin k → Database X Y) ℂ)
     (hM : ∀ a D D', F a D D' =
-      if (fun j : {j // j ≠ i} ↦ D j.1) = (fun j ↦ D' j.1) then M a (D i) (D' i) else 0)
+      if (fun j : {j // j ≠ i} ↦ D j.val) = (fun j ↦ D' j.val) then M a (D i) (D' i) else 0)
     (e : (Fin k → Database X Y) → Equiv.Perm R) (n t : ℕ) (c : ℝ) (hc : 0 ≤ c)
     (hlocal : ∀ Dfix : Fin k → Database X Y,
       ‖readPermutationDefect (fun D ↦ e (Function.update Dfix i D)) M *
@@ -157,7 +157,7 @@ theorem l2_opNorm_familyReadDefect_source_le (i : Fin k)
       if (∑ j, (a.1 j).size) + n ≤ t then (1 : ℂ) else 0)‖ ≤ c := by
   classical
   let β : (Fin k → Database X Y) × R → ({j // j ≠ i} → Database X Y) :=
-    fun a j ↦ a.1 j.1
+    fun a j ↦ a.1 j.val
   refine l2_opNorm_le_of_submatrix_le (fun a ↦ β a.1) β ?_ hc ?_
   · intro a b hab
     rw [mul_diagonal] at hab
@@ -172,15 +172,15 @@ theorem l2_opNorm_familyReadDefect_source_le (i : Fin k)
     let Rows := {a : ((Fin k → Database X Y) × R) × A // β a.1 = rest}
     let fix : Fin k → Database X Y := (Equiv.funSplitAt i (Database X Y)).symm
       (Database.empty, rest)
-    let f : Fiber → Database X Y × R := fun a ↦ (a.1.1 i, a.1.2)
-    let f' : Rows → (Database X Y × R) × A := fun a ↦ (f ⟨a.1.1, a.2⟩, a.1.2)
-    have hd (a : Fiber) : Function.update fix i (a.1.1 i) = a.1.1 := by
+    let f : Fiber → Database X Y × R := fun a ↦ (a.val.1 i, a.val.2)
+    let f' : Rows → (Database X Y × R) × A := fun a ↦ (f ⟨a.val.1, a.property⟩, a.val.2)
+    have hd (a : Fiber) : Function.update fix i (a.val.1 i) = a.val.1 := by
       funext j
       by_cases hj : j = i
       · subst j
         simp
       · rw [Function.update_of_ne hj]
-        have ha := congrFun a.2 ⟨j, hj⟩
+        have ha := congrFun a.property ⟨j, hj⟩
         simpa only [fix, Equiv.funSplitAt_symm_apply, dite_eq_right hj] using ha.symm
     have hf : Function.Injective f := by
       intro a b hab
@@ -191,29 +191,29 @@ theorem l2_opNorm_familyReadDefect_source_le (i : Fin k)
       exact Prod.ext (by rw [← hd a, ← hd b, h₁]) h₂
     have hf' : Function.Injective f' := by
       intro a b hab
-      change (f ⟨a.1.1, a.2⟩, a.1.2) = (f ⟨b.1.1, b.2⟩, b.1.2) at hab
+      change (f ⟨a.val.1, a.property⟩, a.val.2) = (f ⟨b.val.1, b.property⟩, b.val.2) at hab
       apply Subtype.ext
       exact Prod.ext (congrArg Subtype.val (hf (congrArg Prod.fst hab)))
         (congrArg (fun z : (Database X Y × R) × A ↦ z.2) hab)
     let K := readPermutationDefect (fun D ↦ e (Function.update fix i D)) M *
       diagonal (fun a : Database X Y × R ↦ if a.1.size + n ≤ t then (1 : ℂ) else 0)
     let P0 : Matrix Fiber Fiber ℂ :=
-      diagonal (fun a ↦ if (∑ j, (a.1.1 j).size) + n ≤ t then 1 else 0)
+      diagonal (fun a ↦ if (∑ j, (a.val.1 j).size) + n ≤ t then 1 else 0)
     have he : (readPermutationDefect e F *
         diagonal (fun a : (Fin k → Database X Y) × R ↦
           if (∑ j, (a.1 j).size) + n ≤ t then (1 : ℂ) else 0)).submatrix
         (Subtype.val : Rows → _) (Subtype.val : Fiber → _) = K.submatrix f' f * P0 := by
       ext a b
-      have hr : β a.1.1 = β b.1 := a.2.trans b.2.symm
-      have hda := hd ⟨a.1.1, a.2⟩
-      have hs : (b.1.1 i).size ≤ ∑ j, (b.1.1 j).size :=
-        Finset.single_le_sum (f := fun j ↦ (b.1.1 j).size)
+      have hr : β a.val.1 = β b.val := a.property.trans b.property.symm
+      have hda := hd ⟨a.val.1, a.property⟩
+      have hs : (b.val.1 i).size ≤ ∑ j, (b.val.1 j).size :=
+        Finset.single_le_sum (f := fun j ↦ (b.val.1 j).size)
           (fun j _ ↦ Nat.zero_le _) (Finset.mem_univ i)
       simp only [submatrix_apply, mul_diagonal, readPermutationDefect, hM,
-        show (fun j : {j // j ≠ i} ↦ a.1.1.1 j.1) = (fun j ↦ b.1.1 j.1) from hr,
+        show (fun j : {j // j ≠ i} ↦ a.val.1.1 j.val) = (fun j ↦ b.val.1 j.val) from hr,
         ite_true, K, P0, f', f, hd, hda]
-      by_cases hg : (∑ j, (b.1.1 j).size) + n ≤ t
-      · have hi : (b.1.1 i).size + n ≤ t := by omega
+      by_cases hg : (∑ j, (b.val.1 j).size) + n ≤ t
+      · have hi : (b.val.1 i).size + n ≤ t := by omega
         simp [hg, hi]
       · simp [hg]
     rw [he]
@@ -230,7 +230,7 @@ variable {k : ℕ} {X Y : Type} [Fintype X] [DecidableEq X]
 private theorem recordingReadProjector_split (i : Fin k) (x : X) (a : Option Y)
     (D D' : Fin k → Database X Y) :
     compressedReadProjector k X Y (i, x) a D D' =
-      if (fun j : {j // j ≠ i} ↦ D j.1) = fun j ↦ D' j.1 then
+      if (fun j : {j // j ≠ i} ↦ D j.val) = fun j ↦ D' j.val then
         checkedReadProjector x a (D i) (D' i) else 0 := by
   have hc (d d' : Database X Y) : checkedReadProjector x a d d' =
       ∑ z, (if z x = a then (1 : ℂ) else 0) *
@@ -251,18 +251,18 @@ private theorem recordingReadProjector_split (i : Fin k) (x : X) (a : Option Y)
   rw [he, Fintype.prod_eq_mul_prod_subtype_ne _ i]
   simp only [ite_true, ← hc]
   have hr : (∏ j : {j // j ≠ i}, ∑ z,
-      (if j.1 = i then (if z x = a then (1 : ℂ) else 0) else 1) *
-        (compressAll X Y (D j.1) z * compressAll X Y z (D' j.1))) =
-      if (fun j : {j // j ≠ i} ↦ D j.1) = fun j ↦ D' j.1 then 1 else 0 := by
+      (if j.val = i then (if z x = a then (1 : ℂ) else 0) else 1) *
+        (compressAll X Y (D j.val) z * compressAll X Y z (D' j.val))) =
+      if (fun j : {j // j ≠ i} ↦ D j.val) = fun j ↦ D' j.val then 1 else 0 := by
     have hs (j : {j // j ≠ i}) : (∑ z,
-        (if j.1 = i then (if z x = a then (1 : ℂ) else 0) else 1) *
-          (compressAll X Y (D j.1) z * compressAll X Y z (D' j.1))) =
-        if D j.1 = D' j.1 then 1 else 0 := by
-      simp only [j.2, ite_false, one_mul, ← Matrix.mul_apply,
+        (if j.val = i then (if z x = a then (1 : ℂ) else 0) else 1) *
+          (compressAll X Y (D j.val) z * compressAll X Y z (D' j.val))) =
+        if D j.val = D' j.val then 1 else 0 := by
+      simp only [j.property, ite_false, one_mul, ← Matrix.mul_apply,
         compressAll_mul_self, Matrix.one_apply]
     simp_rw [hs]
     simpa only [funext_iff] using
-      (Fintype.prod_boole (p := fun j : {j // j ≠ i} ↦ D j.1 = D' j.1) (M₀ := ℂ))
+      (Fintype.prod_boole (p := fun j : {j // j ≠ i} ↦ D j.val = D' j.val) (M₀ := ℂ))
   rw [hr]
   split_ifs <;> simp
 
@@ -278,7 +278,7 @@ theorem l2_opNorm_compressed_readRecordingDefect_source_sq_le
     (hi : ∀ keys : Finset (TpIC k Cm), 1 ≤ keys.card → keys.card ≤ t →
       ∀ Dfix : Fin k → Database X Y,
         24 * (Database.instability
-          (fun D ↦ fun q : keys ↦ ME.extract q.1 (Function.update Dfix i D))
+          (fun D ↦ fun q : keys ↦ ME.extract q.val (Function.update Dfix i D))
           (t - keys.card + 1)).toReal ≤ r) :
     ‖readPermutationDefect (RecReg.swapEquiv ME) (compressedReadProjector k X Y (i, x)) *
       diagonal (fun a : (Fin k → Database X Y) × RecReg k Cm Dm Cell ↦
@@ -292,14 +292,14 @@ theorem l2_opNorm_compressed_readRecordingDefect_source_sq_le
   by_cases hz : keys = ∅
   · subst keys
     have he : ∀ s r : Fin k → Database X Y,
-        (fun q : (∅ : Finset (TpIC k Cm)) ↦ ME.extract q.1 s) =
-          (fun q : (∅ : Finset (TpIC k Cm)) ↦ ME.extract q.1 r) := by
+        (fun q : (∅ : Finset (TpIC k Cm)) ↦ ME.extract q.val s) =
+          (fun q : (∅ : Finset (TpIC k Cm)) ↦ ME.extract q.val r) := by
       intro s r
       exact Subsingleton.elim _ _
     have hzero : readPermutationDefect
         (fun s ↦ RecReg.swapEquiv (Cell := Cell)
           (RecReg.restrictedExtractor ME ∅ (fun _ ↦ Database.empty))
-          (fun q ↦ ME.extract q.1 s)) (compressedReadProjector k X Y (i, x)) = 0 := by
+          (fun q ↦ ME.extract q.val s)) (compressedReadProjector k X Y (i, x)) = 0 := by
       ext a b
       simp only [readPermutationDefect, he a.1.1 b.1, sub_self, mul_zero, Matrix.zero_apply]
     rw [hzero, Matrix.zero_mul, norm_zero]
@@ -309,10 +309,10 @@ theorem l2_opNorm_compressed_readRecordingDefect_source_sq_le
         (recordingReadProjector_split i x) _ keys.card t (Real.sqrt r) (Real.sqrt_nonneg r)
       intro Dfix
       have h := l2_opNorm_fixedReadPermutationDefect_sq_le
-        (fun D ↦ fun q : keys ↦ ME.extract q.1 (Function.update Dfix i D))
+        (fun D ↦ fun q : keys ↦ ME.extract q.val (Function.update Dfix i D))
         (RecReg.swapEquiv (Cell := Cell)
           (RecReg.restrictedExtractor ME keys (fun _ ↦ Database.empty))) x (t - keys.card)
-      have hn : 1 ≤ keys.card := Finset.card_pos.mpr (Finset.nonempty_iff_ne_empty.mpr hz)
+      have hn : 1 ≤ keys.card := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp hz)
       have hb := h.trans (hi keys hn ht Dfix)
       have hcut (D : Database X Y) : D.size + keys.card ≤ t ↔ D.size ≤ t - keys.card := by omega
       simpa only [hcut] using (Real.le_sqrt (norm_nonneg _) hr).mpr hb
@@ -936,7 +936,7 @@ theorem compressed_online_of_instability [OracleSpec.UniformAnswerMeasure (X →
     (hi : ∀ (t : ℕ) (i : Fin k) (keys : Finset (TpIC k Cm)),
       1 ≤ keys.card → keys.card ≤ t → ∀ Dfix : Fin k → Database X Y,
         24 * (Database.instability
-          (fun D ↦ fun q : keys ↦ ME.extract q.1 (Function.update Dfix i D))
+          (fun D ↦ fun q : keys ↦ ME.extract q.val (Function.update Dfix i D))
           (t - keys.card + 1)).toReal ≤ rate t) :
     OnlineIndistinguishable.{v, w} (compressedVCOracle k X Y) ME code
       (fun t wVC _ _ ↦ min 1

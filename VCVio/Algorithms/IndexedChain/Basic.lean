@@ -23,7 +23,7 @@ namespace VCVio.Algorithms.IndexedChain
 universe u v w
 
 /-- Run `steps` consecutive callbacks, starting at the supplied position. -/
-@[expose] def chainM {H : Type u} {m : Type u → Type v} [Monad m]
+@[expose, specialize] def chainM {H : Type u} {m : Type u → Type v} [Monad m]
     (step : Nat → H → m H) (start : Nat) : Nat → H → m H
   | 0, x => pure x
   | steps + 1, x => do

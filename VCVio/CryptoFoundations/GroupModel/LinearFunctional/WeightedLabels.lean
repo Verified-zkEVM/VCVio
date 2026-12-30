@@ -94,10 +94,9 @@ theorem weightedValue_map {F I R V : Type} [Semiring F]
 
 /-- Weighted evaluation of a pair table is componentwise. -/
 theorem weightedValue_pair {F I : Type} [CommSemiring F] (a b : I → F) (ts : List (I × F)) :
-    weightedValue (fun i => (a i, b i)) ts = (weightedValue a ts, weightedValue b ts) := by
-  apply Prod.ext
-  · exact (weightedValue_map (LinearMap.fst F F F) (fun i => (a i, b i)) ts).symm
-  · exact (weightedValue_map (LinearMap.snd F F F) (fun i => (a i, b i)) ts).symm
+    weightedValue (fun i => (a i, b i)) ts = (weightedValue a ts, weightedValue b ts) :=
+  Prod.ext (weightedValue_map (LinearMap.fst F F F) (fun i => (a i, b i)) ts).symm
+    (weightedValue_map (LinearMap.snd F F F) (fun i => (a i, b i)) ts).symm
 
 /-- Weighted evaluation commutes with affine masking of scalar tables. -/
 theorem weightedValue_affine {F I : Type} [CommSemiring F]
@@ -156,8 +155,8 @@ theorem weightedLabelTargetProgram_covered {F I M R G α : Type} [AddMonoid R] [
     (terms : M → List (I × F)) (S : Finset I) (target : α → M) (hash sign : R → G)
     (oa : OracleComp (weightedInterfaceSpec I M G) α)
     (h : WeightedInterfaceCovered S terms target oa) :
-    QueriesCovered S (weightedLabelTargetProgram terms target hash sign oa) := by
-  exact indexedWeightedExtractionProgram_covered (V := I ⊕ M) S terms target hash
+    QueriesCovered S (weightedLabelTargetProgram terms target hash sign oa) :=
+  indexedWeightedExtractionProgram_covered (V := I ⊕ M) S terms target hash
     (fun _ => sign) (fun i _ => .inl i) (fun m _ => .inr m) [] oa h
 
 /-- The shared lazy weighted extractor has the law of one finite table, jointly with its
@@ -204,12 +203,9 @@ private theorem scalar_table_transport {F I G β : Type} [Field F] [SampleableTy
     (Function.Bijective.piMap (fun _ : S => hg))
   have ht := hu.bind_left (fun table : S → G => k (extendTable S 0 table))
   simp only [bind_map_left] at ht
-  refine ht.symm.trans ?_
-  apply _root_.EvalDistEq.bind_right
-  intro ρ
-  have he : extendTable S (0 : G) (Pi.map (fun _ : S => (· • g : F → G)) ρ) =
-      fun i => extendTable S 0 ρ i • g := funext (extendTable_smul S ρ g)
-  rw [he, hk ρ]
+  refine ht.symm.trans (_root_.EvalDistEq.bind_right _ fun ρ => ?_)
+  rw [← hk ρ, ← funext (extendTable_smul S ρ g)]
+  rfl
 
 /-- A covered chronological execution has the uniform scalar-table law. -/
 theorem weightedLabelOracle_scalar_table {F I M G α : Type} [Field F] [SampleableType F]

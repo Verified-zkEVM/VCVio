@@ -46,20 +46,13 @@ theorem prEvent_runGen_symbolic_uber_le [Field F] [DecidableEq F]
         MvPolynomial.eval x (lookup z.2 s z.1) = MvPolynomial.eval x f] ≤
       (∑ t, (((tbl t).length + n t + 1).choose 2 : ℝ≥0∞) * ε t) + ε' := by
   classical
-  apply prEvent_runGen_symbolic_le_add_of_polynomial xs hD hε oa hn tbl hd
-    (fun z => f - lookup z.2 s z.1) k
-  · intro z hz
-    exact (MvPolynomial.totalDegree_sub _ _).trans
-      ((max_le_max le_rfl
-        (runGen_degreeLE hD (fun _ => id) oa tbl hd z hz |>.lookup s z.1)).trans hk)
-  · intro x z hz heq
-    constructor
-    · intro hzero
-      apply hf
-      rw [sub_eq_zero.mp hzero]
-      exact lookup_mem_submodule (runGen_mem_accessibleSpan (fun _ => id) oa tbl z hz) s z.1
-    · simp only [map_sub, heq, sub_self]
-  · exact hroot
+  refine prEvent_runGen_symbolic_le_add_of_polynomial xs hD hε oa hn tbl hd
+    (fun z => f - lookup z.2 s z.1) k (fun z hz => ?_) _
+    (fun x z hz heq => ⟨fun hzero => hf ?_, by simp only [map_sub, heq, sub_self]⟩) hroot
+  · exact (MvPolynomial.totalDegree_sub _ _).trans ((max_le_max le_rfl
+      ((runGen_degreeLE hD (fun _ => id) oa tbl hd z hz).lookup s z.1)).trans hk)
+  · rw [sub_eq_zero.mp hzero]
+    exact lookup_mem_submodule (runGen_mem_accessibleSpan (fun _ => id) oa tbl z hz) s z.1
 
 /-- Uniform scalar sampling specializes the computational uber bound to Schwartz–Zippel
 terms `D s / |F|` and `k / |F|`. -/
@@ -99,9 +92,7 @@ theorem mapTbl_uberTable_evalHom {G₁ G₂ Gₜ : Type} [Field F]
            | .g₂ => R.map (fun p => MvPolynomial.eval x p • g₂)
            | .gₜ => Q.map (fun p => MvPolynomial.eval x p • e g₁ g₂)) := by
   funext s
-  cases s <;> apply List.map_congr_left <;> intro p _ <;>
-    simp only [evalHom.pairing_apply_g₁, evalHom.pairing_apply_g₂,
-      evalHom.pairing_apply_gₜ, evalAt_apply] <;> rfl
+  cases s <;> exact List.map_congr_left fun p _ => by simp [evalAt_apply]; rfl
 
 end GroupModel
 
@@ -151,16 +142,6 @@ theorem computationalExperiment_ofGeneric_le [Field F] [Fintype F] [SampleableTy
         (R.length + n .g₂ + 1).choose 2 * D .g₂ +
         (Q.length + n .gₜ + 1).choose 2 * D .gₜ + k : ℕ) : ℝ≥0∞) / Fintype.card F) := by
   classical
-  have hr (x : Fin v → F) :
-      runGen (pairingReal e) (fun _ => id) A (fun
-        | .g₁ => P.map (fun p => MvPolynomial.eval x p • g₁)
-        | .g₂ => R.map (fun p => MvPolynomial.eval x p • g₂)
-        | .gₜ => Q.map (fun p => MvPolynomial.eval x p • e g₁ g₂)) =
-      Prod.map id (mapTbl (fun s => (evalHom.pairing e g₁ g₂ x).toFun s)) <$>
-        runGen (symbolic F pairingSig (Fin v)) (fun _ p => MvPolynomial.eval x p) A
-          (uberTable P R Q) := by
-    rw [← mapTbl_uberTable_evalHom e g₁ g₂ x P R Q]
-    exact runGen_pairing_mapTbl_evalHom e g₁ g₂ he x A (uberTable P R Q)
   have had (x : Fin v → F) : ComputationalAdversary.ofGeneric e A
       (P.map (fun p => MvPolynomial.eval x p • g₁))
       (R.map (fun p => MvPolynomial.eval x p • g₂))
@@ -168,32 +149,19 @@ theorem computationalExperiment_ofGeneric_le [Field F] [Fintype F] [SampleableTy
       (fun z => MvPolynomial.eval x (lookup z.2 .gₜ z.1) • e g₁ g₂) <$>
         runGen (symbolic F pairingSig (Fin v)) (fun _ p => MvPolynomial.eval x p) A
           (uberTable P R Q) := by
-    have hh := congrArg (fun c => (fun z => lookup z.2 .gₜ z.1) <$> c) (hr x)
-    rw [Functor.map_map] at hh
-    have hm : (fun z : Handle × Tbl (fun _ : PSort => MvPolynomial (Fin v) F) =>
-        lookup (mapTbl (fun s => (evalHom.pairing e g₁ g₂ x).toFun s) z.2) .gₜ z.1) =
-        (fun z => MvPolynomial.eval x (lookup z.2 .gₜ z.1) • e g₁ g₂) := by
-      funext z
-      exact (lookup_mapTbl (fun s => (evalHom.pairing e g₁ g₂ x).toFun s) z.2 .gₜ z.1).trans
-        ((evalHom.pairing_apply_gₜ e g₁ g₂ x _).trans (evalAt_apply (G := Gₜ) _ _ _))
-    exact hh.trans (congrArg (fun g => g <$> runGen (symbolic F pairingSig (Fin v))
-      (fun _ p => MvPolynomial.eval x p) A (uberTable P R Q)) hm)
-  have hev : Pr{let b ← (computationalExperiment e g₁ g₂ P R Q f
-      (ComputationalAdversary.ofGeneric e A))}[b = true] =
-      Pr{let x ← $ᵗ (Fin v → F); let z ← (runGen (symbolic F pairingSig (Fin v))
-        (fun _ p => MvPolynomial.eval x p) A (uberTable P R Q))}[
-          MvPolynomial.eval x (lookup z.2 .gₜ z.1) = MvPolynomial.eval x f] := by
-    simp only [computationalExperiment, had, prEvent_norm,
-      (smul_left_injective F he).eq_iff, decide_eq_true_eq]
-  rw [hev]
-  have hb := prEvent_runGen_symbolic_uber_uniform_le hD A hn (uberTable P R Q) hd .gₜ f hf k hk
-  refine hb.trans_eq ?_
-  change (∑ s ∈ ({.g₁, .g₂, .gₜ} : Finset PSort),
-    (((uberTable P R Q s).length + n s + 1).choose 2 : ℝ≥0∞) *
-      ((D s : ℝ≥0∞) / Fintype.card F)) + (k : ℝ≥0∞) / Fintype.card F = _
-  rw [Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton]
-  simp only [uberTable, Nat.cast_add, Nat.cast_mul, ENNReal.add_div, mul_div_assoc]
-  ac_rfl
+    have hr := runGen_pairing_mapTbl_evalHom e g₁ g₂ he x A (uberTable P R Q)
+    rw [mapTbl_uberTable_evalHom] at hr
+    refine (congrArg _ hr).trans
+      ((Functor.map_map ..).trans (congrArg (· <$> _) (funext fun z => ?_)))
+    exact (lookup_mapTbl (fun s => (evalHom.pairing e g₁ g₂ x).toFun s) z.2 .gₜ z.1).trans
+      (by rw [evalHom.pairing_apply_gₜ, evalAt_apply])
+  refine le_of_eq_of_le ?_ ((prEvent_runGen_symbolic_uber_uniform_le hD A hn
+    (uberTable P R Q) hd .gₜ f hf k hk).trans_eq ?_)
+  · simp only [computationalExperiment, had, prEvent_norm, smul_left_inj he, decide_eq_true_eq]
+  · rw [show (Finset.univ : Finset PSort) = {.g₁, .g₂, .gₜ} from rfl,
+      Finset.sum_insert (by decide), Finset.sum_insert (by decide), Finset.sum_singleton]
+    push_cast [uberTable, div_eq_mul_inv]
+    ring
 
 /-- A total group-operation budget supplies each per-sort budget in
 `computationalExperiment_ofGeneric_le`, under the same conditions on the target and the pairing. -/

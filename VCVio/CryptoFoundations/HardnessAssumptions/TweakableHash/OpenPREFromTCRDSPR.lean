@@ -174,40 +174,23 @@ def PreimageCount [Fintype M] [DecidableEq Y] (th : TweakableHash PkSeed Tweak M
 /-- Every actual hash image has a nonempty fiber. -/
 theorem one_le_preimageCount_image [Fintype M] [DecidableEq Y]
     (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed) (t : Tweak) (m : M) :
-    1 ≤ PreimageCount th pk t (th.eval pk t m) := by
-  change 0 < (Finset.univ.filter fun m' => th.eval pk t m' = th.eval pk t m).card
-  rw [Finset.card_pos]
-  exact ⟨m, by simp⟩
+    1 ≤ PreimageCount th pk t (th.eval pk t m) :=
+  Finset.card_pos.mpr ⟨m, by simp⟩
 
 /-- No fiber is larger than the finite message space. -/
 theorem preimageCount_le_card [Fintype M] [DecidableEq Y]
     (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed) (t : Tweak) (y : Y) :
-    PreimageCount th pk t y ≤ Fintype.card M := by
-  exact Finset.card_le_card (Finset.filter_subset _ _)
+    PreimageCount th pk t y ≤ Fintype.card M :=
+  Finset.card_le_univ _
 
 /-- The DSPR predicate is exactly the statement that the selected image's fiber has cardinality at
 least two. This is the finite-preimage lemma called `eqv_spex_szprefl` in the EasyCrypt proof. -/
 theorem secondPreimageExists_iff_two_le_preimageCount [Fintype M] [DecidableEq Y]
     (th : TweakableHash PkSeed Tweak M Y) (pk : PkSeed) (t : Tweak) (m : M) :
     SecondPreimageExists th pk t m ↔ 2 ≤ PreimageCount th pk t (th.eval pk t m) := by
-  classical
-  let s : Finset M := Finset.univ.filter fun m' => th.eval pk t m' = th.eval pk t m
-  have hm : m ∈ s := by simp [s]
-  change SecondPreimageExists th pk t m ↔ 2 ≤ s.card
-  rw [show 2 ≤ s.card ↔ 1 < s.card by omega, Finset.one_lt_card]
-  constructor
-  · rintro ⟨m', hne, heq⟩
-    exact ⟨m, hm, m', by simp [s, heq], hne⟩
-  · rintro ⟨a, ha, b, hb, hab⟩
-    by_cases ham : a = m
-    · refine ⟨b, ?_, ?_⟩
-      · intro hmb
-        exact hab (ham.trans hmb)
-      · have hbEq : th.eval pk t b = th.eval pk t m := by simpa [s] using hb
-        exact hbEq.symm
-    · refine ⟨a, (fun hma => ham hma.symm), ?_⟩
-      have haEq : th.eval pk t a = th.eval pk t m := by simpa [s] using ha
-      exact haEq.symm
+  simp only [SecondPreimageExists, PreimageCount, Nat.succ_le_iff, Finset.one_lt_card,
+    Finset.mem_filter_univ]
+  grind
 
 /-! ## Algebra of the fiber-cardinality strata -/
 
@@ -225,16 +208,10 @@ noncomputable def collisionMass {α : Type} [Fintype α]
 `1 + 1/n ≤ 3(n-1)/n`. -/
 theorem openPRE_fiber_coefficient_le (n : ℕ) (hn : 2 ≤ n) :
     (1 : ℝ≥0∞) + 1 / n ≤ 3 * ((n - 1 : ℕ) / n : ℝ≥0∞) := by
-  have hn0 : (n : ℝ≥0∞) ≠ 0 := by
-    exact_mod_cast (Nat.ne_of_gt (by omega : 0 < n))
-  have hnInf : (n : ℝ≥0∞) ≠ ∞ := ENNReal.coe_ne_top
-  rw [show (1 : ℝ≥0∞) + 1 / n = (n + 1) / n by
-    calc
-      (1 : ℝ≥0∞) + 1 / n = n / n + 1 / n := by rw [ENNReal.div_self hn0 hnInf]
-      _ = (n + 1) / n := by exact ENNReal.div_add_div_same]
-  rw [ENNReal.div_le_iff hn0 hnInf, mul_assoc]
-  rw [ENNReal.div_mul_cancel hn0 hnInf]
-  norm_num
+  have hn0 : (n : ℝ≥0∞) ≠ 0 := by positivity
+  rw [← mul_div_assoc, show (1 : ℝ≥0∞) + 1 / n = (n + 1) / n by
+    rw [ENNReal.add_div, ENNReal.div_self hn0 (natCast_ne_top n)]]
+  gcongr
   exact_mod_cast (by omega : n + 1 ≤ 3 * (n - 1))
 
 /-- Summing the pointwise coefficient inequality over arbitrary fiber-cardinality strata. -/
@@ -242,21 +219,11 @@ theorem openPRE_multipleMass_add_reciprocal_le_three_collision {α : Type} [Fint
     (fiberSize : α → ℕ) (mass : α → ℝ≥0∞) (hsize : ∀ a, 2 ≤ fiberSize a) :
     (∑ a, mass a) + reciprocalMass fiberSize mass ≤
       3 * collisionMass fiberSize mass := by
-  rw [reciprocalMass, collisionMass,
-    ← Finset.sum_add_distrib, Finset.mul_sum]
-  apply Finset.sum_le_sum
-  intro a _
-  let n := fiberSize a
-  have hn : 2 ≤ n := hsize a
-  have hcoeff := openPRE_fiber_coefficient_le n hn
-  calc
-    mass a + 1 / (fiberSize a : ℝ≥0∞) * mass a =
-        ((1 : ℝ≥0∞) + 1 / n) * mass a := by simp [n, add_mul]
-    _ ≤ (3 * ((n - 1 : ℕ) / n : ℝ≥0∞)) * mass a := by gcongr
-    _ = 3 * (((fiberSize a - 1 : ℕ) : ℝ≥0∞) /
-        fiberSize a * mass a) := by
-      simp only [n]
-      ac_rfl
+  rw [reciprocalMass, collisionMass, ← Finset.sum_add_distrib, Finset.mul_sum]
+  gcongr with a
+  rw [← one_add_mul, ← mul_assoc]
+  gcongr
+  exact openPRE_fiber_coefficient_le _ (hsize a)
 
 /-! ## Quantitative reduction target -/
 
@@ -308,30 +275,15 @@ theorem advantage_le_tcrDsprBound [Fintype M] [Inhabited M] [SampleableType M]
     {prob : Problem ι PkSeed Tweak M Y}
     (adv : Adversary prob) (hcount : CountingInterface adv) :
     advantage adv ≤ TCRDSPRBound adv := by
-  let reciprocal := reciprocalMass
-    (fun k : Fin (Fintype.card M - 1) => k.val + 2) hcount.multipleMass
-  let collision := collisionMass
-    (fun k : Fin (Fintype.card M - 1) => k.val + 2) hcount.multipleMass
-  have hsingle : hcount.singleMass ≤
-      SM_DT_DSPR_SourceFinalValidity.advantage (toDSPR adv) + reciprocal := by
-    rw [hcount.dspr_decomposition]
-    exact le_tsub_add
-  have hmultiple : (∑ k, hcount.multipleMass k) + reciprocal ≤ 3 * collision := by
-    exact openPRE_multipleMass_add_reciprocal_le_three_collision _ _ (fun _ => by omega)
-  have hcollision : 3 * collision ≤
-      3 * SM_DT_TCR_SourceFinalValidity.advantage (toTCR adv) := by
-    gcongr
-    exact hcount.tcr_strata_le
-  rw [hcount.openPRE_decomposition]
-  calc
-    hcount.singleMass + ∑ k, hcount.multipleMass k ≤
-        (SM_DT_DSPR_SourceFinalValidity.advantage (toDSPR adv) + reciprocal) +
-          ∑ k, hcount.multipleMass k := by gcongr
-    _ = SM_DT_DSPR_SourceFinalValidity.advantage (toDSPR adv) +
-        ((∑ k, hcount.multipleMass k) + reciprocal) := by ac_rfl
-    _ ≤ SM_DT_DSPR_SourceFinalValidity.advantage (toDSPR adv) + 3 * collision := by gcongr
-    _ ≤ SM_DT_DSPR_SourceFinalValidity.advantage (toDSPR adv) +
-        3 * SM_DT_TCR_SourceFinalValidity.advantage (toTCR adv) := by gcongr
+  let R := reciprocalMass (fun k : Fin (Fintype.card M - 1) => k.val + 2) hcount.multipleMass
+  rw [hcount.openPRE_decomposition, TCRDSPRBound, hcount.dspr_decomposition]
+  calc hcount.singleMass + ∑ k, hcount.multipleMass k
+      ≤ (hcount.singleMass - R + R) + ∑ k, hcount.multipleMass k := by gcongr; exact le_tsub_add
+    _ = (hcount.singleMass - R) + ((∑ k, hcount.multipleMass k) + R) := by ring
+    _ ≤ _ := by
+      gcongr
+      exact (openPRE_multipleMass_add_reciprocal_le_three_collision _ _ fun _ => by omega).trans
+        (mul_le_mul_right hcount.tcr_strata_le 3)
 
 end SM_DT_OpenPRE_SourceFinalValidity
 
