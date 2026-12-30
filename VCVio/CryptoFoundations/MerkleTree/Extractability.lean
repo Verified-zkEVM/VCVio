@@ -11,7 +11,7 @@ public import VCVio.CryptoFoundations.MerkleTree.ExtractorCost
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.QueryBound
 public import VCVio.OracleComp.QueryTracking.Collision
 public import ToMathlib.Data.IndexedBinaryTree.Lemmas
-import VCVio.OracleComp.QueryTracking.AdaptivePrefix
+public import VCVio.OracleComp.QueryTracking.AdaptivePrefix
 import VCVio.OracleComp.QueryTracking.Unpredictability
 
 /-!
@@ -278,20 +278,11 @@ private def extractabilityRunFrom [DecidableEq Query] (model : NodeQueryModel Qu
     (fun x queryLog => extractabilityRest model addressKey 𝒜 x.1 x.2 queryLog)
       commit cache log
 
-/-- Exact stopping-time contribution after `commitMisses` further fresh commit inputs:
-collision hazard against the `cached` previous keys, birthday collisions among the new cache
-entries, and the remaining opening/verifier fresh-target hazard. Cache hits consume the
-remaining total-query budget without increasing `commitMisses`. -/
-private def extractabilityEnergy
-    (treeTargetCount depth remaining cached commitMisses : ℕ) : ℕ :=
-  adaptivePrefixEnergy (fun keyCount => min treeTargetCount (2 * keyCount + 1))
-    depth remaining cached commitMisses
-
-/-- Finite maximum over every possible number of further fresh commit inputs/cache misses. -/
-private def extractabilityExactPotential
-  (treeTargetCount depth remaining cached : ℕ) : ℕ :=
-  adaptivePrefixPotential (fun keyCount => min treeTargetCount (2 * keyCount + 1))
-    depth remaining cached
+/-- The commit tree determines the remaining opening budget and the cache at each
+stopping point. A tree with `k` recorded inputs has at most `2 * k + 1` targets. -/
+noncomputable def commitCost [DecidableEq Query] [Finite Y] {s : Skeleton}
+    (𝒜 : Adversary Query Y s) (qb : ℕ) : ℕ :=
+  adaptivePrefixCost (fun k => min (2 * s.leafCount - 1) (2 * k + 1)) s.depth 𝒜.commit qb 0 ∅
 
 private lemma extractabilityInner_eq_commit_bind_rest
     (model : NodeQueryModel Query Address Y) {s : Skeleton}
@@ -487,7 +478,7 @@ of the still-running commit computation. A cache hit consumes one unit of the re
 combined adversary budget; a miss additionally pays for the at most `cached` responses that
 would create a collision. When the commit stops, the suffix theorem pays for at most
 `targetCount * (remaining + depth)` fresh-target opportunities. -/
-private lemma extractabilityRunFrom_le_potential [DecidableEq Query]
+private lemma extractabilityRunFrom_le_cost [DecidableEq Query]
     [Finite Y]
     [UniformAnswerMeasure (Query →ₒ Y)]
     (model : NodeQueryModel Query Address Y) {s : Skeleton}
@@ -505,10 +496,11 @@ private lemma extractabilityRunFrom_le_potential [DecidableEq Query]
       ∃ entry ∈ log, entry.1 = input ∧ entry.2 = value) :
     Pr{let z ← extractabilityRunFrom model addressKey 𝒜 commit cache
            log}[OpeningExtractionFailure z.1] ≤
-      (extractabilityExactPotential (2 * s.leafCount - 1) s.depth remaining cached : ENNReal) *
+      (adaptivePrefixCost (fun k => min (2 * s.leafCount - 1) (2 * k + 1))
+        s.depth commit remaining cached cache : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
   let targetCount := fun keyCount => min (2 * s.leafCount - 1) (2 * keyCount + 1)
-  have hgeneric := prEvent_adaptivePrefixRunFrom_le
+  have hgeneric := prEvent_adaptivePrefixRunFrom_le_cost
     (suffix := fun x queryLog =>
       extractabilityRest model addressKey 𝒜 x.1 x.2 queryLog)
     (continuation := fun x => 𝒜.opening x.2 >>= fun _ => pure ())
@@ -546,12 +538,12 @@ private lemma extractabilityRunFrom_le_potential [DecidableEq Query]
           model addressKey 𝒜 terminalRemaining (targetCount terminalCached)
           (root := x.1) (aux := x.2)
           hopening' hlogCache' hcacheLog' htargets hno')
-  simpa only [extractabilityRunFrom, extractabilityExactPotential, targetCount]
+  simpa only [extractabilityRunFrom, targetCount]
     using hgeneric
 
-/-- Initialize the stopping-time induction at the empty cache and empty log, then transport
-the combined caching/logging semantics back to `extractabilityExperiment`. -/
-private lemma extractability_win_le_stopping_bound [DecidableEq Query]
+/-- Extraction failure is bounded by the cost of the actual commitment program
+divided by the number of answers. Repeated calls follow the cached reply. -/
+theorem extractability_rom_bound_of_commitCost [DecidableEq Query]
     [Finite Y]
     [UniformAnswerMeasure (Query →ₒ Y)]
     (model : NodeQueryModel Query Address Y) {s : Skeleton}
@@ -559,13 +551,13 @@ private lemma extractability_win_le_stopping_bound [DecidableEq Query]
     (𝒜 : Adversary Query Y s) (qb : ℕ)
     (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
     Pr{let z ← extractabilityExperiment model addressKey 𝒜}[OpeningExtractionFailure z] ≤
-      (extractabilityExactPotential (2 * s.leafCount - 1) s.depth qb 0 : ENNReal) *
+      (commitCost 𝒜 qb : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
   have hmain : Pr{let z ← extractabilityRunFrom model addressKey 𝒜 𝒜.commit ∅
                       []}[OpeningExtractionFailure z.1] ≤
-      (extractabilityExactPotential (2 * s.leafCount - 1) s.depth qb 0 : ENNReal) *
+      (commitCost 𝒜 qb : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
-    apply extractabilityRunFrom_le_potential model addressKey 𝒜 𝒜.commit qb 0 h ∅ []
+    apply extractabilityRunFrom_le_cost model addressKey 𝒜 𝒜.commit qb 0 h ∅ []
     · intro hcollision
       obtain ⟨_, _, _, _, _, hcached, _, _⟩ := hcollision
       simp at hcached
@@ -608,11 +600,15 @@ theorem extractability_rom_bound [DecidableEq Query]
     Pr{let z ← extractabilityExperiment model addressKey 𝒜}[OpeningExtractionFailure z] ≤
       (extractabilityROMErrorNumerator s qb : ENNReal) *
         (Fintype.card Y : ENNReal)⁻¹ := by
-  have hbound := extractability_win_le_stopping_bound model addressKey 𝒜 qb h
-  have hcard : Nat.card Y = Fintype.card Y := Nat.card_eq_fintype_card
-  simpa only [extractabilityExactPotential, extractabilityEnergy,
-    adaptivePrefixPotential, adaptivePrefixEnergy,
-    extractabilityROMErrorNumerator, Nat.mul_zero, Nat.zero_add, hcard] using hbound
+  refine (extractability_rom_bound_of_commitCost model addressKey 𝒜 qb h).trans ?_
+  rw [Nat.card_eq_fintype_card]
+  apply mul_le_mul_left
+  apply Nat.cast_le.mpr
+  simpa only [commitCost, adaptivePrefixPotential, adaptivePrefixEnergy,
+    extractabilityROMErrorNumerator,
+    Nat.mul_zero, Nat.zero_add] using
+    (adaptivePrefixCost_le (fun k => min (2 * s.leafCount - 1) (2 * k + 1)) s.depth
+      𝒜.commit qb 0 ∅)
 
 /-- **Merkle extractability: running time and failure bound.** Fix a price for each step of the
 transcript extractor (`MerkleTreeExtractor.TreeAtPrices`). For a two-phase adversary with total
