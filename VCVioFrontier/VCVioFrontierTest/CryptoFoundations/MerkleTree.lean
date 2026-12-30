@@ -57,11 +57,11 @@ example {Query Address Y : Type} (eQ : Query ↪ List Bool) (eA : Address ↪ Li
     refine List.sum_le_sum fun e _ => ?_
     rw [length_encSigma]
     omega
-  simp only [encExtractorInput, length_encPair]
+  simp only [encExtractorInput, length_encProd]
   omega
 
 -- The hypotheses of `treeAt_isPPTOn` hold together: key and children are read off the query.
-example : IsPPTOn (encExtractorInput (encPair encBool (encPair encBool encBool)) encBool encBool)
+example : IsPPTOn (encExtractorInput (encProd encBool (encProd encBool encBool)) encBool encBool)
     (encLabelledSkeleton (encOption encBool))
     fun x => pure ⟨x.1.1, treeAt keyedView x.1.1 x.1.2 x.2.1 x.2.2⟩ :=
   treeAt_isPPTOn keyedView (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _)
@@ -73,7 +73,7 @@ noncomputable abbrev coinBuildImpl : QueryImpl (treeAtSpec Bool Bool) ProbComp :
     | .node => (fun _ => ()) <$> Cslib.BitString.sampleList 1⟩
 
 -- The hypotheses of `treeAtProg_isPPTOn` hold together at an implementation with random answers.
-example : IsPPTOn (encExtractorInput (encPair encBool (encPair encBool encBool)) encBool encBool)
+example : IsPPTOn (encExtractorInput (encProd encBool (encProd encBool encBool)) encBool encBool)
     (encLabelledSkeleton (encOption encBool)) fun x =>
       (fun tree => ⟨x.1.1, tree⟩) <$>
         simulateQ coinBuildImpl (treeAtProg keyedView x.1.1 x.1.2 x.2.1 x.2.2) :=

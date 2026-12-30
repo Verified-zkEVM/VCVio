@@ -68,8 +68,7 @@ theorem runFinder_blockFinder [SampleableType ((i : ι) → S i)] (k : ι → �
     rw [Rewinding.collectChildren_counted ρ _ (k j - 1) _ rfl 0]
     simp [blockDraws]
   have hcoins : ∀ {α : Type} (oa : ProbComp α) (s : ℕ),
-      (simulateQ (Rewinding.coins (S := ℕ)) oa).run s = (·, s) <$> oa := by
-    intro α oa s
+      (simulateQ (Rewinding.coins (S := ℕ)) oa).run s = (·, s) <$> oa := fun oa s => by
     simp [Rewinding.coins, simulateQ_liftTarget]
   simp only [Rewinding.runFinder, blockFinder, blockForkOp, simulateQ_bind, StateT.run_bind,
     QueryImpl.simulateQ_add_liftComp_left, hcoins, bind_map_left]
@@ -82,14 +81,9 @@ theorem runFinder_blockFinder [SampleableType ((i : ι) → S i)] (k : ι → �
   | true =>
       simp only [ite_true, simulateQ_bind, simulateQ_pure, StateT.run_bind, StateT.run_pure,
         Rewinding.FinEnum.counted_mPi, hcol, ← FinEnum.mPi_map, bind_map_left, Functor.map_map,
-        blockForkOpAt, hacc, ite_true]
-      rw [bind_assoc]
+        blockForkOpAt, hacc, bind_assoc, pure_bind]
       refine bind_congr fun d => ?_
-      rw [pure_bind]
-      by_cases h : ∀ j, ((d j).filter ρ).length = k j - 1
-      · simp only [h, implies_true, ↓reduceIte, Option.map_some]
-        rfl
-      · simp only [h, ↓reduceIte, Option.map_none]
+      split_ifs <;> rfl
 
 /-- **The block extractor meets the black-box finder contract**, at error
 `κ = ∑ j, (k j - 1) / |S j|` (`blockError`) and at most `1 + ∑ j, (k j - 1)` acceptance-oracle
@@ -103,12 +97,12 @@ theorem isFinder_blockFinder [∀ j, Fintype (S j)] [SampleableType ((i : ι) �
       (blockFinder (S := S) k) (blockError (S := S) k)
       (1 + ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞)) where
   sound ρ z hz X hX := by
+    obtain ⟨_, n⟩ := z
+    subst hX
     rw [runFinder_blockFinder] at hz
-    obtain ⟨o, n⟩ := z
-    obtain rfl : o = some X := hX
     exact blockForkOp_success hz
   success ρ := by
-    have : ∀ j, Nonempty (S j) := fun j => ⟨(Classical.arbitrary ((i : ι) → S i)) j⟩
+    have : ∀ j, Nonempty (S j) := Classical.nonempty_pi.mp inferInstance
     rw [runFinder_blockFinder, prEvent_isSome_blockForkOp]
     have h := CoordinateWise.div_card_filter_le_affine_pi (accept := fun c => ρ c = true) k
     simpa [Rewinding.acceptRate, blockGoodSet, blockError] using h

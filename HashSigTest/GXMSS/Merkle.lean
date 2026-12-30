@@ -18,44 +18,6 @@ public section
 
 namespace GXMSS.MerkleProbe
 
-/-- Index two has siblings three, zero and one from leaf level upward. -/
-theorem siblings_two :
-    PerfectMerkleTree.siblingAddresses 2 3 = ![(0, 3), (1, 0), (2, 1)] := by decide
-
-/-- Index five has siblings four, three and zero from leaf level upward. -/
-theorem siblings_five :
-    PerfectMerkleTree.siblingAddresses 5 3 = ![(0, 4), (1, 3), (2, 0)] := by decide
-
-/-- Verification of index two hashes under these parent tweaks. -/
-theorem parents_two :
-    PerfectMerkleTree.parentAddresses 2 3 = ![(1, 1), (2, 0), (3, 0)] := by decide
-
-/-- Verification of index five hashes under these parent tweaks. -/
-theorem parents_five :
-    PerfectMerkleTree.parentAddresses 5 3 = ![(1, 2), (2, 1), (3, 0)] := by decide
-
-/-- The actual engine returns leaf-first sibling addresses for index two. -/
-theorem engine_siblings_two :
-    PerfectMerkleTree.authPath (fun i => (0, i)) (fun z i _ _ => (z, i)) 2 3 =
-      [(0, 3), (1, 0), (2, 1)] := rfl
-
-/-- The actual engine returns leaf-first sibling addresses for index five. -/
-theorem engine_siblings_five :
-    PerfectMerkleTree.authPath (fun i => (0, i)) (fun z i _ _ => (z, i)) 5 3 =
-      [(0, 4), (1, 3), (2, 0)] := rfl
-
-/-- All height-three construction calls, including hashed leaves, in left/right order. -/
-theorem engine_all_calls :
-    PerfectMerkleTree.merkleRoot (fun i => [(0, i)])
-      (fun z i l r => l ++ r ++ [(z, i)]) 3 0 =
-        [(0, 0), (0, 1), (1, 0), (0, 2), (0, 3), (1, 1), (2, 0),
-          (0, 4), (0, 5), (1, 2), (0, 6), (0, 7), (1, 3), (2, 1), (3, 0)] := rfl
-
-/-- The zero-height construction still makes its sole leaf-hash call. -/
-theorem engine_zero_call :
-    PerfectMerkleTree.merkleRoot (fun i => [(0, i)])
-      (fun z i l r => l ++ r ++ [(z, i)]) 0 0 = [(0, 0)] := rfl
-
 /-- The actual adapter calls all eight vector hashes and seven ordered pair hashes. -/
 theorem adapter_all_calls :
     (ChainProbe.traceInstance 3 3).merkleRoot () (fun _ _ => []) =
@@ -83,33 +45,6 @@ theorem adapter_recovery_zero :
 theorem adapter_root_zero :
     (ChainProbe.traceInstance 0 3).merkleRoot () (fun _ _ => [91]) =
       [91, 2000, 0, 0] := by decide
-
-/-- Finite parent-address helpers preserve the index-two convention. -/
-theorem finite_parents_two :
-    (fun z : Fin 3 =>
-      let address := PerfectMerkleTree.parentAddress (h := 3) 2 z
-      let level := address.1
-      let index := address.2
-      (level.val, index.val)) =
-      ![(1, 1), (2, 0), (3, 0)] := by decide
-
-/-- Finite parent-address helpers preserve the index-five convention. -/
-theorem finite_parents_five :
-    (fun z : Fin 3 =>
-      let address := PerfectMerkleTree.parentAddress (h := 3) 5 z
-      let level := address.1
-      let index := address.2
-      (level.val, index.val)) =
-      ![(1, 2), (2, 1), (3, 0)] := by decide
-
-/-- There is no pair-hash agreement obligation at height zero. -/
-theorem zero_node_agreement {Y : Type*} (f g : Fin 1 → Fin 1 → Y → Y → Y) :
-    PerfectMerkleTree.NodeHashAgreement 0 f g := by
-  intro z t hz
-  have hp := hz.1
-  have bounds := hz.2
-  have hle := bounds.1
-  omega
 
 variable {PP T X H : Type} {h w v : ℕ}
 

@@ -280,31 +280,13 @@ theorem SM_DT_PRE_registerTargets_run_of_fresh (ts : List Tweak) (hnodup : ts.No
   induction ts generalizing qsChal with
   | nil => simp [SM_DT_PRE_registerTargets]
   | cons t ts ih =>
-    have ht : t ∉ ts := (List.nodup_cons.mp hnodup).1
-    have hlen : qsChal.length < prob.numTargets := by
-      simp only [List.length_cons] at hcap
-      omega
-    have hfresh' : ∀ x : M', ∀ t' ∈ ts, TweakFresh Prod.fst (qsChal ++ [(t, x)]) twsColl t' := by
-      intro x t' ht'
-      obtain ⟨hres, hcoll⟩ := hfresh t' (List.mem_cons_of_mem t ht')
-      refine ⟨?_, hcoll⟩
-      rw [not_tweakReserved_iff] at hres ⊢
-      intro e he
-      rcases List.mem_append.mp he with he | he
-      · exact hres e he
-      · rw [List.mem_singleton.mp he]
-        intro heq
-        exact ht ((show t = t' from heq) ▸ ht')
-    have hcap' : ∀ x : M', (qsChal ++ [(t, x)]).length + ts.length ≤ prob.numTargets := by
-      intro x
-      simp only [List.length_append, List.length_cons, List.length_nil] at hcap ⊢
-      omega
+    rw [List.nodup_cons] at hnodup
+    rw [List.length_cons] at hcap
     simp only [SM_DT_PRE_registerTargets, simulateQ_bind, StateT.run_bind]
     rw [SM_DT_PRE_oracles_run_challenge,
-      SM_DT_PRE_challengeOracle_run_of_fresh hlen (hfresh t (List.mem_cons_self ..))]
-    simp only [bind_map_left, simulateQ_bind, StateT.run_bind]
-    simp only [fun x => ih (List.nodup_cons.mp hnodup).2 (hfresh' x) (hcap' x)]
-    simp [map_bind, Functor.map_map, bind_pure_comp]
+      SM_DT_PRE_challengeOracle_run_of_fresh (by omega) (hfresh t List.mem_cons_self)]
+    simp [fun x => ih hnodup.2 (qsChal := qsChal ++ [(t, x)])
+      (by grind [TweakFresh, TweakReserved]) (by grind), Functor.map_map]
 
 end Registration
 

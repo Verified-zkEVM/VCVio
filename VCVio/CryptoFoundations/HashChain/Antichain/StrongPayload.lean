@@ -58,20 +58,15 @@ theorem same_strong_payload_or_first_merge_or_earlier_or_collision
       (input candidatePair ≠ input signedPair ∧ candidateDigest = signedDigest ∧
         messageHash (input candidatePair) = some signedDigest ∧
         messageHash (input signedPair) = some signedDigest) := by
-  classical
   rcases same_payload_or_first_merge_or_earlier height address step honest settled
     accepted bounded antichain signed digits signedAccepted candidateAccepted values reaches with
     ⟨sameDigits, sameValues⟩ | merge | earlier
-  · have sameParse : decode candidateDigest = some signed :=
-      candidateParse.trans (congrArg some sameDigits)
-    have sameDigest : candidateDigest = signedDigest :=
-      decodeSuccessInjective candidateDigest signedDigest signed sameParse signedParse
+  · obtain rfl : candidateDigest = signedDigest :=
+      decodeSuccessInjective _ _ signed (sameDigits ▸ candidateParse) signedParse
     by_cases samePair : candidatePair = signedPair
     · exact Or.inl (Prod.ext samePair sameValues)
-    · have distinctInputs : input candidatePair ≠ input signedPair := fun h =>
-        samePair (inputInjective h)
-      exact Or.inr (Or.inr (Or.inr ⟨distinctInputs, sameDigest,
-        by simpa only [sameDigest] using candidateHash, signedHash⟩))
+    · exact Or.inr (Or.inr (Or.inr
+        ⟨fun h => samePair (inputInjective h), rfl, candidateHash, signedHash⟩))
   · exact Or.inr (Or.inl merge)
   · exact Or.inr (Or.inr (Or.inl earlier))
 

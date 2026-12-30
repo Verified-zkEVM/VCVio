@@ -75,7 +75,8 @@ open OracleSpec OracleComp
 
 namespace SignatureAlg
 
-variable {ι ι' : Type} {spec : OracleSpec ι} {spec' : OracleSpec ι'} {M PK SK SK' S Sec : Type}
+variable {ι : Type*} {ι' : Type*} {spec : OracleSpec ι} {spec' : OracleSpec ι'}
+  {M PK SK SK' S Sec : Type}
 
 /-- The transcript of one execution of the unforgeability experiment: the key pair, the signing
 oracle's log of queried messages and returned signatures, the forgery, and whether it verifies. -/

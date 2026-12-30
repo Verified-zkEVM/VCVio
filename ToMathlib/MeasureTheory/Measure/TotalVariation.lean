@@ -56,7 +56,7 @@ is `Measure.two_mul_statEDist_eq_etvDist_add_absDiff`,
 `2 * μ.statEDist ν = MeasureTheory.etvDist μ ν + ENNReal.absDiff (μ Set.univ) (ν Set.univ)`.
 -/
 protected noncomputable def statEDist (μ ν : Measure α) : ℝ≥0∞ :=
-  ⨆ s : {s : Set α // MeasurableSet s}, ENNReal.absDiff (μ s.1) (ν s.1)
+  ⨆ s : {s : Set α // MeasurableSet s}, ENNReal.absDiff (μ s.val) (ν s.val)
 
 /-- The real-valued statistical distance, `(μ.statEDist ν).toReal`; see `Measure.statEDist`.
 On probability measures it is half of Mathlib's `MeasureTheory.tvDist`. -/
@@ -80,11 +80,11 @@ theorem statEDist_nonneg (μ ν : Measure α) : 0 ≤ μ.statEDist ν := bot_le
 theorem statEDist_triangle (μ ν κ : Measure α) :
     μ.statEDist κ ≤ μ.statEDist ν + ν.statEDist κ := by
   refine iSup_le fun s => ?_
-  exact (ENNReal.absDiff_triangle (μ s.1) (ν s.1) (κ s.1)).trans
+  exact (ENNReal.absDiff_triangle (μ s.val) (ν s.val) (κ s.val)).trans
     (add_le_add (le_iSup (fun t : {t : Set α // MeasurableSet t} =>
-      ENNReal.absDiff (μ t.1) (ν t.1)) s)
+      ENNReal.absDiff (μ t.val) (ν t.val)) s)
       (le_iSup (fun t : {t : Set α // MeasurableSet t} =>
-        ENNReal.absDiff (ν t.1) (κ t.1)) s))
+        ENNReal.absDiff (ν t.val) (κ t.val)) s))
 
 @[simp]
 theorem statEDist_eq_zero_iff {μ ν : Measure α} : μ.statEDist ν = 0 ↔ μ = ν := by
@@ -109,8 +109,8 @@ private theorem absDiff_le_one {a b : ℝ≥0∞} (ha : a ≤ 1) (hb : b ≤ 1) 
 theorem statEDist_le_one (μ ν : Measure α)
     (hμ : μ Set.univ ≤ 1) (hν : ν Set.univ ≤ 1) : μ.statEDist ν ≤ 1 := by
   refine iSup_le fun s => absDiff_le_one ?_ ?_
-  · exact (measure_mono (Set.subset_univ s.1)).trans hμ
-  · exact (measure_mono (Set.subset_univ s.1)).trans hν
+  · exact (measure_mono (Set.subset_univ s.val)).trans hμ
+  · exact (measure_mono (Set.subset_univ s.val)).trans hν
 
 theorem statEDist_ne_top (μ ν : Measure α)
     (hμ : μ Set.univ ≤ 1) (hν : ν Set.univ ≤ 1) : μ.statEDist ν ≠ ⊤ :=
@@ -140,16 +140,16 @@ theorem statEDist_le_one_sub_of_le {μ ν c : Measure α} [IsProbabilityMeasure 
       ← Measure.sub_apply MeasurableSet.univ hρ]
     exact measure_mono (Set.subset_univ T)
   refine iSup_le fun T => ?_
-  have hcT : c T.1 ≠ ⊤ := measure_ne_top c T.1
-  have hμT : μ T.1 = c T.1 + (μ T.1 - c T.1) :=
-    (add_tsub_cancel_of_le (Measure.le_iff'.mp hμ T.1)).symm
-  have hνT : ν T.1 = c T.1 + (ν T.1 - c T.1) :=
-    (add_tsub_cancel_of_le (Measure.le_iff'.mp hν T.1)).symm
-  have ha := hrest hμ T.1 T.2
-  have hb := hrest hν T.1 T.2
+  have hcT : c T.val ≠ ⊤ := measure_ne_top c T.val
+  have hμT : μ T.val = c T.val + (μ T.val - c T.val) :=
+    (add_tsub_cancel_of_le (Measure.le_iff'.mp hμ T.val)).symm
+  have hνT : ν T.val = c T.val + (ν T.val - c T.val) :=
+    (add_tsub_cancel_of_le (Measure.le_iff'.mp hν T.val)).symm
+  have ha := hrest hμ T.val T.property
+  have hb := hrest hν T.val T.property
   rw [hμT, hνT, ENNReal.absDiff, ENNReal.add_sub_add_eq_sub_left hcT,
     ENNReal.add_sub_add_eq_sub_left hcT]
-  rcases le_total (μ T.1 - c T.1) (ν T.1 - c T.1) with hab | hab
+  rcases le_total (μ T.val - c T.val) (ν T.val - c T.val) with hab | hab
   · rw [tsub_eq_zero_of_le hab, zero_add]
     exact tsub_le_self.trans hb
   · rw [tsub_eq_zero_of_le hab, add_zero]
@@ -159,8 +159,8 @@ theorem statEDist_le_one_sub_of_le {μ ν c : Measure α} [IsProbabilityMeasure 
 theorem statEDist_map_le (μ ν : Measure α) (f : α → β) (hf : Measurable f) :
     (μ.map f).statEDist (ν.map f) ≤ μ.statEDist ν := by
   refine iSup_le fun s => ?_
-  rw [Measure.map_apply hf s.2, Measure.map_apply hf s.2]
-  exact absDiff_apply_le_statEDist μ ν (s.2.preimage hf)
+  rw [Measure.map_apply hf s.property, Measure.map_apply hf s.property]
+  exact absDiff_apply_le_statEDist μ ν (s.property.preimage hf)
 
 @[simp]
 theorem statDist_self (μ : Measure α) : μ.statDist μ = 0 := by
@@ -210,8 +210,8 @@ theorem statDist_punit (μ ν : Measure PUnit) [IsFiniteMeasure μ] [IsFiniteMea
   have hetv : μ.statEDist ν = ENNReal.absDiff (μ {PUnit.unit}) (ν {PUnit.unit}) := by
     apply le_antisymm
     · refine iSup_le fun s => ?_
-      by_cases hunit : PUnit.unit ∈ s.1
-      · have hs : s.1 = Set.univ := by
+      by_cases hunit : PUnit.unit ∈ s.val
+      · have hs : s.val = Set.univ := by
           apply Set.eq_univ_of_forall
           intro x
           simpa [Subsingleton.elim x PUnit.unit] using hunit
@@ -220,7 +220,7 @@ theorem statDist_punit (μ ν : Measure PUnit) [IsFiniteMeasure μ] [IsFiniteMea
           ext x
           simp
         rw [hsingleton]
-      · have hs : s.1 = ∅ := by
+      · have hs : s.val = ∅ := by
           apply Set.eq_empty_iff_forall_notMem.mpr
           intro x
           simpa [Subsingleton.elim x PUnit.unit] using hunit

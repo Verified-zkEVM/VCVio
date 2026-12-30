@@ -151,7 +151,8 @@ def hidingAdv : TimeLockPuzzle.HidingAdversary spec (Puzzle 2 S L Salt) Plaintex
 /-- The adversary makes no preprocessing query and one round of one point; the challenge is
 free. -/
 lemma hidingAdv_isQueryBound : hidingAdv.IsQueryBound 0 (6, 1) :=
-  ⟨trivial, fun _ _ => (isOnlineQueryBound_query_bind_inl_iff _ _ _).2 fun _ =>
+  ⟨OracleComp.isQueryBoundP_pure _ _ _, fun _ _ =>
+    (isOnlineQueryBound_query_bind_inl_iff _ _ _).2 fun _ =>
     (isOnlineQueryBound_query_bind_inr_iff _ _ _).2
       ⟨by simp, fun _ => isOnlineQueryBound_pure _ _⟩⟩
 

@@ -78,8 +78,7 @@ theorem extractionProgram_toAlgebraic {G₁ G₂ Gₜ : Type} [Field F]
     (g₁ : G₁) (g₂ : G₂) (pk : G₁ × G₂) (hash sign : R → G₁)
     (hashRep signRep : R → F × F) (initial : List (F × F)) :
     (fun a =>
-      let repr := evaluate
-        (if (a.1.value.groups false).isEmpty then [] else (a.1.coefficients false).headD []) a.2.1
+      let repr := evaluate ((a.1.coefficients false).headD []) a.2.1
       (repr.1, repr.2, a.2.2)) <$>
       LinearFunctional.extractionProgram (fun out => out.value.data)
         hash sign hashRep signRep initial

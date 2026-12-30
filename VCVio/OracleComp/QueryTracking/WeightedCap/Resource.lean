@@ -49,13 +49,10 @@ theorem resource_le (p : OracleComp spec α) (q : Nat) (s : S) {w}
   | query_bind t next ih =>
     rw [capCompOpt_query_bind] at hw
     split_ifs at hw with affordable
-    · rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hw
+    · rw [run_simulateQ_query_bind, mem_support_bind_iff] at hw
       obtain ⟨y, hy, tail⟩ := hw
-      refine (ih y.1 (q - fee t) y.2 tail).trans ?_
-      calc
-        _ ≤ (resource s + (fee t : ℕ∞)) + ((q - fee t : Nat) : ℕ∞) :=
-          add_le_add (grow t s y hy) le_rfl
-        _ = _ := by rw [add_assoc, ← Nat.cast_add, Nat.add_sub_of_le affordable]
+      grw [ih y.1 _ y.2 tail, grow t s y hy, add_assoc, ← Nat.cast_add,
+        Nat.add_sub_of_le affordable]
     · simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at hw
       subst w
       exact le_self_add

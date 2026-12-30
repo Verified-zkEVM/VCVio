@@ -261,6 +261,66 @@ lemma flagLift_run {ι : Type} {spec : OracleSpec ι} {σ : Type}
     ((flagLift impl t).run (s, b)) =
       (fun us : spec.Range t × σ => (us.1, (us.2, b))) <$> (impl t).run s := rfl
 
+/-- Forgetting the flag of a flag-lifted run recovers the run of the original handler. -/
+private lemma map_run_simulateQ_flagLift {ι : Type} {spec : OracleSpec ι} {σ α : Type}
+    (impl : QueryImpl spec (StateT σ ProbComp)) (oa : OracleComp spec α) (s : σ) (b : Bool) :
+    Prod.map id (Prod.fst : σ × Bool → σ) <$> (simulateQ (flagLift impl) oa).run (s, b) =
+      (simulateQ impl oa).run s := by
+  refine OracleComp.map_run_simulateQ_eq_of_query_map_eq (flagLift impl) impl
+    (Prod.fst : σ × Bool → σ) (fun t sb => ?_) oa (s, b)
+  rw [flagLift_run, Functor.map_map]
+  simp only [Prod.map, id_eq, Prod.mk.eta, id_map']
+
+/-- A flag-lifted run started with the flag unset ends with the flag unset. -/
+private lemma prEvent_run_simulateQ_flagLift_eq_zero {ι : Type} {spec : OracleSpec ι}
+    {σ α : Type} (impl : QueryImpl spec (StateT σ ProbComp)) (oa : OracleComp spec α) (s : σ) :
+    Pr{let z ← (simulateQ (flagLift impl) oa).run (s, false)}[z.2.2 = true] = 0 := by
+  refine prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hbad => ?_
+  have hinv : ∀ y ∈ support ((simulateQ (flagLift impl) oa).run (s, false)),
+      y.2.2 = false := by
+    refine OracleComp.simulateQ_run_preserves_inv_of_query (flagLift impl)
+      (fun s : σ × Bool => s.2 = false) (fun t s hs y hy => ?_) oa (s, false) rfl
+    rw [flagLift_run, support_map] at hy
+    obtain ⟨us, -, rfl⟩ := hy
+    exact hs
+  rw [hinv z hz] at hbad
+  exact absurd hbad (by decide)
+
+open OracleComp.ProgramLogic.Relational in
+/-- Let two handlers agree on every uncharged query and differ in total variation by at most
+`querySlack s` on a charged query answered from state `s`. Then the runs of a computation with at
+most `queryBudget` charged queries differ by at most the expected accumulated slack of the first
+run. -/
+private lemma measureETVDist_simulateQ_run_le_expectedQuerySlack_flagLift
+    {ι : Type} {spec : OracleSpec ι} {σ α : Type} [MeasurableSpace (α × σ)]
+    (impl₁ impl₂ : QueryImpl spec (StateT σ ProbComp))
+    (chargedQuery : spec.Domain → Prop) [DecidablePred chargedQuery] (querySlack : σ → ℝ≥0∞)
+    (h_step_charged : ∀ t, chargedQuery t → ∀ s : σ,
+      letI : MeasurableSpace (spec.Range t × σ) := ⊤
+      measureETVDist ((impl₁ t).run s) ((impl₂ t).run s) ≤ querySlack s)
+    (h_step_uncharged : ∀ t, ¬ chargedQuery t → ∀ s : σ, (impl₁ t).run s = (impl₂ t).run s)
+    (oa : OracleComp spec α) {queryBudget : ℕ} (h_qb : oa.IsQueryBoundP chargedQuery queryBudget)
+    (s : σ) :
+    measureETVDist ((simulateQ impl₁ oa).run s) ((simulateQ impl₂ oa).run s) ≤
+      expectedQuerySlack (flagLift impl₁) chargedQuery querySlack oa queryBudget (s, false) := by
+  let : MeasurableSpace (α × σ × Bool) := ⊤
+  have h_bridge := measureETVDist_simulateQ_run_le_expectedQuerySlack_add_prEvent_bad
+    (flagLift impl₁) (flagLift impl₂) chargedQuery querySlack
+    (fun t ht s => by
+      let : MeasurableSpace (spec.Range t × σ) := ⊤
+      let : MeasurableSpace (spec.Range t × σ × Bool) := ⊤
+      rw [flagLift_run, flagLift_run]
+      exact (measureETVDist_map_le _ _ _ Measurable.of_discrete).trans (h_step_charged t ht s))
+    (fun t ht s => by rw [flagLift_run, flagLift_run, h_step_uncharged t ht s])
+    (fun t p hp2 z hz => by
+      rw [flagLift_run, support_map] at hz
+      obtain ⟨us, -, rfl⟩ := hz
+      exact hp2)
+    oa h_qb (s, false)
+  rw [prEvent_run_simulateQ_flagLift_eq_zero, add_zero] at h_bridge
+  rw [← map_run_simulateQ_flagLift impl₁ oa s false, ← map_run_simulateQ_flagLift impl₂ oa s false]
+  exact (measureETVDist_map_le _ _ _ Measurable.of_discrete).trans h_bridge
+
 /-- Transport a predicate-targeted query bound across a (propositionally equal) choice of
 predicate and `DecidablePred` instance. The predicate is allowed to differ by its match
 auxiliary (which arises when the same matches-notation is elaborated in different
@@ -318,104 +378,52 @@ lemma sum_natCast_mul_pow_le_sq_sum_pow (p : ℝ) (hp0 : 0 ≤ p) (m : ℕ) :
   rw [hP, Finset.mem_product, Finset.mem_range, Finset.mem_range]
   omega
 
-/-- Hop G₀ → G₁ (Sign → Prog) at a fixed key with capped signing. Write
-`S = ∑ j ∈ Finset.range maxAttempts, p_abort ^ j`. Replacing the caching hash with
-overwrite reprogramming for every signing attempt costs at most
-`qS * ε * (qS + 1) / 2 * S ^ 2 + qS * (qH + 1) * ε * S`.
-
-Each new commitment collides with a cache of size `r` with probability at most `r * ε`.
-The sum `S` bounds the expected number of attempts per signing query. The weighted
-sum `∑ j < maxAttempts, j * p_abort ^ j` accounts for collisions within that query. The
-expected-slack lemma `measureETVDist_simulateQ_run_le_expectedQuerySlack_add_prEvent_bad`
-accounts for earlier queries' contribution to the cache. The arithmetic bound
-`sum_natCast_mul_pow_le_sq_sum_pow` bounds the weighted sum by `S ^ 2`. -/
-lemma prEvent_hybridExpAtKey_real_le_prog_bounded
-    (qS qH : ℕ) (ε p_abort : ℝ) (hp₀ : 0 ≤ p_abort)
-    (hQ : ∀ pk, FiatShamir.signHashQueryBound M
-      (S' := Option (Commit × Resp)) (oa := adv.main pk) qS qH)
-    (pk : Stmt) (sk : Wit)
+/-- One signing query answered by the reprogramming loop and by the real signer, from the same
+cache, differs in total variation by at most `signCollisionBound` at the size of that cache. -/
+private lemma measureETVDist_hybridSignImpl_run_progSignBody_realSignBody_le
+    [MeasurableSpace (Option (Commit × Resp) × (M × Commit →ₒ Chal).QueryCache × List M)]
+    (pk : Stmt) (sk : Wit) {ε p_abort : ℝ}
     (hGuess : ∀ cm : Commit,
       Pr{let x ← Prod.fst <$> ids.commit pk sk}[x = cm] ≤ ENNReal.ofReal ε)
-    (hAbort : Pr{let x ← ids.honestExecution pk sk}[x = none] ≤ ENNReal.ofReal p_abort) :
-    Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
-        (realSignBody ids M maxAttempts pk sk) pk)}[x = true] ≤
-      Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
-          (progSignBody ids M pk sk · maxAttempts) pk)}[x = true] +
-        ENNReal.ofReal (qS * ε * (qS + 1) / 2 *
-          (∑ j ∈ Finset.range maxAttempts, p_abort ^ j) ^ 2 +
-          qS * (qH + 1) * ε * (∑ j ∈ Finset.range maxAttempts, p_abort ^ j)) := by
-  classical
-  set σ := (M × Commit →ₒ Chal).QueryCache × List M with hσ
-  -- The combined cache-level handlers for the two games.
-  set implReal : QueryImpl ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp)))
-      (StateT σ ProbComp) :=
-    hybridBaseImpl (Commit := Commit) (Chal := Chal) M +
-      hybridSignImpl M (realSignBody ids M maxAttempts pk sk) with himplReal
+    (hAbort : Pr{let x ← ids.honestExecution pk sk}[x = none] ≤ ENNReal.ofReal p_abort)
+    (msg : M) (s : (M × Commit →ₒ Chal).QueryCache × List M) :
+    measureETVDist ((hybridSignImpl M (progSignBody ids M pk sk · maxAttempts) msg).run s)
+        ((hybridSignImpl M (realSignBody ids M maxAttempts pk sk) msg).run s) ≤
+      signCollisionBound ε p_abort maxAttempts (QueryCache.enncard s.1) := by
+  let : MeasurableSpace (Option (Commit × Resp) × (M × Commit →ₒ Chal).QueryCache) := ⊤
+  obtain ⟨c, l⟩ := s
+  -- Both signing runs are a single (shared) map over the corresponding cache-level signing
+  -- body, so the map drops out of the total variation distance.
+  rw [hybridSignImpl_run, hybridSignImpl_run]
+  refine le_trans ((measureETVDist_map_le _ _ _ Measurable.of_discrete).trans
+    (le_of_eq (measureETVDist_comm _ _))) ?_
+  exact measureETVDist_run_fsAbortSignLoop_progSignBody_le
+    ids M pk sk msg hGuess hAbort maxAttempts c
+
+/-- If each signing query of the reprogramming hybrid costs `ζ + |cache| * β`, the expected cost
+accumulated from the empty cache is at most
+`qS * ζ + (qS * qH + qS.choose 2 * ∑ a < maxAttempts, p_abort ^ a) * β`. A signing query adds at
+most `∑ a < maxAttempts, p_abort ^ a` cache entries in expectation, and a hash query at most one. -/
+private lemma expectedQuerySlack_flagLift_progSignBody_le {α : Type}
+    (pk : Stmt) (sk : Wit) {p_abort : ℝ}
+    (hAbort : Pr{let x ← ids.honestExecution pk sk}[x = none] ≤ ENNReal.ofReal p_abort)
+    (ζ β : ℝ≥0∞)
+    (oa : OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))) α)
+    {qS qH : ℕ} (hQ : FiatShamir.signHashQueryBound M
+      (S' := Option (Commit × Resp)) (oa := oa) qS qH) :
+    OracleComp.ProgramLogic.Relational.expectedQuerySlack
+        (flagLift (hybridBaseImpl (Commit := Commit) (Chal := Chal) M +
+          hybridSignImpl M (progSignBody ids M pk sk · maxAttempts)))
+        (· matches .inr _) (fun s => ζ + QueryCache.enncard s.1 * β) oa qS ((∅, []), false) ≤
+      (qS : ℝ≥0∞) * ζ + ((qS : ℝ≥0∞) * (qH : ℝ≥0∞) +
+        (qS.choose 2 : ℝ≥0∞) * ∑ a ∈ Finset.range maxAttempts, ENNReal.ofReal p_abort ^ a) * β := by
+  set σ := (M × Commit →ₒ Chal).QueryCache × List M
   set implProg : QueryImpl ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp)))
       (StateT σ ProbComp) :=
     hybridBaseImpl (Commit := Commit) (Chal := Chal) M +
       hybridSignImpl M (progSignBody ids M pk sk · maxAttempts) with himplProg
   set R : σ → ℝ≥0∞ := fun s => QueryCache.enncard s.1 with hR
-  set ζ : ℝ≥0∞ := ENNReal.ofReal ε *
-    ∑ a ∈ Finset.range maxAttempts, (a : ℝ≥0∞) * ENNReal.ofReal p_abort ^ a with hζ
-  set β : ℝ≥0∞ := ENNReal.ofReal ε *
-    ∑ a ∈ Finset.range maxAttempts, ENNReal.ofReal p_abort ^ a with hβ
-  set g : ℝ≥0∞ := ∑ a ∈ Finset.range maxAttempts, ENNReal.ofReal p_abort ^ a with hg
-  set querySlack : σ → ℝ≥0∞ := fun s => ζ + R s * β with hquerySlack
-  -- The per-charged-query TV slack: real-vs-prog within a single signing query.
-  have h_step_tv_charged : ∀ (t : ((unifSpec + (M × Commit →ₒ Chal)) +
-        (M →ₒ Option (Commit × Resp))).Domain), (· matches .inr _) t → ∀ (s : σ),
-      letI : MeasurableSpace (((unifSpec + (M × Commit →ₒ Chal)) +
-        (M →ₒ Option (Commit × Resp))).Range t × σ × Bool) := ⊤
-      measureETVDist ((flagLift implProg t).run (s, false))
-          ((flagLift implReal t).run (s, false)) ≤ querySlack s := by
-    rintro (t' | msg) hc s
-    · exact absurd hc (by simp)
-    let : MeasurableSpace (((unifSpec + (M × Commit →ₒ Chal)) +
-      (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg) × σ × Bool) := ⊤
-    let : MeasurableSpace (Option (Commit × Resp) × (M × Commit →ₒ Chal).QueryCache) := ⊤
-    rcases s with ⟨c, l⟩
-    -- Both flag-lifted signing runs are a single (shared, injective) map over the
-    -- corresponding cache-level signing body; the map drops out of the TV distance,
-    -- and the body-level TV is the proven `signCollisionBound`.
-    have hrunProg : (flagLift implProg (Sum.inr msg)).run ((c, l), false) =
-        (fun x : Option (Commit × Resp) × (M × Commit →ₒ Chal).QueryCache =>
-          (x.1, ((x.2, msg :: l), false))) <$>
-            (progSignBody ids M pk sk msg maxAttempts).run c := by
-      rw [flagLift_run, himplProg, QueryImpl.add_apply_inr]
-      change (fun us => (us.1, us.2, false)) <$>
-          ((fun ac : Option (Commit × Resp) × (M × Commit →ₒ Chal).QueryCache =>
-            (ac.1, (ac.2, msg :: l))) <$> (progSignBody ids M pk sk msg maxAttempts).run c) = _
-      rw [Functor.map_map]
-    have hrunReal : (flagLift implReal (Sum.inr msg)).run ((c, l), false) =
-        (fun x : Option (Commit × Resp) × (M × Commit →ₒ Chal).QueryCache =>
-          (x.1, ((x.2, msg :: l), false))) <$>
-            (realSignBody ids M maxAttempts pk sk msg).run c := by
-      rw [flagLift_run, himplReal, QueryImpl.add_apply_inr]
-      change (fun us => (us.1, us.2, false)) <$>
-          ((fun ac : Option (Commit × Resp) × (M × Commit →ₒ Chal).QueryCache =>
-            (ac.1, (ac.2, msg :: l))) <$> (realSignBody ids M maxAttempts pk sk msg).run c) = _
-      rw [Functor.map_map]
-    rw [hrunProg, hrunReal]
-    refine le_trans ((measureETVDist_map_le _ _ _ Measurable.of_discrete).trans
-      (le_of_eq (measureETVDist_comm _ _))) ?_
-    refine le_trans (measureETVDist_run_fsAbortSignLoop_progSignBody_le
-      ids M pk sk msg hGuess hAbort maxAttempts c) ?_
-    rw [signCollisionBound_eq, hquerySlack, hζ, hβ, hR]
-  -- Uncharged (base) queries: the two handlers coincide.
-  have h_step_eq_uncharged : ∀ (t : _), ¬ (· matches .inr _) t → ∀ (s : σ),
-      (flagLift implProg t).run (s, false) = (flagLift implReal t).run (s, false) := by
-    rintro (t' | msg) hnc s
-    · rw [flagLift_run, flagLift_run, himplProg, himplReal,
-        QueryImpl.add_apply_inl, QueryImpl.add_apply_inl]
-    · exact absurd rfl hnc
-  -- The flag is never set: monotonicity is vacuous-by-preservation.
-  have h_mono₁ : ∀ (t : _) (p : σ × Bool), p.2 = true →
-      ∀ z ∈ support ((flagLift implProg t).run p), z.2.2 = true := by
-    intro t p hp2 z hz
-    rw [flagLift_run, support_map] at hz
-    obtain ⟨us, -, rfl⟩ := hz
-    exact hp2
+  set g : ℝ≥0∞ := ∑ a ∈ Finset.range maxAttempts, ENNReal.ofReal p_abort ^ a
   -- Expected-resource hypotheses for `expectedQuerySlack_expected_resource_le`.
   have h_charged : ∀ (t : _) (p : σ × Bool), p.2 = false → (· matches .inr _) t →
       (OracleComp.ProgramLogic.wp ((flagLift implProg t).run p) fun z => R z.2.1) ≤
@@ -490,140 +498,52 @@ lemma prEvent_hybridExpAtKey_real_le_prog_bounded
       exact le_rfl
     · exact absurd rfl hng
     · exact absurd rfl hnc
-  -- The bridge: run-level total variation ≤ accumulated slack + bad-flag probability.
-  let : MeasurableSpace ((M × Option (Commit × Resp)) × σ × Bool) := ⊤
-  open OracleComp.ProgramLogic.Relational in
-  have h_bridge :
-      measureETVDist
-          ((simulateQ (flagLift implProg) (adv.main pk)).run ((∅, []), false))
-          ((simulateQ (flagLift implReal) (adv.main pk)).run ((∅, []), false))
-        ≤ expectedQuerySlack (flagLift implProg)
-            (· matches .inr _) querySlack (adv.main pk) qS (((∅, []) : σ), false)
-          + Pr{let z ← (simulateQ (flagLift implProg) (adv.main pk)).run
-                 (((∅, []) : σ), false)}[z.2.2 = true] := by
-    refine measureETVDist_simulateQ_run_le_expectedQuerySlack_add_prEvent_bad
-      (flagLift implProg) (flagLift implReal) (· matches .inr _) querySlack
-      h_step_tv_charged h_step_eq_uncharged h_mono₁ (adv.main pk)
-      (queryBudget := qS) ?_ (((∅, []) : σ), false)
-    exact isQueryBoundP_cast_pred (by funext x; rcases x with (_ | _) | _ <;> rfl) (hQ pk).1
-  -- The bad-flag probability vanishes: the flag is preserved from `false`.
-  have h_bad_zero : Pr{let z ← (simulateQ (flagLift implProg) (adv.main pk)).run
-                         (((∅, []) : σ), false)}[z.2.2 = true] = 0 := by
-    refine prEvent_eq_zero_of_forall_mem_support _ _ fun z hz hbad => ?_
-    have hinv : ∀ y ∈ support ((simulateQ (flagLift implProg) (adv.main pk)).run
-        (((∅, []) : σ), false)), y.2.2 = false := by
-      refine OracleComp.simulateQ_run_preserves_inv_of_query (flagLift implProg)
-        (fun s : σ × Bool => s.2 = false) (fun t s hs y hy => ?_) (adv.main pk)
-        (((∅, []) : σ), false) rfl
-      rw [flagLift_run, support_map] at hy
-      obtain ⟨us, -, rfl⟩ := hy
-      exact hs
-    rw [hinv z hz] at hbad
-    exact absurd hbad (by decide)
-  -- The accumulated slack is bounded by the resource estimate.
-  have h_slack_le : OracleComp.ProgramLogic.Relational.expectedQuerySlack (flagLift implProg)
-        (· matches .inr _) querySlack (adv.main pk) qS (((∅, []) : σ), false)
-      ≤ (qS : ℝ≥0∞) * ζ +
-          ((qS : ℝ≥0∞) * R ((∅, []) : σ) + (qS : ℝ≥0∞) * (qH : ℝ≥0∞)
-            + (qS.choose 2 : ℝ≥0∞) * g) * β := by
-    refine OracleComp.ProgramLogic.Relational.expectedQuerySlack_expected_resource_le
-      (flagLift implProg) (· matches .inr _) (· matches .inl (.inr _)) R ζ β g
-      h_charged h_growth h_free (adv.main pk) (qS := qS) (qH := qH) ?_ ?_ ((∅, []) : σ)
-    · exact isQueryBoundP_cast_pred (by funext x; rcases x with (_ | _) | _ <;> rfl) (hQ pk).1
-    · exact isQueryBoundP_cast_pred (by funext x; rcases x with (_ | _) | _ <;> rfl) (hQ pk).2
-  -- The flag-lifted run TV is bounded by the accumulated slack (the bad term vanishes).
-  set slack : ℝ≥0∞ := (qS : ℝ≥0∞) * ζ +
-      ((qS : ℝ≥0∞) * R ((∅, []) : σ) + (qS : ℝ≥0∞) * (qH : ℝ≥0∞)
-        + (qS.choose 2 : ℝ≥0∞) * g) * β with hslack
-  have h_flag_tv : measureETVDist
-      ((simulateQ (flagLift implProg) (adv.main pk)).run ((∅, []), false))
-      ((simulateQ (flagLift implReal) (adv.main pk)).run ((∅, []), false)) ≤ slack := by
-    refine le_trans h_bridge ?_
-    rw [h_bad_zero, add_zero]
-    exact h_slack_le
-  -- Project the flag away: the flag-lifted runs map onto the (unflagged) hybrid runs.
-  have hprojP : ∀ (t : _) (sb : σ × Bool),
-      Prod.map id (Prod.fst : σ × Bool → σ) <$> (flagLift implProg t).run sb =
-        (implProg t).run sb.1 := by
-    intro t sb
-    rw [flagLift_run, Functor.map_map]
-    simp only [Prod.map, id_eq, Prod.mk.eta, id_map']
-  have hprojR : ∀ (t : _) (sb : σ × Bool),
-      Prod.map id (Prod.fst : σ × Bool → σ) <$> (flagLift implReal t).run sb =
-        (implReal t).run sb.1 := by
-    intro t sb
-    rw [flagLift_run, Functor.map_map]
-    simp only [Prod.map, id_eq, Prod.mk.eta, id_map']
-  have hrunProj_P : (simulateQ implProg (adv.main pk)).run (∅, []) =
-      Prod.map id (Prod.fst : σ × Bool → σ) <$>
-        (simulateQ (flagLift implProg) (adv.main pk)).run ((∅, []), false) :=
-    (OracleComp.map_run_simulateQ_eq_of_query_map_eq (flagLift implProg) implProg
-      (Prod.fst : σ × Bool → σ) hprojP (adv.main pk) ((∅, []), false)).symm
-  have hrunProj_R : (simulateQ implReal (adv.main pk)).run (∅, []) =
-      Prod.map id (Prod.fst : σ × Bool → σ) <$>
-        (simulateQ (flagLift implReal) (adv.main pk)).run ((∅, []), false) :=
-    (OracleComp.map_run_simulateQ_eq_of_query_map_eq (flagLift implReal) implReal
-      (Prod.fst : σ × Bool → σ) hprojR (adv.main pk) ((∅, []), false)).symm
-  -- Hence the unflagged run TV is also bounded by the slack.
-  let : MeasurableSpace ((M × Option (Commit × Resp)) × σ) := ⊤
-  have h_run_tv : measureETVDist
-      ((simulateQ implProg (adv.main pk)).run (∅, []))
-      ((simulateQ implReal (adv.main pk)).run (∅, [])) ≤ slack := by
-    rw [hrunProj_P, hrunProj_R]
-    exact le_trans (measureETVDist_map_le _ _ _ Measurable.of_discrete) h_flag_tv
-  -- Lift the run-level bound to the games through the shared verification continuation.
-  have h_games_tv : measureETVDist
-      (hybridExpAtKey ids hr M maxAttempts adv (realSignBody ids M maxAttempts pk sk) pk)
-      (hybridExpAtKey ids hr M maxAttempts adv
-        (progSignBody ids M pk sk · maxAttempts) pk) ≤ slack := by
-    rw [hybridExpAtKey_eq_run_bind, hybridExpAtKey_eq_run_bind, measureETVDist_comm]
-    refine le_trans (OracleComp.measureETVDist_bind_right_le _ _ _) ?_
-    rw [← himplProg, ← himplReal]
-    exact h_run_tv
-  -- Convert the game-level total-variation bound into the event inequality.
-  have h_prob : Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
-        (realSignBody ids M maxAttempts pk sk) pk)}[x = true] ≤
-      Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
-          (progSignBody ids M pk sk · maxAttempts) pk)}[x = true] + slack :=
-    (prEvent_le_prEvent_add_measureETVDist _ _ (· = true) Measurable.of_discrete).trans
-      (add_le_add le_rfl h_games_tv)
-  -- Close: `slack ≤ ofReal(target)` via the `ℝ≥0∞` arithmetic.
-  refine le_trans h_prob (add_le_add le_rfl ?_)
-  rw [hslack]
+  have h := OracleComp.ProgramLogic.Relational.expectedQuerySlack_expected_resource_le
+    (flagLift implProg) (· matches .inr _) (· matches .inl (.inr _)) R ζ β g
+    h_charged h_growth h_free oa (qS := qS) (qH := qH)
+    (isQueryBoundP_cast_pred (by funext x; rcases x with (_ | _) | _ <;> rfl) hQ.1)
+    (isQueryBoundP_cast_pred (by funext x; rcases x with (_ | _) | _ <;> rfl) hQ.2)
+    ((∅, []) : σ)
   -- The starting cache is empty, so the resource base `R ∅` vanishes.
   have hR0 : R ((∅, []) : σ) = 0 := by rw [hR]; exact QueryCache.enncard_empty
-  rw [hR0]
+  rwa [hR0, mul_zero, zero_add] at h
+
+/-- The slack of `qS` signing and `qH` hash queries, with guessing bound `ε` and abort bound `p`
+per attempt, is at most `qS * ε * (qS + 1) / 2 * S ^ 2 + qS * (qH + 1) * ε * S` for the truncated
+geometric sum `S = ∑ j < n, p ^ j`. -/
+private lemma signSlack_le_ofReal_sum_pow (qS qH n : ℕ) (ε p : ℝ) (hp₀ : 0 ≤ p) :
+    (qS : ℝ≥0∞) * (ENNReal.ofReal ε *
+        ∑ a ∈ Finset.range n, (a : ℝ≥0∞) * ENNReal.ofReal p ^ a) +
+      ((qS : ℝ≥0∞) * (qH : ℝ≥0∞) +
+        (qS.choose 2 : ℝ≥0∞) * ∑ a ∈ Finset.range n, ENNReal.ofReal p ^ a) *
+          (ENNReal.ofReal ε * ∑ a ∈ Finset.range n, ENNReal.ofReal p ^ a) ≤
+      ENNReal.ofReal (qS * ε * (qS + 1) / 2 * (∑ j ∈ Finset.range n, p ^ j) ^ 2 +
+        qS * (qH + 1) * ε * (∑ j ∈ Finset.range n, p ^ j)) := by
   rcases lt_or_ge ε 0 with hε | hε
-  · -- `ε < 0`: the `ofReal ε` factors collapse `ζ` and `β` to `0`.
+  · -- `ε < 0`: the `ofReal ε` factors vanish.
     have h0 : ENNReal.ofReal ε = 0 := ENNReal.ofReal_eq_zero.mpr hε.le
-    have hζ0 : ζ = 0 := by rw [hζ, h0, zero_mul]
-    have hβ0 : β = 0 := by rw [hβ, h0, zero_mul]
-    rw [hζ0, hβ0, mul_zero, mul_zero, zero_add]
+    rw [h0, zero_mul, zero_mul, mul_zero, mul_zero, zero_add]
     exact bot_le
   · -- Main case: convert the `ℝ≥0∞` slack into `ofReal` of a real expression.
-    set S : ℝ := ∑ a ∈ Finset.range maxAttempts, p_abort ^ a with hSdef
-    set Tm : ℝ := ∑ a ∈ Finset.range maxAttempts, (a : ℝ) * p_abort ^ a with hTdef
+    set S : ℝ := ∑ a ∈ Finset.range n, p ^ a with hSdef
+    set Tm : ℝ := ∑ a ∈ Finset.range n, (a : ℝ) * p ^ a with hTdef
     have hSnn : 0 ≤ S := Finset.sum_nonneg fun a _ => pow_nonneg hp₀ a
     have hTnn : 0 ≤ Tm :=
       Finset.sum_nonneg fun a _ => mul_nonneg (Nat.cast_nonneg a) (pow_nonneg hp₀ a)
-    have hg_eq : g = ENNReal.ofReal S := by
-      rw [hg, hSdef, ENNReal.ofReal_sum_of_nonneg (fun a _ => pow_nonneg hp₀ a)]
+    have hSsum : (∑ a ∈ Finset.range n, ENNReal.ofReal p ^ a) = ENNReal.ofReal S := by
+      rw [hSdef, ENNReal.ofReal_sum_of_nonneg (fun a _ => pow_nonneg hp₀ a)]
       exact Finset.sum_congr rfl fun a _ => by rw [← ENNReal.ofReal_pow hp₀]
-    have hTsum : (∑ a ∈ Finset.range maxAttempts, (a : ℝ≥0∞) * ENNReal.ofReal p_abort ^ a)
+    have hTsum : (∑ a ∈ Finset.range n, (a : ℝ≥0∞) * ENNReal.ofReal p ^ a)
         = ENNReal.ofReal Tm := by
       rw [hTdef, ENNReal.ofReal_sum_of_nonneg
         (fun a _ => mul_nonneg (Nat.cast_nonneg a) (pow_nonneg hp₀ a))]
       exact Finset.sum_congr rfl fun a _ => by
         rw [ENNReal.ofReal_mul (Nat.cast_nonneg a), ← ENNReal.ofReal_pow hp₀,
           ENNReal.ofReal_natCast]
-    have hζ_eq : ζ = ENNReal.ofReal (ε * Tm) := by
-      rw [hζ, hTsum, ← ENNReal.ofReal_mul hε]
-    have hβ_eq : β = ENNReal.ofReal (ε * S) := by
-      rw [hβ, hg_eq, ← ENNReal.ofReal_mul hε]
     -- The squared geometric sum bounds the weighted sum.
     have hTS : Tm ≤ S ^ 2 := by
-      rw [hTdef, hSdef]; exact sum_natCast_mul_pow_le_sq_sum_pow p_abort hp₀ maxAttempts
-    rw [hζ_eq, hβ_eq, hg_eq, mul_zero, zero_add,
+      rw [hTdef, hSdef]; exact sum_natCast_mul_pow_le_sq_sum_pow p hp₀ n
+    rw [hTsum, hSsum, ← ENNReal.ofReal_mul hε, ← ENNReal.ofReal_mul hε,
       show (qS : ℝ≥0∞) = ENNReal.ofReal qS from (ENNReal.ofReal_natCast qS).symm,
       show (qH : ℝ≥0∞) = ENNReal.ofReal qH from (ENNReal.ofReal_natCast qH).symm,
       show (qS.choose 2 : ℝ≥0∞) = ENNReal.ofReal (qS.choose 2) from
@@ -645,6 +565,74 @@ lemma prEvent_hybridExpAtKey_real_le_prog_bounded
       _ ≤ qS * ε * (qS + 1) / 2 * S ^ 2 + qS * (qH + 1) * ε * S := by
             gcongr
             exact le_add_of_nonneg_right zero_le_one
+
+/-- Hop G₀ → G₁ (Sign → Prog) at a fixed key with capped signing. Write
+`S = ∑ j ∈ Finset.range maxAttempts, p_abort ^ j`. Replacing the caching hash with
+overwrite reprogramming for every signing attempt costs at most
+`qS * ε * (qS + 1) / 2 * S ^ 2 + qS * (qH + 1) * ε * S`.
+
+Each new commitment collides with a cache of size `r` with probability at most `r * ε`.
+The sum `S` bounds the expected number of attempts per signing query. The weighted
+sum `∑ j < maxAttempts, j * p_abort ^ j` accounts for collisions within that query. The
+expected-slack lemma `measureETVDist_simulateQ_run_le_expectedQuerySlack_add_prEvent_bad`
+accounts for earlier queries' contribution to the cache. The arithmetic bound
+`sum_natCast_mul_pow_le_sq_sum_pow` bounds the weighted sum by `S ^ 2`. -/
+lemma prEvent_hybridExpAtKey_real_le_prog_bounded
+    (qS qH : ℕ) (ε p_abort : ℝ) (hp₀ : 0 ≤ p_abort)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound M
+      (S' := Option (Commit × Resp)) (oa := adv.main pk) qS qH)
+    (pk : Stmt) (sk : Wit)
+    (hGuess : ∀ cm : Commit,
+      Pr{let x ← Prod.fst <$> ids.commit pk sk}[x = cm] ≤ ENNReal.ofReal ε)
+    (hAbort : Pr{let x ← ids.honestExecution pk sk}[x = none] ≤ ENNReal.ofReal p_abort) :
+    Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
+        (realSignBody ids M maxAttempts pk sk) pk)}[x = true] ≤
+      Pr{let x ← (hybridExpAtKey ids hr M maxAttempts adv
+          (progSignBody ids M pk sk · maxAttempts) pk)}[x = true] +
+        ENNReal.ofReal (qS * ε * (qS + 1) / 2 *
+          (∑ j ∈ Finset.range maxAttempts, p_abort ^ j) ^ 2 +
+          qS * (qH + 1) * ε * (∑ j ∈ Finset.range maxAttempts, p_abort ^ j)) := by
+  let : MeasurableSpace ((M × Option (Commit × Resp)) ×
+    (M × Commit →ₒ Chal).QueryCache × List M) := ⊤
+  -- The handlers agree on base queries, and on a signing query they differ by at most the
+  -- collision budget at the current cache size.
+  have h_run_tv : measureETVDist
+      ((simulateQ (hybridBaseImpl (Commit := Commit) (Chal := Chal) M +
+        hybridSignImpl M (progSignBody ids M pk sk · maxAttempts)) (adv.main pk)).run (∅, []))
+      ((simulateQ (hybridBaseImpl (Commit := Commit) (Chal := Chal) M +
+        hybridSignImpl M (realSignBody ids M maxAttempts pk sk)) (adv.main pk)).run (∅, [])) ≤
+      ENNReal.ofReal (qS * ε * (qS + 1) / 2 *
+          (∑ j ∈ Finset.range maxAttempts, p_abort ^ j) ^ 2 +
+          qS * (qH + 1) * ε * (∑ j ∈ Finset.range maxAttempts, p_abort ^ j)) := by
+    refine (measureETVDist_simulateQ_run_le_expectedQuerySlack_flagLift _ _ (· matches .inr _)
+      (fun s => signCollisionBound ε p_abort maxAttempts (QueryCache.enncard s.1))
+      ?_ ?_ (adv.main pk) (queryBudget := qS) ?_ (∅, [])).trans ?_
+    · rintro (t' | msg) hc s
+      · exact absurd hc (by simp)
+      · let : MeasurableSpace (Option (Commit × Resp) ×
+          (M × Commit →ₒ Chal).QueryCache × List M) := ⊤
+        exact measureETVDist_hybridSignImpl_run_progSignBody_realSignBody_le
+          ids M maxAttempts pk sk hGuess hAbort msg s
+    · rintro (t' | msg) hnc s
+      · rw [QueryImpl.add_apply_inl, QueryImpl.add_apply_inl]
+      · exact absurd rfl hnc
+    · exact isQueryBoundP_cast_pred (by funext x; rcases x with (_ | _) | _ <;> rfl) (hQ pk).1
+    · simp only [signCollisionBound_eq]
+      exact (expectedQuerySlack_flagLift_progSignBody_le ids M maxAttempts pk sk hAbort _ _
+        (adv.main pk) (hQ pk)).trans (signSlack_le_ofReal_sum_pow qS qH maxAttempts ε p_abort hp₀)
+  -- Lift the run-level bound to the games through the shared verification continuation.
+  have h_games_tv : measureETVDist
+      (hybridExpAtKey ids hr M maxAttempts adv (realSignBody ids M maxAttempts pk sk) pk)
+      (hybridExpAtKey ids hr M maxAttempts adv
+        (progSignBody ids M pk sk · maxAttempts) pk) ≤
+      ENNReal.ofReal (qS * ε * (qS + 1) / 2 *
+          (∑ j ∈ Finset.range maxAttempts, p_abort ^ j) ^ 2 +
+          qS * (qH + 1) * ε * (∑ j ∈ Finset.range maxAttempts, p_abort ^ j)) := by
+    rw [hybridExpAtKey_eq_run_bind, hybridExpAtKey_eq_run_bind, measureETVDist_comm]
+    exact le_trans (OracleComp.measureETVDist_bind_right_le _ _ _) h_run_tv
+  -- Convert the game-level total-variation bound into the event inequality.
+  exact (prEvent_le_prEvent_add_measureETVDist _ _ (· = true) Measurable.of_discrete).trans
+    (add_le_add le_rfl h_games_tv)
 
 /-- Hop G₀ → G₁ with the cap-independent geometric estimate for `p_abort < 1`. -/
 lemma prEvent_hybridExpAtKey_real_le_prog

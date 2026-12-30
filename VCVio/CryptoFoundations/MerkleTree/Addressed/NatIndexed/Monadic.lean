@@ -155,13 +155,8 @@ theorem treeM_natural (F : m →ᵐ n)
     (hleaf : ∀ i, F (leafₘ i) = leafₙ i)
     (hhash : ∀ h i l r, F (hashₘ h i l r) = hashₙ h i l r)
     (z t : ℕ) :
-    F (treeM leafₘ hashₘ z t) = treeM leafₙ hashₙ z t := by
-  unfold treeM
-  apply buildMerkleTreeAddressedM_natural
-  · intro i
-    exact hleaf _
-  · intro a l r
-    exact hhash _ _ l r
+    F (treeM leafₘ hashₘ z t) = treeM leafₙ hashₙ z t :=
+  buildMerkleTreeAddressedM_natural F _ _ _ _ (fun _ => hleaf _) (fun _ => hhash _ _)
 
 /-- Direct root computation commutes with any monad morphism mapping its callbacks
 pointwise. -/
@@ -173,9 +168,8 @@ theorem merkleRootM_natural (F : m →ᵐ n)
     (z t : ℕ) :
     F (merkleRootM leafₘ hashₘ z t) = merkleRootM leafₙ hashₙ z t := by
   induction z generalizing t with
-  | zero => simpa [merkleRootM] using hleaf t
-  | succ z ih =>
-      simp [merkleRootM, F.mmap_bind, ih, hhash]
+  | zero => exact hleaf t
+  | succ z ih => simp [merkleRootM, F.mmap_bind, ih, hhash]
 
 /-- Streaming authentication-path construction commutes with any monad morphism mapping its
 callbacks pointwise. -/
@@ -212,11 +206,8 @@ theorem climbM_natural (F : m →ᵐ n)
     (hashₘ : ℕ → ℕ → Y → Y → m Y) (hashₙ : ℕ → ℕ → Y → Y → n Y)
     (hhash : ∀ h i l r, F (hashₘ h i l r) = hashₙ h i l r)
     (idx : ℕ) (node : Y) (auth : List Y) :
-    F (climbM hashₘ idx node auth) = climbM hashₙ idx node auth := by
-  unfold climbM
-  apply getPutativeRootAddressedM_natural
-  intro a l r
-  exact hhash _ _ l r
+    F (climbM hashₘ idx node auth) = climbM hashₙ idx node auth :=
+  getPutativeRootAddressedM_natural F _ _ (fun _ => hhash _ _) _ _ _
 
 /-- The direct root program has exactly the effects and order of building the full tree and
 projecting its root.  This theorem deliberately orients away from materialising the full tree. -/
@@ -226,8 +217,7 @@ theorem merkleRootM_eq_map_treeM {m : Type v → Type w} [Monad m] [LawfulMonad 
       FullData.getRootValue <$> treeM leaf nodeHash z t := by
   induction z generalizing t with
   | zero => simp [merkleRootM]
-  | succ z ih =>
-      simp [merkleRootM, treeM_succ, ih]
+  | succ z ih => simp [merkleRootM, treeM_succ, ih]
 
 end Naturality
 
@@ -254,23 +244,15 @@ theorem idRun_authPathM (leaf : ℕ → Id Y)
         (fun h i l r => Id.run (nodeHash h i l r)) idx z := by
   induction z with
   | zero => rfl
-  | succ z ih =>
-      simp [authPathM, authPath_succ, ih, idRun_merkleRootM]
+  | succ z ih => simp [authPathM, authPath_succ, ih]
 
 /-- Running root recovery in `Id` recovers the canonical pure climb. -/
 @[simp]
 theorem idRun_climbM (nodeHash : ℕ → ℕ → Y → Y → Id Y)
     (idx : ℕ) (node : Y) (auth : List Y) :
     Id.run (climbM nodeHash idx node auth) =
-      climb (fun h i l r => Id.run (nodeHash h i l r)) idx node auth := by
-  unfold climbM climb nodeHashAt
-  simpa only using
-    (AddressedMerkleTree.idRun_getPutativeRootAddressedM
-      (fun a => nodeHash (a.natAddr (idx / 2 ^ auth.length)).height
-        (a.natAddr (idx / 2 ^ auth.length)).index)
-      (SkeletonLeafIndex.ofNat auth.length idx) node
-      (⟨auth.reverse, by simp⟩ :
-        List.Vector Y (SkeletonLeafIndex.ofNat auth.length idx).depth))
+      climb (fun h i l r => Id.run (nodeHash h i l r)) idx node auth :=
+  idRun_getPutativeRootAddressedM _ _ _ _
 
 end PureInterpretation
 
@@ -284,10 +266,8 @@ theorem simulateQ_treeM (impl : QueryImpl spec Id) (leaf : ℕ → OracleComp sp
     (nodeHash : ℕ → ℕ → Y → Y → OracleComp spec Y) (z t : ℕ) :
     simulateQ impl (treeM leaf nodeHash z t) =
       tree (fun i => simulateQ impl (leaf i))
-        (fun h i l r => simulateQ impl (nodeHash h i l r)) z t := by
-  unfold treeM tree
-  rw [simulateQ_buildMerkleTreeAddressedM]
-  rfl
+        (fun h i l r => simulateQ impl (nodeHash h i l r)) z t :=
+  simulateQ_buildMerkleTreeAddressedM impl _ _
 
 /-- A deterministic handler commutes with effectful root production. -/
 @[simp]
@@ -295,12 +275,9 @@ theorem simulateQ_merkleRootM (impl : QueryImpl spec Id) (leaf : ℕ → OracleC
     (nodeHash : ℕ → ℕ → Y → Y → OracleComp spec Y) (z t : ℕ) :
     simulateQ impl (merkleRootM leaf nodeHash z t) =
       merkleRoot (fun i => simulateQ impl (leaf i))
-        (fun h i l r => simulateQ impl (nodeHash h i l r)) z t := by
-  induction z generalizing t with
-  | zero => rfl
-  | succ z ih =>
-      simp only [merkleRootM, simulateQ_bind, merkleRoot_succ, ih]
-      rfl
+        (fun h i l r => simulateQ impl (nodeHash h i l r)) z t :=
+  (merkleRootM_natural (simulateQ' impl) leaf nodeHash _ _ (fun _ => rfl)
+    (fun _ _ _ _ => rfl) z t).trans (idRun_merkleRootM _ _ z t)
 
 /-- Simulating an intrinsic authentication-path program with a deterministic oracle handler
 maps its leaves and node hashes pointwise. -/
@@ -324,13 +301,9 @@ theorem simulateQ_authPathM (impl : QueryImpl spec Id) (leaf : ℕ → OracleCom
     (nodeHash : ℕ → ℕ → Y → Y → OracleComp spec Y) (idx z : ℕ) :
     simulateQ impl (authPathM leaf nodeHash idx z) =
       authPath (fun i => simulateQ impl (leaf i))
-        (fun h i l r => simulateQ impl (nodeHash h i l r)) idx z := by
-  induction z with
-  | zero => rfl
-  | succ z ih =>
-      simp only [authPathM, simulateQ_bind, simulateQ_pure, ih, simulateQ_merkleRootM]
-      rw [authPath_succ]
-      rfl
+        (fun h i l r => simulateQ impl (nodeHash h i l r)) idx z :=
+  (authPathM_natural (simulateQ' impl) leaf nodeHash _ _ (fun _ => rfl)
+    (fun _ _ _ _ => rfl) idx z).trans (idRun_authPathM _ _ idx z)
 
 /-- A deterministic handler commutes with effectful root recovery. -/
 @[simp]
@@ -338,16 +311,8 @@ theorem simulateQ_climbM (impl : QueryImpl spec Id)
     (nodeHash : ℕ → ℕ → Y → Y → OracleComp spec Y) (idx : ℕ) (node : Y)
     (auth : List Y) :
     simulateQ impl (climbM nodeHash idx node auth) =
-      climb (fun h i l r => simulateQ impl (nodeHash h i l r)) idx node auth := by
-  unfold climbM climb
-  unfold nodeHashAt
-  simpa only using
-    (simulateQ_getPutativeRootAddressedM impl
-      (fun a => nodeHash (a.natAddr (idx / 2 ^ auth.length)).height
-        (a.natAddr (idx / 2 ^ auth.length)).index)
-      (SkeletonLeafIndex.ofNat auth.length idx) node
-      (⟨auth.reverse, by simp⟩ :
-        List.Vector Y (SkeletonLeafIndex.ofNat auth.length idx).depth))
+      climb (fun h i l r => simulateQ impl (nodeHash h i l r)) idx node auth :=
+  simulateQ_getPutativeRootAddressedM impl _ _ _ _
 
 /-- Functional Merkle completeness after fixing one deterministic answer function for the whole
 honest opening computation.  This does not claim completeness under raw free-oracle evaluation,
@@ -361,9 +326,7 @@ theorem simulateQ_climbM_authPathM (impl : QueryImpl spec Id)
       climbM nodeHash idx leafValue path) =
       simulateQ impl (merkleRootM leaf nodeHash z (idx / 2 ^ z)) := by
   simp only [simulateQ_bind, simulateQ_authPathM, simulateQ_climbM, simulateQ_merkleRootM]
-  exact climb_authPath
-    (fun i => simulateQ impl (leaf i))
-    (fun h i l r => simulateQ impl (nodeHash h i l r)) idx z
+  exact climb_authPath _ _ idx z
 
 end DeterministicInterpretation
 

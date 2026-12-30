@@ -39,20 +39,14 @@ variable {S : Type} {G W E : S → Type}
 
 /-- Fresh reply handles read back exactly the supplied group values. -/
 theorem lookup_pushGroups [∀ s, Zero (G s)] (groups : Groups G) (tbl : Tbl G) (s : S) :
-    ((pushGroups groups tbl).1 s).map (lookup (pushGroups groups tbl).2 s) = groups s := by
-  apply List.ext_getElem
-  · simp [pushGroups]
-  · intro i hi hj
-    simp [pushGroups, lookup, List.getD, hj]
+    ((pushGroups groups tbl).1 s).map (lookup (pushGroups groups tbl).2 s) = groups s :=
+  List.ext_getElem (by simp [pushGroups]) fun i _ hj => by simp [pushGroups, lookup, List.getD, hj]
 
 /-- Pushing replies commutes with arbitrary sortwise maps of group values. -/
 theorem pushGroups_map (φ : (s : S) → G s → W s) (groups : Groups G) (tbl : Tbl G) :
     pushGroups (mapTbl φ groups) (mapTbl φ tbl) =
-      Prod.map id (mapTbl φ) (pushGroups groups tbl) := by
-  apply Prod.ext
-  · simp [pushGroups, mapTbl]
-  · funext s
-    simp [pushGroups, mapTbl]
+      Prod.map id (mapTbl φ) (pushGroups groups tbl) :=
+  Prod.ext (by simp [pushGroups, mapTbl]) (funext fun s => by simp [pushGroups, mapTbl])
 
 /-- Run an element-valued game request and install its reply in the handle table. -/
 @[expose, simps] def liftGame [∀ s, Zero (G s)] {Query : Type} {Reply : Query → Type}

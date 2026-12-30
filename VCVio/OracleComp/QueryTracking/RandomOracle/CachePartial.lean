@@ -146,8 +146,8 @@ unchanged, regardless of the underlying answer sampler. -/
 theorem run_simulateQ_withCaching_eq_pure_of_toPartialImpl (so : QueryImpl spec m)
     (oa : OracleComp spec α) {cache : spec.QueryCache} {a : α}
     (ha : simulateQ cache.toPartialImpl oa = some a) :
-    (simulateQ so.withCaching oa).run cache = pure (a, cache) := by
-  exact run_simulateQ_eq_pure_of_toPartialImpl_frame so.withCaching cache cache oa
+    (simulateQ so.withCaching oa).run cache = pure (a, cache) :=
+  run_simulateQ_eq_pure_of_toPartialImpl_frame so.withCaching cache cache oa
     (fun _ _ h => withCaching_run_some so h) ha
 
 end Replay
@@ -158,15 +158,9 @@ variable {ι : Type u} [DecidableEq ι] {spec : OracleSpec ι} {m : Type u → T
 /-- The final cache of a cached run extends the initial one. -/
 theorem le_snd_of_mem_support_run_simulateQ_withCaching (so : QueryImpl spec m)
     (oa : OracleComp spec α) {cache : spec.QueryCache} {z : α × spec.QueryCache}
-    (hz : z ∈ support ((simulateQ so.withCaching oa).run cache)) : cache ≤ z.2 := by
-  induction oa using OracleComp.inductionOn generalizing cache with
-  | pure x =>
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    exact hz ▸ le_rfl
-  | query_bind t k ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hz
-    obtain ⟨⟨u, c₁⟩, h₁, h₂⟩ := hz
-    exact (withCaching_cache_le so t cache _ h₁).trans (ih u h₂)
+    (hz : z ∈ support ((simulateQ so.withCaching oa).run cache)) : cache ≤ z.2 :=
+  simulateQ_run_preserves_inv_of_query _ (cache ≤ ·)
+    (fun t c h _ hy => h.trans (withCaching_cache_le so t c _ hy)) oa cache le_rfl z hz
 
 /-- The final cache of a cached run, read as a partial oracle, replays the run's output. -/
 theorem simulateQ_toPartialImpl_snd_of_mem_support_run_simulateQ_withCaching (so : QueryImpl spec m)
@@ -283,25 +277,15 @@ theorem simulateQ_toPartialImpl_snd_fst_of_mem_support_run_romImpl (oa : OracleC
     (hz : z ∈ support ((simulateQ (spec₁ + spec₂).romImpl (simulateQ (HasQuery.toQueryImpl
       (spec := spec₁) (m := OracleComp (unifSpec + (spec₁ + spec₂)))) oa)).run cache)) :
     simulateQ z.2.fst.toPartialImpl oa = some z.1 := by
-  induction oa using OracleComp.inductionOn generalizing cache with
-  | pure x =>
-    rw [simulateQ_pure, simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    exact hz ▸ rfl
-  | query_bind t k ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, simulateQ_bind, StateT.run_bind,
-      mem_support_bind_iff] at hz
-    obtain ⟨⟨u, c₁⟩, h₁, h₂⟩ := hz
-    rw [show (HasQuery.toQueryImpl (spec := spec₁)
-        (m := OracleComp (unifSpec + (spec₁ + spec₂))) t) =
-        liftM ((unifSpec + (spec₁ + spec₂)).query (.inr (.inl t))) from rfl,
-      simulateQ_spec_query] at h₁
-    have hc₁ : c₁ (.inl t) = some u :=
-      QueryImpl.withCaching_run_caches (uniformSampleImpl (spec := spec₁ + spec₂)) (.inl t)
-        cache (u, c₁) h₁
-    have hle := le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl _ h₂
-    rw [simulateQ_bind, simulateQ_spec_query, QueryCache.toPartialImpl_apply,
-      QueryCache.fst_apply, hle hc₁]
-    exact ih u h₂
+  rw [← QueryImpl.simulateQ_compose] at hz
+  refine simulateQ_toPartialImpl_of_mem_support_run_simulateQ _ (fun s => Set.Ici s.fst)
+    (fun t s w hw c hc => ?_) oa hz Set.self_mem_Ici
+  rw [QueryImpl.compose_apply, show (HasQuery.toQueryImpl (spec := spec₁)
+      (m := OracleComp (unifSpec + (spec₁ + spec₂))) t) =
+      liftM ((unifSpec + (spec₁ + spec₂)).query (.inr (.inl t))) from rfl,
+    simulateQ_spec_query] at hw
+  exact ⟨(QueryCache.fst_mono (QueryImpl.withCaching_cache_le _ _ _ _ hw)).trans hc,
+    hc (QueryImpl.withCaching_run_caches _ (Sum.inl t) _ _ hw)⟩
 
 /-- A `spec₁`-only program that makes no query satisfying `K`, issued through its query capability
 and run in the random oracle model over `spec₁ + spec₂` from a cache with no `spec₁` entry at a
@@ -314,18 +298,10 @@ theorem snd_apply_inl_eq_none_of_mem_support_run_romImpl {K : ι₁ → Prop}
       (spec := spec₁) (m := OracleComp (unifSpec + (spec₁ + spec₂)))) oa)).run cache)) :
     ∀ t, K t → z.2 (.inl t) = none := by
   intro t ht
-  have havoid : AllQueriesSatisfy
-      (simulateQ (HasQuery.toQueryImpl
-        (spec := spec₁) (m := OracleComp (unifSpec + (spec₁ + spec₂)))) oa)
-      (Sum.elim (fun _ => True) (· ≠ Sum.inl t)) := by
-    apply hoa.simulateQ
-    intro q hq
-    change AllQueriesSatisfy
-      (liftM ((unifSpec + (spec₁ + spec₂)).query (.inr (.inl q)))) _
-    simp only [allQueriesSatisfy_query_iff, Sum.elim_inr, ne_eq, Sum.inl.injEq]
-    intro heq
-    exact hq (heq ▸ ht)
-  exact (snd_apply_eq_of_mem_support_run_romImpl (.inl t) havoid hz).trans (hc t ht)
+  refine (snd_apply_eq_of_mem_support_run_romImpl (.inl t) (hoa.simulateQ fun q hq => ?_)
+    hz).trans (hc t ht)
+  change AllQueriesSatisfy (liftM ((unifSpec + (spec₁ + spec₂)).query (.inr (.inl q)))) _
+  simpa using fun h : q = t => hq (h ▸ ht)
 
 end Sum
 

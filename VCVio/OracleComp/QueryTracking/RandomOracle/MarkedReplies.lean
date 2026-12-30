@@ -48,55 +48,50 @@ theorem isPotentialStep_hasMatch (eligible : Set ι) (mark : ∀ t, spec.Range t
     IsPotentialStep (unifFwdImpl spec + spec.randomOracle) (hasMatch eligible mark)
       (fun c => ((occupiedAt eligible c).encard : ℝ≥0∞) * ε) := by
   classical
-  constructor
+  refine IsPotentialStep.passthrough_add (so := spec.randomOracle) ⟨?_, ?_⟩
   · intro t c z hz
-    have le : c ≤ z.2 := le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl
-      (liftM (OracleSpec.query t) : OracleComp (unifSpec + spec) ((unifSpec + spec).Range t))
-      (by simpa using hz)
     gcongr
-    exact occupiedAt_mono eligible le
-  · rintro (i | t) c good
-    · obtain ⟨sampler, run⟩ := exists_run_unifFwdImpl_add_randomOracle_inl (spec := spec) i c
-      exact Or.inr ⟨sampler, fun _ => c, 0, run, by simp [good], fun _ => by simp⟩
-    · cases seen : c t with
-      | some w => exact Or.inl ⟨w, c, QueryImpl.withCaching_run_some _ seen, good⟩
-      | none =>
-        have fires (w : spec.Range t) (h : hasMatch eligible mark (c.cacheQuery t w)) :
-            t ∈ eligible ∧ mark t w := by
-          obtain ⟨b, hb, v, stored, matching⟩ := h
-          by_cases same : b = t
-          · subst b
-            simp only [QueryCache.cacheQuery_self, Option.some.injEq] at stored
-            exact ⟨hb, stored ▸ matching⟩
-          · rw [QueryCache.cacheQuery_of_ne _ _ same] at stored
-            exact False.elim (good ⟨b, hb, v, stored, matching⟩)
-        have keep (w : spec.Range t) : occupiedAt eligible c ⊆
-            occupiedAt eligible (c.cacheQuery t w) := by
-          rintro b ⟨hb, cell⟩
-          by_cases same : b = t
-          · subst b
-            simp [seen] at cell
-          · exact ⟨hb, by rwa [QueryCache.cacheQuery_of_ne _ _ same]⟩
-        by_cases charge : t ∈ eligible
-        · refine Or.inr ⟨$ᵗ spec.Range t, fun w => c.cacheQuery t w, ε,
-            QueryImpl.withCaching_run_none _ seen, ?_, ?_⟩
-          · exact (prEvent_mono _ _ _ (fun w h => (fires w h).2)).trans (rate t charge)
-          · intro w
-            have new : t ∉ occupiedAt eligible c := fun h => by simpa [seen] using h.2
-            have inc : insert t (occupiedAt eligible c) ⊆ occupiedAt eligible (c.cacheQuery t w) :=
-              Set.insert_subset ⟨charge, by simp⟩ (keep w)
-            have size := Set.encard_le_encard inc
-            rw [Set.encard_insert_of_notMem new] at size
-            calc
-              _ = (((occupiedAt eligible c).encard : ℝ≥0∞) + 1) * ε := by ring
-              _ ≤ _ := by gcongr; exact_mod_cast size
-        · refine Or.inr ⟨$ᵗ spec.Range t, fun w => c.cacheQuery t w, 0,
-            QueryImpl.withCaching_run_none _ seen, ?_, ?_⟩
-          · exact le_of_eq (prEvent_eq_zero_of_forall_not _ _ (fun w h => charge (fires w h).1))
-          · intro w
-            rw [zero_add]
-            gcongr
-            exact keep w
+    exact occupiedAt_mono eligible (QueryImpl.withCaching_cache_le _ t c z hz)
+  · intro t c good
+    cases seen : c t with
+    | some w => exact Or.inl ⟨w, c, QueryImpl.withCaching_run_some _ seen, good⟩
+    | none =>
+      have fires (w : spec.Range t) (h : hasMatch eligible mark (c.cacheQuery t w)) :
+          t ∈ eligible ∧ mark t w := by
+        obtain ⟨b, hb, v, stored, matching⟩ := h
+        by_cases same : b = t
+        · subst b
+          simp only [QueryCache.cacheQuery_self, Option.some.injEq] at stored
+          exact ⟨hb, stored ▸ matching⟩
+        · rw [QueryCache.cacheQuery_of_ne _ _ same] at stored
+          exact False.elim (good ⟨b, hb, v, stored, matching⟩)
+      have keep (w : spec.Range t) : occupiedAt eligible c ⊆
+          occupiedAt eligible (c.cacheQuery t w) := by
+        rintro b ⟨hb, cell⟩
+        by_cases same : b = t
+        · subst b
+          simp [seen] at cell
+        · exact ⟨hb, by rwa [QueryCache.cacheQuery_of_ne _ _ same]⟩
+      by_cases charge : t ∈ eligible
+      · refine Or.inr ⟨$ᵗ spec.Range t, fun w => c.cacheQuery t w, ε,
+          QueryImpl.withCaching_run_none _ seen, ?_, ?_⟩
+        · exact (prEvent_mono _ _ _ (fun w h => (fires w h).2)).trans (rate t charge)
+        · intro w
+          have new : t ∉ occupiedAt eligible c := fun h => by simpa [seen] using h.2
+          have inc : insert t (occupiedAt eligible c) ⊆ occupiedAt eligible (c.cacheQuery t w) :=
+            Set.insert_subset ⟨charge, by simp⟩ (keep w)
+          have size := Set.encard_le_encard inc
+          rw [Set.encard_insert_of_notMem new] at size
+          calc
+            _ = (((occupiedAt eligible c).encard : ℝ≥0∞) + 1) * ε := by ring
+            _ ≤ _ := by gcongr; exact_mod_cast size
+      · refine Or.inr ⟨$ᵗ spec.Range t, fun w => c.cacheQuery t w, 0,
+          QueryImpl.withCaching_run_none _ seen, ?_, ?_⟩
+        · exact le_of_eq (prEvent_eq_zero_of_forall_not _ _ (fun w h => charge (fires w h).1))
+        · intro w
+          rw [zero_add]
+          gcongr
+          exact keep w
 
 /-- From a cache with no match, the joint probability of a terminal match and at most `q`
 occupied selected addresses is at most `q * ε`. -/

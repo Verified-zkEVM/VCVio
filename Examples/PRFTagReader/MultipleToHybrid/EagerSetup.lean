@@ -244,6 +244,28 @@ lemma prEvent_cacheBadReader_uniformSample_le [SampleableType Digest]
           Fintype.card_prod, Fintype.card_fin, nsmul_eq_mul, Nat.cast_mul, ENNReal.div_eq_inv_mul,
           mul_comm]
 
+/-! ### Reader bit from the inspected digests -/
+
+/-- The multiple-session reader accepts a transcript exactly when some digest read from the cells
+`(tag, transcript.nonce)` of the table equals its authenticator. -/
+private lemma decide_exists_mem_map_eq_unlinkReaderAccepts (g : TagId × Nonce → Digest)
+    (transcript : TagTranscript Nonce Digest) :
+    decide (∃ d ∈ ((Finset.univ : Finset TagId).toList.map
+        (fun tag => (tag, transcript.nonce))).map g, d = transcript.auth) =
+      unlinkReaderAccepts (Slot := TagId) (fun tag nonce => g (tag, nonce))
+        (multiplePattern (TagId := TagId) sessionsPerTag) transcript := by
+  unfold unlinkReaderAccepts tagAccepts
+  rw [decide_eq_decide]
+  simp only [List.map_map, List.mem_map, Finset.mem_toList, Finset.mem_univ, true_and,
+    multiplePattern, Function.comp]
+  constructor
+  · rintro ⟨d, ⟨a, rfl⟩, hd⟩
+    refine ⟨a, decide_eq_true ?_⟩
+    exact ⟨⟨0, Nat.pos_of_ne_zero (NeZero.ne sessionsPerTag)⟩, hd⟩
+  · rintro ⟨tag, htag⟩
+    obtain ⟨_, hd⟩ := of_decide_eq_true htag
+    exact ⟨transcript.auth, ⟨tag, hd⟩, Eq.refl transcript.auth⟩
+
 end Reader
 
 variable [DecidableEq TagId] [DecidableEq Nonce] [SampleableType Nonce]
@@ -291,6 +313,49 @@ lemma multipleBadTable_run_query_bind' {α : Type} (g : TagId × Nonce → Diges
         (simulateQ (multipleBadTableHandler sessionsPerTag g) (f p.1)).run p.2 := by
   rw [simulateQ_query_bind, StateT.run_bind]
   rfl
+
+/-- `multipleBadTableHandler` on a tag query with a free slot: sample a nonce, look up the table at
+`(tag, nonce)`, advance the session counter and the bad state. -/
+private lemma multipleBadTableHandler_tag_run_of_lt (g : TagId × Nonce → Digest)
+    (tag : TagId) (s : UnlinkState TagId) (sB : UnlinkBadState TagId Nonce Digest)
+    (hslot : s.sessionsUsed tag < sessionsPerTag) :
+    multipleBadTableHandler sessionsPerTag g (Sum.inl tag) (s, sB) =
+      ($ᵗ Nonce) >>= fun n =>
+        pure (some (⟨n, g (tag, n)⟩ : TagTranscript Nonce Digest),
+          { s with sessionsUsed :=
+              Function.update s.sessionsUsed tag (s.sessionsUsed tag + 1) },
+          multipleBadAdvance tag sB (some (⟨n, g (tag, n)⟩ : TagTranscript Nonce Digest))) := by
+  change (multipleTableHandler (TagId := TagId) (Nonce := Nonce) (Digest := Digest)
+      (sessionsPerTag := sessionsPerTag) g (Sum.inl tag)) s >>=
+        (fun r => pure (r.1, r.2, multipleBadAdvance tag sB r.1)) = _
+  rw [multipleTableHandler_tag_run_of_lt _ tag s hslot]
+  exact bind_assoc ..
+
+/-- `multipleBadTableHandler` on a tag query with the slot budget exhausted: returns `none` and
+leaves the state unchanged. -/
+private lemma multipleBadTableHandler_tag_run_of_not_lt (g : TagId × Nonce → Digest)
+    (tag : TagId) (s : UnlinkState TagId) (sB : UnlinkBadState TagId Nonce Digest)
+    (hslot : ¬ s.sessionsUsed tag < sessionsPerTag) :
+    multipleBadTableHandler sessionsPerTag g (Sum.inl tag) (s, sB) = pure (none, s, sB) := by
+  change (multipleTableHandler (TagId := TagId) (Nonce := Nonce) (Digest := Digest)
+      (sessionsPerTag := sessionsPerTag) g (Sum.inl tag)) s >>=
+        (fun r => pure (r.1, r.2, multipleBadAdvance tag sB r.1)) = _
+  rw [multipleTableHandler_tag_run_of_not_lt _ tag s hslot]
+  rfl
+
+/-- `multipleBadTableHandler` on a reader query: deterministic acceptance against the table, with
+the state untouched. -/
+private lemma multipleBadTableHandler_reader_run (g : TagId × Nonce → Digest)
+    (transcript : TagTranscript Nonce Digest) (s : UnlinkState TagId)
+    (sB : UnlinkBadState TagId Nonce Digest) :
+    multipleBadTableHandler sessionsPerTag g (Sum.inr transcript) (s, sB) =
+      pure (ReaderReply.ofBool (unlinkReaderAccepts (Slot := TagId)
+        (fun tag nonce => g (tag, nonce))
+        (multiplePattern (TagId := TagId) sessionsPerTag) transcript), s, sB) := by
+  change (multipleTableHandler (TagId := TagId) (Nonce := Nonce) (Digest := Digest)
+      (sessionsPerTag := sessionsPerTag) g (Sum.inr transcript)) s >>= _ = _
+  rw [multipleTableHandler_reader_run _ transcript s]
+  simp only [unlinkOracleSpec_range_inr, pure_bind]
 
 /-- **Eager-table single-step bad monotonicity.** If the bad flag is already set in the
 multiple-bad state `p.2`, then every reachable output of `multipleBadTableHandler g t p` keeps
@@ -549,6 +614,53 @@ lemma multipleBadTableHandlerFine_run_preserves_bad {α : Type} (g : TagId × No
 
 /-! ### Eager equivalence for the instrumented multiple handler -/
 
+section LazyToEager
+
+variable {D R β : Type} [DecidableEq D] [Finite D] [Finite R] [SampleableType R]
+  [SampleableType (D → R)] [MeasurableSpace R] [MeasurableSingletonClass R] [MeasurableSpace β]
+  {semantics : EvalDistSemantics ProbComp} [LawfulEvalDistSemantics ProbComp]
+
+/-- **Lazy cell, eager continuation.** Suppose that, for every digest `u` and cache `c'`, running
+`F u c'` has the same output measure as running `G u` on a uniform table completing `c'`. Then
+looking up the cell `d` lazily from `c` and continuing with `F` has the same output measure as
+drawing a uniform table completing `c` and running `G` on its cell `d` and the table. -/
+private lemma evalDist_idealCacheStep_bind_eq_tableExtending
+    (hR : 𝒟[$ᵗ R] = uniformOn Set.univ) (hTable : 𝒟[$ᵗ (D → R)] = uniformOn Set.univ)
+    (c : (D →ₒ R).QueryCache) (d : D) (F : R → (D →ₒ R).QueryCache → ProbComp β)
+    (G : R → (D → R) → ProbComp β)
+    (h : ∀ u c', 𝒟[F u c'] = 𝒟[do let g ← $ᵗ (D → R); G u (OracleComp.tableExtending c' g)]) :
+    𝒟[do let r ← idealCacheStep c d; F r.1 r.2] =
+      𝒟[do let g ← $ᵗ (D → R)
+           G (OracleComp.tableExtending c g d) (OracleComp.tableExtending c g)] := by
+  refine Eq.trans ?_ (evalDist_idealCacheStep_bind_uniformTable_comp hR hTable c d
+    fun T => G (T d) T)
+  refine OracleComp.evalDist_bind_congr_of_support _ _ _ fun r hr => ?_
+  rw [h]
+  refine congrArg _ (congrArg _ (funext fun g => ?_))
+  have hcell : OracleComp.tableExtending r.2 g d = r.1 := by
+    simp only [OracleComp.tableExtending, idealCacheStep_cache_self c d r hr, Option.getD_some]
+  simp only [hcell]
+
+/-- **Lazy cells, eager continuation.** The version of
+`evalDist_idealCacheStep_bind_eq_tableExtending` for a list of cells: the continuation `G` receives
+the list of values that the uniform table completing `c` holds at `cells`. -/
+private lemma evalDist_idealCacheMapM_bind_eq_tableExtending
+    (hR : 𝒟[$ᵗ R] = uniformOn Set.univ) (hTable : 𝒟[$ᵗ (D → R)] = uniformOn Set.univ)
+    (cells : List D) (c : (D →ₒ R).QueryCache)
+    (F : List R → (D →ₒ R).QueryCache → ProbComp β) (G : List R → (D → R) → ProbComp β)
+    (h : ∀ us c', 𝒟[F us c'] = 𝒟[do let g ← $ᵗ (D → R); G us (OracleComp.tableExtending c' g)]) :
+    𝒟[do let rs ← idealCacheMapM cells c; F rs.1 rs.2] =
+      𝒟[do let g ← $ᵗ (D → R)
+           G (cells.map (OracleComp.tableExtending c g)) (OracleComp.tableExtending c g)] := by
+  refine Eq.trans ?_ (evalDist_idealCacheMapM_bind_uniformTable_comp hR hTable cells c
+    fun T => G (cells.map T) T)
+  refine OracleComp.evalDist_bind_congr_of_support _ _ _ fun rs hrs => ?_
+  rw [h]
+  refine congrArg _ (congrArg _ (funext fun g => ?_))
+  simp only [idealCacheMapM_support cells c rs hrs g]
+
+end LazyToEager
+
 /-- **Eager-table equivalence for the instrumented multiple handler.** Running the instrumented
 multiple handler `multipleBadQueryImpl` from `((s, c), sB)` has the same *full-output* distribution
 (output bit, multiple-ideal state and bad-world state) as sampling a full random-oracle table `g`,
@@ -575,7 +687,6 @@ lemma evalDist_simulateQ_multipleBadQueryImpl_run_eq_tableExtending [SampleableT
                 (z.1, z.2.2)) <$>
               (simulateQ (multipleBadTableHandler sessionsPerTag
                 (OracleComp.tableExtending c g)) oa).run (s, sB)] := by
-  classical
   let : MeasurableSpace Nonce := ⊤
   induction oa using OracleComp.inductionOn generalizing s c sB with
   | pure b =>
@@ -584,216 +695,51 @@ lemma evalDist_simulateQ_multipleBadQueryImpl_run_eq_tableExtending [SampleableT
     simp
   | query_bind t f ih =>
     rw [multipleBad_run_query_bind', map_bind]
-    have hrhs : 𝒟[($ᵗ (TagId × Nonce → Digest)) >>= fun g =>
-          (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-              (z.1, z.2.2)) <$>
-            (simulateQ (multipleBadTableHandler sessionsPerTag (OracleComp.tableExtending c g))
-              (liftM (OracleSpec.query t) >>= f)).run (s, sB)]
-        = 𝒟[($ᵗ (TagId × Nonce → Digest)) >>= fun g =>
-            (multipleBadTableHandler sessionsPerTag (OracleComp.tableExtending c g) t (s, sB))
-              >>= fun p =>
-              (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-                  (z.1, z.2.2)) <$>
-                (simulateQ (multipleBadTableHandler sessionsPerTag
-                  (OracleComp.tableExtending c g)) (f p.1)).run p.2] := by
-      refine congrArg _ (congrArg _ (funext fun g => ?_))
-      rw [multipleBadTable_run_query_bind', map_bind]
-    rw [hrhs]
+    simp only [multipleBadTable_run_query_bind', map_bind]
     cases t with
     | inl tag =>
+      rw [multipleBadQueryImpl_tag_run tag ((s, c), sB)]
       by_cases hslot : s.sessionsUsed tag < sessionsPerTag
       · -- tag query, slot available
-        rw [multipleBadQueryImpl_tag_run tag ((s, c), sB)]
-        dsimp only
-        rw [multipleIdealQueryImpl_tag_run_of_lt tag s c hslot]
-        set advU :=
-          ({ s with sessionsUsed := Function.update s.sessionsUsed tag (s.sessionsUsed tag + 1) } :
-            UnlinkState TagId) with hadvU
-        -- Normalise the LHS: pull the nonce/cell binds to the top.
-        have hlhs_norm :
-            ((((($ᵗ Nonce) >>= fun nonce => idealCacheStep c (tag, nonce) >>= fun r =>
-              pure (some (⟨nonce, r.1⟩ : TagTranscript Nonce Digest), advU, r.2))) >>=
-              fun r => pure (r.1, (r.2.1, r.2.2), multipleBadAdvance tag sB r.1)) >>=
-              fun p => (fun z : Bool × MultipleBadState TagId Nonce Digest sessionsPerTag =>
-                (z.1, z.2.2)) <$>
-                (simulateQ (multipleBadQueryImpl TagId Nonce Digest sessionsPerTag)
-                  (f p.1)).run p.2)
-            = (($ᵗ Nonce) >>= fun nonce => idealCacheStep c (tag, nonce) >>= fun r =>
-                (fun z : Bool × MultipleBadState TagId Nonce Digest sessionsPerTag =>
-                    (z.1, z.2.2)) <$>
-                  (simulateQ (multipleBadQueryImpl TagId Nonce Digest sessionsPerTag)
-                  (f (some (⟨nonce, r.1⟩ : TagTranscript Nonce Digest)))).run
-                    ((advU, r.2), multipleBadAdvance tag sB
-                      (some (⟨nonce, r.1⟩ : TagTranscript Nonce Digest)))) := by
-          simp only [bind_assoc, pure_bind]
-        refine (congrArg evalDist hlhs_norm).trans ?_
-        -- per-nonce eager equivalence under the inner idealCacheStep
-        have hlhs_inner : ∀ (n : Nonce),
-            𝒟[idealCacheStep c (tag, n) >>= fun r =>
-                (fun z : Bool × MultipleBadState TagId Nonce Digest sessionsPerTag =>
-                    (z.1, z.2.2)) <$>
-                  (simulateQ (multipleBadQueryImpl TagId Nonce Digest sessionsPerTag)
-                  (f (some (⟨n, r.1⟩ : TagTranscript Nonce Digest)))).run
-                    ((advU, r.2), multipleBadAdvance tag sB
-                      (some (⟨n, r.1⟩ : TagTranscript Nonce Digest)))]
-            = 𝒟[($ᵗ (TagId × Nonce → Digest)) >>= fun g =>
-                  (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-                      (z.1, z.2.2)) <$>
-                    (simulateQ (multipleBadTableHandler sessionsPerTag
-                      (OracleComp.tableExtending c g))
-                      (f (some (⟨n, OracleComp.tableExtending c g (tag, n)⟩ :
-                        TagTranscript Nonce Digest)))).run
-                      (advU, multipleBadAdvance tag sB (some (⟨n,
-                        OracleComp.tableExtending c g (tag, n)⟩ :
-                        TagTranscript Nonce Digest)))] := by
-          intro n
-          set Mψ : (TagId × Nonce → Digest) → ProbComp (Bool × UnlinkBadState TagId Nonce Digest) :=
-            fun g' =>
-            (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-                (z.1, z.2.2)) <$>
-              (simulateQ (multipleBadTableHandler sessionsPerTag g')
-                (f (some (⟨n, g' (tag, n)⟩ : TagTranscript Nonce Digest)))).run
-                (advU, multipleBadAdvance tag sB
-                  (some (⟨n, g' (tag, n)⟩ : TagTranscript Nonce Digest)))
-            with hMψ
-          refine Eq.trans ?_
-            (evalDist_idealCacheStep_bind_uniformTable_comp hDigest hTable c (tag, n) Mψ)
-          refine OracleComp.evalDist_bind_congr_of_support _ _ _ fun r hr => ?_
-          rw [ih (some (⟨n, r.1⟩ : TagTranscript Nonce Digest)) advU r.2
-            (multipleBadAdvance tag sB (some (⟨n, r.1⟩ : TagTranscript Nonce Digest)))]
-          refine congrArg _ (congrArg _ (funext fun g => ?_))
-          have hcell : OracleComp.tableExtending r.2 g (tag, n) = r.1 := by
-            simp only [OracleComp.tableExtending,
-              idealCacheStep_cache_self c (tag, n) r hr, Option.getD_some]
-          rw [hMψ]
-          simp only [hcell]
-        -- RHS: collapse the table-handler tag query and swap the two samples.
-        have hrhs_swap :
-            (($ᵗ (TagId × Nonce → Digest)) >>= fun g =>
-              (multipleBadTableHandler sessionsPerTag (OracleComp.tableExtending c g)
-                (Sum.inl tag) (s, sB)) >>= fun p =>
-                (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-                    (z.1, z.2.2)) <$>
-                  (simulateQ (multipleBadTableHandler sessionsPerTag
-                    (OracleComp.tableExtending c g)) (f p.1)).run p.2)
-            = (($ᵗ (TagId × Nonce → Digest)) >>= fun g => ($ᵗ Nonce) >>= fun n =>
-                (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
-                    (z.1, z.2.2)) <$>
-                  (simulateQ (multipleBadTableHandler sessionsPerTag
-                    (OracleComp.tableExtending c g))
-                    (f (some (⟨n, OracleComp.tableExtending c g (tag, n)⟩ :
-                      TagTranscript Nonce Digest)))).run
-                    (advU, multipleBadAdvance tag sB (some (⟨n,
-                      OracleComp.tableExtending c g (tag, n)⟩ :
-                      TagTranscript Nonce Digest)))) := by
-          refine bind_congr fun g => ?_
-          change ((multipleTableHandler (TagId := TagId) (Nonce := Nonce) (Digest := Digest)
-              (sessionsPerTag := sessionsPerTag) (OracleComp.tableExtending c g)
-              (Sum.inl tag)) s >>= (fun r => pure (r.1, r.2,
-                multipleBadAdvance tag sB r.1))) >>= _ = _
-          rw [multipleTableHandler_tag_run_of_lt _ tag s hslot, ← hadvU]
-          simp only [unlinkOracleSpec_range_inl, bind_assoc, pure_bind]
-        refine Eq.trans ?_ (congrArg evalDist hrhs_swap).symm
+        simp only [multipleIdealQueryImpl_tag_run_of_lt tag s c hslot,
+          multipleBadTableHandler_tag_run_of_lt _ tag s sB hslot]
+        simp only [unlinkOracleSpec_range_inl, bind_assoc, pure_bind]
         rw [evalDist_bind_bind_swap ($ᵗ (TagId × Nonce → Digest)) ($ᵗ Nonce) _ .of_discrete]
         refine OracleComp.evalDist_bind_congr_of_support _ _ _ fun n _ => ?_
-        exact hlhs_inner n
+        -- Per nonce, the lazy lookup of `(tag, n)` becomes the cell of the eager table.
+        exact evalDist_idealCacheStep_bind_eq_tableExtending hDigest hTable c (tag, n)
+          (fun u c' => (fun z : Bool × MultipleBadState TagId Nonce Digest sessionsPerTag =>
+              (z.1, z.2.2)) <$>
+            (simulateQ (multipleBadQueryImpl TagId Nonce Digest sessionsPerTag)
+              (f (some ⟨n, u⟩))).run ((_, c'), multipleBadAdvance tag sB (some ⟨n, u⟩)))
+          (fun u T => (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
+              (z.1, z.2.2)) <$>
+            (simulateQ (multipleBadTableHandler sessionsPerTag T)
+              (f (some ⟨n, u⟩))).run (_, multipleBadAdvance tag sB (some ⟨n, u⟩)))
+          fun u c' => ih (some ⟨n, u⟩) _ c' _
       · -- tag query, slot exhausted
-        rw [multipleBadQueryImpl_tag_run tag ((s, c), sB)]
-        dsimp only
-        rw [multipleIdealQueryImpl_tag_run_of_not_lt tag s c hslot]
-        change 𝒟[(fun z : Bool × MultipleBadState TagId Nonce Digest sessionsPerTag =>
-            (z.1, z.2.2)) <$>
-            (simulateQ (multipleBadQueryImpl TagId Nonce Digest sessionsPerTag) (f none)).run
-              ((s, c), multipleBadAdvance tag sB none)] = _
-        rw [ih none s c (multipleBadAdvance tag sB none)]
-        refine congrArg _ (congrArg _ (funext fun g => ?_))
-        change _ = ((multipleTableHandler (TagId := TagId) (Nonce := Nonce) (Digest := Digest)
-            (sessionsPerTag := sessionsPerTag) (OracleComp.tableExtending c g)
-            (Sum.inl tag)) s >>= (fun r => pure (r.1, r.2,
-              multipleBadAdvance tag sB r.1))) >>= _
-        rw [multipleTableHandler_tag_run_of_not_lt _ tag s hslot]
-        rfl
+        simp only [multipleIdealQueryImpl_tag_run_of_not_lt tag s c hslot,
+          multipleBadTableHandler_tag_run_of_not_lt _ tag s sB hslot]
+        simp only [unlinkOracleSpec_range_inl, pure_bind]
+        exact ih none s c sB
     | inr transcript =>
       rw [multipleBadQueryImpl_reader_run transcript ((s, c), sB)]
-      dsimp only
-      rw [multipleIdealQueryImpl_reader_run transcript s c]
-      set cells := (Finset.univ : Finset TagId).toList.map
-        (fun tag => (tag, transcript.nonce)) with hcells
-      -- Normalise the LHS: pull all binds outward, projection at the leaf.
-      have hlhs_norm :
-          (((idealCacheMapM cells c >>= fun rs =>
-                pure (ReaderReply.ofBool (decide (∃ d ∈ rs.1, d = transcript.auth)), s, rs.2))
-              >>= fun r => pure (r.1, (r.2.1, r.2.2), sB)) >>= fun p =>
-              (fun z : Bool × MultipleBadState TagId Nonce Digest sessionsPerTag =>
-                  (z.1, z.2.2)) <$>
-                (simulateQ (multipleBadQueryImpl TagId Nonce Digest sessionsPerTag)
-                  (f p.1)).run p.2)
-          = (idealCacheMapM cells c >>= fun rs =>
-              (fun z : Bool × MultipleBadState TagId Nonce Digest sessionsPerTag =>
-                  (z.1, z.2.2)) <$>
-                (simulateQ (multipleBadQueryImpl TagId Nonce Digest sessionsPerTag)
-                  (f (ReaderReply.ofBool (decide (∃ d ∈ rs.1, d = transcript.auth))))).run
-                  ((s, rs.2), sB)) := by
-        simp only [bind_assoc]; rfl
-      refine (congrArg evalDist hlhs_norm).trans ?_
-      -- eager equivalence under idealCacheMapM
-      set Mψ : (TagId × Nonce → Digest) → ProbComp (Bool × UnlinkBadState TagId Nonce Digest) :=
-        fun g' =>
-        (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
+      simp only [multipleIdealQueryImpl_reader_run transcript s c,
+        multipleBadTableHandler_reader_run _ transcript s sB]
+      simp only [unlinkOracleSpec_range_inr, bind_assoc, pure_bind]
+      -- The lazy lookups of the cells `(tag, transcript.nonce)` become cells of the eager table.
+      refine (evalDist_idealCacheMapM_bind_eq_tableExtending hDigest hTable
+        ((Finset.univ : Finset TagId).toList.map (fun tag => (tag, transcript.nonce))) c
+        (fun us c' => (fun z : Bool × MultipleBadState TagId Nonce Digest sessionsPerTag =>
             (z.1, z.2.2)) <$>
-          (simulateQ (multipleBadTableHandler sessionsPerTag g')
-            (f (ReaderReply.ofBool (decide (∃ d ∈ cells.map g', d = transcript.auth))))).run
-            (s, sB)
-        with hMψ
-      have hstep1 :
-          𝒟[idealCacheMapM cells c >>= fun rs =>
-              (fun z : Bool × MultipleBadState TagId Nonce Digest sessionsPerTag =>
-                  (z.1, z.2.2)) <$>
-                (simulateQ (multipleBadQueryImpl TagId Nonce Digest sessionsPerTag)
-                (f (ReaderReply.ofBool (decide (∃ d ∈ rs.1, d = transcript.auth))))).run
-                ((s, rs.2), sB)]
-          = 𝒟[idealCacheMapM cells c >>= fun rs =>
-              ($ᵗ (TagId × Nonce → Digest)) >>= fun g =>
-                Mψ (OracleComp.tableExtending rs.2 g)] := by
-        refine OracleComp.evalDist_bind_congr_of_support _ _ _ fun rs hrs => ?_
-        rw [ih (ReaderReply.ofBool (decide (∃ d ∈ rs.1, d = transcript.auth))) s rs.2 sB]
-        refine congrArg _ (congrArg _ (funext fun g => ?_))
-        rw [hMψ]
-        simp only [idealCacheMapM_support cells c rs hrs g]
-      rw [hstep1, evalDist_idealCacheMapM_bind_uniformTable_comp hDigest hTable cells c Mψ]
-      -- RHS: collapse the table-handler reader query
-      refine (OracleComp.evalDist_bind_congr_of_support _ _ _ fun g _ => ?_).symm
-      have hrhs_reader : (multipleBadTableHandler sessionsPerTag
-          (OracleComp.tableExtending c g) (Sum.inr transcript) (s, sB))
-          = pure (ReaderReply.ofBool (unlinkReaderAccepts (TagId := TagId) (Slot := TagId)
-              (Nonce := Nonce) (Digest := Digest)
-              (fun tag nonce => OracleComp.tableExtending c g (tag, nonce))
-              (multiplePattern (TagId := TagId) sessionsPerTag) transcript), s, sB) := by
-        change (multipleTableHandler (TagId := TagId) (Nonce := Nonce) (Digest := Digest)
-            (sessionsPerTag := sessionsPerTag) (OracleComp.tableExtending c g)
-            (Sum.inr transcript)) s >>= _ = _
-        rw [multipleTableHandler_reader_run _ transcript s]
-        simp only [unlinkOracleSpec_range_inr, pure_bind]
-      rw [hrhs_reader, hMψ]
-      have hAccept : decide (∃ d ∈ cells.map (OracleComp.tableExtending c g),
-            d = transcript.auth)
-          = unlinkReaderAccepts (TagId := TagId) (Slot := TagId) (Nonce := Nonce) (Digest := Digest)
-            (fun tag nonce => OracleComp.tableExtending c g (tag, nonce))
-            (multiplePattern (TagId := TagId) sessionsPerTag) transcript := by
-        unfold unlinkReaderAccepts tagAccepts
-        rw [hcells]
-        rw [decide_eq_decide]
-        simp only [List.map_map, List.mem_map, Finset.mem_toList, Finset.mem_univ, true_and,
-          multiplePattern, Function.comp]
-        constructor
-        · rintro ⟨d, ⟨a, rfl⟩, hd⟩
-          refine ⟨a, decide_eq_true ?_⟩
-          exact ⟨⟨0, Nat.pos_of_ne_zero (NeZero.ne sessionsPerTag)⟩, hd⟩
-        · rintro ⟨tag, htag⟩
-          obtain ⟨_, hd⟩ := of_decide_eq_true htag
-          exact ⟨transcript.auth, ⟨tag, hd⟩, Eq.refl transcript.auth⟩
-      rw [← hAccept]
-      simp only [unlinkOracleSpec_range_inr, pure_bind]
+          (simulateQ (multipleBadQueryImpl TagId Nonce Digest sessionsPerTag)
+            (f (ReaderReply.ofBool (decide (∃ d ∈ us, d = transcript.auth))))).run ((s, c'), sB))
+        (fun us T => (fun z : Bool × (UnlinkState TagId × UnlinkBadState TagId Nonce Digest) =>
+            (z.1, z.2.2)) <$>
+          (simulateQ (multipleBadTableHandler sessionsPerTag T)
+            (f (ReaderReply.ofBool (decide (∃ d ∈ us, d = transcript.auth))))).run (s, sB))
+        fun us c' => ih _ s c' sB).trans ?_
+      simp only [decide_exists_mem_map_eq_unlinkReaderAccepts (sessionsPerTag := sessionsPerTag)]
 
 /-! ### Fine→original eager-table bridge
 

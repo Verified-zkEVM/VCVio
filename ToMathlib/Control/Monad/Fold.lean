@@ -71,22 +71,11 @@ theorem Fin.mOfFn_map {α β : Type u} {m : Type u → Type v} [Monad m] [Lawful
     (n : ℕ) (g : Fin n → m α) (f : Fin n → α → β) :
     (fun v i ↦ f i (v i)) <$> Fin.mOfFn n g = Fin.mOfFn n (fun i ↦ f i <$> g i) := by
   induction n with
-  | zero =>
-      simp only [Fin.mOfFn, map_pure]
-      congr 1
-      funext i
-      exact i.elim0
+  | zero => simpa using congrArg pure (Subsingleton.elim _ _)
   | succ n ih =>
-      simp only [Fin.mOfFn, map_bind, bind_map_left, map_pure]
-      apply bind_congr
-      intro a
-      rw [← ih]
-      simp only [bind_map_left]
-      apply bind_congr
-      intro rest
-      congr 1
-      funext i
-      exact Fin.cases rfl (fun _ ↦ rfl) i
+      simp only [Fin.mOfFn, map_bind, map_pure, ← ih, bind_map_left]
+      exact bind_congr fun _ ↦ bind_congr fun _ ↦
+        congrArg pure <| funext fun i ↦ by cases i using Fin.cases <;> rfl
 
 /-- Over an index type with one element, a family sequenced in the order of any `FinEnum`
 instance is the computation at that element. -/
@@ -98,15 +87,11 @@ theorem FinEnum.mPi_unique {α : Type u} {m : Type u → Type v} [Monad m] [Lawf
   revert e
   rw [FinEnum.card_eq_one ι]
   intro e
-  simp only [Fin.mOfFn, map_bind, map_pure]
-  rw [show e.symm 0 = default from Subsingleton.elim _ _, map_eq_bind_pure_comp]
-  refine bind_congr fun a => ?_
-  rw [pure_bind]
+  simp only [Fin.mOfFn, bind_pure_comp, map_pure, Functor.map_map,
+    Subsingleton.elim (e.symm 0) default]
   congr 1
-  funext i
-  simp only [Equiv.arrowCongr_apply, Equiv.refl_apply, Function.comp_apply, Equiv.symm_symm]
-  rw [show e i = 0 from Subsingleton.elim _ _]
-  rfl
+  funext a i
+  simp [Subsingleton.elim (e i) 0]
 
 /-- A finite family of computations over an index type with one element is the computation at
 that element. -/
@@ -125,8 +110,7 @@ theorem FinEnum.mPi_of_isEmpty {α : Type u} {m : Type u → Type v} [Monad m] [
   revert e
   rw [FinEnum.card_eq_zero]
   intro e
-  simp only [Fin.mOfFn, map_pure]
-  congr 1
+  simpa [Fin.mOfFn] using congrArg pure (Subsingleton.elim _ _)
 
 /-- A family of computations over an empty index type runs nothing and returns the empty
 function. -/
@@ -139,12 +123,7 @@ theorem Fintype.mPi_of_isEmpty {α : Type u} {m : Type u → Type v} [Monad m] [
 theorem FinEnum.mPi_map {α β : Type u} {m : Type u → Type v} [Monad m] [LawfulMonad m]
     {ι : Type} [FinEnum ι] (g : ι → m α) (f : ι → α → β) :
     (fun v i ↦ f i (v i)) <$> FinEnum.mPi g = FinEnum.mPi (fun i ↦ f i <$> g i) := by
-  simp only [FinEnum.mPi]
-  rw [← Fin.mOfFn_map]
-  simp only [Functor.map_map]
-  congr 1
-  funext w i
-  simp [Function.comp_def, Equiv.arrowCongr]
+  simp [FinEnum.mPi, ← Fin.mOfFn_map, Equiv.arrowCongr, Function.comp_def]
 
 /-- Coordinate observations commute with sequencing over a finite index type. -/
 theorem Fintype.mPi_map {α β : Type u} {m : Type u → Type v} [Monad m] [LawfulMonad m]
@@ -158,12 +137,7 @@ theorem MonadHom.mmap_mOfFn {m : Type u → Type v} {n : Type u → Type w} [Mon
     ∀ {k : ℕ} (f : Fin k → m α), φ (Fin.mOfFn k f) = Fin.mOfFn k fun i => φ (f i)
   | 0, f => by simp [Fin.mOfFn]
   | k + 1, f => by
-      simp only [Fin.mOfFn, φ.mmap_bind, φ.mmap_pure]
-      congr 1
-      funext a
-      have ih := MonadHom.mmap_mOfFn φ (fun i => f i.succ)
-      simp only at ih
-      rw [ih]
+      simp only [Fin.mOfFn, φ.mmap_bind, φ.mmap_pure, MonadHom.mmap_mOfFn φ]
 
 /-- Running a family of computations in the order of a `FinEnum` instance commutes with monad
 morphisms. -/
@@ -186,5 +160,4 @@ theorem List.mapM_eq_ofFn_mOfFn {α : Type w} {β : Type u} {m : Type u → Type
   induction l with
   | nil => simp
   | cons a l ih =>
-    simp only [List.mapM_cons, ih, Fin.mOfFn, List.length_cons, map_bind, map_pure, bind_map_left]
-    simp [List.ofFn_succ]
+    simp [ih, Fin.mOfFn, map_bind, List.ofFn_succ]
