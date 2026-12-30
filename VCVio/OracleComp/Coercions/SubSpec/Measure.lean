@@ -23,6 +23,8 @@ is a bijection and maps the uniform distribution on a finite type to the uniform
 
 ## Main statements
 
+* `OracleComp.evalDist_mapLens_of_evalDistEq`: a lens that preserves each query's answer law
+  preserves the output law, even when it sends several queries to the same request.
 * `OracleComp.evalDist_liftComp_of_evalDistEq`: if each lifted query has the distribution of the
   original query, each lifted computation has the distribution of the original computation.
 * `OracleComp.evalDistEq_liftM_query_uniform`: along a lawful inclusion between uniform
