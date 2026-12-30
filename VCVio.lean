@@ -7,6 +7,8 @@ public import VCVio.Algorithms.IndexedChain.Basic
 public import VCVio.Algorithms.IndexedChain.Witnesses
 public import VCVio.Algorithms.Keccak
 public import VCVio.Algorithms.Keccak.Lanes
+public import VCVio.Algorithms.Keccak.Sponge
+public import VCVio.Algorithms.Keccak.SpongeLemmas
 public import VCVio.Algorithms.KeccakPrefix
 public import VCVio.Algorithms.RadixEncoding
 public import VCVio.Algorithms.Sha2
@@ -254,6 +256,7 @@ public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Climb
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Collision
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Congruence
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.EqDistTriple
+public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Map
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Monadic
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Option
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.OptionCoverage
@@ -895,6 +898,7 @@ public import VCVio.Quantum.Oracle.DeterministicCalls
 public import VCVio.Quantum.Oracle.DomainEmbedding
 public import VCVio.Quantum.Oracle.Emulated
 public import VCVio.Quantum.Oracle.EmulatedTensor
+public import VCVio.Quantum.Oracle.Encoding
 public import VCVio.Quantum.Oracle.LocalExecution
 public import VCVio.Quantum.Oracle.Model
 public import VCVio.Quantum.Oracle.OracleDisagreement
@@ -1015,6 +1019,7 @@ public import VCVio.Schemes.PointerChainPuzzle.LeanSealHiding
 public import VCVio.Schemes.PointerChainPuzzle.LeanSealHidingBridge
 public import VCVio.Schemes.PointerChainPuzzle.LeanSealHidingEncoding
 public import VCVio.Schemes.PointerChainPuzzle.Path
+public import VCVio.Schemes.PointerChainPuzzle.QuantumEncoding
 public import VCVio.Schemes.PointerChainPuzzle.Sequential
 public import VCVio.Schemes.Proximity.Adversary
 public import VCVio.Schemes.Proximity.BadReduction

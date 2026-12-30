@@ -77,7 +77,7 @@ requirement authoritative over their inherited pins and makes
 -/
 require PolyFun from git
   "https://github.com/Verified-zkEVM/PolyFun" @
-  "e0cc1e950920b4330c340f6c750215b416d2f34b"
+  "e257e755c55ed4b9bdd9ee9fe8455960c79744af"
 
 /-
 The Mathlib-only quantum foundation (matrix maps, instruments, registers,
@@ -552,6 +552,11 @@ lean_exe slhdsa_wots_tests where
 lean_exe slhdsa_wots_integration_tests where
   srcDir := "scripts"
   root := `SLHDSAWotsIntegrationTests
+
+/-- Timings of SHAKE256 and of the SLH-DSA internal algorithms. Not a test. -/
+lean_exe slhdsa_bench where
+  srcDir := "scripts"
+  root := `SLHDSABench
 
 /-- Bounded XMSS construction, address-domain, and selected concrete-profile exercise. -/
 lean_exe slhdsa_xmss_tests where

@@ -322,8 +322,7 @@ def expect (label : String) (expected : Bool) (pk message signature : ByteArray)
 
 /-- Check that the byte verifier at `pureShake` agrees with ACVP on an accepted and a rejected
 signature, and that it rejects the accepted one after a message change, a signature bit flip, and
-a one-byte change of either input length. This fails if the samplers, hash wrappers, decoders or
-the SHAKE of `VCVio.Algorithms.Keccak` diverge from FIPS 204, or if a length check is dropped. -/
+a one-byte change of either input length. -/
 def run : IO Unit := do
   let pk := parseHex acceptedPk
   let message := parseHex acceptedMessage
