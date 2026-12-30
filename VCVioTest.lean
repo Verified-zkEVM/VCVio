@@ -178,6 +178,7 @@ public import VCVioTest.OracleComp.QueryTracking.QueryLog
 public import VCVioTest.OracleComp.QueryTracking.RunLog
 public import VCVioTest.OracleComp.QueryTracking.SlotRenaming
 public import VCVioTest.OracleComp.SchwartzZippel
+public import VCVioTest.OracleComp.Scripted
 public import VCVioTest.OracleComp.SecurityFamily
 public import VCVioTest.OracleComp.SimSemantics.StateT.FactoredProjection
 public import VCVioTest.OracleComp.SimSemantics.StateT.LazySlot
@@ -261,6 +262,8 @@ public import VCVioTest.Quantum.Emulated
 public import VCVioTest.Quantum.Hybrid
 public import VCVioTest.Quantum.InstabilityBound
 public import VCVioTest.Quantum.Kraus
+public import VCVioTest.Quantum.MaskedChain
+public import VCVioTest.Quantum.MaskedChainRootBounds
 public import VCVioTest.Quantum.MultiExtractableModule
 public import VCVioTest.Quantum.NumberedQueries
 public import VCVioTest.Quantum.Oracle
@@ -273,6 +276,7 @@ public import VCVioTest.Quantum.ParallelSearch
 public import VCVioTest.Quantum.ParallelSecurity
 public import VCVioTest.Quantum.PointerChainEncoding
 public import VCVioTest.Quantum.Pure
+public import VCVioTest.Quantum.QueryBoundedPreprocessing
 public import VCVioTest.Quantum.RankPrefix
 public import VCVioTest.Quantum.SaltedMerkleMultiExtractable
 public import VCVioTest.Quantum.Sequentialize
