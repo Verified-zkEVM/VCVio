@@ -1454,6 +1454,11 @@ Schwartz–Zippel specialization for uniform points is
 `measureETVDist_runGen_sameKernel_uniform_le`. At `pairingSig`, T7 is proved per sort in
 `DecisionalPairing.lean` as `measureETVDist_runGen_pairing_sameKernel_le`, and generic XDH follows
 as `XDH.advantage_ofGeneric_le`.
+The attack half is proved in `Decisional.lean` at `discreteSig S` as
+`sub_le_prEvent_runGen_reprZeroTest_sub` for the distinguisher `reprZeroTest`, with its exact
+acceptance probability `prEvent_runGen_reprZeroTest_eq`, its uniform-point form
+`sub_div_le_prEvent_runGen_reprZeroTest_sub_uniform` and its group-operation count
+`isQueryBoundP_reprZeroTest`.
 
 Everything else is a paper argument or theorem target: T5 beyond its cost certificate and its BLS
 instance, T7 in its
