@@ -12,6 +12,13 @@ import Mathlib.Algebra.Module.Torsion.Free
 
 The symbolic models are `symbolic F symmPairingSig ι` and `symbolic F pairingIsoSig ι`.
 Their evaluation morphisms transport generic runs by `runGen_map`.
+
+The free models `free.symmPairing` and `free.pairingIso` hold representations on given elements.
+For `pairingIsoSig` a first-source representation also has a coefficient for each given
+second-source element, through the source map `ψ`, and a target representation has a coefficient
+for each pair of given second-source elements. The morphisms `evHom.symmPairing` and
+`evHom.pairingIso` evaluate representations in the real models. The tracking models
+`tracking.symmPairing` and `tracking.pairingIso` pair representations with real elements.
 -/
 
 public section
@@ -201,5 +208,188 @@ theorem runGen_pairingIso_mapTbl_evalHom {α : Type} [Field F] [DecidableEq F]
       · change (evalAt (e g₁ g₂) x p = evalAt (e g₁ g₂) x r) ↔ _
         simp only [evalAt_apply]
         exact (smul_left_injective F he).eq_iff) ProbComp]
+
+/-! ## Free and tracking models -/
+
+/-- The free model of `symmPairingSig` on given elements: a source representation has a
+coefficient for each given source element, a target representation has one for each given target
+element and one for each ordered pair of given source elements (`CoeffsT`), and the pairing is the
+outer product. -/
+@[expose] def free.symmPairing (F : Type) [CommSemiring F] :
+    Model F symmPairingSig (SFam (Coeffs F) (CoeffsT F)) where
+  lin o := o.elim
+  bil _ := outer F
+
+/-- Evaluation on the given elements is a morphism from the free model of `symmPairingSig` to
+the real model: a target representation pairs the given source elements with `e`. -/
+def evHom.symmPairing [CommSemiring F] [AddCommMonoid G] [AddCommMonoid Gₜ]
+    [Module F G] [Module F Gₜ] (e : G →ₗ[F] G →ₗ[F] Gₜ) (xs : List G) (zs : List Gₜ) :
+    (free.symmPairing F).Hom (symmPairingReal e) where
+  toFun
+    | false => (evRepr xs : Coeffs F →ₗ[F] G)
+    | true => (evReprT e xs xs zs : CoeffsT F →ₗ[F] Gₜ)
+  map_lin o := o.elim
+  map_bil _ r₁ r₂ := evReprT_outer e xs xs zs r₁ r₂
+
+/-- Free Type 1 evaluation in the source sort evaluates its coefficient function. -/
+@[simp] theorem evHom.symmPairing_apply_false [CommSemiring F] [AddCommMonoid G]
+    [AddCommMonoid Gₜ] [Module F G] [Module F Gₜ] (e : G →ₗ[F] G →ₗ[F] Gₜ) (xs : List G)
+    (zs : List Gₜ) (r : Coeffs F) :
+    (evHom.symmPairing e xs zs).toFun false r = evRepr xs r := by rfl
+
+/-- Free Type 1 evaluation in the target sort evaluates linear and paired coefficients. -/
+@[simp] theorem evHom.symmPairing_apply_true [CommSemiring F] [AddCommMonoid G]
+    [AddCommMonoid Gₜ] [Module F G] [Module F Gₜ] (e : G →ₗ[F] G →ₗ[F] Gₜ) (xs : List G)
+    (zs : List Gₜ) (r : CoeffsT F) :
+    (evHom.symmPairing e xs zs).toFun true r = evReprT e xs xs zs r := by rfl
+
+/-- Tracking source and target representations in a `symmPairingSig` model. -/
+@[expose] def tracking.symmPairing [CommSemiring F] [AddCommMonoid G] [AddCommMonoid Gₜ]
+    [Module F G] [Module F Gₜ] (e : G →ₗ[F] G →ₗ[F] Gₜ) :=
+  (free.symmPairing F).prod (symmPairingReal e)
+
+/-- Forgetting representations commutes with a generic `symmPairingSig` run. -/
+theorem runGen_tracking_map_snd.symmPairing [CommSemiring F] [AddCommMonoid G]
+    [AddCommMonoid Gₜ] [Module F G] [Module F Gₜ] [∀ s, DecidableEq (SFam G Gₜ s)]
+    (e : G →ₗ[F] G →ₗ[F] Gₜ) {α : Type} (oa : OracleComp (genSpec F symmPairingSig) α)
+    (tbl : Tbl (fun s => SFam (Coeffs F) (CoeffsT F) s × SFam G Gₜ s)) :
+    Prod.map id (mapTbl fun _ => Prod.snd) <$>
+        runGen (tracking.symmPairing e) (fun _ => Prod.snd) oa tbl =
+      runGen (symmPairingReal e) (fun _ => id) oa (mapTbl (fun _ => Prod.snd) tbl) :=
+  runGen_prod_snd (free.symmPairing F) (symmPairingReal e) oa tbl
+
+/-- Coefficients of a `pairingIsoSig` representation in the first source sort: one per given
+first-source element and one per given second-source element, which enters through `ψ`. -/
+abbrev CoeffsIso (F : Type) := Coeffs F × Coeffs F
+
+/-- Coefficients of a `pairingIsoSig` representation in the target sort: those of `CoeffsT`, and
+one per pair of given second-source elements, the first of which enters through `ψ`. -/
+abbrev CoeffsIsoT (F : Type) := CoeffsT F × (Handle → Handle → F)
+
+/-- The outer product of a `pairingIsoSig` first-source representation and a second-source
+representation, as a bilinear map: each part of the first factor pairs with the second. -/
+def outer.pairingIso (F : Type) [CommSemiring F] :
+    CoeffsIso F →ₗ[F] Coeffs F →ₗ[F] CoeffsIsoT F :=
+  LinearMap.mk₂ F (fun r₁ r₂ => (outer F r₁.1 r₂, fun i j => r₁.2 i * r₂ j))
+    (by intro a b c; ext <;> simp [add_mul])
+    (by intro c a b; ext <;> simp [mul_assoc])
+    (by intro a b c; ext <;> simp [mul_add])
+    (by intro c a b; ext <;> simp [mul_left_comm])
+
+/-- The `pairingIsoSig` outer product is `outer` on the first-source part and the pairwise
+products on the part through `ψ`. -/
+@[simp] theorem outer.pairingIso_apply (F : Type) [CommSemiring F] (r₁ : CoeffsIso F)
+    (r₂ : Coeffs F) :
+    outer.pairingIso F r₁ r₂ = (outer F r₁.1 r₂, fun i j => r₁.2 i * r₂ j) := by rfl
+
+/-- The free model of `pairingIsoSig` on given elements: the source map sends a second-source
+representation to the first-source representation with zero first-source part, and the pairing
+is `outer.pairingIso`. -/
+@[expose] def free.pairingIso (F : Type) [CommSemiring F] :
+    Model F pairingIsoSig (PFam (CoeffsIso F) (Coeffs F) (CoeffsIsoT F)) where
+  lin _ := LinearMap.inr F (Coeffs F) (Coeffs F)
+  bil _ := outer.pairingIso F
+
+/-- Evaluate a `pairingIsoSig` first-source representation: the first part on the given
+first-source elements, the second part on the given second-source elements, mapped by `ψ`. -/
+def evRepr.pairingIso [CommSemiring F] [AddCommMonoid G₁] [AddCommMonoid G₂]
+    [Module F G₁] [Module F G₂] (ψ : G₂ →ₗ[F] G₁) (xs : List G₁) (ys : List G₂) :
+    CoeffsIso F →ₗ[F] G₁ :=
+  (evRepr xs).coprod (ψ ∘ₗ evRepr ys)
+
+/-- First-source evaluation adds the evaluation of the part through `ψ`, mapped by `ψ`. -/
+theorem evRepr.pairingIso_apply [CommSemiring F] [AddCommMonoid G₁] [AddCommMonoid G₂]
+    [Module F G₁] [Module F G₂] (ψ : G₂ →ₗ[F] G₁) (xs : List G₁) (ys : List G₂)
+    (r : CoeffsIso F) :
+    evRepr.pairingIso ψ xs ys r = evRepr xs r.1 + ψ (evRepr ys r.2) := by
+  simp [evRepr.pairingIso]
+
+/-- Evaluate a `pairingIsoSig` target representation: `evReprT` on its `CoeffsT` part, and the
+pairings of `ψ` of each given second-source element with each given second-source element on
+the remaining part. -/
+def evReprT.pairingIso [CommSemiring F] [AddCommMonoid G₁] [AddCommMonoid G₂]
+    [AddCommMonoid Gₜ] [Module F G₁] [Module F G₂] [Module F Gₜ] (ψ : G₂ →ₗ[F] G₁)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (xs : List G₁) (ys : List G₂) (zs : List Gₜ) :
+    CoeffsIsoT F →ₗ[F] Gₜ :=
+  (evReprT e xs ys zs).coprod
+    ((evReprT (e ∘ₗ ψ) ys ys []).comp (LinearMap.inr F (Coeffs F) (Handle → Handle → F)))
+
+/-- Target evaluation adds to `evReprT` the pairings of `ψ` of the given second-source
+elements with the given second-source elements. -/
+theorem evReprT.pairingIso_apply [CommSemiring F] [AddCommMonoid G₁] [AddCommMonoid G₂]
+    [AddCommMonoid Gₜ] [Module F G₁] [Module F G₂] [Module F Gₜ] (ψ : G₂ →ₗ[F] G₁)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (xs : List G₁) (ys : List G₂) (zs : List Gₜ)
+    (r : CoeffsIsoT F) :
+    evReprT.pairingIso ψ e xs ys zs r = evReprT e xs ys zs r.1 +
+      ∑ i ∈ Finset.range ys.length, ∑ j ∈ Finset.range ys.length,
+        r.2 i j • e (ψ (ys.getD i 0)) (ys.getD j 0) := by
+  simp [evReprT.pairingIso, evReprT_apply, evRepr_apply]
+
+/-- Evaluating a `pairingIsoSig` outer product agrees with pairing the source evaluations. -/
+theorem evReprT.pairingIso_outer [CommSemiring F] [AddCommMonoid G₁] [AddCommMonoid G₂]
+    [AddCommMonoid Gₜ] [Module F G₁] [Module F G₂] [Module F Gₜ] (ψ : G₂ →ₗ[F] G₁)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (xs : List G₁) (ys : List G₂) (zs : List Gₜ)
+    (r₁ : CoeffsIso F) (r₂ : Coeffs F) :
+    evReprT.pairingIso ψ e xs ys zs (outer.pairingIso F r₁ r₂) =
+      e (evRepr.pairingIso ψ xs ys r₁) (evRepr ys r₂) := by
+  have h := evReprT_outer (e ∘ₗ ψ) ys ys [] r₁.2 r₂
+  rw [outer_apply, LinearMap.comp_apply] at h
+  simp only [evReprT.pairingIso, evRepr.pairingIso, outer.pairingIso_apply,
+    LinearMap.coprod_apply, LinearMap.comp_apply, LinearMap.inr_apply, evReprT_outer, h, map_add,
+    LinearMap.add_apply]
+
+/-- Evaluation on the given elements is a morphism from the free model of `pairingIsoSig` to the
+real model, for every linear source map `ψ` and every pairing `e`. -/
+def evHom.pairingIso [CommSemiring F] [AddCommMonoid G₁] [AddCommMonoid G₂]
+    [AddCommMonoid Gₜ] [Module F G₁] [Module F G₂] [Module F Gₜ] (ψ : G₂ →ₗ[F] G₁)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (xs : List G₁) (ys : List G₂) (zs : List Gₜ) :
+    (free.pairingIso F).Hom (pairingIsoReal ψ e) where
+  toFun
+    | .g₁ => (evRepr.pairingIso ψ xs ys : CoeffsIso F →ₗ[F] G₁)
+    | .g₂ => (evRepr ys : Coeffs F →ₗ[F] G₂)
+    | .gₜ => (evReprT.pairingIso ψ e xs ys zs : CoeffsIsoT F →ₗ[F] Gₜ)
+  map_lin _ r := by
+    change evRepr.pairingIso ψ xs ys (LinearMap.inr F (Coeffs F) (Coeffs F) r) = ψ (evRepr ys r)
+    simp [evRepr.pairingIso_apply]
+  map_bil _ r₁ r₂ := evReprT.pairingIso_outer ψ e xs ys zs r₁ r₂
+
+/-- Free Type 2 evaluation in the first source sort evaluates both coefficient functions. -/
+@[simp] theorem evHom.pairingIso_apply_g₁ [CommSemiring F] [AddCommMonoid G₁]
+    [AddCommMonoid G₂] [AddCommMonoid Gₜ] [Module F G₁] [Module F G₂] [Module F Gₜ]
+    (ψ : G₂ →ₗ[F] G₁) (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (xs : List G₁) (ys : List G₂)
+    (zs : List Gₜ) (r : CoeffsIso F) :
+    (evHom.pairingIso ψ e xs ys zs).toFun .g₁ r = evRepr.pairingIso ψ xs ys r := by rfl
+
+/-- Free Type 2 evaluation in the second source sort evaluates its coefficient function. -/
+@[simp] theorem evHom.pairingIso_apply_g₂ [CommSemiring F] [AddCommMonoid G₁]
+    [AddCommMonoid G₂] [AddCommMonoid Gₜ] [Module F G₁] [Module F G₂] [Module F Gₜ]
+    (ψ : G₂ →ₗ[F] G₁) (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (xs : List G₁) (ys : List G₂)
+    (zs : List Gₜ) (r : Coeffs F) :
+    (evHom.pairingIso ψ e xs ys zs).toFun .g₂ r = evRepr ys r := by rfl
+
+/-- Free Type 2 evaluation in the target sort evaluates linear and paired coefficients. -/
+@[simp] theorem evHom.pairingIso_apply_gₜ [CommSemiring F] [AddCommMonoid G₁]
+    [AddCommMonoid G₂] [AddCommMonoid Gₜ] [Module F G₁] [Module F G₂] [Module F Gₜ]
+    (ψ : G₂ →ₗ[F] G₁) (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (xs : List G₁) (ys : List G₂)
+    (zs : List Gₜ) (r : CoeffsIsoT F) :
+    (evHom.pairingIso ψ e xs ys zs).toFun .gₜ r = evReprT.pairingIso ψ e xs ys zs r := by rfl
+
+/-- Tracking source and target representations in a `pairingIsoSig` model. -/
+@[expose] def tracking.pairingIso [CommSemiring F] [AddCommMonoid G₁] [AddCommMonoid G₂]
+    [AddCommMonoid Gₜ] [Module F G₁] [Module F G₂] [Module F Gₜ] (ψ : G₂ →ₗ[F] G₁)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) :=
+  (free.pairingIso F).prod (pairingIsoReal ψ e)
+
+/-- Forgetting representations commutes with a generic `pairingIsoSig` run. -/
+theorem runGen_tracking_map_snd.pairingIso [CommSemiring F] [AddCommMonoid G₁]
+    [AddCommMonoid G₂] [AddCommMonoid Gₜ] [Module F G₁] [Module F G₂] [Module F Gₜ]
+    [DecidableEq G₁] [DecidableEq G₂] [DecidableEq Gₜ]
+    (ψ : G₂ →ₗ[F] G₁) (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) {α : Type}
+    (oa : OracleComp (genSpec F pairingIsoSig) α)
+    (tbl : Tbl (fun s => PFam (CoeffsIso F) (Coeffs F) (CoeffsIsoT F) s × PFam G₁ G₂ Gₜ s)) :
+    Prod.map id (mapTbl fun _ => Prod.snd) <$>
+        runGen (tracking.pairingIso ψ e) (fun _ => Prod.snd) oa tbl =
+      runGen (pairingIsoReal ψ e) (fun _ => id) oa (mapTbl (fun _ => Prod.snd) tbl) :=
+  runGen_prod_snd (free.pairingIso F) (pairingIsoReal ψ e) oa tbl
 
 end GroupModel

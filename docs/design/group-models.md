@@ -1406,6 +1406,10 @@ the real, symbolic and free-model evaluation maps in `Instances.lean`, including
 In particular, T2 for generic runs is `explains_of_mem_support_runGen`. The certified
 interaction interface is in `Interaction.lean`, and `Typed.lean` holds the T1c equivalence
 `explainedEquivTyped` with the program-level `Adversary.toTyped` and `ofTyped`.
+`PairingVariants.lean` proves the free-model evaluation maps of the Type 1 and Type 2 signatures,
+`evHom.symmPairing` and `evHom.pairingIso`, including `evReprT.pairingIso_outer`, and their
+tracking projections `runGen_tracking_map_snd.symmPairing` and
+`runGen_tracking_map_snd.pairingIso`.
 
 T1a is proved in `ToExplained.lean` as `toExplained_run`, with certification from
 `explainProgram_isAlgebraic`, and T1b in `OfExplained.lean` as `ofExplained_run`. Both are exact
@@ -1459,7 +1463,7 @@ Everything else is a paper argument or theorem target: T5 beyond its cost certif
 instance, T7 in its
 per-sort form at `discreteSig S` and at the Type 1 and Type 2 signatures, T8 for problems other than `(q₁, q₂)`-DLog and uber at Type 3, S1–S3,
 P1–P3, restriction along a map of signatures, the invariant at the target sort over `CoeffsT`,
-the free and tracking models for Types 1 and 2, the polynomial-table
+the invariant for Types 1 and 2, the polynomial-table
 instance of T6, and the numeric constants in Section 8 other than those of T4, T7, the relation
 problem, `(q₁, q₂)`-DLog and XDH. The trilemma in
 Section 3 and the argument about ArkLib's KZG hypotheses in Section 8.3 are paper arguments.
