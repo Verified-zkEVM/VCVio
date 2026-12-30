@@ -153,6 +153,7 @@ public import VCVioTest.ModuleAPI.Heap
 public import VCVioTest.ModuleAPI.QueryImpl
 public import VCVioTest.MonadProbability
 public import VCVioTest.ObservationBind
+public import VCVioTest.OccupiedPolynomial
 public import VCVioTest.OptionalAnswer
 public import VCVioTest.OracleComp.AdaptiveMeasure
 public import VCVioTest.OracleComp.BudgetedPotential
