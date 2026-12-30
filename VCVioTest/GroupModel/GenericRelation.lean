@@ -17,6 +17,10 @@ and the zero vector otherwise, using no group operations.
 Over `ZMod 3`, two of four challenge elements are equal. Free equality queries find such a pair,
 and the difference of its unit vectors is a relation, found with probability `1` and no group
 operation, so the bound cannot omit the number of challenge elements.
+
+Over a field with at least `2 ^ 254` elements and with a nonzero generator `g`, at most `2 ^ 32`
+given elements and at most `2 ^ 64` group operations keep the direct relation bound below
+`2 ^ (-126)`. Once `(q + FinEnum.card ι + 1).choose 2` reaches `|F|` the bound is at least `1`.
 -/
 
 public section
@@ -90,5 +94,44 @@ theorem relation_generic_zmod_three :
       revert x
       decide
     exact prEvent_eq_one_of_forall_mem_support _ _ hwin
+
+/-- At deployed sizes the direct relation bound is small: over a field with at least `2 ^ 254`
+elements, a generic adversary given at most `2 ^ 32` elements and making at most `2 ^ 64` group
+operations finds a relation with probability below `2 ^ (-126)`. As in
+`DiscreteLogRelation.plainExperiment_ofGeneric_le`, the generator `g` is nonzero. With
+`N = q + FinEnum.card ι + 1 ≤ 2 ^ 64 + 2 ^ 32 + 1`, the numerator `N.choose 2 + 1` is below
+`2 ^ 128`. This evaluates the direct bound, from the master bound T3 without a reduction cost
+certificate. This fails if the numerator of the bound of
+`DiscreteLogRelation.plainExperiment_ofGeneric_le` at these sizes reaches `2 ^ 128`, for example
+if its collision term doubles. -/
+theorem relation_generic_lt_inv_two_pow_126 {F G ι : Type} [FinEnum ι]
+    [Field F] [Fintype F] [DecidableEq F] [SampleableType F]
+    [AddCommGroup G] [Module F G] [DecidableEq G]
+    (hF : 2 ^ 254 ≤ Fintype.card F) (hι : FinEnum.card ι ≤ 2 ^ 32) (g : G) (hg : g ≠ 0)
+    (A : OracleComp (genSpec F groupSig) (ι → F)) (q : ℕ) (hq₀ : q ≤ 2 ^ 64)
+    (hq : IsQueryBoundP A (fun i => isGroupOp i = true) q) :
+    Pr{let b ← (DiscreteLogRelation.plainExperiment g
+      (DiscreteLogRelation.Adversary.ofGeneric (G := G) A))}[b = true] <
+      (2 ^ 126 : ℝ≥0∞)⁻¹ := by
+  have hN : (q + FinEnum.card ι + 1).choose 2 + 1 < 2 ^ 128 :=
+    (Nat.succ_le_succ (Nat.choose_le_choose 2
+      (by omega : q + FinEnum.card ι + 1 ≤ 2 ^ 64 + 2 ^ 32 + 1))).trans_lt
+      (by norm_num [Nat.choose_two_right])
+  refine (DiscreteLogRelation.plainExperiment_ofGeneric_le g hg A q hq).trans_lt
+    (ENNReal.div_lt_of_lt_mul' ?_)
+  rw [← div_eq_mul_inv, ENNReal.lt_div_iff_mul_lt (by simp) (by simp)]
+  exact_mod_cast (by omega :
+    ((q + FinEnum.card ι + 1).choose 2 + 1) * 2 ^ 126 < Fintype.card F)
+
+/-- The boundary of `GroupModel.relation_generic_lt_inv_two_pow_126`: once
+`(q + FinEnum.card ι + 1).choose 2` reaches `|F|`, the expression
+`((q + FinEnum.card ι + 1).choose 2 + 1) / |F|` bounding
+`DiscreteLogRelation.plainExperiment_ofGeneric_le` is at least `1`, so the bound says nothing
+there. It checks this boundary case of the bound on its expression. -/
+theorem one_le_relation_generic_bound {F ι : Type} [Fintype F] [FinEnum ι] (q : ℕ)
+    (h : Fintype.card F ≤ (q + FinEnum.card ι + 1).choose 2) :
+    1 ≤ (((q + FinEnum.card ι + 1).choose 2 + 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
+  rw [ENNReal.le_div_iff_mul_le (by simp) (by simp), one_mul]
+  exact_mod_cast h.trans (Nat.le_succ _)
 
 end GroupModel
