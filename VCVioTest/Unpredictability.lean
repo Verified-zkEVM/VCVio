@@ -116,6 +116,28 @@ example :
 example : ({0, 1, 0} : Finset (Fin 4)).card = 2 := by
   decide
 
+/-! ## A target with two cached preimages -/
+
+abbrev ThreeKeys := Fin 3 →ₒ Fin 4
+
+noncomputable local instance : UniformAnswerMeasure ThreeKeys :=
+  UniformAnswerMeasure.ofFiniteNonempty ThreeKeys
+
+private def repeatedTarget : QueryCache ThreeKeys :=
+  ⟨fun i => if i = 2 then none else some 0⟩
+
+/-- Two old keys store the target. Only the third key can witness a fresh hit. -/
+example : CacheHasCollision repeatedTarget ∧ repeatedTarget 2 = none ∧
+    Pr{let z ← (simulateQ ThreeKeys.cachingOracle
+        (liftM (ThreeKeys.query 2) : OracleComp ThreeKeys (Fin 4))).run repeatedTarget}[
+      ∃ target ∈ ({0} : Finset (Fin 4)), ∃ input : Fin 3, ∃ value : Fin 4,
+        z.2 input = some value ∧ repeatedTarget input = none ∧ value = target] ≤
+      (4 : ℝ≥0∞)⁻¹ := by
+  refine ⟨⟨0, 1, 0, 0, by decide, rfl, rfl, HEq.rfl⟩, rfl, ?_⟩
+  simpa using prEvent_cache_hits_targets_le_from_cache_homogeneous
+    (liftM (ThreeKeys.query 2) : OracleComp ThreeKeys (Fin 4)) 1 (by simp)
+    {0} repeatedTarget
+
 /-! ## Adaptive-prefix cache hit accounting -/
 
 namespace AdaptivePrefixCanary
