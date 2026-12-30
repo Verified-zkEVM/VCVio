@@ -40,6 +40,8 @@ probabilities and needs no link between `D` and `r`.
   The two bounds below are special cases.
 * `prEvent_bind_le_add_of_disagree`: the probability of `D` is charged.
 * `prEvent_bind_le_add_bad_of_disagree`: the probability of the bad flag is charged.
+* `absDiff_prEvent_bind_le_add_of_disagree`, `absDiff_prEvent_bind_le`: the two-sided forms, for
+  the distance `ENNReal.absDiff` between the probabilities of `q` after the two continuations.
 -/
 
 public section
@@ -169,6 +171,32 @@ theorem prEvent_bind_le_add_of_disagree {mx : m α} {my oc : α → m β}
     Pr{let y ← mx >>= my}[q y] ≤ Pr{let y ← mx >>= oc}[q y] + ε₁ + ε₂ := by
   simpa using prEvent_bind_le_add_bad_disagree (ob := fun _ ↦ pure ()) (r := fun _ ↦ False) hD
     (by simpa using h)
+
+/-- **Disagreement event, two-sided.** Suppose the event `D` has probability at most `ε₁` under
+`mx`, and for every `x ∈ support mx` where `D x` fails, the probabilities of `q` under `my x` and
+under `oc x` differ by at most `ε₂`. Then the probabilities of `q` after `mx >>= my` and after
+`mx >>= oc` differ by at most `ε₁ + ε₂`. -/
+theorem absDiff_prEvent_bind_le_add_of_disagree {mx : m α} {my oc : α → m β}
+    {q : β → Prop} {D : α → Prop} {ε₁ ε₂ : ENNReal}
+    (hD : Pr{let x ← mx}[D x] ≤ ε₁)
+    (h : ∀ x ∈ support mx, ¬D x →
+      ENNReal.absDiff (Pr{let y ← my x}[q y]) (Pr{let y ← oc x}[q y]) ≤ ε₂) :
+    ENNReal.absDiff (Pr{let y ← mx >>= my}[q y]) (Pr{let y ← mx >>= oc}[q y]) ≤ ε₁ + ε₂ :=
+  ENNReal.absDiff_le_iff.2
+    ⟨(prEvent_bind_le_add_of_disagree hD fun x hx hDx ↦
+        (ENNReal.absDiff_le_iff.1 (h x hx hDx)).1).trans_eq (add_assoc _ _ _),
+      (prEvent_bind_le_add_of_disagree hD fun x hx hDx ↦
+        (ENNReal.absDiff_le_iff.1 (h x hx hDx)).2).trans_eq (add_assoc _ _ _)⟩
+
+/-- **Common prefix, two-sided.** If for every `x ∈ support mx` the probabilities of `q` under
+`my x` and under `oc x` differ by at most `ε`, then the probabilities of `q` after `mx >>= my` and
+after `mx >>= oc` differ by at most `ε`. -/
+theorem absDiff_prEvent_bind_le {mx : m α} {my oc : α → m β} {q : β → Prop} {ε : ENNReal}
+    (h : ∀ x ∈ support mx,
+      ENNReal.absDiff (Pr{let y ← my x}[q y]) (Pr{let y ← oc x}[q y]) ≤ ε) :
+    ENNReal.absDiff (Pr{let y ← mx >>= my}[q y]) (Pr{let y ← mx >>= oc}[q y]) ≤ ε :=
+  (absDiff_prEvent_bind_le_add_of_disagree (D := fun _ ↦ False) (ε₁ := 0) (by simp)
+    fun x hx _ ↦ h x hx).trans_eq (zero_add ε)
 
 /-- **Bad flag raised on disagreement.** Suppose that for every `x ∈ support mx`, the bad flag `r`
 is raised with probability one under `ob x` when `D x` holds, and otherwise `q` under `my x` is at
