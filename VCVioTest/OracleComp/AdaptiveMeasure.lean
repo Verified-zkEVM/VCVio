@@ -62,4 +62,26 @@ example (t : ℕ) : 𝒟[(liftM ((ℕ →ₒ Bool).query t) : OracleComp (ℕ �
     ProbabilityTheory.uniformOn Set.univ := by
   exact PFunctor.FreeM.evalDist_lift (P := (ℕ →ₒ Bool).toPFunctor) t
 
+/-! ## A cache-sensitive prefix bound -/
+
+abbrev cells := Bool →ₒ Fin 8
+
+/-- Two calls, either to the same key or to two distinct keys. -/
+def twoReads (i : Bool) : OracleComp cells Unit := do
+  let _ ← PFunctor.FreeM.lift (P := cells.toPFunctor) false
+  let _ ← PFunctor.FreeM.lift (P := cells.toPFunctor) i
+  pure ()
+
+-- Only the second miss has a previous answer to collide with.
+example : adaptivePrefixCost (fun _ => 0) 0 (twoReads false) 2 0 ∅ = 0 := by
+  simp [twoReads, adaptivePrefixCost, PFunctor.FreeM.wpFold_bind,
+    PFunctor.FreeM.wpFold_lift, adaptivePrefixStep]
+
+example : adaptivePrefixCost (fun _ => 0) 0 (twoReads true) 2 0 ∅ = 1 := by
+  let : Fintype (Fin 8) := Fintype.ofFinite _
+  simp [twoReads, adaptivePrefixCost, PFunctor.FreeM.wpFold_bind,
+    PFunctor.FreeM.wpFold_lift, adaptivePrefixStep, Finset.sup_const Finset.univ_nonempty]
+
+example : adaptivePrefixPotential (fun _ => 0) 0 2 0 = 1 := by decide +kernel
+
 end VCVioTest.AdaptiveMeasure
