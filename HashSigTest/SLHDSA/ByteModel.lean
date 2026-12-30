@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import HashSig.SLHDSA.Security.ByteConformance
+public import HashSig.SLHDSA.Concrete.Approved
 public import HashSig.SLHDSA.Concrete.Codec
 public import HashSig.SLHDSA.External.Wire
 public import Lean.Data.Json.Parser
@@ -35,7 +36,8 @@ primitive bundles.
   and SHA2-192f, through `approvedPrimitives` and `approvedWireCodec`, so the SHA-2 sets run the
   FIPS 205 §11.2 bundle `sha2Primitives`. Each fixture checks both generated keys, exact
   deterministic and hedged signature bytes, and one accepting and one rejecting verification of a
-  full-length signature. A perturbed `SK.seed` is a negative control for key generation. The
+  full-length signature. Each record is checked through both compiled forms of the internal
+  algorithms (`compiledForms`). A perturbed `SK.seed` is a negative control for key generation. The
   record IDs and source digests are in `ByteModelVectors/`. Only the SHAKE cases exercise the
   concrete side of the single-oracle conformance theorem. A fixture must declare
   `schema_version` 1, and each byte field must be an even number of hexadecimal digits: anything
@@ -298,8 +300,17 @@ def checkSchemaVersionRejections : IO Unit := do
     (← throwsExactly (checkSchemaVersion "vectors-test.json" (Lean.Json.mkObj []))
       "ACVP fixture vectors-test.json: field schema_version is missing")
 
+/-- The internal algorithms at an approved parameter set in their two compiled forms: over byte
+vectors, and as `approvedAlgorithms`. -/
+def compiledForms (set : FipsParameterSet) : List (String ×
+    GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set)) :=
+  [("byte vectors", GeneralScheme.internalAlgorithms _ _),
+    ("approvedAlgorithms", approvedAlgorithms set)]
+
 /-- ACVP keyGen: `slh_keygen_internal` at the record's seeds gives its public and secret keys. -/
-def checkKeyGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : IO Unit := do
+def checkKeyGen (set : FipsParameterSet)
+    (algorithms : GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set))
+    (file : String) (record : Lean.Json) : IO Unit := do
   let n := set.params.n
   let codec := approvedWireCodec set
   let tcId ← field ℕ s!"{file} keyGen" record "tcId"
@@ -310,8 +321,8 @@ def checkKeyGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : 
   ensure s!"{label}: seed widths"
     (skSeed.length == n && skPrf.length == n && pkSeed.length == n)
   let keygen := fun seed =>
-    GeneralScheme.keygenInternal set.validatedParams (approvedPrimitives set)
-      (codec.skSeed.equiv.symm (bytesOfList n seed)) (codec.skPrf.equiv.symm (bytesOfList n skPrf))
+    algorithms.keygen (codec.skSeed.equiv.symm (bytesOfList n seed))
+      (codec.skPrf.equiv.symm (bytesOfList n skPrf))
       (codec.pkSeed.equiv.symm (bytesOfList n pkSeed))
   let (pk, sk) := keygen skSeed
   let expectedPk ← hexField label record "pk"
@@ -323,7 +334,9 @@ def checkKeyGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : 
 
 /-- ACVP sigGen, internal interface: `slh_sign_internal` gives the record's signature, with
 `addrnd = PK.seed` for a deterministic record and the record's additional randomness otherwise. -/
-def checkSigGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : IO Unit := do
+def checkSigGen (set : FipsParameterSet)
+    (algorithms : GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set))
+    (file : String) (record : Lean.Json) : IO Unit := do
   let tcId ← field ℕ s!"{file} sigGen" record "tcId"
   let label := s!"{file} sigGen tcId {tcId}"
   let sk ← match decodeApprovedSecretKey set (← hexField label record "sk") with
@@ -335,21 +348,28 @@ def checkSigGen (set : FipsParameterSet) (file : String) (record : Lean.Json) : 
       let bytes ← hexField label record "additionalRandomness"
       ensure s!"{label}: randomness width" (bytes.length == set.params.n)
       pure ((approvedWireCodec set).y.equiv.symm (bytesOfList set.params.n bytes))
-  let sig := GeneralScheme.signInternal set.validatedParams (approvedPrimitives set)
-    (← hexField label record "message") sk addrnd
+  let sig := algorithms.sign (← hexField label record "message") sk addrnd
   ensure s!"{label}: signature"
     (encodeApprovedSignature set sig == (← hexField label record "signature"))
 
 /-- ACVP sigVer, internal interface: `External.verifyInternalWire` returns the record's verdict on
-the record's bytes. -/
-def checkSigVer (set : FipsParameterSet) (file : String) (record : Lean.Json) : IO Unit := do
+the record's bytes, and so does verification of the key and signature they decode to. -/
+def checkSigVer (set : FipsParameterSet)
+    (algorithms : GeneralScheme.InternalAlgorithms set.validatedParams (approvedPrimitives set))
+    (file : String) (record : Lean.Json) : IO Unit := do
   let tcId ← field ℕ s!"{file} sigVer" record "tcId"
   let label := s!"{file} sigVer tcId {tcId}"
-  letI : DecidableEq (approvedPrimitives set).Y := (approvedWireCodec set).y.equiv.decidableEq
-  ensure s!"{label}: verdict"
+  let pk ← hexField label record "pk"
+  let message ← hexField label record "message"
+  let signature ← hexField label record "signature"
+  let testPassed ← field Bool label record "testPassed"
+  ensure s!"{label}: verdict on the bytes"
     (External.verifyInternalWire set.validatedParams (approvedPrimitives set)
-      (approvedWireCodec set) (← hexField label record "pk") (← hexField label record "message")
-      (← hexField label record "signature") == (← field Bool label record "testPassed"))
+      (approvedWireCodec set) pk message signature == testPassed)
+  match decodeApprovedPublicKey set pk, decodeApprovedSignature set signature with
+  | .ok pk, .ok sig =>
+    ensure s!"{label}: verdict" (algorithms.verify message sig pk == testPassed)
+  | _, _ => throw (IO.userError s!"{label}: public key or signature does not decode")
 
 /-- The directory of the pinned ACVP fixtures, relative to the repository root. -/
 def acvpFixtureDir : System.FilePath := "HashSigTest/SLHDSA/ByteModelVectors"
@@ -391,9 +411,11 @@ def checkAcvp (set : FipsParameterSet) (filename : String)
     ((← sigVer.mapM (field ℕ s!"{filename} sigVer" · "tcId")) == verifyIds)
   ensure "ACVP fixture sigVer verdicts"
     ((← sigVer.mapM (field Bool s!"{filename} sigVer" · "testPassed")) == #[true, false])
-  keyGen.forM (checkKeyGen set filename)
-  sigGen.forM (checkSigGen set filename)
-  sigVer.forM (checkSigVer set filename)
+  for (form, algorithms) in compiledForms set do
+    let label := s!"{filename} ({form})"
+    keyGen.forM (checkKeyGen set algorithms label)
+    sigGen.forM (checkSigGen set algorithms label)
+    sigVer.forM (checkSigVer set algorithms label)
   let count := keyGen.size + sigGen.size + sigVer.size
   IO.println s!"{set.name}: {count} ACVP records PASS"
   pure count
