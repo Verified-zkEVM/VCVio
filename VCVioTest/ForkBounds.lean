@@ -22,6 +22,50 @@ open MeasureTheory OracleSpec ENNReal Finset
 
 namespace VCVioTest.ForkBounds
 
+section seedUpdates
+
+variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} (seed : spec.QuerySeed)
+    (i : ι) (u v : spec.Range i)
+
+example : (seed.prependValues [u, v]).pop i = some (u, seed.prependValues [v]) := by
+  simp
+
+example (us : List (spec.Range i)) :
+    (seed.prependValues (u :: us)).pop i ≠ none := by
+  grind
+
+example (us : List (spec.Range i)) (h : seed i = u :: us) :
+    seed.pop i = some (u, seed.update i us) := by
+  grind
+
+end seedUpdates
+
+section supplies
+
+open OracleComp
+
+example : seededOracle.seedPositions (fun _ => 2) [true, false, true] =
+    [true, true, false, false, true, true] := rfl
+
+private abbrev coin : OracleComp (Unit →ₒ Bool) Bool :=
+  liftM ((Unit →ₒ Bool).query ())
+
+example : (simulateQ (Unit →ₒ Bool).seededOracle coin).run' (fun _ => []) = coin := by
+  rw [seededOracle.run'_simulateQ_seededOracle]
+  rfl
+
+example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)).run'
+    (fun _ => [true]) = Prod.mk true <$> coin := by
+  rw [seededOracle.run'_simulateQ_seededOracle]
+  rfl
+
+example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)).run'
+    (fun _ => [false, true]) = pure (false, true) := by
+  rw [seededOracle.run'_simulateQ_seededOracle]
+  rfl
+
+end supplies
+
 section seeded
 
 variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type}
