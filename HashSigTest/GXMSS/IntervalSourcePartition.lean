@@ -26,7 +26,7 @@ open GXMSS GXMSS.IntervalMerkle GXMSS.Interval GXMSS.Interval.Filler
 open GXMSS.Interval.Unforgeability SyncSignatureAlg OracleSpec OracleComp
 
 /-- Active epochs three and four. -/
-def middle : Interval 3 := ⟨3, 4, by decide⟩
+def middle : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 4), by decide⟩
 
 inductive TestInput where
   | digest : Bool → TestInput
@@ -47,9 +47,9 @@ def testHash : HashInstance Unit TestTweak TestInput Bool 3 1 1 where
   digestInput := ⟨TestInput.digest, by intro a b hab; cases hab; rfl⟩
   pairInput := ⟨TestInput.pair, by intro a b hab; cases hab; rfl⟩
   vectorInput := ⟨TestInput.vector, by intro a b hab; cases hab; rfl⟩
-  chainTweak := ⟨TestTweak.chain, by intro a b hab; cases hab; rfl⟩
-  treeTweak := ⟨TestTweak.tree, by intro a b hab; cases hab; rfl⟩
-  chain_ne_tree := by intro c t heq; cases heq
+  tweak := ⟨Sum.elim TestTweak.chain TestTweak.tree,
+    Function.Injective.sumElim (by intro a b hab; cases hab; rfl) (by intro a b hab; cases hab; rfl)
+      (by intro c t heq; cases heq)⟩
 
 /-- The top word: verification applies no chain step to the signature value. -/
 def word : IncomparableEncoding.Codeword 1 2 := fun _ => 1
@@ -83,7 +83,7 @@ noncomputable def branchBits (fillerValue : Bool) (e : Fin 8) (msg : Bool)
     (sig : GXMSS.Signature Unit Bool 3 1)
     (history : History (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) := emptyHistory) :
     Bool × Bool × Bool × Bool :=
-  let keys := GXMSS.Interval.keys testHash middle () starts (fillers fillerValue)
+  let keys := GXMSS.Interval.intervalKeys testHash middle () starts (fillers fillerValue)
   let out : ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 8) Bool
     (GXMSS.Signature Unit Bool 3 1) := (keys.1, (e, msg, sig), history)
   (activeMatchingEvent testHash testEncoding 0 middle keys.2 out,
@@ -155,18 +155,18 @@ example : branchBits false 3 true (signature false false)
 /-- The pointwise partition at the key of the tests, for any forgery. -/
 example (fillerValue : Bool) (e : Fin 8) (msg : Bool) (sig : GXMSS.Signature Unit Bool 3 1) :=
   strongValid_eq_source_partition testHash testEncoding 0 middle
-    (GXMSS.Interval.keys testHash middle () starts (fillers fillerValue)).2
-    ((GXMSS.Interval.keys testHash middle () starts (fillers fillerValue)).1, (e, msg, sig),
+    (GXMSS.Interval.intervalKeys testHash middle () starts (fillers fillerValue)).2
+    ((GXMSS.Interval.intervalKeys testHash middle () starts (fillers fillerValue)).1, (e, msg, sig),
       emptyHistory) rfl
 
 variable (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit Bool) (Fin 8) Bool
   (GXMSS.Signature Unit Bool 3 1))
 
 /-- One run of the interaction with its secret key. -/
-noncomputable abbrev run (I : Interval 3) :=
-  (GXMSS.Interval.scheme testHash testEncoding 0 I).interactionWithSecretKey A
+noncomputable abbrev run (I : NonemptyInterval (Fin (2 ^ 3))) :=
+  (GXMSS.Interval.intervalScheme testHash testEncoding 0 I).interactionWithSecretKey A
 
-example : strongUnforgeableAdvantage (GXMSS.Interval.scheme testHash testEncoding 0 middle)
+example : strongUnforgeableAdvantage (GXMSS.Interval.intervalScheme testHash testEncoding 0 middle)
       ProbCompRuntime.probComp A =
     Pr{let p ← run A middle}[activeMatchingEvent testHash testEncoding 0 middle p.1 p.2 = true] +
       Pr{let p ← run A middle}[
@@ -179,13 +179,13 @@ example : strongUnforgeableAdvantage (GXMSS.Interval.scheme testHash testEncodin
 
 /-- On the full interval the filler terms of the bound vanish. -/
 example : strongUnforgeableAdvantage
-      (GXMSS.Interval.scheme testHash testEncoding 0 (Interval.full 3)) ProbCompRuntime.probComp
-      A ≤
-    Pr{let p ← run A (Interval.full 3)}[
-        activeMatchingEvent testHash testEncoding 0 (Interval.full 3) p.1 p.2 = true] +
-      Pr{let p ← run A (Interval.full 3)}[
-        merkleObstructionEvent testHash testEncoding 0 (Interval.full 3) p.1 p.2 = true] := by
+      (GXMSS.Interval.intervalScheme testHash testEncoding 0 ⊤)
+      ProbCompRuntime.probComp A ≤
+    Pr{let p ← run A ⊤}[
+        activeMatchingEvent testHash testEncoding 0 ⊤ p.1 p.2 = true] +
+      Pr{let p ← run A ⊤}[
+        merkleObstructionEvent testHash testEncoding 0 ⊤ p.1 p.2 = true] := by
   simpa using
-    strongUnforgeableAdvantage_le_source_advantages testHash testEncoding 0 (Interval.full 3) A
+    strongUnforgeableAdvantage_le_source_advantages testHash testEncoding 0 ⊤ A
 
 end GXMSS.IntervalSourcePartitionTest

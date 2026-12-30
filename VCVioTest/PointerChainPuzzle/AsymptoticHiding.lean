@@ -100,7 +100,7 @@ theorem negligible_inv_card_bytes :
   refine negligible_of_le (fun lam => ?_) hdecay
   rw [card_bytes, ENNReal.ofReal_pow (by norm_num), one_div, ENNReal.ofReal_inv_of_pos two_pos,
     ENNReal.ofReal_ofNat, Nat.cast_pow, Nat.cast_ofNat, ENNReal.inv_pow]
-  exact pow_le_pow_right_of_le_one' (ENNReal.inv_le_one.2 one_le_two) (by omega)
+  exact pow_le_pow_right_of_le_one (ENNReal.inv_le_one.2 one_le_two) (by omega)
 
 /-! ## The family -/
 
@@ -126,7 +126,7 @@ def idleFamily : HidingAdversaryFamily (fun _ => 2) Bytes Bytes OneByte OneByte 
 online points within `keyRound 2 1 - 1` rounds, no challenge query, and no efficiency condition. -/
 theorem idleFamily_mem :
     hidingAdversaryClass (fun _ => 1) id id (fun _ => 0) (fun _ => True) idleFamily :=
-  ⟨trivial, fun _ => ⟨⟨trivial, fun _ _ => isOnlineQueryBound_pure _ _⟩,
+  ⟨trivial, fun _ => ⟨⟨OracleComp.isQueryBoundP_pure _ _ _, fun _ _ => isOnlineQueryBound_pure _ _⟩,
     fun _ _ => isQueryBoundP_pure _ _ _⟩⟩
 
 /-- The asymptotic hiding game of the toy family: `n = 2`, `m = 1`, hashes, links and nonces of

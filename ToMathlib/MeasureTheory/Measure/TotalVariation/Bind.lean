@@ -91,9 +91,9 @@ theorem statEDist_bind_le (μ ν : Measure α) (k : α → Measure β) (hk : Mea
     [∀ a, IsSubprobabilityMeasure (k a)] :
     (μ.bind k).statEDist (ν.bind k) ≤ μ.statEDist ν := by
   refine iSup_le fun s ↦ ?_
-  rw [bind_apply s.2 hk.aemeasurable, bind_apply s.2 hk.aemeasurable]
-  exact absDiff_lintegral_le_statEDist μ ν (fun a ↦ k a s.1)
-    ((measurable_coe s.2).comp hk) (fun a ↦ measure_le_one (k a) s.1)
+  rw [bind_apply s.property hk.aemeasurable, bind_apply s.property hk.aemeasurable]
+  exact absDiff_lintegral_le_statEDist μ ν (fun a ↦ k a s.val)
+    ((measurable_coe s.property).comp hk) (fun a ↦ measure_le_one (k a) s.val)
 
 /-- Integrating an AE majorant of the conditional statistical distance bounds the distance of the
 composed laws, without a measurable distance function or a measurable selection of couplings. -/
@@ -102,12 +102,12 @@ theorem statEDist_bind_bind_le_lintegral (μ : Measure α) (k l : α → Measure
     (hbound : ∀ᵐ a ∂μ, (k a).statEDist (l a) ≤ bound a) :
     (μ.bind k).statEDist (μ.bind l) ≤ ∫⁻ a, bound a ∂μ := by
   refine iSup_le fun s ↦ ?_
-  rw [bind_apply s.2 hk, bind_apply s.2 hl]
+  rw [bind_apply s.property hk, bind_apply s.property hl]
   refine (ENNReal.absDiff_lintegral_le μ
-    ((measurable_coe s.2).comp_aemeasurable hk)
-    ((measurable_coe s.2).comp_aemeasurable hl)).trans ?_
+    ((measurable_coe s.property).comp_aemeasurable hk)
+    ((measurable_coe s.property).comp_aemeasurable hl)).trans ?_
   apply lintegral_mono_ae
-  exact hbound.mono fun a ha ↦ (absDiff_apply_le_statEDist (k a) (l a) s.2).trans ha
+  exact hbound.mono fun a ha ↦ (absDiff_apply_le_statEDist (k a) (l a) s.property).trans ha
 
 /-- Vary both the prefix law and the transition, with the conditional bound integrated under
 the actual second prefix law. -/

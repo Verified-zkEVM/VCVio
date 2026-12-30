@@ -71,8 +71,7 @@ theorem isQueryBoundP_dlogOfGeneric [Field F] [DecidableEq F]
     (A : OracleComp (genSpec F groupSig) (Handle × F × F × F × F)) (q : ℕ)
     (hq : IsQueryBoundP A (fun i => isGroupOp i = true) q) :
     IsQueryBoundP (dlogOfGeneric A) (fun i => isGroupOp i = true) (q + 6) := by
-  apply isQueryBoundP_bind hq
-  rintro ⟨c, m₁, d₁, m₂, d₂⟩ _
+  refine isQueryBoundP_bind hq fun ⟨c, m₁, d₁, m₂, d₂⟩ _ => ?_
   simp [isQueryBoundP_query_bind_iff, isGroupOp, Query.isOp, OracleComp.lift]
 
 private theorem runGen_eq [Field F] [AddCommGroup G] [Module F G] [DecidableEq G]
@@ -84,10 +83,9 @@ private theorem runGen_eq [Field F] [AddCommGroup G] [Module F G] [DecidableEq G
 private theorem getD_append_guard [Zero G] (xs ys : List G) (c : Handle) :
     (xs ++ ys).getD (if c < xs.length then c else xs.length + ys.length) 0 =
       xs.getD c 0 := by
-  by_cases hc : c < xs.length
-  · rw [ite_eq_left hc, List.getD_append _ _ _ _ hc]
-  · rw [ite_eq_right hc, List.getD_eq_default _ _ (by simp),
-      List.getD_eq_default _ _ (Nat.le_of_not_gt hc)]
+  split_ifs with hc
+  · exact List.getD_append _ _ _ _ hc
+  · rw [List.getD_eq_default _ _ (by simp), List.getD_eq_default _ _ (Nat.le_of_not_gt hc)]
 
 private theorem run_checkOpenings [Field F] [DecidableEq F]
     [AddCommGroup G] [Module F G] [DecidableEq G]
@@ -120,26 +118,15 @@ theorem dlogReduction_ofGeneric_eq [Field F] [DecidableEq F]
     (A : OracleComp (genSpec F groupSig) (Handle × F × F × F × F)) :
     dlogReduction (BindingAdversary.ofGeneric g A) g h =
       DLogAdversary.ofGeneric (dlogOfGeneric A) g h := by
-  have he : dlogOfGeneric A = A >>= checkOpenings := by
-    rfl
+  have he : dlogOfGeneric A = A >>= checkOpenings := rfl
   simp only [dlogReduction, BindingAdversary.ofGeneric, DLogAdversary.ofGeneric,
     he, runGen_bind, map_bind, bind_map_left]
   apply bind_congr_of_forall_mem_support
   rintro ⟨⟨c, m₁, d₁, m₂, d₂⟩, tbl⟩ hz
-  have hp := runGen_extends (Model.group G) (fun _ => id) A (fun _ => [g, h])
-    ((c, m₁, d₁, m₂, d₂), tbl) hz ()
-  obtain ⟨tail, ht⟩ := hp
-  have ht' : tbl = fun _ => g :: h :: tail := by
-    funext u
-    cases u
-    simpa using ht.symm
-  subst tbl
+  obtain ⟨tail, ht⟩ := runGen_extends (Model.group G) (fun _ => id) A (fun _ => [g, h]) _ hz ()
+  obtain rfl : tbl = fun _ => g :: h :: tail := funext fun _ => ht.symm
   rw [run_checkOpenings]
-  congr 1
-  apply if_congr
-  · exact decide_eq_true_iff
-  · rfl
-  · rfl
+  exact congrArg pure (if_congr decide_eq_true_iff rfl rfl)
 
 /-- The Pedersen reduction and its generic realization induce identical DLog experiments. -/
 theorem dlogExperiment_dlogReduction_ofGeneric [Field F] [DecidableEq F]
@@ -158,11 +145,8 @@ theorem bindingAdvantage_ofGeneric_le [Field F] [Fintype F] [DecidableEq F]
     (hq : IsQueryBoundP A (fun i => isGroupOp i = true) q) :
     bindingAdvantage (pedersenCommit g) (BindingAdversary.ofGeneric g A) ≤
       (((q + 9).choose 2 + 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
-  have hg0 : g ≠ 0 := by
-    intro h
-    have h01 : (0 : F) = 1 := hg.1 (by simp [h])
-    exact zero_ne_one h01
-  apply (binding_le_dlog hg (BindingAdversary.ofGeneric g A)).trans
+  have hg0 : g ≠ 0 := fun h => zero_ne_one (α := F) (hg.1 (by simp [h]))
+  refine (binding_le_dlog hg (BindingAdversary.ofGeneric g A)).trans ?_
   rw [dlogExperiment_dlogReduction_ofGeneric, ← prEvent_eq_evalDist_singleton]
   simpa only [Nat.add_assoc] using
     dlogExperiment_ofGeneric_le g hg0 (dlogOfGeneric A) (q + 6)

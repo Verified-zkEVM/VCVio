@@ -58,15 +58,11 @@ theorem RealizesPoint.smul [CommSemiring F]
       let h ← program r
       (genSpec F pairingSig).query (.inl (.smul .g₁ (c r) h))) (fun r => c r • value r) := by
   intro r tbl hroot
-  obtain ⟨h, tbl', hr, hext, _, hv⟩ := hp r tbl hroot
-  refine ⟨(tbl' .g₁).length, append tbl' .g₁ (c r • value r), ?_, ?_, ?_, ?_⟩
-  · rw [runGen_bind, hr, pure_bind]
-    simp [runGen, run, impl, push, StateT.run, modifyGet, MonadStateOf.modifyGet,
-      StateT.modifyGet, hv]
-    rfl
-  · exact fun s => (hext s).trans (extends_append tbl' .g₁ _ s)
-  · simp [append]
-  · simp [lookup, append]
+  obtain ⟨h, tbl', hr, hext, hh, hv⟩ := hp r tbl hroot
+  obtain ⟨h', tbl'', hr', hext', hh', hv'⟩ :=
+    realizesPoint_smul e tbl' h hh c r tbl' fun _ => List.prefix_rfl
+  exact ⟨h', tbl'', by rwa [runGen_bind, hr, pure_bind], fun s => (hext s).trans (hext' s), hh',
+    hv'.trans (congrArg (c r • ·) hv)⟩
 
 /-- Adding two point programs preserves both values even when the second extends the table. -/
 theorem RealizesPoint.add [CommSemiring F]

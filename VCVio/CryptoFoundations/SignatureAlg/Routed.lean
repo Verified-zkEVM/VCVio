@@ -173,11 +173,9 @@ answered by `ro` on the first. -/
 /-- A probabilistic computation lifted to `unifSpec + hs` makes sampling queries only. -/
 theorem allQueriesSatisfy_liftM_sum_elim {α : Type} (oa : ProbComp α) (P : ι → Prop) :
     AllQueriesSatisfy (liftM oa : OracleComp (unifSpec + hs) α) (Sum.elim (fun _ => True) P) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => exact allQueriesSatisfy_pure _ _
-  | query_bind n k ih =>
-    rw [liftM_bind]
-    exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 trivial) ih
+  rw [← liftComp_eq_liftM, liftComp_def]
+  exact (allQueriesSatisfy_of_forall (P := fun _ => True) (fun _ => trivial) oa).simulateQ
+    fun n _ => (allQueriesSatisfy_query_iff _ _).2 trivial
 
 /-- At a raw query, the router held by the program makes, on `(unifSpec + hs) + sig`, the queries
 of the router lifted along the left summand. -/
@@ -242,32 +240,10 @@ theorem simulateQ_handlerRouterImpl_run_simulateQ_passthrough_add_withLogging
   | pure a => simp
   | query_bind t k ih =>
     have hC := @run_simulateQ_passthrough_add_withLogging_simulateQ_liftAmbientImpl _ _ _ _ f
-    simp only [OracleSpec.passthrough, QueryImpl.passthrough_add] at ih hC
-    rcases t with (n | t | x) | m
-    pick_goal 4
-    · simp only [QueryImpl.passthrough_add, add_apply_inr, simulateQ_bind, simulateQ_query,
-        OracleQuery.input_query, OracleQuery.cont_query, QueryImpl.add_apply_inr,
-        QueryImpl.withLogging_apply, bind_pure_comp, map_bind, Functor.map_map, id_eq, bind_assoc,
-        bind_map_left, WriterT.run_bind, WriterT.run_liftM, List.empty_eq, WriterT.run_tell,
-        pure_bind, List.cons_append, List.nil_append, simulateQ_map, StateT.run_bind,
-        simulateQ_handlerRouterImpl_simulateQ_liftTypedImpl_run, StateT.run_map,
-        programRouterImpl_apply, HasQuery.instOfMonadLift_query, id_map, StateT.run_monadLift,
-        monadLift_self]
-      refine bind_congr fun a => ?_
-      rw [ih a.1 a.2 s]
-      simp
-    all_goals
-      simp only [QueryImpl.passthrough_add, add_apply_inl, add_apply_inr, simulateQ_bind,
-        simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query, QueryImpl.add_apply_inl,
-        QueryImpl.liftTarget_apply, QueryImpl.id'_apply, id_map,
-        WriterT.run_bind, WriterT.run_liftM, List.empty_eq, bind_map_left, List.nil_append,
-        Prod.mk.eta, id_map', handlerRouterImpl_apply, StateT.run_bind, StateT.run_mk,
-        programRouterImpl_apply,
-        HasQuery.instOfMonadLift_query, StateT.run_monadLift, monadLift_self, bind_pure_comp,
-        hC, map_bind]
-      first
-      | exact bind_congr fun a => ih a.1 a.2 s
-      | exact bind_congr fun a => ih a.1.1 a.2 a.1.2
+    simp only [OracleSpec.passthrough, QueryImpl.passthrough_add] at ih hC ⊢
+    rcases t with (n | t | x) | m <;>
+      simp [programRouterImpl_apply, handlerRouterImpl_apply, QueryImpl.withLogging_apply,
+        simulateQ_handlerRouterImpl_simulateQ_liftTypedImpl_run, hC, ih]
 
 end OracleComp
 
@@ -330,11 +306,7 @@ theorem run_simulateQ_unforgeableTranscriptExperiment_route_congr
         (unforgeableTranscriptExperiment (sigAlg := sigAlg) (adv.route R' s))).run c := by
   simp only [unforgeableTranscriptExperiment_def, simulateQ_bind, StateT.run_bind]
   refine EvalDistEq.bind_congr_of_support _ fun z hz => ?_
-  have hk : z.1 ∈ support sigAlg.keygen :=
-    support_simulateQ_run'_subset ro sigAlg.keygen c (by
-      rw [StateT.run'_eq, MonadAttach.support_map]; exact Set.mem_image_of_mem _ hz)
-  simp only [UnforgeableAdversary.route, h z.1 hk]
-  exact EvalDistEq.refl _
+  simp [UnforgeableAdversary.route, h z.1 (mem_support_of_mem_support_simulateQ_run ro _ c hz)]
 
 /-- **Internalising a router that reads the public key.** If the router `R pk` is `R₀` at every
 public key the key generation can output, the experiment on the common interface under the routed
@@ -417,13 +389,8 @@ theorem UnforgeableAdversary.RomQueryBound.route
     · simp [programRouterImpl_apply, IsHashQuery]
     · refine isQueryBoundP_run_programRouterImpl_inr_inr x s ((hR pk x s).of_imp ?_)
       rintro (n | t) h <;> simp_all [IsHashQuery]
-  · rintro ((n | t | x) | m) ht s
-    · simp [programRouterImpl_apply, IsHashQuery]
-    · exact (ht trivial).elim
-    · exact (ht trivial).elim
-    · simp [programRouterImpl_apply, IsHashQuery]
-  · rintro ((n | t | x) | m) ht s <;> simp only [IsSignQuery] at ht
-    simp [programRouterImpl_apply, IsSignQuery]
+  · rintro ((n | t | x) | m) ht s <;> simp_all [programRouterImpl_apply, IsHashQuery]
+  · rintro ((n | t | x) | m) ht s <;> simp_all [programRouterImpl_apply, IsSignQuery]
   · rintro ((n | t | x) | m) ht s
     · simp [programRouterImpl_apply, IsSignQuery]
     · simp [programRouterImpl_apply, IsSignQuery]
@@ -449,19 +416,12 @@ theorem UnforgeableAdversary.allQueriesSatisfy_route_of_raw
     (s₀ : σ) (pk : PK) :
     AllQueriesSatisfy ((adv.route (sigAlg := sigAlg) R s₀).main pk)
       (Sum.elim (Sum.elim (fun _ => True) (P pk)) fun _ => True) := by
-  refine (allQueriesSatisfy_def _ _).2 ((isQueryBound_map_iff _ _ _ _ _).2
-    ((allQueriesSatisfy_def _ _).1 ((hadv pk).simulateQ_run ?_ s₀)))
+  refine (allQueriesSatisfy_map_iff _ _ _).2 ((hadv pk).simulateQ_run ?_ s₀)
   rintro ((n | t | x) | m) ht s
-  · simp only [programRouterImpl_apply, StateT.run_monadLift]
-    exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 trivial) fun _ =>
-      allQueriesSatisfy_pure _ _
-  · simp only [programRouterImpl_apply, StateT.run_monadLift]
-    exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 ht) fun _ =>
-      allQueriesSatisfy_pure _ _
+  · simp [programRouterImpl_apply]
+  · simpa [programRouterImpl_apply] using ht
   · exact (hR pk x ht s).simulateQ fun t ht => (allQueriesSatisfy_query_iff _ _).2 ht
-  · simp only [programRouterImpl_apply, StateT.run_monadLift]
-    exact allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 trivial) fun _ =>
-      allQueriesSatisfy_pure _ _
+  · simp [programRouterImpl_apply]
 
 /-- **The typed queries of the routed adversary.** If every run of the router at the public key
 `pk` queries the typed oracles only at points satisfying `P pk`, and the adversary on the common
@@ -521,7 +481,7 @@ theorem isQueryBoundP_run_tableRouter (x : D) (pv : (D →ₒ M).QueryCache) :
     fun z _ => ?_).mono le_rfl
   cases E.route x with
   | some q => simp
-  | none => trivial
+  | none => exact isQueryBoundP_pure _ _ _
 
 /-- At a raw input read as no typed point, the router holding its table makes no query to the
 typed oracles. -/
@@ -529,7 +489,8 @@ theorem isQueryBoundP_run_tableRouter_of_route_eq_none {x : D} (hx : E.route x =
     (pv : (D →ₒ M).QueryCache) :
     IsQueryBoundP ((E.tableRouter x).run pv) (fun t => t.isRight) 0 := by
   simp only [tableRouter_apply, StateT.run_mk, hx]
-  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_isRight _) fun _ => trivial
+  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftM_isRight _) fun _ =>
+    isQueryBoundP_pure _ _ _
 
 /-- The router holding its table queries the typed oracles only at the point it reads its raw
 input as. -/
@@ -537,13 +498,8 @@ theorem allQueriesSatisfy_run_tableRouter_route (x : D) (pv : (D →ₒ M).Query
     AllQueriesSatisfy ((E.tableRouter x).run pv)
       (Sum.elim (fun _ => True) fun t => E.route x = some t) := by
   simp only [tableRouter_apply, StateT.run_mk]
-  refine allQueriesSatisfy_bind ?_ fun z => ?_
-  · exact allQueriesSatisfy_liftM_sum_elim _ _
-  · cases h : E.route x with
-    | none => exact allQueriesSatisfy_pure _ _
-    | some q =>
-      exact (allQueriesSatisfy_def _ _).2 ((isQueryBound_map_iff _ _ _ _ _).2
-        ((allQueriesSatisfy_def _ _).1 ((allQueriesSatisfy_query_iff _ _).2 rfl)))
+  refine allQueriesSatisfy_bind (allQueriesSatisfy_liftM_sum_elim _ _) fun z => ?_
+  cases E.route x <;> simp
 
 /-- The router holding its table queries the typed oracles only at a point the router reads
 back from its own encoding. -/
@@ -553,8 +509,7 @@ theorem allQueriesSatisfy_run_tableRouter (x : D) (pv : (D →ₒ M).QueryCache)
   refine (allQueriesSatisfy_run_tableRouter_route x pv).mono ?_
   rintro (n | t) ht
   · trivial
-  · change E.route (E.encode t) = some t
-    rw [E.encode_eq_of_route_eq_some ht, ht]
+  · exact (congrArg E.route (E.encode_eq_of_route_eq_some ht)).trans ht
 
 variable [DecidableEq ι]
 
@@ -570,8 +525,7 @@ theorem typedImpl_eq_handlerRouterImpl :
   · change (E.typedHashImpl (.inr x)).run (c, pv) = _
     rw [typedHashImpl_inr_run]
     simp only [handlerRouterImpl_apply, tableRouter_apply, StateT.run_mk, simulateQ_bind,
-      StateT.run_bind,
-      OracleSpec.simulateQ_romImpl_liftM_run, bind_map_left, map_bind]
+      StateT.run_bind, OracleSpec.simulateQ_romImpl_liftM_run, bind_map_left, map_bind]
     refine bind_congr fun z => ?_
     cases E.route x with
     | some q => simp [OracleSpec.romImpl]

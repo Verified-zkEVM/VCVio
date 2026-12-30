@@ -38,13 +38,11 @@ private theorem cacheProjection_record [Field F] [DecidableEq F]
     (a : GroupModel.LinearFunctional.AffineForm F) (c : F) :
     cacheProjection (Reduction.record s key a c) =
       (cacheProjection s).cacheQuery (.inr key) c := by
-  ext t
-  cases t with
-  | inl n => simp [cacheProjection, Reduction.record]
-  | inr k =>
-      by_cases h : k = key
-      · subst k; simp [cacheProjection, Reduction.record]
-      · simp [cacheProjection, Reduction.record, h]
+  ext (n | k)
+  · simp [cacheProjection, Reduction.record]
+  · by_cases h : k = key
+    · subst k; simp [cacheProjection, Reduction.record]
+    · simp [cacheProjection, Reduction.record, h]
 
 private theorem erased_handler_step [Field F] [SampleableType F]
     [AddCommGroup G] [Module F G] [DecidableEq F] [DecidableEq G] [DecidableEq M]
@@ -169,16 +167,12 @@ theorem simulatedCma_eq_run [Field F] [SampleableType F] [SampleableType G]
       let x ← $ᵗ F
       (fun p => p.1.1) <$> Reduction.run g (x • g) A) := by
   rw [simulatedCma_eq_normalForm]
-  apply bind_congr
-  intro x
+  refine bind_congr fun x => ?_
   have he := erased_program g (x • g) (A.main (initial g (x • g))) {}
     (Reduction.initial_valid g (x • g))
     (by simpa using A.algebraic (initial g (x • g)))
-  have hempty : stateProjection ({} : Reduction.State F G M) = (∅, []) := by
-    dsimp only [stateProjection]
-    congr 1
-    ext t
-    cases t <;> rfl
+  have hempty : stateProjection ({} : Reduction.State F G M) = (∅, []) :=
+    Prod.ext (by ext (_ | _) <;> rfl) rfl
   rw [hempty] at he
   simpa [AlgebraicAdversary.toUnforgeableAdversary, simulateQ_map, Reduction.run] using he.symm
 

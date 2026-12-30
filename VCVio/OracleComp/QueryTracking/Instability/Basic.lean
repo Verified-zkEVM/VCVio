@@ -217,20 +217,14 @@ theorem flip_mono (hS : S ⊆ S') (hT : T ⊆ T') (ht : t ≤ t') : flip S T t �
 probabilities out of its members. -/
 theorem flip_iUnion_left {κ : Sort*} (S : κ → Set (QueryCache spec)) (T : Set (QueryCache spec))
     (t : ℕ) : flip (⋃ i, S i) T t = ⨆ i, flip (S i) T t := by
-  refine le_antisymm (flip_le_iff.mpr fun D hD hlt x hx => ?_)
-    (iSup_le fun i => flip_mono (subset_iUnion S i) le_rfl le_rfl)
-  obtain ⟨i, hi⟩ := mem_iUnion.mp hD
-  exact (updateProb_le_flip hi hlt hx).trans (le_iSup (fun i => flip (S i) T t) i)
+  simp only [flip, mem_iUnion, iSup_exists]
+  exact iSup_comm
 
 /-- The flip probability out of a union is the larger of the two flip probabilities. -/
 theorem flip_union_left (S S' T : Set (QueryCache spec)) (t : ℕ) :
     flip (S ∪ S') T t = max (flip S T t) (flip S' T t) := by
-  refine le_antisymm (flip_le_iff.mpr ?_)
-    (max_le (flip_mono subset_union_left le_rfl le_rfl)
-      (flip_mono subset_union_right le_rfl le_rfl))
-  rintro D (hD | hD) hlt x hx
-  · exact (updateProb_le_flip hD hlt hx).trans (le_max_left _ _)
-  · exact (updateProb_le_flip hD hlt hx).trans (le_max_right _ _)
+  rw [union_eq_iUnion, flip_iUnion_left, iSup_bool_eq]
+  rfl
 
 /-- Union bound for the flip probability into a union. -/
 theorem flip_union_right_le (S T T' : Set (QueryCache spec)) (t : ℕ) :
@@ -349,8 +343,7 @@ theorem condInstability_compl (P Q : Set (QueryCache spec)) (t : ℕ) :
 the complement of the second, plus the instability of the second. -/
 theorem instability_union_le (P Q : Set (QueryCache spec)) (t : ℕ) :
     instability (P ∪ Q) t ≤ condInstability P Qᶜ t + instability Q t := by
-  have hunion : P ∪ Q = P ∩ Qᶜ ∪ Q := by rw [inter_union_distrib_right, compl_union_self,
-    inter_univ]
+  have hunion : P ∪ Q = P ∩ Qᶜ ∪ Q := sdiff_union_self.symm
   have hcompl : (P ∪ Q)ᶜ = Pᶜ ∩ Qᶜ := compl_union P Q
   refine max_le ?_ ?_
   · calc flip (P ∪ Q)ᶜ (P ∪ Q) t
@@ -364,8 +357,7 @@ theorem instability_union_le (P Q : Set (QueryCache spec)) (t : ℕ) :
           rw [hcompl, hunion, flip_union_left]
       _ ≤ max (condInstability P Qᶜ t) (instability Q t) :=
           max_le_max
-            ((le_of_eq (by rw [condFlip, compl_compl])).trans
-              (le_max_right (condFlip P Qᶜ t) (condFlip Pᶜ Qᶜ t)))
+            (le_max_of_le_right (by rw [condFlip, compl_compl]))
             ((flip_mono le_rfl inter_subset_right le_rfl).trans (le_max_right _ _))
       _ ≤ condInstability P Qᶜ t + instability Q t := max_le_add_of_nonneg zero_le zero_le
 
@@ -397,26 +389,16 @@ instability is the supremum of the flip probabilities from members to their comp
 theorem partitionInstability_eq_iSup_flip_compl {κ : Type*} {P : κ → Set (QueryCache spec)}
     (hdisj : Pairwise (Function.onFun Disjoint P)) (hcover : ⋃ i, P i = univ) (t : ℕ) :
     partitionInstability P t = ⨆ i, flip (P i) (P i)ᶜ t := by
-  have hothers : ∀ i, (⋃ j, ⋃ (_ : j ≠ i), P j) = (P i)ᶜ := by
-    intro i
-    ext D
-    simp only [mem_iUnion, mem_compl_iff, exists_prop]
-    refine ⟨fun ⟨j, hj, hD⟩ hi => disjoint_left.mp (hdisj hj) hD hi, fun hi => ?_⟩
-    obtain ⟨j, hj⟩ := mem_iUnion.mp (hcover ▸ mem_univ D)
-    exact ⟨j, fun hji => hi (hji ▸ hj), hj⟩
+  have hothers (i) : (⋃ j, ⋃ (_ : j ≠ i), P j) = (P i)ᶜ :=
+    (IsCompl.compl_eq ⟨disjoint_iUnion₂_right.2 fun j hj => hdisj hj.symm,
+      codisjoint_iff.2 ((iSup_split_single P i).symm.trans hcover)⟩).symm
   simp only [partitionInstability, hothers]
 
 /-- The two-class partition `{P, Pᶜ}` defined by `Bool.cond` has instability `instability P t`. -/
 theorem partitionInstability_cond (P : Set (QueryCache spec)) (t : ℕ) :
     partitionInstability (fun b : Bool => cond b P Pᶜ) t = instability P t := by
-  rw [partitionInstability_eq_iSup_flip_compl _
-    ((union_eq_iUnion (s₁ := P) (s₂ := Pᶜ)).symm.trans (union_compl_self P)), iSup_bool_eq]
-  · simp only [Bool.cond_true, Bool.cond_false, compl_compl]
-    exact max_comm _ _
-  · rintro (_ | _) (_ | _) h
-    · exact (h rfl).elim
-    · exact disjoint_compl_left
-    · exact disjoint_compl_right
-    · exact (h rfl).elim
+  rw [partitionInstability_eq_iSup_flip_compl (pairwise_disjoint_on_bool.2 disjoint_compl_right)
+    (union_eq_iUnion.symm.trans (union_compl_self P)), iSup_bool_eq, instability, max_comm]
+  simp only [Bool.cond_true, Bool.cond_false, compl_compl]
 
 end OracleSpec.QueryCache

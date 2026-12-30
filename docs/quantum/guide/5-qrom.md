@@ -1,7 +1,8 @@
 # 5. The quantum random-oracle model
 
-Covers: Classical queries, Deutsch's algorithm, one shared random oracle, parallel rounds,
-private uniform coins and classical/compressed execution bridges. Also covers parallel reprogramming, marked search and fixed-target inversion. See
+Covers: classical queries, Deutsch's algorithm, one shared random oracle, parallel rounds,
+private uniform coins, classical/compressed execution bridges, parallel reprogramming,
+marked search, fixed-target and secret-input inversion, and security-bit certificates. See
 [conventions](../reference/conventions.md). Read first: tutorial
 [chapter 6](../tutorial/6-quantum-queries.md); builds on [guide 4](4-programs-and-runtimes.md).
 
@@ -186,6 +187,33 @@ union mass by `k * δ * trace ρ`. The weights need not sum to one. For example,
 bound `δ = s / N` gives `k * s / N` times the trace. A size bound on each set alone does not
 establish the required incidence or independence.
 
+## Raw encodings and full-table completion
+
+An encoded oracle can expose less data than the underlying raw hash. For example, leanSeal
+uses only the first bytes of a mask hash, but an adversary querying the raw hash receives
+all 32 bytes. Raw inputs outside the six typed domains are also valid oracle queries.
+Both kinds of data must persist across repeated quantum queries.
+
+`Equiv.tableSplit` gives a complete table decomposition for an injective input encoding
+and a response equivalence at each encoded cell. A raw table corresponds to three tables:
+the visible typed answers, their complementary tails, and all outside-image answers.
+The inverse reconstructs the raw function exactly. Uniform sampling transports through
+this bijection, so these tables can be sampled independently without losing a correlation
+with the raw function.
+
+`sampledEvalDistMap_tableSplit` applies that decomposition to every program over the
+original raw parallel-oracle signature. The program still has coherent access to every
+raw input and the full response register. Only the sampled parameter changes; the runtime
+uses the same reconstructed function throughout. The observer may inspect that function
+jointly with the final leaf. Rounds, points, adaptive branches and missing mass are preserved.
+`uniformOn_univ_bind_equiv` gives the corresponding measure-valued reparameterization for
+complete sampled experiments.
+
+A prefix-only marginal would be insufficient. Consider two inputs whose raw answers have
+the same prefix and different tails. Computing these answers into a zero tail and then
+discarding that tail distinguishes the inputs and destroys their coherence. The complete
+table decomposition retains the tail and does not perform that discard.
+
 ## Adaptive hybrids and marked search
 
 `rpow_inv_two_evalDistMap_parallel_le_support` compares an event under `H` and `H'` by the
@@ -235,6 +263,61 @@ For example, one query on 16 inputs succeeds with probability about `0.473`, aga
 This is the unique-mark oracle experiment. Exact sums of square roots for deterministic width
 profiles and changing-property compressed-oracle bounds remain separate work.
 
+## Endpoint recovery for an idealized masked chain
+
+`Quantum.MaskedChain.recoveryLaw` samples one uniform function `H : G → G` and `q + 2`
+independent uniform vertices `x₀, …, x_{q+1}` in a finite abelian group. It publishes `x₀`
+and the `q + 1` masks `H(xᵢ) + xᵢ₊₁`. An online adversary receives this public puzzle,
+queries the same `H`, and outputs one candidate for `x_{q+1}`. It need not output the chain.
+Its program family, local operations and initial quantum substate are fixed before sampling;
+this experiment has no oracle preprocessing.
+
+`Quantum.MaskedChain.recoveryAdvantage_le_root` bounds that endpoint-only event. For at most
+`q` online rounds of width at most `k`, with `N = |G|`, it proves
+
+\[
+ p \le \min\left\{1,\;
+   \frac{\binom{q+1}{2}}{N}
+   + \left(\frac{1}{\sqrt N}
+     + 2\sum_{h=0}^{q-1}\sqrt{\frac{k(q-h)}{N}}\right)^2
+   \right\}.
+\]
+
+The expression inside the minimum is `Quantum.MaskedChain.rootRecoveryBound`.
+The guessing and online hybrid terms are combined as root probabilities and squared once;
+the collision allowance for the `q + 1` programmed input vertices is added outside that
+square. Only the programmed inputs contribute to that allowance. For the one-link puzzle
+(`q = 0`), it vanishes and the bound reduces to the guessing baseline `1/N`. For longer
+chains, the public masks can improve a guess even without oracle queries, and the bound
+retains the collision allowance. The sum is at most `q * sqrt(kq / N)`, giving order
+`kq³ / N` for `k,q ≥ 1`. The explicit guessing term remains when no queries are made.
+Adaptive widths, repeated query inputs, zero-width rounds and mixed or subnormalized
+initial states are allowed. Missing mass counts as failure.
+
+The proof keeps the oracle, full hidden vertex tuple, public masks and endpoint comparison
+joint. A classical coupling moves randomness from oracle values to the public masks,
+charging vertex collisions. Each hybrid changes one numbered oracle call. Earlier calls
+depend only on the known prefix, so future input vertices can be resampled independently of
+that call's input state. Minkowski's inequality for weighted square-root sums bounds the
+root of average success before the per-round errors are accumulated. In the last hybrid,
+the hidden endpoint is fresh, leaving the `1 / N` guessing probability. This uses the parallel reprogramming
+argument rather than a compressed-oracle bound.
+
+The experiment and root theorem are in `Oracle/MaskedChain/Model.lean` and
+`Oracle/MaskedChain/RootBounds.lean`. Afshar et al., §5, supplies the hybrid structure; its
+detailed full-tuple Theorem 5.3 states order `sqrt(kq³/N)` by accumulating event-probability
+errors. Its Lemma 5.5 already bounds the endpoint event. The root-accumulated calculation
+gives order `kq³/N`, a smaller asymptotic expression when `kq³ < N`; this is a change in
+probability bookkeeping, without a best-known or novelty claim.
+
+For the [named puzzle](7-time-lock-puzzles.md#the-idealized-masked-chain-puzzle),
+`MaskedChainPuzzle.qromDelayAdvantage_eq_recoveryAdvantage` identifies the online adversary's
+success probability with its endpoint recovery probability in this game. The root-accumulated
+no-preprocessing delay bound is `MaskedChainPuzzle.qromDelayAdvantage_le_root`. The
+[query-bounded preprocessing extension](7-time-lock-puzzles.md#query-bounded-preprocessing-security)
+combines its round-aware preprocessing root error inside the final square while retaining
+the adversary's complete memory.
+
 ## Fixed-target preimage search
 
 `preimageSearchAdvantage target I x ρ guess` samples one uniform function `H : X → Y`
@@ -279,6 +362,62 @@ a round bound. For lossless local execution,
 `preimageSearchAdvantage_eq_of_isPointBound_zero_of_lossless` gives initial trace divided by
 `|Y|`. In particular, a lossless normalized no-query guess succeeds with probability `1 / |Y|`.
 
+## Inverting the image of a secret input
+
+`plantedPreimageAdvantage` samples a uniform secret input `s` and a uniform function `H`,
+then publishes `H(s)`. A `PlantedPreimageAdversary` selects its local operations, program,
+initial substate and guessing rule from that public target. The whole family is fixed before
+sampling. It succeeds when its returned input is any preimage under the same `H`; recovering
+`s` itself is unnecessary. Honest target generation is outside the adversary's query budget.
+
+Writing `M = |X|` and `N = |Y|`, the marginal preimage density is
+
+\[
+ \rho = \frac1M + \left(1-\frac1M\right)\frac1N.
+\]
+
+`plantedPreimageAdvantage_le_of_isPointBound` proves
+`min 1 (ρ * (1 + 2 * sqrt (q * Q))^2)` when every target-selected program has at most `q`
+rounds and `Q` points. The width form, `plantedPreimageAdvantage_le`, replaces the multiplier
+by `(1 + 2q * sqrt k)^2`. Input and output spaces are nonempty; singleton spaces and lost
+execution mass are included.
+
+With at least two possible responses, sample a uniform target, then choose a reference
+table uniformly among tables that avoid the target. Plant the target at `s` and at each
+other input whose independent uniform label matches the target. This gives the same joint
+law of the table, target and secret as the original experiment. Given the target and
+reference table, the reference execution is independent of the set of changed inputs.
+The actual execution and verifier both use the planted table.
+
+For a singleton response space every input is a preimage, so `ρ = 1`. The bound follows
+directly from the fact that success has probability at most one. Missing execution mass
+still counts as failure. The bound covers inversion alone. Applying it to a signature
+scheme would require a separate security reduction.
+
+## Security bits with depth and width
+
+`ParallelQROMBits advantage IsBound λ` requires, for every `D` and `P`, every adversary
+admitted by the named game's resource model to satisfy
+
+\[
+ \operatorname{advantage}(\mathcal A)
+ \le \frac{(1+2D\sqrt P)^2}{2^\lambda}.
+\]
+
+Here `D` is adaptive oracle depth and `P` is maximum width. The predicate is relative to the
+declared adversary model. The concrete inversion corollaries use the actual syntactic round
+and width bounds; they prove this security target from the game semantics.
+It supplies neither a gate-cost estimate nor security against oracle-dependent advice.
+
+`parallelQROMBits_preimageSearch` certifies `log₂ |Y|` bits for a fixed target.
+`parallelQROMBits_plantedPreimage` certifies `log₂(1/ρ)` for secret-input inversion.
+For a natural number `b`, `parallelQROMBits_plantedPreimage_of_le_card` certifies `b` bits
+whenever `M` and `N` are each at least `2^(b+1)`. The sizes can differ. In particular, two
+spaces of size `2^128` give 127 whole bits, and two of size `2^129` give 128. The extra
+planted preimage explains the difference from fixed-target inversion.
+The literature reference states the
+[normalization and planted coupling](../reference/literature.md#search-calibrated-security-bits).
+
 ## Checks
 
 **They agree with each other.** Wherever the library offers two descriptions of the same thing, a
@@ -314,3 +453,10 @@ for a call with no possible answer, including zero-charge calls at budget zero.
 `VCVioTest/Quantum/ParallelPreimage.lean` checks fixed-target guessing, singleton responses,
 empty domains, unnormalized input mass, adaptive total-point budgets and the avoiding-table
 coupling.
+
+`VCVioTest/Quantum/ParallelPlantedPreimage.lean` counts the real secret-input game on a
+two-element domain and a cyclic range of order three, obtaining `2 / 3` without queries.
+It distinguishes any-preimage recovery from secret recovery and checks target-dependent
+programs, singleton spaces and missing mass. `VCVioTest/Quantum/ParallelSecurity.lean` checks
+fractional-bit calibration and refutes a one-bit claim for a singleton-range game whose
+zero-query success is one.

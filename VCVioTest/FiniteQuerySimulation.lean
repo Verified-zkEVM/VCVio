@@ -69,22 +69,20 @@ theorem weighted_state (state : ℕ) (z : Unit × ℕ)
 
 /-- The empty family makes no query, independently of the requested component bound. -/
 theorem empty_family (f : Fin 0 → OracleComp sourceSpec Unit) :
-    IsTotalQueryBound (Fin.mOfFn 0 f) 0 := by
-  simpa using isTotalQueryBound_fin_mOfFn (k := 7) f (fun i => i.elim0)
+    IsTotalQueryBound (Fin.mOfFn 0 f) 0 :=
+  isTotalQueryBound_fin_mOfFn (k := 7) f fun i => i.elim0
 
 /-- An unanswerable issued query still consumes its structural prefix budget. -/
 theorem empty_answer_prefix : IsTotalQueryBound
     (Fin.mOfFn 1 fun _ =>
-      (liftM (unansweredSpec.query ()) : OracleComp unansweredSpec Empty)) 1 := by
-  simpa using isTotalQueryBound_fin_mOfFn (n := 1) (k := 1)
-    (fun _ => (liftM (unansweredSpec.query ()) : OracleComp unansweredSpec Empty))
-    (by simp [IsTotalQueryBound])
+      (liftM (unansweredSpec.query ()) : OracleComp unansweredSpec Empty)) 1 :=
+  isTotalQueryBound_fin_mOfFn (n := 1) (k := 1) _ fun _ => by simp
 
 /-- Empty successful support cannot justify a zero budget for an issued query. -/
 theorem empty_answer_not_zero : ¬ IsTotalQueryBound
     (Fin.mOfFn 1 fun _ =>
       (liftM (unansweredSpec.query ()) : OracleComp unansweredSpec Empty)) 0 := by
-  simp [Fin.mOfFn, IsTotalQueryBound]
+  simp [Fin.mOfFn]
 
 /-- A fresh pair of distinct keys has the exact ordered two-draw program. -/
 theorem fresh_pair :

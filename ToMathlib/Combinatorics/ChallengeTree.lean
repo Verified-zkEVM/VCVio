@@ -65,16 +65,13 @@ theorem isChallengeTree_biUnion {μ : ℕ} {children : Finset (ι → S)}
 challenge-only projection. -/
 theorem isChallengeTree_one {children : Finset (ι → S)} (hss : IsCoordSpecialSound k children) :
     IsChallengeTree k 1 (children.image fun c => [c]) := by
-  have h := isChallengeTree_biUnion (μ := 0) (sub := fun _ => ({[]} : Finset (List (ι → S))))
-    hss fun _ _ => rfl
-  refine (?_ : (children.image fun c => [c]) = _) ▸ h
-  ext t
-  simp [Finset.mem_biUnion, Finset.mem_image, eq_comm]
+  simpa [Finset.biUnion_singleton] using
+    isChallengeTree_biUnion (μ := 0) (sub := fun _ => {[]}) hss fun _ _ => rfl
 
 /-- Transcripts in a level-`μ` tree have exactly `μ` rounds. -/
 theorem length_of_mem_isChallengeTree : ∀ {μ : ℕ} {T : Finset (List (ι → S))},
     IsChallengeTree k μ T → ∀ t ∈ T, t.length = μ
-  | 0, T, h, t, ht => by subst h; simpa using congrArg List.length (Finset.mem_singleton.mp ht)
+  | 0, T, h, t, ht => by subst h; simpa using ht
   | _ + 1, T, h, t, ht => by
       obtain ⟨children, sub, -, hsub, rfl⟩ := h
       obtain ⟨c, hc, hct⟩ := Finset.mem_biUnion.mp ht
@@ -88,11 +85,9 @@ theorem pairwiseDisjoint_cons_image {children : Finset (ι → S)}
     ∀ c ∈ children, ∀ c' ∈ children, c ≠ c' →
       Disjoint ((sub c).image fun t => c :: t) ((sub c').image fun t => c' :: t) := by
   intro c _ c' _ hcc'
-  refine Finset.disjoint_left.mpr ?_
-  simp only [Finset.mem_image]
-  rintro x ⟨t, -, rfl⟩ ⟨t', -, hx⟩
-  have hheads : c' = c := by simpa using congrArg List.head? hx
-  exact hcc' hheads.symm
+  simp only [Finset.disjoint_left, Finset.mem_image]
+  rintro _ ⟨t, -, rfl⟩ ⟨t', -, hx⟩
+  exact hcc' (List.head_eq_of_cons_eq hx).symm
 
 /-- A level-`μ` tree holds exactly `(ℓ * (k - 1) + 1) ^ μ` transcripts. -/
 theorem card_of_isChallengeTree : ∀ {μ : ℕ} {T : Finset (List (ι → S))},
@@ -103,7 +98,7 @@ theorem card_of_isChallengeTree : ∀ {μ : ℕ} {T : Finset (List (ι → S))},
       rw [Finset.card_biUnion (pairwiseDisjoint_cons_image sub)]
       have hinner : ∀ c ∈ children, ((sub c).image fun t => c :: t).card =
           (Fintype.card ι * (k - 1) + 1) ^ μ := fun c hc => by
-        rw [Finset.card_image_of_injective _ (List.cons_injective (a := c)),
+        rw [Finset.card_image_of_injective _ List.cons_injective,
           card_of_isChallengeTree (hsub c hc)]
       rw [Finset.sum_const_nat hinner, hss.2, pow_succ, mul_comm]
 

@@ -11,6 +11,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.EagerTable
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
 public import VCVio.EvalDist.ProbabilityBounds
 import VCVio.OracleComp.EvalDist.Sum
+import ToMathlib.Probability.TailSums
 
 /-!
 # The answer tape of a lazy random oracle
@@ -57,13 +58,12 @@ variable [SampleableType R]
 
 /-- `m` independent uniform draws from `R`, collected as a list. -/
 noncomputable def tapeList (R : Type) [SampleableType R] (m : ℕ) : ProbComp (List R) :=
-  List.ofFn <$> answerTape R m
+  OracleComp.replicate m ($ᵗ R)
 
-/-- `tapeList` is `answerTape` read as a list. This is `tapeList`'s definition, published as
-an equation because the definition itself is not exposed. -/
+/-- Reading the uniform tuple as a list gives the list sampler. -/
 theorem tapeList_eq_map_answerTape (R : Type) [SampleableType R] (m : ℕ) :
     tapeList R m = List.ofFn <$> answerTape R m := by
-  rw [tapeList]
+  rw [tapeList, answerTape_eq_sampleIID, ProbComp.sampleIID, map_ofFn_mOfFn_const]
 
 @[simp] theorem tapeList_zero : tapeList R 0 = pure [] := by
   simp [tapeList]
@@ -72,11 +72,8 @@ theorem tapeList_succ (m : ℕ) :
     tapeList R (m + 1) =
       (do let u ← ($ᵗ R : ProbComp R)
           let l ← tapeList R m
-          return u :: l) := by
-  simp only [tapeList, answerTape_succ, map_bind, map_pure, bind_map_left]
-  refine bind_congr fun u => ?_
-  refine bind_congr fun w => ?_
-  simp [List.ofFn_succ]
+          return u :: l) :=
+  replicate_succ_bind _ _
 
 end TapeDraw
 
@@ -90,30 +87,26 @@ full selected count, without imposing a deterministic cap on that count.
 -/
 
 /-- Repeated independent runs of a fixed draw, collected as a list. -/
-noncomputable def iidTapeList {B : Type} (rightDraw : ProbComp B) (length : Nat) :
+def iidTapeList {B : Type} (rightDraw : ProbComp B) (length : Nat) :
     ProbComp (List B) :=
-  List.ofFn <$> ProbComp.sampleIID length rightDraw
+  OracleComp.replicate length rightDraw
+
+/-- The IID list runs the standard replication program. -/
+theorem iidTapeList_eq_replicate {B : Type} (draw : ProbComp B) (n : ℕ) :
+    iidTapeList draw n = OracleComp.replicate n draw := by rw [iidTapeList]
 
 /-- Zero independent draws form the empty list. -/
 theorem iidTapeList_zero {B : Type} (rightDraw : ProbComp B) :
-    iidTapeList rightDraw 0 = pure [] := by
-  simp [iidTapeList, ProbComp.sampleIID, Fin.mOfFn]
+    iidTapeList rightDraw 0 = pure [] :=
+  replicate_zero _
 
 /-- A successor IID tape consists of one draw followed by the remaining draws. -/
 theorem iidTapeList_succ {B : Type} (rightDraw : ProbComp B) (length : Nat) :
     iidTapeList rightDraw (length + 1) =
       (do let value ← rightDraw
           let rest ← iidTapeList rightDraw length
-          return value :: rest) := by
-  have step : ProbComp.sampleIID (length + 1) rightDraw =
-      (do let value ← rightDraw
-          let rest ← ProbComp.sampleIID length rightDraw
-          return (Fin.cons value rest : Fin (length + 1) → B)) := by
-    simp [ProbComp.sampleIID, Fin.mOfFn]
-  simp only [iidTapeList, step, map_bind, map_pure, bind_map_left]
-  refine bind_congr fun value => ?_
-  refine bind_congr fun rest => ?_
-  simp only [List.ofFn_succ, Fin.cons_zero, Fin.cons_succ]
+          return value :: rest) :=
+  replicate_succ_bind _ _
 
 /-- One independent left block and a right IID tape, retained beside the complete run result. -/
 @[expose] noncomputable def blockRunOf {A B ρ : Type}
@@ -133,14 +126,9 @@ theorem mem_support_blockRunOf {A B ρ : Type}
     outcome.1.1 ∈ support leftBlock ∧
       outcome.1.2 ∈ support (iidTapeList rightDraw rightLength) ∧
         outcome.2 ∈ support (run outcome.1.1 outcome.1.2) := by
-  rw [blockRunOf, mem_support_bind_iff] at hmem
-  obtain ⟨leftTape, hleftTape, hrest⟩ := hmem
-  rw [mem_support_bind_iff] at hrest
-  obtain ⟨rightTape, hrightTape, hinner⟩ := hrest
-  rw [support_map] at hinner
-  obtain ⟨result, hresult, hshape⟩ := hinner
-  rw [← hshape]
-  exact ⟨hleftTape, hrightTape, hresult⟩
+  simp only [blockRunOf, mem_support_bind_iff, support_map] at hmem
+  obtain ⟨leftTape, hleft, rightTape, hright, result, hresult, rfl⟩ := hmem
+  exact ⟨hleft, hright, hresult⟩
 
 /-- Redrawing one cell from its fixed law preserves the right IID tape's distribution. -/
 theorem evalDist_iidTapeList_set {B γ : Type} (rightDraw : ProbComp B) :
@@ -151,61 +139,29 @@ theorem evalDist_iidTapeList_set {B γ : Type} (rightDraw : ProbComp B) :
             rightDraw >>= fun value => continuation (tape.set index value)) := by
   intro length
   induction length with
-  | zero => intro index hindex; exact absurd hindex (by omega)
+  | zero => exact fun _ hindex => absurd hindex (Nat.not_lt_zero _)
   | succ remaining ih =>
     intro index hindex continuation
     cases index with
     | zero =>
       simp only [iidTapeList_succ, bind_assoc, pure_bind, List.set_cons_zero]
-      refine (OracleComp.EvalDistEq.bind_bind_swap _ (iidTapeList rightDraw remaining)
-        fun value rest => continuation (value :: rest)).trans ?_
-      exact (OracleComp.EvalDistEq.bind_const rightDraw _).symm
+      exact (OracleComp.EvalDistEq.bind_bind_swap _ (iidTapeList rightDraw remaining)
+        fun value rest => continuation (value :: rest)).trans
+          (OracleComp.EvalDistEq.bind_const rightDraw _).symm
     | succ smaller =>
       simp only [iidTapeList_succ, bind_assoc, pure_bind, List.set_cons_succ]
-      refine EvalDistEq.bind_right _ fun head => ?_
-      exact ih smaller (by omega) fun rest => continuation (head :: rest)
+      exact EvalDistEq.bind_right _ fun head =>
+        ih smaller (Nat.lt_of_succ_lt_succ hindex) fun rest => continuation (head :: rest)
 
 /-- Uniform IID draws agree exactly with the canonical uniform answer tape program. -/
 theorem iidTapeList_uniform_eq_tapeList {B : Type} [SampleableType B] (length : Nat) :
     iidTapeList ($ᵗ B : ProbComp B) length = tapeList B length := by
-  induction length with
-  | zero => rw [iidTapeList_zero, tapeList_zero]
-  | succ length ih => rw [iidTapeList_succ, tapeList_succ, ih]
+  rw [iidTapeList, tapeList]
 
 /-- A cell read back after it was overwritten is the value it was overwritten with. -/
 private theorem eq_of_getElem?_set {B : Type} (tape : List B) (index : Nat) (value other : B)
     (hread : (tape.set index value)[index]? = some other) : other = value := by
-  by_cases hlt : index < tape.length
-  · rw [List.getElem?_set_self (by simpa using hlt)] at hread
-    exact (Option.some_inj.mp hread).symm
-  · rw [List.getElem?_eq_none (by simpa using Nat.not_lt.mp hlt)] at hread
-    exact absurd hread (by simp)
-
-open scoped Classical in
-/-- A constant conjunct factors out of an event. -/
-private theorem prEvent_const_and {γ : Type} (run : ProbComp γ) (constant : Prop)
-    (event : γ → Prop) :
-    Pr{let value ← run}[constant ∧ event value] =
-      if constant then Pr{let x ← run}[event x] else 0 := by
-  classical
-  by_cases hconstant : constant
-  · rw [ite_eq_left hconstant]
-    exact prEvent_congr run _ _ fun _ => ⟨fun h => h.2, fun h => ⟨hconstant, h⟩⟩
-  · rw [ite_eq_right hconstant]
-    exact prEvent_eq_zero_of_forall_not run _ fun _ h => hconstant h.1
-
-/-- A finite sum and a `tsum` over `ℝ≥0∞` may be exchanged. -/
-private theorem sum_tsum_comm {Index Result : Type} (indices : Finset Index)
-    (summand : Index → Result → ℝ≥0∞) :
-    ∑ index ∈ indices, ∑' result : Result, summand index result =
-      ∑' result : Result, ∑ index ∈ indices, summand index result := by
-  classical
-  refine Finset.induction_on indices ?_ ?_
-  · simp
-  · intro head rest hhead ih
-    rw [Finset.sum_insert hhead, ih, ← tsum_add]
-    refine tsum_congr fun result => ?_
-    rw [Finset.sum_insert hhead]
+  grind
 
 open scoped Classical in
 /-- A causal selected count charges one target cell at its fresh-hit rate. -/
@@ -246,11 +202,10 @@ theorem prob_selected_hit_le_of_causal {A B ρ : Type}
           ∃ value, outcome.1.2[index]? = some value ∧ hit outcome.1.1 value] =
       ∑' leftTape, Pr{let x ← leftBlock}[x = leftTape] *
         ∑' rightTape, Pr{let x ← iidTapeList rightDraw rightLength}[x = rightTape] *
-          ∑' value, Pr{let x ← rightDraw}[x = value] *
-            Pr{let result ← run leftTape (rightTape.set index value)}[
-                index < len result ∧ goodBlock leftTape ∧
-                  ∃ other, (rightTape.set index value)[index]? = some other ∧
-                    hit leftTape other] := by
+          Pr{let value ← rightDraw; let result ← run leftTape (rightTape.set index value)}[
+            index < len result ∧ goodBlock leftTape ∧
+              ∃ other, (rightTape.set index value)[index]? = some other ∧
+                hit leftTape other] := by
     rw [blockRunOf]
     refine ((EvalDistEq.bind_right leftBlock fun leftTape =>
       evalDist_iidTapeList_set rightDraw rightLength index hindex
@@ -260,53 +215,24 @@ theorem prob_selected_hit_le_of_causal {A B ρ : Type}
     refine tsum_congr fun leftTape => congrArg _ ?_
     rw [OracleComp.prEvent_bind_eq_tsum]
     refine tsum_congr fun rightTape => congrArg _ ?_
-    rw [OracleComp.prEvent_bind_eq_tsum]
-    refine tsum_congr fun value => congrArg _ ?_
-    rw [prEvent_map]
+    simp only [prEvent_norm]
   rw [hleft, hright, ← ENNReal.tsum_mul_right]
   refine tsum_le_tsum fun leftTape => ?_
   rw [mul_assoc, ← ENNReal.tsum_mul_right]
   refine mul_le_mul' le_rfl (tsum_le_tsum fun rightTape => ?_)
   rw [mul_assoc]
   refine mul_le_mul' le_rfl ?_
-  -- The cell's own draw is all that is left to charge.
-  calc ∑' value, Pr{let x ← rightDraw}[x = value] *
-        Pr{let result ← run leftTape (rightTape.set index value)}[
-            index < len result ∧ goodBlock leftTape ∧
-              ∃ other, (rightTape.set index value)[index]? = some other ∧ hit leftTape other]
-      ≤ ∑' value, Pr{let x ← rightDraw}[x = value] *
-          (if goodBlock leftTape ∧ hit leftTape value then target leftTape rightTape else 0) := by
-        refine tsum_le_tsum fun value => mul_le_mul' le_rfl ?_
-        refine le_trans (prEvent_mono _ _ (fun result : ρ =>
-          (goodBlock leftTape ∧ hit leftTape value) ∧
-            index < len result) ?_) ?_
-        · rintro result ⟨hselected, hgood, other, hread, hhit⟩
-          exact ⟨⟨hgood, (eq_of_getElem?_set rightTape index value other hread) ▸ hhit⟩,
-            hselected⟩
-        · rw [prEvent_const_and]
-          by_cases hcase : goodBlock leftTape ∧ hit leftTape value
-          · rw [ite_eq_left hcase, ite_eq_left hcase, htarget]
-            exact le_of_eq (hcausal leftTape rightTape value)
-          · rw [ite_eq_right hcase, ite_eq_right hcase]
-    _ ≤ target leftTape rightTape * rate := by
-        by_cases hgood : goodBlock leftTape
-        · simp only [hgood, true_and]
-          calc ∑' value, Pr{let x ← rightDraw}[x = value] *
-                (if hit leftTape value then target leftTape rightTape else 0)
-              = (∑' value, if hit leftTape value then
-                  Pr{let x ← rightDraw}[x = value] else 0) *
-                  target leftTape rightTape := by
-                rw [← ENNReal.tsum_mul_right]
-                refine tsum_congr fun value => ?_
-                by_cases hhit : hit leftTape value
-                · rw [ite_eq_left hhit, ite_eq_left hhit]
-                · rw [ite_eq_right hhit, ite_eq_right hhit, zero_mul, mul_zero]
-            _ ≤ rate * target leftTape rightTape := by
-                rw [← OracleComp.prEvent_eq_tsum_ite]
-                exact mul_le_mul' (hrate leftTape hgood) le_rfl
-            _ = _ := mul_comm _ _
-        · simp only [hgood, false_and, ↓reduceIte, mul_zero, tsum_zero]
-          exact zero_le
+  have hfactor := prEvent_bind_and_eq_mul rightDraw
+    (fun value => run leftTape (rightTape.set index value)) (fun z => index < len z)
+    (fun value => goodBlock leftTape ∧ hit leftTape value) (hcausal leftTape rightTape)
+  refine le_trans ?_ (hfactor.trans_le (mul_le_mul' le_rfl ?_))
+  · refine OracleComp.prEvent_bind_mono_of_support _ _ _ fun value _ => ?_
+    apply prEvent_mono
+    rintro z ⟨hselected, hgood, other, hread, hhit⟩
+    exact ⟨hselected, hgood, (eq_of_getElem?_set rightTape index value other hread) ▸ hhit⟩
+  · by_cases hg : goodBlock leftTape
+    · simpa only [hg, true_and] using hrate leftTape hg
+    · simp [hg]
 
 /-- The sum of per-cell selection probabilities is bounded by the expected count. -/
 theorem sum_prob_selected_le_expected_of {A B ρ : Type}
@@ -319,32 +245,14 @@ theorem sum_prob_selected_le_expected_of {A B ρ : Type}
           index.val < len outcome.2]) ≤
       ∑' outcome, Pr{let x ← blockRunOf leftBlock rightDraw run rightLength}[x = outcome] *
         ((len outcome.2 : Nat) : ℝ≥0∞) := by
-  classical
-  calc ∑ index : Fin rightLength,
-        Pr{let outcome ← blockRunOf leftBlock rightDraw run rightLength}[
-          index.val < len outcome.2]
-      = ∑ index : Fin rightLength, ∑' outcome,
-          (if index.val < len outcome.2 then
-            Pr{let x ← blockRunOf leftBlock rightDraw run rightLength}[x = outcome]
-          else 0) :=
-        Finset.sum_congr rfl fun index _ => OracleComp.prEvent_eq_tsum_ite _ _
-    _ = ∑' outcome, ∑ index : Fin rightLength,
-          (if index.val < len outcome.2 then
-            Pr{let x ← blockRunOf leftBlock rightDraw run rightLength}[x = outcome]
-          else 0) := sum_tsum_comm Finset.univ _
-    _ ≤ ∑' outcome, Pr{let x ← blockRunOf leftBlock rightDraw run rightLength}[x = outcome] *
-          ((len outcome.2 : Nat) : ℝ≥0∞) := by
-        refine tsum_le_tsum fun outcome => ?_
-        rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul,
-          mul_comm]
-        refine mul_le_mul' le_rfl (Nat.cast_le.mpr ?_)
-        have hinject := Finset.card_le_card_of_injOn (fun index : Fin rightLength => index.val)
-          (s := Finset.univ.filter
-            (fun index : Fin rightLength => index.val < len outcome.2))
-          (t := Finset.range (len outcome.2))
-          (fun index hindex => Finset.mem_range.mpr (by simpa using hindex))
-          (fun left _ right _ hvalue => Fin.val_injective hvalue)
-        simpa using hinject
+  let draw := blockRunOf leftBlock rightDraw run rightLength
+  let : MeasurableSpace ((List A × List B) × ρ) := ⊤
+  rw [← lintegral_evalDist_eq_tsum,
+    lintegral_coe_nat_eq_tsum (f := fun z : (List A × List B) × ρ => len z.2)
+      Measurable.of_discrete,
+    Fin.sum_univ_eq_sum_range (fun i => Pr{let z ← draw}[i < len z.2])]
+  simp_rw [prEvent_eq_evalDist_of_discrete]
+  exact sum_le_tsum _
 
 open scoped Classical in
 /-- The union of selected target hits is bounded by the expected count times the fresh-hit rate. -/
@@ -368,21 +276,12 @@ theorem prob_exists_hit_le_expected_of_causal {A B ρ : Type}
       (∑' outcome, Pr{let x ← blockRunOf leftBlock rightDraw run rightLength}[x = outcome] *
         ((len outcome.2 : Nat) : ℝ≥0∞)) * rate := by
   classical
-  refine le_trans (prEvent_mono _ _ (fun outcome => ∃ index ∈ (Finset.univ :
-      Finset (Fin rightLength)), index.val < len outcome.2 ∧
-      goodBlock outcome.1.1 ∧
-      ∃ value, outcome.1.2[index.val]? = some value ∧ hit outcome.1.1 value)
-    fun outcome hhit => by
-      obtain ⟨index, hindex⟩ := hhit
-      exact ⟨index, Finset.mem_univ index, hindex⟩) ?_
-  refine le_trans (prEvent_exists_finset_le _ _ _) ?_
-  refine le_trans (Finset.sum_le_sum fun index _ =>
-    prob_selected_hit_le_of_causal leftBlock rightDraw run len rightLength
-      index.val
-      index.isLt goodBlock hit rate hrate (hcausal index.val)) ?_
+  refine (prEvent_exists_le _ _).trans ((Finset.sum_le_sum fun index _ =>
+    prob_selected_hit_le_of_causal leftBlock rightDraw run len rightLength index.val
+      index.isLt goodBlock hit rate hrate (hcausal index.val)).trans ?_)
   rw [← Finset.sum_mul]
-  exact mul_le_mul' (sum_prob_selected_le_expected_of leftBlock rightDraw run len
-    rightLength) le_rfl
+  gcongr
+  exact sum_prob_selected_le_expected_of leftBlock rightDraw run len rightLength
 
 section TapeOracle
 
@@ -431,43 +330,24 @@ theorem evalDist_run_randomOracle_eq_tapeList {α : Type}
             let z ← (simulateQ (tapeCachingImpl D R) oa).run (c, l)
             return (z.1, z.2.1))] := by
   let _ : MeasurableSpace (α × (D →ₒ R).QueryCache) := ⊤
-  let _ : MeasurableSpace R := ⊤
   let _ : MeasurableSpace (List R) := ⊤
   induction oa using OracleComp.inductionOn generalizing c m with
   | pure x =>
     simp only [simulateQ_pure, StateT.run_pure, pure_bind]
-    rw [_root_.evalDist_bind_const]
-    rw [measure_univ, one_smul]
+    rw [_root_.evalDist_bind_const, measure_univ, one_smul]
   | query_bind t k ih =>
-    have hredL : (simulateQ (OracleSpec.randomOracle (spec := (D →ₒ R)))
-          (liftM ((D →ₒ R).query t) >>= k)).run c =
-        ((OracleSpec.randomOracle (spec := (D →ₒ R)) t).run c) >>= fun p =>
-          (simulateQ OracleSpec.randomOracle (k p.1)).run p.2 := by
-      rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
-    have hredR : ∀ l : List R,
-        (simulateQ (tapeCachingImpl D R) (liftM ((D →ₒ R).query t) >>= k)).run (c, l) =
-          (((tapeCachingImpl D R) t).run (c, l)) >>= fun p =>
-            (simulateQ (tapeCachingImpl D R) (k p.1)).run p.2 := fun l => by
-      rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind]
-    rw [hredL]
-    simp only [hredR]
+    simp only [run_simulateQ_query_bind]
     rcases hc : c t with _ | u
-    · rw [randomOracle.run_eq, hc]
+    · rw [QueryImpl.withCaching_run_none _ hc, bind_map_left]
       cases m with
       | zero =>
-        simp only [tapeList_zero, pure_bind, tapeCachingImpl_run_nil hc, map_eq_bind_pure_comp,
-          Function.comp_def, bind_assoc, pure_bind]
-        rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-        apply Measure.bind_congr_right
-        filter_upwards [] with u
-        simpa only [tapeList_zero, pure_bind] using ih u (c.cacheQuery t u) 0
+        simp only [tapeList_zero, pure_bind, tapeCachingImpl_run_nil hc, bind_map_left, bind_assoc]
+        exact _root_.evalDist_bind_congr _ _ _ fun u => by
+          simpa only [tapeList_zero, pure_bind] using ih u (c.cacheQuery t u) 0
       | succ m' =>
         simp only [tapeList_succ, bind_assoc, pure_bind, tapeCachingImpl_run_cons hc]
-        rw [evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-        apply Measure.bind_congr_right
-        filter_upwards [] with u
-        exact ih u (c.cacheQuery t u) m'
-    · rw [randomOracle.run_eq, hc, pure_bind]
+        exact _root_.evalDist_bind_congr _ _ _ fun u => ih u (c.cacheQuery t u) m'
+    · rw [QueryImpl.withCaching_run_some _ hc, pure_bind]
       simp only [tapeCachingImpl_run_some hc, pure_bind]
       exact ih u c m
 
@@ -548,83 +428,40 @@ private theorem positionInv_step (L : List R) (t : D)
       ((QueryImpl.extendState (tapeCachingImpl D R) (positionAux D R) t).run s)) :
     PositionInv L y.2.1.1 y.2.1.2 y.2.2.1 y.2.2.2 := by
   obtain ⟨⟨c, l⟩, pm, nx⟩ := s
-  replace hs : PositionInv L c l pm nx := hs
-  rw [QueryImpl.extendState_apply, mem_support_bind_iff] at hy
-  obtain ⟨p, hp, hy⟩ := hy
-  rw [support_pure, Set.mem_singleton_iff] at hy
-  subst hy
+  simp only [QueryImpl.extendState_apply, mem_support_bind_iff, mem_support_pure_iff] at hy
+  obtain ⟨p, hp, rfl⟩ := hy
   rcases hc : c t with _ | u₀
-  · rcases l with _ | ⟨u, l'⟩
-    · rw [tapeCachingImpl_run_nil hc, support_map, support_uniformSample, Set.image_univ] at hp
-      obtain ⟨u, hu⟩ := hp
-      subst hu
+  · have hen (u : R) := QueryCache.enncard_cacheQuery c t u hc
+    rcases l with _ | ⟨u, l'⟩
+    · rw [tapeCachingImpl_run_nil hc, support_map] at hp
+      obtain ⟨u, -, rfl⟩ := hp
       rw [positionAux_of_nil hc]
-      change PositionInv L (c.cacheQuery t u) [] pm nx
-      have hpmt : pm t = none := by
-        rcases hpm : pm t with _ | n
-        · rfl
-        · obtain ⟨hlt, hval⟩ := hs.pos_spec t n hpm
-          have hnx : nx = L.length := by simpa using hs.length_add
-          rw [hc, List.getElem?_eq_getElem (by omega)] at hval
-          exact absurd hval (by simp)
-      have hen : (c.cacheQuery t u).enncard = c.enncard + 1 :=
-        QueryCache.enncard_cacheQuery c t u hc
-      refine ⟨fun t' n hn => ?_, hs.pos_inj, hs.length_add, hs.getElem?_eq, ?_,
-        fun _ _ _ => rfl, fun _ _ _ => ?_⟩
-      · have hne : t' ≠ t := fun h => by rw [h, hpmt] at hn; exact absurd hn (by simp)
-        exact ⟨(hs.pos_spec t' n hn).1,
-          (QueryCache.cacheQuery_of_ne c u hne).trans (hs.pos_spec t' n hn).2⟩
-      · exact hen ▸ le_add_right hs.le_enncard
-      · exact hen ▸ add_le_add hs.le_enncard le_rfl
-    · rw [tapeCachingImpl_run_cons hc, support_pure, Set.mem_singleton_iff] at hp
+      constructor <;> dsimp only at *
+      · have := hs.pos_spec; have := hs.length_add; grind
+      · exact hs.pos_inj
+      · exact hs.length_add
+      · exact hs.getElem?_eq
+      · exact hen u ▸ le_add_right hs.le_enncard
+      · exact fun _ _ _ => rfl
+      · exact fun _ _ _ => hen u ▸ add_le_add hs.le_enncard le_rfl
+    · rw [tapeCachingImpl_run_cons hc, mem_support_pure_iff] at hp
       subst hp
       rw [positionAux_of_cons hc]
-      change PositionInv L (c.cacheQuery t u) l' (Function.update pm t (some nx)) (nx + 1)
-      have hen : (c.cacheQuery t u).enncard = c.enncard + 1 :=
-        QueryCache.enncard_cacheQuery c t u hc
-      have hu : c.cacheQuery t u t = L[nx]? := by
-        rw [QueryCache.cacheQuery_self]
-        simpa using hs.getElem?_eq 0
-      have hvac : ∀ t', (c.cacheQuery t u) t' ≠ none →
-          Function.update pm t (some nx) t' = none → False := by
-        intro t' h₁ h₂
-        rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self] at h₂; exact absurd h₂ (by simp)
-        · rw [Function.update_of_ne hne] at h₂
-          rw [QueryCache.cacheQuery_of_ne c u hne] at h₁
-          exact absurd (hs.eq_nil_of_none t' h₁ h₂) (by simp)
-      refine ⟨fun t' n hn => ?_, fun t₁ t₂ n h₁ h₂ => ?_, ?_, fun i => ?_, ?_,
-        fun t' h₁ h₂ => (hvac t' h₁ h₂).elim, fun t' h₁ h₂ => (hvac t' h₁ h₂).elim⟩
-      · rcases eq_or_ne t' t with rfl | hne
-        · rw [Function.update_self, Option.some_inj] at hn
-          exact hn ▸ ⟨Nat.lt_succ_self _, hu⟩
-        · rw [Function.update_of_ne hne] at hn
-          exact ⟨(hs.pos_spec t' n hn).1.trans (Nat.lt_succ_self _),
-            (QueryCache.cacheQuery_of_ne c u hne).trans (hs.pos_spec t' n hn).2⟩
-      · rcases eq_or_ne t₁ t with rfl | hne₁
-        · rcases eq_or_ne t₂ t₁ with rfl | hne₂
-          · rfl
-          · rw [Function.update_self, Option.some_inj] at h₁
-            rw [Function.update_of_ne hne₂] at h₂
-            exact absurd (hs.pos_spec t₂ n h₂).1 (by omega)
-        · rw [Function.update_of_ne hne₁] at h₁
-          rcases eq_or_ne t₂ t with rfl | hne₂
-          · rw [Function.update_self, Option.some_inj] at h₂
-            exact absurd (hs.pos_spec t₁ n h₁).1 (by omega)
-          · rw [Function.update_of_ne hne₂] at h₂
-            exact hs.pos_inj t₁ t₂ n h₁ h₂
-      · have h := hs.length_add
-        rw [List.length_cons] at h
-        omega
-      · have h := hs.getElem?_eq (i + 1)
-        rw [List.getElem?_cons_succ] at h
-        rw [h, show nx + (i + 1) = nx + 1 + i from by omega]
-      · rw [hen, Nat.cast_add, Nat.cast_one]
-        exact add_le_add hs.le_enncard le_rfl
-  · rw [tapeCachingImpl_run_some hc, support_pure, Set.mem_singleton_iff] at hp
+      have hu : L[nx]? = some u := by simpa using (hs.getElem?_eq 0).symm
+      constructor <;> dsimp only at *
+      · have := hs.pos_spec; grind
+      · have := hs.pos_spec; have := hs.pos_inj; grind
+      · have := hs.length_add; grind
+      · intro i
+        grind [hs.getElem?_eq (i + 1)]
+      · rw [hen, Nat.cast_succ]
+        gcongr
+        exact hs.le_enncard
+      · have := hs.eq_nil_of_none; grind
+      · have := hs.eq_nil_of_none; grind
+  · rw [tapeCachingImpl_run_some hc, mem_support_pure_iff] at hp
     subst hp
-    rw [positionAux_of_some hc]
-    exact hs
+    rwa [positionAux_of_some hc]
 
 /-- **Every cache entry of a tape-consuming run sits at its own tape position.** In a run of
 `oa` under `tapeCachingImpl` from the empty cache on the length-`q` tape `v`, if the final cache
@@ -640,54 +477,32 @@ theorem exists_pos_of_mem_support_run_tapeCachingImpl {α : Type} {q : ℕ} (v :
     ∃ pos : D → Option (Fin q),
       (∀ t u, z.2.1 t = some u → ∃ i, pos t = some i ∧ u = v i) ∧
       (∀ t t' i, pos t = some i → pos t' = some i → t = t') := by
-  classical
-  have hlen : (List.ofFn v).length = q := List.length_ofFn
   rw [← extendState_run_proj_eq (tapeCachingImpl D R) (positionAux D R) oa
     (∅, List.ofFn v) ((fun _ => none), 0), support_map] at hz
-  obtain ⟨y, hy, hyz⟩ := hz
+  obtain ⟨y, hy, rfl⟩ := hz
   have hinv := simulateQ_run_preserves_inv_of_query
     (QueryImpl.extendState (tapeCachingImpl D R) (positionAux D R))
     (fun s => PositionInv (List.ofFn v) s.1.1 s.1.2 s.2.1 s.2.2)
     (fun t s hs => positionInv_step (List.ofFn v) t s hs) oa _
     (PositionInv.empty (List.ofFn v)) y hy
-  have hc : y.2.1.1 = z.2.1 := by rw [← hyz]; rfl
-  rw [hc] at hinv
-  have hsome : ∀ t, z.2.1 t ≠ none → ∃ n, y.2.2.1 t = some n := by
-    intro t ht
-    rcases hpm : y.2.2.1 t with _ | n
-    · have hnx : y.2.2.2 = q := by
-        have h := hinv.length_add
-        rw [hinv.eq_nil_of_none t ht hpm, hlen] at h
-        simpa using h
-      have h₁ : ((y.2.2.2 : ℕ) : ℝ≥0∞) + 1 ≤ (q : ℝ≥0∞) :=
-        (hinv.enncard_of_none t ht hpm).trans hq
-      rw [hnx] at h₁
-      exact absurd h₁
-        (not_le.mpr (ENNReal.lt_add_right (ENNReal.natCast_ne_top q) one_ne_zero))
-    · exact ⟨n, rfl⟩
-  set pos : D → Option (Fin q) :=
-    fun t => (y.2.2.1 t).bind fun n => if h : n < q then some ⟨n, h⟩ else none with hpos
-  have hposval : ∀ t (i : Fin q), pos t = some i → y.2.2.1 t = some (i : ℕ) := by
-    intro t i hi
-    simp only [hpos] at hi
-    obtain ⟨n, hn⟩ : ∃ n, y.2.2.1 t = some n :=
-      Option.ne_none_iff_exists'.mp fun hnone => by
-        rw [hnone] at hi; exact absurd hi (by simp)
-    rw [hn] at hi ⊢
-    replace hi : (if h : n < q then some (⟨n, h⟩ : Fin q) else none) = some i := hi
-    by_cases hnq : n < q
-    · rw [dite_eq_left hnq, Option.some_inj] at hi
-      rw [← hi]
-    · rw [dite_eq_right hnq] at hi
-      exact absurd hi (by simp)
-  refine ⟨pos, fun t u hu => ?_, fun t t' i h h' =>
-    hinv.pos_inj t t' (i : ℕ) (hposval t i h) (hposval t' i h')⟩
+  have hlen : y.2.1.2.length + y.2.2.2 = q := by simpa using hinv.length_add
+  have hsome (t) (ht : y.2.1.1 t ≠ none) : ∃ n, y.2.2.1 t = some n := by
+    refine Option.ne_none_iff_exists'.1 fun hpm => ?_
+    have h := (hinv.enncard_of_none t ht hpm).trans hq
+    rw [hinv.eq_nil_of_none t ht hpm, List.length_nil, zero_add] at hlen
+    exact h.not_gt (hlen ▸ ENNReal.lt_add_right (ENNReal.natCast_ne_top _) one_ne_zero)
+  let pos : D → Option (Fin q) :=
+    fun t => (y.2.2.1 t).bind fun n => if h : n < q then some ⟨n, h⟩ else none
+  have hpos (t) (i : Fin q) (hi : pos t = some i) : y.2.2.1 t = some (i : ℕ) := by
+    simp only [pos, Option.bind_eq_some_iff, Option.dite_none_right_eq_some] at hi
+    obtain ⟨n, hn, h, hi⟩ := hi
+    grind
+  refine ⟨pos, fun t u hu => ?_, fun t t' i h h' => hinv.pos_inj t t' i (hpos t i h) (hpos t' i h')⟩
+  replace hu : y.2.1.1 t = some u := hu
   obtain ⟨n, hn⟩ := hsome t (by simp [hu])
   obtain ⟨hlt, hval⟩ := hinv.pos_spec t n hn
-  have hnq : n < q := by have h := hinv.length_add; omega
-  refine ⟨⟨n, hnq⟩, by simp [hpos, hn, hnq], ?_⟩
-  rw [hu, List.getElem?_eq_getElem (by simpa using hnq)] at hval
-  simpa using hval
+  have hnq : n < q := by omega
+  exact ⟨⟨n, hnq⟩, by simp [pos, hn, hnq], by simpa [hu, hnq] using hval⟩
 
 /-! ## Transporting a tape bound -/
 
@@ -722,18 +537,9 @@ theorem evalDist_run_randomOracle_setOf_le_of_transport {α : Type} (q : ℕ)
       ∀ z ∈ support ((simulateQ (tapeCachingImpl D R) oa).run (∅, List.ofFn v)), ¬ P z.2.1) :
     letI : MeasurableSpace (α × (D →ₒ R).QueryCache) := ⊤
     𝒟[(simulateQ (OracleSpec.randomOracle (spec := (D →ₒ R))) oa).run ∅] {z | P z.2} ≤ b := by
-  classical
   let _ : MeasurableSpace (α × (D →ₒ R).QueryCache) := ⊤
-  rw [evalDist_run_randomOracle_eq_tapeList oa ∅ q]
-  refine le_trans ?_ hE
-  simp only [tapeList, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-  refine evalDist_bind_apply_le_of_forall_notMem_eq_zero _ _ MeasurableSet.of_discrete
-    MeasurableSet.of_discrete fun v hv => ?_
-  refine evalDist.apply_eq_zero_of_disjoint_support _ MeasurableSet.of_discrete fun z hz => ?_
-  rw [mem_support_bind_iff] at hz
-  obtain ⟨w, hw, hz⟩ := hz
-  rw [support_pure, Set.mem_singleton_iff] at hz
-  subst hz
-  exact htransport v hv w hw
+  rw [← prEvent_eq_evalDist_of_discrete]
+  exact prEvent_run_randomOracle_le_of_transport q oa P (· ∈ E) b
+    ((prEvent_eq_evalDist_of_discrete _ _).trans_le hE) htransport
 
 end AnswerTape

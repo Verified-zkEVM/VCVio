@@ -22,7 +22,7 @@ namespace GXMSS.PRFIntervalProbe
 open GXMSS.Probe GXMSS.IntervalMerkle
 
 /-- A nonempty interior interval has both active and inactive epochs. -/
-@[expose] def interior : Interval 3 := ⟨2, 4, by decide⟩
+@[expose] def interior : NonemptyInterval (Fin (2 ^ 3)) := ⟨(2, 4), by decide⟩
 
 /-- Frontier and complete coordinates share one response type and one evaluator key. -/
 @[expose] def evaluate :

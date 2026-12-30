@@ -74,9 +74,7 @@ private def unitHash : HashInstance Unit ((Fin 1 × Fin 1 × Fin 3) ⊕ (Fin 1 �
   digestInput := Function.Embedding.refl _
   pairInput := ⟨fun _ => (), fun _ _ _ => Subsingleton.elim ..⟩
   vectorInput := ⟨fun _ => (), fun _ _ _ => Subsingleton.elim ..⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun _ _ => Sum.inl_ne_inr
+  tweak := Function.Embedding.refl _
 
 private def zeroWord : IncomparableEncoding Unit Unit Unit (Fin 1) 1 4 where
   code := {fun _ => 0}
@@ -93,8 +91,8 @@ private def unusedForgery : UnforgeableAdversary unifSpec (GXMSS.PublicKey Unit 
   forge _ := pure (0, (), ⟨(), fun _ => (), fun _ => ()⟩)
 
 /-- The unused forgery selects position two, the predecessor of the chain endpoint. -/
-private theorem unused_cut (j : Fin 3) (f : Fillers (Interval.full 0) Unit) :
-    fixedSelectedSourceProgram unitHash zeroWord 1 (Interval.full 0) unusedForgery
+private theorem unused_cut (j : Fin 3) (f : Fillers ⊤ Unit) :
+    fixedSelectedSourceProgram unitHash zeroWord 1 ⊤ unusedForgery
       () (0, 0, j) f = (do
         let _ ← GXMSS.sampleStarts Unit 0 1
         pure (decide (j = 2))) := by
@@ -108,10 +106,10 @@ private theorem unused_cut (j : Fin 3) (f : Fillers (Interval.full 0) Unit) :
 
 /-- The public source experiment accepts exactly one of three equally likely positions. -/
 private theorem unused_source_probability :
-    Pr{let b ← (selectedSourceExperiment unitHash zeroWord 1 (Interval.full 0)
+    Pr{let b ← (selectedSourceExperiment unitHash zeroWord 1 ⊤
         (by decide) (by decide) unusedForgery)}[b = true] = (3 : ENNReal)⁻¹ := by
   have hguess (s : Fin 1 × Fin 1 × Fin 3) :
-      activeGuess (w := 2) (v := 1) (Interval.full 0) s = (0, 0, s.2.2) := by
+      activeGuess (w := 2) (v := 1) (⊤ : NonemptyInterval (Fin (2 ^ 0))) s = (0, 0, s.2.2) := by
     exact Prod.ext (Fin.ext (by omega)) (Prod.ext (Subsingleton.elim ..) rfl)
   calc
     _ = Pr{let s ← $ᵗ (Fin 1 × Fin 1 × Fin 3)}[s.2.2 = 2] := by

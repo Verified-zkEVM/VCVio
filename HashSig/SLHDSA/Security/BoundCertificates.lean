@@ -42,8 +42,6 @@ instance (coefficient : ℚ≥0) (hundredths : ℕ) :
    (.SLHDSA_SHAKE_256s, 25441, 25400, 25441),
    (.SLHDSA_SHAKE_256f, 25427, 25389, 25427)]
 
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 4000000 in
 -- Kernel reduction certifies eighteen large exact rational powers in one finite table.
 /-- Every displayed entry is certified against the exact evaluators linked to the
 security theorems. At 256 bits the weak-seed factor is included before rounding. -/
@@ -56,8 +54,6 @@ theorem boundTable_certified :
       RoundedCoefficient (averagedByteBoundHedgedEval p q q / q) entry.2.2.2 := by
   decide +kernel
 
-set_option maxRecDepth 100000 in
-set_option maxHeartbeats 4000000 in
 -- Each lifetime is checked at six parameter sets using the executable coefficient recurrence.
 /-- Uniform structured-ROM floors of `8n - 2` bits for `2^32 ≤ qh ≤ 2^64`,
 at signing lifetimes `2^20`, `2^32`, and `2^64`. Apply

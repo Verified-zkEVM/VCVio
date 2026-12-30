@@ -32,11 +32,12 @@ The layer is the subject of issue #706. Open questions and planned work are in
   query budgets, sequentialization and combs.
 * [5-qrom](5-qrom.md) — Classical queries, Deutsch's algorithm and the QROM; parallel rounds,
   private uniform coins, classical and compressed execution bridges, parallel reprogramming,
-  marked search, fixed-target preimage search.
+  marked search, fixed-target preimage search, secret-input inversion, security bits.
 * [6-instability](6-instability.md) — The classical instability calculus and its role in quantum
   proofs.
 * [7-time-lock-puzzles](7-time-lock-puzzles.md) — Quantum preprocessing, honest generation,
-  shared oracle memory and key-only recovery experiments.
+  shared oracle memory, the exact pointer-chain encoding over finite byte windows and
+  idealized masked-chain endpoint recovery with query-bounded preprocessing.
 
 ## The layers
 
@@ -75,8 +76,9 @@ The QROM includes classical algorithms with private uniform coins, variable-widt
 sequentialization with a transfer of point bounds, and parallel compressed-runtime output-law
 equivalence. The instability calculus supplies the classical quantities used in query comparisons.
 
-The parallel QROM has bounds for reprogramming, marked search and fixed-target preimage
-search with adaptive round and point budgets.
+The parallel QROM has bounds for reprogramming, marked search, fixed-target preimage search
+and secret-input inversion with adaptive round and point budgets, and security-bit
+certificates under syntactic query caps.
 
 The SHAKE-128s signature game uses a shared oracle for direct queries and classical signing.
 Its proof guide links the forgery classifier and the bounds on each event.
@@ -84,6 +86,12 @@ Its proof guide links the forgery classifier and the bounds on each event.
 
 The time-lock layer covers scheduled hybrids, retained-state finishers and two-phase
 key-recovery experiments.
+
+The pointer-chain encoding retains full raw responses and outside-image inputs and implements
+the honest algorithms over finite byte windows.
+
+The masked-chain analysis bounds idealized endpoint recovery with and without query-bounded
+preprocessing.
 
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.

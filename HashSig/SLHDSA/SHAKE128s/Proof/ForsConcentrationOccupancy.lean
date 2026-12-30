@@ -125,7 +125,7 @@ lemma poissonLoads_real_singleton (bins : Nat) (counts : Fin bins → Nat) :
   simp_rw [poissonMeasure_real_singleton]
   norm_num only [NNReal.coe_ofNat]
   rw [Finset.prod_div_distrib, Finset.prod_mul_distrib, Finset.prod_const,
-    Finset.card_univ, Fintype.card_fin, Finset.prod_pow_eq_pow_sum, ← Real.exp_nat_mul]
+    Finset.card_univ, Fintype.card_fin, Finset.prod_pow_eq_pow_sum, ← Real.exp_natCast_mul]
   simp only [Nat.cast_prod]
   congr 2
   ring_nf
@@ -180,7 +180,7 @@ lemma wordLoads_cons {bins requests : Nat} (head : Fin bins) (word : Fin request
     wordLoads (Fin.cons head word) = fun i => (if head = i then 1 else 0) + wordLoads word i := by
   classical
   funext i
-  simp [wordLoads, wordCounts, Fin.sum_univ_succ, Finsupp.single_apply]
+  simp [wordLoads, wordCounts, Fin.sum_univ_succ, Finsupp.single_apply, eq_comm]
 
 open scoped Classical in
 /-- The occupancy probability of an event is the fraction of words whose loads lie in it. -/

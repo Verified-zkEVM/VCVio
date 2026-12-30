@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import ToMathlib.Algebra.BigOperators.Finset
 public import ToMathlib.Algebra.MvPolynomial.SchwartzZippel
@@ -24,6 +24,7 @@ public import ToMathlib.Control.WriterT.Map
 public import ToMathlib.Control.WriterT.State
 public import ToMathlib.Data.BitVec
 public import ToMathlib.Data.ByteArray
+public import ToMathlib.Data.ByteArray.Bounded
 public import ToMathlib.Data.ENNReal.AbsDiff
 public import ToMathlib.Data.ENNReal.Finiteness
 public import ToMathlib.Data.ENNReal.Gauss
@@ -51,6 +52,7 @@ public import ToMathlib.Data.Vector
 public import ToMathlib.Data.Vector.Count
 public import ToMathlib.Data.Vector.Induction
 public import ToMathlib.Data.Vector.ListVector
+public import ToMathlib.Data.Vector.Map
 public import ToMathlib.Lint.UsesPMF
 public import ToMathlib.Logic.Basic
 public import ToMathlib.MeasureTheory.Integral.AbsDiff
@@ -74,8 +76,11 @@ public import ToMathlib.MeasureTheory.Measure.TotalVariation.ZMod
 public import ToMathlib.MeasureTheory.Measure.UniformTable
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Adaptive
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Bounds
+public import ToMathlib.MeasureTheory.Measure.UniformTable.Disclosure
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Encoding
+public import ToMathlib.MeasureTheory.Measure.UniformTable.PlantedTarget
 public import ToMathlib.MeasureTheory.Measure.UniformTable.Target
+public import ToMathlib.Order.Interval.Basic
 public import ToMathlib.Order.RelClasses
 public import ToMathlib.OrderEnrichedCategory
 public import ToMathlib.Probability.Divergence.Renyi

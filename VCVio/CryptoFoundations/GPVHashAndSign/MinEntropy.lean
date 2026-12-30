@@ -56,47 +56,22 @@ noncomputable def trapdoorGuessingProbability : ℝ≥0∞ :=
 
 /-- **Guessing-probability bound for the programmed-preimage experiment.**  The hidden
 preimage `x ← trapdoorSample pk sk y` is drawn after the adversary's view `(pk, y)` is fixed
-and is never revealed, so any adversary's chance of reproducing it exactly is at most the
-sampler's largest pointwise mass: `∑ₓ Pr[trap = x] · Pr[adv = x] ≤ (⨆ₓ Pr[trap = x]) · 1`,
-averaged over honest keys and targets. -/
+and is never revealed, so it is independent of the adversary's answer. For each fixed answer `x'`
+the experiment succeeds with probability `Pr[trap = x'] ≤ ⨆ₓ Pr[trap = x]`, and this bound survives
+averaging over answers, honest keys and targets. -/
 theorem programmedPreimageAdvantage_le_trapdoorGuessingProbability [DecidableEq Domain]
     (adversary : ProgrammedPreimageAdversary
       (PK := PK) (Domain := Domain) (Range := Range)) :
     programmedPreimageAdvantage (psf := psf) (hr := hr) adversary ≤
       trapdoorGuessingProbability psf hr := by
-  classical
-  unfold programmedPreimageAdvantage programmedPreimageExperiment
-  rw [← prEvent_eq_evalDist_singleton]
-  refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun pksk hmem => ?_
-  obtain ⟨pk, sk⟩ := pksk
-  refine prEvent_bind_le_of_forall_le _ _ _ fun y => ?_
-  have hinner : ∀ x : Domain,
-      Pr{let z ← adversary pk y >>= fun x' => pure (decide (x' = x))}[z = true]
-        = Pr{let z ← adversary pk y}[z = x] := by
-    intro x
-    rw [OracleComp.prEvent_bind_eq_tsum]
-    refine (tsum_eq_single x fun x' hx' => ?_).trans (by simp)
-    simp [hx']
-  calc Pr{let z ← (psf.trapdoorSample pk sk y >>= fun x =>
-        adversary pk y >>= fun x' => pure (decide (x' = x)))}[z = true]
-      = ∑' x : Domain, Pr{let z ← psf.trapdoorSample pk sk y}[z = x] *
-          Pr{let z ← adversary pk y}[z = x] := by
-        rw [OracleComp.prEvent_bind_eq_tsum]
-        exact tsum_congr fun x => by rw [hinner]
-    _ ≤ ∑' x : Domain, (⨆ z : Domain, Pr{let x ← psf.trapdoorSample pk sk y}[x = z]) *
-          Pr{let z ← adversary pk y}[z = x] :=
-        tsum_le_tsum fun x => mul_le_mul'
-          (le_iSup (fun z => Pr{let x ← psf.trapdoorSample pk sk y}[x = z]) x) le_rfl
-    _ = (⨆ z : Domain, Pr{let x ← psf.trapdoorSample pk sk y}[x = z])
-          * ∑' x : Domain, Pr{let z ← adversary pk y}[z = x] := ENNReal.tsum_mul_left
-    _ ≤ (⨆ z : Domain, Pr{let x ← psf.trapdoorSample pk sk y}[x = z]) * 1 :=
-        mul_le_mul' le_rfl (OracleComp.tsum_prEvent_le_one _)
-    _ = ⨆ z : Domain, Pr{let x ← psf.trapdoorSample pk sk y}[x = z] := mul_one _
-    _ ≤ trapdoorGuessingProbability psf hr := by
-        unfold trapdoorGuessingProbability
-        refine iSup_le fun z => ?_
-        exact le_iSup_of_le (pk, sk) (le_iSup_of_le hmem (le_iSup_of_le y
-          (le_iSup (fun x => Pr{let z ← psf.trapdoorSample pk sk y}[z = x]) z)))
+  rw [programmedPreimageAdvantage, programmedPreimageExperiment, ← prEvent_eq_evalDist_singleton]
+  refine prEvent_bind_le_of_forall_le_of_support _ _ _ fun ⟨pk, sk⟩ hmem =>
+    prEvent_bind_le_of_forall_le _ _ _ fun y => ?_
+  -- The two draws are independent, so fix the adversary's answer `x'` first.
+  rw [(EvalDistEq.bind_bind_swap _ _ _).prEvent_eq]
+  refine prEvent_bind_le_of_forall_le _ _ _ fun x' => ?_
+  simp only [prEvent_norm, decide_eq_true_eq, eq_comm (a := x')]
+  exact le_iSup₂_of_le (pk, sk) hmem (le_iSup₂_of_le y x' le_rfl)
 
 /-- Hypothesis form of the guessing-probability bound: a uniform pointwise bound `ε` on the
 trapdoor sampler's output masses at honestly generated keys bounds every programmed-preimage
@@ -108,10 +83,8 @@ theorem programmedPreimageAdvantage_le_of_prEvent_trapdoorSample_le [DecidableEq
     {ε : ℝ≥0∞}
     (h : ∀ pk sk, (pk, sk) ∈ support hr.gen → ∀ (y : Range) (x : Domain),
       Pr{let z ← psf.trapdoorSample pk sk y}[z = x] ≤ ε) :
-    programmedPreimageAdvantage (psf := psf) (hr := hr) adversary ≤ ε := by
-  refine le_trans
-    (programmedPreimageAdvantage_le_trapdoorGuessingProbability psf hr adversary) ?_
-  refine iSup_le fun pksk => iSup_le fun hmem => iSup_le fun y => iSup_le fun x => ?_
-  exact h pksk.1 pksk.2 hmem y x
+    programmedPreimageAdvantage (psf := psf) (hr := hr) adversary ≤ ε :=
+  (programmedPreimageAdvantage_le_trapdoorGuessingProbability psf hr adversary).trans <|
+    iSup₂_le fun pksk hmem => iSup₂_le (h pksk.1 pksk.2 hmem)
 
 end GPVHashAndSign
