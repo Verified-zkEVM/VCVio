@@ -310,9 +310,9 @@ errors. Its Lemma 5.5 already bounds the endpoint event. The root-accumulated ca
 gives order `kq³/N`, a smaller asymptotic expression when `kq³ < N`; this is a change in
 probability bookkeeping, without a best-known or novelty claim.
 
-The [named puzzle](7-time-lock-puzzles.md#the-idealized-masked-chain-puzzle) has honest
-generation and solving algorithms, whose recovery probability equals that of this game by
-`MaskedChainPuzzle.qromDelayAdvantage_eq_recoveryAdvantage`. Its root-accumulated
+For the [named puzzle](7-time-lock-puzzles.md#the-idealized-masked-chain-puzzle),
+`MaskedChainPuzzle.qromDelayAdvantage_eq_recoveryAdvantage` identifies the online adversary's
+success probability with its endpoint recovery probability in this game. The root-accumulated
 no-preprocessing delay bound is `MaskedChainPuzzle.qromDelayAdvantage_le_root`. The
 [query-bounded preprocessing extension](7-time-lock-puzzles.md#query-bounded-preprocessing-security)
 combines its round-aware preprocessing root error inside the final square while retaining
