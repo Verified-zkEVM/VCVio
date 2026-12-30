@@ -67,18 +67,19 @@ before a proof asks for one. Proofs can observe the enriched measure with Mathli
 
 ### Possible nontermination
 
-[`VCVio/EvalDist/ResumptionMeasure.lean`](../../VCVio/EvalDist/ResumptionMeasure.lean) gives a
-PolyFun `Resumption` two finite-fuel observations and their returned-output limit:
+PolyFun defines the measures of a resumption in `PolyFun.PFunctor.Resumption.Measure`.
+[`VCVio/EvalDist/ResumptionMeasure.lean`](../../VCVio/EvalDist/ResumptionMeasure.lean) exports
+them with VCVio's measure semantics. For discrete answers the following laws hold.
 
-- `truncateMeasure k computation : Measure (Option β)` is total; `none` means that no result was
-  observed within the fuel budget;
-- `outputMeasure k computation : Measure β` discards only that cutoff mass and has total mass at
-  most one;
-- `returnedMeasure computation : Measure β` is the monotone supremum of `outputMeasure` over all
-  fuel bounds and has total mass at most one.
+- `truncateMeasure k computation : Measure (Option β)` has total mass one. The outcome `none`
+  records a run that needs another query after `k` answers.
+- `outputMeasure k computation : Measure β` discards the cutoff mass and has total mass at most one.
+- `returnedMeasure computation : Measure β` is the supremum of the increasing output measures.
+  For any measurable event, `returnedMeasure_apply` gives its probability as the supremum of
+  the finite observations. The missing mass is the probability of never returning.
 
-These definitions keep three events distinct: a returned `none`, a returned error, and not yet
-returning. Any eventual limit semantics must preserve that distinction.
+If the computation itself returns an optional value, a returned `none` appears as `some none`
+in the truncation. The output measures count that return, just as they count a returned error.
 
 For a finite program with a uniform total-query bound, `truncateMeasure_toResumption`,
 `outputMeasure_toResumption`, and `returnedMeasure_toResumption` identify these observations
