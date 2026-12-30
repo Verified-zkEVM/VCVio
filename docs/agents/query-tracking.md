@@ -418,6 +418,13 @@ has the same probability under both tables, for any program (`AgreeOnRestriction
 Reading more than `q` keys then has the same probability under both (`overflow`), and this
 probability bounds the total variation distance of every view of the run.
 
+For an occasional extra read, use
+`PRFScheme.prfAdvantage_le_occupiedTail`. It bounds advantage by the sum of
+the ideal coefficients above the restriction budget. Compute this sum by
+`occupiedTailFrom_eq_rat` on small programs. The
+[parity reader](../../VCVioTest/ObservationTail.lean) uses three keys on half
+its runs. Its bound is 1/2 and its actual advantage is 1/4.
+
 To compute with a fixed table, use the head-step equations in
 [`RandomOracle/TableProjection.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/TableProjection.lean).
 `fst_map_fixedTableLoggedRun` drops the final cache, and `fst_fst_map_fixedTableLoggedRun` drops the
