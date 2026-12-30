@@ -96,6 +96,7 @@ theorem extractabilityInner_eq_unaddressed [DecidableEq α] {s : Skeleton}
         return (root, aux,
           ⟨idx, leaf, proof, extractedTree, extractedProof, verified⟩) := by
   simp [extractabilityInner, MerkleTreeExtractability.extractabilityInner,
+    MerkleTreeExtractability.extractabilityInnerWith,
     MerkleTreeExtractability.verifyOpening, unitAddressQueryModel,
     getPutativeRoot_unitAddress_eq, Extractor.tree]
 
