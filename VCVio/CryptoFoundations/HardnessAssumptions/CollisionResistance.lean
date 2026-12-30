@@ -234,9 +234,7 @@ plus the two verification queries. -/
 private lemma romCRInner_totalBound [DecidableEq X] [DecidableEq Y]
     {t : ℕ} (A : BoundedROMCRAdversary X Y t) :
     IsTotalQueryBound (romCRInner A) (t + 2) := by
-  refine isTotalQueryBound_bind A.queryBound fun ⟨_x, _x'⟩ => ?_
-  simp only [isTotalQueryBound_query_bind_iff]
-  exact ⟨by lia, fun _y => ⟨Nat.one_pos, fun _ => trivial⟩⟩
+  exact isTotalQueryBound_bind A.queryBound fun _ => by simp
 
 /-- A win in the ROM-CR experiment implies a collision in the final cache:
 the verification queries cache `x ↦ y` and `x' ↦ y'` with `x ≠ x'` and

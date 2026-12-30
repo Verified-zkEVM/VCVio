@@ -67,7 +67,7 @@
     ]
   },
   "r0aProtectedFiles": {
-    "HashSigTest/SLHDSA/Refactor/Capture.lean": "d6aff600c7cfb621af71e6b9f080c7eda78c4d79d46c8ef2ac77739523e6d3d8",
+    "HashSigTest/SLHDSA/Refactor/Capture.lean": "498080c7f1be51596feea65521c3489f66fcb28363ea4a174bfa429ad14e8153",
     "HashSigTest/SLHDSA/Refactor/Strength/General.lean": "5297555e6bede156d7519c391a8f74049d27ec09b16328bb9a032dff0efbc826",
     "HashSigTest/SLHDSA/Refactor/Strength/JointWork.lean": "5609dad121144c958afb64668105b23fa392a00c90612650840cc400efa60390",
     "HashSigTest/SLHDSA/Refactor/Strength/ParameterWire.lean": "8ee4ebd25679327ad32f93880c9dfbe5e48a46a38b0aeaee8011f7011fe4d3d8",
@@ -81,6 +81,9 @@
     "docs/design/slh-dsa-reuse-evidence/r0/semantic-fingerprints.tsv": "70febfb9a47833ebe00b912d39395f3c25cacf707a372e9a2fc0607fda86c73f",
     "scripts/check-slh-dsa-r0.py": "0a866bf14558b77a7aecbb646bdbd0c0d03ceb2e9b99f1fa544b7b4b8468d632",
     "scripts/tests/test_slh_dsa_r0.py": "b3b8c0bd3422a37a94d04e2ce0717d03f324954dbdcf3bb634ad6703f5870fee"
+  },
+  "beforeQueryUniverseSplit": {
+    "HashSigTest/SLHDSA/Refactor/Capture.lean": "d6aff600c7cfb621af71e6b9f080c7eda78c4d79d46c8ef2ac77739523e6d3d8"
   },
   "historicalR0aWitnessSources": {
     "HashSigTest/SLHDSA/Refactor/Capture.lean": "434cc67898dc2dd43bceddf1e8285554c8f5b46fdcfea078cf67773f9bc4f0af",

@@ -32,19 +32,17 @@ distance of their point masses. -/
 theorem statDist_eq_half_sum_abs (μ ν : Measure α) [IsProbabilityMeasure μ]
     [IsProbabilityMeasure ν] :
     μ.statDist ν = (∑ x, |(μ {x}).toReal - (ν {x}).toReal|) / 2 := by
-  have h2 : 2 * μ.statEDist ν = ∑ x, ENNReal.absDiff (μ {x}) (ν {x}) := by
-    rw [two_mul]
+  have h2 : μ.statEDist ν * 2 = ∑ x, ENNReal.absDiff (μ {x}) (ν {x}) := by
+    rw [mul_two]
     nth_rw 2 [statEDist_comm]
     rw [statEDist_eq_sum_tsub (F := Finset.univ) (by simp) (by simp),
-      statEDist_eq_sum_tsub (μ := ν) (ν := μ) (F := Finset.univ) (by simp) (by simp),
-      ← Finset.sum_add_distrib]
+      statEDist_eq_sum_tsub (F := Finset.univ) (by simp) (by simp), ← Finset.sum_add_distrib]
     rfl
-  have hfin : ∀ x, ENNReal.absDiff (μ {x}) (ν {x}) ≠ ⊤ := fun x =>
-    ne_top_of_le_ne_top (ENNReal.add_ne_top.mpr ⟨measure_ne_top μ _, measure_ne_top ν _⟩)
-      (ENNReal.absDiff_le_add _ _)
-  rw [Measure.statDist, _root_.eq_div_iff two_ne_zero, mul_comm,
-    show (2 : ℝ) = (2 : ℝ≥0∞).toReal by simp, ← ENNReal.toReal_mul, h2,
-    ENNReal.toReal_sum fun x _ => hfin x]
+  have hfin (x : α) : ENNReal.absDiff (μ {x}) (ν {x}) ≠ ⊤ := by
+    unfold ENNReal.absDiff
+    finiteness
+  rw [Measure.statDist, _root_.eq_div_iff two_ne_zero, ← ENNReal.toReal_ofNat,
+    ← ENNReal.toReal_mul, h2, ENNReal.toReal_sum fun x _ => hfin x]
   exact Finset.sum_congr rfl fun x _ =>
     ENNReal.absDiff_toReal (measure_ne_top _ _) (measure_ne_top _ _)
 

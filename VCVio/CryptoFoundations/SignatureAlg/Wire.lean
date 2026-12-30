@@ -80,8 +80,7 @@ variable {α β : Type} (c : CanonicalEncoding α β)
 /-- A canonical encoding is injective. -/
 theorem encode_injective : Function.Injective c.encode := by
   intro a b h
-  have := congrArg c.decode h
-  simpa using this
+  simpa using congrArg c.decode h
 
 end CanonicalEncoding
 
@@ -174,11 +173,7 @@ theorem runWithSigningOracle_signingImpl
   | query_bind t k ih =>
     simp only [runWithSigningOracle, signingOracle, scheme,
       CanonicalEncoding.read_encode, QueryImpl.passthrough_add, decodeLog] at ih
-    cases t with
-    | inl t =>
-      simp [runWithSigningOracle, signingImpl_apply, signingOracle, scheme,
-        QueryImpl.passthrough_add, ih, decodeLog]
-    | inr msg =>
+    cases t <;>
       simp [runWithSigningOracle, signingImpl_apply, signingOracle, scheme,
         QueryImpl.passthrough_add, ih, decodeLog]
 
@@ -191,20 +186,12 @@ theorem fresh_of_fresh (message : E → M) (hinj : Function.Injective message)
     (⟨message msg, s⟩ : (_ : M) × S) ∉ decodeLog message sig log := by
   intro hm
   obtain ⟨⟨m, r⟩, hw, hdec⟩ := List.mem_filterMap.mp hm
-  cases hd : sig.decode r with
-  | none => simp [hd] at hdec
-  | some t =>
-    change (fun s => (⟨message m, s⟩ : (_ : M) × S)) <$> sig.decode r = _ at hdec
-    rw [hd] at hdec
-    have heq := Option.some.inj hdec
-    have hm := hinj (congrArg Sigma.fst heq)
-    subst m
-    have hs : t = s := by simpa using heq
-    subst t
-    have hr : r = raw := ((sig.decode_eq_some_iff _ _).mp hd).trans
-      ((sig.decode_eq_some_iff _ _).mp hparse).symm
-    subst r
-    exact hfresh hw
+  obtain ⟨t, hd, heq⟩ := Option.map_eq_some_iff.mp hdec
+  obtain ⟨hmsg, rfl⟩ : message m = message msg ∧ t = s := by simpa using heq
+  obtain rfl := hinj hmsg
+  obtain rfl : r = raw := ((sig.decode_eq_some_iff _ _).mp hd).trans
+    ((sig.decode_eq_some_iff _ _).mp hparse).symm
+  exact hfresh hw
 
 /-- The reduction makes the same hash and signing queries as the wire adversary: if the wire
 adversary makes at most `qh` hash queries and `qs` signing queries on every path, repeated queries
@@ -216,15 +203,12 @@ theorem romQueryBound_reduce {ιh : Type} {hs : OracleSpec ιh}
     (h : adv.RomQueryBound qh qs) : (reduce alg message pk sig adv).RomQueryBound qh qs := by
   intro key
   obtain ⟨hh, hs⟩ := h (pk.encode key)
+  simp only [StrongUnforgeableAdversary.toUnforgeableAdversary, reduce, isQueryBoundP_map_iff]
   constructor
-  · simp only [StrongUnforgeableAdversary.toUnforgeableAdversary, reduce, isQueryBoundP_map_iff]
-    apply hh.simulateQ_of_step
-    · rintro ((_ | _) | _) ht <;> simp_all [IsHashQuery, signingImpl_apply]
-    · rintro ((_ | _) | _) ht <;> simp_all [IsHashQuery, signingImpl_apply]
-  · simp only [StrongUnforgeableAdversary.toUnforgeableAdversary, reduce, isQueryBoundP_map_iff]
-    apply hs.simulateQ_of_step
-    · rintro ((_ | _) | _) ht <;> simp_all [IsSignQuery, signingImpl_apply]
-    · rintro ((_ | _) | _) ht <;> simp_all [IsSignQuery, signingImpl_apply]
+  · apply hh.simulateQ_of_step <;> rintro ((_ | _) | _) ht <;>
+      simp_all [IsHashQuery, signingImpl_apply]
+  · apply hs.simulateQ_of_step <;> rintro ((_ | _) | _) ht <;>
+      simp_all [IsSignQuery, signingImpl_apply]
 
 /-- Mapping an adversary's output leaves its signing log unchanged. -/
 theorem runWithSigningOracle_map
@@ -252,8 +236,7 @@ theorem strongUnforgeableExperiment_reduce
       return !signingLogContains (decodeLog message sig log) (message msg) (sig.read raw) &&
         verified := by
   simp only [strongUnforgeableExperiment, reduce, runWithSigningOracle_map,
-    bind_map_left]
-  simp only [runWithSigningOracle_signingImpl alg message pk sig, bind_map_left]
+    runWithSigningOracle_signingImpl alg message pk sig, bind_map_left]
   rfl
 
 open scoped Classical in
@@ -270,7 +253,6 @@ theorem prEvent_strongUnforgeableExperiment_le
     Pr{let z ← (simulateQ so (strongUnforgeableExperiment adv)).run state}[z.1 = true] ≤
       Pr{let z ← (simulateQ so
         (strongUnforgeableExperiment (reduce alg message pk sig adv))).run state}[z.1 = true] := by
-  classical
   rw [strongUnforgeableExperiment_reduce]
   simp only [strongUnforgeableExperiment, scheme, simulateQ_bind,
     StateT.run_bind, bind_map_left]
@@ -290,8 +272,7 @@ theorem prEvent_strongUnforgeableExperiment_le
       Bool.not_eq_true', decide_eq_false_iff_not, signingLogContains]
     by_cases hf : (⟨msg, raw⟩ : (_ : E) × WS) ∈ log
     · simp [hf]
-    · have ht := fresh_of_fresh message hinj sig log msg raw s hd hf
-      simp [hf, ht]
+    · simp [hf, fresh_of_fresh message hinj sig log msg raw s hd hf]
 
 /-- For injective `message`, the SUF-CMA advantage of a wire adversary in the random oracle model
 `ProbCompRuntime.rom hs` is at most the SUF-CMA advantage of `Wire.reduce` against `alg`, which
@@ -305,14 +286,9 @@ theorem strongUnforgeableAdvantage_le {ιh : Type} {hs : OracleSpec ιh}
     strongUnforgeableAdvantage (ProbCompRuntime.rom hs) adv ≤
       strongUnforgeableAdvantage (ProbCompRuntime.rom hs)
         (reduce alg message pk sig adv) := by
-  let : MeasurableSpace (Bool × hs.QueryCache) := ⊤
-  have h := prEvent_strongUnforgeableExperiment_le alg message hinj pk sig adv
-    (romImpl hs) (∅ : hs.QueryCache)
-  rw [SignatureAlg.strongUnforgeableAdvantage, SignatureAlg.strongUnforgeableAdvantage,
-    ProbCompRuntime.rom_evalDist, ProbCompRuntime.rom_evalDist]
-  simp only [StateT.run'_eq, evalDist_map_of_discrete,
-    MeasureTheory.Measure.map_apply Measurable.of_discrete (measurableSet_singleton true)]
-  simpa only [prEvent_eq_evalDist_of_discrete, Set.preimage, Set.mem_singleton_iff] using h
+  simpa only [strongUnforgeableAdvantage, ProbCompRuntime.rom_evalDist, StateT.run'_eq,
+    ← prEvent_eq_evalDist_singleton, prEvent_map] using
+    prEvent_strongUnforgeableExperiment_le alg message hinj pk sig adv (romImpl hs) ∅
 
 end Wire
 end SignatureAlg

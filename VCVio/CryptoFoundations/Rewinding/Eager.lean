@@ -72,9 +72,7 @@ theorem commute_runWorld {γ : Type} (q q' : Q) (w : P.World)
 private theorem draw_zero (qs : Fin 0 → Q) :
     P.draw run qs = pure Fin.elim0 := by
   simp only [draw, Vector.ofFnM_zero, map_pure]
-  congr 1
-  funext i
-  exact Fin.elim0 i
+  exact congrArg pure (Subsingleton.elim _ _)
 
 private theorem draw_succ {n : ℕ} (qs : Fin (n + 1) → Q) :
     P.draw run qs = (do
@@ -82,13 +80,8 @@ private theorem draw_succ {n : ℕ} (qs : Fin (n + 1) → Q) :
       let f ← P.draw run (fun i => qs i.succ)
       pure (Fin.cons a f)) := by
   simp only [draw, Vector.ofFnM_succ', map_bind, map_pure, bind_map_left]
-  congr 1
-  funext a
-  congr 1
-  funext v
-  congr 1
-  funext i
-  refine Fin.cases ?_ (fun j => ?_) i <;> simp
+  refine bind_congr fun a => bind_congr fun v => congrArg pure (funext fun i => ?_)
+  cases i using Fin.cases <;> simp
 
 /-- A finite eager draw extends the persistent world and settles every listed input. -/
 theorem draw_support {n : ℕ} (qs : Fin n → Q) (w : P.World)
@@ -98,19 +91,14 @@ theorem draw_support {n : ℕ} (qs : Fin n → Q) (w : P.World)
   | zero =>
     rw [draw_zero, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
     subst z
-    exact ⟨le_rfl, fun i => Fin.elim0 i⟩
+    exact ⟨le_rfl, fun i => i.elim0⟩
   | succ n ih =>
-    rw [draw_succ, StateT.run_bind, mem_support_bind_iff] at hz
-    obtain ⟨x, hx, hz⟩ := hz
-    simp only [StateT.run_bind, StateT.run_pure, mem_support_bind_iff,
+    simp only [draw_succ, StateT.run_bind, StateT.run_pure, mem_support_bind_iff,
       support_pure, Set.mem_singleton_iff] at hz
-    obtain ⟨y, hy, rfl⟩ := hz
+    obtain ⟨x, hx, y, hy, rfl⟩ := hz
     obtain ⟨hle, hf⟩ := ih _ _ _ hy
-    refine ⟨(P.grows_runWorld run _ _ _ hx).trans hle, ?_⟩
-    intro i
-    refine Fin.cases ?_ (fun j => ?_) i
-    · exact P.frozen_runWorld run _ _ _ _ hx hle
-    · exact hf j
+    exact ⟨(P.grows_runWorld run _ _ _ hx).trans hle,
+      Fin.cases (P.frozen_runWorld run _ _ _ _ hx hle) hf⟩
 
 /-- A complete rerun commutes with the eager finite draw. -/
 theorem commute_draw {n : ℕ} (qs : Fin n → Q) (q : Q) (w : P.World)
@@ -175,19 +163,9 @@ theorem algorithm_of_settled {β : Type} (f : Q → α) (w : P.World)
     (simulateQ (coins (S := P.World × ℕ) + P.rerun run) alg).run (w, m) =
       (fun z => (z.1, (w, z.2))) <$>
         (simulateQ (coins (S := ℕ) + counted f) alg).run m := by
-  induction alg using OracleComp.inductionOn generalizing m with
-  | pure a => simp only [simulateQ_pure, StateT.run_pure, map_pure]
-  | query_bind t k ih =>
-    cases t with
-    | inl t =>
-      simp only [simulateQ_bind, simulateQ_spec_query, QueryImpl.add_apply_inl,
-        StateT.run_bind, coins, QueryImpl.liftTarget_apply_run, bind_map_left,
-        QueryImpl.ofLift_apply, map_bind]
-      exact bind_congr fun a => ih a m
-    | inr q =>
-      simp only [simulateQ_bind, simulateQ_spec_query, QueryImpl.add_apply_inr,
-        StateT.run_bind, P.rerun_run, hf, map_pure, pure_bind]
-      simpa [counted_apply] using ih (f q) (m + 1)
+  refine (map_run_simulateQ_eq_of_query_map_eq (coins + counted f) _ (w, ·)
+    (fun t s => ?_) alg m).symm
+  cases t <;> simp [coins, counted_apply, P.rerun_run, hf, -rerun_apply]
 
 /-- Every coordinate of the eager table has the marginal of its complete frozen rerun. -/
 theorem draw_marginal {n : ℕ} (qs : Fin n → Q) (i : Fin n) (w : P.World) :
@@ -247,13 +225,12 @@ theorem eagerTable_marginal [Finite Q] (q : Q) :
   classical
   let : Fintype Q := Fintype.ofFinite Q
   have hm := P.draw_marginal run (Fintype.equivFin Q).symm (Fintype.equivFin Q q) P.empty
-  simp only [Equiv.symm_apply_apply] at hm
-  have hf := P.faithful (run q)
-  have hf' : (P.runWorld run q).run' P.empty =ᵈ
+  have hf : (P.runWorld run q).run' P.empty =ᵈ
       (do (simulateQ impl (run q)).run' (← init)) := by
-    simpa only [runWorld, StateT.run'_eq, StateT.run_mk, Functor.map_map] using hf
+    simpa only [runWorld, StateT.run'_eq, StateT.run_mk, Functor.map_map] using P.faithful (run q)
+  rw [Equiv.symm_apply_apply] at hm
   simpa only [eagerTable, Functor.map_map, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-    Function.comp_def] using hm.trans hf'
+    Function.comp_def] using hm.trans hf
 
 /-- On a finite input set, every black-box algorithm sees the same joint output and complete-run
 count from frozen reruns as from the eager table. -/
@@ -267,7 +244,6 @@ theorem attempt_eagerTable [Finite Q] {β : Type}
   simpa only [eagerTable, bind_map_left] using
     P.attempt_draw run (Fintype.equivFin Q).symm (Fintype.equivFin Q)
       (fun q => (Fintype.equivFin Q).symm_apply_apply q) alg
-
 
 /-- Every table in the eager table's support is settled in one world: each complete rerun is a
 pure lookup of its entry there. -/

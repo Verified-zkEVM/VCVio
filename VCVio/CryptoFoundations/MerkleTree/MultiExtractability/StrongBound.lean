@@ -117,7 +117,7 @@ theorem Adversary.terminalExecution_isTotalQueryBound_of_opening
       (n₁ := verifierBound) (n₂ := 0)
       ((verifyOpeningClaims_isTotalQueryBound model claims).mono
         (hverifier privateState extractorState claims hclaims))
-      fun _ => trivial
+      fun _ => isTotalQueryBound_pure _ _
 
 /-- Uniform specialization of pointwise terminal accounting. -/
 theorem Adversary.terminalExecution_isTotalQueryBound
@@ -505,7 +505,7 @@ theorem Adversary.isAdversaryPrefixQueryBound_of_schedule
       (ExtractorState.empty : ExtractorState Cfg Query Address Y config)
   · rintro ⟨privateState, extractorState⟩
     exact isTotalQueryBound_bind (n₁ := terminalQueryBound) (n₂ := 0)
-      (hopening privateState extractorState) fun _ => trivial
+      (hopening privateState extractorState) fun _ => isTotalQueryBound_pure _ _
 
 /-- **Strongest executable multi-extractability theorem (one global adversarial budget).**
 
@@ -542,8 +542,8 @@ theorem anyCheckpointDisagreement_rom_bound_of_prefixQueryBound
         have hmapped : IsTotalQueryBound
             ((fun _ => ()) <$> adversary.opening privateState state) terminalRemaining := by
           simpa [Adversary.openingAccountingFinish, map_eq_bind_pure_comp] using hopening
-        exact (isQueryBound_map_iff (adversary.opening privateState state) (fun _ => ())
-          terminalRemaining _ _).mp hmapped
+        exact (isTotalQueryBound_map_iff (adversary.opening privateState state) (fun _ => ())
+          terminalRemaining).mp hmapped
       exact adversary.prEvent_terminalExecution_le_of_freshTarget model nodeBudget
         checkpointCount verifierOverhead terminalRemaining terminalCached privateState state cache
         log

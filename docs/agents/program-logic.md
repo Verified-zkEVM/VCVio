@@ -932,7 +932,7 @@ time we bump the toolchain:
 - **`Sym.Pattern` preprocessing behaviour**. If the default reducibility
   used by `preprocessType` shifts (e.g. stops unfolding certain abbreviations
   or starts unfolding more), the "folded vs unfolded head" helpers
-  (`headIsOneOf`, `relTripleBodyParts?`, etc. in
+  (`relWpBodyParts?`, `relTripleBodyParts?`, etc. in
   `Registry.lean`) may need to grow new cases. All of these live in a
   clearly-marked `Preprocessed-body head matchers` section.
 - **`SpecProof` variants**. We only use `.global` today. If core splits or

@@ -62,16 +62,9 @@ theorem isFinder_coordFinder [Fintype S] [SampleableType (ι → S)] (k : ℕ) :
       ((Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S)
       (1 + Fintype.card ι * (k - 1 : ℕ)) := by
   have h := isFinder_blockFinder (S := fun _ : ι => S) (fun _ => k)
-  rw [blockError] at h
-  have hκ : (∑ _j : ι, ((k - 1 : ℕ) : ℝ≥0∞) / (Fintype.card S : ℝ≥0∞))
-      = (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S := by
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_assoc]
-  have hT : (1 + ∑ _j : ι, ((k - 1 : ℕ) : ℝ≥0∞)) = 1 + Fintype.card ι * (k - 1 : ℕ) := by
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  rw [hκ, hT] at h
-  exact ⟨fun ρ z hz X hX => by
-      obtain ⟨hX, hacc⟩ := h.sound ρ z hz X hX
-      exact ⟨isCoordSpecialSound_iff_isBlockSpecialSound.2 hX, hacc⟩,
+  simp only [blockError, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_div_assoc] at h
+  exact ⟨fun ρ z hz X hX =>
+    (h.sound ρ z hz X hX).imp_left isCoordSpecialSound_iff_isBlockSpecialSound.2,
     h.success, h.cost⟩
 
 end OracleComp

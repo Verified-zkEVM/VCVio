@@ -126,7 +126,7 @@ def idleFamily : HidingAdversaryFamily (fun _ => 2) Bytes Bytes OneByte OneByte 
 online points within `keyRound 2 1 - 1` rounds, no challenge query, and no efficiency condition. -/
 theorem idleFamily_mem :
     hidingAdversaryClass (fun _ => 1) id id (fun _ => 0) (fun _ => True) idleFamily :=
-  ⟨trivial, fun _ => ⟨⟨trivial, fun _ _ => isOnlineQueryBound_pure _ _⟩,
+  ⟨trivial, fun _ => ⟨⟨OracleComp.isQueryBoundP_pure _ _ _, fun _ _ => isOnlineQueryBound_pure _ _⟩,
     fun _ _ => isQueryBoundP_pure _ _ _⟩⟩
 
 /-- The asymptotic hiding game of the toy family: `n = 2`, `m = 1`, hashes, links and nonces of

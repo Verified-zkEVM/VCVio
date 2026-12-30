@@ -59,8 +59,8 @@ def decode (cache : List (D × R)) : (D →ₒ R).QueryCache :=
 @[simp] theorem decode_cons (cache : List (D × R)) (d : D) (r : R) :
     decode ((d, r) :: cache) = (decode cache).cacheQuery d r := by
   ext q
-  by_cases h : q = d
-  · subst q; simp [decode]
+  obtain rfl | h := eq_or_ne q d
+  · simp [decode]
   · simp [decode, List.lookup_cons, beq_eq_false_iff_ne.mpr h, h, QueryCache.cacheQuery_of_ne]
 
 /-- The caching transformer `draw.withCaching` with an association list as the cache. The handler
@@ -81,15 +81,13 @@ theorem local_projection {m : Type u → Type v} [Monad m] [LawfulMonad m]
     (draw : QueryImpl (D →ₒ R) m) (d : D) (cache : List (D × R)) :
     Prod.map id decode <$> handler draw d cache =
       draw.withCaching d (decode cache) := by
-  change _ = (draw.withCaching d).run (decode cache)
   cases h : cache.lookup d with
   | none =>
-      erw [QueryImpl.withCaching_run_none draw (show decode cache d = none from h)]
-      simp only [handler_apply, h, Functor.map_map, Prod.map_apply, id_eq, decode_cons]
+    refine .trans ?_ (withCaching_run_none draw (cache := decode cache) h).symm
+    simp [h]
   | some r =>
-      erw [QueryImpl.withCaching_run_some draw (show decode cache d = some r from h)]
-      simp only [handler_apply, h, map_pure]
-      rfl
+    refine .trans ?_ (withCaching_run_some draw (cache := decode cache) h).symm
+    simp [h]
 
 /-- A whole run: for every program, running it with `handler draw` from the list `cache` and
 decoding the final list gives the run with `draw.withCaching` from `decode cache`, with the same

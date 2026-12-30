@@ -89,13 +89,10 @@ theorem isCoordSpecialSoundTranscripts_of_goodTranscripts
     {τ : (ι → S) → Resp} {X : Finset (ι → S)}
     (hgood : GoodTranscripts (σ.verify x pc) k (some (τ, X))) :
     IsCoordSpecialSoundTranscripts (σ.verify x pc) k (transcripts τ X) := by
-  rw [goodTranscripts_some_iff] at hgood
-  obtain ⟨hsound, hacc⟩ := hgood
-  refine ⟨fun p hp => ?_, ?_⟩
-  · obtain ⟨c, y⟩ := p
-    obtain ⟨h1, rfl⟩ := mem_transcripts.mp hp
-    exact hacc c h1
-  · rwa [image_fst_transcripts]
+  obtain ⟨hsound, hacc⟩ := (goodTranscripts_some_iff _ _ _ _).mp hgood
+  refine ⟨fun p hp => ?_, by rwa [image_fst_transcripts]⟩
+  obtain ⟨h, hp⟩ := mem_transcripts.mp hp
+  exact hp ▸ hacc p.1 h
 
 omit [DecidableEq ι] [Fintype S] [SampleableType (ι → S)] in
 /-- On a good fork the composite extractor certainly produces a valid witness. -/
@@ -130,7 +127,6 @@ theorem sub_div_le_prEvent_extracted_coordExtract [Nonempty S]
     (mul_le_prEvent_bind_of_forall _ _ _ _ le_rfl fun r hgood => ?_)
   obtain ⟨τ, X, rfl, hpay⟩ := hgood
   exact le_of_eq (prEvent_extracted_eq_one_of_goodTranscripts hss ⟨τ, X, rfl, hpay⟩).symm
-
 
 /-! ## Extracting through Figure 11
 
@@ -175,13 +171,11 @@ theorem sub_div_le_prEvent_extracted_coordExtractOp [Nonempty S]
   rw [coordExtractOp]
   refine le_of_eq_of_le (mul_one _).symm
     (mul_le_prEvent_bind_of_forall _ _ _ _ le_rfl fun r hgood => ?_)
-  obtain ⟨τ, X, hEq, hss', hpay⟩ := hgood
-  rw [hEq]
-  refine le_of_eq ?_
-  rw [prEvent_map]
-  refine (prEvent_eq_one_of_forall_mem_support _ _ fun w hw => ⟨w, rfl, ?_⟩).symm
-  exact hss pc (transcripts τ X)
-    (isCoordSpecialSoundTranscripts_of_goodTranscripts ⟨τ, X, hEq ▸ rfl, hss', hpay⟩) w hw
+  obtain ⟨_, n⟩ := r
+  obtain ⟨τ, X, rfl, hpay⟩ := hgood
+  have h := prEvent_extracted_eq_one_of_goodTranscripts hss ⟨τ, X, rfl, hpay⟩
+  rw [prEvent_map] at h ⊢
+  exact h.ge
 
 omit [Fintype S] in
 /-- **The expected-lookup clause, for the paper's algorithm.** The composite reports exactly the
@@ -194,33 +188,12 @@ theorem lintegral_cost_coordExtractOp_le
       ≤ 1 + Fintype.card ι * (k - 1 : ℕ) := by
   -- The composite returns the fork's tally verbatim, so the two agree in law even though the
   -- extractor's own run sits between them.
-  classical
   let _ : MeasurableSpace (Option (((ι → S) → Resp) × Finset (ι → S)) × ℕ) := ⊤
-  let _ : DiscreteMeasurableSpace (Option (((ι → S) → Resp) × Finset (ι → S)) × ℕ) :=
-    ⟨fun _ => trivial⟩
-  let _ : MeasurableSpace Wit := ⊤
-  let _ : MeasurableSpace (Option Wit × ℕ) := ⊤
-  have hbranch : ∀ r : Option (((ι → S) → Resp) × Finset (ι → S)) × ℕ,
-      𝒟[Prod.snd <$> (match r.1 with
-          | none => (pure (none, r.2) : ProbComp (Option Wit × ℕ))
-          | some (τ, X) => (fun w => (some w, r.2)) <$> ext x pc (transcripts τ X))]
-        = 𝒟[(pure r.2 : ProbComp ℕ)] := by
-    intro r
-    match hr : r.1 with
-    | none => simp
-    | some p =>
-        rw [show (Prod.snd <$> ((fun w => (some w, r.2)) <$> ext x pc (transcripts p.1 p.2)))
-            = ((fun _ => r.2) <$> ext x pc (transcripts p.1 p.2) : ProbComp ℕ) from
-              Functor.map_map .. ,
-          _root_.evalDist_map_const, evalDist_apply_univ_eq_one, one_smul, evalDist_pure]
-  have hlaw : 𝒟[Prod.snd <$> σ.coordExtractOp k ext x pc P]
-      = 𝒟[Prod.snd <$> coordForkOpT (σ.verify x pc) k P] := by
-    rw [coordExtractOp, map_bind, map_eq_bind_pure_comp (f := Prod.snd)
-        (x := coordForkOpT (σ.verify x pc) k P),
-      evalDist_bind_of_discrete, evalDist_bind_of_discrete]
-    exact congrArg (Measure.bind _) (funext fun r => (hbranch r).trans rfl)
-  rw [hlaw]
-  exact lintegral_cost_coordForkOpT_le (σ.verify x pc) k P
+  refine le_of_eq_of_le ?_ (lintegral_cost_coordForkOpT_le (σ.verify x pc) k P)
+  rw [coordExtractOp, map_bind, lintegral_evalDist_bind_of_discrete _ _ .of_discrete,
+    lintegral_evalDist_map_of_discrete]
+  refine lintegral_congr fun ⟨o, n⟩ => ?_
+  cases o <;> simp
 
 end Operational
 
@@ -253,13 +226,9 @@ uniform challenge. -/
 theorem acceptRatio_acceptTable_pure (V : (ι → S) → Resp → Bool) (τ : (ι → S) → Resp) :
     acceptRatio (acceptTable V (pure τ) : ProbComp ((ι → S) → Bool))
       = Pr{let c ← $ᵗ (ι → S)}[V c (τ c)] := by
-  classical
-  rw [acceptTable, map_pure, acceptRatio, SampleableType.prEvent_uniformSample]
-  refine congrArg (· / _) ?_
-  rw [Finset.natCast_card_filter]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  rw [prEvent_eq_evalDist_map]
-  by_cases h : V c (τ c) <;> simp [h]
+  rw [acceptTable, map_pure, acceptRatio, SampleableType.prEvent_uniformSample,
+    Finset.natCast_card_filter]
+  simp only [prEvent_pure]
 
 omit [DecidableEq S] [DecidableEq Resp] in
 /-- Averaging the fixed-first-message accepting ratio over the prover's choice. -/
@@ -270,12 +239,9 @@ theorem verifyProb_eq_lintegral
     [DiscreteMeasurableSpace (Commit × ((ι → S) → Resp))] :
     verifyProb σ x P
       = ∫⁻ p, acceptRatio (acceptTable (σ.verify x p.1) (pure p.2)) ∂𝒟[P] := by
-  have key := prEvent_bind_eq_lintegral_of_discrete P
-    (fun p : Commit × ((ι → S) → Resp) =>
-      (fun c => σ.verify x p.1 c (p.2 c) = true) <$> ($ᵗ (ι → S))) id
-  simp only [id_map, Functor.map_map, id_eq] at key
-  rw [verifyProb, key]
-  exact lintegral_congr fun p => (acceptRatio_acceptTable_pure (σ.verify x p.1) p.2).symm
+  simp only [acceptRatio_acceptTable_pure]
+  exact prEvent_bind_bind_eq_lintegral_of_discrete P (fun _ => $ᵗ (ι → S))
+    fun p c => σ.verify x p.1 c (p.2 c) = true
 
 /-- The `μ = 1` extraction bound with the prover's first message sampled rather than fixed. The
 loss is unchanged: averaging a pointwise bound over the first message costs nothing. -/
@@ -285,24 +251,17 @@ theorem sub_div_le_prEvent_extracted_coordExtractCommit [Nonempty S]
     (hss : σ.CoordSpeciallySoundAt k ext x) (P : ProbComp (Commit × ((ι → S) → Resp))) :
     verifyProb σ x P - (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S
       ≤ Pr{let r ← σ.coordExtractCommit k ext x P}[Extracted rel x r] := by
-  classical
   -- The statement mentions no measure on the prover's own output, so the discrete structure the
   -- averaging step needs is introduced here rather than carried as a hypothesis.
   let _ : MeasurableSpace (Commit × ((ι → S) → Resp)) := ⊤
-  let _ : MeasurableSingletonClass (Commit × ((ι → S) → Resp)) := ⟨fun _ => trivial⟩
-  set L : ℝ≥0∞ := (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S with hL
-  have key := prEvent_bind_eq_lintegral_of_discrete P
-    (fun p : Commit × ((ι → S) → Resp) => σ.coordExtract k ext x p.1 (pure p.2))
-    (Extracted rel x)
-  rw [tsub_le_iff_right, verifyProb_eq_lintegral, coordExtractCommit, key]
-  calc ∫⁻ p, acceptRatio (acceptTable (σ.verify x p.1) (pure p.2)) ∂𝒟[P]
-      ≤ ∫⁻ p, (Pr{let r ← σ.coordExtract k ext x p.1 (pure p.2)}[Extracted rel x r] + L) ∂𝒟[P] :=
+  rw [tsub_le_iff_right, verifyProb_eq_lintegral, coordExtractCommit,
+    prEvent_bind_eq_lintegral_of_discrete]
+  calc _ ≤ ∫⁻ p, (Pr{let r ← σ.coordExtract k ext x p.1 (pure p.2)}[Extracted rel x r] +
+          (Fintype.card ι : ℝ≥0∞) * (k - 1 : ℕ) / Fintype.card S) ∂𝒟[P] :=
         lintegral_mono fun p => tsub_le_iff_right.mp
           (sub_div_le_prEvent_extracted_coordExtract σ k ext x hss p.1 (pure p.2))
-    _ = (∫⁻ p, Pr{let r ← σ.coordExtract k ext x p.1 (pure p.2)}[Extracted rel x r] ∂𝒟[P])
-          + L := by
+    _ = _ := by
         rw [lintegral_add_right _ measurable_const, lintegral_const, measure_univ, mul_one]
-    _ ≤ _ := by rfl
 
 end Commit
 

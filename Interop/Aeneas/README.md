@@ -11,10 +11,10 @@ sub-project of [`Interop/`](../README.md), whose index states the rules all sub-
   The package requires hax's Lean library (`hax-lib/proof-libs/lean`); the example crates depend on
   `hax-lib` at the same commit (`Hax/Cargo.toml`), and extraction needs `cargo-hax` at that commit.
 - **Aeneas**: the fork [`dtumad/aeneas`](https://github.com/dtumad/aeneas) at `6a3733ed`
-  (`backends/lean`). It combines hax's `RustM` interface with the upstream Lean 4.36 fixes for enum
+  (`backends/lean`). It adds two things to the backend that hax pins: the upstream fixes for enum
   declarations and scalar set-membership rules
-  ([Aeneas Lean update](https://github.com/AeneasVerif/aeneas/pull/1547)), on Lean 4.37. The override can be
-  removed when hax pins a compatible backend.
+  ([Aeneas Lean update](https://github.com/AeneasVerif/aeneas/pull/1547)), and a port to Lean 4.37.
+  The override can be removed when hax pins a backend with both.
 - **Lean and Mathlib** v4.37.0, the root's pins, so the sub-project shares the root's dependency
   cache.
 
@@ -83,8 +83,8 @@ A `Std.WP` contract for `RustOracleComp` can specify each exception channel by t
 `throws (e : Interop.Rust.Error) => …` describes a panic and `throws (u : Unit) => …` describes
 divergence. The [Lean example](Hax/Examples/Verification.lean) uses different postconditions for
 the two exits under an arbitrary interpretation of oracle queries. Its caller applies the generated
-`panicOrDiverge.spec` theorem directly. On Lean 4.37, bare `vcgen` fails to reconstruct this
-two-slot rule at a call site.
+`panicOrDiverge.spec` theorem directly, because `vcgen` on Lean 4.37 cannot build the rule for two
+exception postconditions. The example checks this with `fail_if_success`.
 
 The declarations are in the namespaces `Interop.Rust` (the lift), `Aeneas.Data.Coinductive` (the
 interaction-tree bridges) and `Interop.Hax` (the examples). CI's axiom sweep holds every root of

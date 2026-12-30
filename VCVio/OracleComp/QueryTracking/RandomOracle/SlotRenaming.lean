@@ -118,16 +118,16 @@ structure Valid (s : State D R q) (c : (Fin q →ₒ R).QueryCache) : Prop where
 theorem valid_initial : Valid (initial : State D R q) ∅ := by
   constructor <;> simp [initial]
 
+private theorem route_coin [DecidableEq D] [SampleableType R] (n : ℕ) (s : State D R q) :
+    (route (.inl n)).run s = (fun x => (x, s)) <$>
+      (liftM ((unifSpec + (Fin q →ₒ R)).query (.inl n)) : OracleComp _ _) := rfl
+
 private theorem lazy_coin [DecidableEq D] [SampleableType R] (n : ℕ)
     (s : State D R q) (c : (Fin q →ₒ R).QueryCache) :
     (lazy (.inl n)).run (s, c) =
       (fun x => (x, s, c)) <$> (liftM (unifSpec.query n) : ProbComp _) := by
-  rw [lazy, QueryImpl.flattenStateT_mapStateTBase_apply_run]
-  change (fun y => (y.1.1, y.1.2, y.2)) <$>
-    (simulateQ (Fin q →ₒ R).romImpl
-      ((fun x => (x, s)) <$> (liftM ((unifSpec + (Fin q →ₒ R)).query (.inl n)) :
-        OracleComp _ _))).run c = _
-  simp [OracleSpec.romImpl, unifFwdImpl, Functor.map_map]
+  rw [lazy, QueryImpl.flattenStateT_mapStateTBase_apply_run, route_coin]
+  simp [unifFwdImpl]
 
 private theorem lazy_hash [DecidableEq D] [SampleableType R] (l : D)
     (s : State D R q) (c : (Fin q →ₒ R).QueryCache) :
@@ -142,18 +142,8 @@ private theorem lazy_hash [DecidableEq D] [SampleableType R] (l : D)
         else (fun r => (r, spill s l r, c)) <$> ($ᵗ R : ProbComp R) := by
   rw [lazy, QueryImpl.flattenStateT_mapStateTBase_apply_run]
   change (fun y => (y.1.1, y.1.2, y.2)) <$>
-    (simulateQ (Fin q →ₒ R).romImpl ((routeHash l).run s)).run c = _
-  have hr : (routeHash l).run s =
-      (match s.slotOf l with
-      | some i => (fun r => (r, record s l r)) <$>
-          (liftM ((unifSpec + (Fin q →ₒ R)).query (.inr i)) : OracleComp _ _)
-      | none => match s.overflow l with
-        | some r => pure (r, record s l r)
-        | none => if h : s.next < q then
-            (fun r => (r, assign s l h r)) <$>
-              (liftM ((unifSpec + (Fin q →ₒ R)).query (.inr ⟨s.next, h⟩)) : OracleComp _ _)
-          else (fun r => (r, spill s l r)) <$> (liftM ($ᵗ R) : OracleComp _ R)) := rfl
-  rw [hr]
+    (simulateQ (Fin q →ₒ R).romImpl (routeHash l s)).run c = _
+  dsimp only [routeHash]
   cases hs : s.slotOf l with
   | some i => simp [OracleSpec.romImpl, Functor.map_map]
   | none =>
@@ -170,32 +160,21 @@ private theorem cache_record (s : State D R q) (c : (Fin q →ₒ R).QueryCache)
 private theorem cache_assign [DecidableEq D] (s : State D R q)
     (c : (Fin q →ₒ R).QueryCache) (hv : Valid s c) (l : D) (h : s.next < q) (r : R) :
     cache (assign s l h r) (c.cacheQuery ⟨s.next, h⟩ r) = (cache s c).cacheQuery l r := by
-  apply QueryCache.ext
-  intro k
-  by_cases hk : k = l
-  · subst k
-    simp [cache, assign]
+  ext k : 1
+  obtain rfl | hk := eq_or_ne k l
+  · simp [cache, assign]
   · simp only [cache, assign, QueryCache.ofFn_apply, Function.update_of_ne hk,
       QueryCache.cacheQuery_of_ne _ _ hk]
     cases he : s.slotOf k with
     | none => rfl
     | some j =>
-      have hj : j ≠ ⟨s.next, h⟩ := by
-        intro hj
-        have := hv.below k j he
-        subst j
-        exact (Nat.lt_irrefl _ this)
-      exact QueryCache.cacheQuery_of_ne _ _ hj
+      exact QueryCache.cacheQuery_of_ne _ _ fun hj => (hv.below k j he).ne (congrArg Fin.val hj)
 
 private theorem cache_spill [DecidableEq D] (s : State D R q)
     (c : (Fin q →ₒ R).QueryCache) (l : D) (hl : s.slotOf l = none) (r : R) :
     cache (spill s l r) c = (cache s c).cacheQuery l r := by
-  apply QueryCache.ext
-  intro k
-  by_cases hk : k = l
-  · subst k
-    simp [cache, spill, hl]
-  · simp only [cache, spill, QueryCache.ofFn_apply, QueryCache.cacheQuery_of_ne _ _ hk]
+  ext k : 1
+  obtain rfl | hk := eq_or_ne k l <;> simp [cache, spill, *]
 
 private theorem valid_record (s : State D R q) (c : (Fin q →ₒ R).QueryCache)
     (hv : Valid s c) (l : D) (r : R) : Valid (record s l r) c := ⟨hv.below, hv.occupied, hv.unused⟩
@@ -203,35 +182,8 @@ private theorem valid_record (s : State D R q) (c : (Fin q →ₒ R).QueryCache)
 private theorem valid_assign [DecidableEq D] (s : State D R q)
     (c : (Fin q →ₒ R).QueryCache) (hv : Valid s c) (l : D) (h : s.next < q) (r : R) :
     Valid (assign s l h r) (c.cacheQuery ⟨s.next, h⟩ r) := by
-  constructor
-  · intro k j hj
-    by_cases hk : k = l
-    · subst k
-      simp only [assign, Function.update_self, Option.some.injEq] at hj
-      subst j
-      exact Nat.lt_succ_self _
-    · simp only [assign, Function.update_of_ne hk] at hj
-      exact (hv.below k j hj).trans (Nat.lt_succ_self _)
-  · intro k j hj
-    by_cases hk : k = l
-    · subst k
-      simp only [assign, Function.update_self, Option.some.injEq] at hj
-      subst j
-      simp
-    · simp only [assign, Function.update_of_ne hk] at hj
-      have hne : j ≠ ⟨s.next, h⟩ := by
-        intro he
-        have := hv.below k j hj
-        subst j
-        exact (Nat.lt_irrefl _ this)
-      simpa only [QueryCache.cacheQuery_of_ne _ _ hne] using hv.occupied k j hj
-  · intro j hj
-    have hne : j ≠ ⟨s.next, h⟩ := by
-      intro he
-      subst j
-      simp [assign] at hj
-    rw [QueryCache.cacheQuery_of_ne _ _ hne]
-    exact hv.unused j (Nat.le_trans (Nat.le_succ _) hj)
+  obtain ⟨hbelow, hoccupied, hunused⟩ := hv
+  constructor <;> simp only [assign] <;> grind
 
 private theorem valid_spill [DecidableEq D] (s : State D R q)
     (c : (Fin q →ₒ R).QueryCache) (hv : Valid s c) (l : D) (r : R) :
@@ -242,7 +194,7 @@ private theorem valid_spill [DecidableEq D] (s : State D R q)
 private theorem lazy_preserves [DecidableEq D] [SampleableType R]
     (t : (unifSpec + (D →ₒ R)).Domain) (st : State D R q × (Fin q →ₒ R).QueryCache)
     (hv : Valid st.1 st.2) (z) (hz : z ∈ support ((lazy t).run st)) : Valid z.2.1 z.2.2 := by
-  rcases st with ⟨s, c⟩
+  obtain ⟨s, c⟩ := st
   cases t with
   | inl n =>
     rw [lazy_coin, support_map] at hz
@@ -252,25 +204,20 @@ private theorem lazy_preserves [DecidableEq D] [SampleableType R]
     rw [lazy_hash] at hz
     cases hs : s.slotOf l with
     | some i =>
-      cases hc : c i with
-      | none => exact (hv.occupied l i hs hc).elim
-      | some r =>
-        simp only [hs, randomOracle.run_eq, hc, map_pure, support_pure,
-          Set.mem_singleton_iff] at hz
-        subst z
-        exact valid_record s c hv l r
+      obtain ⟨r, hc⟩ : ∃ r, c i = some r := Option.ne_none_iff_exists'.1 (hv.occupied l i hs)
+      simp only [hs, QueryImpl.withCaching_run_some _ hc, map_pure, support_pure,
+        Set.mem_singleton_iff] at hz
+      exact hz ▸ valid_record s c hv l r
     | none =>
       cases hc : s.overflow l with
       | some r =>
         simp only [hs, hc, support_pure, Set.mem_singleton_iff] at hz
-        subst z
-        exact valid_record s c hv l r
+        exact hz ▸ valid_record s c hv l r
       | none =>
         by_cases hn : s.next < q
-        · have hu : c ⟨s.next, hn⟩ = none := hv.unused ⟨s.next, hn⟩ (le_refl _)
-          simp only [hs, hc, dite_eq_left hn, randomOracle.run_eq, hu, bind_pure_comp,
-            Functor.map_map, support_map] at hz
-          obtain ⟨r, _, rfl⟩ := hz
+        · simp only [hs, hc, dite_eq_left hn, support_map,
+            QueryImpl.withCaching_run_none _ (hv.unused ⟨s.next, hn⟩ le_rfl)] at hz
+          obtain ⟨_, ⟨r, _, rfl⟩, rfl⟩ := hz
           exact valid_assign s c hv l hn r
         · simp only [hs, hc, dite_eq_right hn, support_map] at hz
           obtain ⟨r, _, rfl⟩ := hz
@@ -280,49 +227,36 @@ private theorem lazy_project [DecidableEq D] [SampleableType R]
     (t : (unifSpec + (D →ₒ R)).Domain) (st : State D R q × (Fin q →ₒ R).QueryCache)
     (hv : Valid st.1 st.2) :
     Prod.map id project <$> (lazy t).run st = (honest t).run (project st) := by
-  rcases st with ⟨s, c⟩
+  obtain ⟨s, c⟩ := st
   cases t with
   | inl n =>
-    rw [lazy_coin]
-    change Prod.map id project <$> ((fun x => (x, s, c)) <$>
-      (liftM (unifSpec.query n) : ProbComp _)) =
-        (fun x => (x, cache s c, s.log)) <$> (liftM (unifSpec.query n) : ProbComp _)
-    simp [Functor.map_map, project]
+    rw [lazy_coin, Functor.map_map]
+    rfl
   | inr l =>
     rw [lazy_hash]
     change _ = (fun z => (z.1, z.2, s.log ++ [(l, z.1)])) <$>
       ((D →ₒ R).randomOracle l).run (cache s c)
     cases hs : s.slotOf l with
     | some i =>
-      cases hc : c i with
-      | none => exact (hv.occupied l i hs hc).elim
-      | some r =>
-        have hl : cache s c l = some r := by simp [cache, hs, hc]
-        simp only [randomOracle.run_eq, hc, hl, map_pure]
-        rfl
+      obtain ⟨r, hc⟩ : ∃ r, c i = some r := Option.ne_none_iff_exists'.1 (hv.occupied l i hs)
+      have hl : cache s c l = some r := by simp [cache, hs, hc]
+      simp only [QueryImpl.withCaching_run_some _ hc, QueryImpl.withCaching_run_some _ hl, map_pure]
+      rfl
     | none =>
       cases hc : s.overflow l with
       | some r =>
         have hl : cache s c l = some r := by simp [cache, hs, hc]
-        simp only [randomOracle.run_eq, hl, map_pure]
+        simp only [QueryImpl.withCaching_run_some _ hl, map_pure]
         rfl
       | none =>
         have hl : cache s c l = none := by simp [cache, hs, hc]
         by_cases hn : s.next < q
-        · have hu : c ⟨s.next, hn⟩ = none := hv.unused ⟨s.next, hn⟩ (le_refl _)
-          simp only [dite_eq_left hn, randomOracle.run_eq, hu, hl, bind_pure_comp,
-            Functor.map_map]
-          congr 1
-          funext r
-          change (_, cache (assign s l hn r) (c.cacheQuery ⟨s.next, hn⟩ r), _) = _
-          rw [cache_assign s c hv]
+        · simp only [dite_eq_left hn, QueryImpl.withCaching_run_none _ hl, Functor.map_map,
+            QueryImpl.withCaching_run_none _ (hv.unused ⟨s.next, hn⟩ le_rfl), Prod.map, project,
+            cache_assign s c hv]
           rfl
-        · simp only [dite_eq_right hn, randomOracle.run_eq, hl, bind_pure_comp,
-            Functor.map_map]
-          congr 1
-          funext r
-          change (_, cache (spill s l r) c, _) = _
-          rw [cache_spill s c l hs]
+        · simp only [dite_eq_right hn, QueryImpl.withCaching_run_none _ hl, Functor.map_map,
+            Prod.map, project, cache_spill s c l hs]
           rfl
 
 /-- Projecting slot execution recovers the honest lazy oracle, including the label cache
@@ -337,9 +271,8 @@ theorem simulateQ_lazy_project [DecidableEq D] [SampleableType R]
 
 /-! ## Finite-table execution -/
 
-private theorem lift_id (r : R) : (liftM (m := Id) r : ProbComp R) = pure r := by
-  change (liftM (pure r : Id R) : ProbComp R) = _
-  rw [liftM_pure]
+private theorem lift_id (r : R) : (liftM (m := Id) r : ProbComp R) = pure r :=
+  liftM_pure r
 
 /-- Execute a label computation with first-use slot allocation and a fixed table of slot
 responses. The uniform overflow fallback is unreachable under a sufficient hash-query budget. -/
@@ -357,9 +290,7 @@ theorem simulateQ_lazy_eq_uniform_table [DecidableEq D] [SampleableType R]
       (($ᵗ (Fin q → R)) >>= fun g => tableRun oa g) := by
     let : MeasurableSpace (α × State D R q) := ⊤
     refine (EvalDistEq.of_evalDist_eq (evalDist_simulateQ_romImpl_run'_eq_completeTable
-      ((simulateQ (route (q := q)) oa).run initial) ∅)).trans ?_
-    apply EvalDistEq.bind_right
-    intro g
+      ((simulateQ (route (q := q)) oa).run initial) ∅)).trans (EvalDistEq.bind_right _ fun g => ?_)
     rw [completeTable_empty]
     rfl
   simpa only [StateT.run'_eq, simulateQ_mapStateTBase_run_eq_map_flattenStateT, Functor.map_map,
@@ -372,13 +303,10 @@ theorem simulateQ_honest_eq_uniform_table [DecidableEq D] [SampleableType R]
     [SampleableType (Fin q → R)] (oa : OracleComp (unifSpec + (D →ₒ R)) α) :
     (fun z => (z.1, z.2.2)) <$> (simulateQ honest oa).run (∅, []) =ᵈ
       (($ᵗ (Fin q → R)) >>= fun g => (fun z => (z.1, z.2.log)) <$> tableRun oa g) := by
-  have hp := congrArg (Functor.map (fun z => (z.1, z.2.2)))
-    (simulateQ_lazy_project oa ((initial : State D R q), ∅) valid_initial)
-  have he := (simulateQ_lazy_eq_uniform_table (q := q) oa).map (fun z => (z.1, z.2.log))
   have hi : project ((initial : State D R q), ∅) = (∅, []) := rfl
-  rw [hi] at hp
-  rw [← hp]
-  simpa only [Functor.map_map, Function.comp_def, Prod.map, id_eq, project, map_bind] using he
+  rw [← hi, ← simulateQ_lazy_project oa _ valid_initial]
+  simpa only [Functor.map_map, Function.comp_def, Prod.map, id_eq, project, map_bind] using
+    (simulateQ_lazy_eq_uniform_table (q := q) oa).map fun z => (z.1, z.2.log)
 
 /-! ## Hash-query budgets and provenance -/
 
@@ -401,70 +329,18 @@ private theorem assigned_initial : Assigned (initial : State D R q) := by
 
 private theorem assigned_record (s : State D R q) (hv : Assigned s) (l : D) (r : R)
     (hl : s.slotOf l ≠ none ∨ s.overflow l ≠ none) : Assigned (record s l r) := by
-  refine ⟨hv.below, hv.injective, ?_, hv.overflow, ?_⟩
-  · intro k hk
-    simp only [record, List.map_append, List.map_cons, List.map_nil,
-      List.mem_append, List.mem_singleton] at hk
-    rcases hk with hk | rfl
-    · exact hv.logged k hk
-    · exact hl
-  · simpa only [record, List.length_append, List.length_singleton] using
-      hv.count.trans (Nat.le_succ _)
+  obtain ⟨hbelow, hinj, hlogged, hoverflow, hcount⟩ := hv
+  constructor <;> simp only [record] <;> grind
 
 private theorem assigned_assign [DecidableEq D] (s : State D R q) (hv : Assigned s)
     (l : D) (h : s.next < q) (r : R) : Assigned (assign s l h r) := by
-  constructor
-  · intro k i hi
-    by_cases hk : k = l
-    · subst k
-      simp only [assign, Function.update_self, Option.some.injEq] at hi
-      subst i
-      exact Nat.lt_succ_self _
-    · simp only [assign, Function.update_of_ne hk] at hi
-      exact (hv.below k i hi).trans (Nat.lt_succ_self _)
-  · intro k m i hk hm
-    by_cases hkl : k = l
-    · subst k
-      simp only [assign, Function.update_self, Option.some.injEq] at hk
-      subst i
-      by_contra hml
-      have hml' : m ≠ l := Ne.symm hml
-      simp only [assign, Function.update_of_ne hml'] at hm
-      exact (Nat.lt_irrefl _ (hv.below m _ hm))
-    · simp only [assign, Function.update_of_ne hkl] at hk
-      by_cases hml : m = l
-      · subst m
-        simp only [assign, Function.update_self, Option.some.injEq] at hm
-        subst i
-        exact (Nat.lt_irrefl _ (hv.below k _ hk)).elim
-      · simp only [assign, Function.update_of_ne hml] at hm
-        exact hv.injective k m i hk hm
-  · intro k hk
-    by_cases hkl : k = l
-    · subst k
-      simp [assign]
-    · simp only [assign, Function.update_of_ne hkl]
-      apply hv.logged k
-      simpa only [assign, List.map_append, List.map_cons, List.map_nil,
-        List.mem_append, List.mem_singleton, hkl, or_false] using hk
-  · intro k hk
-    exact (hv.overflow k hk).trans (Nat.lt_succ_self _)
-  · simpa only [assign, List.length_append, List.length_singleton] using Nat.succ_le_succ hv.count
+  obtain ⟨hbelow, hinj, hlogged, hoverflow, hcount⟩ := hv
+  constructor <;> simp only [assign] <;> grind
 
 private theorem assigned_spill [DecidableEq D] (s : State D R q) (hv : Assigned s)
     (l : D) (hn : ¬s.next < q) (r : R) : Assigned (spill s l r) := by
-  refine ⟨fun k i hi => (hv.below k i hi).trans (Nat.lt_succ_self _), hv.injective, ?_, ?_, ?_⟩
-  · intro k hk
-    by_cases hkl : k = l
-    · subst k
-      simp [spill]
-    · simp only [spill, QueryCache.cacheQuery_of_ne _ _ hkl]
-      apply hv.logged k
-      simpa only [spill, List.map_append, List.map_cons, List.map_nil,
-        List.mem_append, List.mem_singleton, hkl, or_false] using hk
-  · intro k hk
-    exact Nat.lt_succ_of_le (Nat.le_of_not_gt hn)
-  · simpa only [spill, List.length_append, List.length_singleton] using Nat.succ_le_succ hv.count
+  obtain ⟨hbelow, hinj, hlogged, hoverflow, hcount⟩ := hv
+  constructor <;> simp only [spill] <;> grind
 
 private theorem route_step [DecidableEq D] [SampleableType R]
     (t : (unifSpec + (D →ₒ R)).Domain) (s : State D R q) (z)
@@ -473,14 +349,12 @@ private theorem route_step [DecidableEq D] [SampleableType R]
       z.2.log.length = s.log.length + if t.isRight then 1 else 0 := by
   cases t with
   | inl n =>
-    change z ∈ support ((fun x => (x, s)) <$>
-      (liftM ((unifSpec + (Fin q →ₒ R)).query (.inl n)) : OracleComp _ _)) at hz
-    rw [support_map] at hz
+    rw [route_coin, support_map] at hz
     obtain ⟨r, _, rfl⟩ := hz
     simp
   | inr l =>
-    change z ∈ support ((routeHash l).run s) at hz
-    dsimp only [routeHash, StateT.run] at hz
+    change z ∈ support (routeHash l s) at hz
+    dsimp only [routeHash] at hz
     cases hs : s.slotOf l with
     | some i =>
       simp only [hs, support_map] at hz
@@ -532,15 +406,9 @@ theorem tableRun_no_overflow [DecidableEq D] [SampleableType R]
     z.2.overflow = ∅ ∧ ∀ l ∈ z.2.log.map Prod.fst, ∃ i, z.2.slotOf l = some i := by
   have hv := tableRun_assigned oa g z hz
   have hn := hv.count.trans (tableRun_log_length_le oa g hbound z hz)
-  have he (l : D) : z.2.overflow l = none := by
-    by_contra hl
-    exact (Nat.not_lt_of_ge hn) (hv.overflow l hl)
-  refine ⟨QueryCache.ext he, ?_⟩
-  intro l hl
-  have hs := hv.logged l hl
-  rcases hs with hs | hs
-  · exact Option.ne_none_iff_exists'.mp hs
-  · exact (hs (he l)).elim
+  have he (l : D) : z.2.overflow l = none := not_not.1 fun hl => hn.not_gt (hv.overflow l hl)
+  exact ⟨QueryCache.ext he, fun l hl =>
+    Option.ne_none_iff_exists'.1 ((hv.logged l hl).resolve_right (not_not.2 (he l)))⟩
 
 /-! ## Fixed-table receipt values -/
 
@@ -551,13 +419,8 @@ theorem tableRun_no_overflow [DecidableEq D] [SampleableType R]
 private theorem tableCache_assign [DecidableEq D] (g : Fin q → R) (s : State D R q)
     (l : D) (h : s.next < q) (r : R) :
     tableCache g (assign s l h r) = (tableCache g s).cacheQuery l (g ⟨s.next, h⟩) := by
-  apply QueryCache.ext
-  intro k
-  by_cases hk : k = l
-  · subst k
-    simp [tableCache, cache, assign]
-  · simp [tableCache, cache, assign, Function.update_of_ne hk,
-      QueryCache.cacheQuery_of_ne _ _ hk]
+  ext k : 1
+  obtain rfl | hk := eq_or_ne k l <;> simp [tableCache, cache, assign, *]
 
 private theorem tableCache_spill [DecidableEq D] (g : Fin q → R) (s : State D R q)
     (l : D) (hl : s.slotOf l = none) (r : R) :
@@ -580,13 +443,12 @@ theorem tableHandler_apply [DecidableEq D] [SampleableType R]
             else (fun r => (r, spill s l r)) <$> ($ᵗ R : ProbComp R) := by
   cases t with
   | inl n =>
-    change simulateQ (unifFwdAnswerImpl ⟨g⟩)
-      ((fun r => (r, s)) <$> (liftM ((unifSpec + (Fin q →ₒ R)).query (.inl n)) :
-        OracleComp _ _)) = _
+    change simulateQ (unifFwdAnswerImpl ⟨g⟩) ((route (.inl n)).run s) = _
+    rw [route_coin]
     simp [unifFwdAnswerImpl]
   | inr l =>
-    change simulateQ (unifFwdAnswerImpl ⟨g⟩) ((routeHash l).run s) = _
-    dsimp only [routeHash, StateT.run]
+    change simulateQ (unifFwdAnswerImpl ⟨g⟩) (routeHash l s) = _
+    dsimp only [routeHash]
     cases hs : s.slotOf l with
     | some i => simp [unifFwdAnswerImpl, lift_id]
     | none =>
@@ -595,13 +457,7 @@ theorem tableHandler_apply [DecidableEq D] [SampleableType R]
       | none =>
         by_cases hn : s.next < q
         · simp [hn, unifFwdAnswerImpl, lift_id]
-        · have he : simulateQ (unifFwdAnswerImpl ⟨g⟩)
-              (liftM ($ᵗ R) : OracleComp (unifSpec + (Fin q →ₒ R)) R) = $ᵗ R := by
-            change simulateQ (QueryImpl.id' unifSpec + ((QueryImpl.ofFn g).liftTarget ProbComp))
-              (OracleComp.liftComp ($ᵗ R) _) = _
-            rw [QueryImpl.simulateQ_add_liftComp_left]
-            simp
-          simp [hn, he]
+        · simp [hn, simulateQ_unifFwdAnswerImpl_liftM]
 
 private theorem table_receipts_preserves [DecidableEq D] [SampleableType R]
     (g : Fin q → R) (t : (unifSpec + (D →ₒ R)).Domain) (s : State D R q)

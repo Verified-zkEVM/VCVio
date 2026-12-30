@@ -111,30 +111,19 @@ theorem mixed_rows_away (b : L) (t : (Mixed L F X K H).Domain) (st : DeferredSta
 /-- All mixed graph traffic preserves paired occupancy at an input outside the graph. -/
 theorem ordinary_occupancy (b : L) (off : OrdinaryAt G b) :
     (QueryImpl.compose G.deferredImpl (expand e)).PreservesInv (occupiedTogether b) := by
-  rintro ((u | a) | op) s prior z hz
-  · simp only [QueryImpl.compose, expand_apply, RandomOraclePairedValue.readHalves_apply,
-      simulateQ_spec_query, liftPublic_apply, simulateQ_HasQuery_query, G.deferredImpl_run_inl,
-      CanonicalGraph.relabelImpl_run_unif, Functor.map_map, support_map] at hz
-    obtain ⟨_, _, rfl⟩ := hz
-    exact prior
+  intro t s prior z hz
+  unfold occupiedTogether at prior ⊢
+  obtain rfl | away := eq_or_ne t (.inl (.inr b))
   · simp only [QueryImpl.compose, expand_apply, RandomOraclePairedValue.readHalves_apply,
       simulateQ_bind, simulateQ_pure, simulateQ_spec_query, liftPublic_apply,
       simulateQ_HasQuery_query, StateT.run_bind, StateT.run_pure, mem_support_bind_iff,
       mem_support_pure_iff] at hz
     obtain ⟨lo, hl, hi, hh, rfl⟩ := hz
-    unfold occupiedTogether at prior ⊢
-    by_cases same : a = b
-    · subst a
-      rw [off_update G _ _ (off _).2 hh, QueryCache.cacheQuery_of_ne _ _ Sum.inl_ne_inr,
-        off_update G _ _ (off _).1 hl]
-      simp
-    · have fl := public_frame G _ _ hl
-      have fh := public_frame G _ _ hh
-      rw [fh _ Sum.inl_ne_inr, fh _ (by simpa using Ne.symm same),
-        fl _ (by simpa using Ne.symm same), fl _ Sum.inr_ne_inl]
-      exact prior
-  · change z ∈ support ((simulateQ G.deferredImpl (internalRead op)).run s) at hz
-    simpa only [occupiedTogether, internal_frame G op s hz] using prior
+    rw [off_update G _ _ (off _).2 hh, QueryCache.cacheQuery_of_ne _ _ Sum.inl_ne_inr,
+      off_update G _ _ (off _).1 hl]
+    simp
+  · obtain ⟨low, high⟩ := mixed_rows_away G e b t s away hz
+    rwa [low, high]
 
 /-- A cold-start stopped or completed mixed program cannot leave just one ordinary half. -/
 theorem ordinary_run_occupancy {α : Type} (b : L) (off : OrdinaryAt G b)

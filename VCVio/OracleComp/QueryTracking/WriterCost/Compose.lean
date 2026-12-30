@@ -11,8 +11,8 @@ public import VCVio.OracleComp.QueryTracking.WriterCost.Map
 # Charging queries with two costs at once
 
 This lemma file is about the cost writer `(QueryImpl.id' spec).withAddCost w`, defined through
-`QueryImpl.withAddCost` in `VCVio/OracleComp/QueryTracking/WriterCost.lean`. For each query `t`
-it writes the cost `w t` to an `AddWriterT` log and then makes the same query `t` in
+`QueryImpl.withAddCost` in `VCVio/OracleComp/QueryTracking/CountingOracle/Core.lean`. For each
+query `t` it writes the cost `w t` to an `AddWriterT` log and then makes the same query `t` in
 `OracleComp spec`. The log of a run holds the sum of the costs of its queries, in the order the
 queries are made.
 

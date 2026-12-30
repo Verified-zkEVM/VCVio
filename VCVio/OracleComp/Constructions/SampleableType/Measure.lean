@@ -424,10 +424,7 @@ theorem prEvent_uniformSample_prod_le_of_forall_fst (p : α × β → Prop) {ε 
     (h : ∀ x, Pr{let y ← $ᵗ β}[p (x, y)] ≤ ε) :
     Pr{let z ← $ᵗ (α × β)}[p z] ≤ ε := by
   rw [prEvent_uniformSample_prod]
-  simpa only [prEvent_norm] using
-    prEvent_bind_le_of_forall_le ($ᵗ α)
-      (fun x => do let y ← $ᵗ β; return (x, y)) p
-      (fun x => by simpa only [prEvent_norm] using h x)
+  exact prEvent_bind_le h
 
 /-- A uniform bound after fixing the second coordinate bounds an event of a uniform product. -/
 theorem prEvent_uniformSample_prod_le_of_forall_snd (p : α × β → Prop) {ε : ℝ≥0∞}
@@ -435,10 +432,7 @@ theorem prEvent_uniformSample_prod_le_of_forall_snd (p : α × β → Prop) {ε 
     Pr{let z ← $ᵗ (α × β)}[p z] ≤ ε := by
   rw [← prEvent_uniformSample_pair_of_bijective
     (g := fun y x => (x, y)) (Equiv.prodComm β α).bijective]
-  simpa only [prEvent_norm] using
-    prEvent_bind_le_of_forall_le ($ᵗ β)
-      (fun y => do let x ← $ᵗ α; return (x, y)) p
-      (fun y => by simpa only [prEvent_norm] using h y)
+  exact prEvent_bind_le h
 
 /-- The first coordinate of a uniform product draw is a uniform draw. -/
 theorem prEvent_uniformSample_fst (p : α → Prop) :

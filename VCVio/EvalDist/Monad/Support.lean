@@ -40,12 +40,12 @@ universe u v
 
 variable {α β : Type u} {m : Type u → Type v} [Monad m]
 
-
 @[grind =] lemma support_pure [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (x : α) :
     support (pure x : m α) = {x} := MonadAttach.support_pure x
 
 lemma mem_support_pure_iff [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (x y : α) :
     x ∈ support (pure y : m α) ↔ x = y := by grind
+
 lemma mem_support_pure_iff' [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (x y : α) :
     x ∈ support (pure y : m α) ↔ y = x := by aesop
 
@@ -61,10 +61,10 @@ lemma finSupport_pure [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] [HasE
 
 lemma mem_finSupport_pure_iff [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] [HasEvalFinset m]
     [DecidableEq α] (x y : α) : x ∈ finSupport (pure y : m α) ↔ x = y := by grind
-lemma mem_finSupport_pure_iff' [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
-    [HasEvalFinset m]
-    [DecidableEq α] (x y : α) : x ∈ finSupport (pure y : m α) ↔ y = x := by aesop
 
+lemma mem_finSupport_pure_iff' [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
+    [HasEvalFinset m] [DecidableEq α] (x y : α) :
+    x ∈ finSupport (pure y : m α) ↔ y = x := by aesop
 
 @[grind =]
 lemma support_bind [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (mx : m α) (my : α → m β) :
@@ -93,19 +93,16 @@ lemma mem_finSupport_bind_iff [LawfulMonad m] [MonadAttach m] [ExactMonadAttach 
     [DecidableEq α] [DecidableEq β] (mx : m α) (my : α → m β) (y : β) : y ∈ finSupport (mx >>= my) ↔
       ∃ x ∈ finSupport mx, y ∈ finSupport (my x) := by aesop
 
-
 @[grind =]
-lemma support_map [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
-    (f : α → β) (mx : m α) :
-    support (f <$> mx) = f '' support mx := by
-  exact MonadAttach.support_map f mx
+lemma support_map [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] (f : α → β) (mx : m α) :
+    support (f <$> mx) = f '' support mx :=
+  MonadAttach.support_map f mx
 
 @[simp, grind =]
 lemma finSupport_map [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] [HasEvalFinset m]
-    [DecidableEq α] [DecidableEq β]
-    (f : α → β) (mx : m α) : finSupport (f <$> mx) = (finSupport mx).image f := by
+    [DecidableEq α] [DecidableEq β] (f : α → β) (mx : m α) :
+    finSupport (f <$> mx) = (finSupport mx).image f := by
   grind [map_eq_bind_pure_comp]
-
 
 section forall_support
 

@@ -273,7 +273,7 @@ program; the classical bound is proved inline. -/
 example : queryZero.toQuantum.IsQueryBound fun _ ↦ 1 :=
   OracleComp.isQueryBound_toQuantum (by
     rw [queryZero, ← bind_pure (liftM _), OracleComp.isTotalQueryBound_query_bind_iff]
-    exact ⟨Nat.one_pos, fun _ ↦ trivial⟩)
+    exact ⟨Nat.one_pos, fun _ ↦ OracleComp.isTotalQueryBound_pure _ _⟩)
 
 /-- The distribution of the program in the quantum random-oracle model is the distribution of the
 algorithm under the lazily sampled random oracle; no query bound is used. -/

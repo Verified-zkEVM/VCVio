@@ -55,10 +55,8 @@ theorem prEvent_winning_le_sum_coCDHReductionAt {F G₁ G₂ Gₜ M : Type}
             (withFinalPairings e (A.main (x • g₂)))).run OracleState.empty}[
           FreshTarget P eligible j.val z] := by
     refine (prEvent_mono_of_support _ _
-      (fun z => ∃ j : Fin (max 1 (qH + qS + N)), FreshTarget P eligible j.val z) ?_).trans
-        (prEvent_exists_le _ _)
-    intro z hz hw
-    obtain ⟨⟨msg, hm, hf⟩, hd, hv⟩ := hw
+      (fun z => ∃ j : Fin (max 1 (qH + qS + N)), FreshTarget P eligible j.val z)
+      fun z hz ⟨⟨msg, hm, hf⟩, hd, hv⟩ => ?_).trans (prEvent_exists_le _ _)
     obtain ⟨v, i, hc, hi⟩ := withFinalPairings_support_index_lt e (fun _ => $ᵗ F)
       (· • ψ g₂) (fun r => x • (r • ψ g₂)) none (A.main (x • g₂))
       qH qS N
@@ -67,7 +65,7 @@ theorem prEvent_winning_le_sum_coCDHReductionAt {F G₁ G₂ Gₜ M : Type}
       ((hQ _).2.1.of_imp fun t ht => by
         rcases t with ((_ | _) | _) <;> simp_all [SignatureAlg.IsSignQuery])
       (hQ _).2.2 z hz (x • g₂, msg) hm
-    exact ⟨⟨i, lt_of_lt_of_le hi (le_max_right _ _)⟩, ⟨hd, hv⟩, msg, hm, hf, v, hc⟩
+    exact ⟨⟨i, hi.trans_le (le_max_right _ _)⟩, ⟨hd, hv⟩, msg, hm, hf, v, hc⟩
   refine hsum.trans (Finset.sum_le_sum fun j _ => ?_)
   rw [prEvent_freshTarget_eraseSelection]
   exact prEvent_freshTarget_le_reductionAt ψ A hg₁ hg₂ he x j.val

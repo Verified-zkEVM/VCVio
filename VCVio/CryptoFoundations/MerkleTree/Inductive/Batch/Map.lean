@@ -50,12 +50,8 @@ def BatchProof.map (f : α → β) : {s : Skeleton} → {sel : LeafData Bool s} 
 theorem SelectedValues.map_id {s : Skeleton} {sel : LeafData Bool s}
     (values : SelectedValues α sel) : values.map id = values := by
   induction sel with
-  | leaf b =>
-      cases b with
-      | true => rfl
-      | false => cases values; rfl
-  | internal l r ihl ihr =>
-      exact Prod.ext (ihl values.1) (ihr values.2)
+  | leaf b => cases b <;> rfl
+  | internal l r ihl ihr => exact Prod.ext (ihl values.1) (ihr values.2)
 
 /-- Mapping a composite function over selected values is successive mapping. -/
 @[simp]
@@ -64,8 +60,7 @@ theorem SelectedValues.map_comp (f : α → β) (g : β → γ)
     (values.map f).map g = values.map (g ∘ f) := by
   induction sel with
   | leaf b => cases b <;> rfl
-  | internal l r ihl ihr =>
-      exact Prod.ext (ihl values.1) (ihr values.2)
+  | internal l r ihl ihr => exact Prod.ext (ihl values.1) (ihr values.2)
 
 /-- An injective function induces an injective map on selected-value tuples. -/
 theorem SelectedValues.map_injective (f : α → β) (hf : Function.Injective f)
@@ -75,11 +70,9 @@ theorem SelectedValues.map_injective (f : α → β) (hf : Function.Injective f)
   | leaf b =>
       cases b with
       | true => exact hf h
-      | false => cases values₁; cases values₂; rfl
+      | false => rfl
   | internal l r ihl ihr =>
-      apply Prod.ext
-      · exact ihl values₁.1 values₂.1 (congrArg Prod.fst h)
-      · exact ihr values₁.2 values₂.2 (congrArg Prod.snd h)
+      exact Prod.ext (ihl _ _ (congrArg Prod.fst h)) (ihr _ _ (congrArg Prod.snd h))
 
 /-- Mapping the identity function over a batch proof is the identity. -/
 @[simp]
@@ -107,48 +100,14 @@ theorem BatchProof.map_injective_of_leftInverse (f : α → β) (g : β → α)
 theorem BatchProof.map_injective (f : α → β) (hf : Function.Injective f)
     {s : Skeleton} {sel : LeafData Bool s} (proof₁ proof₂ : BatchProof α sel)
     (h : proof₁.map f = proof₂.map f) : proof₁ = proof₂ := by
-  induction proof₁ with
-  | leaf =>
-      cases proof₂ with
-      | leaf => rfl
-  | internalBoth pl₁ pr₁ ihl ihr =>
-      cases proof₂ with
-      | internalBoth pl₂ pr₂ =>
-          simp only [BatchProof.map] at h
-          injection h with _ _ _ _ hpl hpr
-          rw [ihl pl₂ hpl, ihr pr₂ hpr]
-      | pruneRight hr₂ rightRoot₂ pl₂ => cases h
-      | pruneLeft hl₂ leftRoot₂ pr₂ => cases h
-  | pruneRight hr₁ rightRoot₁ pl₁ ih =>
-      cases proof₂ with
-      | internalBoth pl₂ pr₂ => cases h
-      | pruneRight hr₂ rightRoot₂ pl₂ =>
-          simp only [BatchProof.map] at h
-          injection h with _ _ _ _ hroot hp
-          rw [hf hroot, ih pl₂ hp]
-      | pruneLeft hl₂ leftRoot₂ pr₂ => cases h
-  | pruneLeft hl₁ leftRoot₁ pr₁ ih =>
-      cases proof₂ with
-      | internalBoth pl₂ pr₂ => cases h
-      | pruneRight hr₂ rightRoot₂ pl₂ => cases h
-      | pruneLeft hl₂ leftRoot₂ pr₂ =>
-          simp only [BatchProof.map] at h
-          injection h with _ _ _ _ hroot hp
-          rw [hf hroot, ih pr₂ hp]
+  induction proof₁ <;> cases proof₂ <;> grind [BatchProof.map]
 
 /-- Selecting leaves commutes with pointwise mapping of leaf data. -/
 @[simp]
 theorem SelectedValues.map_selectedValues (f : α → β) {s : Skeleton}
     (leaves : LeafData α s) (sel : LeafData Bool s) :
     (selectedValues leaves sel).map f = selectedValues (leaves.map f) sel := by
-  induction sel with
-  | leaf b =>
-      cases leaves with
-      | leaf value => cases b <;> rfl
-  | internal l r ihl ihr =>
-      cases leaves with
-      | internal left right =>
-          exact Prod.ext (ihl left) (ihr right)
+  fun_induction selectedValues <;> simp_all
 
 /-- Honest proof generation commutes with pointwise mapping of a cached full tree. -/
 theorem BatchProof.map_generateBatchProof (f : α → β) {s : Skeleton}
@@ -156,17 +115,15 @@ theorem BatchProof.map_generateBatchProof (f : α → β) {s : Skeleton}
     (generateBatchProof cache sel h).map f = generateBatchProof (cache.map f) sel h := by
   induction sel with
   | leaf b =>
-      cases cache with
-      | leaf value =>
-          cases b with
-          | false => simp [LeafData.anySelected] at h
-          | true => rfl
+      cases cache
+      cases b with
+      | false => cases h
+      | true => rfl
   | internal l r ihl ihr =>
-      cases cache with
-      | internal root left right =>
-          simp only [LeafData.anySelected, Bool.or_eq_true] at h
-          simp only [FullData.map_internal, generateBatchProof]
-          split <;> simp_all [BatchProof.map, FullData.map_getRootValue]
+      cases cache
+      simp only [LeafData.anySelected, Bool.or_eq_true] at h
+      simp only [FullData.map_internal, generateBatchProof]
+      split <;> simp_all [BatchProof.map, FullData.map_getRootValue]
 
 /-- Mapping an opening through a homomorphism of binary hash algebras commutes with
 putative-root computation. -/
@@ -177,16 +134,6 @@ theorem getPutativeBatchRootWithHash_map
     (proof : BatchProof α sel) :
     getPutativeBatchRootWithHash hashβ (values.map f) (proof.map f) =
       f (getPutativeBatchRootWithHash hashα values proof) := by
-  induction proof with
-  | leaf => rfl
-  | internalBoth pl pr ihl ihr =>
-      simp only [SelectedValues.map, BatchProof.map, getPutativeBatchRootWithHash,
-        ihl values.1, ihr values.2, hhash]
-  | pruneRight hr rightRoot pl ih =>
-      simp only [SelectedValues.map, BatchProof.map, getPutativeBatchRootWithHash,
-        ih values.1, hhash]
-  | pruneLeft hl leftRoot pr ih =>
-      simp only [SelectedValues.map, BatchProof.map, getPutativeBatchRootWithHash,
-        ih values.2, hhash]
+  induction proof <;> simp_all
 
 end InductiveMerkleTree

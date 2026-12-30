@@ -36,9 +36,7 @@ theorem stopped_cache (accepted : Finset Y) (encode : X → A) (xs : List X)
   | nil =>
     simp only [scanWithAnswer, simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at run
     subst z
-    refine ⟨le_rfl, ?_, fun _ _ read _ => Or.inl read⟩
-    intro _ _ eq
-    cases eq
+    exact ⟨le_rfl, nofun, fun _ _ read _ => Or.inl read⟩
   | cons x xs ih =>
     simp only [scanWithAnswer, simulateQ_bind, simulateQ_spec_query, StateT.run_bind,
       mem_support_bind_iff] at run
@@ -53,25 +51,18 @@ theorem stopped_cache (accepted : Finset Y) (encode : X → A) (xs : List X)
     by_cases yes : v ∈ accepted
     · simp only [yes, ite_true, simulateQ_pure, StateT.run_pure, mem_support_pure_iff] at tail
       subst z
-      refine ⟨ext, ?_, ?_⟩
-      · intro r w h
-        cases h
+      refine ⟨ext, ?_, fun b w hw _ => ?_⟩
+      · rintro r w ⟨⟩
         exact ⟨stored, yes⟩
-      · intro b w hw _
-        by_cases same : b = encode x
-        · subst b
-          exact Or.inr ⟨x, by rw [Option.some.inj (stored.symm.trans hw)], rfl⟩
-        · exact Or.inl ((rest same).symm.trans hw)
+      · rcases eq_or_ne b (encode x) with rfl | other
+        · exact Or.inr ⟨x, by rw [Option.some.inj (stored.symm.trans hw)], rfl⟩
+        · exact Or.inl ((rest other).symm.trans hw)
     · simp only [yes, ite_false] at tail
       obtain ⟨later, chosen, only⟩ := ih mid tail
-      refine ⟨ext.trans later, chosen, ?_⟩
-      intro b w hw ok
-      rcases only b w hw ok with atMid | selected
-      · by_cases same : b = encode x
-        · subst b
-          exact (yes ((Option.some.inj (atMid.symm.trans stored)) ▸ ok)).elim
-        · exact Or.inl ((rest same).symm.trans atMid)
-      · exact Or.inr selected
+      refine ⟨ext.trans later, chosen, fun b w hw ok => (only b w hw ok).imp_left fun atMid => ?_⟩
+      rcases eq_or_ne b (encode x) with rfl | other
+      · exact (yes (Option.some.inj (atMid.symm.trans stored) ▸ ok)).elim
+      · exact (rest other).symm.trans atMid
 
 /-- A cold terminating answer is charged at its conditional acceptance rate. -/
 theorem stopped_fresh_rate (accepted : Finset Y) (encode : X → A) (xs : List X)
@@ -154,11 +145,10 @@ theorem stopped_partner_le (key : A → K) (decode : Y → Option D) (accepted :
     simp only [partneredMass, scan, simulateQ_map, StateT.run_map, prEvent_norm]
     apply prEvent_congr
     rintro ⟨_ | ⟨x, w⟩, cache⟩ <;> simp [prior]
-  have conditional := stopped_fresh_rate accepted encode xs distinct c (StoredDigest key decode c k)
   have final : p * Pr{let z ← pick}[fresh z] ≤
-      Pr{let w ← $ᵗ Y}[w ∈ accepted ∧ StoredDigest key decode c k w] := by
-    refine conditional.le.trans ?_
-    exact mul_le_of_le_one_right zero_le (prEvent_le_one _)
+      Pr{let w ← $ᵗ Y}[w ∈ accepted ∧ StoredDigest key decode c k w] :=
+    (stopped_fresh_rate accepted encode xs distinct c (StoredDigest key decode c k)).le.trans
+      (mul_le_of_le_one_right zero_le (prEvent_le_one _))
   calc
     _ ≤ p * (Pr{let z ← pick}[prior z] + Pr{let z ← pick}[fresh z]) := by gcongr
     _ ≤ _ := by rw [mul_add, init]; gcongr
