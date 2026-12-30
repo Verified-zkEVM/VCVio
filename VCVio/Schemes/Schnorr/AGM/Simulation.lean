@@ -33,21 +33,12 @@ theorem AlgebraicAdversary.toUnforgeableAdversary_queryBound {F G M : Type}
     (hH : IsQueryBoundP (A.main (AGM.initial g pk))
       (fun q => AGM.hashRequest q = true) qH) :
     FiatShamir.signHashQueryBound (M := M) (oa := (A.toUnforgeableAdversary g).main pk) qS qH := by
-  constructor
-  · apply (isQueryBoundP_map_iff _ _ _).mpr
-    refine hS.simulateQ_of_step ?_ ?_
-    · rintro ⟨⟨q, groups⟩, coeff⟩ hq
-      cases q <;> simp_all [AGM.signRequest, AGM.oracle]
-    · rintro ⟨⟨q, groups⟩, coeff⟩ hq
-      cases q <;> simp_all [AGM.signRequest, AGM.oracle,
-        isQueryBoundP_query_bind_iff, isQueryBoundP_pure]
-  · apply (isQueryBoundP_map_iff _ _ _).mpr
-    refine hH.simulateQ_of_step ?_ ?_
-    · rintro ⟨⟨q, groups⟩, coeff⟩ hq
-      cases q <;> simp_all [AGM.hashRequest, AGM.oracle,
-        isQueryBoundP_query_bind_iff, isQueryBoundP_pure]
-    · rintro ⟨⟨q, groups⟩, coeff⟩ hq
-      cases q <;> simp_all [AGM.hashRequest, AGM.oracle]
+  refine ⟨(isQueryBoundP_map_iff _ _ _).mpr (hS.simulateQ_of_step ?_ ?_),
+    (isQueryBoundP_map_iff _ _ _).mpr (hH.simulateQ_of_step ?_ ?_)⟩
+  all_goals
+    rintro ⟨⟨q, groups⟩, coeff⟩ hq
+    cases q <;> simp_all [AGM.signRequest, AGM.hashRequest, AGM.oracle,
+      isQueryBoundP_query_bind_iff, isQueryBoundP_pure]
 
 /-- The original Schnorr EUF-CMA advantage is bounded by the existing freshness-preserving
 Fiat-Shamir signing simulation and the standard programming-collision loss. -/
@@ -95,8 +86,8 @@ private theorem simulatedCma_eq_normalForm {F G M : Type}
         (simulatedNmaLoggedProbImpl (M := M) (Commit := G) (Chal := F)
           (Resp := F) (Schnorr.simTranscript F G g) (x • g))
         ((A.toUnforgeableAdversary g).main (x • g))).run (∅, [])
-      simLoggedVerifyFreshComp (M := M) (Schnorr.sigma F G g) (x • g) p.1 p.2) := by
-  exact (cmaSim_runProb_signedFreshAdv_eq (σ := Schnorr.sigma F G g) (hr := dlogGenerable F g)
+      simLoggedVerifyFreshComp (M := M) (Schnorr.sigma F G g) (x • g) p.1 p.2) :=
+  (cmaSim_runProb_signedFreshAdv_eq (σ := Schnorr.sigma F G g) (hr := dlogGenerable F g)
     (M := M) (A.toUnforgeableAdversary g) (Schnorr.simTranscript F G g)).trans
     (by simp [dlogGenerable])
 

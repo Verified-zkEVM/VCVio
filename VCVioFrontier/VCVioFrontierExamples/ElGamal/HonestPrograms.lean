@@ -47,12 +47,12 @@ variable (desc : ℕ → F.Desc)
 
 /-- Draw a secret exponent and derive its framed public key and encoded secret key. -/
 @[expose] def keygen (n : ℕ) : (signature F).FreeM (List Bool × List Bool) :=
-  (fun a => (encPair F.encDesc encBits (desc n, F.encodeElGamalPublicKey (desc n, a)), encNat a))
+  (fun a => (encProd F.encDesc encBits (desc n, F.encodeElGamalPublicKey (desc n, a)), encNat a))
     <$> exponent F desc n
 
 /-- Draw fresh randomness and mask the input group-element word under the supplied public key. -/
 @[expose] def encrypt (n : ℕ) (pk msg : List Bool) : (signature F).FreeM (List Bool) :=
-  (fun b => encPair encBits encBits (F.encodeElGamalEncrypt (desc n, dropFrame pk, msg, b)))
+  (fun b => encProd encBits encBits (F.encodeElGamalEncrypt (desc n, dropDelimited pk, msg, b)))
     <$> exponent F desc n
 
 /-- Unpack the ciphertext and secret exponent, then return the recovered group-element word. -/
@@ -90,14 +90,14 @@ theorem liftM_decrypt (n : ℕ) (sk ct : List Bool) :
 /-- With a chosen exponent the generator returns its encoded key pair. -/
 theorem keygen_fixedExponent (n a : ℕ) :
     (keygen F desc n).liftM (fixedExponent F a) =
-      (encPair F.encDesc encBits (desc n, F.encodeElGamalPublicKey (desc n, a)), encNat a) := by
+      (encProd F.encDesc encBits (desc n, F.encodeElGamalPublicKey (desc n, a)), encNat a) := by
   rw [keygen, FreeM.liftM_map, liftM_exponent]
   rfl
 
 /-- With a chosen nonce the encryptor returns its deterministic framed ciphertext. -/
 theorem encrypt_fixedExponent (n b : ℕ) (pk msg : List Bool) :
     (encrypt F desc n pk msg).liftM (fixedExponent F b) =
-      encPair encBits encBits (F.encodeElGamalEncrypt (desc n, dropFrame pk, msg, b)) := by
+      encProd encBits encBits (F.encodeElGamalEncrypt (desc n, dropDelimited pk, msg, b)) := by
   rw [encrypt, FreeM.liftM_map, liftM_exponent]
   rfl
 
@@ -111,7 +111,7 @@ theorem decrypt_encrypt_fixedExponent (n a b : ℕ) (m : F.Carrier (desc n)) :
   rw [keygen_fixedExponent, encrypt_fixedExponent, decrypt, FreeM.liftM_pure]
   change some (F.elGamalDecryptDet _ _ _ _) = _
   simp only [PrimeOrderGroupFamily.elGamalDecryptDet, PrimeOrderGroupFamily.encodeElGamalEncrypt,
-    ofBits_encNat, unframe_encPair_encBits, dropFrame_encPair_encBits]
+    ofBits_encNat, undelimit_encProd_encBits, dropDelimited_encProd_encBits]
   exact congrArg some (F.decodeElGamal_encodeElGamalEncrypt (desc n) a b m)
 
 end VCVioFrontier.ElGamal.Honest

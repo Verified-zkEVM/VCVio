@@ -307,7 +307,7 @@ theorem card_coordSlice (j₀ : ι) (d : S) :
     (coordSlice j₀ d).card = Fintype.card S ^ (Fintype.card ι - 1) := by
   classical
   have hbij : (coordSlice j₀ d).card = (Finset.univ : Finset ({j : ι // j ≠ j₀} → S)).card := by
-    refine Finset.card_bij (fun c _ j => c j.1) (fun _ _ => Finset.mem_univ _) ?_ ?_
+    refine Finset.card_bij (fun c _ j => c j.val) (fun _ _ => Finset.mem_univ _) ?_ ?_
     · intro a ha b hb hab
       refine funext fun i => ?_
       by_cases hi : i = j₀
@@ -315,7 +315,7 @@ theorem card_coordSlice (j₀ : ι) (d : S) :
       · exact congrFun hab ⟨i, hi⟩
     · intro f _
       refine ⟨fun i => if h : i = j₀ then d else f ⟨i, h⟩, mem_coordSlice.mpr (by simp), ?_⟩
-      exact funext fun j => by simp [j.2]
+      exact funext fun j => by simp [j.property]
   rw [hbij, Finset.card_univ, Fintype.card_pi, Finset.prod_const, Finset.card_univ,
     Fintype.card_subtype_compl, Fintype.card_subtype_eq]
 

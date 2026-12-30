@@ -50,24 +50,14 @@ theorem exists_selectedValueAt_ne_of_ne {s : Skeleton} {selector : LeafData Bool
   induction selector with
   | leaf selected =>
       cases selected with
-      | false =>
-          have heq : values₁ = values₂ := by
-            cases values₁
-            cases values₂
-            rfl
-          exact (hne heq).elim
+      | false => exact (hne rfl).elim
       | true => exact ⟨.ofLeaf, rfl, hne⟩
-  | @internal left right leftSelector rightSelector ihLeft ihRight =>
+  | internal leftSelector rightSelector ihLeft ihRight =>
       by_cases hleft : values₁.1 = values₂.1
-      · have hright : values₁.2 ≠ values₂.2 := by
-          intro heq
-          exact hne (Prod.ext hleft heq)
-        obtain ⟨index, selected, hvalue⟩ := ihRight values₁.2 values₂.2 hright
-        refine ⟨.ofRight index, by simpa using selected, ?_⟩
-        simpa only [selectedValueAt] using hvalue
-      · obtain ⟨index, selected, hvalue⟩ := ihLeft values₁.1 values₂.1 hleft
-        refine ⟨.ofLeft index, by simpa using selected, ?_⟩
-        simpa only [selectedValueAt] using hvalue
+      · obtain ⟨index, selected, hvalue⟩ := ihRight _ _ fun heq => hne (Prod.ext hleft heq)
+        exact ⟨.ofRight index, selected, hvalue⟩
+      · obtain ⟨index, selected, hvalue⟩ := ihLeft _ _ hleft
+        exact ⟨.ofLeft index, selected, hvalue⟩
 
 /-- Expand an addressed pruned batch proof into the ordinary authentication path at a selected
 leaf.  Recomputed sibling subroots use the typed hash reindexed to that sibling subtree. -/
@@ -116,36 +106,8 @@ theorem getPutativeRootAddressedWithHash_batchToSingleProofAddressed
         (selectedValueAt values index selected)
         (batchToSingleProofAddressed nodeHash values proof index selected) =
       AddressedMerkleTree.getPutativeBatchRootAddressedWithHash nodeHash values proof := by
-  induction proof with
-  | leaf => cases index; rfl
-  | internalBoth leftProof rightProof ihLeft ihRight =>
-      cases index with
-      | ofLeft index =>
-          exact congrArg₂ (nodeHash .ofInternal)
-            (ihLeft (fun address => nodeHash (.ofLeft address)) values.1 index
-              (by simpa using selected)) rfl
-      | ofRight index =>
-          exact congrArg₂ (nodeHash .ofInternal) rfl
-            (ihRight (fun address => nodeHash (.ofRight address)) values.2 index
-              (by simpa using selected))
-  | pruneRight hright rightRoot leftProof ih =>
-      cases index with
-      | ofLeft index =>
-          exact congrArg₂ (nodeHash .ofInternal)
-            (ih (fun address => nodeHash (.ofLeft address)) values.1 index
-              (by simpa using selected)) rfl
-      | ofRight index =>
-          exact absurd (LeafData.anySelected_of_get index (by simpa using selected))
-            (by simp [hright])
-  | pruneLeft hleft leftRoot rightProof ih =>
-      cases index with
-      | ofRight index =>
-          exact congrArg₂ (nodeHash .ofInternal) rfl
-            (ih (fun address => nodeHash (.ofRight address)) values.2 index
-              (by simpa using selected))
-      | ofLeft index =>
-          exact absurd (LeafData.anySelected_of_get index (by simpa using selected))
-            (by simp [hleft])
+  fun_induction batchToSingleProofAddressed <;>
+    simp_all [selectedValueAt, AddressedMerkleTree.getPutativeRootAddressedWithHash]
 
 /-- The ordinary batch-to-single path is the constant-address specialization of the addressed
 expander.  This exposes the existing unaddressed single-path kernel as a direct corollary. -/
@@ -155,40 +117,9 @@ theorem batchToSingleProofAddressed_const (hashFn : Y → Y → Y)
     (selected : selector.get index = true) :
     batchToSingleProofAddressed (fun _ => hashFn) values proof index selected =
       batchToSingleProof hashFn values proof index selected := by
-  induction proof with
-  | leaf => cases index; rfl
-  | internalBoth leftProof rightProof ihLeft ihRight =>
-      cases index with
-      | ofLeft index =>
-          simp only [batchToSingleProofAddressed, batchToSingleProof]
-          apply congrArg₂ List.Vector.cons
-          · exact AddressedMerkleTree.getPutativeBatchRootAddressedWithHash_const
-              hashFn values.2 rightProof
-          · convert ihLeft values.1 index (by simpa using selected) using 1
-      | ofRight index =>
-          simp only [batchToSingleProofAddressed, batchToSingleProof]
-          apply congrArg₂ List.Vector.cons
-          · exact AddressedMerkleTree.getPutativeBatchRootAddressedWithHash_const
-              hashFn values.1 leftProof
-          · convert ihRight values.2 index (by simpa using selected) using 1
-  | pruneRight hright rightRoot leftProof ih =>
-      cases index with
-      | ofLeft index =>
-          simp only [batchToSingleProofAddressed, batchToSingleProof]
-          apply congrArg (List.Vector.cons rightRoot)
-          convert ih values.1 index (by simpa using selected) using 1
-      | ofRight index =>
-          exact absurd (LeafData.anySelected_of_get index (by simpa using selected))
-            (by simp [hright])
-  | pruneLeft hleft leftRoot rightProof ih =>
-      cases index with
-      | ofRight index =>
-          simp only [batchToSingleProofAddressed, batchToSingleProof]
-          apply congrArg (List.Vector.cons leftRoot)
-          convert ih values.2 index (by simpa using selected) using 1
-      | ofLeft index =>
-          exact absurd (LeafData.anySelected_of_get index (by simpa using selected))
-            (by simp [hleft])
+  fun_induction batchToSingleProof <;>
+    simp_all [batchToSingleProofAddressed,
+      AddressedMerkleTree.getPutativeBatchRootAddressedWithHash_const]
 
 /-- Unequal pruned proofs for one selector disagree on the expanded authentication path of
 some selected leaf. The selected values may differ as well: proof-data disagreement remains
@@ -518,24 +449,14 @@ theorem selectedPathDisagreement_of_accepted {s : Skeleton}
     (haccepted₁ : AcceptedAddressedWithHash nodeHash root opening₁)
     (haccepted₂ : AcceptedAddressedWithHash nodeHash root opening₂) :
     Nonempty (SelectedPathDisagreement nodeHash root opening₁ opening₂) := by
-  rcases opening₁ with ⟨selector₁, values₁, batchProof₁⟩
-  rcases opening₂ with ⟨selector₂, values₂, batchProof₂⟩
-  dsimp only at hselector hvalues haccepted₁ haccepted₂ ⊢
-  subst selector₂
-  have hne : values₁ ≠ values₂ := by
-    intro heq
-    exact hvalues (heq ▸ HEq.rfl)
+  obtain ⟨selector₁, values₁, batchProof₁⟩ := opening₁
+  obtain ⟨selector₂, values₂, batchProof₂⟩ := opening₂
+  obtain rfl : selector₁ = selector₂ := hselector
   obtain ⟨index, selected, hleaf⟩ :=
-    exists_selectedValueAt_ne_of_ne values₁ values₂ hne
-  let proof₁ := batchToSingleProofAddressed
-    nodeHash values₁ batchProof₁ index selected
-  let proof₂ := batchToSingleProofAddressed
-    nodeHash values₂ batchProof₂ index selected
-  refine ⟨⟨index, selected, selected, hleaf, proof₁, proof₂, rfl, rfl, ?_, ?_⟩⟩
-  · exact (getPutativeRootAddressedWithHash_batchToSingleProofAddressed
-      nodeHash values₁ batchProof₁ index selected).trans haccepted₁
-  · exact (getPutativeRootAddressedWithHash_batchToSingleProofAddressed
-      nodeHash values₂ batchProof₂ index selected).trans haccepted₂
+    exists_selectedValueAt_ne_of_ne values₁ values₂ fun heq => hvalues (heq_of_eq heq)
+  exact ⟨⟨index, selected, selected, hleaf, _, _, rfl, rfl,
+    (getPutativeRootAddressedWithHash_batchToSingleProofAddressed ..).trans haccepted₁,
+    (getPutativeRootAddressedWithHash_batchToSingleProofAddressed ..).trans haccepted₂⟩⟩
 
 end BatchOpening
 

@@ -76,10 +76,8 @@ theorem countsTrials (q : ℕ) (accepted : Finset Y) (eligible : A → (A →ₒ
     (p : ℝ) (rate : Pr{let y ← $ᵗ Y}[y ∈ accepted] = ENNReal.ofReal p) :
     BernoulliMoment.CountsTrials (observe q accepted eligible) (fun s => s.2.1) (fun s => s.2.2)
       p q := by
-  apply BernoulliMoment.counts_observe
-  intro a c active
-  obtain ⟨cold, _⟩ := Bool.and_eq_true_iff.mp active
-  rw [Option.isNone_iff_eq_none] at cold
+  refine BernoulliMoment.counts_observe _ _ _ _ _ fun a c active => ?_
+  have cold : c a = none := by simp_all
   simpa [randomOracle.run_eq, cold] using rate
 
 end randomOracle.FreshTrials

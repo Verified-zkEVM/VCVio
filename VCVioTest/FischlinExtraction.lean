@@ -100,7 +100,7 @@ example :
   extraction_success_ge_acceptance_sub_error protocol relation 1 1 0 Unit
     (by intro x pc c₁ c₂ p₁ p₂ hne hv₁ hv₂ w hw; rfl)
     (by intro x pc c p₁ p₂ hv₁ hv₂; exact Subsingleton.elim _ _)
-    prover 0 (by decide) (by intro x msg; trivial) () ()
+    prover 0 (by decide) (fun _ _ => OracleComp.isQueryBoundP_pure _ _ _) () ()
 
 /-! ### Running time of the priced extractor
 

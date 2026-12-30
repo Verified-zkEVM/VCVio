@@ -52,17 +52,7 @@ abbrev Result := Option (Option Bool)
 
 /-- The fixed observation retains every distinction in the runtime's Boolean outcome. -/
 theorem observe_injective : Function.Injective observe := by
-  intro x y h
-  let decode : Result → Option (Outcome Bool) := fun
-    | none => none
-    | some none => some .aborted
-    | some (some bit) => some (.returned bit)
-  have inverse : ∀ value, decode (observe value) = value := by
-    intro value
-    rcases value with _ | value
-    · rfl
-    · cases value <;> rfl
-  exact (inverse x).symm.trans ((congrArg decode h).trans (inverse y))
+  rintro (_ | _ | _) (_ | _ | _) ⟨⟩ <;> rfl
 
 /-- A concrete closing fragment, its selected environment, and a finite execution horizon. -/
 structure Context (boundary : PortBoundary) where
@@ -85,15 +75,12 @@ noncomputable def law (system : System Δ) (context : Context Δ) : Measure Resu
 
 /-- The observation law is the measure denotation of the routed experiment. -/
 theorem law_eq_evalDist (system : System Δ) (context : Context Δ) :
-    law system context = 𝒟[experiment system context] := by
-  unfold law
-  rfl
+    law system context = 𝒟[experiment system context] := by rfl
 
 /-- Total sampling retains unit mass, including aborted and unfinished observations. -/
 theorem law_univ (system : System Δ) (context : Context Δ) :
-    law system context Set.univ = 1 := by
-  rw [law_eq_evalDist]
-  exact OracleComp.evalDist_apply_univ_eq_one _
+    law system context Set.univ = 1 :=
+  OracleComp.evalDist_apply_univ_eq_one _
 
 /-- The actual execution law has total mass at most one. -/
 theorem law_univ_le_one (system : System Δ) (context : Context Δ) :
@@ -106,9 +93,7 @@ noncomputable def advantage (real ideal : System Δ) (context : Context Δ) : �
 
 /-- The distinguishing advantage compares the actual observation measures. -/
 theorem advantage_eq_statEDist (real ideal : System Δ) (context : Context Δ) :
-    advantage real ideal context = (law real context).statEDist (law ideal context) := by
-  unfold advantage
-  rfl
+    advantage real ideal context = (law real context).statEDist (law ideal context) := by rfl
 
 /-- Reversing the two experiments preserves their statistical distance. -/
 theorem advantage_comm (real ideal : System Δ) (context : Context Δ) :
@@ -155,16 +140,16 @@ end Context
 /-- Parallel factorization preserves the probability experiment itself. -/
 theorem experiment_par_left (left : System Δ₁) (right : System Δ₂)
     (context : Context (PortBoundary.tensor Δ₁ Δ₂)) :
-    experiment left (context.parLeft right) = experiment (left.par right) context := by
-  exact congrArg (Functor.map observe)
+    experiment left (context.parLeft right) = experiment (left.par right) context :=
+  congrArg (Functor.map observe)
     (HandledAssembly.tokenObservation_close_par_left left right context.system
       context.environment context.fuel)
 
 /-- The right parallel residual context preserves the probability experiment. -/
 theorem experiment_par_right (left : System Δ₁) (right : System Δ₂)
     (context : Context (PortBoundary.tensor Δ₁ Δ₂)) :
-    experiment right (context.parRight left) = experiment (left.par right) context := by
-  exact congrArg (Functor.map observe)
+    experiment right (context.parRight left) = experiment (left.par right) context :=
+  congrArg (Functor.map observe)
     (HandledAssembly.tokenObservation_close_par_right left right context.system
       context.environment context.fuel)
 
@@ -172,8 +157,8 @@ theorem experiment_par_right (left : System Δ₁) (right : System Δ₂)
 theorem experiment_wire_left (left : System (PortBoundary.tensor Δ₁ Γ))
     (right : System (PortBoundary.tensor (PortBoundary.swap Γ) Δ₂))
     (context : Context (PortBoundary.tensor Δ₁ Δ₂)) :
-    experiment left (context.wireLeft right) = experiment (left.wire right) context := by
-  exact congrArg (Functor.map observe)
+    experiment left (context.wireLeft right) = experiment (left.wire right) context :=
+  congrArg (Functor.map observe)
     (HandledAssembly.tokenObservation_close_wire_left left right context.system
       context.environment context.fuel)
 
@@ -181,8 +166,8 @@ theorem experiment_wire_left (left : System (PortBoundary.tensor Δ₁ Γ))
 theorem experiment_wire_right (left : System (PortBoundary.tensor Δ₁ Γ))
     (right : System (PortBoundary.tensor (PortBoundary.swap Γ) Δ₂))
     (context : Context (PortBoundary.tensor Δ₁ Δ₂)) :
-    experiment right (context.wireRight left) = experiment (left.wire right) context := by
-  exact congrArg (Functor.map observe)
+    experiment right (context.wireRight left) = experiment (left.wire right) context :=
+  congrArg (Functor.map observe)
     (HandledAssembly.tokenObservation_close_wire_right left right context.system
       context.environment context.fuel)
 
@@ -198,9 +183,8 @@ theorem experiment_wire_right (left : System (PortBoundary.tensor Δ₁ Γ))
 namespace Contextual
 
 /-- A concrete system has zero advantage against itself at every finite horizon. -/
-theorem refl (system : System Δ) : Contextual 0 system system := by
-  intro context
-  simp only [advantage, Measure.statEDist_self, le_refl]
+theorem refl (system : System Δ) : Contextual 0 system system :=
+  fun _ => (Measure.statEDist_self _).le
 
 /-- Sequential statistical comparisons add their error bounds. -/
 theorem trans {first middle last : System Δ} {error₁ error₂ : ℝ≥0∞}
@@ -268,8 +252,7 @@ theorem par_left {allowed : Context Δ₁ → Prop}
     (hcontext : ∀ context, compositeAllowed context → allowed (context.parLeft right)) :
     ContextualWithin compositeAllowed error (real.par right) (ideal.par right) := by
   intro context hallowed
-  simpa only [advantage, law, experiment_par_left] using
-    h (context.parLeft right) (hcontext context hallowed)
+  simpa only [advantage, law, experiment_par_left] using h _ (hcontext context hallowed)
 
 /-- Right parallel replacement requires admission of the executable residual context. -/
 theorem par_right {allowed : Context Δ₂ → Prop}
@@ -279,8 +262,7 @@ theorem par_right {allowed : Context Δ₂ → Prop}
     (hcontext : ∀ context, compositeAllowed context → allowed (context.parRight left)) :
     ContextualWithin compositeAllowed error (left.par real) (left.par ideal) := by
   intro context hallowed
-  simpa only [advantage, law, experiment_par_right] using
-    h (context.parRight left) (hcontext context hallowed)
+  simpa only [advantage, law, experiment_par_right] using h _ (hcontext context hallowed)
 
 /-- Left wired replacement requires admission of the executable residual context. -/
 theorem wire_left {allowed : Context (PortBoundary.tensor Δ₁ Γ) → Prop}
@@ -291,8 +273,7 @@ theorem wire_left {allowed : Context (PortBoundary.tensor Δ₁ Γ) → Prop}
     (hcontext : ∀ context, compositeAllowed context → allowed (context.wireLeft right)) :
     ContextualWithin compositeAllowed error (real.wire right) (ideal.wire right) := by
   intro context hallowed
-  simpa only [advantage, law, experiment_wire_left] using
-    h (context.wireLeft right) (hcontext context hallowed)
+  simpa only [advantage, law, experiment_wire_left] using h _ (hcontext context hallowed)
 
 /-- Right wired replacement requires admission of the executable residual context. -/
 theorem wire_right {allowed : Context (PortBoundary.tensor (PortBoundary.swap Γ) Δ₂) → Prop}
@@ -302,8 +283,7 @@ theorem wire_right {allowed : Context (PortBoundary.tensor (PortBoundary.swap Γ
     (hcontext : ∀ context, compositeAllowed context → allowed (context.wireRight left)) :
     ContextualWithin compositeAllowed error (left.wire real) (left.wire ideal) := by
   intro context hallowed
-  simpa only [advantage, law, experiment_wire_right] using
-    h (context.wireRight left) (hcontext context hallowed)
+  simpa only [advantage, law, experiment_wire_right] using h _ (hcontext context hallowed)
 
 end ContextualWithin
 

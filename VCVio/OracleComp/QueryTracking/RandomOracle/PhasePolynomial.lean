@@ -77,7 +77,7 @@ private theorem expected_paths (f : ℕ → ℕ → ℕ)
 private theorem degree_phase (r : Path m) (b : Bool) :
     PFunctor.degree (P := container m) (phase m) r b =
       if b then (output m r).2 else (output m r).1 := by
-  rw [PFunctor.degree_eq_sum, Finsupp.finsetSum_apply]
+  rw [PFunctor.degree_eq_sum, sum_apply]
   change (∑ i : Fin (output m r).1 ⊕ Fin (output m r).2,
     Finsupp.single (Sum.isRight i) (1 : ℕ) b) = _
   rw [Fintype.sum_sum_type]
@@ -206,7 +206,7 @@ theorem occupied_pairs_le {q : ℕ}
       apply h (z.1.1, z.2)
       rw [← randomOracleLoggedRun_project, support_map]
       exact ⟨z, hz, rfl⟩
-    rw [(cache_of_loggedRun p ∅ hz).1, QueryCache.enncard_empty, zero_add] at hb
+    rw [enncard_of_mem_support_randomOracleLoggedRun hz, QueryCache.enncard_empty, zero_add] at hb
     have hk : (newQueryKeys ∅ z.1.2).card ≤ q := by exact_mod_cast hb
     exact mul_le_mul_of_nonneg_left (by exact_mod_cast Nat.choose_le_choose 2 hk) zero_le
   · simp [prEvent_eq_zero_of_not_mem_support _ hz]

@@ -77,7 +77,7 @@ The public helper accepts either `recoverFinal` flag; it affects only a singleto
 signer chooses true exactly at `d = 1`. Every non-final component is recovered to
 obtain the message signed at the next layer. The loop invariant states that `layers` is exactly the
 number of positions from `pos` through the final layer. -/
-def signFromPositionWith (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def signFromPositionWith (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
@@ -98,7 +98,7 @@ def signFromPositionWith (vp : ValidatedParams) (core : CorePrimitives vp.params
 
 /-- Typed structural loop for FIPS Algorithm 13. Its public-hash callbacks capture the seed.
 It consumes one signature per layer and threads each recovered root into the next position. -/
-def recoverFromPositionWith (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def recoverFromPositionWith (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
@@ -226,7 +226,7 @@ def signWith (vp : ValidatedParams) (core : CorePrimitives vp.params)
     vp.params.d (by simp [pos]) msg
 
 /-- Root of the unique top-layer XMSS tree: layer `d - 1`, tree zero. -/
-def rootWith (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def rootWith (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
@@ -345,7 +345,7 @@ theorem recoverFromPosition_add_two (vp : ValidatedParams) (prims : Primitives v
 
 /-- Explicit-public-hash form of the typed structural signing loop.  This is literally the
 callback loop above, specialized to the canonical public-hash queries. -/
-def signFromPositionM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def signFromPositionM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (sk : core.SkSeed) (pk : core.PkSeed) (recoverFinal : Bool)
     (pos : LayerPosition vp) :
@@ -356,7 +356,7 @@ def signFromPositionM (vp : ValidatedParams) (core : CorePrimitives vp.params)
 
 /-- Explicit-public-hash form of the typed structural recovery loop.  This shares the callback
 implementation used by all other interpretations. -/
-def recoverFromPositionM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def recoverFromPositionM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (pk : core.PkSeed) (pos : LayerPosition vp) :
     (layers : ℕ) → pos.layer.val + layers = vp.params.d → core.Y →
@@ -365,7 +365,7 @@ def recoverFromPositionM (vp : ValidatedParams) (core : CorePrimitives vp.params
     (PublicHash.h core pk) pos
 
 /-- Canonical explicit-public-hash hypertree signer for arbitrary `d`. -/
-def signM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def signM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (msg : core.Y) (sk : core.SkSeed) (pk : core.PkSeed)
     (parts : DigestParts vp.params) : m (Signature vp core) :=
@@ -374,13 +374,13 @@ def signM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     (by simp [pos]) msg
 
 /-- Canonical explicit-public-hash top-root generation for arbitrary `d`. -/
-def rootM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def rootM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (sk : core.SkSeed) (pk : core.PkSeed) : m core.Y :=
   rootWith vp core (PublicHash.f core pk) (PublicHash.tl core pk) (PublicHash.h core pk) sk pk
 
 /-- Canonical explicit-public-hash hypertree recovery for arbitrary `d`. -/
-def pkFromSigM (vp : ValidatedParams) (core : CorePrimitives vp.params)
+@[inline] def pkFromSigM (vp : ValidatedParams) (core : CorePrimitives vp.params)
     {m : Type → Type*} [Monad m] [HasQuery (publicHashSpec core) m]
     (msg : core.Y) (sig : Signature vp core) (pk : core.PkSeed)
     (parts : DigestParts vp.params) : m core.Y :=

@@ -49,7 +49,7 @@ example : PhaseCounts.expectedRat counts (fun _ j => j) = 1 / 2 := by decide +ke
 example : (PhaseCounts.joint counts).coeff
     (Finsupp.single false 2 + Finsupp.single true 1) = 1 / 2 := by
   rw [PhaseCounts.coeff_joint]
-  simp only [Finsupp.add_apply, Finsupp.single_apply, Bool.false_eq_true, Bool.true_eq_false,
+  simp only [add_apply, Finsupp.single_apply, Bool.false_eq_true, Bool.true_eq_false,
     ↓reduceIte, add_zero, zero_add]
   rw [← FinRatPMF.finRatImpl.prEvent_simulateQ, prEvent_eq_evalDist_singleton,
     FinRatPMF.Raw.evalDist_apply_singleton_eq_prob]

@@ -31,9 +31,8 @@ def leastOf {α : Type*} [LinearOrder α] (s : Finset α) : Option α :=
 /-- The least element of a set with only one element is that element. -/
 theorem leastOf_eq_some {α : Type*} [LinearOrder α] {s : Finset α} {a : α} (ha : a ∈ s)
     (huniq : ∀ b ∈ s, b = a) : leastOf s = some a := by
-  have hs : s = {a} := Finset.eq_singleton_iff_unique_mem.mpr ⟨ha, huniq⟩
-  change s.min = (a : WithTop α)
-  rw [hs, Finset.min_singleton]
+  rw [Finset.eq_singleton_iff_unique_mem.mpr ⟨ha, huniq⟩]
+  exact Finset.min_singleton
 
 /-- The least `a` with `D (f a) = some u`, if there is one. -/
 @[expose]
@@ -58,16 +57,9 @@ theorem leastPre_eq_some (h : D (f a) = some u) (huniq : ∀ b, D (f b) = some u
 /-- Adding the entry `x ↦ y` at an empty position does not change the preimages of `u ≠ y`. -/
 theorem leastPre_update [DecidableEq X] {x : X} {y : Y} (hx : D x = none) (hu : u ≠ y) :
     leastPre f (Function.update D x (some y)) u = leastPre f D u := by
-  unfold leastPre
-  congr 1
-  refine Finset.filter_congr fun b _ ↦ ?_
-  by_cases hb : f b = x
-  · rw [hb, Function.update_self, hx]
-    simp [Ne.symm hu]
-  · rw [Function.update_of_ne hb]
+  exact congrArg leastOf (Finset.filter_congr fun b _ ↦ by grind [Function.update_apply])
 
 end leastPre
-
 
 /-- Candidate search equals least decoded supported-input selection, on every partial table. -/
 theorem leastPre_eq_leastDecoded {α : Type*} [Fintype α] [LinearOrder α] [DecidableEq Y]
@@ -78,15 +70,9 @@ theorem leastPre_eq_leastDecoded {α : Type*} [Fintype α] [LinearOrder α] [Dec
       exact leastOf (Finset.univ.filter fun p =>
         ∃ x, D x = some u ∧ decoder.decode x = some p) := by
   classical
-  unfold leastPre
-  congr 1
-  apply Finset.filter_congr
-  intro p _
-  constructor
-  · intro hp
-    exact ⟨encode p, hp, decoder.decode_encode p⟩
-  · rintro ⟨x, hx, hp⟩
-    rwa [decoder.encode_decode x p hp]
+  exact congrArg leastOf (Finset.filter_congr fun p _ =>
+    ⟨fun hp => ⟨encode p, hp, decoder.decode_encode p⟩,
+      fun ⟨x, hx, hp⟩ => by rwa [decoder.encode_decode x p hp]⟩)
 
 /-- Select the least ordered pair whose encoded input has the required answer. -/
 @[expose]
@@ -106,10 +92,9 @@ theorem resolvePair_spec {A B : Type*} [Fintype A] [LinearOrder A]
 theorem resolvePair_eq_some {A B : Type*} [Fintype A] [LinearOrder A]
     [Fintype B] [LinearOrder B] [DecidableEq Y] {encode : A × B → X}
     {D : X → Option Y} {u : Y} {p : A × B} (h : D (encode p) = some u)
-    (huniq : ∀ q, D (encode q) = some u → q = p) : resolvePair encode D u = some p := by
-  have hp : leastPre (fun q : Lex (A × B) => encode (ofLex q)) D u = some (toLex p) :=
-    leastPre_eq_some h fun q hq => congrArg toLex (huniq _ hq)
-  simp [resolvePair, hp]
+    (huniq : ∀ q, D (encode q) = some u → q = p) : resolvePair encode D u = some p :=
+  congrArg (Option.map ofLex)
+    (leastPre_eq_some (a := toLex p) h fun _ hq => congrArg toLex (huniq _ hq))
 
 /-- An injective encoding and unique table responses determine the recovered pair. -/
 theorem resolvePair_eq_of_injective {A B : Type*} [Fintype A] [LinearOrder A]

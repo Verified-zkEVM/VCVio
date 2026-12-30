@@ -95,7 +95,6 @@ theorem simulated_signature_eq [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     (ψ : G₂ →ₗ[F] G₁) (g₂ : G₂) (x r : F) :
     r • ψ (x • g₂) = x • (r • ψ g₂) := by
-  rw [map_smul]
-  exact smul_comm r x (ψ g₂)
+  rw [map_smul, smul_comm]
 
 end BLS.Aggregate

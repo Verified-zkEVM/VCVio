@@ -315,7 +315,7 @@ theorem advantage_le_meanOpenWireWinMass_of_memo_eq
   calc
     pFull = (pFull ^ (2⁻¹ : ℝ)) ^ (2 : ℕ) := by
       rw [← ENNReal.rpow_natCast, Nat.cast_ofNat, rpow_inv_two_rpow_two]
-    _ ≤ _ := pow_le_pow_left' root 2
+    _ ≤ _ := pow_le_pow_left root 2
 
 /-- The stock wire advantage reduces to the corresponding open game with the base-table memo,
 on every finite domain covering the canonical inputs and the analysis domain. -/

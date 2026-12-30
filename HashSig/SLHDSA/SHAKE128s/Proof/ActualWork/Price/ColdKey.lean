@@ -71,7 +71,7 @@ theorem deferred_weak_mass (adv : Game.Adversary FIPS205.Answer PK) (reserve : B
     have h := (Native.native_deferred_marginal s adv reserve caps (fallback s) 0 0).prEvent_eq
       (fun t => IsWeakKey FIPS205.params t.1.1.1.1.1.1)
     rw [← h, prEvent_map]
-    simpa only [NoticingTape.blockRunOf, DigestTape.padding, pure_bind, prEvent_map] using
+    simpa only [NoticingTape.blockRunOf, DigestTape.padding_zero, pure_bind, prEvent_map] using
       weakTapes s [] []
   simp_rw [fixed]
   rw [← prEvent_bind_bind_eq_lintegral_of_discrete]

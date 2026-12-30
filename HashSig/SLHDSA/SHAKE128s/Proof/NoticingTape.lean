@@ -548,13 +548,8 @@ theorem mem_support_blockRunOf {ρ : Type}
     outcome.1.1 ∈ support (padding leftLength) ∧
       outcome.1.2 ∈ support (padding rightLength) ∧
         outcome.2 ∈ support (run outcome.1.1 outcome.1.2) := by
-  rw [blockRunOf, mem_support_bind_iff] at hmem
-  obtain ⟨leftTape, hleftTape, hrest⟩ := hmem
-  rw [mem_support_bind_iff] at hrest
-  obtain ⟨rightTape, hrightTape, hinner⟩ := hrest
-  rw [support_map] at hinner
-  obtain ⟨result, hresult, hshape⟩ := hinner
-  rw [← hshape]
-  exact ⟨hleftTape, hrightTape, hresult⟩
+  rw [blockRunOf_eq_generalDraw] at hmem
+  simpa only [TapeFactor.iidTapeList_uniform_eq_padding] using
+    AnswerTape.mem_support_blockRunOf _ _ _ _ _ hmem
 
 end SLHDSA.SHAKE128s.NoticingTape

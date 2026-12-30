@@ -97,9 +97,8 @@ theorem isMetered_countedPhaseUsing {policy : Event spec Request → C} {weight 
           (liftM ((spec + (Request →ₒ Reply)).query (.inl i))) =
           (fun reply => (reply, ([] : QueryLog (Request →ₒ Reply)))) <$>
             costed policy .adversary (liftM (spec.query i)) := by
-        simp only [countedPhaseUsing, simulateQ_spec_query, countedHandlerUsing,
+        simp only [countedPhaseUsing, costed, simulateQ_spec_query, countedHandlerUsing,
           QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, WriterT.run_monadLift']
-        rw [costed, simulateQ_spec_query]
         rfl
       rw [hquery]
       exact (isMetered_costed ambient _ _).map _
@@ -134,12 +133,8 @@ theorem countedExperiment_extendState_weight_run
     (isMetered_costed ambient _ _).bind fun keys =>
       (isMetered_countedPhaseUsing ambient attempt0 _ _).bind fun _ =>
         (isMetered_costed ambient _ _).bind fun _ => IsMetered.pure _
-  have mapped := congrArg
-    (fun result : m ((Outcome Request Sig Reply × C) × (σ × C)) =>
-      (fun z => (({ toOutcome := z.1.1, cost := z.1.2 } :
-        Observation Request Sig Reply C), z.2)) <$> result)
-    (metered.run_extendState impl initial start)
-  simpa only [countedExperiment, simulateQ_map, StateT.run_map, Functor.map_map] using mapped
+  simp only [countedExperiment, simulateQ_map, StateT.run_map,
+    metered.run_extendState impl initial start, Functor.map_map]
 
 /-- A triple of observation, final state and counter is a possible result of the metered run
 exactly when the observation and state are a possible result of the run under `impl` and the
@@ -160,13 +155,7 @@ theorem mem_support_countedExperiment_extendState_weight_run_iff
         ((simulateQ impl (countedExperiment policy view A)).run initial) ∧
           counter = start + observation.cost := by
   rw [countedExperiment_extendState_weight_run policy weight ambient attempt0]
-  simp only [MonadAttach.support_map, Set.mem_image]
-  constructor
-  · rintro ⟨⟨observed, state⟩, h, equal⟩
-    cases equal
-    exact ⟨h, rfl⟩
-  · rintro ⟨h, rfl⟩
-    exact ⟨(observation, final), h, rfl⟩
+  simp [eq_comm]
 
 /-- For a policy that charges each ambient query `weight input` in every phase and nothing for a
 signing attempt, a meter on the plain experiment gives the counted observation without its cost,

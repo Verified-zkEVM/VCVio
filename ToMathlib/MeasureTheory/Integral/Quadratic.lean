@@ -30,7 +30,7 @@ variable {α : Type*} [MeasurableSpace α] {μ : Measure α}
 /-- Cauchy–Schwarz bounds the squared integral by the second moment times total mass. -/
 lemma sq_lintegral_le_lintegral_sq_mul {f : α → ENNReal} (hf : AEMeasurable f μ) :
     (∫⁻ a, f a ∂μ) ^ 2 ≤ (∫⁻ a, f a ^ 2 ∂μ) * μ Set.univ := by
-  have h := pow_le_pow_left' (lintegral_mul_le_Lp_mul_Lq μ
+  have h := pow_le_pow_left₀ zero_le (lintegral_mul_le_Lp_mul_Lq μ
     Real.HolderConjugate.two_two hf (aemeasurable_const (b := (1 : ENNReal)))) 2
   simpa only [Pi.mul_apply, mul_one, one_rpow, lintegral_one, one_div, mul_pow,
     ← rpow_two, rpow_inv_rpow (by norm_num : (2 : ℝ) ≠ 0)] using h

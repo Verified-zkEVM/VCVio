@@ -62,22 +62,17 @@ theorem prEvent_le_expected (so : QueryImpl spec (StateT σ ProbComp)) (paid : �
         have cleared : u.2 = false := Bool.eq_false_iff.mpr clean
         cases active : mark t u.1 with
         | false =>
-          refine ⟨0, ?_, ?_⟩
-          · simp [record, update, QueryImpl.extendState_apply, prEvent_norm, cleared, active]
-          · intro z hz
-            simp [val, bill t u z hz, active]
+          refine ⟨0, ?_, fun z hz => by simp [val, bill t u z hz, active]⟩
+          simp [record, update, QueryImpl.extendState_apply, prEvent_norm, cleared, active]
         | true =>
-          refine ⟨ε, ?_, ?_⟩
-          · simpa [record, update, QueryImpl.extendState_apply, prEvent_norm, cleared, active]
-              using rate t u.1 active
-          · intro z hz
-            simp only [val, bill t u z hz, active, ite_true, Nat.cast_add, Nat.cast_one,
-              add_mul, one_mul, add_comm, le_refl]) body (s, false)
+          refine ⟨ε, ?_, fun z hz => by simp [val, bill t u z hz, active, add_mul, add_comm]⟩
+          simpa [record, update, QueryImpl.extendState_apply, prEvent_norm, cleared, active]
+            using rate t u.1 active) body (s, false)
   have one : (1 : ℝ≥0∞) ≤ val (s, false) + (if (false : Bool) = true then 0 else 1) := by simp
   have risk := prEvent_le_expected_of_credit ((simulateQ record body).run (s, false))
     (fun z => z.2.2 = true) (fun z => val z.2) (one.trans credit)
-  have eq := extendState_run_proj_eq so (update mark hit) body s false
-  rw [← eq, tsum_prEvent_map_mul, ← ENNReal.tsum_mul_right]
+  rw [← extendState_run_proj_eq so (update mark hit) body s false, tsum_prEvent_map_mul,
+    ← ENNReal.tsum_mul_right]
   simpa [val, record, mul_assoc] using risk
 
 end MarkedHit

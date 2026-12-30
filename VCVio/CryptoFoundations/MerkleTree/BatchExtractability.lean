@@ -72,8 +72,7 @@ theorem verifyOpening_isTotalQueryBound [DecidableEq Y]
     IsTotalQueryBound (verifyOpening model addressKey root opening) opening.proof.queryCount := by
   apply AddressedMerkleTree.isTotalQueryBound_verifyBatchProofAddressedM
   intro position left right
-  exact (isQueryBound_query_iff
-    (model.mkQuery (addressKey position) (left, right)) 1 _ _).mpr Nat.one_pos
+  exact (isTotalQueryBound_query_iff _ _).mpr Nat.one_pos
 
 /-- The cache-level execution tree of one addressed pruned batch proof.  It records exactly the
 intermediate roots returned by the verifier and the final-cache entry for every internal node.

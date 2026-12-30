@@ -38,7 +38,7 @@ theorem isTotalQueryBound_getPutativeRootAddressedM
     IsTotalQueryBound (getPutativeRootAddressedM nodeHash idx node proof)
       (idx.depth * nodeBudget) := by
   induction idx generalizing node with
-  | ofLeaf => exact trivial
+  | ofLeaf => exact isTotalQueryBound_pure _ _
   | ofLeft idx ih =>
       simp only [getPutativeRootAddressedM]
       have hchild := ih (nodeHash := fun a => nodeHash (.ofLeft a))
