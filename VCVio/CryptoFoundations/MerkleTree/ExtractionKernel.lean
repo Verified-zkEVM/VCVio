@@ -48,7 +48,6 @@ structure NodeQueryModel (Query : Type) (Address : Type u) (Y : Type) where
   /-- Constructed queries retain their ordered child pair exactly. -/
   input_mkQuery : ∀ address input, view.input (mkQuery address input) = input
 
-
 /-- The labels of the non-dummy nodes that the extractor actually reconstructs. Unlike the full
 query log, this list follows only response links reachable from the claimed root. -/
 abbrev extractedTargets [DecidableEq Address] [DecidableEq Y]
@@ -101,14 +100,7 @@ lemma chainInCache_mono (model : NodeQueryModel Query Address Y) {s : Skeleton}
     ChainInCache model addressKey cache₂ leaf root idx proof := by
   induction idx generalizing root with
   | ofLeaf => exact hchain
-  | @ofLeft sl sr idxLeft ih =>
-    obtain ⟨ancestor, hentry, hrec⟩ := hchain
-    exact ⟨ancestor, hle hentry,
-      ih (fun position => addressKey (.ofLeft position)) hrec⟩
-  | @ofRight sl sr idxRight ih =>
-    obtain ⟨ancestor, hentry, hrec⟩ := hchain
-    exact ⟨ancestor, hle hentry,
-      ih (fun position => addressKey (.ofRight position)) hrec⟩
+  | ofLeft _ ih | ofRight _ ih => exact hchain.imp fun _ h => ⟨hle h.1, ih _ h.2⟩
 
 /-- Every supported result of the cached putative-root computation induces a chain in the final
 cache from the supplied leaf to that result. -/
@@ -203,17 +195,12 @@ lemma chainInCache_of_mem_support_verifyOpening [DecidableEq Query] [DecidableEq
       ((simulateQ (Query →ₒ Y).cachingOracle
         (verifyOpening model addressKey idx leaf root proof)).run cache₀)) :
     ChainInCache model addressKey cache₁ leaf root idx proof := by
-  unfold verifyOpening at hmem
-  rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
+  rw [verifyOpening, simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
   obtain ⟨⟨putativeRoot, cacheMid⟩, hroot, hfinal⟩ := hmem
-  simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff,
-    Prod.mk.injEq] at hfinal
-  obtain ⟨hroot_eq, rfl⟩ := hfinal
-  have hputative : putativeRoot = root := by
-    simpa only [beq_iff_eq] using hroot_eq.symm
-  subst root
-  exact chainInCache_of_mem_support_getPutativeRoot model addressKey
-    idx leaf proof putativeRoot cache₀ cache₁ hroot
+  simp only [simulateQ_pure, StateT.run_pure, mem_support_pure_iff, Prod.mk.injEq] at hfinal
+  obtain ⟨heq, rfl⟩ := hfinal
+  obtain rfl : putativeRoot = root := beq_iff_eq.mp heq.symm
+  exact chainInCache_of_mem_support_getPutativeRoot model addressKey idx leaf proof _ _ _ hroot
 
 /-- A collision-free cache makes the response projection injective on every log represented by
 that cache. -/
@@ -221,10 +208,10 @@ lemma responseInjectiveOn_of_cache_noCollision
     (log : (Query →ₒ Y).QueryLog) (cache : (Query →ₒ Y).QueryCache)
     (hlogCache : ∀ entry ∈ log, cache entry.1 = some entry.2)
     (hno : ¬ CacheHasCollision cache) :
-    MerkleTreeExtractor.ResponseInjectiveOn log := by
-  intro entry₁ hentry₁ entry₂ hentry₂ hresponse
-  exact cache_lookup_eq_of_noCollision hno (hlogCache entry₁ hentry₁)
-    ⟨entry₂.2, hlogCache entry₂ hentry₂, heq_of_eq hresponse.symm⟩
+    MerkleTreeExtractor.ResponseInjectiveOn log :=
+  fun entry₁ hentry₁ entry₂ hentry₂ hresponse =>
+    cache_lookup_eq_of_noCollision hno (hlogCache entry₁ hentry₁)
+      ⟨entry₂.2, hlogCache entry₂ hentry₂, heq_of_eq hresponse.symm⟩
 
 /-- If the extractor resolves an internal node's children, its reconstructed tree unfolds to the
 two recursively reconstructed child trees. -/

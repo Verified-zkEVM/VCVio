@@ -238,7 +238,7 @@ private theorem rootAngle_mem : ∀ (s c : ℕ), 0 < rootAngle s c ∧ rootAngle
     constructor <;> nlinarith [Real.pi_pos]
 
 private theorem twiddle_sq (s c : ℕ) : twiddle (s + 1) (2 * c) ^ 2 = twiddle s c := by
-  rw [twiddle, twiddle, rootAngle_two_mul, ← Complex.exp_nat_mul]
+  rw [twiddle, twiddle, rootAngle_two_mul, ← Complex.exp_natCast_mul]
   congr 1; push_cast; ring
 
 private theorem twiddle_odd (s c : ℕ) :
@@ -259,7 +259,7 @@ private theorem twiddle_even_quadrant (s c : ℕ) :
   · exact (Real.sin_pos_of_pos_of_lt_pi (by linarith) (by linarith [Real.pi_pos])).le
 
 private theorem twiddle_zero : twiddle 0 0 ^ 2 = I := by
-  rw [twiddle, ← Complex.exp_nat_mul, rootAngle_zero]
+  rw [twiddle, ← Complex.exp_natCast_mul, rootAngle_zero]
   rw [show ((2 : ℕ) : ℂ) * ((((Real.pi / 2) / 2 : ℝ) : ℂ) * I) = ((Real.pi / 2 : ℝ) : ℂ) * I by
     push_cast; ring, Complex.exp_mul_I, ← Complex.ofReal_cos, ← Complex.ofReal_sin,
     Real.cos_pi_div_two, Real.sin_pi_div_two]

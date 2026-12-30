@@ -62,17 +62,9 @@ theorem IsFinder.average_success [Fintype R] [DecidableEq R] [∀ r, Fintype (C 
       κ + (1 - κ) * Pr{let z ← (do let f ← F; runFinder find f)}[z.1.isSome] := by
   let : MeasurableSpace (((r : R) → C r) → Bool) := ⊤
   rw [averageAcceptRate, prEvent_bind_eq_lintegral_of_discrete]
-  calc
-    (∫⁻ f, acceptRate f ∂𝒟[F]) ≤
-        ∫⁻ f, κ + (1 - κ) * Pr{let z ← runFinder find f}[z.1.isSome] ∂𝒟[F] :=
-      lintegral_mono h.success
-    _ = κ * 𝒟[F] Set.univ +
-        (1 - κ) * ∫⁻ f, Pr{let z ← runFinder find f}[z.1.isSome] ∂𝒟[F] := by
-      rw [lintegral_add_left measurable_const, lintegral_const,
-        lintegral_const_mul _ Measurable.of_discrete]
-    _ ≤ _ := by
-      gcongr
-      exact mul_le_of_le_one_right zero_le (evalDist_apply_univ_le_one F)
+  refine (lintegral_mono h.success).trans_eq ?_
+  rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
+    lintegral_const_mul _ Measurable.of_discrete]
 
 /-- A finder against a random acceptance function succeeds with probability at least the
 average acceptance rate minus its error. -/
@@ -93,12 +85,7 @@ theorem IsFinder.average_cost [Fintype R] [DecidableEq R] [∀ r, Fintype (C r)]
     expectedCalls (do let f ← F; runFinder find f) ≤ T := by
   let : MeasurableSpace (((r : R) → C r) → Bool) := ⊤
   rw [expectedCalls_bind]
-  calc
-    (∫⁻ f, expectedCalls (runFinder find f) ∂𝒟[F]) ≤ ∫⁻ _f, T ∂𝒟[F] :=
-      lintegral_mono h.cost
-    _ = T * 𝒟[F] Set.univ := lintegral_const T
-    _ ≤ T * 1 := mul_le_mul_of_nonneg_left (evalDist_apply_univ_le_one F) zero_le
-    _ = T := mul_one T
+  exact lintegral_le_const (ae_of_all _ h.cost)
 
 namespace ResetPolicy
 

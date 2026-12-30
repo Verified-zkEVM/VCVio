@@ -26,7 +26,7 @@ introduces predicates and notation for reasoning about outputs and accumulated c
 
 universe u v w
 
-/-- Typeclass for instances where `∅` is an identity for `++`. -/
+/-- An associative append operation `++` with two-sided identity `∅`. -/
 class LawfulAppend (α : Type u)
     [EmptyCollection α] [Append α] where
   empty_append (x : α) : ∅ ++ x = x
@@ -78,8 +78,6 @@ theorem run_core_monadLift {m : Type u → Type v} [Monad m] {ω α : Type u}
     [Monoid ω] (x : m α) :
     (MonadLift.monadLift x : WriterT ω m α).run = (fun a ↦ (a, 1)) <$> x := rfl
 
-
-
 section basic
 
 variable {m : Type u → Type v} [Monad m] {ω : Type u} {α β γ : Type u}
@@ -109,15 +107,14 @@ lemma run_seqLeft {m : Type u → Type v} [Monad m] {ω : Type u} [Monoid ω] {�
 /-- `Prod.fst <$> WriterT.run` preserves `pure` (Monoid flavour). -/
 lemma fst_map_run_pure [LawfulMonad m] (x : α) :
     Prod.fst <$> ((pure x : WriterT ω m α).run) = pure x := by
-  simp [WriterT.run_pure]
+  simp
 
 /-- `Prod.fst <$> WriterT.run` preserves `bind` (Monoid flavour) — i.e. it is a
 monad morphism `WriterT ω m → m`. -/
 lemma fst_map_run_bind [LawfulMonad m] (b : WriterT ω m α) (f : α → WriterT ω m β) :
     Prod.fst <$> (b >>= f).run =
       (Prod.fst <$> b.run) >>= fun x => Prod.fst <$> (f x).run := by
-  simp only [WriterT.run_bind, map_bind, Functor.map_map]
-  exact (bind_map_left (m := m) Prod.fst b.run (fun x => Prod.fst <$> (f x).run)).symm
+  simp [map_bind, bind_map_left]
 
 end monoid
 
@@ -159,25 +156,11 @@ monad morphism `WriterT ω m → m`. -/
 lemma fst_map_run_bind' [LawfulMonad m] (b : WriterT ω m α) (f : α → WriterT ω m β) :
     Prod.fst <$> (b >>= f).run =
       (Prod.fst <$> b.run) >>= fun x => Prod.fst <$> (f x).run := by
-  simp only [WriterT.run_bind', map_bind, Functor.map_map]
-  exact (bind_map_left (m := m) Prod.fst b.run (fun x => Prod.fst <$> (f x).run)).symm
+  simp [map_bind, bind_map_left]
 
 end append
 
 end basic
-
--- @[simp]
--- lemma run_fail [AlternativeMonad m] [LawfulAlternative m] :
---     (failure : WriterT ω m α).run = Failure.fail := by
---   simp [failureOfLift_eq_lift_fail, WriterT.liftM_def]
-
--- /-- The naturally induced `Failure` on `WriterT` is lawful. -/
--- instance [Monad m] [LawfulMonad m] [Failure m] [LawfulFailure m] :
---     LawfulFailure (WriterT ω m) where
---   fail_bind' {α β} f := by
---     show WriterT.mk _ = WriterT.mk _
---     simp [monadLift_def, map_eq_bind_pure_comp, WriterT.mk, bind_assoc,
---       failureOfLift_eq_lift_fail, liftM_def]
 
 section fail
 
@@ -233,7 +216,7 @@ def runAdd (oa : AddWriterT ω M α) : M (α × ω) :=
 @[simp]
 lemma fst_map_runAdd [LawfulMonad M] (oa : AddWriterT ω M α) :
     Prod.fst <$> oa.runAdd = Prod.fst <$> oa.run := by
-  simp [runAdd, Functor.map_map]
+  simp [runAdd]
 
 @[simp]
 lemma runAdd_pure [AddMonoid ω] [LawfulMonad M] (x : α) :
@@ -245,18 +228,18 @@ lemma runAdd_bind [AddMonoid ω] [LawfulMonad M] {β : Type u}
     (oa : AddWriterT ω M α) (ob : α → AddWriterT ω M β) :
     (oa >>= ob).runAdd = oa.runAdd >>= fun (x, cost) =>
       Prod.map id (cost + ·) <$> (ob x).runAdd := by
-  simp [runAdd, WriterT.run_bind, map_bind, bind_map_left, Functor.map_map, Prod.map]
+  simp [runAdd, map_bind, bind_map_left, Prod.map]
 
 @[simp]
 lemma runAdd_map [AddMonoid ω] [LawfulMonad M] {β : Type u}
     (f : α → β) (oa : AddWriterT ω M α) :
     (f <$> oa).runAdd = Prod.map f id <$> oa.runAdd := by
-  simp [runAdd, Functor.map_map, Prod.map]
+  simp [runAdd, Prod.map]
 
 @[simp]
 lemma runAdd_liftM [AddMonoid ω] [LawfulMonad M] (oa : M α) :
     (liftM oa : AddWriterT ω M α).runAdd = (fun x => (x, 0)) <$> oa := by
-  simp [runAdd, Functor.map_map]
+  simp [runAdd]
 
 /-- Forget the additive cost log and keep only the outputs of an `AddWriterT` computation. -/
 def outputs (oa : AddWriterT ω M α) : M α :=
@@ -384,14 +367,12 @@ lemma outputCostAtLeast_iff [Preorder ω] (oa : AddWriterT ω M α) (w : ω) :
   Iff.rfl
 
 lemma outputCostAtMost_of_hasCost [Preorder ω] {oa : AddWriterT ω M α} {w b : ω}
-    (h : Cost[ oa ] = w) (hwb : w ≤ b) : OutputCost[ oa ] ≤ b := by
-  refine ⟨fun _ ↦ w, ?_, fun _ ↦ hwb⟩
-  exact h
+    (h : Cost[ oa ] = w) (hwb : w ≤ b) : OutputCost[ oa ] ≤ b :=
+  ⟨fun _ ↦ w, h, fun _ ↦ hwb⟩
 
 lemma outputCostAtLeast_of_hasCost [Preorder ω] {oa : AddWriterT ω M α} {w b : ω}
-    (h : Cost[ oa ] = w) (hbw : b ≤ w) : OutputCost[ oa ] ≥ b := by
-  refine ⟨fun _ ↦ w, ?_, fun _ ↦ hbw⟩
-  exact h
+    (h : Cost[ oa ] = w) (hbw : b ≤ w) : OutputCost[ oa ] ≥ b :=
+  ⟨fun _ ↦ w, h, fun _ ↦ hbw⟩
 
 end costPredicates
 

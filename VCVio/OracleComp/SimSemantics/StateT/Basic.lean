@@ -9,8 +9,10 @@ module
 public import VCVio.OracleComp.Support
 public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.SimSemantics.SimulateQ
+public import VCVio.OracleComp.SimSemantics.SimulateQ.Support
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import ToMathlib.Control.StateT
+import PolyFun.Control.Monad.Support.Indexed
 
 /-!
 # Stateful oracle handlers
@@ -21,9 +23,10 @@ initial state `s` and returns its output with the final state; `(simulateQ so oa
 the output alone. This file defines combinators that build, combine and restack such handlers,
 and proves how a run unfolds under each of them.
 
-The support lemmas need no probability semantics. `OracleComp.support_simulateQ_subset` and its
-stateful versions hold for a handler into any lawful monad with `ExactMonadAttach`, and say that
-a simulation never returns an output that the original computation cannot return.
+The support lemmas need no probability semantics. `OracleComp.support_simulateQ_run'_subset` is
+the stateful version of `OracleComp.support_simulateQ_subset`. It holds for a handler over any
+lawful monad with `LawfulMonadAttach`, and says that a simulation never returns an output that the
+original computation cannot return.
 
 ## Main definitions
 
@@ -37,9 +40,10 @@ a simulation never returns an output that the original computation cannot return
   that leaves the inner state unchanged.
 * `QueryImpl.mapStateTBase outer inner`: the handler `inner`, whose base monad is
   `OracleComp spec₁`, with the queries of its base computations answered by `outer`.
-* `QueryImpl.withBadFlag`, `QueryImpl.withBadUpdate`: add a Boolean "bad" flag to the state. The
-  first leaves the flag unchanged; the second sets it when a predicate of the query, the state
-  before it and the answer holds.
+* `QueryImpl.withBadFlag`, `QueryImpl.withBadUpdate`, `QueryImpl.withBadEntry`: add a Boolean
+  "bad" flag to the state. The first leaves the flag unchanged. The second sets it when a
+  predicate of the query, the state before it and the answer holds. The third sets it when a
+  query moves the state from outside a set of states `bad` into it.
 
 ## Main statements
 
@@ -49,8 +53,8 @@ a simulation never returns an output that the original computation cannot return
   `t` and continues with `oa` from the new state.
 * `OracleComp.simulateQ_flattenStateT_run`: the flattened handler from `(s, q)` returns what the
   nested handler returns from `s` and `q`, with the two final states paired.
-* `OracleComp.support_simulateQ_subset`, `OracleComp.support_simulateQ_run'_subset`: every output
-  of a simulation, stateless or stateful, is in the support of the original computation.
+* `OracleComp.support_simulateQ_run'_subset`, `OracleComp.mem_support_of_mem_support_simulateQ_run`:
+  every output of a stateful simulation is in the support of the original computation.
 * `OracleComp.simulateQ_run_support_refinement`: if every step of one stateful handler can be
   matched by another with the same answer and related states, every outcome of the first
   simulation is matched by an outcome of the second.
@@ -250,6 +254,21 @@ def withBadUpdate {ι : Type u} {spec : OracleSpec.{u, v} ι}
   toFun t :=
     StateT.mk fun | (s, b) => (fun (v, s') => (v, s', b || f t s v)) <$> (impl t).run s
 
+/-- Add a Boolean "bad" flag to the state of `impl` and set it when a query enters the set of
+states `bad`. A query `t` from state `(s, b)` runs `impl` from `s`, and if it returns the answer `v`
+with new state `s'`, the new state is `(s', b || (!bad s && bad s'))`. The flag is set by a step
+from a state outside `bad` to a state in `bad`, and once it is `true` it stays `true`. A step from a
+state in `bad` leaves it unchanged. -/
+@[expose, simps -isSimp]
+def withBadEntry {ι : Type u} {spec : OracleSpec.{u, v} ι}
+    {m : Type v → Type w} [Functor m] {σ : Type v}
+    (impl : QueryImpl spec (StateT σ m)) (bad : σ → Prop) [DecidablePred bad] :
+    QueryImpl spec (StateT (σ × Bool) m) where
+  toFun t :=
+    StateT.mk fun
+      | (s, b) =>
+        (fun (v, s') => (v, s', b || (!decide (bad s) && decide (bad s')))) <$> (impl t).run s
+
 /-- Run-shape of `withBadFlag`: the lifted implementation maps the underlying run by tagging
 each `(value, state)` pair with the unchanged bad flag `b`. -/
 @[simp, grind =] lemma withBadFlag_apply_run {ι : Type u} {spec : OracleSpec.{u, v} ι}
@@ -268,6 +287,16 @@ appending the OR-updated bad flag `b || f t s vs.1`. -/
     (impl.withBadUpdate f t).run (s, b) =
       (fun (vs : spec.Range t × σ) =>
         (vs.1, vs.2, b || f t s vs.1)) <$> (impl t).run s := rfl
+
+/-- Run-shape of `withBadEntry`: the lifted implementation maps the underlying run by
+appending the OR-updated bad flag `b || (!bad s && bad vs.2)`. -/
+@[simp, grind =] lemma withBadEntry_apply_run {ι : Type u} {spec : OracleSpec.{u, v} ι}
+    {m : Type v → Type w} [Functor m] {σ : Type v}
+    (impl : QueryImpl spec (StateT σ m)) (bad : σ → Prop) [DecidablePred bad]
+    (t : spec.Domain) (s : σ) (b : Bool) :
+    (impl.withBadEntry bad t).run (s, b) =
+      (fun (vs : spec.Range t × σ) =>
+        (vs.1, vs.2, b || (!decide (bad s) && decide (bad vs.2)))) <$> (impl t).run s := rfl
 
 end QueryImpl
 
@@ -364,62 +393,27 @@ section support_simulateQ_StateT
 
 variable {α : Type w}
 
-/-- Simulating an `OracleComp` through an implementation in a monad `n` can only shrink the
-support: any output reachable after simulation was already reachable in the original computation
-(where oracle queries may return any value). -/
-theorem support_simulateQ_subset
-    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
-    (impl : QueryImpl spec n) (oa : OracleComp spec α) :
-    support (simulateQ impl oa) ⊆ support oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t k ih =>
-    intro x hx
-    simp only [simulateQ_bind, simulateQ_spec_query, MonadAttach.support_bind, Set.mem_iUnion,
-      exists_prop] at hx
-    obtain ⟨u, -, hx⟩ := hx
-    exact (mem_support_bind_iff _ _ _).2 ⟨u, mem_support_query t u, ih u hx⟩
-
-/-- Simulating an `OracleComp` through an implementation that can give every answer to every
-query keeps the support. `uniformSampleImpl.support_simulateQ` is the case of uniform sampling. -/
-theorem support_simulateQ_of_support_eq_univ
-    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
-    (impl : QueryImpl spec n) (himpl : ∀ t, support (impl t) = Set.univ) (oa : OracleComp spec α) :
-    support (simulateQ impl oa) = support oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t k ih => simp [himpl, ih]
+/-- If `z` is in the support of a stateful run of `oa`, its output `z.1` is in the support of
+`oa`. -/
+theorem mem_support_of_mem_support_simulateQ_run
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [LawfulMonadAttach n]
+    {σ : Type w} (impl : QueryImpl spec (StateT σ n)) (oa : OracleComp spec α) (s : σ)
+    {z : α × σ} (hz : z ∈ support ((simulateQ impl oa).run s)) : z.1 ∈ support oa :=
+  support_simulateQ_subset impl oa (MonadAttach.mem_support_of_run_stateT hz)
 
 /-- Simulating an `OracleComp` through a stateful implementation in monad `m` can only shrink the
 support: any output reachable after simulation was already reachable in the original computation
 (where oracle queries may return any value). The statement needs no probability interpretation. -/
 theorem support_simulateQ_run'_subset
-    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [LawfulMonadAttach n]
     {σ : Type w}
     (impl : QueryImpl spec (StateT σ n))
     (oa : OracleComp spec α) (s : σ) :
     support ((simulateQ impl oa).run' s) ⊆ support oa := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x => simp
-  | query_bind t k ih =>
-    intro x hx
-    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run'_eq, StateT.run_bind,
-      MonadAttach.support_map,
-      MonadAttach.support_bind, Set.mem_image, Set.mem_iUnion, exists_prop] at hx ⊢
-    obtain ⟨⟨a, s'⟩, ⟨⟨u, s''⟩, -, hsupp⟩, rfl⟩ := hx
-    refine ⟨u, mem_support_query t u, ih u s'' ?_⟩
-    rw [StateT.run'_eq, MonadAttach.support_map]
-    exact Set.mem_image_of_mem _ hsupp
-
-/-- If `z` is in the support of a stateful run of `oa`, its output `z.1` is in the support of
-`oa`. -/
-theorem mem_support_of_mem_support_simulateQ_run
-    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
-    {σ : Type w} (impl : QueryImpl spec (StateT σ n)) (oa : OracleComp spec α) (s : σ)
-    {z : α × σ} (hz : z ∈ support ((simulateQ impl oa).run s)) : z.1 ∈ support oa := by
-  apply support_simulateQ_run'_subset impl oa s
-  rw [StateT.run'_eq, MonadAttach.support_map]
-  exact Set.mem_image_of_mem _ hz
+  intro x hx
+  rw [StateT.run'_eq] at hx
+  obtain ⟨z, hz, rfl⟩ := LawfulMonadAttach.canReturn_map_imp' hx
+  exact mem_support_of_mem_support_simulateQ_run impl oa s hz
 
 end support_simulateQ_StateT
 

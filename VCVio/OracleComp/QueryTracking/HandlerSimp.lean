@@ -61,6 +61,7 @@ attribute [handler_simp]
   QueryImpl.extendState_apply
   QueryImpl.withBadFlag_apply_run
   QueryImpl.withBadUpdate_apply_run
+  QueryImpl.withBadEntry_apply_run
   cachingOracle.apply_eq
   seededOracle.apply_eq
   cachingLoggingOracle.apply_eq

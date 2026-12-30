@@ -153,33 +153,6 @@ theorem fors_exact (signature : ForsSignature) (indices : Fors.Indices)
   exact exact_bind (sequenceFin_exact _ (fun _ => 1 + forsHeight) hroots) _ 1
     (fun _ => tweakable_exact _ _ _)
 
-/-! ### Support elimination under `LawfulMonadAttach`
-
-The runtime monads below carry only `LawfulMonadAttach`, whose elimination rules suffice for
-pathwise cost bounds. -/
-
-section LawfulAttach
-
-variable {m : Type → Type} [Monad m] [LawfulMonad m] [MonadAttach m] [LawfulMonadAttach m]
-
-/-- Stateful simulation only shrinks the support of the free computation. -/
-private theorem fst_mem_support_of_mem_support_simulateQ_run {σ γ : Type}
-    (impl : QueryImpl HashSpec (StateT σ m)) (oa : OracleComp HashSpec γ) (s : σ)
-    (p : γ × σ) (hp : p ∈ support ((simulateQ impl oa).run s)) : p.1 ∈ support oa := by
-  induction oa using OracleComp.inductionOn generalizing s p with
-  | pure x =>
-    rw [simulateQ_pure, StateT.run_pure] at hp
-    rw [← LawfulMonadAttach.eq_of_canReturn_pure hp]
-    simp
-  | query_bind t k ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind] at hp
-    obtain ⟨q, -, hq⟩ := LawfulMonadAttach.canReturn_bind_imp' hp
-    have := ih q.1 q.2 p hq
-    simp only [support_bind, Set.mem_iUnion, exists_prop]
-    exact ⟨q.1, mem_support_query t q.1, this⟩
-
-end LawfulAttach
-
 /-- Exact syntactic call counts remain exact for every runtime, including a cached shared oracle. -/
 theorem exact_cost {m : Type → Type} [Monad m] [LawfulMonad m]
     [MonadAttach m] [LawfulMonadAttach m]
@@ -203,7 +176,7 @@ theorem Bounds.toIsTotalQueryBound {α : Type}
     IsTotalQueryBound program upper := by
   unfold Bounds at h
   apply WorstCaseCostBound.toIsTotalQueryBound_unit
-  exact (worstCaseCostBound_iff_pathwiseCostAtMost program CostModel.unit upper).2
+  exact (worstCaseCostBound_iff_pathwiseCostAtMost program (fun _ => (1 : ℕ)) upper).2
     (h (OracleComp HashSpec) (QueryImpl.ofLift HashSpec (OracleComp HashSpec))).2
 
 /-- An exact query count lies within any enclosing bounds. -/
@@ -316,10 +289,7 @@ theorem Bounds.simulated {m : Type → Type} [Monad m] [LawfulMonad m]
     (result : α × Multiplicative Nat)
     (hresult : result ∈ support ((simulateQ impl (counted computation)).run' initial)) :
     lower ≤ Multiplicative.toAdd result.2 ∧ Multiplicative.toAdd result.2 ≤ upper := by
-  have hfree : result ∈ support (counted computation) := by
-    rw [StateT.run'_eq] at hresult
-    obtain ⟨p, hp, rfl⟩ := LawfulMonadAttach.canReturn_map_imp' hresult
-    exact fst_mem_support_of_mem_support_simulateQ_run impl _ initial p hp
+  have hfree := support_simulateQ_run'_subset impl _ initial hresult
   unfold Bounds at h
   have hb := h (OracleComp HashSpec) (QueryImpl.ofLift HashSpec (OracleComp HashSpec))
   exact ⟨hb.1 result hfree, hb.2 result hfree⟩

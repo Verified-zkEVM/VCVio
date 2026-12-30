@@ -40,6 +40,6 @@ variable {α : Type}
 theorem wp_iff_forall_support (oa : OracleComp spec α) (post : α → Prop) :
     (letI := MonadAttach.toWPMonadDemonic (m := OracleComp spec);
       Std.WP.wp oa post Lean.Order.bot) ↔ ∀ x ∈ support oa, post x :=
-  Iff.rfl
+  iff_of_eq (MonadAttach.toWPMonadDemonic_wp oa post _)
 
 end OracleComp.ProgramLogic.PropLogic

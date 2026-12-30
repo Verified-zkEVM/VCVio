@@ -113,11 +113,9 @@ private theorem flagHandler_agree {ι' : Type} {spec' : OracleSpec ι'} [AnswerM
     Pr{let z ← (implFlag M obs (OracleComp spec') q).run st}[p z ∧ ¬z.2.2 = true] := by
   cases q with
   | eq s a b =>
-    by_cases he : lookup st.1 s a = lookup st.1 s b
-    · simp [implFlag, flagHandler, impl_apply, IsCollision, he]
-    · by_cases ho : obs s (lookup st.1 s a) = obs s (lookup st.1 s b)
-      · simp [implFlag, flagHandler, impl_apply, IsCollision, he, ho]
-      · simp [implFlag, flagHandler, impl_apply, IsCollision, he, ho]
+    by_cases he : lookup st.1 s a = lookup st.1 s b <;>
+      by_cases ho : obs s (lookup st.1 s a) = obs s (lookup st.1 s b) <;>
+      simp [implFlag, flagHandler, impl_apply, IsCollision, he, ho]
   | _ => rfl
 
 /-- **Identical until a collision (L2).** The total variation of observation-based and exact
@@ -159,8 +157,7 @@ theorem measureETVDist_run_le_collisionProb
       (hmono (fun _ => id)) (hmono obs) oa (tbl, false)).ge
   change measureETVDist (Prod.map id Prod.fst <$> runFlag M obs (fun _ => id) game oa _)
     (Prod.map id Prod.fst <$> runFlag M obs obs game oa _) ≤ _ at h
-  rw [runFlag_project, runFlag_project, measureETVDist_comm] at h
-  exact h
+  rwa [runFlag_project, runFlag_project, measureETVDist_comm] at h
 
 /-- Each measurable event differs in probability by at most the exact-run collision
 probability, in both directions. -/
@@ -175,15 +172,9 @@ theorem prEvent_run_le_add_collisionProb
     (Pr{let z ← run M (fun _ => id) game oa tbl}[z ∈ E] ≤
       Pr{let z ← run M obs game oa tbl}[z ∈ E] + collisionProb M obs game oa tbl) := by
   have h := measureETVDist_run_le_collisionProb M obs game oa tbl
-  constructor
-  · exact (prEvent_le_prEvent_add_measureETVDist
-      (run M obs game oa tbl) (run M (fun _ => id) game oa tbl) (· ∈ E) hE.mem).trans
-      (add_le_add le_rfl h)
-  · have h' := h
-    rw [measureETVDist_comm] at h'
-    exact (prEvent_le_prEvent_add_measureETVDist
-      (run M (fun _ => id) game oa tbl) (run M obs game oa tbl) (· ∈ E) hE.mem).trans
-      (add_le_add le_rfl h')
+  exact ⟨(prEvent_le_prEvent_add_measureETVDist _ _ (· ∈ E) hE.mem).trans (add_le_add le_rfl h),
+    (prEvent_le_prEvent_add_measureETVDist _ _ (· ∈ E) hE.mem).trans
+      (add_le_add le_rfl ((measureETVDist_comm _ _).trans_le h))⟩
 
 /-- Collision probability for a generic run with uniform sampling. -/
 @[expose] noncomputable def collisionProbGen

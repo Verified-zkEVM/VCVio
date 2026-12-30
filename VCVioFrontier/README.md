@@ -98,7 +98,7 @@ import VCVioFrontierExamples.ElGamal.Bound
    Frontier’s two fixed-bit distinguishers after scoring their guesses.
    [Machine correspondence](VCVioFrontierExamples/ElGamal/Security.lean) ·
    [Certificate and fixed-bit comparison](VCVioFrontierExamples/ElGamal/Reduction.lean) ·
-   [Frontier’s distinguisher](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/ElGamal.lean#L559)
+   [Frontier’s distinguisher](https://github.com/cslib-community/cslib-frontier/blob/893a69d8cdc05fcec624b9c42eed0331ecb6175b/CslibFrontier/Crypto/Computational/ElGamal.lean#L332)
 3. **Install the exponent handler in the honest algorithms.** Fixed exponents recover every
    encoded group-element message for every secret and nonce. A stateful tape handler feeds these
    exponents to key generation and encryption. Decryption draws nothing from the remaining tape. Installing Frontier’s bounded fair-coin
@@ -111,7 +111,7 @@ import VCVioFrontierExamples.ElGamal.Bound
    [Honest programs and sampler equations](VCVioFrontierExamples/ElGamal/HonestPrograms.lean) ·
    [Implemented algorithms](VCVioFrontierExamples/ElGamal/Honest.lean) ·
    [Tape-handler round trip](VCVioFrontierTest/Examples/ElGamal/State.lean) ·
-   [Frontier’s bounded algorithms](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean)
+   [Frontier’s bounded algorithms](https://github.com/cslib-community/cslib-frontier/blob/893a69d8cdc05fcec624b9c42eed0331ecb6175b/CslibFrontier/Crypto/Computational/ElGamal/ProbComp.lean)
 4. **Read the bound at a single parameter.** With exact exponents, `R.advantage_eq` gives
    exactly twice the DDH advantage of this adversary’s named distinguisher. Each bounded
    fixed-bit game incurs error at most `2 / 2^n`. Together these give
@@ -129,7 +129,7 @@ polynomial-time guard accepts only group-element encodings. For the unguarded gr
 game, `implemented_secureAgainst` covers word adversaries realizing a typed adversary as in
 step 2. [Bit and guarded-word theorems](VCVioFrontierExamples/ElGamal/Honest.lean) ·
 [Unguarded security theorem](VCVioFrontierExamples/ElGamal/Bound.lean) ·
-[Uniform DDH assumption](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/DiffieHellman.lean#L339)
+[Uniform DDH assumption](https://github.com/cslib-community/cslib-frontier/blob/893a69d8cdc05fcec624b9c42eed0331ecb6175b/CslibFrontier/Crypto/Computational/DiffieHellman.lean#L366)
 
 ## Run an extractor as one machine
 
@@ -229,8 +229,8 @@ commitment](../VCVio/CryptoFoundations/MerkleTree/Salted/Defs.lean)
 Import `VCVioFrontier` for the probability, machine and security bridges and the extractor,
 verifier and salted-tree certificates.
 Import `VCVioFrontierExamples` for the worked OTP and ElGamal proofs. The stable root and
-Aeneas use root PolyFun on Lean 4.36.0. Frontier selects PolyFun and PolyFunFrontier together
-on cslib-frontier’s Lean 4.36.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested
+Aeneas use root PolyFun on Lean 4.37.0. Frontier selects PolyFun and PolyFunFrontier together
+on cslib-frontier’s Lean 4.37.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested
 build, since the path dependency on VCVio writes into the parent directory's `.lake/build`.
 
 ```sh

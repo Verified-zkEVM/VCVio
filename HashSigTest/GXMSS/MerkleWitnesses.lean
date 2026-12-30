@@ -41,13 +41,13 @@ Each chain call adds its positive paper position; each node weights its right in
   digestInput := ⟨Sum.inl, by intro a b hab; exact Sum.inl.inj hab⟩
   pairInput := ⟨fun x => .inr (.inl x), by intro a b hab; exact Sum.inl.inj (Sum.inr.inj hab)⟩
   vectorInput := ⟨fun x => .inr (.inr x), by intro a b hab; exact Sum.inr.inj (Sum.inr.inj hab)⟩
-  chainTweak := ⟨fun (e, i, j) => .inl (e.val, i.val, j.val), by
-    intro a b hab
-    simpa only [Sum.inl.injEq, Prod.ext_iff, Fin.ext_iff] using hab⟩
-  treeTweak := ⟨fun (z, i) => .inr (z.val, i.val), by
-    intro a b hab
-    simpa only [Sum.inr.injEq, Prod.ext_iff, Fin.ext_iff] using hab⟩
-  chain_ne_tree := by intro c t heq; cases c; cases t; cases heq
+  tweak := Function.Embedding.sumMap
+    ⟨fun (e, i, j) => (e.val, i.val, j.val), by
+      intro a b hab
+      simpa only [Prod.ext_iff, Fin.ext_iff] using hab⟩
+    ⟨fun (z, i) => (z.val, i.val), by
+      intro a b hab
+      simpa only [Prod.ext_iff, Fin.ext_iff] using hab⟩
 
 /-- Two distinct vectors with values two and three hash to the same leaf digest: the result is
 the leaf tweak with the first vector, then the second. -/

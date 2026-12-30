@@ -108,17 +108,8 @@ lemma embedTrapIdxSigImpl_run_inl_inr (pk : PK) (sk : SK) (j : ℕ) (y : Range)
                 Range ×
                   ((((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M)))
               <$> ($ᵗ Range : ProbComp Range)) := by
-  cases hq : s.1.1.1 q with
-  | none =>
-      simp only [add_apply_inl, add_apply_inr, embedTrapIdxSigImpl, bind_pure_comp,
-        map_eq_bind_pure_comp, bind_assoc, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, pure_bind, hq, StateT.run_monadLift, monadLift_self,
-        Function.comp_apply]
-      refine bind_congr fun v => ?_
-      split_ifs with hb <;> simp [StateT.run_set]
-  | some v =>
-      simp [embedTrapIdxSigImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, hq]
+  by_cases hj : s.1.1.2 = j <;> cases hq : s.1.1.1 q <;>
+    simp [embedTrapIdxSigImpl, map_eq_bind_pure_comp, hq, hj]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- One-step unfolding of `embedTrapIdxSigImpl` on a signing query. -/
@@ -135,9 +126,7 @@ lemma embedTrapIdxSigImpl_run_inr (pk : PK) (sk : SK) (j : ℕ) (y : Range) (msg
               Domain → (Salt × Domain) ×
                 ((((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M))
             <$> (psf.trapdoorSample pk sk c : ProbComp Domain)) := by
-  simp only [add_apply_inr, embedTrapIdxSigImpl, bind_pure_comp, map_eq_bind_pure_comp,
-    bind_assoc, QueryImpl.add_apply_inr, StateT.run_bind, StateT.run_monadLift, monadLift_self,
-    StateT.run_get, Function.comp_apply, pure_bind, StateT.run_set, StateT.run_pure]
+  simp [embedTrapIdxSigImpl, map_eq_bind_pure_comp]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Per-query passive projection of `embedTrapIdxSigImpl`.** Dropping the signed set from one
@@ -150,23 +139,12 @@ lemma embedTrapIdxSigImpl_proj (pk : PK) (sk : SK) (j : ℕ) (y : Range)
           ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) <$>
         (embedTrapIdxSigImpl psf M Salt pk sk j y t).run s =
       (embedTrapIdxImpl psf M Salt pk sk j y t).run s.1 := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [embedTrapIdxSigImpl_run_inl_inl, embedTrapIdxImpl_run_inl_inl]
-          simp [map_eq_bind_pure_comp, Prod.map]
-      | inr q =>
-          rw [embedTrapIdxSigImpl_run_inl_inr, embedTrapIdxImpl_run_inl_inr]
-          cases s.1.1.1 q with
-          | none =>
-              simp only [Functor.map_map]
-              refine congrArg (fun f => f <$> ($ᵗ Range : ProbComp Range)) ?_
-              funext v; split_ifs <;> rfl
-          | some v => simp [Prod.map]
-  | inr msg =>
-      rw [embedTrapIdxSigImpl_run_inr, embedTrapIdxImpl_run_inr]
-      simp [Functor.map_map, Prod.map, map_bind]
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [embedTrapIdxSigImpl_run_inl_inr, embedTrapIdxImpl_run_inl_inr]
+    by_cases hj : s.1.1.2 = j <;> cases s.1.1.1 q <;> simp [Prod.map, hj]
+  · rw [embedTrapIdxSigImpl_run_inr, embedTrapIdxImpl_run_inr]
+    simp [Prod.map]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Run-level passive projection of `embedTrapIdxSigImpl`.** Dropping the signed set from the full
@@ -179,9 +157,7 @@ lemma map_run_embedTrapIdxSigImpl_proj (pk : PK) (sk : SK) (j : ℕ) (y : Range)
           ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) <$>
         (simulateQ (embedTrapIdxSigImpl psf M Salt pk sk j y) oa).run s =
       (simulateQ (embedTrapIdxImpl psf M Salt pk sk j y) oa).run s.1 :=
-  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _
-    (Prod.fst : (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M →
-      ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ))
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ _
     (embedTrapIdxSigImpl_proj psf M Salt pk sk j y) oa s
 
 /-- **Signed-set-augmented index-augmented inline-fresh embed handler.** Identical to
@@ -242,15 +218,7 @@ lemma embedTrapFreshIdxSigImpl_run_inl_inr (pk : PK) (sk : SK) (q : (Salt × M �
                 Range ×
                   ((((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M)))
               <$> ($ᵗ Range : ProbComp Range)) := by
-  cases hq : s.1.1.1 q with
-  | none =>
-      simp only [add_apply_inl, add_apply_inr, embedTrapFreshIdxSigImpl, bind_pure_comp,
-        map_eq_bind_pure_comp, bind_assoc, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, pure_bind, hq, StateT.run_monadLift, monadLift_self,
-        Function.comp_apply, StateT.run_set, StateT.run_pure]
-  | some v =>
-      simp [embedTrapFreshIdxSigImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, hq]
+  cases hq : s.1.1.1 q <;> simp [embedTrapFreshIdxSigImpl, map_eq_bind_pure_comp, hq]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- One-step unfolding of `embedTrapFreshIdxSigImpl` on a signing query. -/
@@ -267,9 +235,7 @@ lemma embedTrapFreshIdxSigImpl_run_inr (pk : PK) (sk : SK) (msg : M)
               Domain → (Salt × Domain) ×
                 ((((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M))
             <$> (psf.trapdoorSample pk sk c : ProbComp Domain)) := by
-  simp only [add_apply_inr, embedTrapFreshIdxSigImpl, bind_pure_comp, map_eq_bind_pure_comp,
-    bind_assoc, QueryImpl.add_apply_inr, StateT.run_bind, StateT.run_monadLift, monadLift_self,
-    StateT.run_get, Function.comp_apply, pure_bind, StateT.run_set, StateT.run_pure]
+  simp [embedTrapFreshIdxSigImpl, map_eq_bind_pure_comp]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Per-query passive projection of `embedTrapFreshIdxSigImpl`.** Dropping the signed set from one
@@ -282,20 +248,12 @@ lemma embedTrapFreshIdxSigImpl_proj (pk : PK) (sk : SK)
           ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) <$>
         (embedTrapFreshIdxSigImpl psf M Salt pk sk t).run s =
       (embedTrapFreshIdxImpl psf M Salt pk sk t).run s.1 := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [embedTrapFreshIdxSigImpl_run_inl_inl, embedTrapFreshIdxImpl_run_inl_inl]
-          simp [map_eq_bind_pure_comp, Prod.map]
-      | inr q =>
-          rw [embedTrapFreshIdxSigImpl_run_inl_inr, embedTrapFreshIdxImpl_run_inl_inr]
-          cases s.1.1.1 q with
-          | none => simp [map_eq_bind_pure_comp, Prod.map]
-          | some v => simp [Prod.map]
-  | inr msg =>
-      rw [embedTrapFreshIdxSigImpl_run_inr, embedTrapFreshIdxImpl_run_inr]
-      simp [Functor.map_map, Prod.map, map_bind]
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [embedTrapFreshIdxSigImpl_run_inl_inr, embedTrapFreshIdxImpl_run_inl_inr]
+    cases s.1.1.1 q <;> simp [Prod.map]
+  · rw [embedTrapFreshIdxSigImpl_run_inr, embedTrapFreshIdxImpl_run_inr]
+    simp [Prod.map]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Run-level passive projection of `embedTrapFreshIdxSigImpl`.** Dropping the signed set from the
@@ -309,9 +267,7 @@ lemma map_run_embedTrapFreshIdxSigImpl_proj (pk : PK) (sk : SK)
           ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) <$>
         (simulateQ (embedTrapFreshIdxSigImpl psf M Salt pk sk) oa).run s =
       (simulateQ (embedTrapFreshIdxImpl psf M Salt pk sk) oa).run s.1 :=
-  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _
-    (Prod.fst : (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M →
-      ((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ))
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ _
     (embedTrapFreshIdxSigImpl_proj psf M Salt pk sk) oa s
 
 omit [DecidableEq Range] [Fintype Salt] in
@@ -326,16 +282,13 @@ lemma embedTrapIdxSigImpl_run_step_eq_embedTrapFreshIdxSig (pk : PK) (sk : SK) (
     (hoff : ∀ q : (Salt × M →ₒ Range).Domain, t = .inl (.inr q) → s.1.1.1 q = none → s.1.1.2 ≠ j) :
     (embedTrapIdxSigImpl psf M Salt pk sk j y t).run s =
       (embedTrapFreshIdxSigImpl psf M Salt pk sk t).run s := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q => rw [embedTrapIdxSigImpl_run_inl_inl, embedTrapFreshIdxSigImpl_run_inl_inl]
-      | inr q =>
-          rw [embedTrapIdxSigImpl_run_inl_inr, embedTrapFreshIdxSigImpl_run_inl_inr]
-          cases hq : s.1.1.1 q with
-          | some v => rfl
-          | none => simp only [ite_eq_right (hoff q rfl hq)]
-  | inr msg => rw [embedTrapIdxSigImpl_run_inr, embedTrapFreshIdxSigImpl_run_inr]
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [embedTrapIdxSigImpl_run_inl_inr, embedTrapFreshIdxSigImpl_run_inl_inr]
+    cases hq : s.1.1.1 q with
+    | some v => rfl
+    | none => simp only [ite_eq_right (hoff q rfl hq)]
+  · rfl
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Per-step the signed-set-augmented trap-sibling embed counter never decreases.** Signed-set
@@ -347,34 +300,9 @@ lemma embedTrapIdxSigImpl_run_step_count_le (pk : PK) (sk : SK) (j : ℕ) (y : R
       ((((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M))
     (hz : z ∈ support ((embedTrapIdxSigImpl psf M Salt pk sk j y t).run s)) :
     s.1.1.2 ≤ z.2.1.1.2 := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [embedTrapIdxSigImpl_run_inl_inl, map_eq_bind_pure_comp] at hz
-          obtain ⟨v, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
-          simp only [Function.comp_apply] at hh
-          obtain rfl := eq_of_mem_support_pure hh
-          rfl
-      | inr q =>
-          rw [embedTrapIdxSigImpl_run_inl_inr] at hz
-          cases hq : s.1.1.1 q with
-          | some v =>
-              rw [hq, support_pure, Set.mem_singleton_iff] at hz
-              subst hz; rfl
-          | none =>
-              rw [hq, map_eq_bind_pure_comp] at hz
-              obtain ⟨v, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
-              simp only [Function.comp_apply, support_pure, Set.mem_singleton_iff] at hh
-              subst hh; split_ifs <;> simp
-  | inr msg =>
-      rw [embedTrapIdxSigImpl_run_inr] at hz
-      obtain ⟨r, -, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
-      obtain ⟨c, -, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
-      rw [map_eq_bind_pure_comp] at hz
-      obtain ⟨x, -, hh⟩ := (mem_support_bind_iff _ _ _).1 hz
-      simp only [Function.comp_apply] at hh
-      obtain rfl := eq_of_mem_support_pure hh; simp
+  refine embedTrapIdxImpl_run_step_count_le psf M Salt pk sk j y t s.1 (Prod.map id Prod.fst z) ?_
+  rw [← embedTrapIdxSigImpl_proj, support_map]
+  exact Set.mem_image_of_mem _ hz
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Post-winner coincidence (signed-set-augmented).** Once the running counter has passed the
@@ -387,22 +315,17 @@ lemma evalDistEq_run_embedTrapIdxSigImpl_eq_embedTrapFreshIdxSig_of_lt (pk : PK)
     ∀ (s : (((Salt × M →ₒ Range).QueryCache × ℕ) × ((Salt × M) → Option ℕ)) × Finset M),
       j < s.1.1.2 →
       ((simulateQ (embedTrapIdxSigImpl psf M Salt pk sk j y) oa).run s) =ᵈ
-        ((simulateQ (embedTrapFreshIdxSigImpl psf M Salt pk sk) oa).run s) := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => intro s _; rfl
-  | query_bind t ob ih =>
-      intro s hs
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
-        id_map, StateT.run_bind]
-      have hstep : (embedTrapIdxSigImpl psf M Salt pk sk j y t).run s =
-          (embedTrapFreshIdxSigImpl psf M Salt pk sk t).run s :=
-        embedTrapIdxSigImpl_run_step_eq_embedTrapFreshIdxSig psf M Salt pk sk j y t s
-          (fun q _ _ => by omega)
-      rw [hstep]
-      refine EvalDistEq.bind_congr_of_support _ (fun p hp => ?_)
-      have hcount : s.1.1.2 ≤ p.2.1.1.2 :=
-        embedTrapIdxSigImpl_run_step_count_le psf M Salt pk sk j y t s p (by rw [hstep]; exact hp)
-      exact ih p.1 p.2 (by omega)
+        ((simulateQ (embedTrapFreshIdxSigImpl psf M Salt pk sk) oa).run s) := fun s hs => by
+  have h := OracleComp.map_run_simulateQ_eq_of_query_map_eq_inv'
+    (embedTrapIdxSigImpl psf M Salt pk sk j y) (embedTrapFreshIdxSigImpl psf M Salt pk sk)
+    (j < ·.1.1.2) id
+    (fun t s hs z hz =>
+      hs.trans_le (embedTrapIdxSigImpl_run_step_count_le psf M Salt pk sk j y t s z hz))
+    (fun t s hs => by
+      simpa using embedTrapIdxSigImpl_run_step_eq_embedTrapFreshIdxSig psf M Salt pk sk j y t s
+        fun _ _ _ => hs.ne') oa s hs
+  simp only [Prod.map_id, id_map, id_eq] at h
+  rw [h]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **The signed-set-augmented GPV Step-2 front-loading lift.** Averaging the signed-set-augmented
@@ -494,15 +417,9 @@ lemma tsum_prEvent_embedTrapFreshIdxSig_mul_eq_frontDraw
       ∑' y : Range, Pr{let x ← ($ᵗ Range : ProbComp Range)}[x = y] *
         ∑' w, Pr{let x ← (simulateQ (embedTrapIdxSigImpl psf M Salt pk sk j y) oa).run s}[
             x = w] * F w := by
-  have hlift := evalDistEq_frontDraw_embedTrapIdxSigImpl_eq_embedTrapFreshSigImpl psf M Salt pk sk j
-    oa s
-  have hF : ∀ w, Pr{let x ← (simulateQ (embedTrapFreshIdxSigImpl psf M Salt pk sk) oa).run s}[
-      x = w] =
-      Pr{let x ← (($ᵗ Range : ProbComp Range) >>= fun y =>
-        (simulateQ (embedTrapIdxSigImpl psf M Salt pk sk j y) oa).run s)}[x = w] :=
-    fun w => (hlift.prEvent_eq (· = w)).symm
-  simp_rw [hF]
-  rw [OracleComp.tsum_prEvent_bind_mul]
+  simp_rw [← OracleComp.tsum_prEvent_bind_mul,
+    ← (evalDistEq_frontDraw_embedTrapIdxSigImpl_eq_embedTrapFreshSigImpl psf M Salt pk sk j
+      oa s).prEvent_eq (· = _)]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Freshness-confined winner-slot cache invariant (state-general form).** On the

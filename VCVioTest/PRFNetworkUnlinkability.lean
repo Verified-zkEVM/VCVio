@@ -31,7 +31,7 @@ def adaptive : UnlinkAdversary Bool (Fin 64) (Fin 64) :=
     | some transcript => queryBind (.inr transcript) fun reply => pure reply.accepts
 
 theorem reader_bound : IsQueryBoundP adaptive (·.isRight) 1 := by
-  change _ ∧ _
+  rw [isQueryBoundP_def]
   constructor
   · decide
   · intro transcript
@@ -40,7 +40,7 @@ theorem reader_bound : IsQueryBoundP adaptive (·.isRight) 1 := by
     · exact ⟨by simp, fun _ => trivial⟩
 
 theorem tag_bound : IsQueryBoundP adaptive (·.isLeft) 1 := by
-  change _ ∧ _
+  rw [isQueryBoundP_def]
   constructor
   · decide
   · intro transcript
@@ -72,7 +72,8 @@ example {K : Type} (prfs : TagReaderPRFs K Bool (Fin 64) (Fin 64) 2)
 example : badExperiment (TagId := Bool) (Nonce := Bool) (Digest := Bool)
     (sessionsPerTag := 0) 0
     (pure true : OracleComp (UnlinkOracleSpec Bool Bool Bool) Bool) = pure false := by
-  rw [badExperiment_eq _ _ (by trivial), simulateQ_pure, StateT.run_pure, map_pure]
+  rw [badExperiment_eq _ _ (OracleComp.isTotalQueryBound_pure _ _), simulateQ_pure,
+    StateT.run_pure, map_pure]
   rfl
 
 example {K : Type} (prfs : TagReaderPRFs K Bool (Fin 64) (Fin 64) 2) :

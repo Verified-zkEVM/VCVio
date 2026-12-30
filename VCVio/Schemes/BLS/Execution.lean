@@ -32,23 +32,15 @@ namespace BLS
 private theorem withFinalHash_hash_bound {M G : Type}
     (oa : OracleComp ((unifSpec + (M →ₒ G)) + (M →ₒ G)) (M × G))
     (qH : ℕ) (hH : oa.IsQueryBoundP (· matches .inl (.inr _)) qH) :
-    (withFinalHash oa).IsQueryBoundP (· matches .inl (.inr _)) (qH + 1) := by
-  apply isQueryBoundP_bind hH
-  intro out _
-  simp only [isQueryBoundP_query_bind_iff, isQueryBoundP_pure]
-  simp
+    (withFinalHash oa).IsQueryBoundP (· matches .inl (.inr _)) (qH + 1) :=
+  isQueryBoundP_bind hH fun out _ => by simp
 
 /-- Final verification adds no signing query. -/
 private theorem withFinalHash_sign_bound {M G : Type}
     (oa : OracleComp ((unifSpec + (M →ₒ G)) + (M →ₒ G)) (M × G))
     (qS : ℕ) (hS : oa.IsQueryBoundP (· matches .inr _) qS) :
-    (withFinalHash oa).IsQueryBoundP (· matches .inr _) qS := by
-  have h : (withFinalHash oa).IsQueryBoundP (· matches .inr _) (qS + 0) := by
-    apply isQueryBoundP_bind hS
-    intro out _
-    simp only [isQueryBoundP_query_bind_iff, isQueryBoundP_pure]
-    simp
-  exact h.mono (Nat.add_zero qS).le
+    (withFinalHash oa).IsQueryBoundP (· matches .inr _) qS :=
+  isQueryBoundP_bind (m := 0) hS fun out _ => by simp
 
 /-- Every final hash answer is represented by a cached entry in the resulting state. -/
 theorem withFinalHash_support_entry {V M G : Type} [DecidableEq M]
@@ -63,12 +55,8 @@ theorem withFinalHash_support_entry {V M G : Type} [DecidableEq M]
   have hi := simulateQ_run_preservesInv _ _ (indexedOracle_preserves_indexInv draw hash sign j)
     oa s hs (out, st) ho
   simp only [simulateQ_spec_query, simulateQ_pure, StateT.run_pure, bind_pure_comp] at hz
-  obtain ⟨w, hw, he⟩ := mem_support_map_peel _ _ hz
-  subst z
-  change w ∈ support ((indexedOracle draw hash sign j (.inl (.inr out.1))).run st) at hw
-  rw [indexedOracle_run_hash] at hw
-  obtain ⟨u, hu, he⟩ := mem_support_map_peel _ _ hw
-  subst w
+  obtain ⟨w, hw, rfl⟩ := mem_support_map_peel _ _ hz
+  obtain ⟨u, hu, rfl⟩ := mem_support_map_peel _ _ hw
   exact ⟨u.1.1, u.1.2, (indexedEntry_support_inv draw j out.1 st hi u hu).2, rfl⟩
 
 /-- The forgery's insertion index lies within the guessed range once the final verification

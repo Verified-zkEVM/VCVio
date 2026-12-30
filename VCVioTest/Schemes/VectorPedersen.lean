@@ -80,7 +80,8 @@ theorem generic_binding_zmod_101 :
   dsimp only
   apply (bindingAdvantage_ofGeneric_le (1 : ZMod 101) one_ne_zero _ 0 ?_).trans
   · norm_num [ZMod.card, Nat.choose, FinEnum.card_fin]
-  · exact ⟨by decide, fun _ => trivial⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => trivial⟩
 
 /-- Two message bases of a uniform setup over `ZMod 101` agree with probability `1/101`. -/
 private theorem prEvent_bases_eq :

@@ -62,40 +62,6 @@ variable [LawfulMonad m]
 private lemma signLoop_queryCountDist_succ
     (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (sk : Wit) (msg : M) (n : ℕ) :
     HasQuery.queryCountDist
-      (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] =>
-        fsAbortSignLoop (m := AddWriterT ℕ m) ids M pk sk msg (n + 1))
-      runtime
-    =
-      (do
-        let attempt ← HasQuery.Program.eval
-          (fun [HasQuery (M × Commit →ₒ Chal) m] =>
-            fsAbortSignAttempt (m := m) ids M pk sk msg)
-          runtime
-        match attempt.2 with
-        | some _ => pure 1
-        | none =>
-            let recCosts :=
-              HasQuery.queryCountDist
-                (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] =>
-                  fsAbortSignLoop (m := AddWriterT ℕ m) ids M pk sk msg n)
-                runtime
-            Nat.succ <$> recCosts) := by
-  rw [HasQuery.queryCountDist, HasQuery.queryCostDist]
-  simp only [fsAbortSignLoop, HasQuery.Program.withAddCost_bind]
-  rw [AddWriterT.costs_def, WriterT.run_bind, signAttempt_run_withUnitCost_eq]
-  simp only [bind_map_left, map_bind, Functor.map_map, toAdd_mul, toAdd_ofAdd]
-  refine bind_congr ?_
-  intro attempt
-  cases attempt.2 with
-  | some z =>
-      simp
-  | none =>
-      simp [HasQuery.queryCountDist, HasQuery.queryCostDist,
-        HasQuery.Program.withAddCost, AddWriterT.costs, add_comm]
-
-private lemma signLoop_queryCountDist_succ_ite
-    (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (sk : Wit) (msg : M) (n : ℕ) :
-    HasQuery.queryCountDist
       (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] ↦
         fsAbortSignLoop (m := AddWriterT ℕ m) ids M pk sk msg (n + 1)) runtime =
       (HasQuery.Program.eval
@@ -106,11 +72,11 @@ private lemma signLoop_queryCountDist_succ_ite
             (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] ↦
               fsAbortSignLoop (m := AddWriterT ℕ m) ids M pk sk msg n) runtime
         else pure 1) := by
-  classical
-  rw [signLoop_queryCountDist_succ]
-  apply bind_congr
-  intro attempt
-  cases attempt.2 <;> simp
+  simp only [fsAbortSignLoop, HasQuery.Program.withAddCost_bind,
+    AddWriterT.costs_def, WriterT.run_bind, signAttempt_run_withUnitCost_eq, bind_map_left,
+    map_bind, Functor.map_map, toAdd_mul, toAdd_ofAdd]
+  refine bind_congr fun ⟨w', oz⟩ => ?_
+  cases oz <;> simp [HasQuery.Program.withAddCost, add_comm]
 
 end
 
@@ -169,11 +135,8 @@ private lemma signLoop_queryTailProbability_succ
           let q ← HasQuery.queryCountDist
             (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] ↦
               fsAbortSignLoop (m := AddWriterT ℕ m) ids M pk sk msg n) runtime}[i < q] := by
-  classical
-  rw [signLoop_queryCountDist_succ, signAttemptAbortProbability_eq_prEvent]
-  apply prEvent_bind_eq_mul_of_ite
-  intro attempt
-  cases attempt.2 <;> simp
+  rw [signLoop_queryCountDist_succ, prEvent_bind_ite, signAttemptAbortProbability_eq_prEvent]
+  simp
 
 /-- A lossless abort observation makes the bounded signing loop's query-count measure lossless.
 Only the finite observation is measured; commitments and responses need no measurable spaces. -/
@@ -195,7 +158,7 @@ instance isProbabilityMeasure_signLoop_queryCountDist
           (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] ↦
             fsAbortSignLoop (m := AddWriterT ℕ m) ids M pk sk msg n) runtime)
         Measurable.of_discrete
-      rw [signLoop_queryCountDist_succ_ite]
+      rw [signLoop_queryCountDist_succ]
       apply evalDist.isProbabilityMeasure_bind_ite
 
 private lemma signLoop_queryTailProbability_zero
@@ -205,18 +168,10 @@ private lemma signLoop_queryTailProbability_zero
       let q ← HasQuery.queryCountDist
         (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] ↦
           fsAbortSignLoop (m := AddWriterT ℕ m) ids M pk sk msg (n + 1)) runtime}[0 < q] = 1 := by
-  rw [prEvent_eq_evalDist_of_discrete]
-  have hzero : 𝒟[HasQuery.queryCountDist
-      (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] ↦
-        fsAbortSignLoop (m := AddWriterT ℕ m) ids M pk sk msg (n + 1)) runtime] {0} = 0 := by
-    rw [← prEvent_eq_evalDist_singleton, signLoop_queryCountDist_succ_ite,
-      prEvent_bind_ite]
-    simp only [prEvent_map, Nat.succ_ne_zero, prEvent_false, mul_zero, zero_add]
-    simp
-  have hset : {q : ℕ | 0 < q} = ({0} : Set ℕ)ᶜ := by ext q; simp [Nat.pos_iff_ne_zero]
-  rw [hset, MeasureTheory.measure_compl (measurableSet_singleton 0)
-    (by rw [hzero]; exact ENNReal.zero_ne_top), hzero, MeasureTheory.measure_univ]
-  exact tsub_zero 1
+  rw [signLoop_queryCountDist_succ, prEvent_bind_ite]
+  simp only [prEvent_map, Nat.succ_pos, prEvent_true_eq_evalDist_apply_univ,
+    MeasureTheory.measure_univ, prEvent_pure, ite_true, mul_one]
+  exact (prEvent_add_prEvent_not _ _).trans MeasureTheory.measure_univ
 
 private theorem signLoop_queryTailProbability_eq_probNonePrefix
     (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (sk : Wit) (msg : M)
@@ -253,8 +208,7 @@ theorem sign_abortPrefixProbability_eq_signAttemptAbortProbability_pow
       simp [signAttemptAbortProbability, HasQuery.Program.eval, fsAbortSignLoop]
   | i + 1 => by
       rw [signLoop_probNone_succ,
-        sign_abortPrefixProbability_eq_signAttemptAbortProbability_pow
-          (runtime := runtime) (pk := pk) (sk := sk) (msg := msg) i,
+        sign_abortPrefixProbability_eq_signAttemptAbortProbability_pow runtime pk sk msg i,
         pow_succ']
 
 section schemeCost
@@ -281,9 +235,7 @@ theorem sign_queryTailProbability_eq_probAllFirstAttemptsAbort
             fsAbortSignLoop (m := m) ids M pk sk msg i)
           runtime}[sig = none] := by
   obtain ⟨extra, rfl⟩ := Nat.exists_eq_add_of_lt hi
-  exact signLoop_queryTailProbability_eq_probNonePrefix
-    (ids := ids) (M := M) (runtime := runtime) (pk := pk) (sk := sk) (msg := msg)
-    (i := i) (extra := extra)
+  exact signLoop_queryTailProbability_eq_probNonePrefix ids M runtime pk sk msg i extra
 
 /-- The probability that signing makes more than `i` oracle queries is the `i`-th power of the
 single-attempt abort probability, as long as `i < maxAttempts`. -/
@@ -296,12 +248,9 @@ theorem sign_queryTailProbability_eq_signAttemptAbortProbability_pow
         (fun [HasQuery (M × Commit →ₒ Chal) (AddWriterT ℕ m)] =>
           (FiatShamirWithAbort ids hr M maxAttempts).sign pk sk msg)
         runtime}[i < q] =
-      (signAttemptAbortProbability (ids := ids) (M := M) runtime pk sk msg) ^ i := by
-  rw [sign_queryTailProbability_eq_probAllFirstAttemptsAbort
-    (ids := ids) (M := M) (runtime := runtime) (pk := pk) (sk := sk) (msg := msg)
-    (hr := hr) (hi := hi)]
-  exact sign_abortPrefixProbability_eq_signAttemptAbortProbability_pow
-    (ids := ids) (M := M) runtime pk sk msg i
+      (signAttemptAbortProbability (ids := ids) (M := M) runtime pk sk msg) ^ i :=
+  (sign_queryTailProbability_eq_probAllFirstAttemptsAbort ids M hr runtime pk sk msg hi).trans
+    (sign_abortPrefixProbability_eq_signAttemptAbortProbability_pow ids M runtime pk sk msg i)
 
 /-- Once `i` reaches `maxAttempts`, the signer never makes more than `i` queries, so the tail
 event has probability zero. -/
@@ -339,14 +288,12 @@ theorem sign_expectedQueries_eq_sum_abortPrefixProbabilities
             (fun [HasQuery (M × Commit →ₒ Chal) m] =>
               fsAbortSignLoop (m := m) ids M pk sk msg i)
             runtime}[sig = none] := by
-  rw [HasQuery.expectedQueries_eq_tsum_tail_probs]
-  rw [tsum_eq_sum (s := Finset.range maxAttempts) (fun i hi ↦
-    sign_queryTailProbability_eq_zero_of_le ids M hr runtime pk sk msg
-      (Nat.le_of_not_lt (by simpa only [Finset.mem_range] using hi)))]
+  rw [HasQuery.expectedQueries_eq_tsum_tail_probs, tsum_eq_sum (s := Finset.range maxAttempts)
+    fun i hi ↦ sign_queryTailProbability_eq_zero_of_le ids M hr runtime pk sk msg
+      (by simpa using hi)]
   exact Finset.sum_congr rfl fun i hi =>
-    sign_queryTailProbability_eq_probAllFirstAttemptsAbort
-      (ids := ids) (hr := hr) (M := M) (runtime := runtime) (pk := pk) (sk := sk)
-      (msg := msg) (hi := Finset.mem_range.mp hi)
+    sign_queryTailProbability_eq_probAllFirstAttemptsAbort ids M hr runtime pk sk msg
+      (Finset.mem_range.mp hi)
 
 /-- The expected number of signing queries is the finite geometric sum of the one-step abort
 probability. -/
@@ -359,8 +306,7 @@ theorem sign_expectedQueries_eq_sum_signAttemptAbortProbability_powers
     ] =
       ∑ i ∈ Finset.range maxAttempts,
         (signAttemptAbortProbability (ids := ids) (M := M) runtime pk sk msg) ^ i := by
-  rw [sign_expectedQueries_eq_sum_abortPrefixProbabilities (ids := ids) (hr := hr) (M := M)
-    (runtime := runtime) (pk := pk) (sk := sk) (msg := msg) (maxAttempts := maxAttempts)]
+  rw [sign_expectedQueries_eq_sum_abortPrefixProbabilities]
   exact Finset.sum_congr rfl fun i _ =>
     sign_abortPrefixProbability_eq_signAttemptAbortProbability_pow ids M runtime pk sk msg i
 
@@ -399,9 +345,8 @@ theorem sign_expectedQueries_le_tsum_signAttemptAbortProbability_powers
     ] ≤
       ∑' i : ℕ, (signAttemptAbortProbability (ids := ids) (M := M) runtime pk sk msg) ^ i :=
   HasQuery.expectedQueries_le_tsum_of_tail_probs_le _ runtime fun i ↦
-    sign_queryTailProbability_le_signAttemptAbortProbability_pow
-      (ids := ids) (hr := hr) (M := M) (runtime := runtime) (pk := pk) (sk := sk)
-      (msg := msg) (i := i) (maxAttempts := maxAttempts)
+    sign_queryTailProbability_le_signAttemptAbortProbability_pow ids M hr runtime pk sk msg i
+      maxAttempts
 
 /-- If the single-attempt abort probability is bounded by `q`, then the expected number of signing
 queries is bounded by the corresponding geometric series. -/
@@ -412,16 +357,10 @@ theorem sign_expectedQueries_le_geometric_of_signAttemptAbortProbability_le
     ExpectedQueries[
       (FiatShamirWithAbort ids hr M maxAttempts).sign pk sk msg in runtime
     ] ≤
-      (1 - q)⁻¹ := by
-  calc
-    ExpectedQueries[
-      (FiatShamirWithAbort ids hr M maxAttempts).sign pk sk msg in runtime
-    ] ≤
-      ∑' i : ℕ, (signAttemptAbortProbability (ids := ids) (M := M) runtime pk sk msg) ^ i :=
-      sign_expectedQueries_le_tsum_signAttemptAbortProbability_powers ids M hr runtime pk sk msg
-        maxAttempts
-    _ ≤ ∑' i : ℕ, q ^ i := by gcongr
-    _ = (1 - q)⁻¹ := ENNReal.tsum_geometric q
+      (1 - q)⁻¹ :=
+  (sign_expectedQueries_le_tsum_signAttemptAbortProbability_powers ids M hr runtime pk sk msg
+    maxAttempts).trans <|
+      (tsum_le_tsum fun _ ↦ by gcongr).trans_eq (ENNReal.tsum_geometric q)
 
 /-- Specializing the geometric upper bound to the actual one-step abort probability yields the
 canonical infinite geometric upper bound on expected query count. -/
@@ -451,9 +390,7 @@ theorem verify_expectedQueryCost_eq
       | none => val 0
       | some (w', _) => val (costFn (msg, w')) := by
   cases sig with
-  | none =>
-      simpa only [HasQuery.expectedQueryCost, HasQuery.Program.withAddCost,
-        FiatShamirWithAbort] using (AddWriterT.expectedCost_pure false val hval)
+  | none => exact AddWriterT.expectedCost_pure false val hval
   | some sig =>
       apply HasQuery.expectedQueryCost_eq_of_usesCostExactly (hval := hval)
       simp [HasQuery.UsesCostExactly, AddWriterT.hasCost_iff, FiatShamirWithAbort,

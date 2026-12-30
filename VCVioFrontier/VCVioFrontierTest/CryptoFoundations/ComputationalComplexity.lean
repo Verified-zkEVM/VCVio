@@ -59,12 +59,12 @@ def encInput : Input (fun _ => Unit) ↪ List Bool :=
 
 /-- The result is the security parameter and a bit. -/
 def encOutput : Output (fun _ => Bool) ↪ List Bool :=
-  encOfEquiv (Equiv.sigmaEquivProd ℕ Bool) (encPair encUnary encBool)
+  encOfEquiv (Equiv.sigmaEquivProd ℕ Bool) (encProd encUnary encBool)
 
 /-- An answer is the security parameter of its query and a bit. -/
 def encAnswer : coins.toPFunctor.Idx ↪ List Bool :=
   encOfEquiv ⟨fun index => (index.1.1, index.2), fun pair => ⟨⟨pair.1, ()⟩, pair.2⟩,
-    fun _ => rfl, fun _ => rfl⟩ (encPair encUnary encBool)
+    fun _ => rfl, fun _ => rfl⟩ (encProd encUnary encBool)
 
 /-- The boundary of the packed family. -/
 abbrev boundary : Boundary multiTapePolyTime coins.toPFunctor (Input fun _ => Unit)
@@ -77,7 +77,7 @@ theorem computableInPolyTime_parameter :
 
 theorem computableInPolyTime_answer :
     ComputableInPolyTime (fun index : coins.toPFunctor.Idx => (index.1.1, (index.2 : Bool)))
-      encAnswer (encPair encUnary encBool) :=
+      encAnswer (encProd encUnary encBool) :=
   (ComputableInPolyTime.id' (encIn := encAnswer)).of_enc_eq fun _ => rfl
 
 theorem computableInPolyTime_query :
@@ -122,12 +122,12 @@ theorem isPolyRealizableWithSilentOn_flipParity :
       (fun n t answer => answer ∈ (Cslib.ProbComp.eval (fairCoins.toHandler ⟨n, t⟩)).support)
       (fun _ => Set.univ) flipParity := by
   let parityBoundary := boundary.withOut encBool
-  let stepBoundary := parityBoundary.withInput (encPair encInput encBool)
+  let stepBoundary := parityBoundary.withInput (encProd encInput encBool)
   have hanswer : ComputableInPolyTime
       (fun x : (Input (fun _ => Unit) × Bool) × coins.toPFunctor.Idx => xor x.1.2 x.2.2)
-      (encPair (encPair encInput encBool) encAnswer) encBool :=
+      (encProd (encProd encInput encBool) encAnswer) encBool :=
     (ComputableInPolyTime.of_finite (fun pair : Bool × Bool => xor pair.1 pair.2)
-      (encIn := encPair encBool encBool)).comp
+      (encIn := encProd encBool encBool)).comp
         (((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)).prod
           (computableInPolyTime_flip.comp (ComputableInPolyTime.snd _ _)))
   have hstep := (isPolyRealizableOn_call (bd := stepBoundary) (s := Set.univ)
@@ -148,7 +148,7 @@ theorem isPolyRealizableWithSilentOn_flipParity :
       simp⟩
   have htag : ComputableInPolyTime
       (fun pair : Bool × Input (fun _ => Unit) => (⟨pair.2.1, pair.1⟩ : Output fun _ => Bool))
-      (encPair encBool encInput) encOutput :=
+      (encProd encBool encInput) encOutput :=
     ((computableInPolyTime_parameter.comp (ComputableInPolyTime.snd _ _)).prod
       (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ => rfl
   refine ((hloop.bindWith (outRep := encOutput) (next := fun input parity => pure ⟨input.1, parity⟩)

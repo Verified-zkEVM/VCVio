@@ -41,8 +41,7 @@ variable {m : Type → Type v} [Monad m] {PP M E : Type*} {R : Type} {n radix : 
 /-- Every `ProbComp` is lossless in the canonical runtime. -/
 theorem losslessSampler_probComp {α : Type} (oa : ProbComp α) :
     LosslessSampler ProbCompRuntime.probComp oa := by
-  unfold LosslessSampler
-  simp
+  simp [LosslessSampler]
 
 /-- Uniform finite sampling is lossless and assigns each element inverse-cardinality mass. -/
 @[expose] def UniformSampler (runtime : ProbCompRuntime m) {α : Type} [Fintype α]
@@ -106,11 +105,7 @@ theorem errorAtMost_uniformSample_iff [SampleableType R]
 theorem uniformErrorAtMost_uniformSample_iff [Fintype R] [SampleableType R]
     (enc : IncomparableEncoding PP M R E n radix) (δ : ℝ≥0∞) :
     enc.UniformErrorAtMost ProbCompRuntime.probComp ($ᵗ R) δ ↔
-      enc.CanonicalErrorAtMost δ := by
-  constructor
-  · intro h
-    exact (enc.errorAtMost_uniformSample_iff δ).1 h.2
-  · intro h
-    exact ⟨uniformSampler_uniformSample R, (enc.errorAtMost_uniformSample_iff δ).2 h⟩
+      enc.CanonicalErrorAtMost δ :=
+  (and_iff_right (uniformSampler_uniformSample R)).trans (enc.errorAtMost_uniformSample_iff δ)
 
 end IncomparableEncoding

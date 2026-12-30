@@ -165,7 +165,8 @@ def main : IO Unit := do
   do
     let seed : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => i.toUInt8
     let seedBA := vectorToByteArray seed
-    let (pkRef, skRef) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA
+    let (pkRef, skRef) ← requireNative "mldsa65KeypairInternal"
+      (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA)
     check st "mldsa-native keygen sizes" (pkRef.size == 1952 && skRef.size == 4032)
     let (pk, sk) := keyGenFromSeed mldsa65 mldsa65Primitives nttOps seed
     let pkB := serializePK65 pk
@@ -182,11 +183,13 @@ def main : IO Unit := do
   do
     let seed : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => i.toUInt8
     let seedBA := vectorToByteArray seed
-    let (pkRef, skRef) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA
+    let (pkRef, skRef) ← requireNative "mldsa65KeypairInternal"
+      (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA)
     let (pk, sk) := keyGenFromSeed mldsa65 mldsa65Primitives nttOps seed
     let msg : ByteArray := ⟨#[0x48, 0x65, 0x6C, 0x6C, 0x6F]⟩  -- "Hello"
     let rndZero : ByteArray := ⟨Array.replicate 32 0⟩
-    let sigRef := MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero
+    let sigRef ← requireNative "mldsa65SignInternal"
+      (MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero)
     check st "mldsa-native sign produces 3309-byte sig" (sigRef.size == 3309)
     let verRef := MLDSA.Concrete.FFI.mldsa65VerifyInternal pkRef msg sigRef
     check st "mldsa-native verify accepts valid sig" (verRef == 1)
@@ -210,7 +213,8 @@ def main : IO Unit := do
   do
     let seed : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => (0xFF - i).toUInt8
     let seedBA := vectorToByteArray seed
-    let (pkRef, skRef) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA
+    let (pkRef, skRef) ← requireNative "mldsa65KeypairInternal"
+      (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA)
     let (pk, sk) := keyGenFromSeed mldsa65 mldsa65Primitives nttOps seed
     let pkB := serializePK65 pk
     let skB := serializeSK65 sk
@@ -224,11 +228,13 @@ def main : IO Unit := do
   do
     let seed : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => (i * 3).toUInt8
     let seedBA := vectorToByteArray seed
-    let (pkRef, skRef) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA
+    let (pkRef, skRef) ← requireNative "mldsa65KeypairInternal"
+      (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA)
     let (pk, sk) := keyGenFromSeed mldsa65 mldsa65Primitives nttOps seed
     let msg : ByteArray := ⟨#[0x54, 0x65, 0x73, 0x74]⟩  -- "Test"
     let rndZero : ByteArray := ⟨Array.replicate 32 0⟩
-    let sigRef := MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero
+    let sigRef ← requireNative "mldsa65SignInternal"
+      (MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero)
     let corruptedSig := sigRef.set! 0 (sigRef[0]! ^^^ 0xFF)
     let verCorruptRef := MLDSA.Concrete.FFI.mldsa65VerifyInternal pkRef msg corruptedSig
     check st "mldsa-native rejects corrupted sig" (verCorruptRef == 0)
@@ -267,7 +273,8 @@ def main : IO Unit := do
       check st s!"tcId={vec.tcId} pk first 32 bytes match ACVP"
         (pkFirst32 == pkExpFirst32)
         s!"got={toHex pkFirst32 32} exp={toHex pkExpFirst32 32}"
-      let (pkRef, _skRef) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA
+      let (pkRef, _skRef) ← requireNative "mldsa65KeypairInternal"
+        (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA)
       check st s!"tcId={vec.tcId} pk: Lean = mldsa-native" (pkB == pkRef)
   IO.println ""
   -- ── 14. ML-DSA-44 and ML-DSA-87: Lean vs native ──────
@@ -276,7 +283,8 @@ def main : IO Unit := do
     let seed44 : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => (i * 11 % 256).toUInt8
     let seedBA44 := vectorToByteArray seed44
     let (pk44, sk44) := keyGenFromSeed mldsa44 mldsa44Primitives nttOps seed44
-    let (pkRef44, skRef44) := MLDSA.Concrete.FFI.mldsa44KeypairInternal seedBA44
+    let (pkRef44, skRef44) ← requireNative "mldsa44KeypairInternal"
+      (MLDSA.Concrete.FFI.mldsa44KeypairInternal seedBA44)
     let enc44 := mldsa44Encoding
     let pkB44 : ByteArray := enc44.pkEncode pk44.rho pk44.t1
     let skB44 : ByteArray := enc44.skEncode sk44.rho sk44.key sk44.tr sk44.s1 sk44.s2 sk44.t0
@@ -284,7 +292,8 @@ def main : IO Unit := do
     check st "ML-DSA-44 sk: Lean = native" (skB44 == skRef44)
     let msg44 : ByteArray := ⟨#[0x41, 0x42, 0x43]⟩
     let rndZero : ByteArray := ⟨Array.replicate 32 0⟩
-    let sigRef44 := MLDSA.Concrete.FFI.mldsa44SignInternal skRef44 msg44 rndZero
+    let sigRef44 ← requireNative "mldsa44SignInternal"
+      (MLDSA.Concrete.FFI.mldsa44SignInternal skRef44 msg44 rndZero)
     let mu44 := mldsa44Primitives.hashMessage sk44.tr msg44.toList
     let rnd44 : Bytes 32 := Vector.ofFn fun _ => (0 : UInt8)
     let rhoDP44 := mldsa44Primitives.hashPrivateSeed sk44.key rnd44 mu44
@@ -303,14 +312,16 @@ def main : IO Unit := do
     let seed87 : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => (0xFF - (i * 9 % 256)).toUInt8
     let seedBA87 := vectorToByteArray seed87
     let (pk87, sk87) := keyGenFromSeed mldsa87 mldsa87Primitives nttOps seed87
-    let (pkRef87, skRef87) := MLDSA.Concrete.FFI.mldsa87KeypairInternal seedBA87
+    let (pkRef87, skRef87) ← requireNative "mldsa87KeypairInternal"
+      (MLDSA.Concrete.FFI.mldsa87KeypairInternal seedBA87)
     let enc87 := mldsa87Encoding
     let pkB87 : ByteArray := enc87.pkEncode pk87.rho pk87.t1
     let skB87 : ByteArray := enc87.skEncode sk87.rho sk87.key sk87.tr sk87.s1 sk87.s2 sk87.t0
     check st "ML-DSA-87 pk: Lean = native" (pkB87 == pkRef87)
     check st "ML-DSA-87 sk: Lean = native" (skB87 == skRef87)
     let msg87 : ByteArray := ⟨#[0x58, 0x59, 0x5A]⟩
-    let sigRef87 := MLDSA.Concrete.FFI.mldsa87SignInternal skRef87 msg87 rndZero
+    let sigRef87 ← requireNative "mldsa87SignInternal"
+      (MLDSA.Concrete.FFI.mldsa87SignInternal skRef87 msg87 rndZero)
     let mu87 := mldsa87Primitives.hashMessage sk87.tr msg87.toList
     let rnd87 : Bytes 32 := Vector.ofFn fun _ => (0 : UInt8)
     let rhoDP87 := mldsa87Primitives.hashPrivateSeed sk87.key rnd87 mu87
@@ -334,10 +345,12 @@ def main : IO Unit := do
       let seedBA := parseHex vec.seed
       let seed : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => seedBA[i]!
       let msgBA := parseHex vec.message
-      let (pkRef, skRef) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA
+      let (pkRef, skRef) ← requireNative "mldsa65KeypairInternal"
+        (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA)
       let (pk, sk) := keyGenFromSeed mldsa65 mldsa65Primitives nttOps seed
       let rndZero : ByteArray := ⟨Array.replicate 32 0⟩
-      let sigRef := MLDSA.Concrete.FFI.mldsa65SignInternal skRef msgBA rndZero
+      let sigRef ← requireNative "mldsa65SignInternal"
+        (MLDSA.Concrete.FFI.mldsa65SignInternal skRef msgBA rndZero)
       check st s!"sigGen tcId={vec.tcId} native sig size = 3309" (sigRef.size == 3309)
       let mu := mldsa65Primitives.hashMessage sk.tr msgBA.toList
       let rnd : Bytes 32 := Vector.ofFn fun _ => 0
@@ -361,10 +374,12 @@ def main : IO Unit := do
     let seed : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => (i * 7 + 3).toUInt8
     let seedBA := vectorToByteArray seed
     let (pk, sk) := keyGenFromSeed mldsa65 mldsa65Primitives nttOps seed
-    let (pkRef, skRef) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA
+    let (pkRef, skRef) ← requireNative "mldsa65KeypairInternal"
+      (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA)
     let msg : ByteArray := ⟨#[0x43, 0x72, 0x6F, 0x73, 0x73]⟩
     let rndZero : ByteArray := ⟨Array.replicate 32 0⟩
-    let sigNative := MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero
+    let sigNative ← requireNative "mldsa65SignInternal"
+      (MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero)
     let verNativeByNative := MLDSA.Concrete.FFI.mldsa65VerifyInternal pkRef msg sigNative
     check st "native-signed, native-verified" (verNativeByNative == 1)
     let enc := mldsa65Encoding
@@ -418,13 +433,15 @@ def main : IO Unit := do
       let msg := msgs[i]!
       let seedBA := vectorToByteArray seed
       let (pk, sk) := keyGenFromSeed mldsa65 mldsa65Primitives nttOps seed
-      let (pkRef, skRef) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA
+      let (pkRef, skRef) ← requireNative "mldsa65KeypairInternal"
+        (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA)
       let pkB := serializePK65 pk
       let skB := serializeSK65 sk
       check st s!"batch[{i}] pk: Lean = native" (pkB == pkRef)
       check st s!"batch[{i}] sk: Lean = native" (skB == skRef)
       let rndZero : ByteArray := ⟨Array.replicate 32 0⟩
-      let sigRef := MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero
+      let sigRef ← requireNative "mldsa65SignInternal"
+        (MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero)
       let mu := mldsa65Primitives.hashMessage sk.tr msg.toList
       let rnd : Bytes 32 := Vector.ofFn fun _ => 0
       let rhoDP := mldsa65Primitives.hashPrivateSeed sk.key rnd mu
@@ -446,10 +463,12 @@ def main : IO Unit := do
     let seed : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => (i * 11 + 5).toUInt8
     let seedBA := vectorToByteArray seed
     let (pk, sk) := keyGenFromSeed mldsa65 mldsa65Primitives nttOps seed
-    let (pkRef, skRef) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA
+    let (pkRef, skRef) ← requireNative "mldsa65KeypairInternal"
+      (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA)
     let rndZero : ByteArray := ⟨Array.replicate 32 0⟩
     let longMsg := ByteArray.mk (Array.replicate 10000 0xAB)
-    let sigRefLong := MLDSA.Concrete.FFI.mldsa65SignInternal skRef longMsg rndZero
+    let sigRefLong ← requireNative "mldsa65SignInternal"
+      (MLDSA.Concrete.FFI.mldsa65SignInternal skRef longMsg rndZero)
     let muLong := mldsa65Primitives.hashMessage sk.tr longMsg.toList
     let rnd : Bytes 32 := Vector.ofFn fun _ => 0
     let rhoDPLong := mldsa65Primitives.hashPrivateSeed sk.key rnd muLong
@@ -467,9 +486,11 @@ def main : IO Unit := do
     let seed2 : Bytes 32 := Vector.ofFn fun ⟨i, _⟩ => (i * 19 + 7).toUInt8
     let seedBA2 := vectorToByteArray seed2
     let (pk2, _sk2) := keyGenFromSeed mldsa65 mldsa65Primitives nttOps seed2
-    let (pkRef2, _skRef2) := MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA2
+    let (pkRef2, _skRef2) ← requireNative "mldsa65KeypairInternal"
+      (MLDSA.Concrete.FFI.mldsa65KeypairInternal seedBA2)
     let msg : ByteArray := ⟨#[0x57, 0x72, 0x6F, 0x6E, 0x67]⟩
-    let sigRef := MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero
+    let sigRef ← requireNative "mldsa65SignInternal"
+      (MLDSA.Concrete.FFI.mldsa65SignInternal skRef msg rndZero)
     let verWrongKeyNative := MLDSA.Concrete.FFI.mldsa65VerifyInternal pkRef2 msg sigRef
     check st "wrong key: native rejects" (verWrongKeyNative == 0)
     let enc := mldsa65Encoding
@@ -501,6 +522,24 @@ def main : IO Unit := do
       let leanVerCorruptMsg :=
         fipsVerify mldsa65 mldsa65Primitives nttOps pk corruptedMsg.toList origSig
       check st "corrupted msg: Lean rejects" (!leanVerCorruptMsg)
+  IO.println ""
+  -- ── 19. Inputs the native backend must reject ─────────
+  -- Each wrapper checks its input lengths before it calls the backend. These cases have a wrong
+  -- length, so they do not reach the backend's return code.
+  IO.println "19. Inputs the native backend must reject"
+  for (name, keypair, sign) in [
+      ("65", MLDSA.Concrete.FFI.mldsa65KeypairInternal, MLDSA.Concrete.FFI.mldsa65SignInternal),
+      ("44", MLDSA.Concrete.FFI.mldsa44KeypairInternal, MLDSA.Concrete.FFI.mldsa44SignInternal),
+      ("87", MLDSA.Concrete.FFI.mldsa87KeypairInternal, MLDSA.Concrete.FFI.mldsa87SignInternal)] do
+    let seed : ByteArray := ⟨Array.ofFn fun (i : Fin 32) => i.val.toUInt8⟩
+    let rnd : ByteArray := ⟨Array.replicate 32 0⟩
+    let msg : ByteArray := ⟨#[0x61, 0x62, 0x63]⟩
+    let (_, sk) ← requireNative s!"ML-DSA-{name} keygen" (keypair seed)
+    check st s!"ML-DSA-{name} sign: valid inputs accepted" (sign sk msg rnd).isSome
+    check st s!"ML-DSA-{name} keygen: 31-byte seed rejected" (keypair (seed.extract 0 31)).isNone
+    check st s!"ML-DSA-{name} sign: truncated sk rejected"
+      (sign (sk.extract 0 (sk.size - 1)) msg rnd).isNone
+    check st s!"ML-DSA-{name} sign: 31-byte rnd rejected" (sign sk msg (rnd.extract 0 31)).isNone
   IO.println ""
   let s ← st.get
   IO.println s!"=== {s.passed} passed, {s.failed} failed ==="

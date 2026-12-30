@@ -82,61 +82,18 @@ theorem derivative_occupiedPolynomialFrom :
   rw [← hasseDeriv_one, hasseDeriv_occupiedPolynomialFrom]
   simp [expectedNewQueryCharge, newQueryCharge, lintegral_evalDist_eq_tsum]
 
-/-- The final cache contains the initial entries and all the logged keys. Its
-size increases by the number of distinct newly sampled keys. -/
-theorem cache_of_loggedRun {z} (hz : z ∈ support (randomOracleLoggedRun p c)) :
-    z.2.enncard = c.enncard + (newQueryKeys c z.1.2).card ∧
-    ∀ i, z.2 i = none ↔ c i = none ∧ i ∉ freshKeysOfLog z.1.2 := by
-  induction p using OracleComp.inductionOn generalizing c z with
-  | pure x =>
-    simp [randomOracleLoggedRun] at hz
-    subst z
-    simp [newQueryKeys]
-  | query_bind t f ih =>
-    rw [randomOracleLoggedRun_bind, mem_support_bind_iff] at hz
-    obtain ⟨x, hx, hz⟩ := hz
-    rw [support_map] at hz
-    obtain ⟨y, hy, rfl⟩ := hz
-    cases t with
-    | inl n =>
-      rw [randomOracleLoggedRun_uniformQuery, support_map] at hx
-      obtain ⟨u, _, rfl⟩ := hx
-      exact ih u c hy
-    | inr t =>
-      rw [randomOracleLoggedRun_hashQuery, support_map] at hx
-      obtain ⟨⟨u, d⟩, h, rfl⟩ := hx
-      obtain ⟨hcard, hkeys⟩ := ih u d hy
-      rw [randomOracle.run_eq] at h
-      cases ht : c t with
-      | some v =>
-        simp only [ht, MonadAttach.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h
-        obtain ⟨_, hd⟩ := h
-        subst d
-        have e : newQueryKeys c (⟨t, u⟩ :: y.1.2) = newQueryKeys c y.1.2 := by
-          ext i
-          by_cases he : i = t <;> simp [he, ht]
-        simp only [List.singleton_append, e, hcard, true_and, freshKeysOfLog_cons, hkeys]
-        intro i
-        by_cases he : i = t
-        · subst i; simp [ht]
-        · simp [he]
-      | none =>
-        simp only [ht, bind_pure_comp, MonadAttach.support_map, support_uniformSample,
-          Set.image_univ, Set.mem_range, Prod.mk.injEq, exists_eq_left] at h
-        subst d
-        have e : newQueryKeys c (⟨t, u⟩ :: y.1.2) =
-            insert t (newQueryKeys (c.cacheQuery t u) y.1.2) := by
-          ext i
-          by_cases he : i = t <;> simp [he, ht]
-        constructor
-        · simp only [List.singleton_append, e, hcard, QueryCache.enncard_cacheQuery c t u ht,
-            Finset.card_insert_of_notMem (by simp : t ∉ newQueryKeys (c.cacheQuery t u) y.1.2),
-            Nat.cast_add, Nat.cast_one]
-          ac_rfl
-        · intro i
-          by_cases he : i = t
-          · subst i; simp [hkeys]
-          · simp [hkeys, he, and_comm]
+/-- A logged random-oracle run adds one cache entry for each distinct new key. -/
+theorem enncard_of_mem_support_randomOracleLoggedRun {p : OracleComp (unifSpec + ofFn R) α}
+    {c : (ofFn R).QueryCache} {z} (hz : z ∈ support (randomOracleLoggedRun p c)) :
+    z.2.enncard = c.enncard + (newQueryKeys c z.1.2).card := by
+  have hset : {t | z.2 t ≠ none} = {t | c t ≠ none} ∪ newQueryKeys c z.1.2 := by
+    ext t
+    simp only [Set.mem_ofPred_eq, cache_ne_none_iff_of_mem_support_randomOracleLoggedRun hz,
+      Set.mem_union, Finset.mem_coe, mem_newQueryKeys]
+    tauto
+  rw [QueryCache.enncard_eq_encard, hset, Set.encard_union_eq, ENat.toENNReal_add,
+    ← QueryCache.enncard_eq_encard, Set.encard_coe_eq_coe_finsetCard, ENat.toENNReal_coe]
+  exact Set.disjoint_left.mpr fun t ht hn => ht ((mem_newQueryKeys ..).mp hn).2
 
 /-- On a finite domain, count the populated entries by filtering the addresses. -/
 @[expose] def occupied [Fintype D] (d : (ofFn R).QueryCache) : Finset D :=
@@ -145,17 +102,14 @@ theorem cache_of_loggedRun {z} (hz : z ∈ support (randomOracleLoggedRun p c)) 
 /-- For a finite table, the log count is the increase in cache size. -/
 theorem card_newQueryKeys_eq [Fintype D] {z} (h : z ∈ support (randomOracleLoggedRun p c)) :
     (newQueryKeys c z.1.2).card = (occupied z.2).card - (occupied c).card := by
-  have hk := (cache_of_loggedRun p c h).2
+  have hk := cache_ne_none_iff_of_mem_support_randomOracleLoggedRun h
   have eq : newQueryKeys c z.1.2 = occupied z.2 \ occupied c := by
     ext i
     simp only [mem_newQueryKeys, Finset.mem_sdiff, occupied, Finset.mem_filter,
-      Finset.mem_univ, true_and, Option.isSome_iff_ne_none, ne_eq, hk]
+      Finset.mem_univ, true_and, Option.isSome_iff_ne_none, hk]
     tauto
-  rw [eq, Finset.card_sdiff_of_subset]
-  intro i hi
-  simp only [occupied, Finset.mem_filter, Finset.mem_univ, true_and,
-    Option.isSome_iff_ne_none, ne_eq, hk] at hi ⊢
-  tauto
+  rw [eq, Finset.card_sdiff_of_subset fun i hi => ?_]
+  simp_all [occupied, Option.isSome_iff_ne_none]
 
 /-- Summing by final cache gives the same polynomial when both types are finite. -/
 theorem occupiedPolynomial_eq_countWith [Fintype D] :
@@ -175,8 +129,8 @@ theorem occupiedPolynomial_eq_countWith [Fintype D] :
     rw [card_newQueryKeys_eq p ∅ hz]
     simp [occupied]
   rw [h, prEvent_eq_tsum_ite, tsum_fintype]
-  simp only [PFunctor.countWith_ofArity, finsetSum_coeff, coeff_monomial,
-    Finsupp.single_apply]
+  simp only [PFunctor.countWith_ofArity, finsetSum_coeff, coeff_monomial, Finsupp.single_apply,
+    eq_comm (a := n)]
 
 /-- Each reply type has at least N values. Repeated reads and private draws add no pairs. -/
 theorem prEvent_romImpl_collision_le_hasseDeriv_of_card {N : ℕ}
@@ -188,7 +142,7 @@ theorem prEvent_romImpl_collision_le_hasseDeriv_of_card {N : ℕ}
     hasseDeriv_occupiedPolynomialFrom, ENNReal.div_eq_inv_mul, ← ENNReal.tsum_mul_left]
   refine tsum_congr fun z => ?_
   by_cases hz : z ∈ support (randomOracleLoggedRun p ∅)
-  · have hc := (cache_of_loggedRun p ∅ hz).1
+  · have hc := enncard_of_mem_support_randomOracleLoggedRun hz
     rw [QueryCache.enncard_empty, zero_add] at hc
     rw [pairPotential_eq_choose_div hc, ENNReal.div_eq_inv_mul]
     ac_rfl
