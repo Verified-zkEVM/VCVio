@@ -115,7 +115,6 @@ private def addPreviewTime (ns : UInt64) : BaseIO Unit :=
 private def addStructuralTime (ns : UInt64) : BaseIO Unit :=
   addVCGenTiming fun d => { d with structuralNs := d.structuralNs + ns }
 
-
 private def addProbPlannerTime (ns : UInt64) : BaseIO Unit :=
   addVCGenTiming fun d => { d with probPlannerNs := d.probPlannerNs + ns }
 

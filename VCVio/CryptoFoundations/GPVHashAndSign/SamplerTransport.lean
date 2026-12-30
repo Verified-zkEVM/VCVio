@@ -90,11 +90,10 @@ lemma measureTVDist_run_gpvRealImplFlagFresh_sign_le (pk : PK) (sk : SK)
     ⊤
   rw [gpvRealImplFlagFresh_run_inr, gpvRealImplFlagFresh_run_inr]
   refine OracleComp.measureTVDist_bind_left_le_of_forall_le (β := (Salt × Domain) × _) _ _ _ hε
-    fun r => ?_
-  refine OracleComp.measureTVDist_bind_left_le_of_forall_le (β := (Salt × Domain) × _) _ _ _ hε
-    fun q => ?_
+    fun r => OracleComp.measureTVDist_bind_left_le_of_forall_le (β := (Salt × Domain) × _) _ _ _ hε
+      fun q => ?_
   rw [bind_pure_comp, bind_pure_comp]
-  exact le_trans (measureTVDist_map_le _ _ _ Measurable.of_discrete) (hStep q.1)
+  exact (measureTVDist_map_le _ _ _ .of_discrete).trans (hStep q.1)
 
 /-! ## The adaptive run-level accumulation -/
 
@@ -120,9 +119,8 @@ theorem measureTVDist_run_simulateQ_gpvRealImplFlagFresh_trapdoorSwap_le (pk : P
     (gpvRealImplFlagFresh psf hr M Salt pk sk) (gpvRealImplFlagFresh psf' hr M Salt pk sk)
     (· matches .inr _) (ε := ENNReal.ofReal ε) ?_ ?_ oa hqb s₀
   · rw [measureTVDist_eq_toReal_measureETVDist]
-    refine (ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      ENNReal.ofReal_ne_top) h).trans (le_of_eq ?_)
-    rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal hε, ENNReal.toReal_natCast]
+    refine ENNReal.toReal_le_of_le_ofReal (by positivity) (h.trans_eq ?_)
+    rw [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
   · rintro (q | msg) hSt s
     · simp at hSt
     · let : MeasurableSpace
@@ -236,41 +234,21 @@ theorem advantage_le_advantage_add_of_trapdoorSample_measureTVDist
             (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
               psf' hr M Salt))
         + ENNReal.ofReal (qSign * ε) := by
-  classical
   rw [advantage_eq_keygen_average_realGameVerifyFresh psf hr M Salt adv,
     advantage_eq_keygen_average_realGameVerifyFresh psf' hr M Salt ⟨adv.main⟩,
-    OracleComp.prEvent_bind_eq_tsum hr.gen,
-    OracleComp.prEvent_bind_eq_tsum hr.gen]
-  have hper : ∀ x : PK × SK, x ∈ support hr.gen →
-      Pr{let y ← realGameVerifyFresh psf hr M Salt adv x.1 x.2}[y = true] ≤
-        Pr{let y ← realGameVerifyFresh psf' hr M Salt ⟨adv.main⟩ x.1 x.2}[y = true]
-          + ENNReal.ofReal (qSign * ε) := fun x hx =>
-    prEvent_realGameVerifyFresh_le_trapdoorSwap_add psf psf' hr M Salt hEval hShort adv
-      x.1 x.2 hε (hStep x.1 x.2 hx) (hQ x.1)
-  calc ∑' x : PK × SK,
-        Pr{let y ← hr.gen}[y = x] * Pr{let y ← realGameVerifyFresh psf hr M Salt adv x.1 x.2}[
-            y = true]
-      ≤ ∑' x : PK × SK, (Pr{let y ← hr.gen}[y = x]
-            * Pr{let y ← realGameVerifyFresh psf' hr M Salt ⟨adv.main⟩ x.1 x.2}[y = true]
-          + Pr{let y ← hr.gen}[y = x] * ENNReal.ofReal (qSign * ε)) :=
-        tsum_le_tsum fun x => by
-          by_cases hx : x ∈ support hr.gen
-          · rw [← mul_add]; gcongr; exact hper x hx
-          · have hzero : Pr{let y ← hr.gen}[y = x] = 0 :=
-              prEvent_eq_zero_of_not_mem_support _ hx
-            simp [hzero]
-    _ = ∑' x : PK × SK, (Pr{let y ← hr.gen}[y = x]
-            * Pr{let y ← realGameVerifyFresh psf' hr M Salt ⟨adv.main⟩ x.1 x.2}[y = true])
-          + (∑' x : PK × SK, Pr{let y ← hr.gen}[y = x]) * ENNReal.ofReal (qSign * ε) := by
-        rw [tsum_add, ENNReal.tsum_mul_right]
-    _ ≤ ∑' x : PK × SK, (Pr{let y ← hr.gen}[y = x]
-            * Pr{let y ← realGameVerifyFresh psf' hr M Salt ⟨adv.main⟩ x.1 x.2}[y = true])
-          + 1 * ENNReal.ofReal (qSign * ε) := by
-        gcongr
-        exact OracleComp.tsum_prEvent_le_one _
-    _ = ∑' x : PK × SK, (Pr{let y ← hr.gen}[y = x]
-            * Pr{let y ← realGameVerifyFresh psf' hr M Salt ⟨adv.main⟩ x.1 x.2}[y = true])
-          + ENNReal.ofReal (qSign * ε) := by rw [one_mul]
+    prEvent_eq_evalDist_singleton, prEvent_eq_evalDist_singleton]
+  let : MeasurableSpace (PK × SK) := ⊤
+  -- The per-key hops hold on all of `support hr.gen`, so the bad set of keys is empty.
+  have h := evalDist_bind_apply_le_add_of_disagree hr.gen
+    (fun k => realGameVerifyFresh psf hr M Salt adv k.1 k.2)
+    (fun k => realGameVerifyFresh psf' hr M Salt ⟨adv.main⟩ k.1 k.2)
+    .of_discrete .of_discrete .empty (measurableSet_singleton true)
+    (ε := ENNReal.ofReal (qSign * ε)) <|
+      (OracleComp.evalDist_ae_mem_support hr.gen).mono fun k hk _ => by
+        rw [← prEvent_eq_evalDist_singleton, ← prEvent_eq_evalDist_singleton]
+        exact prEvent_realGameVerifyFresh_le_trapdoorSwap_add psf psf' hr M Salt hEval hShort adv
+          k.1 k.2 hε (hStep k.1 k.2 hk) (hQ k.1)
+  rwa [MeasureTheory.measure_empty, add_zero] at h
 
 /-- **Two-sided sampler-transport accumulation, real form.** The EUF-CMA advantages of the
 same adversary `main` against the two GPV instantiations differ by at most `qSign · ε`: both
@@ -292,37 +270,20 @@ theorem abs_advantage_toReal_sub_le_of_trapdoorSample_measureTVDist
           (⟨adv.main⟩ : SignatureAlg.UnforgeableAdversary
             (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
               psf' hr M Salt))).toReal| ≤ qSign * ε := by
-  have h_loss_nonneg : (0 : ℝ) ≤ qSign * ε := mul_nonneg (Nat.cast_nonneg _) hε
-  have h₁ := advantage_le_advantage_add_of_trapdoorSample_measureTVDist psf psf' hr M Salt
-    hEval hShort hε hStep qSign adv hQ
-  have h₂ := advantage_le_advantage_add_of_trapdoorSample_measureTVDist psf' psf hr M Salt
-    (fun pk x => (hEval pk x).symm) (fun x => (hShort x).symm) hε
-    (fun pk sk hx c => by
-      let : MeasurableSpace Domain := ⊤
-      exact (measureTVDist_comm _ _).trans_le (hStep pk sk hx c))
-    qSign ⟨adv.main⟩ hQ
-  -- Repackaging the same `main` twice returns the original adversary (structure eta).
-  have hEta : (⟨(⟨adv.main⟩ : SignatureAlg.UnforgeableAdversary
-        (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-          psf' hr M Salt)).main⟩ : SignatureAlg.UnforgeableAdversary
-        (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-          psf hr M Salt)) = adv := rfl
-  rw [hEta] at h₂
-  have hC_ne_top : SignatureAlg.unforgeableAdvantage (runtime M Salt) adv ≠ ⊤ :=
-    MeasureTheory.measure_ne_top _ _
-  have hI_ne_top : SignatureAlg.unforgeableAdvantage (runtime M Salt)
-      (⟨adv.main⟩ : SignatureAlg.UnforgeableAdversary
-        (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-          psf' hr M Salt)) ≠ ⊤ :=
-    MeasureTheory.measure_ne_top _ _
-  have h₁' := ENNReal.toReal_mono
-    (by exact ENNReal.add_ne_top.mpr ⟨hI_ne_top, ENNReal.ofReal_ne_top⟩) h₁
-  have h₂' := ENNReal.toReal_mono
-    (by exact ENNReal.add_ne_top.mpr ⟨hC_ne_top, ENNReal.ofReal_ne_top⟩) h₂
-  rw [ENNReal.toReal_add hI_ne_top ENNReal.ofReal_ne_top,
-    ENNReal.toReal_ofReal h_loss_nonneg] at h₁'
-  rw [ENNReal.toReal_add hC_ne_top ENNReal.ofReal_ne_top,
-    ENNReal.toReal_ofReal h_loss_nonneg] at h₂'
-  exact abs_le.mpr ⟨by linarith, by linarith⟩
+  have h₁ := ENNReal.toReal_le_add
+    (advantage_le_advantage_add_of_trapdoorSample_measureTVDist psf psf' hr M Salt
+      hEval hShort hε hStep qSign adv hQ)
+    (MeasureTheory.measure_ne_top _ _) ENNReal.ofReal_ne_top
+  have h₂ := ENNReal.toReal_le_add
+    (advantage_le_advantage_add_of_trapdoorSample_measureTVDist psf' psf hr M Salt
+      (fun pk x => (hEval pk x).symm) (fun x => (hShort x).symm) hε
+      (fun pk sk hx c => by
+        let : MeasurableSpace Domain := ⊤
+        exact (measureTVDist_comm _ _).trans_le (hStep pk sk hx c))
+      qSign ⟨adv.main⟩ hQ)
+    (MeasureTheory.measure_ne_top _ _) ENNReal.ofReal_ne_top
+  rw [ENNReal.toReal_ofReal (by positivity)] at h₁ h₂
+  -- Repackaging the same `main` twice returns the original adversary, by structure eta.
+  exact abs_sub_le_iff.2 ⟨sub_le_iff_le_add'.2 h₁, sub_le_iff_le_add'.2 h₂⟩
 
 end GPVHashAndSign

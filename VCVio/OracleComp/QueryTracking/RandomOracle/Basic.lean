@@ -82,10 +82,7 @@ lemma run_eq (t : spec₀.Domain) (cache : spec₀.QueryCache) :
       | some u => pure (u, cache)
       | none => ($ᵗ spec₀.Range t) >>= fun u => pure (u, cache.cacheQuery t u) := by
   cases h : cache t with
-  | none =>
-    rw [QueryImpl.withCaching_run_none uniformSampleImpl h, map_eq_bind_pure_comp]
-    rw [uniformSampleImpl_apply]
-    exact bind_congr fun _ => Eq.refl _
+  | none => rw [QueryImpl.withCaching_run_none uniformSampleImpl h, map_eq_bind_pure_comp]; rfl
   | some u => rw [QueryImpl.withCaching_run_some uniformSampleImpl h]
 
 end randomOracle
@@ -152,9 +149,7 @@ theorem map_run_simulateQ_add_parallelStateT_randomOracle
           (spec₁ + spec₂).randomOracle) oa).run (QueryCache.addEquiv spec₁ spec₂ p) := by
   refine map_run_simulateQ_eq_of_query_map_eq _ _ _ ?_ oa p
   rintro (i | t) s
-  · rw [QueryImpl.add_apply_inl, QueryImpl.add_apply_inl]
-    exact QueryImpl.run_liftTarget_map_eq implBase _ i s
-  · rw [QueryImpl.add_apply_inr, QueryImpl.add_apply_inr]
-    exact QueryImpl.run_parallelStateT_randomOracle_map_eq t s
+  · exact QueryImpl.run_liftTarget_map_eq implBase _ i s
+  · exact QueryImpl.run_parallelStateT_randomOracle_map_eq t s
 
 end OracleComp

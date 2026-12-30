@@ -53,7 +53,7 @@ theorem evalDist_cipher_from_pair_uniformSample
     𝒟[do
       let msg ← mx
       let key ← $ᵗ BitVec sp
-      return key ^^^ msg] = uniformOn Set.univ := by
-  exact evalDist_bind_xor_uniform mx ($ᵗ BitVec sp) id
+      return key ^^^ msg] = uniformOn Set.univ :=
+  evalDist_bind_xor_uniform mx ($ᵗ BitVec sp) id
     (OracleComp.evalDist_apply_univ_eq_one mx)
     (SampleableType.evalDist_bitVec sp)

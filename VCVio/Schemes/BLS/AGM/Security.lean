@@ -62,13 +62,10 @@ private theorem gap_target {F M G₁ G₂ : Type} [Ring F] [DecidableEq M]
     (hfresh : z.1.value.data ∉ signedMessages z.2) :
     gap S z ⟨z.1.value.data, hm⟩ = 1 := by
   have h := traceFunctional_apply_eq_zero (labelWeight S) (BLS.coefficients z.1) z.2
-    (⟨z.1.value.data, hm⟩ : S) (by
-      intro q hq hb
-      have hn : q.2 ≠ z.1.value.data := by
-        intro he
-        apply hfresh
-        exact List.mem_filterMap.mpr ⟨q, hq, by simp [hb, he]⟩
-      simp [labelWeight, hn])
+    (⟨z.1.value.data, hm⟩ : S) fun q hq hb => by
+      have hn : q.2 ≠ z.1.value.data := fun he =>
+        hfresh (List.mem_filterMap.mpr ⟨q, hq, by simp [hb, he]⟩)
+      simp [labelWeight, hn]
   simpa [gap, functional, labelWeight] using congrArg (fun x : F => 1 - x) h
 
 private def view {F M G₁ G₂ Gₜ : Type} [Field F]
@@ -112,9 +109,7 @@ private theorem badReduction_table {F M G₁ G₂ Gₜ : Type}
           let z ← view A (table S (fun i => a i * α + b i)) κ
           return ((functional S z).1 - ∑ i, gap S z i * b i) /
             (∑ i, gap S z i * a i)) := by
-  unfold BLS.badReduction
-  apply _root_.EvalDistEq.bind_right
-  intro κ
+  refine _root_.EvalDistEq.bind_right _ fun κ => ?_
   have h := (reductionRun_eq_table A (κ • g₁, κ • g₂)
     (fun r : F × F => r.1 • (α • g₁) + r.2 • g₁)
     (fun r => κ • (r.1 • (α • g₁) + r.2 • g₁))
@@ -122,7 +117,7 @@ private theorem badReduction_table {F M G₁ G₂ Gₜ : Type}
       (fun z => ((evaluate (BLS.coefficients z.1) z.2.1).2 - z.2.2.2) /
         (z.2.2.1 - (evaluate (BLS.coefficients z.1) z.2.1).1))
   simp only [bind_pure_comp]
-  refine _root_.EvalDistEq.trans (m'' := ProbComp) h ?_
+  refine h.trans ?_
   have ht := (SampleableType.evalDistEq_uniformSample_pi_prod (α := F) (ι := S)).bind_left
     (fun ρ => do
     let z ← fixedRun
@@ -138,11 +133,8 @@ private theorem badReduction_table {F M G₁ G₂ Gₜ : Type}
       ((GroupModel.LinearFunctional.extendTable S (0, 0) ρ z.1.value.data).1 - repr.1))
   simp only [map_bind, map_pure, bind_assoc, pure_bind,
     Function.comp_def, id_eq] at ht ⊢
-  refine ht.symm.trans ?_
-  apply _root_.EvalDistEq.bind_right
-  intro a
-  apply _root_.EvalDistEq.bind_right
-  intro b
+  refine ht.symm.trans <| _root_.EvalDistEq.bind_right _ fun a =>
+    _root_.EvalDistEq.bind_right _ fun b => ?_
   simp only [table, extendTable_pair, view, extendTable_mul_add, add_smul, mul_smul, bind_pure_comp]
   convert _root_.EvalDistEq.refl _ using 1
   congr 1

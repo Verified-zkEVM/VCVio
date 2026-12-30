@@ -149,16 +149,15 @@ theorem EndgameInvariant.not_equalRootExtractionDisagreement
     (invariant : EndgameInvariant model state attempts terminalSuffix terminalCache cacheAt) :
     ¬ HasEqualRootExtractionDisagreement model.view state := by
   rintro ⟨tag, left, right, hleft, hright, hroot, hne⟩
-  apply hne
-  rw [invariant.terminal_stable tag left hleft,
-    invariant.terminal_stable tag right hright, hroot]
+  exact hne (by rw [invariant.terminal_stable tag left hleft,
+    invariant.terminal_stable tag right hright, hroot])
 
 /-- Terminal stability rules out the checkpoint-to-terminal branch. -/
 theorem EndgameInvariant.not_checkpointTerminalExtractionDisagreement
     (invariant : EndgameInvariant model state attempts terminalSuffix terminalCache cacheAt) :
-    ¬ HasCheckpointTerminalExtractionDisagreement model.view state terminalSuffix := by
-  rintro ⟨tag, checkpoint, hcheckpoint, hne⟩
-  exact hne (invariant.terminal_stable tag checkpoint hcheckpoint)
+    ¬ HasCheckpointTerminalExtractionDisagreement model.view state terminalSuffix :=
+  fun ⟨tag, checkpoint, hcheckpoint, hne⟩ =>
+    hne (invariant.terminal_stable tag checkpoint hcheckpoint)
 
 /-- Every strong three-branch failure yields a checkpoint-cache collision or a concrete fresh
 extractor target. Equal-root and terminal-evolution branches are discharged by stability. -/
@@ -168,13 +167,12 @@ theorem failure_implies_checkpointCollision_or_freshTarget
     HasCheckpointCacheCollision state cacheAt ∨
       HasFreshCheckpointTarget model state attempts terminalCache cacheAt := by
   classical
-  rcases hfailure with hopening | hequalRoot | hterminal
-  · obtain ⟨tag, attempt, hattempt, hcheckpoint, hdisagreement⟩ := hopening
-    by_cases hcollision : CacheHasCollision (cacheAt tag attempt.checkpoint)
-    · exact Or.inl ⟨tag, attempt.checkpoint, hcheckpoint, hcollision⟩
+  rcases hfailure with ⟨tag, attempt, hattempt, hcheckpoint, hdisagreement⟩ | hequalRoot | hterminal
+  · by_cases hcollision : CacheHasCollision (cacheAt tag attempt.checkpoint)
+    · exact .inl ⟨tag, attempt.checkpoint, hcheckpoint, hcollision⟩
     · obtain ⟨evidence⟩ :=
         invariant.opening_kernel tag attempt hattempt hcheckpoint hdisagreement
-      obtain ⟨target, htarget, hfresh⟩ :=
+      exact .inr ⟨tag, attempt, hattempt, hcheckpoint,
         MerkleTreeExtractability.fresh_extractedTarget_of_extractor_disagreement
           model (config.addressKey tag) evidence.index attempt.checkpoint.cumulativeLog
           (cacheAt tag attempt.checkpoint) terminalCache attempt.checkpoint.root
@@ -182,8 +180,7 @@ theorem failure_implies_checkpointCollision_or_freshTarget
           (invariant.log_agrees tag attempt.checkpoint hcheckpoint)
           (invariant.cache_covered tag attempt.checkpoint hcheckpoint)
           hcollision (invariant.cache_mono tag attempt.checkpoint hcheckpoint)
-          evidence.chain evidence.disagrees
-      exact Or.inr ⟨tag, attempt, hattempt, hcheckpoint, target, htarget, hfresh⟩
+          evidence.chain evidence.disagrees⟩
   · exact (invariant.not_equalRootExtractionDisagreement hequalRoot).elim
   · exact (invariant.not_checkpointTerminalExtractionDisagreement hterminal).elim
 
@@ -194,12 +191,9 @@ theorem failure_implies_freshTarget_of_noCheckpointCollision
       (⟨tag, checkpoint⟩ : AnyCheckpoint Cfg Query Address Y config) ∈ state.checkpoints →
       ¬ CacheHasCollision (cacheAt tag checkpoint))
     (hfailure : AnyCheckpointExtractionDisagreement model.view state attempts terminalSuffix) :
-    HasFreshCheckpointTarget model state attempts terminalCache cacheAt := by
-  rcases failure_implies_checkpointCollision_or_freshTarget invariant hfailure with
-    hcollision | hfresh
-  · obtain ⟨tag, checkpoint, hcheckpoint, hcollision⟩ := hcollision
-    exact (hno tag checkpoint hcheckpoint hcollision).elim
-  · exact hfresh
+    HasFreshCheckpointTarget model state attempts terminalCache cacheAt :=
+  (failure_implies_checkpointCollision_or_freshTarget invariant hfailure).resolve_left
+    fun ⟨tag, checkpoint, hcheckpoint, hcollision⟩ => hno tag checkpoint hcheckpoint hcollision
 
 /-- Transcript specialization of the strong deterministic endgame. -/
 theorem Transcript.HasAnyCheckpointExtractionDisagreement.implies_freshTarget

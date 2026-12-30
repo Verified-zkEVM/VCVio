@@ -29,8 +29,9 @@ lemma two_mul_le_add_sq (a b : ℝ≥0∞) :
   · simp [top_pow, top_add, le_top]
   rcases eq_or_ne b ⊤ with rfl | hb
   · simp [top_pow, add_top, le_top]
-  rw [← ENNReal.coe_toNNReal ha, ← ENNReal.coe_toNNReal hb]
-  exact_mod_cast _root_.two_mul_le_add_sq a.toNNReal b.toNNReal
+  lift a to NNReal using ha
+  lift b to NNReal using hb
+  exact_mod_cast _root_.two_mul_le_add_sq a b
 
 /-- The `ℝ≥0∞` form of Mathlib's root `sq_sum_le_card_mul_sum_sq`
 (`Mathlib/Algebra/Order/Chebyshev`), whose strict ordered-semiring assumptions exclude `ℝ≥0∞`. -/
@@ -60,28 +61,12 @@ lemma mul_tsub_inv_le_sum_sq_sub_div {ι' : Type*}
     (∑ i ∈ s, f i) *
         ((∑ i ∈ s, f i) / (s.card : ℝ≥0∞) - h⁻¹) ≤
       ∑ i ∈ s, (f i ^ 2 - f i / h) := by
+  rw [ENNReal.mul_sub fun _ _ ↦ hsum, ← mul_div_assoc, ← sq, tsub_le_iff_right]
   calc
-    (∑ i ∈ s, f i) *
-          ((∑ i ∈ s, f i) / (s.card : ℝ≥0∞) - h⁻¹)
-        = (∑ i ∈ s, f i) ^ 2 / (s.card : ℝ≥0∞) -
-            (∑ i ∈ s, f i) / h := by
-          rw [ENNReal.mul_sub (fun _ _ ↦ hsum)]
-          simp only [sq, div_eq_mul_inv]
-          ring_nf
-    _ ≤ (∑ i ∈ s, f i ^ 2) - (∑ i ∈ s, f i) / h := by
-          gcongr
-          exact sq_sum_div_card_le_sum_sq s f
-    _ = (∑ i ∈ s, f i ^ 2) - ∑ i ∈ s, f i / h := by
-          simp_rw [div_eq_mul_inv]
-          rw [Finset.sum_mul]
-    _ ≤ ∑ i ∈ s, (f i ^ 2 - f i / h) := by
-          rw [tsub_le_iff_right]
-          calc
-            ∑ i ∈ s, f i ^ 2 ≤
-                ∑ i ∈ s, ((f i ^ 2 - f i / h) + f i / h) :=
-              Finset.sum_le_sum fun i hi ↦ le_tsub_add
-            _ = (∑ i ∈ s, (f i ^ 2 - f i / h)) + ∑ i ∈ s, f i / h := by
-              rw [Finset.sum_add_distrib]
+    (∑ i ∈ s, f i) ^ 2 / (s.card : ℝ≥0∞) ≤ ∑ i ∈ s, f i ^ 2 := sq_sum_div_card_le_sum_sq s f
+    _ ≤ ∑ i ∈ s, (f i ^ 2 - f i / h + f i / h) := Finset.sum_le_sum fun _ _ ↦ le_tsub_add
+    _ = ∑ i ∈ s, (f i ^ 2 - f i / h) + (∑ i ∈ s, f i) * h⁻¹ := by
+      simp only [Finset.sum_add_distrib, div_eq_mul_inv, Finset.sum_mul]
 
 lemma sq_tsum_le_tsum_mul_tsum {α : Type*} (w f : α → ℝ≥0∞) :
     (∑' a, w a * f a) ^ 2 ≤ (∑' a, w a) * ∑' a, w a * f a ^ 2 := by
@@ -101,21 +86,8 @@ lemma sq_tsum_le_tsum_sq {α : Type*} (w f : α → ℝ≥0∞) (hw : ∑' a, w 
 /-- A simple ENNReal upper bound used in the forking lemma: if `a ≤ 1` and `q ≥ 1`, then
 `a * (a / q - r)` is still bounded by `1`, regardless of `r`. -/
 lemma mul_tsub_div_le_one {a q r : ℝ≥0∞} (ha : a ≤ 1) (hq : 1 ≤ q) :
-    a * (a / q - r) ≤ 1 := by
-  calc
-    a * (a / q - r) ≤ a * (a / q) := by
-      gcongr
-      exact tsub_le_self
-    _ ≤ a * 1 := by
-      have hdiv_le_a : a / q ≤ a := by
-        rw [div_eq_mul_inv]
-        calc
-          a * q⁻¹ ≤ a * 1 := by
-            gcongr
-            exact ENNReal.inv_le_one.2 hq
-          _ = a := by simp
-      have hdiv_le_one : a / q ≤ 1 := le_trans hdiv_le_a ha
-      gcongr
-    _ ≤ 1 := by simpa using ha
+    a * (a / q - r) ≤ 1 :=
+  mul_le_of_le_one_of_le ha <|
+    tsub_le_self.trans (ENNReal.div_le_of_le_mul (by simpa using ha.trans hq))
 
 end ENNReal

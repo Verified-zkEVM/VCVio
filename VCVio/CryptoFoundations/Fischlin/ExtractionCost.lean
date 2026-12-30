@@ -66,10 +66,10 @@ private theorem scanWithCost_le {A B : Type} (f : A → Option B × ℕ)
   induction xs with
   | nil => simp [scanWithCost]
   | cons x xs ih =>
-    have hx := hk x (by simp)
-    have ht := ih (fun y hy => hk y (by simp [hy]))
-    simp only [scanWithCost]
-    cases (f x).1 <;> simp only [List.length_cons, Nat.add_mul, Nat.one_mul] <;> omega
+    simp only [List.forall_mem_cons] at hk
+    have ht := ih hk.2
+    simp only [scanWithCost, List.length_cons, Nat.succ_mul]
+    cases (f x).1 <;> grind
 
 private theorem scanWithCost_none {A B : Type} (xs : List A) :
     scanWithCost (fun _ => ((none : Option B), 0)) xs = (none, 0) := by
@@ -137,11 +137,8 @@ theorem onlineExtractWithScanCount_fst (x : Stmt) (π : FischlinProof Commit Cha
     (log : QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M)) :
     Prod.fst <$> onlineExtractWithScanCount σ ρ b M x π log =
       onlineExtract σ ρ b M x π log := by
-  simp only [onlineExtractWithScanCount]
-  rw [scanRecords_fst, onlineExtract_eq_match]
-  cases fischlinFindWitness σ ρ b M x π log with
-  | none => simp
-  | some result => rcases result with ⟨c₁, r₁, c₂, r₂⟩; simp [monad_norm]
+  simp only [onlineExtractWithScanCount, scanRecords_fst, onlineExtract_eq_match]
+  rcases fischlinFindWitness σ ρ b M x π log with _ | ⟨c₁, r₁, c₂, r₂⟩ <;> simp [monad_norm]
 
 /-- The nested search inspects at most `ρ * log.length` records. This counts repeated visits
 across repetitions; comparing commitment vectors or evaluating the verifier has separate cost. -/
@@ -150,24 +147,11 @@ theorem onlineExtractWithScanCount_le (x : Stmt) (π : FischlinProof Commit Chal
     {z : Option Wit × ℕ} (hz : z ∈ support (onlineExtractWithScanCount σ ρ b M x π log)) :
     z.2 ≤ ρ * log.length := by
   have hs : (scanRecords σ ρ b M x π log).2 ≤ ρ * log.length := by
-    unfold scanRecords
-    simpa using scanWithCost_le _ (List.finRange ρ) log.length (by
-      intro i _
-      simpa using scanWithCost_le _ log 1 (by simp))
-  cases hscan : scanRecords σ ρ b M x π log with
-  | mk result cost =>
-    rw [hscan] at hs
-    simp only [onlineExtractWithScanCount, hscan] at hz
-    cases result with
-    | none =>
-      simp only [pure_bind, mem_support_pure_iff] at hz
-      subst z
-      exact hs
-    | some result =>
-      rcases result with ⟨c₁, r₁, c₂, r₂⟩
-      simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
-      obtain ⟨w, _, rfl⟩ := hz
-      exact hs
+    simpa [scanRecords] using scanWithCost_le _ (List.finRange ρ) log.length fun i _ => by
+      simpa using scanWithCost_le _ log 1 (by simp)
+  rcases hscan : scanRecords σ ρ b M x π log with ⟨_ | _, cost⟩ <;>
+    simp only [onlineExtractWithScanCount, hscan, mem_support_bind_iff, mem_support_pure_iff]
+      at hs hz <;> grind
 
 end ScanCount
 
@@ -315,16 +299,8 @@ private theorem simulateQ_commitListEqProg (l l' : List Commit) :
     cases l' with
     | nil => simp [commitListEqProg]
     | cons c' cs' =>
-      simp only [commitListEqProg, simulateQ_bind, simulateQ_spec_query]
-      change (pure (c == c') : ProbComp Bool) >>= _ = _
-      by_cases h : c = c'
-      · subst h
-        rw [beq_self_eq_true]
-        change simulateQ (onlineExtractImpl σ) (commitListEqProg cs cs') = _
-        simp [ih]
-      · rw [show (c == c') = false by simpa using h]
-        change (pure false : ProbComp Bool) = _
-        simp [h]
+      by_cases h : c = c' <;>
+        simp [commitListEqProg, onlineExtractImpl_apply, h, ih]
 
 private theorem simulateQ_inspectRecordProg (b : ℕ) (M : Type) (x : Stmt)
     (π : FischlinProof Commit Chal Resp ρ) (comList : List Commit) (i : Fin ρ)
@@ -333,16 +309,7 @@ private theorem simulateQ_inspectRecordProg (b : ℕ) (M : Type) (x : Stmt)
       pure (if e.1.stmt == x && e.1.comList == comList && e.1.rep == i &&
           σ.verify x (π i).1 e.1.chal e.1.resp && decide (e.1.chal ≠ (π i).2.1) then
         some ((π i).2.1, (π i).2.2, e.1.chal, e.1.resp) else none) := by
-  simp only [inspectRecordProg, simulateQ_bind, simulateQ_spec_query, simulateQ_pure,
-    simulateQ_commitListEqProg]
-  change ((pure (e.1.stmt == x) : ProbComp Bool) >>= fun stmtOk =>
-    (pure (decide (e.1.comList = comList)) : ProbComp Bool) >>= fun comOk =>
-    (pure (e.1.rep == i) : ProbComp Bool) >>= fun repOk =>
-    (pure (σ.verify x (π i).1 e.1.chal e.1.resp) : ProbComp Bool) >>= fun verifyOk =>
-    (pure (e.1.chal == (π i).2.1) : ProbComp Bool) >>= fun chalSame => _) = _
-  simp only [pure_bind, decide_not]
-  congr 2
-  simp [beq_eq_decide]
+  simp [inspectRecordProg, onlineExtractImpl_apply, simulateQ_commitListEqProg, beq_eq_decide]
 
 /-- **Erasure.** Answering the requests by the actual comparisons and the Σ-protocol's verifier
 and extractor gives back `onlineExtract`, failure branch included. -/
@@ -354,11 +321,8 @@ theorem simulateQ_onlineExtractImpl_onlineExtractProg (b : ℕ) (M : Type) (x : 
   rw [onlineExtract_eq_match]
   simp only [onlineExtractProg, simulateQ_bind, simulateQ_findSomeM?,
     simulateQ_inspectRecordProg, List.findSomeM?_pure, fischlinFindWitness, pure_bind]
-  generalize List.findSome? _ (List.finRange ρ) = r
-  rcases r with _ | ⟨ch₁, r₁, ch₂, r₂⟩
-  · rfl
-  · simp only [simulateQ_map, simulateQ_spec_query]
-    rfl
+  rcases List.findSome? _ (List.finRange ρ) with _ | ⟨ch₁, r₁, ch₂, r₂⟩ <;>
+    simp [onlineExtractImpl_apply]
 
 end Erasure
 
@@ -378,15 +342,10 @@ private theorem isChargeBound_findSomeM? {ι : Type} {spec : OracleSpec ι} {α 
     (c : ι → ℕ) {f : α → OracleComp spec (Option β)} {K : ℕ} (hf : ∀ a, IsChargeBound (f a) c K)
     (l : List α) : IsChargeBound (l.findSomeM? f) c (l.length * K) := by
   induction l with
-  | nil =>
-    rw [List.findSomeM?_nil]
-    exact isChargeBound_pure (P := spec.toPFunctor) (c := c) (none : Option β)
+  | nil => simp
   | cons a l ih =>
     rw [List.findSomeM?_cons, List.length_cons, Nat.succ_mul, Nat.add_comm]
-    refine (hf a).bind fun r => ?_
-    cases r with
-    | none => exact ih
-    | some _ => exact isChargeBound_pure _
+    exact (hf a).bind fun | none => ih | some _ => isChargeBound_pure _
 
 private theorem commitListEqProg_isChargeBound (p : OnlineExtractPrices) (l l' : List Commit) :
     IsChargeBound (commitListEqProg (Stmt := Stmt) (Wit := Wit) (Chal := Chal) (Resp := Resp)
@@ -398,10 +357,9 @@ private theorem commitListEqProg_isChargeBound (p : OnlineExtractPrices) (l l' :
     | nil => exact isChargeBound_pure _
     | cons c' cs' =>
       rw [List.length_cons, Nat.succ_mul, Nat.add_comm]
-      refine (isChargeBound_query p.charge (OnlineExtractOp.commitEq c c')).bind fun same => ?_
-      cases same
-      · exact isChargeBound_pure _
-      · exact ih cs'
+      exact (isChargeBound_query p.charge _).bind fun
+        | false => isChargeBound_pure _
+        | true => ih cs'
 
 private theorem inspectRecordProg_isChargeBound (p : OnlineExtractPrices) (b : ℕ) (M : Type)
     (x : Stmt) (π : FischlinProof Commit Chal Resp ρ) (comList : List Commit) (i : Fin ρ)
@@ -410,13 +368,10 @@ private theorem inspectRecordProg_isChargeBound (p : OnlineExtractPrices) (b : �
       (p.stmt + comList.length * p.commit + p.rep + p.verify + p.chal) := by
   refine (?_ : IsChargeBound _ _
     (p.stmt + (comList.length * p.commit + (p.rep + (p.verify + (p.chal + 0)))))).mono (by omega)
-  refine (isChargeBound_query p.charge (OnlineExtractOp.stmtEq e.1.stmt x)).bind fun _ => ?_
-  refine (commitListEqProg_isChargeBound p e.1.comList comList).bind fun _ => ?_
-  refine (isChargeBound_query p.charge (OnlineExtractOp.repEq e.1.rep i)).bind fun _ => ?_
-  refine (isChargeBound_query p.charge
-    (OnlineExtractOp.verify (Resp := Resp) x (π i).1 e.1.chal e.1.resp)).bind fun _ => ?_
-  refine (isChargeBound_query p.charge (OnlineExtractOp.chalEq e.1.chal (π i).2.1)).bind fun _ => ?_
-  exact isChargeBound_pure _
+  exact (isChargeBound_query p.charge _).bind fun _ =>
+    (commitListEqProg_isChargeBound p e.1.comList comList).bind fun _ =>
+    (isChargeBound_query p.charge _).bind fun _ => (isChargeBound_query p.charge _).bind fun _ =>
+    (isChargeBound_query p.charge _).bind fun _ => isChargeBound_pure _
 
 /-- **Running time of the online extractor.** Under a price list `p`, inspecting one record costs
 `p.stmt + ρ * p.commit + p.rep + p.verify + p.chal`: the statement, at most `ρ` commitment
@@ -436,8 +391,7 @@ theorem onlineExtractProg_isChargeBound (p : OnlineExtractPrices) (b : ℕ) (M :
   refine hscan.bind fun r => ?_
   rcases r with _ | ⟨ch₁, r₁, ch₂, r₂⟩
   · exact isChargeBound_pure _
-  · exact (isChargeBound_map_iff' _ _).2
-      (isChargeBound_query p.charge (OnlineExtractOp.extract (Stmt := Stmt) ch₁ r₁ ch₂ r₂))
+  · exact (isChargeBound_map_iff' _ _).2 (isChargeBound_query p.charge _)
 
 end RunningTime
 

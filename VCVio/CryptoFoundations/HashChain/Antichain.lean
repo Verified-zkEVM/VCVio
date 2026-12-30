@@ -54,28 +54,15 @@ private theorem same_or_merge_at (height : Fin n → Nat) (address : Fin n → N
     (reaches : ((List.range' (digits i) (height i - digits i)).map (address i)).foldlM
       (fun value label => step label value) (values i) = some (honest i (height i))) :
     values i = honest i (digits i) ∨ FirstMerge height address step honest digits values := by
-  let labels := (List.range' (digits i) (height i - digits i)).map (address i)
-  have shifted : ∀ (k : Nat) (hk : k < labels.length),
-      step labels[k] (honest i (digits i + k)) =
-        some (honest i (digits i + (k + 1))) := by
-    intro k hk
-    have smaller : k < height i - digits i := by
-      simpa only [labels, List.length_map, List.length_range'] using hk
-    simpa only [labels, List.getElem_map, List.getElem_range', Nat.one_mul,
-      Nat.add_assoc] using settled i (digits i + k) (Nat.add_lt_of_lt_sub' smaller)
-  have terminal : labels.foldlM (fun value label => step label value) (values i) =
-      some (honest i (digits i + labels.length)) := by
-    simpa only [labels, List.length_map, List.length_range', Nat.add_sub_of_le bound]
-      using reaches
-  rcases foldlM_eq_some_same_or_first_merge step labels
-    (fun k => honest i (digits i + k)) shifted (values i) terminal with same |
-      ⟨k, hk, value, prefixRun, different, merged, honestStep, prior⟩
-  · exact Or.inl (by simpa using same)
-  · refine Or.inr ⟨i, k, hk, value, prefixRun, different, ?_, ?_, prior⟩
-    · simpa only [labels, List.getElem_map, List.getElem_range', Nat.one_mul,
-        Nat.add_assoc] using merged
-    · simpa only [labels, List.getElem_map, List.getElem_range', Nat.one_mul,
-        Nat.add_assoc] using honestStep
+  refine (foldlM_eq_some_same_or_first_merge step
+    ((List.range' (digits i) (height i - digits i)).map (address i))
+    (fun k => honest i (digits i + k)) (fun k hk => ?_) (values i)
+    (by simpa [Nat.add_sub_of_le bound] using reaches)).imp (by simp) ?_
+  · simpa [Nat.add_assoc] using
+      settled i (digits i + k) (Nat.add_lt_of_lt_sub' (by simpa using hk))
+  · rintro ⟨k, hk, value, prefixRun, different, merged, honestStep, prior⟩
+    exact ⟨i, k, hk, value, prefixRun, different, by simpa [Nat.add_assoc] using merged,
+      by simpa [Nat.add_assoc] using honestStep, prior⟩
 
 /-- A successful antichain payload is exact, first-merging, or canonical at a decreased digit.
 
@@ -97,24 +84,18 @@ theorem same_payload_or_first_merge_or_earlier
     (digits = signed ∧ values = fun i => honest i (signed i)) ∨
       FirstMerge height address step honest digits values ∨
       ∃ i, digits i < signed i ∧ values i = honest i (digits i) := by
-  classical
   by_cases sameDigits : digits = signed
-  · by_cases sameValues : values = fun i => honest i (signed i)
-    · exact Or.inl ⟨sameDigits, sameValues⟩
-    · have changed : ¬ ∀ i, values i = honest i (signed i) := fun h => sameValues (funext h)
-      obtain ⟨i, different⟩ := Classical.not_forall.mp changed
-      rcases same_or_merge_at height address step honest settled digits values i
-        (bounded digits candidateAccepted i) (reaches i) with canonical | merge
-      · exact (different (by simpa only [sameDigits] using canonical)).elim
-      · exact Or.inr (Or.inl merge)
-  · have notDominated : ¬ ∀ i, signed i ≤ digits i := fun h =>
+  · subst sameDigits
+    by_cases sameValues : values = fun i => honest i (digits i)
+    · exact Or.inl ⟨rfl, sameValues⟩
+    · obtain ⟨i, different⟩ := Function.ne_iff.mp sameValues
+      exact Or.inr (Or.inl ((same_or_merge_at height address step honest settled digits values i
+        (bounded digits candidateAccepted i) (reaches i)).resolve_left different))
+  · obtain ⟨i, notLe⟩ := not_forall.mp fun h : ∀ i, signed i ≤ digits i =>
       sameDigits (antichain.eq signedAccepted candidateAccepted h).symm
-    obtain ⟨i, notLe⟩ := Classical.not_forall.mp notDominated
-    have earlier : digits i < signed i := Nat.lt_of_not_ge notLe
-    rcases same_or_merge_at height address step honest settled digits values i
-      (bounded digits candidateAccepted i) (reaches i) with canonical | merge
-    · exact Or.inr (Or.inr ⟨i, earlier, canonical⟩)
-    · exact Or.inr (Or.inl merge)
+    exact Or.inr ((same_or_merge_at height address step honest settled digits values i
+      (bounded digits candidateAccepted i) (reaches i)).symm.imp_right
+        fun canonical => ⟨i, not_le.mp notLe, canonical⟩)
 
 /-- Without a prior payload, an explicit interior digit yields a merge or a preterminal value.
 
@@ -135,9 +116,7 @@ theorem first_merge_or_before_public_terminal
     FirstMerge height address step honest digits values ∨
       ∃ i, digits i < height i ∧ values i = honest i (digits i) := by
   obtain ⟨i, before⟩ := interior
-  rcases same_or_merge_at height address step honest settled digits values i
-    before.le (reaches i) with canonical | merge
-  · exact Or.inr ⟨i, before, canonical⟩
-  · exact Or.inl merge
+  exact (same_or_merge_at height address step honest settled digits values i before.le
+    (reaches i)).symm.imp_right fun canonical => ⟨i, before, canonical⟩
 
 end HashChain

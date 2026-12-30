@@ -160,12 +160,7 @@ def route (x : ByteArray) : Option (TypedPoint b n) :=
 
 lemma hashInput_of_route_eq_some {x : ByteArray} {t : TypedPoint b n} (h : route x = some t) :
     hashInput t = x := by
-  unfold route at h
-  split at h
-  · split_ifs at h with hx
-    cases h
-    exact hx
-  · cases h
+  grind [route]
 
 @[simp] lemma data_toList_toByteArray {k : ℕ} (x : Bytes k) :
     x.toByteArray.data.toList = x.toList := rfl
@@ -179,31 +174,26 @@ lemma data_toList_labelled (label : String) (x : ByteArray) :
       label.toUTF8.size.toUInt8 :: (labelBytes label ++ x.data.toList) := by
   simp [labelled, labelBytes]
 
+lemma unlabel_cons (c : UInt8) (lab r : List UInt8) (h : lab.length = c.toNat) :
+    unlabel (c :: (lab ++ r)) = some (lab, r) := by
+  rw [unlabel, List.take_left' h, List.drop_left' h]
+
 lemma unlabel_labelled {label : String} (hl : label.toUTF8.size < 256) (x : ByteArray) :
     unlabel (labelled label x).data.toList = some (labelBytes label, x.data.toList) := by
-  have hlen : (labelBytes label).length = label.toUTF8.size := by simp [labelBytes]
-  have hc : label.toUTF8.size.toUInt8.toNat = label.toUTF8.size := by
-    simp only [Nat.toUInt8_eq, UInt8.toNat_ofNat']
-    exact Nat.mod_eq_of_lt hl
-  rw [data_toList_labelled, unlabel, hc, List.take_left' hlen, List.drop_left' hlen]
+  have hc : (labelBytes label).length = label.toUTF8.size.toUInt8.toNat := by
+    simpa [labelBytes] using (Nat.mod_eq_of_lt hl).symm
+  rw [data_toList_labelled, unlabel_cons _ _ _ hc]
 
 lemma length_labelBytes (label : String) : (labelBytes label).length = label.utf8ByteSize := by
   simp [labelBytes]
 
 lemma labelBytes_inj {label label' : String} :
     labelBytes label = labelBytes label' ↔ label = label' := by
-  refine ⟨fun h => String.toByteArray_inj.mp
-    (ByteArray.ext (Array.toList_inj.mp (by simpa [labelBytes] using h))), ?_⟩
-  rintro rfl
-  rfl
+  simp [labelBytes, ByteArray.ext_iff, ← String.toByteArray_inj]
 
 lemma labelBytes_ne {label label' : String} (h : label ≠ label') :
     labelBytes label ≠ labelBytes label' :=
-  fun h' => h (labelBytes_inj.mp h')
-
-lemma unlabel_cons (c : UInt8) (lab r : List UInt8) (h : lab.length = c.toNat) :
-    unlabel (c :: (lab ++ r)) = some (lab, r) := by
-  rw [unlabel, List.take_left' h, List.drop_left' h]
+  labelBytes_inj.not.mpr h
 
 lemma beNat_be_succ {n : ℕ} (hn : n < 2 ^ 32) (i : Fin n) :
     beNat (Encoding.natToBytesBE (i + 1) 4) - 1 = i := by
@@ -318,9 +308,7 @@ labels separate the labelled families, and fixed-width fields separate the point
 family; `parsePoint` reads every point back from its hash input. -/
 theorem hashInput_injective (hn : n < 2 ^ 32) :
     Function.Injective (hashInput (b := b) (n := n)) := fun t t' h =>
-  Option.some.inj ((parsePoint_hashInput hn t).symm.trans
-    ((congrArg (fun x : ByteArray => parsePoint x.data.toList) h).trans
-      (parsePoint_hashInput hn t')))
+  Option.some.inj (by rw [← parsePoint_hashInput hn t, h, parsePoint_hashInput hn t'])
 
 /-- `route` reads every typed point back from its hash input. -/
 theorem route_hashInput (hn : n < 2 ^ 32) (t : TypedPoint b n) : route (hashInput t) = some t := by
@@ -330,12 +318,9 @@ theorem route_hashInput (hn : n < 2 ^ 32) (t : TypedPoint b n) : route (hashInpu
 byte string. -/
 theorem route_eq_none_iff (hn : n < 2 ^ 32) (x : ByteArray) :
     route (b := b) (n := n) x = none ↔ ∀ t : TypedPoint b n, hashInput t ≠ x := by
-  refine ⟨fun h t ht => ?_, fun h => ?_⟩
-  · subst ht
-    simp [route_hashInput hn] at h
-  · cases hr : route (b := b) (n := n) x with
-    | none => rfl
-    | some t => exact absurd (hashInput_of_route_eq_some hr) (h t)
+  rw [Option.eq_none_iff_forall_ne_some]
+  exact forall_congr' fun t =>
+    not_congr ⟨hashInput_of_route_eq_some, fun h => h ▸ route_hashInput hn t⟩
 
 end HashInput
 
@@ -504,8 +489,7 @@ lemma roundImpl_eq : roundImpl (b := b) (n := n) = (encoding hb hn).roundImpl :=
   · rfl
   · simp only [roundImpl_apply, RandomOracleEncoding.roundImpl_apply]
     congr 1
-    funext us
-    funext j
+    funext us j
     simp [truncateRound, RandomOracleEncoding.truncRound]
 
 /-- **The byte-level delay experiment against the typed one.** For `b ≤ 32` and fewer than

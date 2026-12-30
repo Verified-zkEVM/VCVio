@@ -88,7 +88,9 @@ theorem allQueriesSatisfy_keygenInternalWithSecretM_oracleSecret (e : core.SkSee
     AllQueriesSatisfy (GeneralScheme.keygenInternalWithSecretM core
       (oracleSecret core e pkSeed skSeed) pkSeed : OracleComp (unifSpec + hashSpec core) core.Y)
       (Sum.elim (fun _ => True) (IsHonestQuery vp pk skPrf)) :=
-  keygenInternalWithSecretM_pred_of_ledger (AllQueriesSatisfy · _)
+  keygenInternalWithSecretM_pred_of_ledger
+    (AllQueriesSatisfy (spec := unifSpec + hashSpec core) ·
+      (Sum.elim (fun _ => True) (IsHonestQuery vp pk skPrf)))
     (fun x => allQueriesSatisfy_pure x _) (fun _ _ h₁ h₂ => allQueriesSatisfy_bind h₁ h₂) core
     (fun _ _ hb hab => (allQueriesSatisfy_query_iff _ _).2
       ⟨hpk.symm, isHonestKey_of_inl_mem_childAdrs hb hab⟩)
@@ -122,7 +124,9 @@ theorem allQueriesSatisfy_romScheme_sign (e : core.SkSeed ≃ core.Y)
   rw [romScheme_sign]
   refine allQueriesSatisfy_bind (allQueriesSatisfy_liftM_sum_elim _ _) fun addrnd =>
     allQueriesSatisfy_bind ((allQueriesSatisfy_query_iff _ _).2 rfl) fun R => ?_
-  exact signInternalWithSecretRandomizerM_pred_of_ledger (AllQueriesSatisfy · _)
+  exact signInternalWithSecretRandomizerM_pred_of_ledger
+    (AllQueriesSatisfy (spec := unifSpec + hashSpec core) ·
+      (Sum.elim (fun _ => True) (IsHonestQuery vp pk sk.skPrf)))
     (fun x => allQueriesSatisfy_pure x _) (fun _ _ h₁ h₂ => allQueriesSatisfy_bind h₁ h₂) core
     (fun _ _ hb hab => (allQueriesSatisfy_query_iff _ _).2
       ⟨hs, isHonestKey_of_inl_mem_childAdrs hb hab⟩)

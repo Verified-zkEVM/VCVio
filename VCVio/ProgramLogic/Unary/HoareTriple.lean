@@ -694,8 +694,8 @@ theorem triple_list_mapM {I : ℝ≥0∞}
 
 /-- `μ oa`, the expected value of a computation with outputs in `ℝ≥0∞`, is `wp oa id`. -/
 lemma μ_eq_wp (oa : OracleComp spec ℝ≥0∞) : μ oa = wp oa (fun x ↦ x) := by
-  change MAlgOrdered.μ oa = MAlgOrdered.μ (oa >>= fun x ↦ pure x)
-  rw [bind_pure]
+  rw [wp_eq_lintegral_map, id_map']
+  rfl
 
 /-- If `post` applied to the outputs of `oa` and of `ob` has the same distribution, then `oa`
 and `ob` have the same expectation of `post`. -/

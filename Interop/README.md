@@ -53,7 +53,8 @@ To build on a sub-project, pin a VCVio commit and open an issue describing what 
 A sub-project is a new directory and a row in the table above:
 - `lakefile.toml`, `lake-manifest.json` and `lean-toolchain` for its package, and a `.gitignore`
   holding `/.lake`;
-- a `README.md` with the sections of the [template](#readme-template).
+- a `README.md` with the sections of the [template](#readme-template);
+- a `warning-allowlist.txt` only when its tools emit warnings it cannot fix (see [CI](#ci)).
 
 The libraries in its lakefile's `defaultTargets` list their `roots`, which are also the roots of
 its axiom sweep. Each default proof library lists its modules as roots. Additional glob-only
@@ -80,6 +81,10 @@ Every sub-project's `README.md` has these sections, in this order:
   directory, then `lake test` when `lake check-test` finds a test driver. It then runs
   `lake exe axiomsweep --check` over the roots of the default libraries, which holds them at
   zero `sorry` and nonstandard-axiom debt.
+- **Warnings.** The same job fails on any warning in the build log except those its
+  `warning-allowlist.txt` accepts. Each entry there is a substring of the warning lines it accepts,
+  for a warning that comes from a tool the sub-project pins and cannot fix, with the reason and the
+  pin that removes it.
 - **Imports.** `scripts/check-interop-isolation.sh` checks the import rules above, and the
   `Interop TCB Isolation` workflow (`.github/workflows/interop-isolation.yml`) runs it on every PR.
 - **Tool-specific checks** belong to their sub-project, such as `Interop/Aeneas`'s

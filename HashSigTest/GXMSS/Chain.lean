@@ -41,17 +41,13 @@ The tags 1000, 2000 and 3000 mark chain, vector and pair hashing respectively. -
   digestInput := ⟨Sum.inl, by intro a b hab; exact Sum.inl.inj hab⟩
   pairInput := ⟨fun x => .inr (.inl x), by intro a b hab; exact Sum.inl.inj (Sum.inr.inj hab)⟩
   vectorInput := ⟨fun x => .inr (.inr x), by intro a b hab; exact Sum.inr.inj (Sum.inr.inj hab)⟩
-  chainTweak := ⟨fun (e, i, j) => .inl (e.val, i.val, j.val), by
-    intro a b hab
-    simpa only [Sum.inl.injEq, Prod.ext_iff, Fin.ext_iff] using hab⟩
-  treeTweak := ⟨fun (z, i) => .inr (z.val, i.val), by
-    intro a b hab
-    simpa only [Sum.inr.injEq, Prod.ext_iff, Fin.ext_iff] using hab⟩
-  chain_ne_tree := by
-    intro c t heq
-    cases c
-    cases t
-    cases heq
+  tweak := Function.Embedding.sumMap
+    ⟨fun (e, i, j) => (e.val, i.val, j.val), by
+      intro a b hab
+      simpa only [Prod.ext_iff, Fin.ext_iff] using hab⟩
+    ⟨fun (z, i) => (z.val, i.val), by
+      intro a b hab
+      simpa only [Prod.ext_iff, Fin.ext_iff] using hab⟩
 
 /-- The actual common-hash chain shifts epoch/chain labels but preserves positive step positions. -/
 theorem adapter_positions :
@@ -92,17 +88,13 @@ order, so a swapped or dropped endpoint changes the digest. -/
   digestInput := ⟨Sum.inl, by intro a b hab; exact Sum.inl.inj hab⟩
   pairInput := ⟨fun x => .inr (.inl x), by intro a b hab; exact Sum.inl.inj (Sum.inr.inj hab)⟩
   vectorInput := ⟨fun x => .inr (.inr x), by intro a b hab; exact Sum.inr.inj (Sum.inr.inj hab)⟩
-  chainTweak := ⟨fun (e, i, j) => .inl (e.val, i.val, j.val), by
-    intro a b hab
-    simpa only [Sum.inl.injEq, Prod.ext_iff, Fin.ext_iff] using hab⟩
-  treeTweak := ⟨fun (z, i) => .inr (z.val, i.val), by
-    intro a b hab
-    simpa only [Sum.inr.injEq, Prod.ext_iff, Fin.ext_iff] using hab⟩
-  chain_ne_tree := by
-    intro c t heq
-    cases c
-    cases t
-    cases heq
+  tweak := Function.Embedding.sumMap
+    ⟨fun (e, i, j) => (e.val, i.val, j.val), by
+      intro a b hab
+      simpa only [Prod.ext_iff, Fin.ext_iff] using hab⟩
+    ⟨fun (z, i) => (z.val, i.val), by
+      intro a b hab
+      simpa only [Prod.ext_iff, Fin.ext_iff] using hab⟩
 
 /-- The steps of the second chain carry chain label two. -/
 theorem second_chain_label :
