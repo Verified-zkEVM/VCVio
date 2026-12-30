@@ -337,7 +337,13 @@ Everything else is an extra oracle beside `spec F`, with a handler that shares t
   real run, so they are not a collision.
   `GroupModel/HashToGroup/` has the oracle for one group, where every reply is received, fresh or
   cached; programmed answers, which simulate it perfectly; and the collision bound of Section 8.2.
-  A lookup that pushes nothing and the tracking and symbolic instances are not part of it.
+  It also has `gameLookup`, a lookup the game makes for itself, which fills the cache and pushes
+  nothing. In the tracking instance `trackedHandle`, every reply is a new given entry, and a game
+  handler such as a signing oracle can run beside it. `run_trackedHandle_map` maps a tracking run
+  that observes the real values to the real run against `handle`. Each step of the game handler
+  then has to map to the step of a real handler. The symbolic instance `symbolicHandle` pushes
+  the variable of its input on every query from the empty cache of `initial`, and its run maps to
+  the run of the fixed oracle `x o • g` with equality read through evaluation.
 - **Decoding oracle** `E →ₒ Handle`, with `dec : E → Option G`. The adversary turns a bit string
   into a table entry whose logarithm nobody tracks. This is oblivious sampling (Lipmaa, Parisella
   and Siim).
