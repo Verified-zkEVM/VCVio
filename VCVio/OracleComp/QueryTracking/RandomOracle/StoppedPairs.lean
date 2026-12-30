@@ -27,8 +27,10 @@ namespace OracleComp
 
 variable {D Y α : Type} [DecidableEq D] [DecidableEq Y]
 
-/-- Number of distinct addresses through the first collision. The cache tracks
-which addresses have been seen. The finset tracks their distinct replies. -/
+/-- Start at `s.card` and count new addresses through the first one whose reply
+has already appeared. Cache hits leave the count unchanged. When `c` is
+collision-free and `s` is its set of replies, this counts distinct addresses
+including those already in `c`. -/
 @[expose] def stoppedReads (c : (D →ₒ Y).QueryCache) (s : Finset Y) :
     QueryLog (D →ₒ Y) → ℕ
   | [] => s.card
