@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomialCompute
+public import VCVio.OracleComp.QueryTracking.RandomOracle.StoppedPairs
 import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 /-!
@@ -181,10 +181,27 @@ def repeatString : OracleComp (unifSpec + strings) Unit := do
     let _ ← liftM ((unifSpec + strings).query (.inr [true]))
     return ()
 
+-- Both caches are infinite. The odd-length key is still new on the branch that reads it.
+private def evenLengths : strings.QueryCache :=
+  ⟨fun key => if key.length % 2 = 0 then some false else none⟩
+
+example : occupiedTailRatFrom repeatString evenLengths 0 = 1 / 2 := by decide +kernel
+
 example : (occupiedLawFrom repeatString ∅).prob 1 = 1 / 2 := by decide +kernel
 example : occupiedMomentFrom repeatString ∅ 2 = 0 := by decide +kernel
 example : occupiedTailRatFrom repeatString ∅ 0 = 1 / 2 := by decide +kernel
 example : occupiedTailRatFrom repeatString ∅ 1 = 0 := by decide +kernel
 example : occupiedTailRatFrom stopAtMatch ∅ 2 = 7 / 8 := by decide +kernel
+
+-- The third read still runs, but it adds no stopped pairs after a match.
+example : stoppedMoment allThree 2 = 11 / 4 := by decide +kernel
+example : stoppedMoment stopAtMatch 2 = 11 / 4 := by decide +kernel
+example : stoppedMoment repeatString 2 = 0 := by decide +kernel
+example : stoppedMoment burst 2 = 1 / 2 := by decide +kernel
+
+example : Pr{let z ← (simulateQ table.romImpl allThree).run ∅}[CacheHasCollision z.2] =
+    (11 : ℝ≥0∞) / 32 := by
+  rw [prEvent_romImpl_collision_eq_of_stoppedMoment allThree (11 / 32) (by decide +kernel)]
+  norm_num [NNRat.cast_div, ENNReal.coe_div]
 
 end OccupiedPolynomialTest

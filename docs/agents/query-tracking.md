@@ -155,6 +155,20 @@ agree on `P`, `QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatis
 same results, and so does
 `OracleSpec.fst_map_run_simulateQ_romImpl_eq_of_allQueriesSatisfy` in the random oracle model.
 
+## Transferring a bound between clients
+
+Import `VCVio.OracleComp.QueryTracking.QueryBound.Scripted` for clients whose left summand
+draws private replies and whose right summand is public. A row gives a reply at every public
+input. `scriptedRun` consumes one row per public call, even at a repeated input. Private
+requests use their sampler and leave the rows intact. An empty script uses the fallback.
+
+Compare the joint law of the output, accumulated charge and remaining rows for every finite
+script. The clients can have different private interfaces and different charges.
+`isChargeBound_of_scriptedRun_eq` transfers a prefix budget when the receiving client's private
+samplers have full support. With a zero-weight reply, use
+`isChargeBoundUnder_of_scriptedRun_eq` to bound the branches the private samplers can reach.
+An output law alone loses the cost of a request whose reply the client discards.
+
 ## Universes
 
 `IsChargeBound` and `WorstCaseCostBound` take the query index, the responses, the program result and
@@ -302,8 +316,11 @@ a collision bound of one sixteenth for eight replies.
 
 ### Computing the coefficients of a small program
 
-With executable samplers, `occupiedLawFrom p c` gives a sparse rational distribution
-even on an infinite key type. Use `occupiedMomentFrom` for its binomial moments
+With executable samplers, `occupiedLawFrom p c` gives a rational distribution with
+finite support even when the initial cache has infinitely many entries. Count
+distinct queried keys absent from `c`. The raw array may repeat a count, so use
+`(occupiedLawFrom p c).prob n` for its total weight.
+Use `occupiedMomentFrom` for the binomial moments
 and `occupiedTailRatFrom p c q` for the probability of **more than** `q` distinct
 new reads. The proofs identify these quantities with the Hasse derivatives at
 one and the sum of coefficients above the budget.
@@ -327,6 +344,17 @@ number of pairs falls from 3 to 11/4. The proof of the collision bound is one li
 A separate check of the final caches gives collision probability 11/32 for both
 readers. Stopping makes the bound exact because the skipped read would occur
 only after a collision.
+
+### Exact collision probabilities
+
+For one common finite reply type, `prEvent_romImpl_collision_eq_stopped`
+uses the second Hasse derivative of `stoppedPolynomial`. The log scan includes
+the first colliding address, then ignores subsequent reads. The client itself
+can keep running. For the [reader that always queries three keys](../../VCVioTest/OccupiedPolynomial.lean),
+the ordinary pair count is 3 and the stopped expectation is 11/4. Dividing by
+eight gives the exact probability 11/32.
+Use `prEvent_romImpl_collision_eq_of_stoppedMoment` to check this with rational
+arithmetic, even for an infinite address type.
 
 ## Association-list cache representation
 

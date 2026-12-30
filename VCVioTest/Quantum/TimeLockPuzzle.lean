@@ -5,7 +5,7 @@ Authors: Alexander Hicks
 -/
 
 module
-public import VCVio.CryptoFoundations.TimeLockPuzzle.QuantumClassical
+public import VCVio.CryptoFoundations.TimeLockPuzzle.ClassicalAdversary
 public import Mathlib.Data.ZMod.Basic
 
 /-!
@@ -290,5 +290,39 @@ theorem hidden_key_secret_joint :
     div_eq_mul_inv, ← ENNReal.mul_inv]
   apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
   norm_num
+
+/-! ## Classical preprocessing retained by the quantum embedding -/
+
+variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
+
+/-- The classical generator retains the answer at a fixed address and publishes unit. -/
+private def rememberedPuzzle (x : X) : _root_.TimeLockPuzzle (X →ₒ Y) Unit Y where
+  gen := (fun y => ((), y)) <$> queryPoint x
+  solve _ := some <$> queryPoint x
+
+private def remembers (x : X) :
+    TimeLockPuzzle.Adversary (X →ₒ Y) Unit Y where
+  State := Y
+  preprocess := liftM ((unifSpec + (X →ₒ Y)).query (.inr x))
+  online s _ := pure s
+
+example (x : X) : (remembers (Y := Y) x).toQuantum.IsQueryBound ⟨1, 1, 0, 0, 0⟩ := by
+  apply _root_.TimeLockPuzzle.TwoPhaseAdversary.isQueryBound_toQuantum
+  constructor
+  · exact (isQueryBoundP_query_iff _ _ _).mpr (by simp)
+  · intro s puzzle
+    exact isOnlineQueryBound_pure _ _
+
+example (x : X) (H : X → Y) :
+    Quantum.TimeLockPuzzle.delayAdvantage (parallelOracleRuntime H)
+      (rememberedPuzzle x).toQuantum (remembers x).toQuantum = 1 := by
+  rw [_root_.TimeLockPuzzle.delayAdvantage_toQuantum_fixed]
+  simp only [_root_.TimeLockPuzzle.delayExperiment, remembers, rememberedPuzzle, simulateQ_map,
+    simulateQ_pure, bind_pure_comp, map_pure, Functor.map_map, simulateQ_bind, simulateQ_query,
+    OracleQuery.input_query, add_apply_inr, OracleQuery.cont_query, id_map,
+    QueryImpl.simulateQ_simulateQ_unbatch, simulateQ_queryPoint, QueryImpl.ofFn_apply,
+    decide_eq_true_eq]
+  change Pr{let a ← (pure (H x) : ProbComp Y)}[a = H x] = 1
+  simp
 
 end VCVioTest.QuantumTimeLockPuzzle

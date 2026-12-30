@@ -773,8 +773,7 @@ private theorem evalDist_typedHashImpl_run_bind_fill {c : spec.QueryCache}
               refine evalDist_bind_congr_of_support _ _ _ fun z hz ↦ ?_
               refine evalDist_bind_congr_of_support _ _ _ fun r _ ↦ ?_
               rw [evalDist_fill_cacheQuery_bind hc hf hcov r,
-                QueryImpl.withCaching_run_some _ (QueryImpl.withCaching_run_caches _ _ _ _ hz),
-                pure_bind]
+                QueryImpl.withCaching_run_of_mem_support _ hz, pure_bind]
           _ = 𝒟[$ᵗ spec.Range q >>= fun r ↦
               ((D →ₒ M).randomOracle (E.encode q)).run pv >>= fun z ↦
                 (simulateQ (D →ₒ M).randomOracle
