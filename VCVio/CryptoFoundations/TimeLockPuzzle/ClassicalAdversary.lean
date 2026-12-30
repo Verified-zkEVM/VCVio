@@ -25,7 +25,7 @@ namespace TimeLockPuzzle
 variable {ι α : Type} {S : OracleSpec.{0, 0} ι}
 
 /-- Serve each preprocessing query by a width-one batch. Private coins pass through. -/
-@[expose]
+@[expose, simps -isSimp]
 def singletonBatchImpl (S : OracleSpec.{0, 0} ι) :
     QueryImpl (unifSpec + S) (OracleComp (unifSpec + S.batch)) where
   toFun
