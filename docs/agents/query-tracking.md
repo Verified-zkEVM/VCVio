@@ -164,6 +164,20 @@ For countable answers, `evalDist_sample_bind_run'_seededOracle`
 identifies eager sampling of a list of positions with answering on demand.
 `sq_prEvent_le_prEvent_seeded_pair` applies the two-run bound to a cut supply.
 
+## Transferring a bound between clients
+
+Import `VCVio.OracleComp.QueryTracking.QueryBound.Scripted` for clients whose left summand
+draws private replies and whose right summand is public. A row gives a reply at every public
+input. `scriptedRun` consumes one row per public call, even at a repeated input. Private
+requests use their sampler and leave the rows intact. An empty script uses the fallback.
+
+Compare the joint law of the output, accumulated charge and remaining rows for every finite
+script. The clients can have different private interfaces and different charges.
+`isChargeBound_of_scriptedRun_eq` transfers a prefix budget when the receiving client's private
+samplers have full support. With a zero-weight reply, use
+`isChargeBoundUnder_of_scriptedRun_eq` to bound the branches the private samplers can reach.
+An output law alone loses the cost of a request whose reply the client discards.
+
 ## Universes
 
 `IsChargeBound` and `WorstCaseCostBound` take the query index, the responses, the program result and
@@ -292,6 +306,22 @@ From the empty cache, `prEvent_romImpl_collision_le_hasseDeriv_of_card` divides
 the second Hasse derivative at one by the lower bound on reply counts.
 For finite tables, `occupiedPolynomial_eq_countWith` gives the same polynomial
 by weighting final caches with their probabilities.
+
+Use `occupiedPolynomialFrom p c` to count the new cells populated by `p` from
+cache `c`. A return contributes one. A hit uses the stored reply, while a miss
+contributes a factor of `X` when all replies give the same continuation polynomial
+in the updated cache. A test on a private draw gives a weighted sum of the two branches
+by `occupiedPolynomialFrom_branch`.
+
+At a bind, use `coeff_occupiedPolynomialFrom_bind` for an arbitrary continuation.
+If the suffix has a common polynomial **from the cache it receives** at every
+reachable prefix result, use `occupiedPolynomialFrom_bind_of_constant` to multiply.
+Then `hasseDeriv_two_occupiedPolynomialFrom_bind_of_constant` adds the expected
+pairs within each phase and the product of their mean increments. In the
+[three-call example](../../VCVioTest/OccupiedPolynomial.lean) the first phase
+reads one cell and the second reads both. The cost polynomial is `X²`.
+A private coin choosing this program or no reads gives `(1 + X²) / 2` and
+a collision bound of one sixteenth for eight replies.
 
 ## Association-list cache representation
 
