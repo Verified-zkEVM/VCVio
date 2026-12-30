@@ -729,7 +729,9 @@ and shifts their handles, so the translated computation is a different computati
 and empty tables, `add` at the first sort and then `add` at the second return handles `0` and
 `0`, and after merging the sorts they return `0` and `1`. Such a map (a Type 3 computation run
 in a Type 1 group, both source sorts sent to the one source sort) needs the handle translation
-of T5. The injective case is a target. Two consequences follow.
+of T5. The injective case is proved as `run_mapLens` and `runGen_mapLens`, with the forgotten model
+`Model.comap` and the renaming lens `Sig.Hom.lens`. Its one-group form, a one-group computation run
+at one sort of any model, is `runGen_mapLens_group`. Two consequences follow.
 
 - Every one-group adversary is a pairing-group adversary that happens not to pair. So a lower
   bound proved in the pairing model implies the same bound in the group model.
@@ -1400,7 +1402,9 @@ The library slices are proof obligations, not claims of completed formalization.
 elaboration is part of this documentation check.
 
 Slice 1 will prove L1 (`run_map`), `impl_congr`, and T6 (`runGen_fst_eq_of_kernel_eq`) in
-`Projection.lean`, using the definitions in `Signature.lean` and `Oracle.lean`. Slice 2 proves
+`Projection.lean`, using the definitions in `Signature.lean` and `Oracle.lean`. Restriction along a
+map of signatures injective on sorts is proved there as `run_mapLens` and `runGen_mapLens`, with
+its one-group form `runGen_mapLens_group` in `Instances.lean`. Slice 2 proves
 the real, symbolic and free-model evaluation maps in `Instances.lean`, including
 `evReprT_outer`, and the tracking projection and `Explains` preservation in `Tracking.lean`.
 In particular, T2 for generic runs is `explains_of_mem_support_runGen`. The certified
@@ -1458,7 +1462,7 @@ as `XDH.advantage_ofGeneric_le`.
 Everything else is a paper argument or theorem target: T5 beyond its cost certificate and its BLS
 instance, T7 in its
 per-sort form at `discreteSig S` and at the Type 1 and Type 2 signatures, T8 for problems other than `(q₁, q₂)`-DLog and uber at Type 3, S1–S3,
-P1–P3, restriction along a map of signatures, the invariant at the target sort over `CoeffsT`,
+P1–P3, the invariant at the target sort over `CoeffsT`,
 the free and tracking models for Types 1 and 2, the polynomial-table
 instance of T6, and the numeric constants in Section 8 other than those of T4, T7, the relation
 problem, `(q₁, q₂)`-DLog and XDH. The trilemma in

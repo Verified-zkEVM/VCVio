@@ -13,7 +13,8 @@ public import Mathlib.Data.ZMod.Basic
 
 The extra game oracle inserts values into the same table used by the group oracle.
 The three-sort example checks linear transport and bilinear multiplication modulo seven, and that
-an equality query reads the table of the sort it names.
+an equality query reads the table of the sort it names. Renaming along a map that merges two sorts
+changes the handles a program receives.
 -/
 
 public section
@@ -146,6 +147,78 @@ theorem bilinear_argument_order :
       | .gₜ => []
     let oa : OracleComp pairingQueries Handle := pairingQueries.query (.inl (.bil () 0 1))
     (run pairingModel (fun _ => id) pairingGame oa tbl).2 .gₜ = [3] := by decide
+
+/-! ## Restriction along maps of signatures
+
+The theorem `runGen_mapLens_mergeSorts_ne` evaluates the design note's example: renaming along a
+map that merges two sorts changes the handles a program receives, so `runGen_mapLens` needs
+injectivity. It fails if a handle stops being a position in the table of its sort, or if
+`Sig.Hom.lens` or `Sig.Hom.discrete` stops reducing through an ordinary import. -/
+
+/-- `add` at the sort `false` and then at the sort `true`, from operands at handle `0`. -/
+def twoSortProgram : OracleComp (genSpec (ZMod 7) (discreteSig Bool)) (Handle × Handle) := do
+  let a ← (genSpec (ZMod 7) (discreteSig Bool)).query (.inl (.add false 0 0))
+  let b ← (genSpec (ZMod 7) (discreteSig Bool)).query (.inl (.add true 0 0))
+  pure (a, b)
+
+/-- The map of signatures that sends both sorts of `discreteSig Bool` to the one sort. -/
+def mergeSorts : (discreteSig Bool).Hom groupSig := Sig.Hom.discrete (fun _ => ()) groupSig
+
+/-- **Injectivity cannot be dropped from `runGen_mapLens`.** From empty tables the program returns
+handles `0` and `0`. Renamed along the map that merges its two sorts, it returns `0` and `1`, so the
+conclusion of `runGen_mapLens` fails for this map. -/
+theorem runGen_mapLens_mergeSorts_ne :
+    Prod.map id (fun tbl s => tbl (mergeSorts.sort s)) <$>
+        runGen singleModel (fun _ => id)
+          (twoSortProgram.mapLens (mergeSorts.lens (ZMod 7) unifSpec)) (fun _ => []) ≠
+      runGen (singleModel.comap mergeSorts) (fun _ => id) twoSortProgram
+        (fun _ => []) := by
+  intro h
+  have h₁ : Prod.fst <$> (Prod.map id (fun tbl s => tbl (mergeSorts.sort s)) <$>
+      runGen singleModel (fun _ => id)
+        (twoSortProgram.mapLens (mergeSorts.lens (ZMod 7) unifSpec)) (fun _ => [])) =
+      pure (0, 1) := rfl
+  have h₂ : Prod.fst <$> runGen (singleModel.comap mergeSorts) (fun _ => id)
+      twoSortProgram (fun _ => []) = pure (0, 0) := rfl
+  rw [h] at h₁
+  exact absurd ((OracleComp.pure_inj _ _).1 (h₁.symm.trans h₂)) (by decide)
+
+/-! ## Restriction along a map with a structure map
+
+`forgetIso` sends the Type 3 signature into the Type 2 signature: the three sorts and the pairing
+are kept, and the source map of `pairingIsoSig` is not in the image. A Type 3 program with an
+addition, a scaling and a pairing, renamed into the Type 2 model `pairingModel`, computes the
+handles and tables below, and the forgotten model pairs as `pairingModel` does. The evaluation
+fails if the pairing branch of `Sig.Hom.lens` sends the query to another name or reads another
+sort, and the last example fails if `Model.comap` stops pairing through the casts along the
+compatibility equations. -/
+
+/-- The map of signatures from Type 3 into Type 2 that keeps the sorts and the pairing. -/
+def forgetIso : pairingSig.Hom pairingIsoSig where
+  sort := id
+  lin := Empty.elim
+  bil := id
+  map_lsrc o := o.elim
+  map_ltgt o := o.elim
+  map_src₁ _ := rfl
+  map_src₂ _ := rfl
+  map_tgt _ := rfl
+
+/-- An addition in `G₁`, a scaling in `G₂` and the pairing of the two results. -/
+def type3Program : OracleComp (genSpec (ZMod 7) pairingSig) (Handle × Handle × Handle) := do
+  let a ← (genSpec (ZMod 7) pairingSig).query (.inl (.add .g₁ 0 0))
+  let b ← (genSpec (ZMod 7) pairingSig).query (.inl (.smul .g₂ 2 0))
+  let p ← (genSpec (ZMod 7) pairingSig).query (.inl (.bil () a b))
+  pure (a, b, p)
+
+example : Prod.map id (fun tbl => (tbl .g₁, tbl .g₂, tbl .gₜ)) <$>
+    runGen pairingModel (fun _ => id)
+      (type3Program.mapLens (forgetIso.lens (ZMod 7) unifSpec)) pairingTable =
+    pure ((1, 1, 0),
+      (([2, 4] : List (ZMod 7)), ([3, 6] : List (ZMod 7)), ([3] : List (ZMod 7)))) := rfl
+
+example : (pairingModel.comap forgetIso).bil () (4 : ZMod 7) (6 : ZMod 7) = (3 : ZMod 7) :=
+  (Model.comap_bil_apply forgetIso pairingModel () 4 6).trans rfl
 
 /-! ## Product projection through ordinary imports -/
 

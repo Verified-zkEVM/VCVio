@@ -11,7 +11,10 @@ public import Mathlib.Algebra.MvPolynomial.Eval
 /-!
 # Standard group models and evaluation morphisms
 
-Discrete, pairing, symbolic and free models, with their product tracking models.
+Discrete, pairing, symbolic and free models, with their product tracking models. A computation
+without structure maps, renamed along an injective sort map, runs in any model as in the discrete
+model of the image sorts (`Model.comap_discrete`, `runGen_mapLens_discrete`,
+`runGen_mapLens_group`).
 -/
 
 public section
@@ -233,6 +236,43 @@ end Evaluation
 @[expose] def Model.group {F : Type} [CommSemiring F] (G : Type)
     [AddCommMonoid G] [Module F G] :
     Model F groupSig (fun _ => G) := Model.discrete (fun _ => G)
+
+/-- Forgetting a model along a sort map out of `discreteSig` gives the discrete model of the image
+modules: the model with every structure map forgotten. -/
+theorem Model.comap_discrete {F S T : Type} [CommSemiring F] {τ : Sig T} {W : T → Type}
+    [∀ t, AddCommMonoid (W t)] [∀ t, Module F (W t)] (g : S → T) (N : Model F τ W) :
+    N.comap (Sig.Hom.discrete g τ) = Model.discrete fun s => W (g s) := by
+  cases N.comap (Sig.Hom.discrete g τ) with
+  | mk lin bil => congr <;> funext o <;> exact o.elim
+
+section Restriction
+
+variable {F S T : Type} [CommSemiring F] [DecidableEq S] [DecidableEq T] {τ : Sig T}
+  {W U : T → Type} [∀ t, AddCommMonoid (W t)] [∀ t, Module F (W t)] [∀ t, DecidableEq (U t)]
+
+/-- **Computations without structure maps run in any model.** A `discreteSig S` computation,
+renamed along an injective sort map `g` and run in a `τ`-model, read at the image sorts, is the
+run in the discrete model of the image modules. -/
+theorem runGen_mapLens_discrete (g : S → T) (hg : Function.Injective g) (N : Model F τ W)
+    (obs : (t : T) → W t → U t) {α : Type} (oa : OracleComp (genSpec F (discreteSig S)) α)
+    (tbl : Tbl W) :
+    Prod.map id (fun tbl s => tbl (g s)) <$>
+        runGen N obs (oa.mapLens ((Sig.Hom.discrete g τ).lens F unifSpec)) tbl =
+      runGen (Model.discrete fun s => W (g s)) (fun s => obs (g s)) oa fun s => tbl (g s) := by
+  have h := runGen_mapLens (Sig.Hom.discrete g τ) hg N obs oa tbl
+  rwa [Model.comap_discrete] at h
+
+/-- **One-group computations run at a sort of any model.** A `groupSig` computation, renamed to
+the sort `t` of a `τ`-model (for example a source or the target sort of a pairing model) and read
+at `t`, is the one-group run in the module of `t`. -/
+theorem runGen_mapLens_group (t : T) (N : Model F τ W) (obs : (t : T) → W t → U t) {α : Type}
+    (oa : OracleComp (genSpec F groupSig) α) (tbl : Tbl W) :
+    Prod.map id (fun tbl _ => tbl t) <$>
+        runGen N obs (oa.mapLens ((Sig.Hom.discrete (fun _ => t) τ).lens F unifSpec)) tbl =
+      runGen (Model.group (W t)) (fun _ => obs t) oa fun _ => tbl t :=
+  runGen_mapLens_discrete (fun _ => t) (fun _ _ _ => rfl) N obs oa tbl
+
+end Restriction
 
 /-- Free representations for independent sorts. -/
 @[expose] def free.discrete (F S : Type) [CommSemiring F] :

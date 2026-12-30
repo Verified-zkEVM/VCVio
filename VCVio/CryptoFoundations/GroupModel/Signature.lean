@@ -17,7 +17,8 @@ model interprets each sort as a module and each structure map as a linear or bil
 generic computation refers to group elements by handles (`Handle := ℕ`), positions in the table
 of one sort. Handles carry no sort, as in Maurer's register model of generic computation
 (Maurer, *Abstract Models of Computation in Cryptography*, IMA 2005): each query names the sort
-it reads.
+it reads. A map of signatures (`Sig.Hom`) sends sorts to sorts and structure maps to structure
+maps compatibly, and `Model.comap` forgets a model of its target to a model of its source.
 -/
 
 public section
@@ -173,9 +174,74 @@ theorem Model.Hom.comp_assoc {K : S → Type} [∀ s, AddCommMonoid (K s)] [∀ 
 
 end Models
 
+/-- A map of signatures: a map of sorts and maps of the linear and bilinear names, such that the
+sort map sends the source and target sorts of each name to the source and target sorts of its
+image. -/
+structure Sig.Hom {S T : Type} (σ : Sig S) (τ : Sig T) where
+  /-- Image of each sort. -/
+  sort : S → T
+  /-- Image of each linear structure map. -/
+  lin : σ.Lin → τ.Lin
+  /-- Image of each bilinear structure map. -/
+  bil : σ.Bil → τ.Bil
+  /-- Compatibility with the source sorts of the linear maps. -/
+  map_lsrc : ∀ o, sort (σ.lsrc o) = τ.lsrc (lin o)
+  /-- Compatibility with the target sorts of the linear maps. -/
+  map_ltgt : ∀ o, sort (σ.ltgt o) = τ.ltgt (lin o)
+  /-- Compatibility with the first source sorts of the bilinear maps. -/
+  map_src₁ : ∀ o, sort (σ.src₁ o) = τ.src₁ (bil o)
+  /-- Compatibility with the second source sorts of the bilinear maps. -/
+  map_src₂ : ∀ o, sort (σ.src₂ o) = τ.src₂ (bil o)
+  /-- Compatibility with the target sorts of the bilinear maps. -/
+  map_tgt : ∀ o, sort (σ.tgt o) = τ.tgt (bil o)
+
+section Comap
+
+variable {F : Type} [CommSemiring F] {S T : Type} {σ : Sig S} {τ : Sig T} {W : T → Type}
+    [∀ t, AddCommMonoid (W t)] [∀ t, Module F (W t)]
+
+/-- The model forgotten along a map of signatures `f`: sort `s` is the module of `f.sort s`, and
+each structure map is its image under `f`, transported along the compatibility equations of `f`
+(`LinearEquiv.cast`). -/
+def Model.comap (f : σ.Hom τ) (N : Model F τ W) : Model F σ (fun s => W (f.sort s)) where
+  lin o := (LinearEquiv.cast (R := F) (M := W) (f.map_ltgt o).symm).toLinearMap ∘ₗ
+    N.lin (f.lin o) ∘ₗ (LinearEquiv.cast (R := F) (M := W) (f.map_lsrc o)).toLinearMap
+  bil o := ((N.bil (f.bil o)).compl₁₂
+    (LinearEquiv.cast (R := F) (M := W) (f.map_src₁ o)).toLinearMap
+    (LinearEquiv.cast (R := F) (M := W) (f.map_src₂ o)).toLinearMap).compr₂
+    (LinearEquiv.cast (R := F) (M := W) (f.map_tgt o).symm).toLinearMap
+
+/-- A linear structure map of the forgotten model is the image map composed with the casts along
+the compatibility equations. -/
+@[simp] theorem Model.comap_lin_apply (f : σ.Hom τ) (N : Model F τ W) (o : σ.Lin)
+    (x : W (f.sort (σ.lsrc o))) :
+    (N.comap f).lin o x = LinearEquiv.cast (R := F) (M := W) (f.map_ltgt o).symm
+      (N.lin (f.lin o) (LinearEquiv.cast (R := F) (M := W) (f.map_lsrc o) x)) := by rfl
+
+/-- A bilinear structure map of the forgotten model is the image map composed with the casts
+along the compatibility equations. -/
+@[simp] theorem Model.comap_bil_apply (f : σ.Hom τ) (N : Model F τ W) (o : σ.Bil)
+    (x : W (f.sort (σ.src₁ o))) (y : W (f.sort (σ.src₂ o))) :
+    (N.comap f).bil o x y = LinearEquiv.cast (R := F) (M := W) (f.map_tgt o).symm
+      (N.bil (f.bil o) (LinearEquiv.cast (R := F) (M := W) (f.map_src₁ o) x)
+        (LinearEquiv.cast (R := F) (M := W) (f.map_src₂ o) y)) := by rfl
+
+end Comap
+
 /-- Independent sorts with no structure maps. -/
 @[expose] def discreteSig (S : Type) : Sig S :=
   ⟨Empty, Empty.elim, Empty.elim, Empty, Empty.elim, Empty.elim, Empty.elim⟩
+
+/-- A map of sorts is a map of signatures out of `discreteSig`, which has no structure maps. -/
+@[expose] def Sig.Hom.discrete {S T : Type} (g : S → T) (τ : Sig T) : (discreteSig S).Hom τ where
+  sort := g
+  lin := Empty.elim
+  bil := Empty.elim
+  map_lsrc o := o.elim
+  map_ltgt o := o.elim
+  map_src₁ o := o.elim
+  map_src₂ o := o.elim
+  map_tgt o := o.elim
 
 /-- One group: one sort, no structure map. -/
 @[expose] def groupSig : Sig Unit := discreteSig Unit
