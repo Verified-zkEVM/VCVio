@@ -10,6 +10,9 @@ public import VCVio.Algorithms.Sha2
 public import VCVio.Algorithms.Keccak
 import Batteries.Data.Except
 import Lean.Data.Json.Parser
+meta import VCVio.Algorithms.Sha2
+meta import Lean.Compiler.IR.EmitUtil
+meta import Lean.Elab.Command
 
 /-!
 # Pure hash implementation regressions
@@ -17,7 +20,8 @@ import Lean.Data.Json.Parser
 SHA2, HMAC, MGF1, SHA3 and SHAKE known answers exercise padding boundaries,
 absorb and squeeze rate crossings, truncation and rejecting size interfaces.
 Keccak-f[1600] known answers check the permutation on the zero state and on arrays
-that are not 25 lanes long.
+that are not 25 lanes long. The compiled hash functions are compared with the byte-wise sponge
+that defines them.
 Run `lake exe algorithm_tests`. The provenance of the vectors in
 `VCVioTest/Algorithms/HashVectors/vectors.json` is recorded there. The Keccak-f[1600],
 SHA3-256 and Keccak-256 vectors are inline and cite their sources beside their assertions.
@@ -28,6 +32,30 @@ public section
 namespace VCVioTest.Algorithms.Hash
 
 open VCVio.Algorithms.Sha2 VCVio.Algorithms.Keccak
+
+/-! ## Compiled SHA-2 calls
+
+The known answers also pass with the reference functions. Check that both digest families
+reach the optimized compressor and serializer after compiler simplification. -/
+
+open Lean in
+run_cmd
+  let env ← getEnv
+  for (root, blocks, bytes) in [(``sha256, ``compressWords, ``stateBytes32Direct),
+      (``sha512, ``compress512Words, ``stateBytes64Direct)] do
+    let mut seen : NameSet := {}
+    let mut pending := [root]
+    while let f :: rest := pending do
+      pending := rest
+      unless seen.contains f do
+        seen := seen.insert f
+        if let some decl := IR.findEnvDecl env f then
+          pending := (IR.collectUsedDecls env [decl]).toList ++ pending
+    for target in [blocks, bytes] do
+      unless seen.contains target || seen.contains (target.str "_redArg") do
+        throwError "compiled {root} does not reach {target}"
+
+/-! ## Hash regressions -/
 
 /-- The shared encoding equation is available through ordinary imports. -/
 example (x width : Nat) : (VCVio.Algorithms.Encoding.natToBytesBE x width).length = width := by
@@ -313,6 +341,30 @@ def testShake : IO Unit := do
   ensure "SHAKE domain differs from Ethereum Keccak"
     (shake256 ByteArray.empty 32 != keccak256 ByteArray.empty)
 
+/-- The compiled hash functions run `State.sponge`; `absorb`, `squeeze` and `squeezeXof` run the
+byte-wise sponge of their definitions. Inputs and outputs end on both sides of lane and block
+boundaries. A wrong lane, padding byte or block count in the compiled path fails here. -/
+def testLaneSponge : IO Unit := do
+  let digests : List (String × (ByteArray → ByteArray) × ℕ × UInt8 × ℕ) := [
+    ("Keccak-256", keccak256, 136, 0x01, 32), ("SHA3-224", sha3Digest224, 144, 0x06, 28),
+    ("SHA3-256", sha3Digest256, 136, 0x06, 32), ("SHA3-384", sha3Digest384, 104, 0x06, 48),
+    ("SHA3-512", sha3Digest512, 72, 0x06, 64)]
+  let xofs : List (String × (ByteArray → ℕ → ByteArray) × ℕ) := [
+    ("SHAKE128", shake128, 168), ("SHAKE256", shake256, 136)]
+  let message (n : ℕ) : ByteArray := ByteArray.mk (Array.ofFn fun i : Fin n => (7 * i + n).toUInt8)
+  let sizes (rate : ℕ) : List ℕ :=
+    [0, 1, 7, 8, 9, rate - 8, rate - 1, rate, rate + 1, 2 * rate - 1, 2 * rate, 2 * rate + 9]
+  for (name, hash, rate, pad, outLen) in digests do
+    for n in sizes rate do
+      ensure s!"{name} lanes agree with bytes, input {n}"
+        (hash (message n) == squeeze (absorb (message n) rate pad) outLen)
+  for (name, xof, rate) in xofs do
+    for n in sizes rate do
+      let state := absorb (message n) rate 0x1f
+      for outLen in sizes rate do
+        ensure s!"{name} lanes agree with bytes, input {n}, output {outLen}"
+          (xof (message n) outLen == squeezeXof state rate outLen)
+
 private abbrev JsonObject := Std.TreeMap.Raw String Lean.Json compare
 
 private def jsonField (label : String) (object : JsonObject) (key : String) :
@@ -355,6 +407,7 @@ def run : IO Unit := do
   testHmacAndMgf
   testKeccakF
   testShake
+  testLaneSponge
   IO.println "Shared hash algorithm tests: PASS"
 
 end VCVioTest.Algorithms.Hash

@@ -63,16 +63,8 @@ theorem toInt_lt_pow (x : List Byte) : toInt x < 256 ^ x.length := by
 /-- Algorithm 3 emits the least significant byte last. -/
 theorem toByte_succ (x len : ℕ) :
     toByte x (len + 1) = toByte (x / 256) len ++ [UInt8.ofNat (x % 256)] := by
-  simp only [toByte, VCVio.Algorithms.Encoding.natToBytesBE, List.range_succ,
-    List.map_append, List.map_cons, List.map_nil]
-  congr 1
-  · apply List.map_congr_left
-    intro i hi
-    have hi' : i < len := List.mem_range.mp hi
-    have hexp : len + 1 - 1 - i = (len - 1 - i) + 1 := by omega
-    rw [hexp, pow_succ', ← Nat.div_div_eq_div_mul]
-  · have hzero : len + 1 - 1 - len = 0 := by omega
-    rw [hzero, pow_zero, Nat.div_one]
+  rw [toByte, VCVio.Algorithms.Encoding.natToBytesBE_succ, toByte,
+    show UInt8.ofNat x = UInt8.ofNat (x % 256) from UInt8.toNat_inj.mp (by simp)]
 
 /-- Algorithm 2 reconstructs the low `len` bytes emitted by Algorithm 3. -/
 theorem toInt_toByte_mod (x len : ℕ) : toInt (toByte x len) = x % 256 ^ len := by
