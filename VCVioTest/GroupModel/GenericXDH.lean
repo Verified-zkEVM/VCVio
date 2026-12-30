@@ -40,11 +40,14 @@ theorem xdh_zmod_101 :
     (by simpa only [LinearMap.mul_apply', one_mul] using (one_ne_zero : (1 : ZMod 101) ≠ 0))
     _ 0 0 2 ?_ ?_ ?_).trans
   · norm_num [ZMod.card, Nat.choose]
-  · exact ⟨by decide, fun _ => ⟨by decide, fun _ =>
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨by decide, fun _ =>
       ⟨(by left; intro h; cases h), fun _ => trivial⟩⟩⟩
-  · exact ⟨by decide, fun _ => ⟨by decide, fun _ =>
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨by decide, fun _ =>
       ⟨(by left; intro h; cases h), fun _ => trivial⟩⟩⟩
-  · exact ⟨by decide, fun _ => ⟨by decide, fun _ =>
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨by decide, fun _ =>
       ⟨(by left; intro h; cases h), fun _ => trivial⟩⟩⟩
 
 end GroupModel

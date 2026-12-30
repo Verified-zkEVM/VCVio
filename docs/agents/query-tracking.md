@@ -2,10 +2,45 @@
 
 This guide explains the query-tracking stack in `VCVio/OracleComp/QueryTracking/`.
 
-The current design is intentionally **weighted-first**:
+## Choose what the bound observes
 
-- `QueryCost[...]` and `ExpectedQueryCost[...]` are the primary notions.
-- `Queries[...]` and `ExpectedQueries[...]` are the unit-cost specializations.
+Use a function `c : spec.Domain → ω` everywhere. On a free program `p`, start with
+`p.IsChargeBound c B` from PolyFun. It checks every prefix, including the last request of a
+branch with an empty response type. Use `ℕ` for a counter, `ℕ × ℕ` for two budgets, and
+`K → ℕ` for a family. Set the charge of private sampling to zero when counting public calls.
+A zero charge allows calls. For a restriction on requests use `p.CallsIn` or
+`AllQueriesSatisfy`. Use `IsChargeBoundUnder` when only specified replies are legal and
+`IsRollBound` for a general transition on the remaining budget.
+
+* `IsQueryBoundP` specializes the prefix bound to an indicator. Use
+  `isQueryBoundP_query_bind_iff` for a step and `isQueryBoundP_pure` for a return.
+  `IsTotalQueryBound` uses the constant unit charge. `IsPerIndexQueryBound` uses
+  `QueryCount.single`. Their `_pure`, `_query_iff`, `_query_bind_iff` and `_map_iff` lemmas handle
+  returns, single queries, steps and projections, and a bare `simp` or `grind` uses them. For
+  example, `rw [isTotalQueryBound_query_bind_iff] at h` gives a positive remaining budget and a
+  bound on each continuation.
+* `countingOracle.mem_support_simulate_zero_iff_path` gives one completed path witnessing both the
+  output and all recorded counts. Prefix bounds imply bounds on every such path. The
+  converse needs inhabited replies, since an unanswered call has no completed path.
+* `PFunctor.FreeM.isChargeBound_prod_iff` and `isChargeBound_pi_iff` split a budget.
+  Combine proofs with `.add`, `.nsmul` or, importing `PolyFun.PFunctor.Handler.Demand`,
+  `.price`. Overlapping predicates charge both coordinates. See
+  [the signing bound](../../VCVio/CryptoFoundations/SignatureAlg/RomWork.lean)
+  for the calculation `qh + qs * sign`. Count cache misses separately from requests.
+* Import `VCVio.OracleComp.QueryTracking.QueryBound.Weighted` for `isChargeBound_simulateQ`
+  and `isChargeBound_run_simulateQ`. Bound each implementation step by the source charge.
+  The stateful rule needs the step bound from each state. A handler that writes a transcript uses
+  `isChargeBound_writerT_run_simulateQ`, or `isChargeBound_run_run_simulateQ` if it also has state.
+* To bound every completed path use `WorstCaseCostBound`; the charge of one path is
+  `PFunctor.FreeM.Path.charge`. A prefix proof implies the bound by
+  `worstCaseCostBound_of_isChargeBound`. In the reverse direction
+  `WorstCaseCostBound.toIsChargeBound` needs progress and the ordered-cost assumptions.
+* To inspect costs of successful runs use `QueryImpl.withAddCost` or `costDist`.
+  For a direct-style `HasQuery.Program` and a chosen implementation use `QueryCost`
+  or `ExpectedQueryCost[ … ]`. A failed step produces no writer result.
+  `expectedSimulatedQueryCount` charges the request before sampling the answer, including
+  a failing request. Its kernel law is `expectedSimulatedQueryCount_eq_wpFold` in
+  `ExpectedQueryCount.Kernel`.
 
 For a stateful handler, `OracleComp.expectedSimulatedQueryCount_mono` lets `gcongr`
 and `apply_rw` lift an implication between charged-query predicates through the expected count.
@@ -37,12 +72,25 @@ stopping-time argument used when an adaptive prefix and a transcript-dependent s
 lazy random function. Protocol-specific files should instantiate this theorem rather than copy its
 cache/log induction.
 
+For a cache with `k` entries, `n` misses create `n * k + n.choose 2` potential
+collision pairs. `OracleComp.cachePairs_add` splits this count at any phase
+boundary. The suffix starts with all entries added by the prefix.
+`OracleComp.cachePairs_succ` isolates the first miss for the ordinary and
+multi-checkpoint Merkle recurrences. Both identities hold for each run, even
+when later queries depend on earlier replies.
+
 `measure_adaptivePrefixRunFrom_le` proves this bound for any lawful measure semantics with
 uniform query measures and a measurable terminal event. Its proof uses a bad-event decomposition
 of a Lebesgue integral. `prEvent_adaptivePrefixRunFrom_le` reads it for `Pr{…}` events under
 uniform oracle answer measures. The online-target counterpart is
 `MerkleTreeMultiExtractability.measure_onlineAdaptivePrefixRunFrom_logged_le`; its target set
 is evaluated on the pre-query log.
+
+`OracleComp.runWithLoggedOracle impl oa` runs a program over `spec + spec'` and logs only the
+queries to `spec'`. `LoggingOracle/Run.lean` gives its equations on `pure`, `bind`, `map`, single
+queries and lifted computations of `spec`, for any lawful monad with a lawful lift. The signing and
+tagging runs of the chosen-message games are instances; `SignatureAlg/SigningOracle.lean` states the equations for
+`SignatureAlg.runWithSigningOracle`.
 
 A reduction that guesses which query is the bad one uses
 `OracleComp.prEvent_exists_mem_withQueryLog_le_mul_prEvent_getD` (`LoggingOracle/Guess.lean`): for
@@ -81,6 +129,15 @@ writer result. `WriterT ω Option` loses the log on `none`; `OptionT (WriterT ω
 a log together with `none`. `VCVioTest/ModuleAPI/Counting.lean` checks both orders, repeated
 labels, unchanged answers, and the ordinary function monoid.
 
+## Private draws and cached answers
+
+To give every key its own value, drawn on first use, apply `QueryImpl.withCaching` to the
+sampler. `evalDist_simulateQ_withCaching_run'_eq_mPi` identifies this lazy run with one that
+draws a full table of independent values first. The laws can vary by key and need not be uniform.
+A prefilled cache takes precedence over the table. For dependent response types or another sampler
+of the table, `evalDist_simulateQ_withCaching_run'_eq_table` asks that the table's law be unchanged
+when one cell is drawn again. Both compare the output only, after discarding the cache.
+
 ## Runs with fixed answers
 
 `evalWithAnswerFn ans oa` answers every query with a fixed `ans : QueryImpl spec Id`, and
@@ -100,20 +157,23 @@ same results, and so does
 
 ## Universes
 
-`CostModel` and `WorstCaseCostBound` take the query index, the responses, the program result and
+`IsChargeBound` and `WorstCaseCostBound` take the query index, the responses, the program result and
 the cost carrier in four independent universes. `WorstCaseCostBound` quantifies over completed
 paths with `PFunctor.FreeM.Path.charge`, so it never runs the program; use
 `worstCaseCostBound_iff_support_bound` or `worstCaseCostBound_iff_pathwiseCostAtMost` to move to
 the `costDist` support form.
 
-The executable layer (`addCostOracle`, `costDist`, `instrumentedRun`, `expectedCost`,
-`QueryImpl.withAddCost`, `withCost`) runs the program through `simulateQ` into `AddWriterT ω`.
-`simulateQ` puts responses and results in one universe and `AddWriterT ω m α` puts `ω` and `α` in
-one universe, so this layer keeps the index free and ties responses, results and costs together.
-Declarations that use natural-number costs (`expectedCostNat`, `CostModel.unit` bridges,
-`withUnitCost`), `ProbComp` lifts, or `Pr{…}[…]` (which evaluates `m Prop`) stay in `Type`.
-Per-index counting writes `QueryCount ι` into the writer, so there the index shares the response
-universe.
+The additive instrumentation (`addCostOracle`, `costDist`, `instrumentedRun` and
+`QueryImpl.withAddCost`) uses `AddWriterT ω`. The multiplicative `QueryImpl.withCost` uses
+`WriterT ω`. Running either with `simulateQ` ties responses, results and costs to one
+universe and leaves the index independent. For example, `withUnitCost` records a natural
+number, so the responses and result live in `Type`. Per-index counting writes
+`QueryCount ι` into the writer, so there the index shares the response universe.
+
+The structural `IsQueryBoundP` and `IsTotalQueryBound`, and their transfers through `simulateQ`,
+allow large indices with small answers. The lemmas of `QueryBound/Simulation.lean` that count
+queries in a `QueryCount ι` keep the index in the response universe. See the
+[mixed-universe examples](../../VCVioTest/WeightedQueryBound.lean).
 
 ## Main Files
 
@@ -125,7 +185,7 @@ universe.
 | `VCVio/OracleComp/QueryTracking/QueryCost.lean` | Generic query-cost accounting for direct-style `HasQuery.Program` computations |
 | `VCVio/OracleComp/QueryTracking/CostModel.lean` | `OracleComp`-specific facade over the generic semantics |
 | `VCVio/OracleComp/QueryTracking/CostModel/Simulation.lean` | Weighted cost bounds for actual oracle-query substitution |
-| `VCVio/OracleComp/QueryTracking/QueryBound/Weighted.lean` | Weighted charge bounds through stateful and stateless handlers, per-kind budgets, and the completed-path bound |
+| `VCVio/OracleComp/QueryTracking/QueryBound/Weighted.lean` | Weighted charge bounds through handlers, with or without a state and a log, per-kind budgets, and the completed-path bound |
 | `VCVio/OracleComp/QueryTracking/DeterminedCost.lean` | Deterministic executions and singleton-response complete-path costs |
 | `VCVio/OracleComp/QueryTracking/RunLog.lean` | The query log of a run with fixed answers |
 | `VCVio/OracleComp/QueryTracking/MeasuredProgram.lean` | PolyFun's measured programs as oracle computations: `queryImpl`, `withAddCost` runs and `WorstCaseCostBound` |
@@ -301,6 +361,63 @@ the run has no entry for the query. Then
 factors a joint event on the preceding output and the answer. The answer can have any
 predicate on its type, and the initial cache may contain entries for other queries.
 
+## What can a bounded reader observe?
+
+`OracleComp.AgreeOnRestrictions q μ ν` compares two distributions of answer tables on every set of
+at most `q` distinct keys. When `ν` is a uniform table, this is `q`-wise independence of `μ`. The
+type of an answer can depend on its key. `agreeOnRestrictions_iff_prEvent` states the same with the
+probability of given answers.
+
+`OracleComp.ReadsAtMost q p` counts the distinct keys that `p` reads in each supported execution
+from an empty cache, for **every** fixed table. Private draws are free. A repeated request appears
+again in the ordered log and costs no extra key.
+
+| You have | Use |
+|---|---|
+| a bound `IsQueryBoundP p (·.isRight = true) q` | `ReadsAtMost.of_isQueryBoundP` |
+| a program built from returns, draws and queries | `ReadsAtMost.pure`, `.uniformQuery`, `.hashQuery`, `.map`, `.bind` |
+| a continuation that reads a key again, or a budget that depends on the prefix | `ReadsAtMost.bind_of_remaining` |
+| no bound, only a small probability of reading more than `q` keys | `AgreeOnRestrictions.overflow` and `.measureETVDist_le_overflow` |
+
+If the tables agree and `p` reads at most `q` keys, `AgreeOnRestrictions.loggedRun` gives equal
+joint laws of the output, the ordered log and the final cache. `AgreeOnRestrictions.simulateQ`
+gives equal output laws for the program run against the table with no log or cache. The final cache
+records the answers seen so far, and neither theorem describes the law of the unseen entries.
+
+The converse holds too: `readRestriction s` reads all of `s`, so `agreeOnRestrictions_iff_loggedRun`
+characterizes agreement by adaptive programs. Programs that return a `Bool` are enough
+(`agreeOnRestrictions_of_bool`).
+
+The proof fixes one transcript. Its probability depends only on the entries of the table that it
+contains (`AgreeOnRestrictions.transcript`), so every event restricted to runs with at most `q` keys
+has the same probability under both tables, for any program (`AgreeOnRestrictions.withinBudget`).
+Reading more than `q` keys then has the same probability under both (`overflow`), and this
+probability bounds the total variation distance of every view of the run.
+
+To compute with a fixed table, use the head-step equations in
+[`RandomOracle/TableProjection.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/TableProjection.lean).
+`fst_map_fixedTableLoggedRun` drops the final cache, and `fst_fst_map_fixedTableLoggedRun` drops the
+log as well.
+
+[`VCVioTest/ObservationBind.lean`](../../VCVioTest/ObservationBind.lean) has a program that rereads
+a key across a bind, and one that exceeds its budget with probability `1/2` and distinguishes two
+tables by `1/4`.
+
+For a PRF, `PRFScheme.isWiseIndependent_iff_prfAdvantage_eq_zero` states the consequence on any
+input type, finite or not: the advantage is `0` against every distinguisher that reads at most `q`
+distinct inputs exactly when the keyed function is `q`-wise independent. `OracleComp.IsWiseIndependent`
+asks for the probability `|R|⁻¹ ^ s.card` of any given values on a set `s` of at most `q` inputs, and
+`agreeOnRestrictions_uniformSample_iff` relates it to `AgreeOnRestrictions` on a finite domain.
+For a query bound use `ReadsAtMost.of_isQueryBoundP`.
+`PRFScheme.prfAdvantage_eq_zero_of_evalDistEq` covers every distinguisher when the keyed function is
+a uniform function on a finite domain.
+
+These statements need exact equality. A bound on the distance for each fixed set of keys does not
+give the same bound for adaptive programs. In
+[`VCVioTest/BoundedObservation.lean`](../../VCVioTest/BoundedObservation.lean) every fixed pair of
+cells has total variation distance at most `1/4` from uniform, and a program that chooses its second
+cell from the first answer reaches `1/2`.
+
 ## Input Routing and Domain Separation
 
 [`RandomOracle/Routing.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Routing.lean)
@@ -331,8 +448,9 @@ Almost every `QueryImpl` wrapper in this directory ultimately bottoms out at the
 preInsert / postInsert  (generic combinators + bridge theory)
   withTraceBefore / withTrace                         (Tracing/Core.lean)
     withCost                                          (CountingOracle/Core.lean)
-      withCounting                                    (CountingOracle/Core.lean)
-      withAddCost / withUnitCost                      (WriterCost.lean)
+      withAddCost                                     (CountingOracle/Core.lean)
+        withCounting                                  (CountingOracle/Core.lean)
+        withUnitCost                                  (WriterCost.lean)
     withTraceAppendBefore / withTraceAppend           (Tracing/Core.lean)
       withLogging                                     (LoggingOracle/Core.lean)
       appendInputLog                                  (LoggingOracle/Core.lean)
@@ -340,7 +458,7 @@ preInsert / postInsert  (generic combinators + bridge theory)
 
 Read this top-down before adding a new instrumentation wrapper. The rule of thumb:
 
-- **If the wrapper's shape is "for each query, accumulate a value, then delegate"**, define it as a one-liner over `withTraceBefore` / `withCost` (i.e. through `preInsert`).
+- **To charge before delegating**, use `withAddCost` for an additive charge or `withCost` for a multiplicative one. Use `withCounting` for per-index counts and `withUnitCost` for the total.
 - **If it's "delegate, then record query+response"**, route it through `withTrace` / `withTraceAppend` / `withLogging` (i.e. through `postInsert`).
 - **If the wrapper genuinely needs to inspect external state to decide whether or not to query** (cache-on-hit, seed fallback, budget gate, bad-event gating), write a custom `QueryImpl` — `preInsert` / `postInsert` cannot express this. Existing examples: `withCaching` (`CachingOracle.lean`), `withPregen` (`SeededOracle.lean`), `enforceOracle` (`Enforcement.lean`).
 
@@ -406,27 +524,11 @@ The intended reading is:
 - `QueryCost[...]` is the general notion
 - `Queries[...]` means the same thing with `costFn := fun _ ↦ 1`
 
-### 3. `CostModel`: `OracleComp` facade
+### 3. Completed paths and recording costs
 
-`CostModel.lean` should be read as a free-`OracleComp` view of the same semantics, not as a
-second independent cost semantics.
-
-The important design point is:
-
-- `QueryImpl`, `HasQuery.Program`, and `AddWriterT` are the semantic core
-- `CostModel` is now a thin facade for `OracleComp`-specific theorems and asymptotic packaging
-
-Use `CostModel` when you want:
-
-- the free-oracle viewpoint
-- `OracleComp`-specific reductions
-- the older asymptotic query-cost packaging
-
-Use `QueryCost` when you want:
-
-- a generic theorem over a direct-style `HasQuery.Program`
-- runtime-instantiated cryptographic constructions
-- weighted expected cost and expected query count
+`CostModel.lean` uses the same charge function for `WorstCaseCostBound`, `costDist`
+and `expectedCost`. The first quantifies over completed paths. The other two evaluate
+the program with a writer. For unit cost pass `fun _ => (1 : ℕ)`.
 
 #### Named measured programs
 
@@ -478,7 +580,7 @@ measurable Nat observables under arbitrary measures. The query-cost layer specia
 - `∫⁻ a, T a ∂μ = ∑' i, μ {a | i < T a}` (`MeasureTheory.lintegral_coe_nat_eq_tsum`)
 - tail domination implies expectation domination
 
-WriterCost, QueryCost, and CostModel respect the chosen cost measurable space and share the
+The writer, runtime, and completed-run expectations respect the chosen cost measurable space and share the
 same cost-marginal integral. `CostsAs` gives an output integral under a measurable cost function
 and valuation; countable output sums need actual countability and measurable singletons.
 Pathwise expectation bounds need a measurable valuation. Upper bounds permit failure; lower
@@ -633,8 +735,7 @@ with upper bound `a` to one with upper bound `b`. On a goal with upper bound `b`
 stays fixed; these are implication rules, so `gcongr` also handles an implication between
 the two cost predicates.
 
-`Fischlin/CostAccounting.lean` uses this for early returns and a weighted query charge;
-`OracleComp/QueryTracking/CostModel.lean` uses it for the pure branch of the total-query bound.
+`Fischlin/CostAccounting.lean` uses this for early returns and a weighted query charge.
 The rule also applies to function-valued cost vectors: `gcongr` leaves the pointwise order goal,
 which can be supplied with `exact h`. Normalize equal bounds with `simpa only` when no weakening
 is needed.

@@ -68,25 +68,23 @@ cached entries take priority, uncached coordinates fall through to `g`. -/
 
 /-- Overlaying the empty cache leaves a full table unchanged. -/
 lemma tableExtending_empty (g : D → R) :
-    tableExtending (∅ : (D →ₒ R).QueryCache) g = g := by
-  funext t; simp [tableExtending]
+    tableExtending (∅ : (D →ₒ R).QueryCache) g = g :=
+  completeTable_empty g
 
 variable [DecidableEq D]
 
 /-- Overlaying `c.cacheQuery t u` on `g` is the `t`-update of overlaying `c` on `g`. -/
 lemma tableExtending_cacheQuery (c : (D →ₒ R).QueryCache) (g : D → R)
     (t : D) (u : R) :
-    tableExtending (c.cacheQuery t u) g = Function.update (tableExtending c g) t u := by
-  funext t'
-  by_cases ht : t' = t <;> simp_all [tableExtending, QueryCache.cacheQuery, Function.update]
+    tableExtending (c.cacheQuery t u) g = Function.update (tableExtending c g) t u :=
+  completeTable_cacheQuery c g t u
 
 /-- When `t` is uncached, updating the overlaid table at `t` equals overlaying the cache on the
 updated full table. -/
 lemma tableExtending_update_of_none (c : (D →ₒ R).QueryCache) (g : D → R)
     {t : D} (hc : c t = none) (u : R) :
-    Function.update (tableExtending c g) t u = tableExtending c (Function.update g t u) := by
-  funext t'
-  rcases eq_or_ne t' t with rfl | ht <;> simp_all [tableExtending]
+    Function.update (tableExtending c g) t u = tableExtending c (Function.update g t u) :=
+  completeTable_update_of_none c g hc u
 
 variable [SampleableType R] [SampleableType (D → R)]
 
@@ -102,9 +100,8 @@ lemma evalDist_uniformSample_bind_update_map {α : Type}
     (hTable : 𝒟[$ᵗ (D → R)] = ProbabilityTheory.uniformOn Set.univ)
     (t : D) (ψ : (D → R) → α) :
     𝒟[do let u ← $ᵗ R; let g ← $ᵗ (D → R); pure (ψ (Function.update g t u))] =
-      𝒟[do let g ← $ᵗ (D → R); pure (ψ g)] := by
-  exact evalDist_bind_bind_update_map ($ᵗ R) ($ᵗ (D → R))
-    hValue hTable t ψ
+      𝒟[do let g ← $ᵗ (D → R); pure (ψ g)] :=
+  evalDist_bind_bind_update_map ($ᵗ R) ($ᵗ (D → R)) hValue hTable t ψ
 
 /-- **Two-cell marginalization, post-composed.** For any continuation `ψ : (D → R) → α` and any
 two distinct coordinates `t₁ ≠ t₂`, drawing fresh independent uniforms `u₁, u₂`, then a full
@@ -123,9 +120,8 @@ lemma evalDist_uniformSample_bind_update_two_map {α : Type}
     {t₁ t₂ : D} (hne : t₁ ≠ t₂) (ψ : (D → R) → α) :
     𝒟[do let u₁ ← $ᵗ R; let u₂ ← $ᵗ R; let g ← $ᵗ (D → R);
          pure (ψ (Function.update (Function.update g t₁ u₁) t₂ u₂))] =
-      𝒟[do let g ← $ᵗ (D → R); pure (ψ g)] := by
-  exact evalDist_bind_bind_bind_update_two_map ($ᵗ R) ($ᵗ (D → R))
-    hValue hTable hne ψ
+      𝒟[do let g ← $ᵗ (D → R); pure (ψ g)] :=
+  evalDist_bind_bind_bind_update_two_map ($ᵗ R) ($ᵗ (D → R)) hValue hTable hne ψ
 
 /-- **Lazy random oracle equals eager full-table sampling, from any cache.**
 
@@ -140,8 +136,8 @@ theorem evalDist_simulateQ_randomOracle_run'_eq_tableExtending
     (c : (D →ₒ R).QueryCache) :
     𝒟[(simulateQ randomOracle oa).run' c] =
       𝒟[do let g ← $ᵗ (D → R);
-            pure (evalWithAnswerFn (QueryImpl.ofFn (tableExtending c g)) oa)] := by
-  exact evalDist_simulateQ_randomOracle_run'_eq_completeTable oa c
+            pure (evalWithAnswerFn (QueryImpl.ofFn (tableExtending c g)) oa)] :=
+  evalDist_simulateQ_randomOracle_run'_eq_completeTable oa c
 
 /-- **Lazy random oracle equals eager full-table sampling.**
 
@@ -158,7 +154,7 @@ theorem evalDist_simulateQ_randomOracle_run'_empty_eq_uniformTable
     {α : Type} [MeasurableSpace α] (oa : OracleComp (D →ₒ R) α) :
     𝒟[(simulateQ randomOracle oa).run' ∅] =
       𝒟[do let g ← $ᵗ (D → R); pure (evalWithAnswerFn (QueryImpl.ofFn g) oa)] := by
-  rw [evalDist_simulateQ_randomOracle_run'_eq_tableExtending oa ∅]
-  simp_rw [tableExtending_empty]
+  simpa only [tableExtending_empty] using
+    evalDist_simulateQ_randomOracle_run'_eq_tableExtending oa ∅
 
 end OracleComp

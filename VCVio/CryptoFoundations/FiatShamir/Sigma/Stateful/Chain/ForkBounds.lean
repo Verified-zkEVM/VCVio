@@ -91,16 +91,13 @@ private lemma forkVerifyFreshComp_project [DecidableEq M] [SampleableType Chal]
   rcases s with ⟨⟨advCache, liveCache, queryLog⟩, signed⟩
   cases hcache : advCache (.inr (msg, c)) with
   | some ch =>
-      change Chal at ch
-      simp [forkVerifyFreshComp, simLoggedVerifyFreshComp, forkLoggedProj,
-        forkWrappedUniformImpl, hcache]
-      congr 1
+      simp only [forkVerifyFreshComp, simLoggedVerifyFreshComp, forkLoggedProj, hcache,
+        simulateQ_pure]
+      rfl
   | none =>
-      simp only [forkWrappedUniformImpl, QueryImpl.ofLift_eq_id',
-        forkVerifyFreshComp, hcache, add_apply_inr, bind_pure_comp,
-        simulateQ_map, simLoggedVerifyFreshComp, forkLoggedProj]
-      congr 1
-      exact simulateQ_id_add_uniform_query_inr (Unit →ₒ Chal) ()
+      simp only [forkVerifyFreshComp, simLoggedVerifyFreshComp, forkLoggedProj, hcache,
+        simulateQ_bind, simulateQ_pure]
+      exact congrArg (· >>= _) (simulateQ_id_add_uniform_query_inr (Unit →ₒ Chal) ())
 
 variable [DecidableEq M] [DecidableEq Commit]
 
@@ -137,41 +134,15 @@ private lemma forkVerifyFreshComp_prob_true_le_finalQueryTrace_fresh
           (Resp := Resp) σ pk (msg, (c, resp))
           (((advCache, (liveCache, queryLog)), signed)))}[
         (Fork.forkPoint Commit Chal Resp M qH trace).isSome] := by
-  classical
-  calc
-    Pr{let x ← (forkVerifyFreshComp (M := M) (Commit := Commit) (Chal := Chal)
-          (Resp := Resp) σ pk (msg, (c, resp))
-          (((advCache, (liveCache, queryLog)), signed)))}[x = true]
-        =
-      Pr{let ch ← (((Fork.wrappedSpec Chal).query (Sum.inr ())) :
-            OracleComp (Fork.wrappedSpec Chal) Chal)}[σ.verify pk c ch resp = true] := by
-        simp [forkVerifyFreshComp, hcache, hsigned, prEvent_norm]
-    _ ≤
-      Pr{let trace ← (forkFinalQueryTrace (M := M) (Commit := Commit) (Chal := Chal)
-            (Resp := Resp) σ pk (msg, (c, resp))
-            (((advCache, (liveCache, queryLog)), signed)))}[
-        (Fork.forkPoint Commit Chal Resp M qH trace).isSome] := by
-        simp only [forkFinalQueryTrace, Fork.roImpl_apply, StateT.run_bind,
-          StateT.run_get, hlive, StateT.run_set,
-          StateT.run_pure, monad_norm]
-        rw [StateT.run_lift]
-        simp only [prEvent_norm]
-        refine prEvent_mono _ _ _ fun ch hverify => ?_
-        have hmem : (msg, c) ∈ queryLog ++ [(msg, c)] := by simp
-        have hidx : (queryLog ++ [(msg, c)]).findIdx (· == (msg, c)) ≤ qH := by
-          have hlt := List.findIdx_lt_length_of_exists
-            (xs := queryLog ++ [(msg, c)]) (p := (· == (msg, c))) ⟨(msg, c), hmem, by simp⟩
-          simp only [List.length_append, List.length_cons, List.length_nil] at hlt
-          omega
-        simpa [Function.comp_def] using forkPoint_isSome_of_mem_verified_findIdx_le
-          (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) (qH := qH)
-          { forgery := (msg, (c, resp))
-            advCache := advCache
-            roCache := liveCache.cacheQuery (msg, c) ch
-            queryLog := queryLog ++ [(msg, c)]
-            verified := σ.verify pk c ch resp }
-          (by simpa using hverify) (by simp [Fork.Trace.target, hmem])
-          (by simpa [Fork.Trace.target] using hidx)
+  simp only [forkVerifyFreshComp, forkFinalQueryTrace, hcache, hsigned,
+    Fork.roImpl_run_none M _ _ _ hlive, monad_norm]
+  simp only [prEvent_norm]
+  refine prEvent_mono _ _ _ fun ch hverify => ?_
+  have hmem : (msg, c) ∈ queryLog ++ [(msg, c)] := by simp
+  refine forkPoint_isSome_of_mem_verified_findIdx_le M _ (by simpa using hverify) hmem ?_
+  refine Nat.le_of_lt_succ ((List.findIdx_lt_length_of_exists (p := (· == (msg, c)))
+    ⟨_, hmem, beq_self_eq_true _⟩).trans_le ?_)
+  simpa using hlenq
 
 private lemma forkVerifyFreshComp_prob_true_le_finalQueryTrace
     [Inhabited Chal] [Finite Chal]
@@ -187,54 +158,29 @@ private lemma forkVerifyFreshComp_prob_true_le_finalQueryTrace
     Pr{let trace ← (forkFinalQueryTrace (M := M) (Commit := Commit) (Chal := Chal)
           (Resp := Resp) σ pk x s)}[
         (Fork.forkPoint Commit Chal Resp M qH trace).isSome] := by
-  classical
   rcases x with ⟨msg, c, resp⟩
   rcases s with ⟨⟨advCache, liveCache, queryLog⟩, signed⟩
-  have hlenq : queryLog.length ≤ qH := by
-    simpa using hlen
   by_cases hsigned : msg ∈ signed
   · cases hcache : advCache (.inr (msg, c)) <;>
       simp [forkVerifyFreshComp, hcache, hsigned]
-  · cases hcache : advCache (.inr (msg, c)) with
-    | some ch =>
-        change Chal at ch
-        have hlive : liveCache (msg, c) = some ch := hinv.1 (msg, c) ch hcache hsigned
-        by_cases hverify : σ.verify pk c ch resp = true
-        · have hfork :
-            (Fork.forkPoint Commit Chal Resp M qH
-              { forgery := (msg, (c, resp))
-                advCache := advCache
-                roCache := liveCache
-                queryLog := queryLog
-                verified := σ.verify pk c ch resp }).isSome = true := by
-              have hmem : (msg, c) ∈ queryLog := hinv.2 (msg, c) ch hlive
-              apply forkPoint_isSome_of_mem_verified_length
-              · simp [hverify]
-              · simpa [Fork.Trace.target]
-              · exact hlenq
-          have hfork' :
-            (Fork.forkPoint Commit Chal Resp M qH
-              { forgery := (msg, (c, resp))
-                advCache := advCache
-                roCache := liveCache
-                queryLog := queryLog
-                verified := true }).isSome = true := by
-            simpa [hverify] using hfork
-          simp [forkVerifyFreshComp, forkFinalQueryTrace, Fork.roImpl_apply, hcache,
-            hlive, hsigned, hverify, hfork']
-        · have hverify_false : σ.verify pk c ch resp = false := Bool.not_eq_true _ ▸ hverify
-          simp [forkVerifyFreshComp, hcache, hsigned, hverify_false]
-    | none =>
-        cases hlive : liveCache (msg, c) with
-        | some liveCh =>
-            have hcontra : advCache (.inr (msg, c)) = some liveCh :=
-              hliveAdv (msg, c) liveCh hlive
-            rw [hcache] at hcontra
-            cases hcontra
-        | none =>
-            exact forkVerifyFreshComp_prob_true_le_finalQueryTrace_fresh
-              (M := M) (Commit := Commit) (Chal := Chal) (Resp := Resp) σ
-              hsigned hcache hlive hlenq
+  cases hcache : advCache (.inr (msg, c)) with
+  | some ch =>
+      have hlive : liveCache (msg, c) = some ch := hinv.1 (msg, c) ch hcache hsigned
+      cases hverify : σ.verify pk c ch resp with
+      | false => simp [forkVerifyFreshComp, hcache, hsigned, hverify]
+      | true =>
+          have hfork := forkPoint_isSome_of_mem_verified_length M (qH := qH)
+            { forgery := (msg, (c, resp)), advCache := advCache, roCache := liveCache,
+              queryLog := queryLog, verified := true } rfl (hinv.2 (msg, c) ch hlive) hlen
+          simp [forkVerifyFreshComp, forkFinalQueryTrace, Fork.roImpl_run_some M _ _ _ _ hlive,
+            hcache, hsigned, hverify, hfork]
+  | none =>
+      cases hlive : liveCache (msg, c) with
+      | some liveCh =>
+          exact absurd (hliveAdv (msg, c) liveCh hlive) (by simp [hcache])
+      | none =>
+          exact forkVerifyFreshComp_prob_true_le_finalQueryTrace_fresh σ M
+            hsigned hcache hlive hlen
 
 private lemma forkLogged_base_support
     (adv : SignatureAlg.UnforgeableAdversary
@@ -249,27 +195,9 @@ private lemma forkLogged_base_support
       ((simulateQ (forkBaseImpl (M := M) (Commit := Commit)
         (Chal := Chal) (Resp := Resp) simT pk) (adv.main pk)).run
         (forkInitialBaseState M Commit Chal)) := by
-  have hproj := OracleComp.extendState_run_proj_eq
-    (so := forkBaseImpl (M := M) (Commit := Commit) (Chal := Chal)
-      (Resp := Resp) simT pk)
-    (aux := cmaOracleSignLogAux (M := M) (Commit := Commit) (Chal := Chal)
-      (Resp := Resp))
-    (oa := adv.main pk)
-    (s := forkInitialBaseState M Commit Chal)
-    (q := ([] : List M))
-  have hmem :
-      (z.1, z.2.1) ∈ support
-        (Prod.map id Prod.fst <$>
-          (simulateQ (QueryImpl.extendState
-            (forkBaseImpl (M := M) (Commit := Commit)
-              (Chal := Chal) (Resp := Resp) simT pk)
-            (cmaOracleSignLogAux (M := M) (Commit := Commit) (Chal := Chal)
-              (Resp := Resp))) (adv.main pk)).run
-            (forkInitialBaseState M Commit Chal, ([] : List M))) := by
-    rw [support_map]
-    exact ⟨z, by simpa [forkLoggedImpl, forkInitialState, forkInitialBaseState] using hz, rfl⟩
-  rw [hproj] at hmem
-  simpa [forkLoggedImpl, forkInitialState, forkInitialBaseState] using hmem
+  rw [← OracleComp.extendState_run_proj_eq _ (cmaOracleSignLogAux M) _ _ ([] : List M),
+    support_map]
+  exact ⟨z, hz, rfl⟩
 
 variable [SampleableType Chal]
 
@@ -289,16 +217,9 @@ private lemma forkBase_finalQuery_runTrace_eq
   simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
     OracleQuery.cont_query, StateT.run_bind, QueryImpl.add_apply_inr,
     bind_assoc]
-  rw [OracleComp.simulateQ_mapStateTBase_run_eq_map_flattenStateT
-    (outer := Fork.unifForward M Commit Chal + Fork.roImpl M Commit Chal)
-    (inner := simulatedNmaImpl (M := M) (Commit := Commit) (Chal := Chal)
-      (Resp := Resp) simT pk)
-    (oa := adv.main pk)
-    (s := (∅ : (fsRoSpec M Commit Chal).QueryCache))
-    (q := ((∅ : (M × Commit →ₒ Chal).QueryCache), ([] : List (M × Commit))))]
+  rw [OracleComp.simulateQ_mapStateTBase_run_eq_map_flattenStateT]
   simp only [monad_norm]
-  refine bind_congr fun z ↦ ?_
-  obtain ⟨⟨msg, c, resp⟩, advCache, liveCache, queryLog⟩ := z
+  refine bind_congr fun ⟨⟨msg, c, resp⟩, advCache, liveCache, queryLog⟩ ↦ ?_
   cases hcache : liveCache (msg, c) <;> simp [Fork.roImpl_apply, hcache]
 
 @[fs_simp] private noncomputable def forkLoggedProbImpl
@@ -318,13 +239,8 @@ private lemma forkLoggedProbImpl_run
         ((simulateQ (forkLoggedImpl (M := M) (Commit := Commit)
           (Chal := Chal) (Resp := Resp) simT pk) oa).run s) =
       (simulateQ (forkLoggedProbImpl (M := M) (Commit := Commit)
-        (Chal := Chal) (Resp := Resp) simT pk) oa).run s := by
-  simpa [forkLoggedProbImpl] using
-    QueryImpl.simulateQ_mapStateTBase_run
-      (outer := forkWrappedUniformImpl Chal)
-      (inner := forkLoggedImpl (M := M) (Commit := Commit)
-        (Chal := Chal) (Resp := Resp) simT pk)
-      (oa := oa) (s := s)
+        (Chal := Chal) (Resp := Resp) simT pk) oa).run s :=
+  QueryImpl.simulateQ_mapStateTBase_run _ _ oa s
 
 private lemma forkWrappedUniform_forkSim_query_inl_run
      (n : unifSpec.Domain)
@@ -335,10 +251,8 @@ private lemma forkWrappedUniform_forkSim_query_inl_run
       (fun u => (u, liveSt)) <$>
         (liftM (unifSpec.query n) : ProbComp
           ((unifSpec + (M × Commit →ₒ Chal)).Range (Sum.inl n))) := by
-  rw [Fork.simulateQ_unifForward_add_roImpl_query_inl_run]
-  simp only [add_apply_inl, bind_pure_comp, simulateQ_map, Prod.mk.injEq,
-    and_true, imp_self, implies_true, map_inj_right_of_nonempty]
-  exact simulateQ_id_add_uniform_query_inl (Unit →ₒ Chal) n
+  rw [Fork.simulateQ_unifForward_add_roImpl_query_inl_run, bind_pure_comp, simulateQ_map]
+  exact congrArg _ (simulateQ_id_add_uniform_query_inl (Unit →ₒ Chal) n)
 
 private lemma forkWrappedUniform_forkSim_query_inr_run_none
      (mc : M × Commit)
@@ -351,20 +265,9 @@ private lemma forkWrappedUniform_forkSim_query_inr_run_none
       (fun v => (v, (cache.cacheQuery mc v, log ++ [mc]))) <$>
         (($ᵗ Chal) : ProbComp
           ((unifSpec + (M × Commit →ₒ Chal)).Range (Sum.inr mc))) := by
-  rw [Fork.simulateQ_unifForward_add_roImpl_query_inr_run_none
-    (M := M) (Commit := Commit) (Chal := Chal) mc cache log hcache]
-  change simulateQ (forkWrappedUniformImpl Chal)
-      ((Fork.wrappedChallengeQuery Chal >>= fun v =>
-        pure (v, (cache.cacheQuery mc v, log ++ [mc]))) :
-        OracleComp (Fork.wrappedSpec Chal) (Chal × Fork.SimState M Commit Chal)) =
-    (fun v : Chal => (v, (cache.cacheQuery mc v, log ++ [mc]))) <$> ($ᵗ Chal)
-  simp only [simulateQ_bind, simulateQ_pure]
-  have hquery := simulateQ_id_add_uniform_query_inr (Unit →ₒ Chal) ()
-  change simulateQ (forkWrappedUniformImpl Chal)
-      (Fork.wrappedChallengeQuery Chal) = ($ᵗ Chal) at hquery
-  rw [hquery]
-  exact (map_eq_bind_pure_comp ProbComp
-    (fun v : Chal => (v, (cache.cacheQuery mc v, log ++ [mc]))) ($ᵗ Chal)).symm
+  rw [Fork.simulateQ_unifForward_add_roImpl_query_inr_run_none M mc cache log hcache,
+    bind_pure_comp, simulateQ_map]
+  exact congrArg _ (simulateQ_id_add_uniform_query_inr (Unit →ₒ Chal) ())
 
 private lemma forkWrappedUniform_forkSim_query_inr_run_none_map_fst
      {β : Type} (f : Chal → β) (mc : M × Commit)
@@ -375,13 +278,8 @@ private lemma forkWrappedUniform_forkSim_query_inr_run_none_map_fst
           (liftM ((unifSpec + (M × Commit →ₒ Chal)).query (Sum.inr mc)))).run
             (cache, log)) =
       f <$> ($ᵗ Chal) := by
-  have hrun := forkWrappedUniform_forkSim_query_inr_run_none
-    (M := M) (Commit := Commit) (Chal := Chal) mc cache log hcache
-  calc
-    _ = (fun a => f a.1) <$>
-        ((fun v => (v, (cache.cacheQuery mc v, log ++ [mc]))) <$> ($ᵗ Chal)) :=
-      congrArg (fun q => (fun a => f a.1) <$> q) hrun
-    _ = _ := by rw [Functor.map_map]
+  rw [forkWrappedUniform_forkSim_query_inr_run_none M mc cache log hcache]
+  exact Functor.map_map _ _ _
 
 private lemma simulatedNmaUnifSim_forkWrapped_run
     {α : Type} (oa : ProbComp α)
@@ -397,20 +295,12 @@ private lemma simulatedNmaUnifSim_forkWrapped_run
       simp [forkWrappedUniformImpl]
   | query_bind n k ih =>
       simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind]
-      simp only [simulatedNmaUnifSim_apply, simulatedNmaFwd, QueryImpl.liftTarget_apply,
-        add_apply_inl,
-        StateT.run_monadLift, monadLift_self, bind_pure_comp, simulateQ_map,
-        StateT.run_map, bind_map_left, map_bind]
-      have hquery := forkWrappedUniform_forkSim_query_inl_run
-        (M := M) (Commit := Commit) (Chal := Chal) n liveSt
-      refine (congrArg (fun q => q >>= fun a =>
-        simulateQ (forkWrappedUniformImpl Chal)
-          ((simulateQ (Fork.unifForward M Commit Chal + Fork.roImpl M Commit Chal)
-            ((simulateQ (simulatedNmaUnifSim (M := M) (Commit := Commit)
-              (Chal := Chal)) (k a.1)).run advCache)).run a.2)) hquery).trans ?_
-      rw [bind_map_left]
-      exact bind_congr (m := ProbComp) fun u ↦ ih u advCache liveSt
+        OracleQuery.cont_query, id_map, StateT.run_bind, simulatedNmaUnifSim_apply,
+        simulatedNmaFwd, QueryImpl.liftTarget_apply, add_apply_inl, StateT.run_monadLift,
+        monadLift_self, bind_pure_comp, bind_map_left, map_bind]
+      refine (congrArg (· >>= _) (forkWrappedUniform_forkSim_query_inl_run M n liveSt)).trans ?_
+      exact (bind_map_left _ _ _).trans
+        (bind_congr (m := ProbComp) fun u ↦ ih u advCache liveSt)
 
 private lemma simulateQ_forkWrappedUniformImpl_evalDistEq [Inhabited Chal]
     {α : Type} (oa : OracleComp (Fork.wrappedSpec Chal) α) :
@@ -697,26 +587,14 @@ private lemma forkH5Body_prob_true_le_fork_advantage
           (Resp := Resp) σ hr adv simT)}[x = true]
       ≤
     Fork.advantage σ hr M (nmaAdvFromCmaWithFinalQuery σ hr M adv simT) qH := by
-  let pointBody : OracleComp (Fork.wrappedSpec Chal) Bool := do
+  refine le_of_le_of_eq ?_ ((simulateQ_forkWrappedUniformImpl_evalDistEq (do
     let (pk, _) ← OracleComp.liftComp hr.gen (Fork.wrappedSpec Chal)
     let trace ← Fork.runTrace σ hr M (nmaAdvFromCmaWithFinalQuery σ hr M adv simT) pk
-    pure (Fork.forkPoint Commit Chal Resp M qH trace).isSome
-  have hpoint :
-      Pr{let x ← pointBody}[x = true] =
-        Fork.advantage σ hr M (nmaAdvFromCmaWithFinalQuery σ hr M adv simT) qH := by
-    rw [Fork.advantage, ← (simulateQ_forkWrappedUniformImpl_evalDistEq pointBody).prEvent_eq]
-    rfl
-  have hbody :
-      Pr{let x ← (forkH5Body (M := M) (Commit := Commit) (Chal := Chal)
-            (Resp := Resp) σ hr adv simT)}[x = true] ≤
-        Pr{let x ← pointBody}[x = true] := by
-    simp only [forkH5Body, pointBody, prEvent_norm]
-    refine OracleComp.prEvent_bind_mono_of_support _ _ _ fun ps _ => ?_
-    rcases ps with ⟨pk, sk⟩
-    simpa only [forkLoggedVerifyBody, prEvent_norm] using
-      forkLogged_verify_prob_true_le_forkPoint_run (M := M) (Commit := Commit)
-        (Chal := Chal) (Resp := Resp) σ hr adv simT pk hQ
-  exact hbody.trans_eq hpoint
+    pure (Fork.forkPoint Commit Chal Resp M qH trace).isSome)).prEvent_eq (· = true)).symm
+  simp only [forkH5Body, prEvent_norm]
+  refine OracleComp.prEvent_bind_mono_of_support _ _ _ fun ⟨pk, sk⟩ _ => ?_
+  simpa only [forkLoggedVerifyBody, prEvent_norm] using
+    forkLogged_verify_prob_true_le_forkPoint_run σ hr M adv simT pk hQ
 
 /-- H4 hop: running the linked simulated CMA game from the direct initial
 state is the same as running the NMA game on the `cmaToNma`-shifted adversary.

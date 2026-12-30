@@ -272,10 +272,10 @@ example {κ : Type uQuery} {keyed : OracleSpec.{uQuery, uQuery} κ} [DecidableEq
 
 -- a weighted bound transfers through a stateful handler
 example {σ : Type uQuery} {ω : Type uTarget} [AddCommMonoid ω] [Preorder ω]
-    [IsOrderedAddMonoid ω] {program : OracleComp spec₁ α} {c₁ : CostModel spec₁ ω}
-    {c₂ : CostModel spec₂ ω} {B : ω} (h : WorstCaseCostBound program c₁ B)
+    [IsOrderedAddMonoid ω] {program : OracleComp spec₁ α} {c₁ : spec₁.Domain → ω}
+    {c₂ : spec₂.Domain → ω} {B : ω} (h : WorstCaseCostBound program c₁ B)
     (impl : QueryImpl spec₁ (StateT σ (OracleComp spec₂)))
-    (hstep : ∀ q s, WorstCaseCostBound ((impl q).run s) c₂ (c₁.queryCost q)) (s : σ) :
+    (hstep : ∀ q s, WorstCaseCostBound ((impl q).run s) c₂ (c₁ q)) (s : σ) :
     WorstCaseCostBound ((simulateQ impl program).run s) c₂ B :=
   h.simulateQ_run impl hstep s
 
@@ -306,13 +306,13 @@ example {σ : Type uQuery} {ω : Type uTarget} [AddCommMonoid ω] [Preorder ω]
     [IsOrderedAddMonoid ω] (h : QueryImpl.Stateful spec₁ spec₂ σ)
     (program : OracleComp (spec₁ + (spec₂ + spec₃)) α) (weight : ι₃ → ω) (s : σ)
     {B : ω} (hbound : WorstCaseCostBound program
-      ⟨Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) weight)⟩ B) :
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) weight)) B) :
     WorstCaseCostBound ((QueryImpl.Stateful.inlineSide h).runState s program)
-      ⟨Sum.elim (fun _ => 0) weight⟩ B :=
+      (Sum.elim (fun _ => 0) weight) B :=
   worstCaseCostBound_runState_inlineSide h program weight s hbound
 
 -- a lift into the left summand costs nothing, with costs in `ℕ` and responses in `uQuery`
-example (cost : CostModel (spec₁ + spec₂) ℕ) (hcost : ∀ q, cost.queryCost (.inl q) = 0)
+example (cost : (spec₁ + spec₂).Domain → ℕ) (hcost : ∀ q, cost (.inl q) = 0)
     (program : OracleComp spec₁ α) :
     WorstCaseCostBound (OracleComp.liftComp program (spec₁ + spec₂)) cost 0 :=
   worstCaseCostBound_liftComp_add_left cost hcost program

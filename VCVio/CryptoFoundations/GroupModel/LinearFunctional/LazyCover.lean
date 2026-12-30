@@ -39,15 +39,11 @@ theorem exists_interface_cover {M G α K : Type} [Finite G] [Finite K]
     intro q
     rcases q with ((n | m) | m) <;> dsimp [interfaceSpec] <;> infer_instance
   obtain ⟨S, h⟩ := exists_finite_label_cover labels (fun out => {target out}) oa
-  refine ⟨S, fun k => ?_⟩
-  refine allPathsSatisfy_mono ?_ ?_ (fun _ => le_rfl) (h k)
-  · intro q hq
-    rcases q with ((n | m) | m)
-    · trivial
-    · exact hq (Finset.mem_singleton_self m)
-    · exact hq (Finset.mem_singleton_self m)
-  · intro out ho
-    exact ho (Finset.mem_singleton_self _)
+  refine ⟨S, fun k => allPathsSatisfy_mono ?_
+    (fun _ ho => ho (Finset.mem_singleton_self _)) (fun _ => le_rfl) (h k)⟩
+  rintro ((n | m) | m) hq
+  · trivial
+  all_goals exact hq (Finset.mem_singleton_self m)
 
 private theorem transcript_bind_covered {M R G α β : Type} (S : Finset M) (target : α → M)
     (hash sign : R → G) (oa : OracleComp (interfaceSpec M G) α)
@@ -71,20 +67,12 @@ private theorem transcript_bind_covered {M R G α β : Type} (S : Finset M) (tar
           ⟨trivial, fun r => ih r (hn r (Set.mem_univ _)) tr htr⟩
       · rw [transcriptOracle_hash]
         simp only [OracleComp.liftM_map, bind_map_left]
-        refine (allQueriesSatisfy_query_bind_iff _ _ _).2
-          ⟨hq, fun r => ih (hash r) (hn _ (Set.mem_univ _)) _ ?_⟩
-        intro q hq'
-        rcases List.mem_append.mp hq' with hmem | hmem
-        · exact htr q hmem
-        · simpa using (List.mem_singleton.mp hmem) ▸ hq
+        exact (allQueriesSatisfy_query_bind_iff _ _ _).2 ⟨hq, fun r => ih (hash r)
+          (hn _ (Set.mem_univ _)) _ (List.forall_mem_append.2 ⟨htr, by simpa using hq⟩)⟩
       · rw [transcriptOracle_sign]
         simp only [OracleComp.liftM_map, bind_map_left]
-        refine (allQueriesSatisfy_query_bind_iff _ _ _).2
-          ⟨hq, fun r => ih (sign r) (hn _ (Set.mem_univ _)) _ ?_⟩
-        intro q hq'
-        rcases List.mem_append.mp hq' with hmem | hmem
-        · exact htr q hmem
-        · simpa using (List.mem_singleton.mp hmem) ▸ hq
+        exact (allQueriesSatisfy_query_bind_iff _ _ _).2 ⟨hq, fun r => ih (sign r)
+          (hn _ (Set.mem_univ _)) _ (List.forall_mem_append.2 ⟨htr, by simpa using hq⟩)⟩
 
 private theorem readTranscript_covered {M R V : Type} (S : Finset M)
     (hash sign : R → V) (tr : Transcript M) (htr : ∀ q ∈ tr, q.2 ∈ S) :
@@ -104,12 +92,9 @@ theorem extractionProgram_covered {M R G V α : Type} (S : Finset M) (target : �
     (oa : OracleComp (interfaceSpec M G) α) (h : InterfaceCovered S target oa) :
     QueriesCovered S (extractionProgram target hash sign hashRep signRep initial oa) := by
   unfold extractionProgram
-  apply transcript_bind_covered S target hash sign oa h [] (by simp)
-  intro out tr hout htr
-  apply allQueriesSatisfy_bind (readTranscript_covered S hashRep signRep tr htr)
-  intro basis
-  exact (allQueriesSatisfy_query_bind_iff _ _ _).2
-    ⟨hout, fun _ => allQueriesSatisfy_pure _ _⟩
+  exact transcript_bind_covered S target hash sign oa h [] (by simp) _ fun out tr hout htr =>
+    allQueriesSatisfy_bind (readTranscript_covered S hashRep signRep tr htr) fun _ =>
+      (allQueriesSatisfy_query_bind_iff _ _ _).2 ⟨hout, fun _ => allQueriesSatisfy_pure _ _⟩
 
 /-- The finite cover also contains the verification lookup after chronological execution. -/
 theorem targetProgram_covered {M R G α : Type} (S : Finset M) (target : α → M)
@@ -117,10 +102,8 @@ theorem targetProgram_covered {M R G α : Type} (S : Finset M) (target : α → 
     (h : InterfaceCovered S target oa) :
     QueriesCovered S (targetProgram target hash sign oa) := by
   unfold targetProgram
-  apply transcript_bind_covered S target hash sign oa h [] (by simp)
-  intro out tr hout _
-  exact (allQueriesSatisfy_query_bind_iff _ _ _).2
-    ⟨hout, fun _ => allQueriesSatisfy_pure _ _⟩
+  exact transcript_bind_covered S target hash sign oa h [] (by simp) _ fun _ _ hout _ =>
+    (allQueriesSatisfy_query_bind_iff _ _ _).2 ⟨hout, fun _ => allQueriesSatisfy_pure _ _⟩
 
 private theorem fixedOracle_run_random {M G : Type} (hash sign : M → G)
     (n : ℕ) (tr : Transcript M) :
@@ -150,8 +133,7 @@ theorem fixedRun_mem_cover {M G α : Type} (S : Finset M) (target : α → M)
   intro tr htr hz
   induction oa using OracleComp.inductionOn generalizing tr with
   | pure out =>
-      have he : z = (out, tr) := by simpa using hz
-      subst z
+      obtain rfl : z = (out, tr) := by simpa using hz
       exact ⟨by simpa [InterfaceCovered] using h, htr⟩
   | query_bind q next ih =>
       obtain ⟨hq, hn⟩ := (allPathsSatisfy_query_bind q next).mp h
@@ -161,15 +143,8 @@ theorem fixedRun_mem_cover {M G α : Type} (S : Finset M) (target : α → M)
           bind_map_left, pure_bind] at hz
       · obtain ⟨r, _, hr⟩ := mem_support_bind_peel _ _ hz
         exact ih r (hn r (Set.mem_univ _)) tr htr hr
-      · apply ih (hash m) (hn _ (Set.mem_univ _)) _ _ hz
-        intro q hq'
-        rcases List.mem_append.mp hq' with hmem | hmem
-        · exact htr q hmem
-        · simpa using (List.mem_singleton.mp hmem) ▸ hq
-      · apply ih (sign m) (hn _ (Set.mem_univ _)) _ _ hz
-        intro q hq'
-        rcases List.mem_append.mp hq' with hmem | hmem
-        · exact htr q hmem
-        · simpa using (List.mem_singleton.mp hmem) ▸ hq
+      all_goals
+        refine ih _ (hn _ (Set.mem_univ _)) _ ?_ hz
+        exact List.forall_mem_append.2 ⟨htr, by simpa using hq⟩
 
 end GroupModel.LinearFunctional

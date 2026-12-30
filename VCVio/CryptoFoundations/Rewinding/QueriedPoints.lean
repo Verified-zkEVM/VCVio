@@ -90,18 +90,8 @@ theorem map_run_simulateQ_logCounted (g : Q → Bool) {β : Type}
     (oa : OracleComp (unifSpec + rerunSpec Q Bool) β) (L : Set Q) (n : ℕ) :
     (fun z => (z.1, z.2.2)) <$> (simulateQ (coins (S := Set Q × ℕ) + logCounted g) oa).run (L, n) =
       (simulateQ (coins (S := ℕ) + counted g) oa).run n := by
-  induction oa using OracleComp.inductionOn generalizing L n with
-  | pure a => simp
-  | query_bind q k ih =>
-    cases q with
-    | inl t =>
-      simp only [coins] at ih
-      simp only [simulateQ_bind, simulateQ_spec_query, QueryImpl.add_apply_inl, StateT.run_bind,
-        coins, QueryImpl.liftTarget_apply_run, QueryImpl.ofLift_apply, bind_map_left, map_bind, ih]
-    | inr q =>
-      simp only [simulateQ_bind, simulateQ_spec_query, QueryImpl.add_apply_inr, StateT.run_bind,
-        logCounted_apply, counted_apply, StateT.run_modify, StateT.run_pure, pure_bind]
-      exact ih (g q) _ _
+  refine map_run_simulateQ_eq_of_query_map_eq _ _ Prod.snd (fun t s => ?_) oa (L, n)
+  cases t <;> simp [coins, counted_apply, logCounted_apply]
 
 variable {R : Type} {C : R → Type}
 
@@ -119,15 +109,11 @@ theorem IsFinder.mem_log_of_mem_support [Fintype R] [DecidableEq R] [∀ r, Fint
   classical
   by_contra hmiss
   let g' := Function.update g (points o i) false
-  have hagree : ∀ q ∈ z.2.1, g' q = g q := by
-    intro q hq
-    have hne : q ≠ points o i := fun h => hmiss (h ▸ hq)
-    simp only [g', Function.update_of_ne hne]
-  have hz' := mem_support_logCounted_of_eqOn g g' find _ z hz hagree
+  have hz' := mem_support_logCounted_of_eqOn g g' find _ z hz fun q hq =>
+    Function.update_of_ne (by rintro rfl; exact hmiss hq) _ _
   have hcount : (z.1, z.2.2) ∈ support (runFinder find g') := by
     rw [runFinder, ← map_run_simulateQ_logCounted g' find ∅ 0, support_map]
     exact ⟨z, hz', rfl⟩
-  have hacc := hpts g' o (h.sound g' _ hcount o ho) i
-  simp [g'] at hacc
+  simpa [g'] using hpts g' o (h.sound g' _ hcount o ho) i
 
 end Rewinding

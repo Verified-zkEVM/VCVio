@@ -116,25 +116,16 @@ theorem complete [SampleableType R] [AddCommGroup M] (prf : PRFScheme K R M) :
 /-- A log has no value at `r` exactly when `r` is not logged. -/
 private lemma lookup_eq_none_iff [DecidableEq R] (log : List (R × M)) (r : R) :
     log.lookup r = none ↔ r ∉ log.map Prod.fst := by
-  induction log with
-  | nil => simp
-  | cons e log ih =>
-    obtain ⟨r', y⟩ := e
-    by_cases h : r = r'
-    · subst h
-      simp [List.lookup]
-    · simp [List.lookup, beq_false_of_ne h, h, ih]
+  grind [List.lookup_eq_none_iff]
 
 /-- Logging a pair keeps a repetition. -/
 private lemma repeatsNonce_cons {log : List (R × M)} (h : RepeatsNonce log) (e : R × M) :
-    RepeatsNonce (e :: log) := by
-  simp only [RepeatsNonce, List.map_cons, List.nodup_cons, not_and_or] at h ⊢
-  exact Or.inr h
+    RepeatsNonce (e :: log) :=
+  mt List.Nodup.of_cons h
 
 /-- Logging a pair at a logged `r` makes the log repeat. -/
 private lemma repeatsNonce_cons_of_mem {log : List (R × M)} {r : R} (h : r ∈ log.map Prod.fst)
-    (y : M) :
-    RepeatsNonce ((r, y) :: log) := by
+    (y : M) : RepeatsNonce ((r, y) :: log) := by
   simp [RepeatsNonce, h]
 
 /-! ## The PRF reduction -/
@@ -167,9 +158,8 @@ theorem prfRealExperiment_prfReduction (prf : PRFScheme K R M) (leak : M → Λ)
   unfold prfRealExperiment prfReduction SymmEncAlg.IND_CPA_Experiment
   refine bind_congr fun k => QueryImpl.simulateQ_simulateQ_eq_of_apply (fun t => ?_) adversary
   have hlift : simulateQ (prf.prfRealQueryImpl k)
-      (liftM ($ᵗ R : ProbComp R) : OracleComp (PRFOracleSpec R M) R) = $ᵗ R := by
-    rw [← OracleComp.liftComp_eq_liftM]
-    exact simulateQ_prfRealQueryImpl_liftComp prf k _
+      (liftM ($ᵗ R : ProbComp R) : OracleComp (PRFOracleSpec R M) R) = $ᵗ R :=
+    simulateQ_prfRealQueryImpl_liftComp prf k _
   rcases t with n | ⟨m₀, m₁⟩
   · simp [reductionImpl, prfRealQueryImpl, QueryImpl.simulateQ_add_liftM_left]
   · simp [reductionImpl, LeftOrRight.oracle_apply, oracleEncrypt, scheme, hlift]
@@ -207,15 +197,13 @@ theorem prfIdealExperiment_prfReduction [DecidableEq R] (prf : PRFScheme K R M) 
       (simulateQ (rfImpl leak b) adversary).run' [] := by
   have hlift : ∀ c : (R →ₒ M).QueryCache, (simulateQ (prfIdealQueryImpl (D := R) (R := M))
       (liftM ($ᵗ R : ProbComp R) : OracleComp (PRFOracleSpec R M) R)).run c =
-        (fun r => (r, c)) <$> ($ᵗ R : ProbComp R) := by
-    intro c
+        (·, c) <$> ($ᵗ R : ProbComp R) := fun c => by
     rw [← OracleComp.liftComp_eq_liftM, simulateQ_prfIdealQueryImpl_liftComp]
     simp [map_eq_bind_pure_comp]
   unfold prfIdealExperiment prfReduction
   rw [← QueryImpl.simulateQ_compose, ← QueryImpl.ListCache.decode_nil]
   refine (OracleComp.run'_simulateQ_eq_of_query_map_eq (rfImpl leak b) _
-    QueryImpl.ListCache.decode
-    (fun t log => ?_) adversary []).symm
+    QueryImpl.ListCache.decode (fun t log => ?_) adversary []).symm
   rcases t with n | ⟨m₀, m₁⟩
   · simp [rfImpl, reductionImpl, prfIdealQueryImpl, OracleSpec.romImpl_eq_passthrough_add,
       QueryImpl.simulateQ_add_liftM_left]
@@ -230,19 +218,20 @@ theorem prfIdealExperiment_prfReduction [DecidableEq R] (prf : PRFScheme K R M) 
       simp only [QueryImpl.ListCache.decode, QueryCache.ofFn_apply]
       cases hr : log.lookup r with
       | none =>
-        simp only [rfAnswer, hr, bind_pure_comp, monadLift_self, Functor.map_map]
-        refine congrArg (· <$> ($ᵗ M : ProbComp M)) (funext fun y => ?_)
-        simp only [Prod.map, id, QueryImpl.ListCache.decode_cons]
+        simp only [rfAnswer, hr, bind_pure_comp, monadLift_self, Functor.map_map, Prod.map, id,
+          QueryImpl.ListCache.decode_cons]
         rfl
       | some y =>
-        simp only [rfAnswer, hr, pure_bind, monadLift_self, Prod.map, id]
-        congr 2
-        rw [QueryImpl.ListCache.decode_cons]
-        ext r'
-        by_cases h' : r' = r
-        · subst h'
-          simp [QueryImpl.ListCache.decode, hr]
-        · simp [h', QueryImpl.ListCache.decode]
+        have hlog : (QueryImpl.ListCache.decode log).cacheQuery r y =
+            QueryImpl.ListCache.decode log := by
+          ext r'
+          by_cases h' : r' = r
+          · subst h'
+            simp [QueryImpl.ListCache.decode, hr]
+          · simp [h']
+        simp only [rfAnswer, hr, pure_bind, monadLift_self, Prod.map, id,
+          QueryImpl.ListCache.decode_cons, hlog]
+        rfl
     · simp [rfImpl, reductionImpl, h]
 
 /-! ## The fresh game and the nonce-repetition event -/
@@ -264,40 +253,53 @@ the encryptions as state. -/
 /-- An ambient query of `rfImpl` leaves the log unchanged. -/
 private lemma rfImpl_run_inl [DecidableEq R] (leak : M → Λ) (b : Bool) (n : ℕ)
     (log : List (R × M)) :
-    ((rfImpl leak b) (Sum.inl n)).run log =
-      (fun u => (u, log)) <$> (liftM (unifSpec.query n) : ProbComp _) := by
+    (rfImpl leak b (.inl n)).run log = (·, log) <$> (liftM (unifSpec.query n) : ProbComp _) := by
   simp [rfImpl]
 
 /-- A left-or-right query of `rfImpl`. -/
 private lemma rfImpl_run_inr [DecidableEq R] (leak : M → Λ) (b : Bool) (m₀ m₁ : M)
     (log : List (R × M)) :
-    ((rfImpl leak b) (Sum.inr (m₀, m₁))).run log =
+    (rfImpl leak b (.inr (m₀, m₁))).run log =
       if leak m₀ = leak m₁ then (do
         let r ← ($ᵗ R : ProbComp R)
         let y ← rfAnswer log r
         return (some (r, y + if b then m₁ else m₀), (r, y) :: log))
       else pure (none, log) := by
-  by_cases h : leak m₀ = leak m₁
-  · simp [rfImpl, h, rfEncrypt]
-  · simp [rfImpl, h]
+  by_cases h : leak m₀ = leak m₁ <;> simp [rfImpl, h, rfEncrypt]
 
 /-- An ambient query of `freshImpl` leaves the log unchanged. -/
 private lemma freshImpl_run_inl (leak : M → Λ) (b : Bool) (n : ℕ) (log : List (R × M)) :
-    ((freshImpl leak b) (Sum.inl n)).run log =
-      (fun u => (u, log)) <$> (liftM (unifSpec.query n) : ProbComp _) := by
+    (freshImpl leak b (.inl n)).run log =
+      (·, log) <$> (liftM (unifSpec.query n) : ProbComp _) := by
   simp [freshImpl]
 
 /-- A left-or-right query of `freshImpl`. -/
 private lemma freshImpl_run_inr (leak : M → Λ) (b : Bool) (m₀ m₁ : M) (log : List (R × M)) :
-    ((freshImpl leak b) (Sum.inr (m₀, m₁))).run log =
+    (freshImpl leak b (.inr (m₀, m₁))).run log =
       if leak m₀ = leak m₁ then (do
         let r ← ($ᵗ R : ProbComp R)
         let y ← ($ᵗ M : ProbComp M)
         return (some (r, y + if b then m₁ else m₀), (r, y) :: log))
       else pure (none, log) := by
-  by_cases h : leak m₀ = leak m₁
-  · simp [freshImpl, h, freshEncrypt]
-  · simp [freshImpl, h]
+  by_cases h : leak m₀ = leak m₁ <;> simp [freshImpl, h, freshEncrypt]
+
+/-- A query of `freshImpl` keeps the log or adds one pair to it. -/
+private lemma log_of_mem_support_freshImpl (leak : M → Λ) (b : Bool)
+    (t : (unifSpec + LeftOrRight.spec M (R × M)).Domain) (log : List (R × M))
+    {z : (unifSpec + LeftOrRight.spec M (R × M)).Range t × List (R × M)}
+    (hz : z ∈ support ((freshImpl leak b t).run log)) : z.2 = log ∨ ∃ e, z.2 = e :: log := by
+  rcases t with n | ⟨m₀, m₁⟩
+  · rw [freshImpl_run_inl, support_map] at hz
+    obtain ⟨_, _, rfl⟩ := hz
+    exact Or.inl rfl
+  · rw [freshImpl_run_inr] at hz
+    by_cases h : leak m₀ = leak m₁
+    · rw [ite_eq_left h] at hz
+      simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
+      obtain ⟨r, _, y, _, rfl⟩ := hz
+      exact Or.inr ⟨_, rfl⟩
+    · rw [ite_eq_right h, mem_support_pure_iff] at hz
+      exact Or.inl (hz ▸ rfl)
 
 /-- `rfImpl` and `freshImpl` agree until an `r` repeats: at a fresh `r` both draw a uniform value,
 and a logged `r` makes the log repeat. -/
@@ -320,19 +322,9 @@ theorem agreeUntilBad_rfImpl_freshImpl [DecidableEq R] (leak : M → Λ) (b : Bo
 theorem preservesInv_freshImpl (leak : M → Λ) (b : Bool) :
     QueryImpl.PreservesInv (freshImpl (R := R) leak b) (RepeatsNonce (R := R) (M := M)) := by
   intro t log hlog z hz
-  rcases t with n | ⟨m₀, m₁⟩
-  · rw [freshImpl_run_inl] at hz
-    simp only [support_map, Set.mem_image] at hz
-    obtain ⟨_, _, rfl⟩ := hz
-    exact hlog
-  · rw [freshImpl_run_inr] at hz
-    by_cases h : leak m₀ = leak m₁
-    · rw [ite_eq_left h] at hz
-      simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
-      obtain ⟨r, _, y, _, rfl⟩ := hz
-      exact repeatsNonce_cons hlog _
-    · rw [ite_eq_right h, mem_support_pure_iff] at hz
-      exact hz ▸ hlog
+  rcases log_of_mem_support_freshImpl leak b t log hz with h | ⟨e, h⟩
+  · exact h ▸ hlog
+  · exact h ▸ repeatsNonce_cons hlog e
 
 /-- **The nonce-repetition bound.** In the fresh game from the empty log, a computation with at
 most `q` left-or-right queries repeats an `r` with probability at most `q (q - 1) / (2 |R|)`: the
@@ -352,24 +344,11 @@ theorem prEvent_freshImpl_repeatsNonce_le [Fintype R] (leak : M → Λ) (b : Boo
     (fun t log ht _ hb => ?_) oa hq [] trivial (by simp [RepeatsNonce])).trans
     (le_of_eq ?_)
   · rcases t with n | mm
-    · rw [freshImpl_run_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
+    · rw [freshImpl_run_inl, support_map] at hz
       obtain ⟨_, _, rfl⟩ := hz
       exact ⟨rfl, hb⟩
     · exact absurd (hcharged _) ht
-  · rcases t with n | ⟨m₀, m₁⟩
-    · rw [freshImpl_run_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨_, _, rfl⟩ := hz
-      exact Nat.le_succ _
-    · rw [freshImpl_run_inr] at hz
-      by_cases h : leak m₀ = leak m₁
-      · rw [ite_eq_left h] at hz
-        simp only [mem_support_bind_iff, mem_support_pure_iff] at hz
-        obtain ⟨r, _, y, _, rfl⟩ := hz
-        exact le_rfl
-      · rw [ite_eq_right h, mem_support_pure_iff] at hz
-        exact hz ▸ Nat.le_succ _
+  · rcases log_of_mem_support_freshImpl leak b t log hz with h | ⟨e, h⟩ <;> simp [h]
   · rcases t with n | ⟨m₀, m₁⟩
     · rw [freshImpl_run_inl, prEvent_map]
       simp [hb]
@@ -380,10 +359,8 @@ theorem prEvent_freshImpl_repeatsNonce_le [Fintype R] (leak : M → Λ) (b : Boo
           fun r _ hr => ?_).trans ?_
         · simp only [RepeatsNonce, not_not] at hb ⊢
           simp [hr, hb]
-        · refine (le_of_eq (prEvent_congr _ _ _ fun r => ?_)).trans
-            ((SampleableType.prEvent_uniformSample_exists_eq_le (log.map Prod.fst).get).trans ?_)
-          · exact List.mem_iff_get.trans (exists_congr fun _ => Iff.rfl)
-          · rw [List.length_map, div_eq_mul_inv]
+        · simpa only [List.length_map, div_eq_mul_inv] using
+            SampleableType.prEvent_uniformSample_mem_le (log.map Prod.fst)
       · rw [ite_eq_right h]
         simp [hb]
   · rw [← ENNReal.gauss_sum_inv_eq]
@@ -404,23 +381,12 @@ uniform `r` and `y`. -/
 theorem run'_simulateQ_freshImpl (leak : M → Λ) (b : Bool) {α : Type}
     (oa : OracleComp (unifSpec + LeftOrRight.spec M (R × M)) α) (log : List (R × M)) :
     (simulateQ (freshImpl leak b) oa).run' log = simulateQ (freshPlainImpl leak b) oa := by
-  induction oa using OracleComp.inductionOn generalizing log with
-  | pure x => simp
-  | query_bind t k ih =>
-    have hstep : ∀ log : List (R × M),
-        Prod.fst <$> ((freshImpl leak b) t).run log = freshPlainImpl leak b t := by
-      intro log
-      rcases t with n | ⟨m₀, m₁⟩
-      · rw [freshImpl_run_inl]
-        simp [freshPlainImpl]
-      · rw [freshImpl_run_inr]
-        by_cases h : leak m₀ = leak m₁
-        · simp [freshPlainImpl, h]
-        · simp [freshPlainImpl, h]
-    simp only [StateT.run'_eq] at ih
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query, OracleQuery.cont_query,
-      id_map, StateT.run'_eq, StateT.run_bind, map_bind, ih]
-    rw [← hstep log, bind_map_left]
+  refine (OracleComp.run'_simulateQ_eq_of_query_map_eq _
+    ((freshPlainImpl leak b).liftTarget (StateT PUnit ProbComp)) (fun _ => PUnit.unit)
+    (fun t log => ?_) oa log).trans (by simp [StateT.run'_eq])
+  rcases t with n | ⟨m₀, m₁⟩
+  · simp [freshImpl, freshPlainImpl]
+  · by_cases h : leak m₀ = leak m₁ <;> simp [freshImpl, freshEncrypt, freshPlainImpl, h]
 
 /-- The fresh game outputs the same distribution at both bits: `y + m` is uniform whatever `m`
 is. -/
@@ -430,28 +396,18 @@ theorem evalDist_run'_freshImpl_eq (leak : M → Λ) {α : Type} [MeasurableSpac
       𝒟[(simulateQ (freshImpl leak false) oa).run' []] := by
   rw [run'_simulateQ_freshImpl, run'_simulateQ_freshImpl]
   refine OracleComp.evalDist_simulateQ_congr _ _ (fun t => ?_) oa
-  have hunif : ∀ m : M, (fun y => y + m) <$> ($ᵗ M : ProbComp M) =ᵈ ($ᵗ M : ProbComp M) :=
-    fun m => SampleableType.map_uniformSample_evalDistEq_of_bijective
-      ⟨add_left_injective m, fun z => ⟨z - m, sub_add_cancel z m⟩⟩
-  have henc : ∀ m m' : M, (do
+  have henc : ∀ m : M, (do
       let r ← ($ᵗ R : ProbComp R)
       let y ← ($ᵗ M : ProbComp M)
-      return (r, y + m) : ProbComp (R × M)) =ᵈ (do
-      let r ← ($ᵗ R : ProbComp R)
-      let y ← ($ᵗ M : ProbComp M)
-      return (r, y + m') : ProbComp (R × M)) := by
-    intro m m'
-    refine EvalDistEq.bind_right _ fun r => ?_
-    have h₁ := (hunif m).map (Prod.mk r)
-    have h₂ := (hunif m').map (Prod.mk r)
-    simp only [Functor.map_map] at h₁ h₂
-    simpa only [bind_pure_comp] using h₁.trans h₂.symm
+      return (r, y + m) : ProbComp (R × M)) =ᵈ ($ᵗ (R × M) : ProbComp (R × M)) := fun m =>
+    SampleableType.evalDistEq_uniformSample_pair_of_bijective
+      ((Equiv.refl R).prodCongr (Equiv.addRight m)).bijective
   rcases t with n | ⟨m₀, m₁⟩
   · exact EvalDistEq.rfl
   · by_cases h : leak m₀ = leak m₁
     · simp only [freshPlainImpl, QueryImpl.passthrough_add, QueryImpl.add_apply_inr,
         LeftOrRight.oracle_apply_of_leak_eq _ _ _ h, ite_true, Bool.false_eq_true, ite_false]
-      exact (henc m₁ m₀).map some
+      exact ((henc m₁).trans (henc m₀).symm).map some
     · simp only [freshPlainImpl, QueryImpl.passthrough_add, QueryImpl.add_apply_inr,
         LeftOrRight.oracle_apply_of_leak_ne _ _ _ h]
       exact EvalDistEq.rfl
@@ -469,12 +425,8 @@ theorem boolDist_rfImpl_freshImpl_le [Fintype R] [DecidableEq R] (leak : M → �
       ((q * (q - 1) : ℕ) : ℝ≥0∞) / (2 * Fintype.card R) := by
   have h := agreeUntilBad_rfImpl_freshImpl (R := R) leak b
   have hbad := prEvent_freshImpl_repeatsNonce_le leak b oa hcharged hq
-  have e : ∀ impl : QueryImpl (unifSpec + LeftOrRight.spec M (R × M))
-      (StateT (List (R × M)) ProbComp), 𝒟[(simulateQ impl oa).run' []] {true} =
-        Pr{let z ← (simulateQ impl oa).run []}[z.1 = true] := by
-    intro impl
-    rw [← prEvent_eq_evalDist_singleton, StateT.run'_eq, prEvent_map]
-  rw [MeasureTheory.Measure.boolDist, ENNReal.absDiff_le_iff, e, e]
+  simp only [MeasureTheory.Measure.boolDist_le_iff, StateT.run'_eq,
+    ← prEvent_eq_evalDist_singleton, prEvent_map]
   exact ⟨(h.prEvent_simulateQ_run_le_add_bad_right (preservesInv_freshImpl leak b) oa [] _).trans
       (by gcongr),
     (h.symm.prEvent_simulateQ_run_le_add_bad_left (preservesInv_freshImpl leak b) oa [] _).trans
@@ -496,31 +448,15 @@ theorem IND_CPA_Advantage_le [Fintype R] [DecidableEq R] (prf : PRFScheme K R M)
   have hε : ε + ε = ((q * (q - 1) : ℕ) : ℝ≥0∞) / Fintype.card R := by
     rw [ENNReal.div_add_div_same, ← two_mul, ENNReal.mul_div_mul_left _ _ two_ne_zero
       ENNReal.ofNat_ne_top]
-  have hG : ∀ b, 𝒟[(scheme prf).IND_CPA_Experiment leak adversary b].boolDist
-      𝒟[(simulateQ (rfImpl leak b) adversary).run' []] =
-        prf.prfAdvantage (prfReduction prf leak adversary b) := by
-    intro b
-    rw [prfAdvantage, prfRealExperiment_prfReduction, prfIdealExperiment_prfReduction]
   have hI := fun b => boolDist_rfImpl_freshImpl_le leak b adversary (fun _ => rfl) hq
-  have hF := evalDist_run'_freshImpl_eq (R := R) leak adversary
-  rw [SymmEncAlg.IND_CPA_Advantage_eq_boolDist]
-  set G := fun b => 𝒟[(scheme prf).IND_CPA_Experiment leak adversary b]
-  set I := fun b => 𝒟[(simulateQ (rfImpl leak b) adversary).run' []]
-  set F := fun b => 𝒟[(simulateQ (freshImpl (R := R) leak b) adversary).run' []]
-  have h₁ := MeasureTheory.Measure.boolDist_triangle (G true) (I true) (G false)
-  have h₂ := MeasureTheory.Measure.boolDist_triangle (I true) (F true) (G false)
-  have h₃ := MeasureTheory.Measure.boolDist_triangle (F false) (I false) (G false)
-  rw [show F true = F false from hF] at h₂
-  rw [MeasureTheory.Measure.boolDist_comm (F false) (I false),
-    MeasureTheory.Measure.boolDist_comm (I false) (G false), hG false] at h₃
-  rw [hG true] at h₁
-  calc (G true).boolDist (G false)
-      ≤ prf.prfAdvantage (prfReduction prf leak adversary true) + (ε + (ε +
-          prf.prfAdvantage (prfReduction prf leak adversary false))) := by
-        refine h₁.trans (add_le_add le_rfl (h₂.trans (add_le_add ?_ (h₃.trans ?_))))
-        · rw [show F false = F true from hF.symm]
-          exact hI true
-        · exact add_le_add (hI false) le_rfl
-    _ = _ := by rw [← hε]; ring
+  rw [SymmEncAlg.IND_CPA_Advantage_eq_boolDist, ← prfRealExperiment_prfReduction,
+    ← prfRealExperiment_prfReduction, boolDist_evalDist_eq_absDiff, add_right_comm]
+  refine (prf.absDiff_prfRealExperiment_le _ _).trans ?_
+  rw [← boolDist_evalDist_eq_absDiff, prfIdealExperiment_prfReduction,
+    prfIdealExperiment_prfReduction, ← hε]
+  gcongr
+  refine (MeasureTheory.Measure.boolDist_triangle _ _ _).trans (add_le_add (hI true) ?_)
+  rw [evalDist_run'_freshImpl_eq, MeasureTheory.Measure.boolDist_comm]
+  exact hI false
 
 end PRFEncryption

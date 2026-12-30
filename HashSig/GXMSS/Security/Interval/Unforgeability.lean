@@ -39,7 +39,8 @@ variable
   [DecidableEq T] [DecidableEq X] [DecidableEq H] [DecidableEq M] [DecidableEq R]
   [DecidableEq (GXMSS.Signature R H h v)]
   (P : HashInstance PP T X H h w v)
-  (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ) (I : Interval h)
+  (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K qs : ℕ)
+  (I : NonemptyInterval (Fin (2 ^ h)))
 
 /-- The original-domain interval bound has four collision and six separate UD/PRE terms. -/
 @[expose] noncomputable def strongUnforgeabilityBound
@@ -88,7 +89,7 @@ theorem strong_unforgeability_combined_chain_bound
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       combinedChainStrongUnforgeabilityBound P enc K qs I hv hw A := by
   unfold combinedChainStrongUnforgeabilityBound
   apply (strongUnforgeableAdvantage_le_activeMatching_add_advantages P enc K I A).trans
@@ -117,7 +118,7 @@ theorem strong_unforgeability_reduction_bound
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       strongUnforgeabilityBound P enc K qs I hv hw A := by
   exact (strong_unforgeability_combined_chain_bound P enc K qs I hv hw hnonmax A hqueries).trans
     (combinedChainStrongUnforgeabilityBound_le P enc K qs I hv hw A)
@@ -134,9 +135,9 @@ theorem strong_unforgeability_reduction_bound
         (sameMessageRandomizerChainTargetCollisionReduction P enc K I A) +
       SM_DT_TCR_Advantage
         (chainCutTargetCollisionReduction P enc K I A) +
-      ((I.length * v * 2 ^ w : ℕ) : ℝ≥0∞) *
+      ((activeEpochCount I * v * 2 ^ w : ℕ) : ℝ≥0∞) *
         SM_DT_PRE_Advantage (chainPreimageReduction P enc K I hv hw A) +
-      ((I.length * v * (2 ^ w) ^ 2 : ℕ) : ℝ≥0∞) *
+      ((activeEpochCount I * v * (2 ^ w) ^ 2 : ℕ) : ℝ≥0∞) *
         SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K I hv hw A) +
       SM_DT_UD_Advantage (udAdversary P enc K I A .endpointVector) +
       SM_DT_PRE_Advantage (preAdversary P enc K I A .endpointVector) +
@@ -151,12 +152,12 @@ theorem strongUnforgeabilityBound_le_powerOfTwoStrongUnforgeabilityBound
     strongUnforgeabilityBound P enc K qs I hv hw A ≤
       powerOfTwoStrongUnforgeabilityBound P enc K qs I hv hw A := by
   unfold strongUnforgeabilityBound powerOfTwoStrongUnforgeabilityBound
-  have hp : GXMSS.Interval.activeChainPositionCount I w v ≤ I.length * v * 2 ^ w :=
+  have hp : GXMSS.Interval.activeChainPositionCount I w v ≤ activeEpochCount I * v * 2 ^ w :=
     Nat.mul_le_mul_left _ (Nat.sub_le _ _)
   have hu : GXMSS.Interval.activeChainPositionCount I w v * (2 ^ w - 1) ≤
-      I.length * v * (2 ^ w) ^ 2 := by
+      activeEpochCount I * v * (2 ^ w) ^ 2 := by
     calc
-      _ ≤ (I.length * v * 2 ^ w) * 2 ^ w := Nat.mul_le_mul hp (Nat.sub_le _ _)
+      _ ≤ (activeEpochCount I * v * 2 ^ w) * 2 ^ w := Nat.mul_le_mul hp (Nat.sub_le _ _)
       _ = _ := by ring
   gcongr
   exact_mod_cast hu
@@ -167,7 +168,7 @@ theorem strong_unforgeability_power_of_two_reduction_bound
     (hnonmax : enc.NoMaximumOutput)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (hqueries : SigningQueryBound qs A) :
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       powerOfTwoStrongUnforgeabilityBound P enc K qs I hv hw A := by
   exact (strong_unforgeability_reduction_bound P enc K qs I hv hw hnonmax A hqueries).trans
     (strongUnforgeabilityBound_le_powerOfTwoStrongUnforgeabilityBound P enc K qs I hv hw A)
@@ -180,7 +181,7 @@ theorem strong_unforgeability_reduction_bound_of_two_codewords
     let hv : 0 < v := lt_of_lt_of_le (by decide : 0 < 2) (enc.two_le_length_of_two_codewords htwo)
     let hw : 0 < w := Nat.pos_of_ne_zero fun hz => by
       simpa [hz] using enc.two_le_radix_of_two_codewords htwo
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       strongUnforgeabilityBound P enc K qs I hv hw A := by
   intro hv hw
   exact strong_unforgeability_reduction_bound P enc K qs I hv hw
@@ -194,7 +195,7 @@ theorem strong_unforgeability_power_of_two_reduction_bound_of_two_codewords
     let hv : 0 < v := lt_of_lt_of_le (by decide : 0 < 2) (enc.two_le_length_of_two_codewords htwo)
     let hw : 0 < w := Nat.pos_of_ne_zero fun hz => by
       simpa [hz] using enc.two_le_radix_of_two_codewords htwo
-    strongUnforgeableAdvantage (GXMSS.Interval.scheme P enc K I) ProbCompRuntime.probComp A ≤
+    strongUnforgeableAdvantage (intervalScheme P enc K I) ProbCompRuntime.probComp A ≤
       powerOfTwoStrongUnforgeabilityBound P enc K qs I hv hw A := by
   intro hv hw
   exact strong_unforgeability_power_of_two_reduction_bound P enc K qs I hv hw

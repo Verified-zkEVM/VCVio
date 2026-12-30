@@ -68,8 +68,7 @@ theorem binaryQuery_injective :
       (binaryQuery (LeafAddress := LeafAddress) (NodeAddress := NodeAddress)
         (EncodedLeaf := EncodedLeaf) (Digest := Digest)) := by
   intro left right h
-  cases left <;> cases right <;> simp [binaryQuery] at h ⊢
-  all_goals simp_all
+  cases left <;> cases right <;> simp_all [binaryQuery]
 
 /-- Restrict a general hash-forest implementation to the translated binary query language. -/
 @[expose]
@@ -168,17 +167,9 @@ private theorem evaluateTree_binaryTreeAt {s : Skeleton}
           Internal.evaluateInputs, Internal.evaluateInput, leafDigest,
           binaryQueryImpl_apply, binaryQuery]
   | internal left right leftIH rightIH =>
-      simp only [binaryTreeAt, evaluateTree, Internal.evaluateTree,
-        Internal.evaluateInputs, Internal.evaluateInput, binaryRoot, simulateQ_bind]
-      have leftIH' := leftIH
-        (fun index => leafAddress (.ofLeft index))
-        (fun index => nodeAddress (.ofLeft index))
-      have rightIH' := rightIH
-        (fun index => leafAddress (.ofRight index))
-        (fun index => nodeAddress (.ofRight index))
-      change Internal.evaluateTree _ = _ at leftIH'
-      change Internal.evaluateTree _ = _ at rightIH'
-      rw [leftIH', rightIH']
+      simp only [evaluateTree] at leftIH rightIH
+      simp only [binaryTreeAt, evaluateTree, Internal.evaluateTree, Internal.evaluateInputs,
+        Internal.evaluateInput, binaryRoot, simulateQ_bind, leftIH, rightIH]
       rfl
 
 private theorem binaryRoot_eq_build_root {s : Skeleton}
@@ -193,16 +184,12 @@ private theorem binaryRoot_eq_build_root {s : Skeleton}
           addressing leafHashing payloads := by
   induction payloads with
   | leaf payload => cases leafHashing <;> rfl
-  | @internal leftSkeleton rightSkeleton left right leftIH rightIH =>
-      simp only [binaryRoot, build, LeafData.get,
-        AddressedMerkleTree.buildMerkleTreeAddressedM]
-      rw [leftIH {
-        leaf := fun index => addressing.leaf (.ofLeft index)
-        node := fun index => addressing.node (.ofLeft index)
-      }, rightIH {
-        leaf := fun index => addressing.leaf (.ofRight index)
-        node := fun index => addressing.node (.ofRight index)
-      }]
+  | internal left right leftIH rightIH =>
+      simp only [binaryRoot, build, LeafData.get, AddressedMerkleTree.buildMerkleTreeAddressedM]
+      rw [leftIH ⟨fun index => addressing.leaf (.ofLeft index),
+          fun index => addressing.node (.ofLeft index)⟩,
+        rightIH ⟨fun index => addressing.leaf (.ofRight index),
+          fun index => addressing.node (.ofRight index)⟩]
       simp only [Function.comp_apply, monad_norm]
       rfl
 
@@ -250,10 +237,8 @@ theorem evaluateTreeWithHash_binaryTree {s : Skeleton}
         EncodedLeaf Digest) Id := ⟨answer⟩
   have h := congrArg (simulateQ answerImpl)
     (evaluateTree_binaryTree addressing leafHashing payloads)
-  rw [simulateQ_evaluateTree, simulateQ_map,
-    ← QueryImpl.simulateQ_compose, compose_binaryQueryImpl,
-    MerkleTreeHashing.simulateQ_build] at h
-  exact h
+  rwa [simulateQ_evaluateTree, simulateQ_map, ← QueryImpl.simulateQ_compose,
+    compose_binaryQueryImpl, MerkleTreeHashing.simulateQ_build] at h
 
 /-- A singleton forest exposes exactly the existing binary root and no synthetic cap parent. -/
 theorem evaluateForestWithHash_binaryForest {s : Skeleton}
@@ -263,8 +248,8 @@ theorem evaluateForestWithHash_binaryForest {s : Skeleton}
     (answer : Query BinaryOperationKind Unit (BinaryAddress LeafAddress NodeAddress)
       EncodedLeaf Digest → Digest) :
     (evaluateForestWithHash answer (binaryForest addressing leafHashing payloads)).toList =
-      [(buildWithHash addressing leafHashing payloads (binaryAnswer answer)).getRootValue] := by
-  change [evaluateTreeWithHash answer (binaryTree addressing leafHashing payloads)] = [_]
-  rw [evaluateTreeWithHash_binaryTree]
+      [(buildWithHash addressing leafHashing payloads (binaryAnswer answer)).getRootValue] :=
+  congrArg (fun root => [root])
+    (evaluateTreeWithHash_binaryTree addressing leafHashing payloads answer)
 
 end MerkleHashForest

@@ -33,16 +33,16 @@ variable {ι ω A : Type} {spec : OracleSpec ι} [AddCommMonoid ω]
 /-- A deterministic handler's execution, with its recorded cost, is one path of the instrumented
 computation: the path `PFunctor.FreeM.Path.ofHandler` picks. -/
 theorem run_withAddCost_mem_support_costDist (answer : QueryImpl spec Id)
-    (oa : OracleComp spec A) (cm : CostModel spec ω) :
-    (simulateQ (answer.withAddCost cm.queryCost) oa).run ∈ support (costDist oa cm) := by
+    (oa : OracleComp spec A) (cm : spec.Domain → ω) :
+    (simulateQ (answer.withAddCost cm) oa).run ∈ support (costDist oa cm) := by
   rw [support_costDist_eq_range_path, QueryImpl.run_simulateQ_withAddCost_id]
   exact ⟨_, rfl⟩
 
 /-- A worst-case cost bound bounds the cost recorded by any deterministic handler. -/
 theorem worstCaseCostBound_runAdd_withAddCost_le [Preorder ω] {oa : OracleComp spec A}
-    {cm : CostModel spec ω} {B : ω} (h : WorstCaseCostBound oa cm B)
+    {cm : spec.Domain → ω} {B : ω} (h : WorstCaseCostBound oa cm B)
     (answer : QueryImpl spec Id) :
-    (simulateQ (answer.withAddCost cm.queryCost) oa).runAdd.2 ≤ B :=
+    (simulateQ (answer.withAddCost cm) oa).runAdd.2 ≤ B :=
   (worstCaseCostBound_iff_support_bound oa cm B).mp h _
     (run_withAddCost_mem_support_costDist answer oa cm)
 
@@ -50,8 +50,8 @@ theorem worstCaseCostBound_runAdd_withAddCost_le [Preorder ω] {oa : OracleComp 
 execution as its only path. -/
 theorem support_costDist_of_forall_eq_answer (answer : QueryImpl spec Id)
     (hanswer : ∀ t (u : spec.Range t), u = answer t) (oa : OracleComp spec A)
-    (cm : CostModel spec ω) :
-    support (costDist oa cm) = {(simulateQ (answer.withAddCost cm.queryCost) oa).run} := by
+    (cm : spec.Domain → ω) :
+    support (costDist oa cm) = {(simulateQ (answer.withAddCost cm) oa).run} := by
   have : ∀ t, Subsingleton (spec.toPFunctor.B t) :=
     fun t => ⟨fun u v => (hanswer t u).trans (hanswer t v).symm⟩
   let _ : Unique (PFunctor.FreeM.Path oa) :=
@@ -64,14 +64,10 @@ theorem support_costDist_of_forall_eq_answer (answer : QueryImpl spec Id)
 the cost of the handler's execution. -/
 theorem worstCaseCostBound_iff_of_forall_eq_answer [Preorder ω] (answer : QueryImpl spec Id)
     (hanswer : ∀ t (u : spec.Range t), u = answer t) (oa : OracleComp spec A)
-    (cm : CostModel spec ω) (B : ω) :
+    (cm : spec.Domain → ω) (B : ω) :
     WorstCaseCostBound oa cm B ↔
-      (simulateQ (answer.withAddCost cm.queryCost) oa).runAdd.2 ≤ B := by
-  have : ∀ t, Subsingleton (spec.toPFunctor.B t) :=
-    fun t => ⟨fun u v => (hanswer t u).trans (hanswer t v).symm⟩
-  rw [worstCaseCostBound_iff_forall_charge_le,
-    PFunctor.FreeM.Path.forall_charge_le_iff_ofHandler (fun t => (answer t).run),
-    AddWriterT.runAdd, QueryImpl.run_simulateQ_withAddCost_id]
-  rfl
+      (simulateQ (answer.withAddCost cm) oa).runAdd.2 ≤ B := by
+  rw [worstCaseCostBound_iff_support_bound, support_costDist_of_forall_eq_answer answer hanswer]
+  exact forall_eq
 
 end OracleComp

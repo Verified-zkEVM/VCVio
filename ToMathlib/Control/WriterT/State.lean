@@ -31,8 +31,7 @@ theorem WriterT.appendToState_pure
     {m : Type u → Type v} [Monad m] [LawfulMonad m] {σ ω α : Type u}
     [EmptyCollection ω] [Append ω] [LawfulAppend ω] (value : α) :
     WriterT.appendToState (pure value : WriterT ω (StateT σ m) α) = pure value := by
-  apply StateT.ext
-  intro initial
+  ext
   simp [WriterT.appendToState]
 
 /-- Writer sequencing appends its two emitted suffixes in the original order. -/
@@ -42,13 +41,8 @@ theorem WriterT.appendToState_bind
     (body : WriterT ω (StateT σ m) α) (next : α → WriterT ω (StateT σ m) β) :
     WriterT.appendToState (body >>= next) =
       (WriterT.appendToState body >>= fun value => WriterT.appendToState (next value)) := by
-  apply StateT.ext
-  intro initial
-  simp only [WriterT.appendToState, StateT.run_mk, WriterT.run_bind', StateT.run_bind,
-    StateT.run_map, map_bind, bind_map_left, Functor.map_map]
-  apply bind_congr
-  intro first
-  simp only [Prod.map, id_eq, LawfulAppend.append_assoc]
+  ext
+  simp [WriterT.appendToState, map_bind, bind_map_left, LawfulAppend.append_assoc]
 
 /-- Append accumulation is a monad morphism into the existing product-state transformer. -/
 @[expose] def WriterT.appendToStateHom

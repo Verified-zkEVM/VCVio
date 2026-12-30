@@ -46,8 +46,7 @@ theorem deferred_full_readback (b : L) (s : DeferredState L H X K) {z}
     simulateQ_spec_query, liftPublic_apply, simulateQ_HasQuery_query, StateT.run_bind,
     StateT.run_pure, mem_support_bind_iff, mem_support_pure_iff] at read
   obtain ⟨lo, hlo, hi, hhi, rfl⟩ := read
-  apply (RandomOraclePairedValue.joinCache_eq_some_iff e _ _ _).2
-  simp only [Equiv.apply_symm_apply]
+  rw [RandomOraclePairedValue.joinCache_eq_some_iff, Equiv.apply_symm_apply]
   exact ⟨deferred_public_readback G (.inl b) s hlo later
     ((G.le_of_mem_support_deferredImpl hhi).trans extendsState) clean,
     deferred_public_readback G (.inr b) lo.2 hhi later extendsState clean⟩
@@ -95,8 +94,7 @@ theorem deferred_logged_cache_le {α : Type} (caller : OracleComp (FullWorld L F
     RandomOraclePairedValue.splitCache e (.ofFn fun key => z.1.2.lookup? (.inr key)) ≤
       G.merge later := by
   apply (RandomOraclePairedValue.gc_splitCache_joinCache e _ _).2
-  intro key word found
-  have entry := z.1.2.mem_of_lookup?_eq_some (.inr key) word found
-  exact deferred_log_readback G e caller s logged later extendsState clean _ entry
+  exact fun key word found => deferred_log_readback G e caller s logged later extendsState clean _
+    (z.1.2.mem_of_lookup?_eq_some (.inr key) word found)
 
 end CanonicalGraph.PairedQueries

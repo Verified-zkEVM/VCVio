@@ -52,4 +52,11 @@ example {P : PFunctor.{1, 1}} [∀ a, MeasurableSpace (P.B a)]
     Resumption.returnedMeasure (FreeM.toResumption c) = FreeM.denote c :=
   Resumption.returnedMeasure_toResumption c h
 
+-- The result may live in a larger universe than the answers. This order bound needs
+-- no discreteness assumption on the answer spaces.
+example {P : PFunctor.{0, 0}} [∀ a, MeasurableSpace (P.B a)] [P.AnswerMeasure]
+    {β : Type 1} [MeasurableSpace β] (k : ℕ) (c : Resumption P β) :
+    Resumption.outputMeasure k c ≤ Resumption.returnedMeasure c :=
+  Resumption.outputMeasure_le_returnedMeasure k c
+
 end VCVioTest.ResumptionCompatibility

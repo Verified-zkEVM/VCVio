@@ -45,15 +45,11 @@ private theorem fillChallenge_target {V M G : Type} [SampleableType G]
     ExtractEvent sign j (z.1, st) := by
   obtain ⟨⟨hf, hv⟩, v, hc⟩ := hw
   obtain ⟨w, i, hec, he⟩ := he
-  have hp := Option.some.inj (hc.symm.trans hec)
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hp
-  have hsel := hs.selected z.1.1.1 v hc
-  simp only [fillChallenge, hsel, support_pure, Set.mem_singleton_iff] at hst
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hc.symm.trans hec))
+  simp only [fillChallenge, hs.selected _ _ hc, support_pure, Set.mem_singleton_iff] at hst
   subst st
-  refine ⟨hv.trans (congrArg sign he), ?_, ?_⟩
-  · simp [tagState, hc]
-  · have hb := hi.not_bad_of_fresh hc hf
-    simpa only [tagState, hb] using Bool.false_ne_true
+  exact ⟨hv.trans (congrArg sign he), by simp [tagState, hc],
+    by simp [tagState, hi.not_bad_of_fresh hc hf]⟩
 
 /-- A winning forgery at a fixed guessed slot becomes a non-aborted challenge extraction
 event after completing the selected challenge. -/
@@ -72,12 +68,9 @@ private theorem prEvent_targetWin_le_programmed {V M G : Type}
   have hle : Pr{let z ← run}[TargetWin sign j z] ≤
       Pr{let w ← run >>= fun z => (fun st => (z.1, st)) <$> fillChallenge f j z.2}[
         ExtractEvent sign j w] := by
-    apply prEvent_le_prEvent_bind_of_support
-    intro z hz hw
-    apply prEvent_eq_one_of_forall_mem_support
-    intro w hw'
-    obtain ⟨st, hst, heq⟩ := mem_support_map_peel _ _ hw'
-    subst w
+    refine prEvent_le_prEvent_bind_of_support _ _ _ _ fun z hz hw =>
+      prEvent_eq_one_of_forall_mem_support _ _ fun w hw' => ?_
+    obtain ⟨st, hst, rfl⟩ := mem_support_map_peel _ _ hw'
     have hi := simulateQ_run_preservesInv _ _
       (indexedOracle_preserves_indexInv (fun _ => $ᵗ V) f (sign ∘ f) (some j))
       (withFinalHash oa) _ (indexInv_empty (some j)) z hz
@@ -89,9 +82,7 @@ private theorem prEvent_targetWin_le_programmed {V M G : Type}
   have heq := simulateQ_fillChallenge_evalDistEq f hf sign j (withFinalHash oa)
     OracleState.empty (selectionInv_empty j)
   have hempty : fillChallenge f j (OracleState.empty : OracleState V M) =
-      (fun h => (OracleState.empty, h)) <$> ($ᵗ G : ProbComp G) := by
-    change (fun h => (tagState j OracleState.empty, h)) <$> ($ᵗ G : ProbComp G) = _
-    rw [tagState_empty]
+      (fun h => (OracleState.empty, h)) <$> ($ᵗ G : ProbComp G) := rfl
   have hev := heq.prEvent_eq (ExtractEvent sign j)
   simp only [hempty, bind_map_left, programmedOracle_run, map_bind, Functor.map_map] at hev
   simp only [run, map_bind, Functor.map_map] at hle
@@ -114,10 +105,7 @@ private theorem prEvent_targetWin_le_coCDHReductionAt {F G₁ G₂ Gₜ M : Type
        let y ← coCDHReductionAt A j g₁ g₂ (x • g₁) (x • g₂) h}[y = x • h] := by
   refine (prEvent_targetWin_le_programmed (· • g₁) hg₁ (x • ·) j
     (A.main (x • g₁, x • g₂))).trans ?_
-  let : MeasurableSpace G₁ := ⊤
-  rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-  apply MeasureTheory.lintegral_mono
-  intro h
+  refine prEvent_bind_mono_of_support _ _ _ fun h _ => ?_
   have habort := prEvent_indexedOracle_and_not_bad_le
     (M := M) (fun tag : Option F => tag.elim h (· • g₁))
     (fun tag => x • tag.elim h (· • g₁))
@@ -128,8 +116,7 @@ private theorem prEvent_targetWin_le_coCDHReductionAt {F G₁ G₂ Gₜ M : Type
   simp only [ExtractEvent, and_assoc, and_self] at habort
   refine habort.trans ?_
   unfold coCDHReductionAt
-  apply prEvent_le_prEvent_bind_of_support
-  intro z _ hz
+  refine prEvent_le_prEvent_bind_of_support _ _ _ _ fun z _ hz => ?_
   obtain ⟨hv, hc, hb⟩ := hz
   simp [hb, hc, hv]
 
@@ -147,9 +134,8 @@ private theorem prEvent_winning_le_sum_targetWin {V M G : Type} [DecidableEq M]
       Pr{let z ← (simulateQ (indexedOracle draw hash sign none) (withFinalHash oa)).run
           OracleState.empty}[TargetWin check j.val z] := by
   refine (prEvent_mono_of_support _ _
-    (fun z => ∃ j : Fin (qH + qS + 1), TargetWin check j.val z) ?_).trans
+    (fun z => ∃ j : Fin (qH + qS + 1), TargetWin check j.val z) fun z hz hw => ?_).trans
       (prEvent_exists_le _ _)
-  intro z hz hw
   obtain ⟨v, i, hc, _, hi⟩ := withFinalHash_support_index_lt draw hash sign none oa qH qS hH hS z hz
   exact ⟨⟨i, hi⟩, hw, v, hc⟩
 
@@ -162,8 +148,8 @@ private theorem prEvent_targetWin_eraseSelection {V M G : Type} [DecidableEq M]
         OracleState.empty}[TargetWin check j z] =
     Pr{let z ← (simulateQ (indexedOracle draw hash sign (some j)) oa).run
         OracleState.empty}[TargetWin check j z] := by
-  have h := simulateQ_indexedOracle_eraseSelection draw hash sign (some j) oa OracleState.empty
-  have hp := congrArg (fun mx => Pr{let z ← mx}[TargetWin check j z]) h
+  have hp := congrArg (fun mx => Pr{let z ← mx}[TargetWin check j z])
+    (simulateQ_indexedOracle_eraseSelection draw hash sign (some j) oa OracleState.empty)
   simp only [prEvent_map, TargetWin, Winning, OracleState.eraseSelection,
     OracleState.empty, Prod.map, id_eq] at hp ⊢
   exact hp.symm
@@ -190,8 +176,7 @@ theorem prEvent_winning_le_sum_coCDHReductionAt {F G₁ G₂ Gₜ M : Type}
       rcases t with ((_ | _) | _) <;> simp_all [SignatureAlg.IsHashQuery])
     ((hQ _).2.of_imp fun t ht => by
       rcases t with ((_ | _) | _) <;> simp_all [SignatureAlg.IsSignQuery])).trans ?_
-  apply Finset.sum_le_sum
-  intro j _
+  refine Finset.sum_le_sum fun j _ => ?_
   rw [prEvent_targetWin_eraseSelection]
   exact prEvent_targetWin_le_coCDHReductionAt A hg₁ x j.val
 

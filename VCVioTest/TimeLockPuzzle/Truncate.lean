@@ -182,8 +182,7 @@ theorem fst_mem_support_delayExperimentWithin_reuseAdv (r : ℕ)
 /-- Within zero rounds the adversary never wins: it always completes its one round. -/
 theorem delayAdvantageWithin_reuseAdv_zero :
     TimeLockPuzzle.delayAdvantageWithin toy reuseAdv 0 = 0 := by
-  rw [TimeLockPuzzle.delayAdvantageWithin_eq, ProbCompRuntime.rom_evalDist,
-    ← prEvent_eq_evalDist_singleton, StateT.run'_eq, prEvent_map]
+  rw [TimeLockPuzzle.delayAdvantageWithin_eq, ProbCompRuntime.rom_evalDist_singleton]
   exact (prEvent_eq_zero_iff _ _).2 fun v hv => by
     simp [fst_mem_support_delayExperimentWithin_reuseAdv 0 hv]
 
@@ -191,8 +190,7 @@ theorem delayAdvantageWithin_reuseAdv_zero :
 are both the key, since the three phases share one cache. -/
 theorem delayAdvantageWithin_reuseAdv_one :
     TimeLockPuzzle.delayAdvantageWithin toy reuseAdv 1 = 1 := by
-  rw [TimeLockPuzzle.delayAdvantageWithin_eq, ProbCompRuntime.rom_evalDist,
-    ← prEvent_eq_evalDist_singleton, StateT.run'_eq, prEvent_map]
+  rw [TimeLockPuzzle.delayAdvantageWithin_eq, ProbCompRuntime.rom_evalDist_singleton]
   exact (prEvent_eq_one_iff _ _).2 fun v hv => by
     simp [fst_mem_support_delayExperimentWithin_reuseAdv 1 hv]
 

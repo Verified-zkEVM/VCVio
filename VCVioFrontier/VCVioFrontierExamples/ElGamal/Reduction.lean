@@ -54,13 +54,13 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Public key passed to message selection on the first component of a DDH tuple. -/
 @[expose] def publicKey (x : F.DDHInput) : List Bool :=
-  encPair F.encDesc encBits (x.groupParameters, F.encode x.groupParameters x.leftPublic)
+  encProd F.encDesc encBits (x.groupParameters, F.encode x.groupParameters x.leftPublic)
 
 /-- Mask the selected message by the third DDH element and frame the ciphertext. -/
 @[expose] def challenge (x : F.DDHInput) (choice : Encryption.ChoiceOut (List Bool))
     (b : Bool) : List Bool :=
   let (first, second, _) := oneTimeChoice id choice
-  encPair encBits encBits (F.encode x.groupParameters x.rightPublic,
+  encProd encBits encBits (F.encode x.groupParameters x.rightPublic,
     F.add (x.groupParameters, F.encode x.groupParameters x.candidateShared,
       if b then first else second))
 
@@ -70,7 +70,7 @@ variable (F : PrimeOrderGroupFamily)
     (FreeM.lift (P := signature) (Request.choose x.secParam (publicKey F x)))
     (FreeM.lift (P := signature) Request.coin)
     fun choice b => FreeM.lift (P := signature)
-      (Request.guess x.secParam (Encryption.ChoiceOut.state choice) (challenge F x choice b))
+      (Request.guess x.secParam choice.state (challenge F x choice b))
 
 /-- The source tree interpreted by the word adversary and independent fair coins. -/
 @[expose] noncomputable def ddhReduction (adv : Encryption.WordAdversary) : F.DDHDistinguisher :=
@@ -80,10 +80,10 @@ variable (F : PrimeOrderGroupFamily)
 bit in the order in which the original adversary procedures observe them. -/
 theorem ddhReduction_eq (adv : Encryption.WordAdversary) (n : ℕ) (d : F.Desc)
     (u v w : F.Carrier d) : ddhReduction F adv n d u v w = (do
-      let choice ← adv.choose n (encPair F.encDesc encBits (d, F.encode d u))
+      let choice ← adv.choose n (encProd F.encDesc encBits (d, F.encode d u))
       let b ← Cslib.ProbComp.uniform Bool
       let (first, second, state) := oneTimeChoice id choice
-      let g ← adv.guess n state (encPair encBits encBits (F.encode d v,
+      let g ← adv.guess n state (encProd encBits encBits (F.encode d v,
         F.add (d, F.encode d w, if b then first else second)))
       return b == g) := by
   have h (q : Request) :
@@ -102,14 +102,13 @@ theorem eval_ddhReduction_fixedBits (adv : Encryption.WordAdversary) (n : ℕ) (
         (Cslib.ProbComp.eval (F.elGamalMsgToDDHDistinguisher (fun _ _ _ _ => true)
           (fun _ m => m) adv bit n d u v w)).map (fun out => bit == out) := by
   rw [ddhReduction_eq]
-  simp only [oneTimeChoice, id_eq, PrimeOrderGroupFamily.elGamalMsgToDDHDistinguisher,
-    PrimeOrderGroupFamily.elGamalMsgToDDHDistinguisherWith, ite_true,
+  simp only [oneTimeChoice, id_eq, PrimeOrderGroupFamily.elGamalMsgToDDHDistinguisher, ite_true,
     Cslib.ProbComp.eval_bind, Cslib.ProbComp.eval_pure, Cslib.ProbComp.eval_uniform, PMF.map_bind]
   exact PMF.bind_comm _ _ _
 
 /-! ## Strict PPT -/
 
-open scoped PrimeOrderGroupFamily in
+open scoped Encryption PrimeOrderGroupFamily in
 /-- The distinguisher is strict PPT whenever the adversary is. -/
 theorem ddhReduction_isPPT {adv : Encryption.WordAdversary} (hA : adv.IsPPT) :
     (ddhReduction F adv).IsPPT := by
