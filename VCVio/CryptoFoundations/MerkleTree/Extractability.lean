@@ -227,18 +227,28 @@ adversary, snapshots that phase's query log for the extractor, runs the opening 
 and finally verifies the opening. Random-function consistency is supplied separately by
 `extractabilityExperiment`.
 -/
-def extractabilityInner (model : NodeQueryModel Query Address Y) {s : Skeleton}
-    (addressKey : SkeletonInternalIndex s → Address) (𝒜 : Adversary Query Y s) :
+def extractabilityInnerWith (model : NodeQueryModel Query Address Y) {s : Skeleton}
+    (addressKey : SkeletonInternalIndex s → Address) (𝒜 : Adversary Query Y s)
+    (extract : MerkleTreeExtractor.QueryLog Query Y → Y → FullData (Option Y) s) :
     OracleComp (Query →ₒ Y) (Y × 𝒜.AuxState ×
         ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth ×
          FullData (Option Y) s × List.Vector (Option Y) idx.depth × Bool)) :=
   do
     let ((root, aux), queryLog) ← 𝒜.commit.withQueryLog
-    let extractedTree := MerkleTreeExtractor.tree model.view s addressKey queryLog root
+    let extractedTree := extract queryLog root
     let ⟨idx, leaf, proof⟩ ← 𝒜.opening aux
     let extractedOpening := MerkleTreeExtractor.opening extractedTree idx
     let verified ← verifyOpening model addressKey idx leaf root proof
     return (root, aux, ⟨idx, leaf, proof, extractedTree, extractedOpening.proof, verified⟩)
+
+/-- The extractor sees the committing phase's log, before the opening queries. -/
+def extractabilityInner (model : NodeQueryModel Query Address Y) {s : Skeleton}
+    (addressKey : SkeletonInternalIndex s → Address) (𝒜 : Adversary Query Y s) :
+    OracleComp (Query →ₒ Y) (Y × 𝒜.AuxState ×
+        ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth ×
+         FullData (Option Y) s × List.Vector (Option Y) idx.depth × Bool)) :=
+  extractabilityInnerWith model addressKey 𝒜 (MerkleTreeExtractor.tree model.view s addressKey)
+
 
 /-- The opening-and-verification suffix after fixing a logged commit outcome. This is the
 actual cached continuation used in the ROM proof; it does not resample or reset the oracle. -/
@@ -289,7 +299,7 @@ private lemma extractabilityInner_eq_commit_bind_rest
     extractabilityInner model addressKey 𝒜 =
       𝒜.commit.withQueryLog >>= fun x =>
         extractabilityRest model addressKey 𝒜 x.1.1 x.1.2 x.2 := by
-  simp [extractabilityInner, extractabilityRest]
+  simp [extractabilityInner, extractabilityInnerWith, extractabilityRest]
 
 /--
 The extraction-failure event on an `extractabilityInner` transcript: verification passes
@@ -336,7 +346,8 @@ private lemma extractabilityInner_eq_bind_verifyOpening
                  generateProof
                    (MerkleTreeExtractor.tree model.view s addressKey queryLog root) idx,
                  verified⟩) := by
-  simp only [extractabilityInner, MerkleTreeExtractor.opening_proof, bind_assoc, pure_bind]
+  simp only [extractabilityInner, extractabilityInnerWith, MerkleTreeExtractor.opening_proof,
+    bind_assoc, pure_bind]
 
 /--
 If the adversary `𝒜` has two-phase total query bound `qb`, then the full extractability

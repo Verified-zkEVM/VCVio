@@ -984,8 +984,9 @@ to `gcongr`; callers need no preparatory `change`.
 
 See the [generalized-relation investigation](../reading/generalized-relation-automation.md) for
 tested rewrite directions, theorem-shape requirements, and the distinction between `gcongr`
-and `grw` registrations. Measure-bind rewriting requires importing
-`ToMathlib.MeasureTheory.Measure.Monotone`; pointwise order does not discharge measurability.
+and `grw` registrations. For measure-bind rewriting, import
+`ToCslib.MeasureTheory.Measure.Monotone` directly or through
+`ToMathlib.MeasureTheory.Measure.Monotone`. Pointwise order leaves the measurability goals open.
 
 ### Normalization discipline
 

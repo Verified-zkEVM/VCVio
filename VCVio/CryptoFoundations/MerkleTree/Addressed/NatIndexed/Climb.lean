@@ -13,6 +13,8 @@ public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Option
 Pure forms of `climbM_concat` and `climbM_append`: a climb along `auth ++ [a]` is one more hash on
 top of the climb along `auth`, and a climb along `auth₁ ++ auth₂` is the climb along `auth₁`
 followed by a climb along `auth₂` in the tree above height `auth₁.length`.
+
+`climbM` compiles to `climbLoopM`, a loop from the bottom of the path.
 -/
 
 public section
@@ -22,6 +24,27 @@ namespace PerfectMerkleTree
 universe v
 
 variable {Y : Type v}
+
+/-- `climbM` as a loop up the path, with the index of each node found by a shift. -/
+@[inline] def climbLoopM {m : Type v → Type*} [Monad m] (nodeHash : ℕ → ℕ → Y → Y → m Y)
+    (idx : ℕ) (node : Y) (auth : List Y) : m Y :=
+  let step := fun (z, node) a => (z + 1, node >>= fun child =>
+    if idx >>> z % 2 = 0 then nodeHash (z + 1) (idx >>> (z + 1)) child a
+    else nodeHash (z + 1) (idx >>> (z + 1)) a child)
+  (auth.foldl step (0, pure node)).2
+
+/-- Calls of `climbM` compile as calls of `climbLoopM`. -/
+@[csimp] theorem climbM_eq_climbLoopM : @climbM = @climbLoopM := by
+  funext Y m _ nodeHash idx node auth
+  unfold climbLoopM
+  extract_lets step
+  have h : auth.foldl step (0, pure node) = (auth.length, climbM nodeHash idx node auth) := by
+    induction auth using List.reverseRecOn with
+    | nil => rfl
+    | append_singleton auth a ih =>
+      rw [List.foldl_append, ih]
+      simp [step, climbM_concat, Nat.shiftRight_eq_div_pow]
+  rw [h]
 
 /-- A climb along `auth ++ [a]` is the climb along `auth` followed by one hash at height
 `auth.length + 1` and index `idx / 2 ^ (auth.length + 1)`, with the climbed value and `a` ordered
