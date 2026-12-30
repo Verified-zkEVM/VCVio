@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.CryptoFoundations.ReplayFork.Logged
+public import VCVio.CryptoFoundations.ReplayFork
 public import VCVio.CryptoFoundations.SeededFork
 public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.QueryTracking.QueryBound.Basic

@@ -6,11 +6,9 @@ Authors: Devon Tuma
 
 module
 
-public import PolyFun.PFunctor.Supply.Replay
 public import VCVio.CryptoFoundations.ReplayForkCost
 public import VCVio.OracleComp.QueryTracking.SeededOracle
 public import VCVio.OracleComp.QueryTracking.RandomOracle.LoggedRun
-import VCVio.OracleComp.EvalDist.Measure
 
 /-!
 # Replay from the first query log
@@ -22,8 +20,8 @@ computation agrees with `contextFork`, including which calls are issued after th
 
 public section
 
-open OracleSpec OracleComp MeasureTheory
-open scoped PFunctor OracleSpec.PrimitiveQuery ENNReal
+open OracleSpec OracleComp
+open scoped PFunctor OracleSpec.PrimitiveQuery
 
 attribute [local implicit_reducible] PFunctor.Idx PFunctor.Supply
 
@@ -134,32 +132,6 @@ theorem isQueryBoundP_loggedFork (p : ι → Prop) [DecidablePred p]
   exact isQueryBoundP_contextFork p x qb a choose N h
 
 variable [OracleSpec.AnswerMeasure spec]
-
-/-- The unequal-reply contribution at occurrence `n`, integrated over the shared prefix. -/
-@[expose] noncomputable def replayValue (x : OracleComp spec α) (a : ι) (n : ℕ)
-    (accept : α → ℝ≥0∞) : ℝ≥0∞ :=
-  letI : ∀ i, MeasurableSpace (spec.toPFunctor.B i) := fun _ => ⊤
-  let ν := fun i => OracleSpec.AnswerMeasure.toMeasure (spec := spec) i
-  PFunctor.FreeM.replyDivergence (P := spec.toPFunctor) ν x
-    (PFunctor.FreeM.Cursor.atCall a n) accept
-
-/-- Exact success on the original program. Neither uniform replies nor a
-separate reachability premise are needed. -/
-theorem contextFork_fold (x : OracleComp spec α) (qb : ι → ℕ) (a : ι)
-    (choose : α → Option (Fin (qb a + 1))) :
-    Pr{let r ← contextFork x qb a choose}[r.isSome] =
-      ∑ i : Fin (qb a + 1), replayValue x a i (fun y => if choose y = some i then 1 else 0) := by
-  let : ∀ i, MeasurableSpace (spec.toPFunctor.B i) := fun _ => ⊤
-  have : ∀ i, DiscreteMeasurableSpace (spec.toPFunctor.B i) := fun _ => ⟨fun _ => trivial⟩
-  rw [contextFork_eq_forkBy x qb a choose]
-  change Pr{let r ← (fun result => result.bind (classifyFork x qb a choose)) <$>
-    contextForkPaths x qb a choose}[r.isSome] = _
-  rw [prEvent_map, contextForkPaths_eq_forkBy, prEvent_eq_wpFold_lintegral]
-  refine Eq.trans ?_ (PFunctor.FreeM.wpFold_lintegral_forkBy_diverges (P := spec.toPFunctor)
-    (fun i => OracleSpec.AnswerMeasure.toMeasure (spec := spec) i) x choose
-    (fun i => PFunctor.FreeM.Cursor.atCall a i))
-  refine congrArg _ (funext fun result => ?_)
-  cases result <;> simp [Set.indicator]
 
 /-- A structural projection of trees preserves fresh replay success whenever
 the first and second selectors factor through that projection. -/

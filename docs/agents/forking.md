@@ -163,9 +163,14 @@ after one run. A collision still executes the whole suffix.
 `loggedFork_eq_contextFork` proves equality of oracle computations through PolyFun's
 `forkByTrace_eq_forkBy`. It preserves support and live query bounds before choosing an
 answer law. `contextFork_map` projects both outputs when the selector factors through the
-projection. `contextFork_fold` computes success under any answer measure as a sum of
-`replayValue` terms. Each multiplies conditional continuation values at different replies
-under a shared prefix. This identity includes unreachable selections.
+projection.
+
+In [the core replay API](../../VCVio/CryptoFoundations/ReplayFork.lean),
+`classifyFork` applies PolyFun's `selectedPair`. The identity `contextFork_fold`
+computes success under any answer measure as a sum of `replayValue` terms. Each
+multiplies conditional continuation values at different replies under a shared
+prefix. A missing occurrence contributes zero. Both the equal-answer and atom-cap
+bounds use this identity. Only the bounds require selector reachability.
 
 The [three-bit regression](../../VCVioTest/Forking/ReplaySeparation.lean) makes one
 private draw, one public challenge and one more private draw. Its public output is the
