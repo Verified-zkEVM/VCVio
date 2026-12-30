@@ -8,6 +8,7 @@ module
 public import HashSig.SLHDSA.Primitives
 public import VCVio.Algorithms.Sha2
 public import VCVio.Algorithms.Keccak
+import ToMathlib.Data.ByteArray
 
 /-!
 # FIPS 205 SHA2 and SHAKE primitive instantiations
@@ -49,6 +50,24 @@ def bytesToByteArray {n : ℕ} (bytes : Bytes n) : ByteArray := ByteArray.mk byt
 /-- Take the first `n` bytes and reject a source that is too short. -/
 def byteArrayPrefixChecked (bytes : ByteArray) (n : ℕ) : Except CodecError (Bytes n) :=
   decodeExact n (bytes.extract 0 n).toList
+
+/-- `byteArrayPrefixChecked` without the intermediate list, and without a copy when `bytes` has
+exactly `n` bytes. -/
+def byteArrayPrefixCheckedArray (bytes : ByteArray) (n : ℕ) : Except CodecError (Bytes n) :=
+  let bytes := if bytes.size = n then bytes else bytes.extract 0 n
+  if h : bytes.size = n then .ok ⟨bytes.data, h⟩ else .error (.invalidLength n bytes.size)
+
+/-- Calls of `byteArrayPrefixChecked` compile as calls of `byteArrayPrefixCheckedArray`. -/
+@[csimp] theorem byteArrayPrefixChecked_eq_byteArrayPrefixCheckedArray :
+    @byteArrayPrefixChecked = @byteArrayPrefixCheckedArray := by
+  funext bytes n
+  have h : (if bytes.size = n then bytes else bytes.extract 0 n) = bytes.extract 0 n := by
+    split
+    · simp [← ‹bytes.size = n›]
+    · rfl
+  simp only [byteArrayPrefixChecked, byteArrayPrefixCheckedArray, decodeExact, h,
+    ByteArray.toList_eq_toList_data, Array.length_toList, Array.toArray_toList]
+  rfl
 
 /-- The all-zero fixed-width byte vector. -/
 def zeroBytes (n : ℕ) : Bytes n := Vector.replicate n 0
@@ -297,6 +316,14 @@ def sha2Primitives (p : Params) : Primitives p where
 /-- Full 32-byte ADRS serialization used by every SHAKE primitive. -/
 def shakeAddress (address : Adrs) : ByteArray := ByteArray.mk address.toBytes.toArray
 
+/-- `shakeAddress` from the words of the fields. -/
+def shakeAddressWords (address : Adrs) : ByteArray := ByteArray.mk address.toWordBytes
+
+/-- Calls of `shakeAddress` compile as calls of `shakeAddressWords`. -/
+@[csimp] theorem shakeAddress_eq_shakeAddressWords : @shakeAddress = @shakeAddressWords := by
+  funext address
+  rw [shakeAddress, shakeAddressWords, Adrs.toArray_toBytes]
+
 /-- SHAKE address payload from the canonical fixed-width key. -/
 def shakeAddressKey (address : Bytes 32) : ByteArray := bytesToByteArray address
 
@@ -418,6 +445,9 @@ def approvedPrimitives (set : FipsParameterSet) : Primitives set.params :=
   match set.hashFamily with
   | .sha2 => sha2Primitives set.params
   | .shake => shakePrimitives set.params
+
+instance (set : FipsParameterSet) : DecidableEq (approvedPrimitives set).Y := by
+  cases set <;> exact inferInstanceAs (DecidableEq (Bytes _))
 
 /-- Fixed-width byte nodes satisfy the abstract representation-coherence boundary. -/
 theorem sha2Primitives_byteLaws (p : Params) : (sha2Primitives p).core.ByteLaws :=

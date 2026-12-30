@@ -112,7 +112,7 @@ theorem completePerKey [SampleableType H] [SampleableType R] [DecidableEq H]
   intro ks hks ep msg
   rw [successMass_eq_one_sub_pow hash enc K ks (consistent_of_mem_support_keygen hash ks
     (((scheme hash enc K).generated_probComp_iff_mem_support ks).mp hks))]
-  exact tsub_le_tsub_left (pow_le_pow_left' (he ks.2.seed msg ep) K) 1
+  exact tsub_le_tsub_left (pow_le_pow_left (he ks.2.seed msg ep) K) 1
 
 /-- The joint form of `completePerKey`: key generation, signing and verification together fail
 with probability at most `δ ^ K`. -/

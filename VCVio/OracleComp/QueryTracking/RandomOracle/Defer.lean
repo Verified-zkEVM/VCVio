@@ -192,10 +192,7 @@ theorem mask_eq_of_mem_support_maskedFill {st : RelabelState pub X K R} {cs : Li
     | some v => exact hle h
     | none =>
       have hcs : c ∉ cs := fun hcs ↦ hc (QueryCache.mem_uncached.2 ⟨hcs, h⟩)
-      refine Option.not_isSome_iff_eq_none.1 fun hw' ↦ ?_
-      rcases (hiff c).1 hw' with h' | h'
-      · rw [h] at h'; exact Bool.false_ne_true h'
-      · exact hcs h'
+      simpa [h, hcs] using hiff c
 
 /-- Drawing a cell and then filling commutes with filling and then revealing the cell. -/
 theorem evalDist_drawCell_bind_maskedFill (c : X ⊕ K) (st : RelabelState pub X K R)

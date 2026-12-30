@@ -151,8 +151,8 @@ private lemma verifyOpening_isTotalQueryBound_skeleton_depth [DecidableEq Y]
     (AddressedMerkleTree.isTotalQueryBound_getPutativeRootAddressedM_skeleton_depth
       (fun position left right =>
         liftM ((Query →ₒ Y).query (model.mkQuery (addressKey position) (left, right))))
-      idx leaf proof (fun _ _ _ => ⟨Nat.zero_lt_one, fun _ => trivial⟩))
-    fun _ => trivial
+      idx leaf proof (fun _ _ _ => (isTotalQueryBound_query_iff _ _).2 Nat.one_pos))
+    fun _ => isTotalQueryBound_pure _ _
 
 /-- **The commit log is no longer than the query bound.** On every run of the committing phase
 of an adversary with two-phase total query bound `qb`, the log that the extractor reads has at
@@ -227,18 +227,28 @@ adversary, snapshots that phase's query log for the extractor, runs the opening 
 and finally verifies the opening. Random-function consistency is supplied separately by
 `extractabilityExperiment`.
 -/
-def extractabilityInner (model : NodeQueryModel Query Address Y) {s : Skeleton}
-    (addressKey : SkeletonInternalIndex s → Address) (𝒜 : Adversary Query Y s) :
+def extractabilityInnerWith (model : NodeQueryModel Query Address Y) {s : Skeleton}
+    (addressKey : SkeletonInternalIndex s → Address) (𝒜 : Adversary Query Y s)
+    (extract : MerkleTreeExtractor.QueryLog Query Y → Y → FullData (Option Y) s) :
     OracleComp (Query →ₒ Y) (Y × 𝒜.AuxState ×
         ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth ×
          FullData (Option Y) s × List.Vector (Option Y) idx.depth × Bool)) :=
   do
     let ((root, aux), queryLog) ← 𝒜.commit.withQueryLog
-    let extractedTree := MerkleTreeExtractor.tree model.view s addressKey queryLog root
+    let extractedTree := extract queryLog root
     let ⟨idx, leaf, proof⟩ ← 𝒜.opening aux
     let extractedOpening := MerkleTreeExtractor.opening extractedTree idx
     let verified ← verifyOpening model addressKey idx leaf root proof
     return (root, aux, ⟨idx, leaf, proof, extractedTree, extractedOpening.proof, verified⟩)
+
+/-- The extractor sees the committing phase's log, before the opening queries. -/
+def extractabilityInner (model : NodeQueryModel Query Address Y) {s : Skeleton}
+    (addressKey : SkeletonInternalIndex s → Address) (𝒜 : Adversary Query Y s) :
+    OracleComp (Query →ₒ Y) (Y × 𝒜.AuxState ×
+        ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth ×
+         FullData (Option Y) s × List.Vector (Option Y) idx.depth × Bool)) :=
+  extractabilityInnerWith model addressKey 𝒜 (MerkleTreeExtractor.tree model.view s addressKey)
+
 
 /-- The opening-and-verification suffix after fixing a logged commit outcome. This is the
 actual cached continuation used in the ROM proof; it does not resample or reset the oracle. -/
@@ -289,7 +299,7 @@ private lemma extractabilityInner_eq_commit_bind_rest
     extractabilityInner model addressKey 𝒜 =
       𝒜.commit.withQueryLog >>= fun x =>
         extractabilityRest model addressKey 𝒜 x.1.1 x.1.2 x.2 := by
-  simp [extractabilityInner, extractabilityRest]
+  simp [extractabilityInner, extractabilityInnerWith, extractabilityRest]
 
 /--
 The extraction-failure event on an `extractabilityInner` transcript: verification passes
@@ -336,7 +346,8 @@ private lemma extractabilityInner_eq_bind_verifyOpening
                  generateProof
                    (MerkleTreeExtractor.tree model.view s addressKey queryLog root) idx,
                  verified⟩) := by
-  simp only [extractabilityInner, MerkleTreeExtractor.opening_proof, bind_assoc, pure_bind]
+  simp only [extractabilityInner, extractabilityInnerWith, MerkleTreeExtractor.opening_proof,
+    bind_assoc, pure_bind]
 
 /--
 If the adversary `𝒜` has two-phase total query bound `qb`, then the full extractability
@@ -353,12 +364,11 @@ theorem extractabilityInner_isTotalQueryBound
     IsTotalQueryBound (extractabilityInner model addressKey 𝒜) (qb + s.depth) := by
   rw [extractabilityInner_eq_bind_verifyOpening]
   exact isTotalQueryBound_bind (n₁ := qb) (n₂ := s.depth)
-    ((isQueryBound_iff_of_map_eq (extractabilityInner_logged_prefix_map_unit_eq 𝒜)
-      (fun _ b => 0 < b) (fun _ b => b - 1)).mpr h)
+    ((isTotalQueryBound_iff_of_map_eq (extractabilityInner_logged_prefix_map_unit_eq 𝒜)).mpr h)
     fun (⟨⟨root, _aux⟩, _queryLog⟩, ⟨idx, leaf, proof⟩) =>
       isTotalQueryBound_bind (n₁ := s.depth) (n₂ := 0)
         (verifyOpening_isTotalQueryBound_skeleton_depth model addressKey idx leaf root proof)
-        fun _ => trivial
+        fun _ => isTotalQueryBound_pure _ _
 
 /-- The shared-cache random-oracle experiment makes at most as many underlying fresh
 queries as `extractabilityInner`. Cache hits skip the underlying query, so the implication
@@ -369,10 +379,10 @@ theorem extractabilityExperiment_isTotalQueryBound [DecidableEq Query]
     (𝒜 : Adversary Query Y s) (qb : ℕ)
     (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
     IsTotalQueryBound (extractabilityExperiment model addressKey 𝒜) (qb + s.depth) := by
-  apply (isQueryBound_map_iff _ _ (qb + s.depth) _ _).mpr
+  apply (isTotalQueryBound_map_iff _ _ (qb + s.depth)).mpr
   exact IsTotalQueryBound.simulateQ_run_withCaching (QueryImpl.ofLift _ _)
     (extractabilityInner_isTotalQueryBound model addressKey 𝒜 qb h)
-    (fun t => (isQueryBound_query_iff t 1 _ _).mpr Nat.one_pos) ∅
+    (fun t => (isTotalQueryBound_query_iff t 1).mpr Nat.one_pos) ∅
 
 /-- Pointwise deterministic reduction for the cached suffix: once the commit cache is
 collision-free, a winning opening must add a fresh cache entry whose answer is one of the
@@ -447,7 +457,7 @@ private lemma extractability_rest_noCollision_le_of_opening_bound [DecidableEq Q
       hopening fun ⟨idx, leaf, proof⟩ =>
         isTotalQueryBound_bind (n₁ := s.depth) (n₂ := 0)
           (verifyOpening_isTotalQueryBound_skeleton_depth model addressKey idx leaf root proof)
-          fun _ => trivial
+          fun _ => isTotalQueryBound_pure _ _
   calc
     Pr{let z ← (simulateQ (Query →ₒ Y).cachingOracle
         (extractabilityRest model addressKey 𝒜 root aux log)).run
@@ -511,8 +521,8 @@ private lemma extractabilityRunFrom_le_potential [DecidableEq Query]
           have hmapped : IsTotalQueryBound
               ((fun _ => ()) <$> 𝒜.opening x.2) terminalRemaining := by
             simpa using hopening
-          exact (isQueryBound_map_iff (𝒜.opening x.2) (fun _ => ())
-            terminalRemaining _ _).mp hmapped
+          exact (isTotalQueryBound_map_iff (𝒜.opening x.2) (fun _ => ())
+            terminalRemaining).mp hmapped
         have htargets :
             (extractedTargets model s addressKey terminalLog x.1).toFinset.card ≤
               targetCount terminalCached := by

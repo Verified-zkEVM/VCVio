@@ -164,6 +164,17 @@ lemma length_le_of_mem_support_simImpl_run {α : Type}
   · rintro ((n | msg) | (⟨c, msg⟩ | c)) ht s z hz <;>
       simp_all [simImpl_run_fst pke pk cStar _ s z hz, simAppended]
 
+/-- A run of `simImpl` logs at most one entry per validity query. -/
+lemma length_snd_le_of_mem_support_simImpl_run {α : Type}
+    (oa : OracleComp (OW_PCVA_oracleSpec (TTransform (m := OracleComp (oracleSpec M R)) pke)) α)
+    (c : ℕ) (hc : oa.IsQueryBoundP (· matches .inr (.inr _)) c) :
+    ∀ s : SimState M C, ∀ z ∈ support ((simulateQ (simImpl pke pk cStar) oa).run s),
+      z.2.2.length ≤ s.2.length + c := by
+  refine hc.cost_le_of_mem_support_run_simulateQ (fun s : SimState M C => s.2.length) ?_ ?_ <;>
+    rintro ((n | m) | (⟨c', m⟩ | c')) ht s
+  all_goals try by_cases h : c' = cStar
+  all_goals simp_all [simImpl]
+
 end simulation
 
 section reduction

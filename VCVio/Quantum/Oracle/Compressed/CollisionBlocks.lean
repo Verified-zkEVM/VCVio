@@ -177,7 +177,7 @@ abbrev CellContext (X Q Y : Type*) :=
 /-- Separate the queried cell from the query and the remaining database. -/
 @[expose]
 def phaseCellSplit : (X × Q) × Database X Y ≃ Option Y × CellContext X Q Y where
-  toFun m := (m.2 m.1.1, ⟨m.1, fun j ↦ m.2 j.1⟩)
+  toFun m := (m.2 m.1.1, ⟨m.1, fun j ↦ m.2 j.val⟩)
   invFun a := (a.2.1, (Equiv.funSplitAt a.2.1.1 (Option Y)).symm (a.1, a.2.2))
   left_inv m := by
     refine Prod.ext ?_ ?_
@@ -267,17 +267,17 @@ theorem phaseOracle_eq_cellBlocks :
   ext ⟨q', D'⟩ ⟨q, D⟩
   rw [phaseOracle_apply, submatrix_apply, blockDiagonal_apply]
   change (if q' = q ∧ ∀ j ≠ q.1, D' j = D j then _ else 0) =
-    if (⟨q', fun j ↦ D' j.1⟩ : CellContext X (AddChar Y ℂ) Y) =
-        ⟨q, fun j ↦ D j.1⟩ then _ else 0
+    if (⟨q', fun j ↦ D' j.val⟩ : CellContext X (AddChar Y ℂ) Y) =
+        ⟨q, fun j ↦ D j.val⟩ then _ else 0
   by_cases hq : q' = q
   · subst q'
-    have he : (fun j : {j // j ≠ q.1} ↦ D' j.1) = (fun j ↦ D j.1) ↔
+    have he : (fun j : {j // j ≠ q.1} ↦ D' j.val) = (fun j ↦ D j.val) ↔
         ∀ j ≠ q.1, D' j = D j := by
       simp only [funext_iff, Subtype.forall]
     simp only [true_and, Sigma.mk.inj_iff, heq_eq_eq, true_and, he]
     rfl
-  · have he : (⟨q', fun j ↦ D' j.1⟩ : CellContext X (AddChar Y ℂ) Y) ≠
-        ⟨q, fun j ↦ D j.1⟩ := fun h ↦ hq (congrArg Sigma.fst h)
+  · have he : (⟨q', fun j ↦ D' j.val⟩ : CellContext X (AddChar Y ℂ) Y) ≠
+        ⟨q, fun j ↦ D j.val⟩ := fun h ↦ hq (congrArg Sigma.fst h)
     simp [hq, he]
 
 /-- The population drop of one ordinary phase query is nonnegative after its charge. -/

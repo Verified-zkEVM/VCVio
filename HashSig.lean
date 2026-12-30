@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import HashSig.GXMSS.Chain
 public import HashSig.GXMSS.Completeness
@@ -67,12 +67,14 @@ public import HashSig.SLHDSA.C13.WotsC
 public import HashSig.SLHDSA.C13.Xmss
 public import HashSig.SLHDSA.Codec
 public import HashSig.SLHDSA.Codec.Option
+public import HashSig.SLHDSA.Concrete.Approved
 public import HashSig.SLHDSA.Concrete.Codec
 public import HashSig.SLHDSA.Concrete.FIPS
 public import HashSig.SLHDSA.Concrete.Fors
 public import HashSig.SLHDSA.Concrete.Hypertree
 public import HashSig.SLHDSA.Concrete.Instance
 public import HashSig.SLHDSA.Concrete.Prehash
+public import HashSig.SLHDSA.Concrete.ShakeLanes
 public import HashSig.SLHDSA.Concrete.Wots
 public import HashSig.SLHDSA.Concrete.Xmss
 public import HashSig.SLHDSA.DepthOneCompatibility
@@ -103,6 +105,7 @@ public import HashSig.SLHDSA.Oracle
 public import HashSig.SLHDSA.Params
 public import HashSig.SLHDSA.Position
 public import HashSig.SLHDSA.Primitives
+public import HashSig.SLHDSA.Primitives.Hom
 public import HashSig.SLHDSA.RandomOracle
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Encodings
 public import HashSig.SLHDSA.SHAKE128s.Bridge.Fors

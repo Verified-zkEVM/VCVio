@@ -70,7 +70,7 @@ theorem singleton_not_two :
   exact hne (hx'.trans hy'.symm)
 
 /-- The single available epoch is active. -/
-@[expose] def whole : Interval 0 := ⟨0, 0, by decide⟩
+@[expose] def whole : NonemptyInterval (Fin (2 ^ 0)) := ⟨(0, 0), by decide⟩
 
 private def starts (b : Bool) (_ : Fin 1) (_ : Fin 1) := b
 
@@ -78,13 +78,13 @@ private def fillers : Fillers whole Bool := fun _ => false
 
 private def honest (b : Bool) : GXMSS.Signature Unit Bool 0 1 :=
   GXMSS.Interval.signatureOfWord hash whole
-    (GXMSS.Interval.keys hash whole () (starts b) fillers).2 0 ((fun _ => 0), ())
+    (GXMSS.Interval.intervalKeys hash whole () (starts b) fillers).2 0 ((fun _ => 0), ())
 
 private def flip (sig : GXMSS.Signature Unit Bool 0 1) : GXMSS.Signature Unit Bool 0 1 :=
   { sig with ots := fun i => !sig.ots i }
 
 private def source (b : Bool) : ChainSpliceResult Unit Bool Unit Unit 0 1 :=
-  let (pk, sk) := GXMSS.Interval.keys hash whole () (starts b) fillers
+  let (pk, sk) := GXMSS.Interval.intervalKeys hash whole () (starts b) fillers
   ⟨pk, sk.complete, (0, (), flip (honest b)),
     Function.update emptyHistory 0 (some ((), some (honest b)))⟩
 
@@ -98,7 +98,7 @@ private theorem two_valid_signatures (b : Bool) :
 /-- Exact signature-pair freshness accepts the alternate OTS at the already consumed epoch. -/
 private theorem active_strong_forgery (b : Bool) :
     activeMatchingEvent hash encoding 1 whole
-      (GXMSS.Interval.keys hash whole () (starts b) fillers).2
+      (GXMSS.Interval.intervalKeys hash whole () (starts b) fillers).2
       ((source b).pk, (source b).forgery, (source b).history) = true := by
   cases b <;> decide
 
@@ -135,14 +135,15 @@ private theorem actual_source (b : Bool) :
     simp only [runWithSigningOracle, runWithSigningKernel,
       run_simulateQ_query_bind, simulateQ_pure, StateT.run_pure] <;>
     dsimp only [StateT.run, StateT.bind, StateT.pure, signingKernelOracle] <;>
-    simp [GXMSS.Interval.scheme, GXMSS.Interval.sign, IncomparableEncoding.retry_one,
-      IncomparableEncoding.attempt, encoding, emptyHistory,
-      record, Epoch.IsActive, whole, source, honest, flip, GXMSS.Interval.keys,
+    simp [GXMSS.Interval.intervalScheme, GXMSS.Interval.intervalSign,
+      IncomparableEncoding.retry_one, IncomparableEncoding.attempt, encoding, emptyHistory,
+      record, NonemptyInterval.mem_def, whole, source, honest, flip, GXMSS.Interval.intervalKeys,
       map_eq_bind_pure_comp, bind_assoc]
 
 /-- The public core applies to this singleton code without a two-codeword witness. -/
 theorem singleton_core_bound :
-    Pr{let p ← (GXMSS.Interval.scheme hash encoding 1 whole).interactionWithSecretKey adversary}[
+    Pr{let p ← (GXMSS.Interval.intervalScheme hash encoding 1 whole).interactionWithSecretKey
+        adversary}[
       activeMatchingEvent hash encoding 1 whole p.1 p.2 = true] ≤
       TargetCollisionResistance.advantage
         (encodingTargetCollisionReduction hash encoding 1 1 whole adversary) +
@@ -156,9 +157,9 @@ theorem singleton_core_bound :
           (by decide) (by decide) adversary) := by
   have h := activeMatchingMass_le_advantages hash encoding 1 1 whole
     (by decide) (by decide) singleton_nonmaximum adversary one_request
-  simpa [GXMSS.Interval.activeChainPositionCount, Interval.length, whole] using h
+  simpa [GXMSS.Interval.activeChainPositionCount, activeEpochCount, whole] using h
 
-private def threeEpochs : Interval 3 := ⟨2, 4, by decide⟩
+private def threeEpochs : NonemptyInterval (Fin (2 ^ 3)) := ⟨(2, 4), by decide⟩
 
 /-- The three active epochs, two chains and seven positions give PRE coefficient 42.
 The signed hybrid has seven hops, giving UD coefficient 294. -/
@@ -171,7 +172,7 @@ private theorem signed_coefficients {PP T X H M R : Type}
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin 8) M
       (GXMSS.Signature R H 3 2)) (hq : SigningQueryBound qs A) :
     let ud := chainUndetectabilityReduction P enc K threeEpochs (by decide) (by decide) A
-    (Pr{let p ← (GXMSS.Interval.scheme P enc K threeEpochs).interactionWithSecretKey A}[
+    (Pr{let p ← (GXMSS.Interval.intervalScheme P enc K threeEpochs).interactionWithSecretKey A}[
       activeMatchingEvent P enc K threeEpochs p.1 p.2 = true]).toReal ≤
       (TargetCollisionResistance.advantage
         (encodingTargetCollisionReduction P enc qs K threeEpochs A)).toReal +
@@ -184,7 +185,7 @@ private theorem signed_coefficients {PP T X H M R : Type}
         (𝒟[SM_DT_UD_Experiment .ideal ud] {true}).toReal) := by
   have h := activeMatchingMass_le_signed_fixedFallback_advantages P enc K qs threeEpochs
     (by decide) (by decide) hn A hq
-  norm_num [GXMSS.Interval.activeChainPositionCount, Interval.length, threeEpochs] at h ⊢
+  norm_num [GXMSS.Interval.activeChainPositionCount, activeEpochCount, threeEpochs] at h ⊢
   exact h
 
 end GXMSS.ActiveSecurityProbe
@@ -197,7 +198,7 @@ local instance : NeZero (2 ^ 2 - 1) := ⟨by decide⟩
 
 private def cutSource (failed : Bool) : ChainSpliceResult Unit Bool Bool Unit 0 2 :=
   let out := source false false false false
-  let sk := (GXMSS.Interval.keys hash whole () (starts false false) fillers).2
+  let sk := (GXMSS.Interval.intervalKeys hash whole () (starts false false) fillers).2
   ⟨out.1, sk.complete, out.2.1, if failed then
     Function.update emptyHistory 0 (some (true, none)) else out.2.2⟩
 

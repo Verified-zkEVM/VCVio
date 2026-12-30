@@ -38,19 +38,19 @@ open OracleSpec SaltedMerkle
 /-- Leaf queries and node queries as tagged pairs of words. -/
 @[expose] noncomputable def wordEnc (n : ℕ) :
     QueryEncoding (List Bool) Unit Unit (List Bool × List Bool) (BitString n) where
-  leaf _ p := false :: encPair encBits encBits p
-  node _ p := true :: encPair (encBitString n) (encBitString n) p
-  leaf_injective _ _ _ h := (encPair encBits encBits).injective (List.cons_injective h)
+  leaf _ p := false :: encProd encBits encBits p
+  node _ p := true :: encProd (encBitString n) (encBitString n) p
+  leaf_injective _ _ _ h := (encProd encBits encBits).injective (List.cons_injective h)
   node_injective _ _ _ h :=
-    (encPair (encBitString n) (encBitString n)).injective (List.cons_injective h)
+    (encProd (encBitString n) (encBitString n)).injective (List.cons_injective h)
 
 theorem wordEnc_leaf_polyTime (n : ℕ) :
-    ComputableInPolyTime ((wordEnc n).leaf ()) (encPair encBits encBits) encBits := by
+    ComputableInPolyTime ((wordEnc n).leaf ()) (encProd encBits encBits) encBits := by
   unfold wordEnc
   polytime
 
 theorem wordEnc_node_polyTime (n : ℕ) :
-    ComputableInPolyTime ((wordEnc n).node ()) (encPair (encBitString n) (encBitString n))
+    ComputableInPolyTime ((wordEnc n).node ()) (encProd (encBitString n) (encBitString n))
       encBits := by
   unfold wordEnc
   polytime
@@ -76,10 +76,10 @@ theorem sampleList_law (n : ℕ) :
 -- With the fair-word sampler, the salted tree builder is one strict PPT machine at each depth.
 example (n d : ℕ) :
     IsPPTOn (encTreeInput encBits encBits d)
-      (encPair (encFullData n (Skeleton.perfect d)) (encMemoCache encBits encBits)) fun input =>
+      (encProd (encFullData n (Skeleton.perfect d)) (encMemoCache encBits encBits)) fun input =>
         (Cslib.ProbOracleComp.runState
           ((buildProg n (wordEnc n) d input).mapLens (digestLens n encBits) :
-            WordOracleComp Unit _)
+            FunctionOracleComp Unit _)
           fun request => cachedSamplerOracle (fun _ => true) (BitString.sampleList n)
             request.2).run [] :=
   buildProg_isPPTOn_cachedSampler encBits encBits encBits (wordEnc n) d
@@ -94,7 +94,7 @@ example (n d : ℕ) [MeasurableSpace (BitString n × Td (BitString n) (List Bool
       𝒟[(fun result => (result.1.getRootValue, (fun i => some (γ i), result.1.map some))) <$>
         ((Cslib.ProbOracleComp.runState
           ((buildProg n (wordEnc n) d (msg, γ)).mapLens (digestLens n encBits) :
-            WordOracleComp Unit _)
+            FunctionOracleComp Unit _)
           fun request => cachedSamplerOracle (fun _ => true) (BitString.sampleList n)
             request.2).run [] :
             _root_.ProbComp (FullData (BitString n) (Skeleton.perfect d) ×

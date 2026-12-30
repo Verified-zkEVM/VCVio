@@ -59,13 +59,13 @@ structure AdversaryRealization (adv : TypedAdversary F desc) where
   state : (n : ℕ) → (adv n).State ↪ List Bool
   /-- Message selection preserves the joint law of both messages and the state. -/
   choose (n : ℕ) (u : F.Carrier (desc n)) :
-    Cslib.ProbComp.eval (words.choose n (encPair F.encDesc encBits (desc n, F.encode _ u))) =
+    Cslib.ProbComp.eval (words.choose n (encProd F.encDesc encBits (desc n, F.encode _ u))) =
       (Cslib.ProbComp.eval ((adv n).chooseMessages u)).map
         (encodeChoice (F.encode _) (state n))
   /-- Guessing preserves the output law on the state and ciphertext sent by the reduction. -/
   guess (n : ℕ) (st : (adv n).State) (v w : F.Carrier (desc n)) :
     Cslib.ProbComp.eval (words.guess n (state n st)
-      (encPair encBits encBits (F.encode _ v, F.encode _ w))) =
+      (encProd encBits encBits (F.encode _ v, F.encode _ w))) =
       Cslib.ProbComp.eval ((adv n).distinguish st (v, w))
 
 variable {F desc} {adv : TypedAdversary F desc}
@@ -84,7 +84,7 @@ theorem AdversaryRealization.eval_reduction (R : AdversaryRealization F desc adv
     Cslib.ProbComp.eval (ddhReduction F R.words n (desc n) u v w) := by
   rw [ddhReduction_eq]
   exact eval_reductionBody (F.encode (desc n)) (R.state n) (fun p q => F.add (desc n, p, q))
-    (encPair encBits encBits) ((adv n).chooseMessages u) (adv n).distinguish _ _ v w
+    (encProd encBits encBits) ((adv n).chooseMessages u) (adv n).distinguish _ _ v w
     (R.choose n u) (R.guess n) (F.add_encode (desc n))
 
 /-- Closing the original VCVio open reduction with its two-stage adversary and fair-coin

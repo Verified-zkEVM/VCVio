@@ -99,11 +99,10 @@ theorem potential_le (st : RelabelState pub X K R) :
   unfold potential
   gcongr
   rintro t ⟨hC, k, hk, -⟩
-  exact ⟨hC, by rw [hk]; rfl⟩
+  exact ⟨hC, by simp [hk]⟩
 
 theorem not_projHazard_empty : ¬pk.ProjHazard ((∅, ∅) : RelabelState pub X K R) := by
-  rintro ⟨t, k, ℓ, v, -, hℓ, -⟩
-  simp only [QueryCache.empty_apply, reduceCtorEq] at hℓ
+  simp [ProjHazard]
 
 /-- Drawing an undrawn cell out of a state with no projected hit fires one with probability at
 most the weight it adds to the potential: one `1 / |R|` per entry at the key of the node whose
@@ -121,27 +120,24 @@ private theorem exists_cell_charge [SampleableType R] [DecidableEq X] [Decidable
     have hsub : some '' {u | pk.ProjHazard (st.1, st.2.cacheQuery c u)} ⊆
         (fun t ↦ (st.1 t).map (pk.proj t)) '' N := by
       rintro _ ⟨u, ⟨t, k, ℓ, v, hk, hℓ, hC, hp⟩, rfl⟩
-      have hkc : (Sum.inr k : X ⊕ K) = c := by
+      obtain rfl : (Sum.inr k : X ⊕ K) = c := by
         by_contra hne
         exact hst ⟨t, k, ℓ, v, hk, by rwa [QueryCache.cacheQuery_of_ne _ _ hne] at hℓ, hC, hp⟩
-      subst hkc
-      simp only [QueryCache.cacheQuery_self, Option.some_inj] at hℓ
-      subst hℓ
+      obtain rfl : u = ℓ := by simpa using hℓ
       replace hC : st.1 t = some v := hC
-      exact ⟨t, ⟨by rw [hC]; rfl, k, hk, rfl⟩, by beta_reduce; rw [hC, Option.map_some, hp]⟩
+      exact ⟨t, ⟨by simp [hC], k, hk, rfl⟩, by simp [hC, hp]⟩
     rw [← (Option.some_injective R).encard_image]
     exact (Set.encard_le_encard hsub).trans (Set.encard_image_le _ _)
   · have hdisj : Disjoint N (pk.labelledEntries st) := by
       refine Set.disjoint_left.2 ?_
       rintro t ⟨-, k, hk, rfl⟩ ⟨-, k', hk', hl⟩
       obtain rfl : k = k' := Option.some_inj.1 (hk.symm.trans hk')
-      rw [hc] at hl
-      exact absurd hl Bool.false_ne_true
+      simp [hc] at hl
     have hsub : N ∪ pk.labelledEntries st ⊆ pk.labelledEntries (st.1, st.2.cacheQuery c u) := by
       refine Set.union_subset (fun t ⟨hC, k, hk, hkc⟩ ↦ ⟨hC, k, hk, ?_⟩)
         (labelledEntries_mono ⟨le_rfl, QueryCache.le_cacheQuery _ hc⟩)
       subst hkc
-      simp only [QueryCache.cacheQuery_self, Option.isSome_some]
+      simp
     unfold potential
     rw [ENNReal.div_add_div_same, ← ENat.toENNReal_add, ← Set.encard_union_eq hdisj]
     gcongr
@@ -158,10 +154,8 @@ private theorem exists_pub_charge [DecidableEq ι] {st : RelabelState pub X K R}
   have hfire : ∀ u, pk.ProjHazard (st.1.cacheQuery t u, st.2) →
       ∃ k ℓ, pk.node t = some k ∧ st.2 (.inr k) = some ℓ ∧ pk.proj t u = ℓ := by
     rintro u ⟨t', k, ℓ, v, hk, hℓ, hC, hp⟩
-    by_cases h : t' = t
-    · subst h
-      rw [QueryCache.cacheQuery_self, Option.some_inj] at hC
-      subst hC
+    obtain rfl | h := eq_or_ne t' t
+    · obtain rfl : u = v := by simpa using hC
       exact ⟨k, ℓ, hk, hℓ, hp⟩
     · exact absurd ⟨t', k, ℓ, v, hk, hℓ, by rwa [QueryCache.cacheQuery_of_ne _ _ h] at hC, hp⟩ hst
   by_cases hT : ∃ k ℓ, pk.node t = some k ∧ st.2 (.inr k) = some ℓ
@@ -175,11 +169,8 @@ private theorem exists_pub_charge [DecidableEq ι] {st : RelabelState pub X K R}
       exact hp.trans hℓ'.symm
     · have hins : insert t (pk.labelledEntries st) ⊆
           pk.labelledEntries (st.1.cacheQuery t u, st.2) :=
-        Set.insert_subset ⟨by rw [QueryCache.cacheQuery_self]; rfl, k, hk, by rw [hℓ]; rfl⟩
-          (labelledEntries_mono (hle u))
-      have hnot : t ∉ pk.labelledEntries st := fun h ↦ by
-        rw [labelledEntries, Set.mem_ofPred_eq, ht] at h
-        exact Bool.false_ne_true h.1
+        Set.insert_subset ⟨by simp, k, hk, by simp [hℓ]⟩ (labelledEntries_mono (hle u))
+      have hnot : t ∉ pk.labelledEntries st := by simp [labelledEntries, ht]
       unfold potential
       rw [inv_eq_one_div, ENNReal.div_add_div_same]
       gcongr
@@ -228,18 +219,15 @@ theorem pairPotential_mono : Monotone (pairPotential (pub := pub) (R := R) c₁ 
   fun _ _ hle ↦ by
     unfold pairPotential
     split_ifs with h h'
-    · exact le_rfl
-    · exact absurd ⟨QueryCache.isSome_mono hle.2 h.1, QueryCache.isSome_mono hle.2 h.2⟩ h'
-    · exact zero_le
-    · exact le_rfl
+    exacts [le_rfl, absurd (h.imp (QueryCache.isSome_mono hle.2) (QueryCache.isSome_mono hle.2)) h',
+      zero_le, le_rfl]
 
 theorem not_pairHazard_empty : ¬PairHazard X K R c₁ c₂ ((∅, ∅) : RelabelState pub X K R) := by
-  rintro ⟨v, h, -⟩
-  simp only [QueryCache.empty_apply, reduceCtorEq] at h
+  simp [PairHazard]
 
 theorem pairHazard_comm {st : RelabelState pub X K R} :
     PairHazard X K R c₁ c₂ st ↔ PairHazard X K R c₂ c₁ st :=
-  ⟨fun ⟨v, h₁, h₂⟩ ↦ ⟨v, h₂, h₁⟩, fun ⟨v, h₁, h₂⟩ ↦ ⟨v, h₂, h₁⟩⟩
+  exists_congr fun _ ↦ and_comm
 
 theorem pairPotential_comm : pairPotential (pub := pub) (R := R) c₁ c₂ = pairPotential c₂ c₁ := by
   funext st
@@ -256,16 +244,13 @@ private theorem exists_pair_charge (hne : c₁ ≠ c₂) {st : RelabelState pub 
   cases hv : st.2 c₂ with
   | none =>
     refine ⟨0, le_of_eq (prEvent_eq_zero_of_forall_not _ _ fun u ⟨v, _, h₂⟩ ↦ ?_), fun u ↦ ?_⟩
-    · rw [QueryCache.cacheQuery_of_ne _ _ hne.symm, hv] at h₂
-      cases h₂
+    · simp [hne.symm, hv] at h₂
     · simp [pairPotential, hc, hv, QueryCache.cacheQuery_of_ne _ _ hne.symm]
   | some v =>
     refine ⟨(Nat.card R : ℝ≥0∞)⁻¹, (prEvent_mono _ _ (· = v) ?_).trans
       (SampleableType.prEvent_uniformSample_eq_singleton_natCard v).le, fun u ↦ ?_⟩
     · rintro u ⟨v', h₁, h₂⟩
-      rw [QueryCache.cacheQuery_self, Option.some_inj] at h₁
-      rw [QueryCache.cacheQuery_of_ne _ _ hne.symm, hv, Option.some_inj] at h₂
-      exact h₁.trans h₂.symm
+      simp_all [hne.symm]
     · simp [pairPotential, hc, hv, QueryCache.cacheQuery_of_ne _ _ hne.symm]
 
 variable [∀ t, SampleableType (pub.Range t)] (G : CanonicalGraph pub X K R) in
