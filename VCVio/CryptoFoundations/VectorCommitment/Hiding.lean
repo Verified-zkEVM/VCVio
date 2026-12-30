@@ -44,6 +44,19 @@ most `t` oracle queries and opens exactly `q` positions, whatever its computatio
 opening size `q`, as Lemma 18.6.3 does, so an adversary that chooses the size of `Q` adaptively is
 not covered by them.
 
+Such an adversary is bounded through the fixed sizes. For each `q`, the named adversary
+`adversary.restrictOpeningSize q` plays `adversary` when `adversary` opens `q` positions, and
+otherwise chooses equal messages and outputs `false`. It keeps the query budget of `adversary`
+and, when `q ≤ ℓ`, opens exactly `q` positions. In each world, the probability that the
+experiment returns `true` is the sum of these probabilities for the sizes `q ≤ ℓ`, so the
+two-message advantage of `adversary` is at most the sum of their advantages.
+
+Two-message hiding with error `ε q` at every opening size `q ≤ ℓ` and query budget `t` therefore
+bounds the advantage of every adversary that makes at most `t` oracle queries by
+`∑ q ∈ Finset.range (ℓ + 1), ε q`. Simulation hiding with error `ζ` bounds it by
+`2 * ∑ q ∈ Finset.range (ℓ + 1), ζ q t`. Each bound is a sum of `ℓ + 1` terms and says something
+only when that sum is below one.
+
 A bound over every query-bounded adversary is meaningful here because security is statistical in
 the pure random oracle model, the model Chiesa–Yogev (Version 1.2) work in: the oracle is sampled
 when the experiment runs, the adversary reaches the scheme's coins only through its oracle queries,
@@ -75,6 +88,8 @@ one is constructed.
   `VectorCommitment.simulationHidingAdvantage`.
 * `VectorCommitment.TwoMessageHidingAdversary.toSimulation`: the simulation-hiding adversary that
   plays world `b` of a two-message adversary.
+* `VectorCommitment.TwoMessageHidingAdversary.restrictOpeningSize`: the two-message adversary that
+  plays a two-message adversary when it opens `q` positions.
 * `VectorCommitment.TwoMessageHidingAdversary.MakesAtMostQueries` and
   `VectorCommitment.SimulationHidingAdversary.MakesAtMostQueries`: one oracle-query budget shared by
   both stages of the adversary.
@@ -101,6 +116,17 @@ one is constructed.
 * `VectorCommitment.SimulationHidingWith.twoMessageHiding` and
   `VectorCommitment.SimulationHiding.twoMessageHiding`: simulation hiding at error `ε` gives
   two-message hiding at error `2 ε`.
+* `VectorCommitment.twoMessageHidingAdvantage_le_sum_restrictOpeningSize`: the two-message
+  advantage is at most the sum of the advantages of the adversaries playing it at the opening sizes
+  `q ≤ ℓ`, through `VectorCommitment.rom_evalDist_twoMessageHidingExperiment_eq_sum` in each world.
+* `VectorCommitment.TwoMessageHidingAdversary.makesAtMostQueries_restrictOpeningSize` and
+  `VectorCommitment.TwoMessageHidingAdversary.opensExactly_restrictOpeningSize`: those adversaries
+  keep the query budget and, for `q ≤ ℓ`, open exactly `q` positions.
+* `VectorCommitment.twoMessageHidingAdvantage_le_sum_of_twoMessageHiding` and
+  `VectorCommitment.SimulationHiding.twoMessageHidingAdvantage_le_two_mul_sum`: two-message hiding
+  at every opening size `q ≤ ℓ` with error `ε q`, or simulation hiding with error `ζ`, bounds the
+  advantage of every query-bounded adversary, whatever opening sizes it chooses, by
+  `∑ q ∈ Finset.range (ℓ + 1), ε q` or `2 * ∑ q ∈ Finset.range (ℓ + 1), ζ q t`.
 
 ## References
 
@@ -413,5 +439,132 @@ theorem SimulationHiding.twoMessageHiding [DecidableEq X] [SampleableType Y] [De
     (h : vc.SimulationHiding s ζ) (t q : ℕ) : vc.TwoMessageHiding t q (2 * ζ q t) :=
   let ⟨_, _, hS⟩ := h
   (hS t q).twoMessageHiding
+
+/-! ## Adversary-chosen opening sizes -/
+
+/-- The two-message hiding adversary that plays `adversary` when it opens `q` positions. When the
+set `Q` that `adversary` chooses has `q` elements, it keeps the choice of `adversary` and answers
+as `adversary`. Otherwise it chooses the first message twice and the positions below `q`, and it
+outputs `false`. -/
+@[expose]
+def TwoMessageHidingAdversary.restrictOpeningSize
+    (adversary : TwoMessageHidingAdversary X Y Msg Cm Pf ℓ) (q : ℕ) :
+    TwoMessageHidingAdversary X Y Msg Cm Pf ℓ where
+  State := adversary.State × Bool
+  choose := do
+    let (m₀, m₁, Q, st) ← adversary.choose
+    return if Q.card = q then (m₀, m₁, Q, (st, true))
+      else (m₀, m₀, Finset.univ.filter fun i ↦ (i : ℕ) < q, (st, false))
+  distinguish s cm pf := if s.2 then adversary.distinguish s.1 cm pf else return false
+
+/-- The adversary playing `adversary` at opening size `q` makes no more oracle queries than
+`adversary`: it runs its stages and adds only pure steps. -/
+theorem TwoMessageHidingAdversary.makesAtMostQueries_restrictOpeningSize
+    {adversary : TwoMessageHidingAdversary X Y Msg Cm Pf ℓ} {t : ℕ}
+    (h : adversary.MakesAtMostQueries t) (q : ℕ) :
+    (adversary.restrictOpeningSize q).MakesAtMostQueries t := by
+  intro cm pf
+  simp only [restrictOpeningSize, bind_assoc, pure_bind]
+  refine (h cm pf).bind_mono_right fun ⟨m₀, m₁, Q, st⟩ _ n hc ↦ ?_
+  by_cases hQ : Q.card = q <;> simp_all
+
+/-- The adversary playing `adversary` at opening size `q` opens exactly `q` positions when
+`q ≤ ℓ`. -/
+theorem TwoMessageHidingAdversary.opensExactly_restrictOpeningSize
+    (adversary : TwoMessageHidingAdversary X Y Msg Cm Pf ℓ) {q : ℕ} (hq : q ≤ ℓ) :
+    (adversary.restrictOpeningSize q).OpensExactly q := by
+  intro c hc
+  simp only [restrictOpeningSize, bind_pure_comp, MonadAttach.support_map] at hc
+  obtain ⟨⟨m₀, m₁, Q, st⟩, -, rfl⟩ := hc
+  by_cases hQ : Q.card = q
+  · simp [hQ]
+  · simp only [hQ, ↓reduceIte]
+    have himage : (Finset.univ.filter fun i : Fin ℓ ↦ (i : ℕ) < q).image Fin.val =
+        Finset.range q := by
+      ext n
+      simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_range]
+      exact ⟨fun ⟨i, hi, hin⟩ ↦ hin ▸ hi, fun hn ↦ ⟨⟨n, hn.trans_le hq⟩, hn, rfl⟩⟩
+    rw [← Finset.card_image_of_injective _ Fin.val_injective, himage, Finset.card_range]
+
+/-- In each world of the two-message experiment, the probability that the world returns `true`
+is the sum over the opening sizes `q ≤ ℓ` of the probabilities that the adversaries playing it at
+size `q` output `true`, against the lazily sampled random oracle. -/
+theorem rom_evalDist_twoMessageHidingExperiment_eq_sum [DecidableEq X] [SampleableType Y]
+    [DecidableEq Msg] (vc : VectorCommitment X Y Msg Cm Td Pf ℓ)
+    (adversary : TwoMessageHidingAdversary X Y Msg Cm Pf ℓ) (b : Bool) :
+    (ProbCompRuntime.rom (X →ₒ Y)).evalDist (vc.twoMessageHidingExperiment adversary b) {true} =
+      ∑ q ∈ Finset.range (ℓ + 1), (ProbCompRuntime.rom (X →ₒ Y)).evalDist
+        (vc.twoMessageHidingExperiment (adversary.restrictOpeningSize q) b) {true} := by
+  let : MeasurableSpace (((Fin ℓ → Msg) × (Fin ℓ → Msg) × Finset (Fin ℓ) × adversary.State) ×
+    (X →ₒ Y).QueryCache) := ⊤
+  have hsplit (f : (Fin ℓ → Msg) × (Fin ℓ → Msg) × Finset (Fin ℓ) × adversary.State →
+      OracleComp (unifSpec + (X →ₒ Y)) Bool) :
+      (ProbCompRuntime.rom (X →ₒ Y)).evalDist (adversary.choose >>= f) {true} =
+        ∫⁻ z, 𝒟[(simulateQ (X →ₒ Y).romImpl (f z.1)).run' z.2] {true}
+          ∂𝒟[(simulateQ (X →ₒ Y).romImpl adversary.choose).run ∅] := by
+    rw [ProbCompRuntime.rom_evalDist]
+    simp only [simulateQ_bind, StateT.run'_eq, StateT.run_bind, map_bind]
+    rw [evalDist_bind_of_discrete,
+      Measure.bind_apply (measurableSet_singleton true) Measurable.of_discrete.aemeasurable]
+  simp only [twoMessageHidingExperiment, TwoMessageHidingAdversary.restrictOpeningSize, bind_assoc,
+    hsplit]
+  rw [← lintegral_finsetSum _ fun _ _ ↦ Measurable.of_discrete]
+  refine lintegral_congr fun ⟨⟨m₀, m₁, Q, st⟩, s⟩ ↦ ?_
+  dsimp only
+  rw [Finset.sum_eq_single_of_mem Q.card
+    (Finset.mem_range.2 (Nat.lt_succ_of_le (Q.card_le_univ.trans_eq (Fintype.card_fin ℓ))))]
+  · simp only [↓reduceIte, pure_bind]
+  · intro q _ hq
+    by_contra hne
+    have hmem := support_simulateQ_run'_subset _ _ _
+      ((OracleComp.mem_support_iff_evalDist_singleton_pos _ _).2 (pos_iff_ne_zero.2 hne))
+    simp [Ne.symm hq] at hmem
+
+/-- **Two-message hiding for adversary-chosen opening sizes.** The two-message advantage of
+`adversary` is at most the sum, over the opening sizes `q ≤ ℓ`, of the advantages of the
+adversaries `adversary.restrictOpeningSize q` playing it at size `q`. The sum has `ℓ + 1` terms. -/
+theorem twoMessageHidingAdvantage_le_sum_restrictOpeningSize [DecidableEq X] [SampleableType Y]
+    [DecidableEq Msg] (vc : VectorCommitment X Y Msg Cm Td Pf ℓ)
+    (adversary : TwoMessageHidingAdversary X Y Msg Cm Pf ℓ) :
+    vc.twoMessageHidingAdvantage adversary ≤
+      ∑ q ∈ Finset.range (ℓ + 1),
+        vc.twoMessageHidingAdvantage (adversary.restrictOpeningSize q) := by
+  rw [twoMessageHidingAdvantage_eq,
+    rom_evalDist_twoMessageHidingExperiment_eq_sum vc adversary true,
+    rom_evalDist_twoMessageHidingExperiment_eq_sum vc adversary false]
+  simp only [twoMessageHidingAdvantage_eq]
+  generalize Finset.range (ℓ + 1) = S
+  refine Finset.induction_on S (by simp) ?_
+  intro q S hq ih
+  rw [Finset.sum_insert hq, Finset.sum_insert hq, Finset.sum_insert hq]
+  exact (ENNReal.absDiff_add_add_le _ _ _ _).trans (add_le_add le_rfl ih)
+
+/-- Two-message hiding with error `ε q` at every opening size `q ≤ ℓ`, for the query budget `t`,
+bounds the two-message advantage of every adversary that makes at most `t` oracle queries,
+whatever opening sizes it chooses, by `∑ q ∈ Finset.range (ℓ + 1), ε q`, a sum of `ℓ + 1` terms. -/
+theorem twoMessageHidingAdvantage_le_sum_of_twoMessageHiding [DecidableEq X] [SampleableType Y]
+    [DecidableEq Msg] {vc : VectorCommitment X Y Msg Cm Td Pf ℓ} {t : ℕ} {ε : ℕ → ENNReal}
+    (h : ∀ q ≤ ℓ, vc.TwoMessageHiding t q (ε q))
+    {adversary : TwoMessageHidingAdversary X Y Msg Cm Pf ℓ}
+    (ht : adversary.MakesAtMostQueries t) :
+    vc.twoMessageHidingAdvantage adversary ≤ ∑ q ∈ Finset.range (ℓ + 1), ε q :=
+  (twoMessageHidingAdvantage_le_sum_restrictOpeningSize vc adversary).trans <|
+    Finset.sum_le_sum fun q hq ↦
+      have hq : q ≤ ℓ := Nat.lt_succ_iff.mp (Finset.mem_range.mp hq)
+      h q hq _ (TwoMessageHidingAdversary.makesAtMostQueries_restrictOpeningSize ht q)
+        (adversary.opensExactly_restrictOpeningSize hq)
+
+/-- Simulation hiding with error `ζ` bounds the two-message advantage of every adversary that
+makes at most `t` oracle queries, whatever opening sizes it chooses, by
+`2 * ∑ q ∈ Finset.range (ℓ + 1), ζ q t`, a sum of `ℓ + 1` terms. -/
+theorem SimulationHiding.twoMessageHidingAdvantage_le_two_mul_sum [DecidableEq X]
+    [SampleableType Y] [DecidableEq Msg] {vc : VectorCommitment X Y Msg Cm Td Pf ℓ} {s : ℕ}
+    {ζ : ℕ → ℕ → ENNReal} (h : vc.SimulationHiding s ζ) {t : ℕ}
+    {adversary : TwoMessageHidingAdversary X Y Msg Cm Pf ℓ}
+    (ht : adversary.MakesAtMostQueries t) :
+    vc.twoMessageHidingAdvantage adversary ≤ 2 * ∑ q ∈ Finset.range (ℓ + 1), ζ q t := by
+  rw [Finset.mul_sum]
+  exact twoMessageHidingAdvantage_le_sum_of_twoMessageHiding
+    (fun q _ ↦ h.twoMessageHiding t q) ht
 
 end VectorCommitment
