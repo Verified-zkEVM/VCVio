@@ -60,26 +60,19 @@ theorem prefix_collision_le [Fintype Y] :
   simpa only [prefixReader, romImpl, QueryImpl.simulateQ_add_liftM_right] using
     prEvent_romImpl_collision_le_hasseDeriv (a.prefixReader rounds)
 
-omit [DecidableEq Query] [SampleableType Y] in
-private theorem lift_budget {β : Type} (p : OracleComp (Query →ₒ Y) β) {q : ℕ}
-    (h : IsTotalQueryBound p q) :
-    IsQueryBoundP (liftM p : OracleComp (unifSpec + (Query →ₒ Y)) β)
-      (fun i => i.isRight = true) q := by
-  induction p using OracleComp.inductionOn generalizing q with
-  | pure => simp
-  | query_bind t f ih =>
-    rw [isTotalQueryBound_query_bind_iff] at h
-    have he : (liftM (liftM ((Query →ₒ Y).query t) : OracleComp (Query →ₒ Y) Y) :
-        OracleComp (unifSpec + (Query →ₒ Y)) Y) =
-        liftM ((unifSpec + (Query →ₒ Y)).query (.inr t)) := rfl
-    simp [he, isQueryBoundP_query_bind_iff, h.1, fun u => ih u (h.2 u)]
-
-/-- The existing adversarial prefix budget bounds the new numerator. -/
+/-- A budget of `q` queries bounds the expected pair count by `q.choose 2`. -/
 theorem prefixPairs_le {q : ℕ} (h : a.IsAdversaryPrefixQueryBound rounds q) :
     a.prefixPairs rounds ≤ (q.choose 2 : ℝ≥0∞) := by
   rw [prefixPairs_eq]
   apply occupied_pairs_le
-  exact fun _ hz => enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle
-    (lift_budget _ h) hz
+  intro z hz
+  refine enncard_le_of_mem_support_run_unifFwdImpl_add_randomOracle ?_ hz
+  apply IsTotalQueryBound.isQueryBoundP
+  rw [prefixReader, ← liftComp_eq_liftM, liftComp_def]
+  apply IsTotalQueryBound.simulateQ_of_step h
+  intro t
+  change IsTotalQueryBound (liftM ((unifSpec + (Query →ₒ Y)).query (.inr t)) :
+    OracleComp (unifSpec + (Query →ₒ Y)) Y) 1
+  simp
 
 end MerkleTreeMultiExtractability.Adversary

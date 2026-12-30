@@ -8,6 +8,7 @@ module
 
 public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomialCompute
 public import PolyFun.PFunctor.Derivative.Count
+import Mathlib.Data.Nat.Choose.Vandermonde
 
 /-!
 # Two phases of a cached computation
@@ -131,12 +132,9 @@ theorem diagonal_eq :
 
 private theorem choose_add (a b : ℕ) :
     (a + b).choose 2 = a.choose 2 + a * b + b.choose 2 := by
-  induction b with
-  | zero => simp
-  | succ b ih =>
-    rw [← Nat.add_assoc, Nat.choose_succ_succ, ih, Nat.choose_succ_succ,
-      Nat.choose_one_right, Nat.choose_one_right, Nat.mul_succ, show Nat.succ 1 = 2 from rfl]
-    omega
+  rw [Nat.add_choose_eq, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk]
+  simp [Finset.sum_range_succ]
+  omega
 
 /-- Split the pair count without any independence hypothesis. -/
 theorem pairs :
