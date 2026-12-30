@@ -90,6 +90,8 @@ key-recovery experiments.
 The pointer-chain encoding retains full raw responses and outside-image inputs and implements
 the honest algorithms over finite byte windows.
 
+The pointer-chain proof also gives rank frontiers and an exact programmed-oracle coupling.
+
 The masked-chain analysis bounds idealized endpoint recovery with and without query-bounded
 preprocessing.
 
