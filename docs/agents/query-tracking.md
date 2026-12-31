@@ -162,6 +162,15 @@ agree on `P`, `QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatis
 same results, and so does
 `OracleSpec.fst_map_run_simulateQ_romImpl_eq_of_allQueriesSatisfy` in the random oracle model.
 
+A `QuerySeed` supplies answers in the sense of `PFunctor.Supply`. The program equality
+`seededOracle.run_simulateQ_seededOracle` identifies the entire stateful result with
+`runOr`, including the unused answers. Project with `run'_simulateQ_seededOracle` for the
+output alone. On exhaustion the oracle makes a fresh query. For a nonempty prefix
+`simp` uses `QuerySeed.pop_prependValues_cons` to keep its tail.
+For countable answers, `evalDist_sample_bind_run'_seededOracle`
+identifies eager sampling of a list of positions with answering on demand.
+`sq_prEvent_le_prEvent_seeded_pair` applies the two-run bound to a cut supply.
+
 ## Transferring a bound between clients
 
 Import `VCVio.OracleComp.QueryTracking.QueryBound.Scripted` for clients whose left summand
