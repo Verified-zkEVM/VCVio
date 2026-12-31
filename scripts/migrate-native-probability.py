@@ -984,6 +984,8 @@ def in_spans(offset: int, spans: list[tuple[int, int]]) -> bool:
 
 
 def rewrite_legacy_events(text: str, report: Report, path: str) -> str:
+    if "Pr[" not in text:
+        return text
     spans = comment_spans(text)
     out: list[str] = []
     i = 0
@@ -1033,6 +1035,8 @@ def rewrite_draw_items(text: str, report: Report, path: str) -> str:
     A right-hand side spanning several lines is parenthesized, since the layout of a `do`
     statement requires its continuation lines to sit right of the `let`; a sequence continuing
     after such a draw is reported for layout by hand."""
+    if "Pr{" not in text:
+        return text
     spans = comment_spans(text)
     out: list[str] = []
     i = 0
@@ -1121,8 +1125,8 @@ def rename_pattern(name: str) -> re.Pattern[str]:
                       + r"(?![\w'!?₀-₉])")
 
 
-RENAME_PATTERNS = sorted(((rename_pattern(old), new) for old, new in RENAMES.items()),
-                         key=lambda p: -len(p[0].pattern))
+RENAME_PATTERNS = sorted(((old, rename_pattern(old), new) for old, new in RENAMES.items()),
+                         key=lambda p: -len(p[1].pattern))
 
 
 # Namespaces the renamed declarations moved into: a qualified occurrence of a retired name keeps
@@ -1131,7 +1135,7 @@ NAMESPACE_PREFIXES = sorted({new.rsplit(".", 1)[0] + "." for new in RENAMES.valu
                             key=len, reverse=True)
 
 
-EXPLICIT_COMPUTATION_PATTERNS = [(rename_pattern(old), new)
+EXPLICIT_COMPUTATION_PATTERNS = [(old, rename_pattern(old), new)
                                  for old, new in EXPLICIT_COMPUTATION_RENAMES.items()]
 
 
@@ -1242,10 +1246,13 @@ def report_stat_distance(text: str, report: Report, path: str) -> None:
 
 
 def rewrite_names(text: str) -> str:
-    for pattern, new in RENAME_PATTERNS:
-        text = pattern.sub(new, text)
-    for pattern, new in EXPLICIT_COMPUTATION_PATTERNS:
-        text = pattern.sub(lambda m, new=new: new if text_at(m, "`") else f"({new} _)", text)
+    # A rename can introduce another name. Test the current text at each step.
+    for old, pattern, new in RENAME_PATTERNS:
+        if old in text:
+            text = pattern.sub(new, text)
+    for old, pattern, new in EXPLICIT_COMPUTATION_PATTERNS:
+        if old in text:
+            text = pattern.sub(lambda m, new=new: new if text_at(m, "`") else f"({new} _)", text)
     for prefix in NAMESPACE_PREFIXES:
         text = text.replace(prefix + prefix, prefix)
     # `prEvent_le_one` takes the event computation alone.
@@ -1338,6 +1345,8 @@ def report_legacy(text: str, report: Report, path: str) -> None:
                 report.add(path, text, m.start(tok),
                            f"`{m.group(tok)}`: {LEGACY_HINTS.get(name, hint)}")
     for name, hint in REPORT_NAMES.items():
+        if name not in text:
+            continue
         for m in rename_pattern(name).finditer(text):
             if name == "prEvent_le_one" and re.match(r"prEvent_le_one _(?![\w' ]*_)",
                                                      text[m.start():]):
