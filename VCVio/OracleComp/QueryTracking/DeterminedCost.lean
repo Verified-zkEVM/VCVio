@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.OracleComp.QueryTracking.CostModel
+public import VCVio.OracleComp.QueryTracking.RunLog
 
 /-!
 # Complete-path costs with determined responses
@@ -19,7 +20,9 @@ instruction sets, whose response types are singleton subtypes, have this propert
 worst-case bound still bounds the cost recorded by any deterministic handler, since that execution
 is one path.
 
-A bound on declared query costs does not account for computation inside the handler.
+`OracleComp.runAdd_withAddCost_eq_runLog` computes the recorded charge from the log of that
+run. It counts each occurrence, including repeated queries. A bound on declared query costs
+does not account for computation inside the handler.
 -/
 
 public section
@@ -27,6 +30,18 @@ public section
 open OracleComp OracleSpec
 
 namespace OracleComp
+
+universe u
+
+/-- Charging each query as it occurs gives the same result and charge as evaluating with
+the same answers and summing prices in log order. This holds for arbitrary answer types. -/
+theorem runAdd_withAddCost_eq_runLog {ι α ω : Type u} {spec : OracleSpec.{u, u} ι}
+    [AddMonoid ω] (ans : QueryImpl spec Id) (c : spec.Domain → ω) (oa : OracleComp spec α) :
+    (simulateQ (ans.withAddCost c) oa).runAdd =
+      (evalWithAnswerFn ans oa, ((runLog ans oa).map fun e => c e.1).sum) := by
+  rw [AddWriterT.runAdd, QueryImpl.run_simulateQ_withAddCost_id, runLog_eq_trace,
+    PFunctor.FreeM.output_ofHandler, PFunctor.FreeM.Path.charge_eq_traceList_charge]
+  rfl
 
 variable {ι ω A : Type} {spec : OracleSpec ι} [AddCommMonoid ω]
 
