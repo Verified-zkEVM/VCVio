@@ -61,7 +61,6 @@ inductive ExactQueryCount {ι : Type i} {spec : OracleSpec.{i, a} ι} {α : Type
         (OracleComp.ofFreeM (PFunctor.FreeM.liftBind (P := spec.toPFunctor) input
           (fun output => OracleComp.toFreeM (next output)))) (count + 1)
 
-
 end
 
 namespace ExactQueryCount
@@ -81,24 +80,10 @@ theorem bind.{i, a, r, s} :
         (count + nextCount) := by
   intro ι spec α β computation count hcomputation next nextCount hnext
   induction hcomputation with
-  | pure value =>
-      simpa only [OracleComp.toFreeM, PFunctor.FreeM.pure_bind,
-        OracleComp.ofFreeM, Nat.zero_add] using hnext value
-  | query input rest restCount hrest ih =>
-      change OracleComp.QueryBound.ExactQueryCount
-        (OracleComp.ofFreeM
-          (PFunctor.FreeM.liftBind (P := spec.toPFunctor) input
-            (fun output => PFunctor.FreeM.bind (P := spec.toPFunctor)
-              (OracleComp.toFreeM (rest output))
-              (fun value => OracleComp.toFreeM (next value)))))
-        ((restCount + 1) + nextCount)
-      have step := OracleComp.QueryBound.ExactQueryCount.query (spec := spec) input
-        (fun output => OracleComp.ofFreeM
-          (PFunctor.FreeM.bind (P := spec.toPFunctor)
-            (OracleComp.toFreeM (rest output))
-            (fun value => OracleComp.toFreeM (next value))))
-        (restCount + nextCount) ih
-      simpa only [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using step
+  | pure value => rw [Nat.zero_add]; exact hnext value
+  | query input rest restCount _ ih =>
+      rw [Nat.add_right_comm]
+      exact .query input _ (restCount + nextCount) ih
 
 /-- Mapping the result of a computation by `f` keeps its exact query count. -/
 theorem map.{i, a, r, s} :
@@ -110,13 +95,8 @@ theorem map.{i, a, r, s} :
           (OracleComp.toFreeM computation))) count := by
   intro ι spec α β computation count hcomputation f
   induction hcomputation with
-  | pure value =>
-      exact OracleComp.QueryBound.ExactQueryCount.pure (f value)
-  | query input rest restCount hrest ih =>
-      exact OracleComp.QueryBound.ExactQueryCount.query (spec := spec) input
-        (fun output => OracleComp.ofFreeM
-          (PFunctor.FreeM.map (P := spec.toPFunctor) f
-            (OracleComp.toFreeM (rest output)))) restCount ih
+  | pure value => exact .pure (f value)
+  | query input rest restCount _ ih => exact .query input _ restCount ih
 
 end ExactQueryCount
 end OracleComp.QueryBound

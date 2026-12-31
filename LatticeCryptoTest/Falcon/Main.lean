@@ -152,7 +152,8 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
     let msg : ByteArray := ⟨#[0x48, 0x65, 0x6C, 0x6C, 0x6F]⟩
     let signSeed : ByteArray := ⟨Array.ofFn fun (i : Fin 48) =>
       (0xFF - i.val).toUInt8⟩
-    let sig := Falcon.Concrete.FFI.falcon512SignSeeded sk msg signSeed
+    let sig ← requireNative "falcon512SignSeeded"
+      (Falcon.Concrete.FFI.falcon512SignSeeded sk msg signSeed)
     check st "FFI sign produces non-empty sig" (sig.size > 0)
     check st s!"FFI sig size = {sig.size}" (sig.size == 666)
     let ver := Falcon.Concrete.FFI.falcon512Verify pk msg sig
@@ -160,6 +161,10 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
     let corruptedSig := sig.set! 1 (sig[1]! ^^^ 0xFF)
     let verCorrupt := Falcon.Concrete.FFI.falcon512Verify pk msg corruptedSig
     check st "FFI verify rejects corrupted sig" (verCorrupt == 0)
+    -- c-fn-dsa refuses to sign with a malformed key; the binding must return `none`, not a
+    -- signature read from an unwritten buffer.
+    check st "FFI sign rejects an empty signing key"
+      (Falcon.Concrete.FFI.falcon512SignSeeded ByteArray.empty msg signSeed).isNone
   IO.println ""
   -- ── 7. FFI sign → Lean verify ─────────────────
   IO.println "7. FFI sign → Lean concreteVerify (Falcon-512)"
@@ -169,7 +174,8 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
     let msg : ByteArray := ⟨#[0x48, 0x65, 0x6C, 0x6C, 0x6F]⟩
     let signSeed : ByteArray := ⟨Array.ofFn fun (i : Fin 48) =>
       (0xFF - i.val).toUInt8⟩
-    let sig := Falcon.Concrete.FFI.falcon512SignSeeded sk msg signSeed
+    let sig ← requireNative "falcon512SignSeeded"
+      (Falcon.Concrete.FFI.falcon512SignSeeded sk msg signSeed)
     let leanResult := concreteVerify testFalcon512 pk msg.toList sig
     check st "Lean concreteVerify accepts FFI-signed sig" leanResult
   IO.println ""
@@ -188,7 +194,8 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
       check st s!"tcId={vec.tcId} pk first 32 bytes"
         (pkActual32 == pkFirst32)
         s!"got={toHex pkActual32 32} exp={toHex pkFirst32 32}"
-      let sig := Falcon.Concrete.FFI.falcon512SignSeeded sk msg signSeed
+      let sig ← requireNative "falcon512SignSeeded"
+        (Falcon.Concrete.FFI.falcon512SignSeeded sk msg signSeed)
       check st s!"tcId={vec.tcId} sig size" (sig.size == vec.sigSize)
       let sigFirst32 := parseHex vec.sigFirst32
       let sigActual32 := sig.extract 0 32
@@ -338,7 +345,8 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
     let msg : ByteArray := ⟨#[0x48, 0x65, 0x6C, 0x6C, 0x6F]⟩
     let signSeed : ByteArray := ⟨Array.ofFn fun (i : Fin 48) =>
       (0xFF - i.val).toUInt8⟩
-    let sig := Falcon.Concrete.FFI.falcon1024SignSeeded sk msg signSeed
+    let sig ← requireNative "falcon1024SignSeeded"
+      (Falcon.Concrete.FFI.falcon1024SignSeeded sk msg signSeed)
     check st "FFI-1024 sign produces non-empty sig" (sig.size > 0)
     check st s!"FFI-1024 sig size ≤ 1282 (got {sig.size})" (sig.size <= 1282)
     let ver := Falcon.Concrete.FFI.falcon1024Verify pk msg sig
@@ -346,6 +354,21 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
     let corruptedSig := sig.set! 1 (sig[1]! ^^^ 0xFF)
     let verCorrupt := Falcon.Concrete.FFI.falcon1024Verify pk msg corruptedSig
     check st "FFI-1024 verify rejects corrupted sig" (verCorrupt == 0)
+    check st "FFI-1024 sign rejects an empty signing key"
+      (Falcon.Concrete.FFI.falcon1024SignSeeded ByteArray.empty msg signSeed).isNone
+    -- c-fn-dsa reads the degree from the key's header, so a wrapper that did not check the key's
+    -- length would sign and verify with a well-formed key of the other degree.
+    let (sk512, pk512) := Falcon.Concrete.FFI.falcon512KeygenSeeded seed
+    let sig512 ← requireNative "falcon512SignSeeded"
+      (Falcon.Concrete.FFI.falcon512SignSeeded sk512 msg signSeed)
+    check st "FFI-1024 sign rejects a Falcon-512 signing key"
+      (Falcon.Concrete.FFI.falcon1024SignSeeded sk512 msg signSeed).isNone
+    check st "FFI-512 sign rejects a Falcon-1024 signing key"
+      (Falcon.Concrete.FFI.falcon512SignSeeded sk msg signSeed).isNone
+    check st "FFI-1024 verify rejects a valid Falcon-512 key and signature"
+      (Falcon.Concrete.FFI.falcon1024Verify pk512 msg sig512 == 0)
+    check st "FFI-512 verify rejects a valid Falcon-1024 key and signature"
+      (Falcon.Concrete.FFI.falcon512Verify pk msg sig == 0)
   IO.println ""
   -- ── 14. Falcon-1024 FFI sign → Lean verify ─────
   IO.println "14. FFI sign → Lean concreteVerify (Falcon-1024)"
@@ -355,7 +378,8 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
     let msg : ByteArray := ⟨#[0x48, 0x65, 0x6C, 0x6C, 0x6F]⟩
     let signSeed : ByteArray := ⟨Array.ofFn fun (i : Fin 48) =>
       (0xFF - i.val).toUInt8⟩
-    let sig := Falcon.Concrete.FFI.falcon1024SignSeeded sk msg signSeed
+    let sig ← requireNative "falcon1024SignSeeded"
+      (Falcon.Concrete.FFI.falcon1024SignSeeded sk msg signSeed)
     let leanResult := concreteVerify testFalcon1024 pk msg.toList sig
     check st "Lean concreteVerify accepts FFI-1024 sig" leanResult
   IO.println ""
@@ -379,13 +403,13 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
         Falcon.Concrete.FFI.falcon1024Verify,
         testFalcon1024)] do
       let (sk, pk) := keygen seed1
-      let sig1 := sign sk emptyMsg seed2
+      let sig1 ← requireNative s!"Falcon-{paramName} sign" (sign sk emptyMsg seed2)
       check st s!"Falcon-{paramName} empty msg: sig non-empty" (sig1.size > 0)
       let ver1 := verify pk emptyMsg sig1
       check st s!"Falcon-{paramName} empty msg: FFI verify" (ver1 == 1)
       let lv1 := concreteVerify leanParams pk emptyMsg.toList sig1
       check st s!"Falcon-{paramName} empty msg: Lean verify" lv1
-      let sig2 := sign sk longMsg seed2
+      let sig2 ← requireNative s!"Falcon-{paramName} sign" (sign sk longMsg seed2)
       check st s!"Falcon-{paramName} 1000-byte msg: sig non-empty" (sig2.size > 0)
       let ver2 := verify pk longMsg sig2
       check st s!"Falcon-{paramName} 1000-byte msg: FFI verify" (ver2 == 1)
@@ -393,7 +417,7 @@ def runFalconProtocolTests (st : IO.Ref TestState) : IO Unit := do
       check st s!"Falcon-{paramName} 1000-byte msg: Lean verify" lv2
       let (sk3, pk3) := keygen seed2
       let msg3 : ByteArray := ⟨#[0x41, 0x42, 0x43]⟩
-      let sig3 := sign sk3 msg3 seed1
+      let sig3 ← requireNative s!"Falcon-{paramName} sign" (sign sk3 msg3 seed1)
       check st s!"Falcon-{paramName} alt seed: sig non-empty" (sig3.size > 0)
       let ver3 := verify pk3 msg3 sig3
       check st s!"Falcon-{paramName} alt seed: FFI verify" (ver3 == 1)

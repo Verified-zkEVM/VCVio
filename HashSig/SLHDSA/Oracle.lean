@@ -68,7 +68,7 @@ instance (core : CorePrimitives p) [SampleableType core.Y] [SampleableType (Byte
 namespace PublicHash
 
 /-- Issue an explicit `F` query. -/
-def f (core : CorePrimitives p) {m : Type → Type*} [HasQuery (publicHashSpec core) m]
+@[inline] def f (core : CorePrimitives p) {m : Type → Type*} [HasQuery (publicHashSpec core) m]
     (pkSeed : core.PkSeed) (adrs : Adrs) (x : core.Y) : m core.Y :=
   query (spec := publicHashSpec core)
     (PublicHashQuery.thash pkSeed (core.adrsToKey adrs) [x])
@@ -92,7 +92,7 @@ def hmsg (core : CorePrimitives p) {m : Type → Type*} [HasQuery (publicHashSpe
   query (spec := publicHashSpec core) (PublicHashQuery.hmsg r pkSeed pkRoot msg)
 
 /-- Deterministically interpret the public-hash syntax using the functions in `Primitives`. -/
-@[simps -isSimp]
+@[simps -isSimp, inline]
 def impl (prims : Primitives p) : QueryImpl (publicHashSpec prims.core) Id where
   toFun
   | .thash pkSeed encodedAdrs xs => prims.Thash pkSeed encodedAdrs xs
@@ -194,27 +194,27 @@ public-hash program. These are the leaves of every structural `*M_isTotalQueryBo
 theorem f_isTotalQueryBound (core : CorePrimitives p) (pkSeed : core.PkSeed) (adrs : Adrs)
     (x : core.Y) :
     IsTotalQueryBound (f core pkSeed adrs x : OracleComp (publicHashSpec core) core.Y) 1 := by
-  simp [f, IsTotalQueryBound]
+  simp [f, isTotalQueryBound_def]
 
 /-- An explicit `H` query is one public-hash query. -/
 theorem h_isTotalQueryBound (core : CorePrimitives p) (pkSeed : core.PkSeed) (adrs : Adrs)
     (left right : core.Y) :
     IsTotalQueryBound
       (h core pkSeed adrs left right : OracleComp (publicHashSpec core) core.Y) 1 := by
-  simp [h, IsTotalQueryBound]
+  simp [h, isTotalQueryBound_def]
 
 /-- An explicit `T_l` query is one public-hash query. -/
 theorem tl_isTotalQueryBound (core : CorePrimitives p) (pkSeed : core.PkSeed) (adrs : Adrs)
     (xs : List core.Y) :
     IsTotalQueryBound (tl core pkSeed adrs xs : OracleComp (publicHashSpec core) core.Y) 1 := by
-  simp [tl, IsTotalQueryBound]
+  simp [tl, isTotalQueryBound_def]
 
 /-- An explicit `H_msg` query is one public-hash query. -/
 theorem hmsg_isTotalQueryBound (core : CorePrimitives p) (r : core.Y) (pkSeed : core.PkSeed)
     (pkRoot : core.Y) (msg : List Byte) :
     IsTotalQueryBound
       (hmsg core r pkSeed pkRoot msg : OracleComp (publicHashSpec core) (Bytes p.m)) 1 := by
-  simp [hmsg, IsTotalQueryBound]
+  simp [hmsg, isTotalQueryBound_def]
 
 /-- The cache used by the lazy public random oracle. -/
 abbrev Cache (core : CorePrimitives p) := (publicHashSpec core).QueryCache

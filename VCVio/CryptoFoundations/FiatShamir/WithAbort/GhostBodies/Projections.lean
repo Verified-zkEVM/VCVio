@@ -56,29 +56,20 @@ variable (sim : Stmt → ProbComp (Option (Commit × Chal × Resp)))
 
 lemma roStep_of_some {re : (M × Commit →ₒ Chal).QueryCache} {mc : M × Commit} {v : Chal}
     (h : re mc = some v) : roStep M re mc = pure (v, re) := by
-  unfold roStep
-  rw [h]
+  simp only [roStep, h]
 
 lemma roStep_of_none {re : (M × Commit →ₒ Chal).QueryCache} {mc : M × Commit}
     (h : re mc = none) :
     roStep M re mc = uniformSample Chal >>= fun c => pure (c, re.cacheQuery mc c) := by
-  unfold roStep
-  rw [h]
+  simp only [roStep, h]
 
 lemma hybridBaseImpl_run_ro (mc : M × Commit)
     (c : (M × Commit →ₒ Chal).QueryCache) (l : List M) :
     (hybridBaseImpl (Commit := Commit) (Chal := Chal) M (.inr mc)).run (c, l) =
       (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
         (cu.1, (cu.2, l))) <$> roStep M c mc := by
-  have h : (onCache M ((unifFwdImpl (M × Commit →ₒ Chal) +
-      (randomOracle : QueryImpl (M × Commit →ₒ Chal)
-        (StateT ((M × Commit →ₒ Chal).QueryCache) ProbComp))) (.inr mc))).run (c, l) =
-        (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
-          (cu.1, (cu.2, l))) <$> roStep M c mc := by
-    rw [QueryImpl.add_apply_inr, onCache_run]
-    exact congrArg (fun x => (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
-      (cu.1, (cu.2, l))) <$> x) (randomOracle_run_eq_roStep M c mc)
-  exact h
+  rw [← randomOracle_run_eq_roStep]
+  rfl
 
 lemma ghostHybridImpl_run_ro_ghost_some (progSide : Bool) (pk : Stmt) (sk : Wit)
     {mc : M × Commit} {s : GhostState M Commit Chal} {v : Chal}
@@ -87,13 +78,7 @@ lemma ghostHybridImpl_run_ro_ghost_some (progSide : Bool) (pk : Stmt) (sk : Wit)
       if progSide then pure (v, (s.1, true))
       else (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
         (cu.1, (((cu.2, s.1.1.2), s.1.2), true))) <$> roStep M s.1.1.1 mc := by
-  change (match s.1.1.2 mc with
-    | some v => if progSide then pure (v, (s.1, true))
-        else (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
-          (cu.1, (((cu.2, s.1.1.2), s.1.2), true))) <$> roStep M s.1.1.1 mc
-    | none => (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
-        (cu.1, (((cu.2, s.1.1.2), s.1.2), s.2))) <$> roStep M s.1.1.1 mc) = _
-  rw [h]
+  simp only [ghostHybridImpl_apply, StateT.run_mk, h]
 
 lemma ghostHybridImpl_run_ro_ghost_none (progSide : Bool) (pk : Stmt) (sk : Wit)
     {mc : M × Commit} {s : GhostState M Commit Chal}
@@ -101,13 +86,7 @@ lemma ghostHybridImpl_run_ro_ghost_none (progSide : Bool) (pk : Stmt) (sk : Wit)
     (ghostHybridImpl ids M maxAttempts progSide pk sk (.inl (.inr mc))).run s =
       (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
         (cu.1, (((cu.2, s.1.1.2), s.1.2), s.2))) <$> roStep M s.1.1.1 mc := by
-  change (match s.1.1.2 mc with
-    | some v => if progSide then pure (v, (s.1, true))
-        else (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
-          (cu.1, (((cu.2, s.1.1.2), s.1.2), true))) <$> roStep M s.1.1.1 mc
-    | none => (fun cu : Chal × (M × Commit →ₒ Chal).QueryCache =>
-        (cu.1, (((cu.2, s.1.1.2), s.1.2), s.2))) <$> roStep M s.1.1.1 mc) = _
-  rw [h]
+  simp only [ghostHybridImpl_apply, StateT.run_mk, h]
 
 lemma ghostHybridImpl_run_sign (progSide : Bool) (pk : Stmt) (sk : Wit)
     (msg : M) (s : GhostState M Commit Chal) :
@@ -129,40 +108,23 @@ lemma ghostHybridImpl_proj_prog (pk : Stmt) (sk : Wit)
           hybridSignImpl M (progSignBody ids M pk sk · maxAttempts)) t).run
         (overlayCache M s.1.1.1 s.1.1.2, s.1.2) := by
   rcases t with (n | mc) | msg
-  · simp only [ghostHybridImpl_apply, StateT.run_mk, QueryImpl.add_apply_inl, hybridBaseImpl,
-      unifFwdImpl, QueryImpl.liftTarget_apply, Functor.map_map]
+  · rw [ghostHybridImpl_apply, StateT.run_mk, Functor.map_map]
     rfl
   · refine Eq.trans ?_
       (hybridBaseImpl_run_ro M mc (overlayCache M s.1.1.1 s.1.1.2) s.1.2).symm
     cases hgh : s.1.1.2 mc with
     | some v =>
         rw [ghostHybridImpl_run_ro_ghost_some ids M maxAttempts true pk sk hgh,
-          ite_eq_left rfl,
-          roStep_of_some M (overlayCache_apply_ghost_some (M := M) s.1.1.1 hgh)]
+          roStep_of_some M (overlayCache_apply_ghost_some M s.1.1.1 hgh)]
         simp
     | none =>
-        rw [ghostHybridImpl_run_ro_ghost_none ids M maxAttempts true pk sk hgh]
-        cases hre : s.1.1.1 mc with
-        | some v =>
-            rw [roStep_of_some M hre, roStep_of_some M (show overlayCache M
-              s.1.1.1 s.1.1.2 mc = some v by
-                rw [overlayCache_apply_ghost_none (M := M) s.1.1.1 hgh, hre])]
-            simp
-        | none =>
-            rw [roStep_of_none M hre, roStep_of_none M (show overlayCache M
-              s.1.1.1 s.1.1.2 mc = none by
-                rw [overlayCache_apply_ghost_none (M := M) s.1.1.1 hgh, hre])]
-            simp [overlayCache_cacheQuery_real_of_ghost_none (M := M) s.1.1.1 hgh]
-  · refine Eq.trans (b := (fun ac : Option (Commit × Resp) ×
-        (M × Commit →ₒ Chal).QueryCache => (ac.1, (ac.2, msg :: s.1.2))) <$>
-        (progSignBody ids M pk sk msg maxAttempts).run
-          (overlayCache M s.1.1.1 s.1.1.2)) ?_ ?_
-    · rw [ghostHybridImpl_run_sign ids M maxAttempts true pk sk msg s,
-        ← run_ghostSignBody_overlay ids M pk sk msg maxAttempts s.1.1.1 s.1.1.2]
-      refine (Functor.map_map _ _ _).trans (Eq.symm ?_)
-      exact (Functor.map_map _ _ _).trans rfl
-    · exact (hybridSignImpl_run M (progSignBody ids M pk sk · maxAttempts) msg
-        (overlayCache M s.1.1.1 s.1.1.2) s.1.2).symm
+        rw [ghostHybridImpl_run_ro_ghost_none ids M maxAttempts true pk sk hgh, roStep, roStep,
+          overlayCache_apply_ghost_none M s.1.1.1 hgh]
+        cases s.1.1.1 mc <;> simp [overlayCache_cacheQuery_real_of_ghost_none M s.1.1.1 hgh]
+  · refine Eq.trans ?_ (hybridSignImpl_run M (progSignBody ids M pk sk · maxAttempts) msg
+      (overlayCache M s.1.1.1 s.1.1.2) s.1.2).symm
+    rw [ghostHybridImpl_run_sign, ← run_ghostSignBody_overlay, Functor.map_map, Functor.map_map]
+    rfl
 
 /-- Per-step ghost-forgetting projection: each step of the Trans-side ghost-instrumented
 handler projects onto the corresponding step of the Trans hybrid handler. -/
@@ -175,28 +137,22 @@ lemma ghostHybridImpl_proj_trans (pk : Stmt) (sk : Wit)
           hybridSignImpl M (transSignBody ids M maxAttempts pk sk)) t).run
         (s.1.1.1, s.1.2) := by
   rcases t with (n | mc) | msg
-  · simp only [ghostHybridImpl_apply, StateT.run_mk, QueryImpl.add_apply_inl, hybridBaseImpl,
-      unifFwdImpl, QueryImpl.liftTarget_apply, Functor.map_map]
+  · rw [ghostHybridImpl_apply, StateT.run_mk, Functor.map_map]
     rfl
   · refine Eq.trans ?_ (hybridBaseImpl_run_ro M mc s.1.1.1 s.1.2).symm
     cases hgh : s.1.1.2 mc with
     | some v =>
         rw [ghostHybridImpl_run_ro_ghost_some ids M maxAttempts false pk sk hgh,
           ite_eq_right Bool.false_ne_true]
-        exact (Functor.map_map _ _ _).trans rfl
+        exact Functor.map_map _ _ _
     | none =>
         rw [ghostHybridImpl_run_ro_ghost_none ids M maxAttempts false pk sk hgh]
-        exact (Functor.map_map _ _ _).trans rfl
-  · refine Eq.trans (b := (fun ac : Option (Commit × Resp) ×
-        (M × Commit →ₒ Chal).QueryCache => (ac.1, (ac.2, msg :: s.1.2))) <$>
-        (transSignBody ids M maxAttempts pk sk msg).run s.1.1.1) ?_ ?_
-    · rw [ghostHybridImpl_run_sign ids M maxAttempts false pk sk msg s,
-        ← run_ghostSignBody_fst_eq_transSignBody ids M maxAttempts pk sk msg
-          s.1.1.1 s.1.1.2]
-      refine (Functor.map_map _ _ _).trans (Eq.symm ?_)
-      exact (Functor.map_map _ _ _).trans rfl
-    · exact (hybridSignImpl_run M (transSignBody ids M maxAttempts pk sk) msg
-        s.1.1.1 s.1.2).symm
+        exact Functor.map_map _ _ _
+  · refine Eq.trans ?_ (hybridSignImpl_run M (transSignBody ids M maxAttempts pk sk) msg
+      s.1.1.1 s.1.2).symm
+    rw [ghostHybridImpl_run_sign, ← run_ghostSignBody_fst_eq_transSignBody ids M maxAttempts pk sk
+      msg s.1.1.1 s.1.1.2, Functor.map_map, Functor.map_map]
+    rfl
 
 /-! ## Ghost-domain invariant -/
 
@@ -211,26 +167,20 @@ lemma ghostSignBody_support_ghost (pk : Stmt) (sk : Wit) (msg : M) :
   | 0, re, gh, z, hz, q, hq => by
     simp only [ghostSignBody, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
     subst hz
-    exact Or.inl hq
+    exact .inl hq
   | (n + 1), re, gh, z, hz, q, hq => by
     simp only [ghostSignBody, StateT.run_bind, OracleComp.liftM_run_StateT, bind_assoc,
       pure_bind, support_bind, Set.mem_iUnion, exists_prop] at hz
-    obtain ⟨⟨w, st⟩, -, hz⟩ := hz
-    obtain ⟨c, -, hz⟩ := hz
-    obtain ⟨oz, -, hz⟩ := hz
-    rcases oz with - | zr
+    obtain ⟨⟨w, st⟩, -, c, -, _ | zr, -, hz⟩ := hz
     · simp only [StateT.run_bind, StateT.run_modify, pure_bind] at hz
-      rcases ghostSignBody_support_ghost pk sk msg n re (gh.cacheQuery (msg, w) c)
-          z hz q hq with hgh | hmsg
-      · by_cases hqw : q = (msg, w)
-        · exact Or.inr (by simp [hqw])
-        · exact Or.inl (by rwa [QueryCache.cacheQuery_of_ne _ _ hqw] at hgh)
-      · exact Or.inr hmsg
+      refine (ghostSignBody_support_ghost pk sk msg n re _ z hz q hq).elim (fun hgh => ?_) .inr
+      by_cases hqw : q = (msg, w)
+      · exact .inr (by rw [hqw])
+      · exact .inl (by rwa [QueryCache.cacheQuery_of_ne _ _ hqw] at hgh)
     · simp only [StateT.run_bind, StateT.run_modify, pure_bind, StateT.run_pure,
         support_pure, Set.mem_singleton_iff] at hz
       subst hz
-      simp only [uncacheQuery, QueryCache.toFn_ofFn, ne_eq, ite_eq_left_iff, not_forall] at hq
-      exact Or.inl hq.2
+      exact .inl fun h => hq (by simp [uncacheQuery, h])
 
 /-- Ghost-domain invariant: along any run of the ghost-instrumented handlers, every
 ghost entry's message component has been recorded in the signed list. -/
@@ -241,31 +191,26 @@ lemma ghostHybridImpl_preserves_signed_inv (progSide : Bool) (pk : Stmt) (sk : W
     ∀ z ∈ support ((ghostHybridImpl ids M maxAttempts progSide pk sk t).run s),
       ∀ q : M × Commit, z.2.1.1.2 q ≠ none → q.1 ∈ z.2.1.2 := by
   intro z hz
-  rcases t with (n | mc) | msg
-  · simp only [ghostHybridImpl_apply, StateT.run_mk, support_map] at hz
+  rcases t with (n | mc) | msg <;> simp only [ghostHybridImpl_apply, StateT.run_mk] at hz
+  · rw [support_map] at hz
     obtain ⟨u, -, rfl⟩ := hz
     exact hs
-  · simp only [ghostHybridImpl_apply, StateT.run_mk] at hz
-    rcases hgh : s.1.1.2 mc with - | v
-    · simp only [hgh, support_map] at hz
+  · split at hz
+    · split_ifs at hz
+      · rw [support_pure, Set.mem_singleton_iff] at hz
+        exact hz ▸ hs
+      · rw [support_map] at hz
+        obtain ⟨cu, -, rfl⟩ := hz
+        exact hs
+    · rw [support_map] at hz
       obtain ⟨cu, -, rfl⟩ := hz
       exact hs
-    · simp only [hgh] at hz
-      cases progSide with
-      | true =>
-          simp only [↓reduceIte, support_pure, Set.mem_singleton_iff] at hz
-          subst hz
-          exact hs
-      | false =>
-          rw [ite_eq_right Bool.false_ne_true, support_map] at hz
-          obtain ⟨cu, -, rfl⟩ := hz
-          exact hs
-  · simp only [ghostHybridImpl_apply, StateT.run_mk, support_map] at hz
+  · rw [support_map] at hz
     obtain ⟨alc, halc, rfl⟩ := hz
     intro q hq
     rcases ghostSignBody_support_ghost ids M pk sk msg maxAttempts s.1.1.1 s.1.1.2
-        alc halc q hq with hgh | hmsg
+        alc halc q hq with hgh | rfl
     · exact List.mem_cons_of_mem _ (hs q hgh)
-    · exact hmsg ▸ List.mem_cons_self
+    · exact List.mem_cons_self
 
 end FiatShamirWithAbort

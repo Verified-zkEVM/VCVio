@@ -808,7 +808,7 @@ theorem loggedSignatures_internalLog
     (log : QueryLog (List Byte →ₒ GeneralScheme.SignatureCore vp prims.core)) (msg : List Byte) :
     loggedSignatures (internalLog log) (emptyContextMessage msg) = loggedSignatures log msg := by
   rw [loggedSignatures_eq, loggedSignatures_eq, internalLog_eq, List.filterMap_map]
-  refine List.filterMap_congr fun e _ => ?_
+  refine List.filterMap_congr rfl fun e _ => ?_
   simp only [Function.comp_apply]
   rcases eq_or_ne e.1 msg with h | h
   · rw [ite_eq_left h, ite_eq_left (congrArg emptyContextMessage h)]

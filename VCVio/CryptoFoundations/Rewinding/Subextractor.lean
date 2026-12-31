@@ -643,10 +643,10 @@ theorem TableTree.root_map {T U : Type} (f : T → U) (t : TableTree T) :
 /-- Every entry of a tree, the root first. -/
 @[expose] def TableTree.entries {T : Type} : TableTree T → List T
   | .leaf t => [t]
-  | .node t ws => t :: ws.attach.flatMap fun w => w.1.entries
+  | .node t ws => t :: ws.attach.flatMap fun w => w.val.entries
   termination_by t => sizeOf t
   decreasing_by
-    have := List.sizeOf_lt_of_mem w.2
+    have := List.sizeOf_lt_of_mem w.property
     simp_wf
     omega
 

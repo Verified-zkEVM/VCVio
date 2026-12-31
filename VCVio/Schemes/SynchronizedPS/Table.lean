@@ -55,9 +55,7 @@ theorem xReduction_table {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F
       return (knownTerm c z.2 z.1.value.data.1 (z.1.value.data.2.1 ++ z.1.value.data.2.2) H -
         y * yDenominator c z.2 z.1.value.data.1 H) /
           xDenominator c z.2 z.1.value.data.1 H) := by
-  unfold xReduction
-  apply _root_.EvalDistEq.bind_right
-  intro y
+  refine _root_.EvalDistEq.bind_right _ fun y => ?_
   have h := (reductionRun_eq_table A (publicKeyOf g₂ (x, y))
     (fun r : F => r • g₁) (fun tm r => r • (x • g₁) + (r * (y * tm.2)) • g₁)
     (fun r => (r, (0 : F), (0 : F))) (fun tm r => (0, r, r * tm.2)) [(1, 0, 0)]
@@ -67,9 +65,7 @@ theorem xReduction_table {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F
         y * (z.2.2 * z.1.value.data.1.2 - repr.2.2)) / (z.2.2 - repr.2.1))
   have hsign (tm : T × F) (r : F) :
       r • (x • g₁) + (r * (y * tm.2)) • g₁ = (x + y * tm.2) • (r • g₁) := by
-    rw [smul_smul, smul_smul, ← add_smul]
-    congr 1
-    ring
+    module
   simpa only [bind_pure_comp, map_bind, map_pure, Functor.map_map, coefficients, publicKeyOf,
     Function.comp_def, hsign, fixedView, representation, knownTerm, xDenominator,
     yDenominator, List.singleton_append] using h
@@ -92,9 +88,7 @@ theorem yReduction_table {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F
       return (knownTerm c z.2 z.1.value.data.1 (z.1.value.data.2.1 ++ z.1.value.data.2.2) H -
         x * xDenominator c z.2 z.1.value.data.1 H) /
           yDenominator c z.2 z.1.value.data.1 H) := by
-  unfold yReduction
-  apply _root_.EvalDistEq.bind_right
-  intro x
+  refine _root_.EvalDistEq.bind_right _ fun x => ?_
   have h := (reductionRun_eq_table A (publicKeyOf g₂ (x, y))
     (fun r : F => r • g₁) (fun tm r => (r * x) • g₁ + (r * tm.2) • (y • g₁))
     (fun r => (r, (0 : F), (0 : F))) (fun tm r => (0, r, r * tm.2)) [(1, 0, 0)]
@@ -105,9 +99,7 @@ theorem yReduction_table {F T G₁ G₂ Gₜ : Type} [Field F] [SampleableType F
         (z.2.2 * z.1.value.data.1.2 - repr.2.2))
   have hsign (tm : T × F) (r : F) :
       (r * x) • g₁ + (r * tm.2) • (y • g₁) = (x + y * tm.2) • (r • g₁) := by
-    rw [smul_smul, smul_smul, ← add_smul]
-    congr 1
-    ring
+    module
   simpa only [bind_pure_comp, map_bind, map_pure, Functor.map_map, coefficients, publicKeyOf,
     Function.comp_def, hsign, fixedView, representation, knownTerm, xDenominator,
     yDenominator, List.singleton_append] using h
@@ -121,10 +113,7 @@ theorem denominator_eq_sum {F T : Type} [Field F] [DecidableEq T]
         ∑ i : S, verificationGap weighted coeff tr tm i.val * ρ i := by
   have hs := representation_secret weighted coeff tr (extendTable S 0 ρ)
   have h := verificationGap_table weighted S ρ coeff tr tm
-  cases weighted <;>
-    simp only [Bool.false_eq_true, ↓reduceIte, mul_one] at hs h ⊢
-  · simpa only [xDenominator, hs] using h
-  · simpa only [yDenominator, hs] using h
+  cases weighted <;> simpa [xDenominator, yDenominator, ← hs] using h
 
 /-- The masked signing contribution as a pair of chronological scalar evaluations. -/
 @[expose] def maskSigning {F T : Type} [Field F] (weighted : Bool)
@@ -137,31 +126,10 @@ theorem maskSigning_eq {F T : Type} [Field F] (weighted : Bool)
     (coeff : List F) (tr : List (T ⊕ (T × F))) (a b : T → F) :
     maskSigning weighted coeff tr (fun t => (a t, b t)) =
       (signingScalar weighted coeff tr a, signingScalar weighted coeff tr b) := by
-  apply Prod.ext
-  · have h := evaluate_map (LinearMap.fst F F F) coeff.tail
-      (tr.map (Sum.elim (fun _ => (0 : F × F))
-        (fun tm => (if weighted then tm.2 else 1) • (a tm.1, b tm.1))))
-    simp only [LinearMap.fst_apply] at h
-    unfold maskSigning
-    rw [← h]
-    unfold signingScalar
-    congr 1
-    simp only [List.map_map]
-    apply List.map_congr_left
-    intro q _
-    cases q <;> cases weighted <;> simp [mul_comm]
-  · have h := evaluate_map (LinearMap.snd F F F) coeff.tail
-      (tr.map (Sum.elim (fun _ => (0 : F × F))
-        (fun tm => (if weighted then tm.2 else 1) • (a tm.1, b tm.1))))
-    simp only [LinearMap.snd_apply] at h
-    unfold maskSigning
-    rw [← h]
-    unfold signingScalar
-    congr 1
-    simp only [List.map_map]
-    apply List.map_congr_left
-    intro q _
-    cases q <;> cases weighted <;> simp [mul_comm]
+  simp only [maskSigning, signingScalar, evaluate_signingCoefficients]
+  refine Prod.ext ((evaluate_map (LinearMap.fst F F F) _ _).symm.trans ?_)
+    ((evaluate_map (LinearMap.snd F F F) _ _).symm.trans ?_) <;>
+  cases weighted <;> simp [Function.comp_def, mul_comm]
 
 /-- The hash extractor's quotient from a paired private table and its public transcript. -/
 @[expose] def maskGuess {F T : Type} [Field F] [DecidableEq F] [DecidableEq T]
@@ -177,12 +145,8 @@ theorem maskGuess_eq {F T : Type} [Field F] [DecidableEq F] [DecidableEq T]
     maskGuess coeff tr tm (fun t => (extendTable S 0 a t, extendTable S 0 b t)) =
       (-∑ i : S, verificationGap (selectedWeight coeff tr tm) coeff tr tm i.val * b i) /
         (∑ i : S, verificationGap (selectedWeight coeff tr tm) coeff tr tm i.val * a i) := by
-  dsimp only [maskGuess]
-  rw [maskSigning_eq]
-  simp only [Prod.smul_fst, Prod.smul_snd, Prod.fst_sub, Prod.snd_sub, smul_eq_mul]
-  rw [mul_comm (if selectedWeight coeff tr tm then tm.2 else 1),
-    verificationGap_table, mul_comm (if selectedWeight coeff tr tm then tm.2 else 1),
-    verificationGap_table]
+  rw [← verificationGap_table, ← verificationGap_table]
+  simp only [maskGuess, maskSigning_eq, Prod.smul_mk, Prod.mk_sub_mk, smul_eq_mul, mul_comm]
 
 private theorem hashQuotient_trace {F T : Type} [Field F] [DecidableEq F] [DecidableEq T]
     (coeff : List F) (tr : List (T ⊕ (T × F))) (tm : T × F) (H : T → F × F) :
@@ -194,22 +158,17 @@ private theorem hashQuotient_trace {F T : Type} [Field F] [DecidableEq F] [Decid
         ((none :: tr.map (Sum.elim (fun _ => none) (fun m => some (m, H m.1)))).map
           (fun p => p.elim 0 (fun mr => v mr.1 mr.2))) =
         evaluate coeff.tail (tr.map (Sum.elim (fun _ => 0) (fun m => v m (H m.1)))) := by
-    simp only [List.map_cons, Option.elim_none, evaluate_cons, smul_zero, zero_add, List.map_map]
-    congr 1
-    apply List.map_congr_left
-    intro q _
-    cases q <;> rfl
+    simp only [List.map_cons, Option.elim_none, evaluate_cons, smul_zero, zero_add, List.map_map,
+      Sum.comp_elim]
+    rfl
   have hre : (1 : F) - evaluate coeff.tail
       (tr.map (Sum.elim (fun _ => 0) (fun m => if m.1 = tm.1 then 1 else 0))) =
       verificationGap false coeff tr tm tm.1 := by
     simp [verificationGap, signingFunctional, periodWeight]
-  dsimp only [hashQuotient]
-  simp only [heval (fun m _ => if m.1 = tm.1 then (1 : F) else 0),
+  simp only [hashQuotient, heval (fun m _ => if m.1 = tm.1 then (1 : F) else 0),
     heval (fun _ r => r), heval (fun m r => m.2 • r), hre]
-  dsimp only [maskGuess, selectedWeight, maskSigning]
-  by_cases hz : verificationGap false coeff tr tm tm.1 = 0
-  · simp only [hz, ne_eq, not_true_eq_false, ↓reduceIte, decide_true]
-  · simp only [hz, ne_eq, not_false_eq_true, ↓reduceIte, decide_false, Bool.false_eq_true, one_smul]
+  by_cases hz : verificationGap false coeff tr tm tm.1 = 0 <;>
+    simp [maskGuess, selectedWeight, maskSigning, hz]
 
 /-- The hash reduction's paired finite table has the same distribution as its lazy cache,
 with the source's target-period selection between the two gap functionals. -/
@@ -228,11 +187,7 @@ theorem hashReduction_pair_table {F T G₁ G₂ Gₜ : Type}
       let H := extendTable S (0, 0) table
       let z ← fixedView A (fun t => (H t).1 * α + (H t).2) x y
       return maskGuess ((z.1.coefficients false).headD []) z.2 z.1.value.data.1 H) := by
-  unfold hashReduction
-  apply _root_.EvalDistEq.bind_right
-  intro x
-  apply _root_.EvalDistEq.bind_right
-  intro y
+  refine _root_.EvalDistEq.bind_right _ fun x => _root_.EvalDistEq.bind_right _ fun y => ?_
   have h := (reductionRun_eq_table A (publicKeyOf g₂ (x, y))
     (fun r : F × F => r.1 • (α • g₁) + r.2 • g₁)
     (fun tm r => (x + y * tm.2) • (r.1 • (α • g₁) + r.2 • g₁))
@@ -263,32 +218,12 @@ theorem hashReduction_table {F T G₁ G₂ Gₜ : Type}
       let w := selectedWeight c z.2 tm
       return (-∑ i : S, verificationGap w c z.2 tm i.val * b i) /
         (∑ i : S, verificationGap w c z.2 tm i.val * a i)) := by
-  refine (hashReduction_pair_table A α S hS).trans ?_
-  apply _root_.EvalDistEq.bind_right
-  intro x
-  apply _root_.EvalDistEq.bind_right
-  intro y
-  refine ((SampleableType.evalDistEq_uniformSample_pi_prod (α := F) (ι := S)).symm.bind_left
-    _).trans ?_
+  have hpair := (SampleableType.evalDistEq_uniformSample_pi_prod (α := F) (ι := S)).symm
+  refine (hashReduction_pair_table A α S hS).trans <| _root_.EvalDistEq.bind_right _ fun x =>
+    _root_.EvalDistEq.bind_right _ fun y => (hpair.bind_left _).trans ?_
   simp only [bind_assoc, pure_bind]
-  apply _root_.EvalDistEq.bind_right
-  intro a
-  apply _root_.EvalDistEq.bind_right
-  intro b
-  have hp (t : T) : extendTable S (0, 0) (fun i => (a i, b i)) t =
-      (extendTable S 0 a t, extendTable S 0 b t) :=
-    extendTable_pair S a b t
-  have ha : (fun t => (extendTable S (0, 0) (fun i => (a i, b i)) t).1 * α +
-      (extendTable S (0, 0) (fun i => (a i, b i)) t).2) =
-      extendTable S 0 (fun i => a i * α + b i) := by
-    funext t
-    rw [hp t]
-    exact (extendTable_mul_add S a b α t).symm
-  rw [ha]
-  apply _root_.EvalDistEq.bind_right
-  intro z
-  simp only [show extendTable S (0, 0) (fun i => (a i, b i)) =
-    (fun t => (extendTable S 0 a t, extendTable S 0 b t)) from funext hp, maskGuess_eq]
+  refine _root_.EvalDistEq.bind_right _ fun a => _root_.EvalDistEq.bind_right _ fun b => ?_
+  simp only [funext (extendTable_pair S a b), ← funext (extendTable_mul_add S a b α), maskGuess_eq]
   exact _root_.EvalDistEq.refl _
 
 end SynchronizedPS.AGM

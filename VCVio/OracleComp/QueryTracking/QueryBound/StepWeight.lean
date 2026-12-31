@@ -62,13 +62,12 @@ theorem IsQueryBoundP.cost_le_mul_of_mem_support_run_simulateQ_of_inv
   induction oa using OracleComp.inductionOn generalizing n s with
   | pure x =>
     intro z hz
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
+    obtain rfl : z = (x, s) := by simpa using hz
     exact Nat.le_add_right _ _
   | query_bind t k ih =>
     intro z hz
     rw [isQueryBoundP_query_bind_iff] at h
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hz
+    rw [run_simulateQ_query_bind, mem_support_bind_iff] at hz
     obtain ⟨y, hy, hz⟩ := hz
     have tail := ih y.1 (h.2 y.1) y.2 (preserves t s hs y hy) z hz
     by_cases hpt : p t

@@ -35,16 +35,11 @@ theorem isQueryBoundP_reductionLift {A : OracleComp (genSpec F pairingSig) α} {
     | (cases t <;> simp_all [reductionLift_apply, isGroupOp, GroupModel.Query.isOp])
     | simp_all [reductionLift_apply, isGroupOp]
 
-private theorem coins_free {α : Type} (oa : ProbComp α) :
-    IsQueryBoundP (liftM oa : OracleComp (genSpec F pairingSig) α)
-      (fun i => isGroupOp i = true) 0 := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp only [liftM_pure, isQueryBoundP_pure]
-  | query_bind t k ih =>
-      simp only [liftM_bind]
-      refine isQueryBoundP_bind ?_ fun x _ => ih x
-      change IsQueryBoundP (liftM ((genSpec F pairingSig).query (.inr t))) _ 0
-      simp [isGroupOp]
+/-- A computation that queries only the private interface makes no group operation. -/
+private theorem isQueryBoundP_query_inr {ι : Type} {Γ : OracleSpec ι} (oa : OracleComp Γ α) :
+    IsQueryBoundP (simulateQ ⟨fun q => ((spec F pairingSig + Γ).query (.inr q) :
+      OracleComp (spec F pairingSig + Γ) _)⟩ oa) (fun i => isGroupOp i = true) 0 :=
+  (isQueryBoundP_false oa 0).simulateQ_of_step (fun _ h => h.elim) fun _ _ => by simp [isGroupOp]
 
 /-- Closing the private scalar oracle preserves the group-operation allowance. -/
 theorem isQueryBoundP_closeReduction [DecidableEq M] [SampleableType R]
@@ -57,7 +52,7 @@ theorem isQueryBoundP_closeReduction [DecidableEq M] [SampleableType R]
   rintro (t | n | m) cache
   · cases t <;> simp [reductionCache_apply, StateT.run, isGroupOp, GroupModel.Query.isOp]
   · simp [reductionCache_apply, StateT.run, isGroupOp]
-  · exact coins_free _
+  · exact isQueryBoundP_query_inr _
 
 /-- Per-query charges for adversarial group work, direct hashing, and signing. -/
 @[expose] def reductionCharge (cH cS : ℕ) (t : (adversarySpec F M).Domain) : ℕ :=
@@ -122,17 +117,6 @@ theorem isQueryBoundP_reductionHandler_run [CommSemiring F] [DecidableEq F]
     simp [budgetPredicate, Fin.sum_univ_succ, reductionCharge, Nat.add_assoc]
   simpa [Fin.sum_univ_succ, Nat.add_assoc] using hc.simulateQ_run hw st
 
-private theorem readTranscript_free (hash sign : R → F × F)
-    (tr : LinearFunctional.Transcript M) :
-    IsQueryBoundP (simulateQ ⟨fun q => ((reductionSpec F M R).query (.inr q) :
-      OracleComp (reductionSpec F M R) _)⟩ (LinearFunctional.readTranscript hash sign tr))
-      (fun i => isGroupOp i = true) 0 := by
-  induction tr with
-  | nil => simp [LinearFunctional.readTranscript]
-  | cons t tr ih =>
-    rcases t with ⟨kind, m⟩
-    simpa [LinearFunctional.readTranscript, isGroupOp] using (fun (_ : R) => ih)
-
 /-- Chronological replay and scalar extraction add no group operations to the handler run. -/
 theorem isQueryBoundP_reductionExtract [CommSemiring F] [DecidableEq F]
     (A : Adversary F M) (z : PSort → Handle) (pk₁ pk₂ : Handle)
@@ -146,15 +130,11 @@ theorem isQueryBoundP_reductionExtract [CommSemiring F] [DecidableEq F]
     (hqS : IsQueryBoundP (A reductionInput) IsSignQuery qS) :
     IsQueryBoundP (reductionExtract A z pk₁ pk₂ hash sign hashRep signRep initial)
       (fun i => isGroupOp i = true) (q + cH * qH + cS * qS) := by
-  unfold reductionExtract
-  apply (isQueryBoundP_bind
+  refine isQueryBoundP_bind (m := 0)
     (isQueryBoundP_reductionHandler_run z hash sign cH cS hH hS _ q qH qS hq hqH hqS
-      (initialReductionState pk₁ pk₂)) (m := 0) ?_).mono (by omega)
+      (initialReductionState pk₁ pk₂)) ?_
   rintro ⟨out, st⟩ _
-  dsimp only
-  apply isQueryBoundP_bind (m := 0) (readTranscript_free hashRep signRep st.transcript)
-  intro basis _
-  simp [isGroupOp]
+  exact isQueryBoundP_bind_zero _ _ (isQueryBoundP_query_inr _) fun _ => by simp [isGroupOp]
 
 /-- The invalid-handle setup uses exactly three scalar multiplications. -/
 theorem isQueryBoundP_reductionZeros [Zero F] :
@@ -175,11 +155,10 @@ theorem isQueryBoundP_goodProgram [Field F] [DecidableEq F] [SampleableType F] [
     IsQueryBoundP (goodProgram A) (fun i => isGroupOp i = true) (3 + q + qH + qS) := by
   unfold goodProgram
   apply isQueryBoundP_closeReduction
-  apply (isQueryBoundP_bind (isQueryBoundP_reductionLift isQueryBoundP_reductionZeros)
-    (m := q + 1 * qH + 1 * qS) ?_).mono (by omega)
-  intro z _
+  refine isQueryBoundP_bind_le (m := q + 1 * qH + 1 * qS)
+    (isQueryBoundP_reductionLift isQueryBoundP_reductionZeros) (fun z _ => ?_) (by omega)
   rw [bind_pure_comp, isQueryBoundP_map_iff]
-  apply isQueryBoundP_reductionExtract _ _ _ _ _ _ _ _ _ 1 1 q qH qS
+  exact isQueryBoundP_reductionExtract _ _ _ _ _ _ _ _ _ 1 1 q qH qS
     (fun _ => by simp [isGroupOp, GroupModel.Query.isOp])
     (fun _ => by simp [isGroupOp, GroupModel.Query.isOp]) hq hqH hqS
 
@@ -193,21 +172,11 @@ theorem isQueryBoundP_badProgram [Field F] [DecidableEq F] [SampleableType F] [D
   unfold badProgram
   apply isQueryBoundP_closeReduction
   have hcoins : IsQueryBoundP (liftM ($ᵗ F) : OracleComp (reductionSpec F M (F × F)) F)
-      (fun i => isGroupOp i = true) 0 := by
-    generalize ($ᵗ F) = oa
-    induction oa using OracleComp.inductionOn with
-    | pure x => simp only [liftM_pure, isQueryBoundP_pure]
-    | query_bind t k ih =>
-      simp only [liftM_bind]
-      refine isQueryBoundP_bind ?_ fun x _ => ih x
-      change IsQueryBoundP
-        (liftM ((reductionSpec F M (F × F)).query (.inr (.inl t)))) _ 0
-      simp [isGroupOp]
-  apply (isQueryBoundP_bind hcoins (m := 5 + q + 3 * qH + 4 * qS) ?_).mono (by omega)
-  intro κ _
-  apply (isQueryBoundP_bind (isQueryBoundP_reductionLift isQueryBoundP_reductionZeros)
-    (m := 2 + q + 3 * qH + 4 * qS) ?_).mono (by omega)
-  intro z _
+      (fun i => isGroupOp i = true) 0 :=
+    isQueryBoundP_query_inr (liftM ($ᵗ F) : OracleComp (unifSpec + (M →ₒ F × F)) F)
+  refine isQueryBoundP_bind_le hcoins (fun κ _ => ?_) (Nat.zero_add _).le
+  refine isQueryBoundP_bind_le (m := 2 + q + 3 * qH + 4 * qS)
+    (isQueryBoundP_reductionLift isQueryBoundP_reductionZeros) (fun z _ => ?_) (by omega)
   simp only [isQueryBoundP_query_bind_iff, isGroupOp, GroupModel.Query.isOp_smul,
     Sum.elim_inl, ↓reduceIte, not_true_eq_false, false_or]
   refine ⟨by omega, fun pk₁ => ⟨by omega, fun pk₂ => ?_⟩⟩
@@ -215,10 +184,9 @@ theorem isQueryBoundP_badProgram [Field F] [DecidableEq F] [SampleableType F] [D
   have hs (r : F × F) : IsQueryBoundP (do
       let h ← maskedPoint r
       (genSpec F pairingSig).query (.inl (.smul .g₁ κ h)))
-      (fun i => isGroupOp i = true) 4 := by
-    apply isQueryBoundP_bind (m := 1) (isQueryBoundP_maskedPoint r)
-    intro h _
-    simp [isGroupOp, GroupModel.Query.isOp]
+      (fun i => isGroupOp i = true) 4 :=
+    isQueryBoundP_bind (m := 1) (isQueryBoundP_maskedPoint r) fun h _ => by
+      simp [isGroupOp, GroupModel.Query.isOp]
   exact (isQueryBoundP_reductionExtract A z pk₁ pk₂ _ _ _ _ _ 3 4 q qH qS
     isQueryBoundP_maskedPoint hs hq hqH hqS).mono (by omega)
 

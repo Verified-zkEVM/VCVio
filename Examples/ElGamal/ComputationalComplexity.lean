@@ -99,6 +99,7 @@ theorem IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound
     {State : Type} (g A B T : G) :
     IsTotalQueryBound
       (IND_CPA_OneTime_DDHReduction_openOracle (State := State) g A B T) 3 := by
+  rw [isTotalQueryBound_def]
   change 0 < 3 ∧ ∀ _ : G × G × State,
     0 < 3 - 1 ∧ ∀ _ : Bool, 0 < (3 - 1) - 1 ∧ ∀ _ : Bool, True
   simp
@@ -109,6 +110,7 @@ theorem IND_CPA_OneTime_DDHReduction_openOracle_isTotalQueryBound_iff
     IsTotalQueryBound
       (IND_CPA_OneTime_DDHReduction_openOracle (State := State) g A B T) n ↔
       3 ≤ n := by
+  rw [isTotalQueryBound_def]
   change (0 < n ∧ ∀ _ : G × G × State,
     0 < n - 1 ∧ ∀ _ : Bool, 0 < (n - 1) - 1 ∧ ∀ _ : Bool, True) ↔ 3 ≤ n
   simp only [forall_const, and_true]
@@ -126,6 +128,7 @@ theorem IND_CPA_OneTime_DDHReduction_openOracle_isQueryBoundP_iff
   let choose : OneTimeDDHOracleCapability := .chooseMessages
   let random : OneTimeDDHOracleCapability := .coin
   let decide : OneTimeDDHOracleCapability := .distinguish
+  rw [OracleComp.isQueryBoundP_def]
   cases capability
   · change ((¬(choose = choose) ∨ 0 < n) ∧
       ∀ _ : G × G × State, (¬(random = choose) ∨ 0 < n - 1) ∧

@@ -31,7 +31,7 @@ therefore require separate hypotheses where those properties are needed.
 
 * `WorstCaseCostBound.simulateQ`: if every completed path of `program` costs at most `budget`
   under `sourceCost`, and every completed path of each handler program `route query` costs at
-  most `sourceCost.queryCost query` under `targetCost`, then every completed path of
+  most `sourceCost query` under `targetCost`, then every completed path of
   `simulateQ route program` costs at most `budget` under `targetCost`.
 * `mem_support_costDist_simulateQ`: under the same hypothesis on `route`, every output and cost
   that `costDist` records for `simulateQ route program` is matched by an output and cost recorded
@@ -58,19 +58,16 @@ variable {ι : Type uι} {κ : Type uκ} {α ω : Type u} {source : OracleSpec.{
   {target : OracleSpec.{uκ, u} κ} [AddCommMonoid ω]
 
 /-- If the cost run of `next response` can return `result`, then the cost run of
-`query >>= next` can return `result` with the query's cost `cm.queryCost query` added to its
+`query >>= next` can return `result` with the query's cost `cm query` added to its
 cost. -/
 theorem mem_support_costDist_query_bind (query : source.Domain)
     (next : source.Range query → OracleComp source α) (response : source.Range query)
-    (cm : CostModel source ω) (result : α × Multiplicative ω)
+    (cm : source.Domain → ω) (result : α × Multiplicative ω)
     (member : result ∈ support (costDist (next response) cm)) :
-    (result.1, Multiplicative.ofAdd (cm.queryCost query) * result.2) ∈
+    (result.1, Multiplicative.ofAdd (cm query) * result.2) ∈
       support (costDist ((source.query query : OracleComp source _) >>= next) cm) := by
-  rw [costDist_query_bind]
-  apply (mem_support_bind_iff _ _ _).mpr
-  refine ⟨response, by simp, ?_⟩
-  rw [support_map]
-  exact ⟨result, member, rfl⟩
+  rw [costDist_query_bind, mem_support_bind_iff]
+  exact ⟨response, by simp, by rw [support_map]; exact ⟨result, member, rfl⟩⟩
 
 /-- Every completed substituted run has a source run with the same result and at least its charge.
 The source query charge must bound the entire implementing program, including repeated queries.
@@ -78,8 +75,8 @@ This is PolyFun's completed-path refinement `PFunctor.FreeM.Path.exists_path_lif
 `support_costDist_eq_range_path`. -/
 theorem mem_support_costDist_simulateQ [Preorder ω] [IsOrderedAddMonoid ω]
     (route : QueryImpl source (OracleComp target)) (program : OracleComp source α)
-    (sourceCost : CostModel source ω) (targetCost : CostModel target ω)
-    (hstep : ∀ query, WorstCaseCostBound (route query) targetCost (sourceCost.queryCost query))
+    (sourceCost : source.Domain → ω) (targetCost : target.Domain → ω)
+    (hstep : ∀ query, WorstCaseCostBound (route query) targetCost (sourceCost query))
     (result : α × Multiplicative ω)
     (member : result ∈ support (costDist (simulateQ route program) targetCost)) :
     ∃ charge : ω, (result.1, Multiplicative.ofAdd charge) ∈ support (costDist program sourceCost) ∧
@@ -96,17 +93,17 @@ end Support
 
 /-- A weighted cost bound transfers through a stateless handler. Suppose every completed path
 of `program` has a sum of query costs at most `budget` under `sourceCost`. Suppose every
-completed path of each handler program `route query` costs at most `sourceCost.queryCost query`
+completed path of each handler program `route query` costs at most `sourceCost query`
 under `targetCost`, counting all its target queries, repeated ones included. Then every
 completed path of `simulateQ route program` costs at most `budget` under `targetCost`. This is
 PolyFun's completed-path transfer `PFunctor.FreeM.Path.charge_liftM_le_of_forall`. -/
 theorem WorstCaseCostBound.simulateQ {ι : Type uι} {κ : Type uκ} {α : Type v} {ω : Type w}
     {source : OracleSpec.{uι, v} ι} {target : OracleSpec.{uκ, v'} κ}
     [AddCommMonoid ω] [Preorder ω] [IsOrderedAddMonoid ω] {program : OracleComp source α}
-    {sourceCost : CostModel source ω} {targetCost : CostModel target ω} {budget : ω}
+    {sourceCost : source.Domain → ω} {targetCost : target.Domain → ω} {budget : ω}
     (hprogram : WorstCaseCostBound program sourceCost budget)
     (route : QueryImpl source (OracleComp target))
-    (hstep : ∀ query, WorstCaseCostBound (route query) targetCost (sourceCost.queryCost query)) :
+    (hstep : ∀ query, WorstCaseCostBound (route query) targetCost (sourceCost query)) :
     WorstCaseCostBound (simulateQ route program) targetCost budget := by
   rw [worstCaseCostBound_iff_forall_charge_le] at hprogram ⊢
   exact PFunctor.FreeM.Path.charge_liftM_le_of_forall route
@@ -118,11 +115,11 @@ from every state. This is PolyFun's amortized completed-path transfer
 theorem WorstCaseCostBound.simulateQ_run {ι : Type uι} {κ : Type uκ} {σ α : Type v} {ω : Type w}
     {source : OracleSpec.{uι, v} ι} {target : OracleSpec.{uκ, v'} κ}
     [AddCommMonoid ω] [Preorder ω] [IsOrderedAddMonoid ω] {program : OracleComp source α}
-    {sourceCost : CostModel source ω} {targetCost : CostModel target ω} {budget : ω}
+    {sourceCost : source.Domain → ω} {targetCost : target.Domain → ω} {budget : ω}
     (hprogram : WorstCaseCostBound program sourceCost budget)
     (impl : QueryImpl source (StateT σ (OracleComp target)))
     (hstep : ∀ query state, WorstCaseCostBound ((impl query).run state) targetCost
-      (sourceCost.queryCost query)) (state : σ) :
+      (sourceCost query)) (state : σ) :
     WorstCaseCostBound ((_root_.simulateQ impl program).run state) targetCost budget := by
   rw [worstCaseCostBound_iff_forall_charge_le] at hprogram ⊢
   intro path
@@ -138,8 +135,8 @@ theorem WorstCaseCostBound.simulateQ_run {ι : Type uι} {κ : Type uκ} {σ α 
 nothing. -/
 theorem worstCaseCostBound_liftComp_add_left {ι : Type uι} {κ : Type uκ} {α : Type v}
     {ω : Type w} {left : OracleSpec.{uι, v} ι} {right : OracleSpec.{uκ, v} κ}
-    [AddCommMonoid ω] [Preorder ω] (cost : CostModel (left + right) ω)
-    (hcost : ∀ q, cost.queryCost (.inl q) = 0) (program : OracleComp left α) :
+    [AddCommMonoid ω] [Preorder ω] (cost : (left + right).Domain → ω)
+    (hcost : ∀ q, cost (.inl q) = 0) (program : OracleComp left α) :
     WorstCaseCostBound (liftComp program (left + right)) cost 0 := by
   induction program using OracleComp.inductionOn with
   | pure a => simp
@@ -150,7 +147,7 @@ theorem worstCaseCostBound_liftComp_add_left {ι : Type uι} {κ : Type uκ} {α
         liftComp (next u) (left + right)) cost 0
     rw [worstCaseCostBound_bind_iff]
     rintro ⟨u, ⟨⟩⟩ rest
-    change cost.queryCost (.inl q) + 0 + _ ≤ 0
+    change cost (.inl q) + 0 + _ ≤ 0
     rw [hcost, zero_add, zero_add]
     exact (worstCaseCostBound_iff_forall_charge_le _ _ _).1 (ih u) rest
 
@@ -162,19 +159,19 @@ theorem worstCaseCostBound_runState_inlineSide {ν : Type uν} {ι : Type uι} {
     (program : OracleComp (I + (ambient + keyed)) α) (error : D → ω)
     (st : σ) {B : ω}
     (hbound : WorstCaseCostBound program
-      ⟨Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) error)⟩ B) :
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) error)) B) :
     WorstCaseCostBound ((QueryImpl.Stateful.inlineSide h).runState st program)
-      ⟨Sum.elim (fun _ => 0) error⟩ B := by
+      (Sum.elim (fun _ => 0) error) B := by
   refine hbound.simulateQ_run (QueryImpl.Stateful.inlineSide h) (fun t state => ?_) st
   rcases t with n | w | t
   · change WorstCaseCostBound
       ((fun u : I n => (u, state)) <$> liftM ((I + keyed).query (.inl n)))
-      ⟨Sum.elim (fun _ => 0) error⟩ 0
+      (Sum.elim (fun _ => 0) error) 0
     exact (worstCaseCostBound_map_iff _ _ _ _).mpr
       (worstCaseCostBound_query (spec := I + keyed) (.inl n) _)
   · exact worstCaseCostBound_liftComp_add_left _ (fun _ => rfl) ((h w).run state)
   · change WorstCaseCostBound
       ((fun u : keyed t => (u, state)) <$> liftM ((I + keyed).query (.inr t)))
-      ⟨Sum.elim (fun _ => 0) error⟩ (error t)
+      (Sum.elim (fun _ => 0) error) (error t)
     exact (worstCaseCostBound_map_iff _ _ _ _).mpr
       (worstCaseCostBound_query (spec := I + keyed) (.inr t) _)

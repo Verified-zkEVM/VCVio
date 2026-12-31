@@ -349,9 +349,7 @@ theorem EvalDistEq.bind_congr_of_support
     [OracleSpec.AnswerMeasure spec]
     (mx : OracleComp spec α) {f g : α → OracleComp spec β}
     (h : ∀ a ∈ support mx, f a =ᵈ g a) : mx >>= f =ᵈ mx >>= g :=
-  _root_.EvalDistEq.of_forall_prEvent_eq fun p ↦ by
-    rw [map_bind, map_bind]
-    exact prEvent_bind_congr_of_support mx _ _ fun a ha ↦ (h a ha).prEvent_eq p
+  _root_.EvalDistEq.bind_congr_of_support mx h
 
 /-- Almost-sure probability-one continuation events remain probability one after sequencing a
 lossless oracle computation. -/

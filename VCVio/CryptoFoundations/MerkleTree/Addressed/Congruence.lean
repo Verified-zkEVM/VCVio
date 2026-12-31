@@ -30,15 +30,11 @@ theorem getPutativeRootAddressedWithHash_congr_ancestors {Y : Type*} {s : Binary
   induction idx with
   | ofLeaf => rfl
   | ofLeft sub ih =>
-    simp only [AddressedMerkleTree.getPutativeRootAddressedWithHash]
-    rw [ih (fun a => node₁ (.ofLeft a)) (fun a => node₂ (.ofLeft a)) path.tail
-      (by intro a ha l r; exact hn (.ofLeft a) (by simpa using ha) l r)]
-    exact hn .ofInternal (by simp) _ _
+    rw [getPutativeRootAddressedWithHash, ih _ _ path.tail fun a ha => hn (.ofLeft a) ha]
+    exact hn .ofInternal trivial _ _
   | ofRight sub ih =>
-    simp only [AddressedMerkleTree.getPutativeRootAddressedWithHash]
-    rw [ih (fun a => node₁ (.ofRight a)) (fun a => node₂ (.ofRight a)) path.tail
-      (by intro a ha l r; exact hn (.ofRight a) (by simpa using ha) l r)]
-    exact hn .ofInternal (by simp) _ _
+    rw [getPutativeRootAddressedWithHash, ih _ _ path.tail fun a ha => hn (.ofRight a) ha]
+    exact hn .ofInternal trivial _ _
 
 /-- Rekeying an opening preserves the ordered query inputs when keys and hashes agree
 at every visited ancestor. -/
@@ -56,24 +52,14 @@ theorem openingQueries_rekey {A B Y : Type*} {s : BinaryTree.Skeleton}
   induction idx with
   | ofLeaf => rfl
   | ofLeft idx ih =>
-    have hc := getPutativeRootAddressedWithHash_congr_ancestors
-      (fun a => hash₁ (key₁ (.ofLeft a))) (fun a => hash₂ (key₂ (.ofLeft a)))
-      idx leaf path.tail (by intro a ha; exact hn (.ofLeft a) (by simpa using ha))
-    simp only [AddressedMerkleTree.openingQueries, List.map_cons]
-    rw [hc, hk .ofInternal (by simp)]
-    congr 1
-    exact ih _ _ path.tail
-      (by intro a ha; exact hk (.ofLeft a) (by simpa using ha))
-      (by intro a ha; exact hn (.ofLeft a) (by simpa using ha))
+    have hc := getPutativeRootAddressedWithHash_congr_ancestors _ _ idx leaf path.tail
+      fun a ha => hn (.ofLeft a) ha
+    simp only [openingQueries, List.map_cons, hc, hk .ofInternal trivial]
+    exact congrArg _ (ih _ _ path.tail (fun a => hk (.ofLeft a)) fun a => hn (.ofLeft a))
   | ofRight idx ih =>
-    have hc := getPutativeRootAddressedWithHash_congr_ancestors
-      (fun a => hash₁ (key₁ (.ofRight a))) (fun a => hash₂ (key₂ (.ofRight a)))
-      idx leaf path.tail (by intro a ha; exact hn (.ofRight a) (by simpa using ha))
-    simp only [AddressedMerkleTree.openingQueries, List.map_cons]
-    rw [hc, hk .ofInternal (by simp)]
-    congr 1
-    exact ih _ _ path.tail
-      (by intro a ha; exact hk (.ofRight a) (by simpa using ha))
-      (by intro a ha; exact hn (.ofRight a) (by simpa using ha))
+    have hc := getPutativeRootAddressedWithHash_congr_ancestors _ _ idx leaf path.tail
+      fun a ha => hn (.ofRight a) ha
+    simp only [openingQueries, List.map_cons, hc, hk .ofInternal trivial]
+    exact congrArg _ (ih _ _ path.tail (fun a => hk (.ofRight a)) fun a => hn (.ofRight a))
 
 end AddressedMerkleTree

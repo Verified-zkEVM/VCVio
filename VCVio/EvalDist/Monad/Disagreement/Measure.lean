@@ -36,6 +36,8 @@ probabilities and needs no link between `D` and `r`.
   integrated under `𝒟[mx]`.
 * `prEvent_bind_le_sum_add_of_support`: the form with hypotheses on `support mx` and a constant
   allowance.
+* `prEvent_bind_le_add_bad_disagree`: the probabilities of `D` and of the bad flag are both charged.
+  The two bounds below are special cases.
 * `prEvent_bind_le_add_of_disagree`: the probability of `D` is charged.
 * `prEvent_bind_le_add_bad_of_disagree`: the probability of the bad flag is charged.
 -/
@@ -114,16 +116,11 @@ theorem prEvent_bind_le_prEvent_add_lintegral_ae
     Pr{let value ← mx >>= suffix}[Success value] ≤
       Pr{let b ← mx}[Exceptional b] +
         ∫⁻ b in {b | ¬ Exceptional b}, error b ∂𝒟[mx] := by
-  classical
   let : MeasurableSpace α := ⊤
   have h := prEvent_bind_le_sum_add_lintegral_ae mx suffix Success
     (fun _ : Unit => fun b => pure (Exceptional b)) Measurable.of_discrete
-    (fun _ => Measurable.of_discrete) ({b | ¬ Exceptional b}.indicator error) (by
-      apply hsuffix.mono
-      intro b hb
-      by_cases he : Exceptional b
-      · simp [he]
-      · simpa [he] using hb he)
+    (fun _ => Measurable.of_discrete) ({b | ¬ Exceptional b}.indicator error) <|
+      hsuffix.mono fun b hb => by by_cases he : Exceptional b <;> simp_all
   simpa only [Fintype.sum_unique, bind_assoc, pure_bind, bind_pure_comp,
     lintegral_indicator MeasurableSet.of_discrete] using h
 
@@ -141,6 +138,26 @@ theorem prEvent_bind_le_sum_add_of_support [Fintype ι] [MonadAttach m]
 
 variable {γ : Type} [MonadAttach m] [WeaklyLawfulMonadAttach m]
 
+/-- **Disagreement event and bad flag.** The general bound with both charges: the probability of
+`D` under `mx`, at most `ε₁`, and the probability of the bad flag `r` after `mx >>= ob`, which may
+appear in the hypothesis off `D`. -/
+theorem prEvent_bind_le_add_bad_disagree {mx : m α}
+    {my oc : α → m β} {ob : α → m γ}
+    {q : β → Prop} {r : γ → Prop} {D : α → Prop} {ε₁ ε₂ : ENNReal}
+    (hD : Pr{let x ← mx}[D x] ≤ ε₁)
+    (h : ∀ x ∈ support mx, ¬D x → Pr{let y ← my x}[q y] ≤
+      Pr{let y ← oc x}[q y] + Pr{let z ← ob x}[r z] + ε₂) :
+    Pr{let y ← mx >>= my}[q y] ≤ Pr{let y ← mx >>= oc}[q y] +
+      Pr{let z ← mx >>= ob}[r z] + ε₁ + ε₂ := by
+  have hb := prEvent_bind_le_sum_add_of_support mx my q
+    ![fun x ↦ q <$> oc x, fun x ↦ r <$> ob x, fun x ↦ pure (D x)] ε₂ fun x hx ↦ by
+      rw [Fin.sum_univ_three]
+      by_cases hDx : D x
+      · exact (prEvent_le_one _).trans <| le_add_right <| le_add_left (by simp [hDx])
+      · simpa [hDx] using h x hx hDx
+  simp only [Fin.sum_univ_three, Matrix.cons_val, bind_pure_comp, ← map_bind] at hb
+  exact hb.trans (by gcongr)
+
 /-- **Disagreement event.** Suppose the event `D` has probability at most `ε₁` under `mx`, and for
 every `x ∈ support mx` where `D x` fails, `q` is at most as likely under `my x` as under `oc x` plus
 `ε₂`. Then `q` is at most as likely after `mx >>= my` as after `mx >>= oc`, plus `ε₁ + ε₂`. -/
@@ -150,23 +167,8 @@ theorem prEvent_bind_le_add_of_disagree {mx : m α} {my oc : α → m β}
     (h : ∀ x ∈ support mx, ¬D x →
       Pr{let y ← my x}[q y] ≤ Pr{let y ← oc x}[q y] + ε₂) :
     Pr{let y ← mx >>= my}[q y] ≤ Pr{let y ← mx >>= oc}[q y] + ε₁ + ε₂ := by
-  classical
-  have hb := prEvent_bind_le_sum_add_of_support mx my q
-    ![fun x ↦ q <$> oc x, fun x ↦ pure (D x)] ε₂ (by
-      intro x hx
-      simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
-        prEvent_pure_prop]
-      by_cases hDx : D x
-      · simpa only [ite_eq_left hDx] using
-          (prEvent_le_one _).trans
-          (le_add_right (le_add_left le_rfl) : (1 : ENNReal) ≤
-            Pr{let y ← oc x}[q y] + 1 + ε₂)
-      · simpa only [ite_eq_right hDx, add_zero] using h x hx hDx)
-  have hb' : Pr{let y ← mx >>= my}[q y] ≤
-      Pr{let y ← mx >>= oc}[q y] + Pr{let x ← mx}[D x] + ε₂ := by
-    simpa only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
-      map_bind, bind_pure_comp] using hb
-  exact hb'.trans (add_le_add (add_le_add le_rfl hD) le_rfl)
+  simpa using prEvent_bind_le_add_bad_disagree (ob := fun _ ↦ pure ()) (r := fun _ ↦ False) hD
+    (by simpa using h)
 
 /-- **Bad flag raised on disagreement.** Suppose that for every `x ∈ support mx`, the bad flag `r`
 is raised with probability one under `ob x` when `D x` holds, and otherwise `q` under `my x` is at
@@ -181,18 +183,11 @@ theorem prEvent_bind_le_add_bad_of_disagree' {mx : m α}
       Pr{let y ← oc x}[q y] + Pr{let z ← ob x}[r z] + ε) :
     Pr{let y ← mx >>= my}[q y] ≤
       Pr{let y ← mx >>= oc}[q y] + Pr{let z ← mx >>= ob}[r z] + ε := by
-  have hb := prEvent_bind_le_sum_add_of_support mx my q
-    ![fun x ↦ q <$> oc x, fun x ↦ r <$> ob x] ε (by
-      intro x hx
-      simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one]
+  simpa using prEvent_bind_le_add_bad_disagree (mx := mx) (D := fun _ ↦ False) (ε₁ := 0) (by simp)
+    fun x hx _ ↦ by
       by_cases hDx : D x
-      · simpa only [hbad x hx hDx] using
-          (prEvent_le_one _).trans
-            (le_add_right (le_add_left le_rfl) : (1 : ENNReal) ≤
-              Pr{let y ← oc x}[q y] + 1 + ε)
-      · exact h x hx hDx)
-  simpa only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one,
-      map_bind, bind_pure_comp] using hb
+      · exact (prEvent_le_one _).trans <| le_add_right <| le_add_left (hbad x hx hDx).ge
+      · exact h x hx hDx
 
 /-- **Bad flag raised on disagreement.** The form of `prEvent_bind_le_add_bad_of_disagree'`
 whose hypothesis off `D` does not mention the bad flag: `q` under `my x` is at most `q` under
@@ -208,32 +203,3 @@ theorem prEvent_bind_le_add_bad_of_disagree {mx : m α}
       Pr{let y ← mx >>= oc}[q y] + Pr{let z ← mx >>= ob}[r z] + ε :=
   prEvent_bind_le_add_bad_of_disagree' hbad fun x hx hDx ↦
     (h x hx hDx).trans (add_le_add (le_add_right le_rfl) le_rfl)
-
-/-- Both charges together: the probability of `D` under `mx`, at most `ε₁`, and the probability
-of the bad flag `r` after `mx >>= ob`, which may appear in the hypothesis off `D`. -/
-theorem prEvent_bind_le_add_bad_disagree {mx : m α}
-    {my oc : α → m β} {ob : α → m γ}
-    {q : β → Prop} {r : γ → Prop} {D : α → Prop} {ε₁ ε₂ : ENNReal}
-    (hD : Pr{let x ← mx}[D x] ≤ ε₁)
-    (h : ∀ x ∈ support mx, ¬D x → Pr{let y ← my x}[q y] ≤
-      Pr{let y ← oc x}[q y] + Pr{let z ← ob x}[r z] + ε₂) :
-    Pr{let y ← mx >>= my}[q y] ≤ Pr{let y ← mx >>= oc}[q y] +
-      Pr{let z ← mx >>= ob}[r z] + ε₁ + ε₂ := by
-  classical
-  have hb := prEvent_bind_le_sum_add_of_support mx my q
-    ![fun x ↦ q <$> oc x, fun x ↦ r <$> ob x, fun x ↦ pure (D x)] ε₂ (by
-      intro x hx
-      simp only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, prEvent_pure_prop]
-      by_cases hDx : D x
-      · simpa only [ite_eq_left hDx] using
-          (prEvent_le_one _).trans
-            (le_add_right (le_add_left le_rfl) : (1 : ENNReal) ≤
-              (Pr{let y ← oc x}[q y] + Pr{let z ← ob x}[r z]) + 1 + ε₂)
-      · simpa only [ite_eq_right hDx, add_zero] using h x hx hDx)
-  have hb' : Pr{let y ← mx >>= my}[q y] ≤ Pr{let y ← mx >>= oc}[q y] +
-      Pr{let z ← mx >>= ob}[r z] + Pr{let x ← mx}[D x] + ε₂ := by
-    simpa only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons,
-      map_bind, bind_pure_comp, add_assoc] using hb
-  exact hb'.trans (add_le_add (add_le_add le_rfl hD) le_rfl)
