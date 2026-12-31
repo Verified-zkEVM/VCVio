@@ -60,7 +60,7 @@ theorem wp_hash_query_frame_cond (P : FProp) (Y : RV β) (μ : PMF β) (c : Cach
   have hcond : Y ~ μ ⊢ wp (lowerState c (simulateQ (hashImpl k)
         ((hashSpec k).query q : OracleComp (hashSpec k) (BitVec k))))
       ⦃X, 𝒞⟨μ⟩ v; (⌈Y = v⌉ ∗ X ~ hashQueryLaw c q)⦄ := by
-    refine entails_trans (C_UNIT_R (E := Y) (μ := μ)).1 ?_
+    refine entails_trans (C_UNIT_R (E := Y) (μ := μ)).mp ?_
     refine entails_trans (C_CONS fun v ↦ ?_)
       (C_WP_SWAP (m := BernoulliM) fun v ↦ aeProper_sep_hasDistribution _ (hashQueryLaw c q))
     refine entails_trans ?_ (WP_FRAME (m := BernoulliM))

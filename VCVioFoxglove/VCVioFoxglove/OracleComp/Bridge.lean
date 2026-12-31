@@ -161,7 +161,7 @@ theorem wp_bind_pure_sure {σ α : Type} [Inhabited σ] [Inhabited α] (init : P
       ⦃X, X ~ (lawPMF (BernoulliInterpretable.interp init)).bind fun _ ↦ δ a⦄ :=
     wp_bind_law (wp_law init) fun _ ↦ h_pure
   rw [PMF.bind_const] at h
-  exact entails_trans h (WP_CONS (m := ProbComp) fun _ ↦ SURE_DIRAC.1)
+  exact entails_trans h (WP_CONS (m := ProbComp) fun _ ↦ SURE_DIRAC.mp)
 
 /-- **A draw followed by a fixed optional result.**  A program that draws a state and then
 returns the optional value `o` satisfies `p` with probability `0` if the value of `o` does not:

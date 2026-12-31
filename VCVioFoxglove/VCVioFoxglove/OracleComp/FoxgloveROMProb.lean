@@ -96,13 +96,13 @@ theorem wp_bind_exists_law {m : Type → Type} [Monad m] [LawfulBernoulliInterpr
       rw [PMF.toMeasureWithMs_def] at h
       exact (@PMF.toMeasure_apply_eq_one_iff _ ⊤ ν _ MeasurableSpace.measurableSet_top).1 h
     refine entails_trans
-      (C_PURE (μ := ν) (X := {v | φ v (κ v)}) (K := fun v ↦ Y ~ κ v)).2 ?_
+      (C_PURE (μ := ν) (X := {v | φ v (κ v)}) (K := fun v ↦ Y ~ κ v)).mpr ?_
     refine entails_trans (sep_mono (pure_mono hpure) (C_BIND (μ := ν) (κ := κ) (X := Y))) ?_
     exact exists_intro (Ψ := fun κ : α → PMF β ↦
       iprop(⌜∀ v ∈ ν.support, φ v (κ v)⌝ ∗ Y ~ ν.bind κ)) κ
   iapply (WP_CONS hpost)
   iapply (WP_BIND_COND (ν := ν) fun v ↦ aeProper_exists_hasDistribution (φ v))
-  iapply (WP_CONS fun X ↦ entails_trans (C_UNIT_R (E := X) (μ := ν)).1 (C_CONS (hfib X)))
+  iapply (WP_CONS fun X ↦ entails_trans (C_UNIT_R (E := X) (μ := ν)).mp (C_CONS (hfib X)))
   exact hC
 
 /-- **Sequencing two stateful programs with a quantified law.**  The stateful form of

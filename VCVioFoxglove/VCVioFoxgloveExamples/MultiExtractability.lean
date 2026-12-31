@@ -430,7 +430,7 @@ lemma isTotalQueryBound_preCheck (A : Adversary k ℓ s N σ) {t : ℕ}
     (hA : IsTotalQueryBound A.run t) :
     IsTotalQueryBound (preCheck A (A.init, [], []) (List.finRange N)) t := by
   rw [← snd_map_preCheck A] at hA
-  exact (isQueryBound_map_iff _ _ _ _ _).1 hA
+  exact (isTotalQueryBound_map_iff _ _ _).mp hA
 
 /-! #### Invariants of the commitment phase -/
 
