@@ -455,12 +455,12 @@ class RepositoryTests(unittest.TestCase):
         """Every tracked Lean source of the libraries is unchanged by the codemod: a retired name
         that reappears is reported here, with no build."""
         root = SCRIPT.parent.parent
-        listed = subprocess.run(["git", "ls-files", "*.lean"], cwd=root, capture_output=True,
-                                text=True, encoding="utf-8").stdout.split()
+        output = subprocess.check_output(["git", "ls-files", "-z", "*.lean"], cwd=root)
+        listed = [name for name in output.decode("utf-8").split("\0")
+                  if name and not name.startswith(("Interop/", "third_party/"))]
+        self.assertTrue(listed, "No tracked Lean sources to check")
         changed = []
         for name in listed:
-            if name.startswith(("Interop/", "third_party/")):
-                continue
             text = (root / name).read_text(encoding="utf-8")
             if codemod.migrate(text, name, codemod.Report()) != text:
                 changed.append(name)

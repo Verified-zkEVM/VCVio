@@ -121,9 +121,9 @@ def historical(text: str) -> bool:
 
 def lean_sources() -> list[Path]:
     """The tracked Lean sources of the libraries and test libraries."""
-    listed = subprocess.run(["git", "ls-files", "*.lean"], cwd=REPO_ROOT, capture_output=True,
-                            text=True, encoding="utf-8").stdout.split()
-    return [REPO_ROOT / name for name in listed if name.startswith(LEAN_ROOTS)]
+    listed = subprocess.check_output(["git", "ls-files", "-z", "*.lean"], cwd=REPO_ROOT)
+    return [REPO_ROOT / name for name in listed.decode("utf-8").split("\0")
+            if name.startswith(LEAN_ROOTS)]
 
 
 def lean_prose(text: str):
@@ -313,7 +313,7 @@ def collect_tokens(docs: list[Path], patterns) -> dict[str, list[tuple[Path, int
             if not declaration_like(span) or span in targets:
                 continue
             if doc == MIGRATION_GUIDE or RETIRED_CONTEXT_RE.search(line):
-                if any(pattern.search(span) for pattern, _ in patterns):
+                if retired_name(span, patterns) is not None:
                     continue
             sites[span].append((doc, number))
     return sites
@@ -343,7 +343,7 @@ def codemod_targets(sites: dict[str, list[tuple[Path, int]]]) -> None:
             add(span.strip())
 
 
-def retired_patterns() -> list[tuple[re.Pattern[str], str]]:
+def retired_patterns() -> list[tuple[re.Pattern[str], str | None]]:
     spec = importlib.util.spec_from_file_location("codemod", CODEMOD)
     codemod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(codemod)
@@ -355,17 +355,27 @@ def retired_patterns() -> list[tuple[re.Pattern[str], str]]:
         patterns.append((re.compile(r"(?<![\w'.])" + re.escape(name) + r"(?![\w'.])"), name))
     for pattern, _ in codemod.LEGACY_TOKENS + codemod.LEGACY_DISTANCE_TOKENS:
         if "\\s" not in pattern and "\\(" not in pattern:  # identifier-level patterns only
-            patterns.append((re.compile(pattern), pattern))
+            patterns.append((re.compile(pattern), None))
     return patterns
+
+
+def retired_name(text: str, patterns) -> str | None:
+    """First matching rule in migration order. Only literal names admit a substring check."""
+    for pattern, name in patterns:
+        if name is not None and name not in text:
+            continue
+        if pattern.search(text):
+            return name if name is not None else pattern.pattern
+    return None
 
 
 def retired_in(line: str, patterns) -> str | None:
     """The retired name or reading label a line uses, if it does not say it is retired."""
     if RETIRED_CONTEXT_RE.search(line):
         return None
-    for pattern, name in patterns:
-        if pattern.search(line):
-            return f"retired name `{name}`"
+    name = retired_name(line, patterns)
+    if name is not None:
+        return f"retired name `{name}`"
     if "PolyFun" not in line:
         label = RETIRED_LABEL_RE.search(CODE_SPAN_RE.sub("", line))
         if label:

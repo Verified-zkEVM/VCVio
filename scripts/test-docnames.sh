@@ -55,6 +55,8 @@ DOC
 
 cat > "$FIXTURE_TMP/retired.md" <<'DOC'
 `IsUniformMeasureSpec` was renamed; `OracleComp.support` is current.
+`IsUniformMeasureSpec` and `IsProbabilitySpec`
+`test.tvDist_abc`
 DOC
 
 cat > "$FIXTURE_TMP/dead.md" <<'DOC'
@@ -66,7 +68,11 @@ printf 'OracleComp.Lower.Spec.noSuchRule\nOracleComp.prEvent_bind_eq_tsum\nOracl
   > "$FIXTURE_TMP/stale.txt"
 
 expect_status 1 retired "${CHECK[@]}" --allowlist "$EMPTY_ALLOWLIST" "$FIXTURE_TMP/retired.md"
-expect_line retired 'retired name `IsUniformMeasureSpec`'
+expect_line retired 'retired.md:1: retired name `IsUniformMeasureSpec`'
+# Keep rule priority even when the matching names occur in the opposite order.
+expect_line retired 'retired.md:2: retired name `IsProbabilitySpec`'
+# A family pattern need not contain the spelling of the reference.
+expect_line retired 'retired.md:3: retired name .*tvDist_'
 expect_status 0 retired-clean "${CHECK[@]}" --allowlist "$EMPTY_ALLOWLIST" "$FIXTURE_TMP/dead.md"
 
 cat > "$FIXTURE_TMP/living.md" <<'DOC'
