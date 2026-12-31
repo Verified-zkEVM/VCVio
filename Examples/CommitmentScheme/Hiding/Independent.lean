@@ -125,19 +125,8 @@ theorem card_touched_le [Inhabited S] [Inhabited C] (w : World M S C) :
     (A.touched w).card ≤ t := by
   unfold touched
   refine (List.toFinset_card_le _).trans ?_
-  rw [List.length_map]
-  suffices ∀ (p : OracleComp (CMOracle M S C) Bool) (n : ℕ),
-      IsTotalQueryBound p n → (runLog (oracle w.1) p).length ≤ n from
-    this _ _ (A.budget default w.2)
-  intro p
-  induction p using OracleComp.inductionOn with
-  | pure => simp
-  | query_bind u f ih =>
-    intro n h
-    rw [isTotalQueryBound_query_bind_iff] at h
-    rw [runLog_query_bind, List.length_cons]
-    exact Nat.succ_le_of_lt (lt_of_le_of_lt (ih _ _ (h.2 _)) (Nat.sub_lt h.1 Nat.one_pos))
-
+  simpa using length_filterMap_runLog_le (oracle w.1) (p := fun _ => True)
+    (fun e => some e.1.2) (fun _ _ => trivial) (A.budget default w.2).isQueryBoundP
 
 private def charges (s : S) (l : QueryLog (CMOracle M S C)) :=
   l.countP fun e => e.1.2 == s
