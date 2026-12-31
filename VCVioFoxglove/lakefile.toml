@@ -11,7 +11,7 @@ weak.linter.mathlibStandardSet = true
 [[require]]
 name = "foxglove"
 git = "https://github.com/NethermindEth/Foxglove"
-rev = "b56427edc4b0a3a4e92bbbc75ffd9bee7ee656e9"
+rev = "0019b4f46403fdc2d11dca2c5a7822bfff980f8c"
 
 # Lake resolves direct dependencies in reverse order, so VCVio is listed last: its pins of
 # Mathlib and cslib take precedence over Foxglove's.
