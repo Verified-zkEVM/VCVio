@@ -16,13 +16,17 @@ public import ToMathlib.MeasureTheory.Measure.UniformTable
 /-!
 # Expectations under oracle simulation and lifting
 
-This file proves that the expectation `OracleComp.ProgramLogic.wp` of a postcondition does not
-change when a computation is run through a handler with `simulateQ`, or lifted to a larger oracle
-specification with `liftComp`, provided that each query keeps its answer distribution. A proof
-uses these rules to replace a simulated or lifted computation by the original one inside `wp`.
+A simulation computes the expectation of a postcondition by folding the handler's query
+expectations over the source program. The source needs no answer measure for this fold.
+If each query keeps its answer distribution, the simulation also preserves the original
+expectation. This applies in particular to lifting along a measure-preserving inclusion.
 
 ## Main statements
 
+* `OracleComp.ProgramLogic.wp_simulateQ` and `OracleComp.ProgramLogic.wp_simulateQ_run`:
+  fold the handler's expectations, retaining the final state in the second equation.
+* `OracleComp.ProgramLogic.wp_simulateQ_of_evalDistEq`: query-wise equality in law preserves
+  expectations even when the source and target specifications differ.
 * `OracleComp.ProgramLogic.wp_simulateQ_eq`: if the handler `impl` answers each query `t` with
   the distribution of `query t`, then `wp (simulateQ impl oa) post = wp oa post`.
 * `OracleComp.ProgramLogic.wp_simulateQ_run'_eq`: the same for a handler with state, from any
@@ -45,25 +49,15 @@ namespace OracleComp.ProgramLogic
 variable {ι : Type*} {spec : OracleSpec ι}
 variable {α : Type}
 
-section answerMeasure
-
-variable [OracleSpec.AnswerMeasure spec]
-
-omit [OracleSpec.AnswerMeasure spec] in
+open scoped OracleComp.Lower in
 /-- A simulation pulls the target expectation back to a spec on the source queries. -/
 theorem wp_simulateQ {ι' : Type*} {target : OracleSpec ι'} [AnswerMeasure target]
     (impl : QueryImpl spec (OracleComp target)) (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
     wp (simulateQ impl oa) post =
-      PFunctor.FreeM.wpFold (P := spec.toPFunctor) (fun t k => wp (impl t) k) oa post := by
-  rw [wp_eq_wpFold]
-  exact PFunctor.FreeM.wpFold_liftM (P := spec.toPFunctor) (Q := target.toPFunctor)
-    impl _ oa post |>.trans (by
-      congr 1
-      funext a k
-      exact (wp_eq_wpFold (impl a) k).symm)
+      PFunctor.FreeM.wpFold (P := spec.toPFunctor) (fun t k => wp (impl t) k) oa post :=
+  (PFunctor.FreeM.wpFold_eq_wp_liftM impl.toHandler (fun _ _ => rfl) oa post).symm
 
 open scoped OracleComp.Lower in
-omit [OracleSpec.AnswerMeasure spec] in
 /-- A stateful simulation folds the source tree over functions of the current state.
 The payoff may inspect the final state, including a log or cache. -/
 theorem wp_simulateQ_run {ι' : Type*} {target : OracleSpec ι'} [AnswerMeasure target]
@@ -80,6 +74,10 @@ theorem wp_simulateQ_run {ι' : Type*} {target : OracleSpec ι'} [AnswerMeasure 
   funext t k s'
   rw [PFunctor.OpSpec.ofHandler_apply, Std.WP.StateT.wp_apply_eq]
   rfl
+
+section answerMeasure
+
+variable [OracleSpec.AnswerMeasure spec]
 
 /-- Query-wise equality in law suffices for expectation transport across interfaces. -/
 theorem wp_simulateQ_of_evalDistEq {ι' : Type*} {target : OracleSpec ι'} [AnswerMeasure target]
