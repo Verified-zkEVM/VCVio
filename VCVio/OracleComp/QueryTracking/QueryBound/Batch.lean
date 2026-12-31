@@ -39,9 +39,10 @@ a hiding game local coins together with the challenger's encryption oracle.
 * `OracleComp.IsPointQueryBound.isQueryBoundP_simulateQ_unbatch`: rewriting the rounds of a program
   with point budget `q` as single queries gives a program making at most `q` queries to `spec`.
 * `OracleComp.isOnlineQueryBound_bind`: the online budgets of the two halves of a bind add.
-* `OracleComp.IsOnlineQueryBound.simulateQ_of_step`: a handler sending each query to `free` to a
-  program with no rounds, and each round to a program with one round of at most as many points,
-  preserves the online budget.
+* `OracleComp.IsOnlineQueryBound.simulateQ_of_step` and
+  `OracleComp.IsOnlineQueryBound.simulateQ_run_of_step`: a handler preserves the online budget
+  if it spends no rounds on free queries and at most one round with at most as many points on
+  each round. A stateful handler must respect these limits from every state.
 * `OracleComp.IsOnlineQueryBound.liftComp`: lifting a program through a `SubSpec` inclusion
   preserves the online budget.
 * `OracleComp.isOnlineQueryBound_liftComp`: a program on oracles inside `free`, such as local
@@ -249,6 +250,19 @@ theorem IsOnlineQueryBound.isQueryBoundP_simulateQ_unbatch
   h.isPointQueryBound.isQueryBoundP_simulateQ_unbatch
 
 /-! ## Handlers sending rounds to rounds -/
+
+/-- Stateful simulation preserves both round and point budgets when each step respects
+its allowance from every state. An empty batch still spends one round. -/
+theorem IsOnlineQueryBound.simulateQ_run_of_step {τ' ι' σ : Type} {free' : OracleSpec.{0, 0} τ'}
+    {spec' : OracleSpec.{0, 0} ι'}
+    {impl : QueryImpl (free + spec.batch) (StateT σ (OracleComp (free' + spec'.batch)))}
+    {oa : OracleComp (free + spec.batch) α} {b : ℕ × ℕ}
+    (h : IsOnlineQueryBound oa b)
+    (hstep : ∀ t s, IsOnlineQueryBound ((impl t).run s) (onlineStep t)) (s : σ) :
+    IsOnlineQueryBound ((simulateQ impl oa).run s) b := by
+  rw [isOnlineQueryBound_iff_isChargeBound] at h ⊢
+  exact h.run_liftM impl.toHandler
+    (fun t s => (isOnlineQueryBound_iff_isChargeBound _ _).1 (hstep t s)) s
 
 /-- A handler that sends each query to the free summand to a program with no rounds, and each
 round `ts` to a program with at most one round of at most `ts.length` points, preserves the online
