@@ -9,14 +9,15 @@ relaxedAutoImplicit = false
 weak.linter.mathlibStandardSet = true
 
 [[require]]
-name = "VCVio"
-path = ".."
-
-# Lake resolves direct dependencies in reverse order: Foxglove's Mathlib pin is VCVio's.
-[[require]]
 name = "foxglove"
 git = "https://github.com/NethermindEth/Foxglove"
 rev = "0264090632fa3efe5416148a6452060c0d20c345"
+
+# Lake resolves direct dependencies in reverse order, so VCVio is listed last: its pins of
+# Mathlib and cslib take precedence over Foxglove's.
+[[require]]
+name = "VCVio"
+path = ".."
 
 [[lean_lib]]
 name = "VCVioFoxglove"
