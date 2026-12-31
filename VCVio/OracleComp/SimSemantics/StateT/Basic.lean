@@ -13,6 +13,7 @@ public import VCVio.OracleComp.SimSemantics.SimulateQ.Support
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import ToMathlib.Control.StateT
 import PolyFun.Control.Monad.Support.Indexed
+import PolyFun.PFunctor.Handler.Stateful.Combinators
 
 /-!
 # Stateful oracle handlers
@@ -338,12 +339,8 @@ lemma StateT_run_simulateQ_eq_map_run'_simulateQ {α} [Subsingleton σ]
 recovers the original computation. -/
 lemma StateT_run'_simulateQ_eq_self {α} (so : QueryImpl spec (StateT σ (OracleComp spec)))
     (h : ∀ t s, (so t).run' s = query t)
-    (oa : OracleComp spec α) (s : σ) : (simulateQ so oa).run' s = oa := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x => simp
-  | query_bind t oa ih =>
-    simp only [StateT.run'_eq] at ih
-    simpa [ih] using congr_arg (· >>= oa) (h t s)
+    (oa : OracleComp spec α) (s : σ) : (simulateQ so oa).run' s = oa :=
+  PFunctor.Handler.Stateful.fst_map_run_eq_self so.toHandler h oa s
 
 variable {τ : Type u}
 
@@ -357,8 +354,8 @@ theorem simulateQ_flattenStateT_run
       (do
         let ((a, s'), q') ← (simulateQ impl oa).run s |>.run q
         pure (a, (s', q')) : m (α × (σ × τ))) := by
-  induction oa using OracleComp.inductionOn generalizing s q <;>
-    simp_all [QueryImpl.flattenStateT_apply]
+  simp only [bind_pure_comp]
+  exact PFunctor.Handler.Stateful.run_flatten impl.toHandler oa (s, q)
 
 /-- Output-only corollary of `simulateQ_flattenStateT_run`. -/
 theorem simulateQ_flattenStateT_run'
@@ -547,15 +544,9 @@ theorem map_run_simulateQ_eq_of_query_map_eq
       Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
     {α : Type u} (oa : OracleComp spec α) (s : σ₁) :
     Prod.map id proj <$> (simulateQ impl₁ oa).run s =
-      (simulateQ impl₂ oa).run (proj s) := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x =>
-      simp
-  | query_bind t oa ih =>
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind, map_bind]
-      rw [← hproj t s, bind_map_left]
-      exact bind_congr fun x => by simpa using ih x.1 x.2
+      (simulateQ impl₂ oa).run (proj s) :=
+  PFunctor.Handler.Stateful.run_map_eq_of_apply_map_eq impl₁.toHandler impl₂.toHandler
+    proj hproj oa s
 
 /-- `run'` projection corollary of `map_run_simulateQ_eq_of_query_map_eq`. -/
 theorem run'_simulateQ_eq_of_query_map_eq
@@ -568,10 +559,9 @@ theorem run'_simulateQ_eq_of_query_map_eq
     (hproj : ∀ t s,
       Prod.map id proj <$> (impl₁ t).run s = (impl₂ t).run (proj s))
     {α : Type u} (oa : OracleComp spec α) (s : σ₁) :
-    (simulateQ impl₁ oa).run' s = (simulateQ impl₂ oa).run' (proj s) := by
-  have hmap := congrArg (fun p => Prod.fst <$> p)
-    (map_run_simulateQ_eq_of_query_map_eq impl₁ impl₂ proj hproj oa s)
-  simpa [StateT.run'_eq, Functor.map_map, Function.comp_def] using hmap
+    (simulateQ impl₁ oa).run' s = (simulateQ impl₂ oa).run' (proj s) :=
+  PFunctor.Handler.Stateful.fst_map_run_eq_of_apply_map_eq impl₁.toHandler impl₂.toHandler
+    proj hproj oa s
 
 end OracleComp
 
