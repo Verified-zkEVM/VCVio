@@ -27,7 +27,7 @@ open GXMSS GXMSS.IntervalMerkle GXMSS.Interval GXMSS.Interval.Filler SyncSignatu
 open OracleSpec OracleComp
 
 /-- Active epochs three and four. -/
-def middle : Interval 3 := ⟨3, 4, by decide⟩
+def middle : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 4), by decide⟩
 
 def vector2 : Target .endpointVector middle := ⟨⟨(0, 2), by decide⟩, by decide⟩
 
@@ -49,11 +49,14 @@ example : targetIndex pair3 = 1 := by rw [targetIndex, pair_targets]; decide
 
 example : targetIndex vector2 = 0 := by rw [targetIndex, vector_targets]; decide
 
-example (f : Family) : targetList f (Interval.full 0) = [] := by simp
+/-- `simp` closes the goal at the full interval at a literal height, where it first normalises the
+`2 ^ 0` in the type of `⊤`; this fails if `targetList_full` stops matching there. -/
+example (f : Family) : targetList f (⊤ : NonemptyInterval (Fin (2 ^ 0))) = [] := by simp
 
 /-- With only the last epoch active, the pair nodes are `(1, 2)` and `(2, 0)`: the lower height
 comes first although its index is larger. -/
-example : (targetList .childPair (⟨7, 7, by decide⟩ : Interval 3)).map address =
+example :
+    (targetList .childPair (⟨(7, 7), by decide⟩ : NonemptyInterval (Fin (2 ^ 3)))).map address =
     [(1, 2), (2, 0)] := by
   rw [targetList_eq_of_pairwise_lt _ _
     [⟨⟨(1, 2), by decide⟩, by decide⟩, ⟨⟨(2, 0), by decide⟩, by decide⟩] (by decide) (by decide)]
@@ -79,9 +82,9 @@ def testHash : HashInstance Unit TestTweak TestInput Bool 3 1 1 where
   digestInput := ⟨TestInput.digest, by intro a b hab; cases hab; rfl⟩
   pairInput := ⟨TestInput.pair, by intro a b hab; cases hab; rfl⟩
   vectorInput := ⟨TestInput.vector, by intro a b hab; cases hab; rfl⟩
-  chainTweak := ⟨TestTweak.chain, by intro a b hab; cases hab; rfl⟩
-  treeTweak := ⟨TestTweak.tree, by intro a b hab; cases hab; rfl⟩
-  chain_ne_tree := by intro c t heq; cases heq
+  tweak := ⟨Sum.elim TestTweak.chain TestTweak.tree,
+    Function.Injective.sumElim (by intro a b hab; cases hab; rfl) (by intro a b hab; cases hab; rfl)
+      (by intro c t heq; cases heq)⟩
 
 def word : IncomparableEncoding.Codeword 1 2 := fun _ => 0
 
@@ -126,7 +129,7 @@ def expectedHistory : History (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) :=
 
 def expectedView (e : Fin 8) :
     ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 8) Bool (GXMSS.Signature Unit Bool 3 1) :=
-  ((GXMSS.Interval.keys testHash middle () starts fillers).1, (e, true, testSignature),
+  ((GXMSS.Interval.intervalKeys testHash middle () starts fillers).1, (e, true, testSignature),
     expectedHistory)
 
 /-- With retry budget zero every request is refused. The history keeps the first request at each
@@ -184,8 +187,9 @@ example : testHash.thf.eval () (tweak testHash pair0) (embed testHash .childPair
 
 /-- The bound for the forger above, for either family. -/
 example (f : Family) :
-    Pr{let p ← (GXMSS.Interval.scheme testHash testEncoding 0 middle).interactionWithSecretKey
-        (requests 0)}[
+    Pr{let p ←
+        (GXMSS.Interval.intervalScheme testHash testEncoding 0 middle).interactionWithSecretKey
+          (requests 0)}[
         openingEvent testHash testEncoding 0 middle f p.1.complete.seed p.1.fillers p.2 = true] ≤
       TweakableHash.SM_DT_UD_Advantage
           (udAdversary testHash testEncoding 0 middle (requests 0) f) +
@@ -194,11 +198,22 @@ example (f : Family) :
   prEvent_openingEvent_le_advantages testHash testEncoding 0 middle (requests 0) f
 
 example (f : Family) : TweakableHash.SM_DT_UD_Advantage
-    (udAdversary testHash testEncoding 0 (Interval.full 3) (requests 0) f) = 0 :=
+    (udAdversary testHash testEncoding 0 ⊤ (requests 0) f) = 0 :=
   udAdvantage_full testHash testEncoding 0 (requests 0) f
 
 example (f : Family) : TweakableHash.SM_DT_PRE_Advantage
-    (preAdversary testHash testEncoding 0 (Interval.full 3) (requests 0) f) = 0 :=
+    (preAdversary testHash testEncoding 0 ⊤ (requests 0) f) = 0 :=
   preAdvantage_full testHash testEncoding 0 (requests 0) f
+
+/-- On the full interval of height three `simp` finds no opening; these fail if
+`extractFillerOpening_full` or `openingEvent_full` stops matching after `simp` normalises the
+`2 ^ 3` in the type of `⊤`. -/
+example (f : Family) (fillers : Fillers (⊤ : NonemptyInterval (Fin (2 ^ 3))) Bool) :
+    extractFillerOpening testHash testEncoding 0 ⊤ f () fillers (expectedView 0) = none := by
+  simp
+
+example (f : Family) (fillers : Fillers (⊤ : NonemptyInterval (Fin (2 ^ 3))) Bool) :
+    openingEvent testHash testEncoding 0 ⊤ f () fillers (expectedView 0) = false := by
+  simp
 
 end GXMSS.IntervalFillerGamesTest

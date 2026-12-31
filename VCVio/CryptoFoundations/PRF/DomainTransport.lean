@@ -8,6 +8,7 @@ module
 public import VCVio.CryptoFoundations.PRF.QuerySimulation
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Compose
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
+public import VCVio.OracleComp.QueryTracking.RandomOracle.Observation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
 import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 
@@ -159,5 +160,36 @@ theorem functionQuery_bound_iff (f : D → E)
   rw [simulateQ_inputMap, isQueryBoundP_mapLens_iff _ (by
     rintro (n | d) <;> exact Function.surjective_id)]
   exact isQueryBoundP_congr_pred fun query => by cases query <;> rfl
+
+/-- Against the table `g`, a program with renamed inputs runs like the original program against
+`g ∘ f`, and each logged input is renamed. -/
+theorem run_withLogging_inputMap (f : D → E) (g : E → S)
+    (oa : OracleComp (PRFScheme.PRFOracleSpec D S) A) :
+    (simulateQ (unifSpec.passthrough +
+        ((QueryImpl.ofFn (spec := E →ₒ S) g).liftTarget ProbComp).withLogging)
+      (simulateQ (inputMap f) oa)).run =
+    (fun z => (z.1, z.2.map fun entry => ⟨f entry.1, entry.2⟩)) <$>
+      (simulateQ (unifSpec.passthrough +
+        ((QueryImpl.ofFn (spec := D →ₒ S) (g ∘ f)).liftTarget ProbComp).withLogging) oa).run := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => simp
+  | query_bind query next ih =>
+    rw [simulateQ_bind, simulateQ_bind, simulateQ_bind, WriterT.run_bind', WriterT.run_bind']
+    simp only [simulateQ_spec_query, ih]
+    cases query <;> simp [QueryImpl.passthrough_add, inputMap, PRFScheme.functionQuery]
+
+/-- Renaming inputs does not increase the number of distinct inputs that a program reads. -/
+theorem readsAtMost_inputMap [DecidableEq D] [DecidableEq E] {q : ℕ}
+    {oa : OracleComp (PRFScheme.PRFOracleSpec D S) A}
+    (h : ReadsAtMost (R := fun _ : D => S) q oa) (f : D → E) :
+    ReadsAtMost (R := fun _ : E => S) q (simulateQ (inputMap f) oa) := by
+  rw [readsAtMost_iff_log] at h ⊢
+  intro g z hz
+  rw [run_withLogging_inputMap, support_map] at hz
+  obtain ⟨y, hy, rfl⟩ := hz
+  refine le_trans ?_ (h _ y hy)
+  refine (congrArg Finset.card ?_).trans_le (Finset.card_image_le (f := f))
+  ext e
+  simp [freshKeysOfLog]
 
 end PRFScheme.DomainTransport

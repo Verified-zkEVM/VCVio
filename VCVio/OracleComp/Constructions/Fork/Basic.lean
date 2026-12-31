@@ -239,13 +239,13 @@ is `none` when the first run makes at most `n` queries with input `i`. -/
 
 private theorem splitAtValid_bind_complete_oracleComp [DecidableEq ι]
     (main : OracleComp spec α) (i : ι) (n : Nat) :
-    (Cursor.splitAtValid main i n >>= fun certified => Cursor.complete certified.1) =
+    (Cursor.splitAtValid main i n >>= fun certified => Cursor.complete certified.val) =
       Cursor.withPath main :=
   PFunctor.FreeM.Cursor.splitAtValid_bind_complete i main n
 
 private theorem splitAtValid_bind_completeFork_oracleComp [DecidableEq ι]
     (main : OracleComp spec α) (i : ι) (n : Nat) :
-    (Cursor.splitAtValid main i n >>= fun certified => Cursor.completeFork certified.1) =
+    (Cursor.splitAtValid main i n >>= fun certified => Cursor.completeFork certified.val) =
       PFunctor.FreeM.Cursor.locateAndForkAt (P := spec.toPFunctor) i main n :=
   (PFunctor.FreeM.Cursor.splitAtValid_bind_completeFork i main n).trans
     (PFunctor.FreeM.Cursor.forkAt_eq_locateAndForkAt i main n)
@@ -287,7 +287,7 @@ theorem prEvent_sq_le_observedForkPair [DecidableEq ι]
       Pr{let pair ← observedForkPair main i n observe}[pair = some (some value, some value)] := by
   let source := Cursor.splitAtValid main i n
   let kernel := fun certified : {split : PFunctor.FreeM.Cursor.Split i main n // split.Valid} ↦
-    (observe ∘ PFunctor.FreeM.output main) <$> Cursor.complete certified.1
+    (observe ∘ PFunctor.FreeM.output main) <$> Cursor.complete certified.val
   have hprogram : observe <$> main = source >>= kernel := by
     simp only [source, kernel, ← map_bind, splitAtValid_bind_complete_oracleComp]
     calc
@@ -303,7 +303,7 @@ theorem prEvent_sq_le_observedForkPair [DecidableEq ι]
     (observe (PFunctor.FreeM.output main view.firstPath),
       observe (PFunctor.FreeM.output main view.secondPath))
   have hfork : observedForkPair main i n observe =
-      source >>= fun certified ↦ Option.map observeView <$> Cursor.completeFork certified.1 := by
+      source >>= fun certified ↦ Option.map observeView <$> Cursor.completeFork certified.val := by
     unfold observedForkPair
     rw [← splitAtValid_bind_completeFork_oracleComp, map_bind]
   rw [hfork]

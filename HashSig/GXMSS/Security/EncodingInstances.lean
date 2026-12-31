@@ -51,20 +51,20 @@ theorem strong_unforgeability_bound_of_bridge
         (GXMSS.scheme hash bridge.enc K) ProbCompRuntime.probComp adv ≤
       reductionBound h w v
         (SM_DT_TCR_Advantage
-          (merkleTargetCollisionAdversary hash bridge.enc K (Interval.full h) adv))
+          (merkleTargetCollisionAdversary hash bridge.enc K ⊤ adv))
         (SM_DT_RTCR_Advantage
-          (encodingHashTargetCollisionReduction hash bridge qs K (Interval.full h) adv))
+          (encodingHashTargetCollisionReduction hash bridge qs K ⊤ adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
-            hash bridge.enc K (Interval.full h) adv))
+            hash bridge.enc K ⊤ adv))
         (SM_DT_TCR_Advantage
-          (chainCutTargetCollisionReduction hash bridge.enc K (Interval.full h) adv))
+          (chainCutTargetCollisionReduction hash bridge.enc K ⊤ adv))
         (SM_DT_UD_Advantage
-          (chainUndetectabilityReduction hash bridge.enc K (Interval.full h) hv hw adv))
+          (chainUndetectabilityReduction hash bridge.enc K ⊤ hv hw adv))
         (SM_DT_PRE_Advantage
-          (chainPreimageReduction hash bridge.enc K (Interval.full h) hv hw adv)) := by
+          (chainPreimageReduction hash bridge.enc K ⊤ hv hw adv)) := by
   have hencoding := encodingTargetCollisionAdvantage_le_hash
-    hash bridge hseed qs K (Interval.full h) adv
+    hash bridge hseed qs K ⊤ adv
   have hbase := (GXMSS.Unforgeability.strong_unforgeability_reduction_bound
     hash bridge.enc K qs hv hw hnonmax adv) hqueries
   unfold reductionBound at hbase ⊢
@@ -92,18 +92,18 @@ theorem strong_unforgeability_bound_of_bridge_of_two_codewords
         (GXMSS.scheme hash bridge.enc K) ProbCompRuntime.probComp adv ≤
       reductionBound h w v
         (SM_DT_TCR_Advantage
-          (merkleTargetCollisionAdversary hash bridge.enc K (Interval.full h) adv))
+          (merkleTargetCollisionAdversary hash bridge.enc K ⊤ adv))
         (SM_DT_RTCR_Advantage
-          (encodingHashTargetCollisionReduction hash bridge qs K (Interval.full h) adv))
+          (encodingHashTargetCollisionReduction hash bridge qs K ⊤ adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
-            hash bridge.enc K (Interval.full h) adv))
+            hash bridge.enc K ⊤ adv))
         (SM_DT_TCR_Advantage
-          (chainCutTargetCollisionReduction hash bridge.enc K (Interval.full h) adv))
+          (chainCutTargetCollisionReduction hash bridge.enc K ⊤ adv))
         (SM_DT_UD_Advantage
-          (chainUndetectabilityReduction hash bridge.enc K (Interval.full h) hv hw adv))
+          (chainUndetectabilityReduction hash bridge.enc K ⊤ hv hw adv))
         (SM_DT_PRE_Advantage
-          (chainPreimageReduction hash bridge.enc K (Interval.full h) hv hw adv)) := by
+          (chainPreimageReduction hash bridge.enc K ⊤ hv hw adv)) := by
   intro hv hw
   exact strong_unforgeability_bound_of_bridge hash bridge hseed K qs hv hw
     (bridge.enc.noMaximumOutput_of_two_codewords htwo) adv hqueries
@@ -127,21 +127,21 @@ theorem winternitz_strong_unforgeability_bound
       reductionBound h w (n₀ + Winternitz.checksumWidth n₀ w)
         (SM_DT_TCR_Advantage
           (merkleTargetCollisionAdversary hash (Winternitz.encoding params) K
-            (Interval.full h) adv))
+            ⊤ adv))
         (SM_DT_RTCR_Advantage
           (encodingHashTargetCollisionReduction hash (Winternitz.bridge params hEpoch)
-            qs K (Interval.full h) adv))
+            qs K ⊤ adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
-            hash (Winternitz.encoding params) K (Interval.full h) adv))
+            hash (Winternitz.encoding params) K ⊤ adv))
         (SM_DT_TCR_Advantage
           (chainCutTargetCollisionReduction
-            hash (Winternitz.encoding params) K (Interval.full h) adv))
+            hash (Winternitz.encoding params) K ⊤ adv))
         (SM_DT_UD_Advantage
-          (chainUndetectabilityReduction hash (Winternitz.encoding params) K (Interval.full h)
+          (chainUndetectabilityReduction hash (Winternitz.encoding params) K ⊤
             (Nat.add_pos_left hn _) hw adv))
         (SM_DT_PRE_Advantage
-          (chainPreimageReduction hash (Winternitz.encoding params) K (Interval.full h)
+          (chainPreimageReduction hash (Winternitz.encoding params) K ⊤
             (Nat.add_pos_left hn _) hw adv)) := by
   intro hqueries
   exact strong_unforgeability_bound_of_bridge_of_two_codewords hash
@@ -180,22 +180,22 @@ theorem target_sum_strong_unforgeability_bound
       reductionBound h w v
         (SM_DT_TCR_Advantage
           (merkleTargetCollisionAdversary
-            hash (TargetSum.encoding params) K (Interval.full h) adv))
+            hash (TargetSum.encoding params) K ⊤ adv))
         (SM_DT_RTCR_Advantage
           (encodingHashTargetCollisionReduction hash (TargetSum.bridge params hEpoch)
-            qs K (Interval.full h) adv))
+            qs K ⊤ adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
-            hash (TargetSum.encoding params) K (Interval.full h) adv))
+            hash (TargetSum.encoding params) K ⊤ adv))
         (SM_DT_TCR_Advantage
           (chainCutTargetCollisionReduction
-            hash (TargetSum.encoding params) K (Interval.full h) adv))
+            hash (TargetSum.encoding params) K ⊤ adv))
         (SM_DT_UD_Advantage
           (chainUndetectabilityReduction
-            hash (TargetSum.encoding params) K (Interval.full h) hv hw adv))
+            hash (TargetSum.encoding params) K ⊤ hv hw adv))
         (SM_DT_PRE_Advantage
           (chainPreimageReduction
-            hash (TargetSum.encoding params) K (Interval.full h) hv hw adv)) := by
+            hash (TargetSum.encoding params) K ⊤ hv hw adv)) := by
   intro hqueries
   exact strong_unforgeability_bound_of_bridge_of_two_codewords hash
     (TargetSum.bridge params hEpoch)
@@ -220,21 +220,21 @@ theorem target_sum_strong_unforgeability_bound_of_target_ne_max
         (GXMSS.scheme hash (TargetSum.encoding params) K) ProbCompRuntime.probComp adv ≤
       reductionBound h w v
         (SM_DT_TCR_Advantage
-          (merkleTargetCollisionAdversary hash (TargetSum.encoding params) K (Interval.full h) adv))
+          (merkleTargetCollisionAdversary hash (TargetSum.encoding params) K ⊤ adv))
         (SM_DT_RTCR_Advantage
           (encodingHashTargetCollisionReduction hash (TargetSum.bridge params hEpoch)
-            qs K (Interval.full h) adv))
+            qs K ⊤ adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
-            hash (TargetSum.encoding params) K (Interval.full h) adv))
+            hash (TargetSum.encoding params) K ⊤ adv))
         (SM_DT_TCR_Advantage
           (chainCutTargetCollisionReduction
-            hash (TargetSum.encoding params) K (Interval.full h) adv))
+            hash (TargetSum.encoding params) K ⊤ adv))
         (SM_DT_UD_Advantage
-          (chainUndetectabilityReduction hash (TargetSum.encoding params) K (Interval.full h)
+          (chainUndetectabilityReduction hash (TargetSum.encoding params) K ⊤
             hv hw adv))
         (SM_DT_PRE_Advantage
-          (chainPreimageReduction hash (TargetSum.encoding params) K (Interval.full h)
+          (chainPreimageReduction hash (TargetSum.encoding params) K ⊤
             hv hw adv)) := by
   exact strong_unforgeability_bound_of_bridge hash (TargetSum.bridge params hEpoch) hseed K qs
     hv hw (TargetSum.noMaximumOutput_of_target_ne_max params htarget) adv
@@ -257,21 +257,21 @@ theorem target_sum_strong_unforgeability_bound_of_small_target
         (GXMSS.scheme hash (TargetSum.encoding params) K) ProbCompRuntime.probComp adv ≤
       reductionBound h w v
         (SM_DT_TCR_Advantage
-          (merkleTargetCollisionAdversary hash (TargetSum.encoding params) K (Interval.full h) adv))
+          (merkleTargetCollisionAdversary hash (TargetSum.encoding params) K ⊤ adv))
         (SM_DT_RTCR_Advantage
           (encodingHashTargetCollisionReduction hash (TargetSum.bridge params hEpoch)
-            qs K (Interval.full h) adv))
+            qs K ⊤ adv))
         (SM_DT_TCR_Advantage
           (sameMessageRandomizerChainTargetCollisionReduction
-            hash (TargetSum.encoding params) K (Interval.full h) adv))
+            hash (TargetSum.encoding params) K ⊤ adv))
         (SM_DT_TCR_Advantage
           (chainCutTargetCollisionReduction
-            hash (TargetSum.encoding params) K (Interval.full h) adv))
+            hash (TargetSum.encoding params) K ⊤ adv))
         (SM_DT_UD_Advantage
-          (chainUndetectabilityReduction hash (TargetSum.encoding params) K (Interval.full h)
+          (chainUndetectabilityReduction hash (TargetSum.encoding params) K ⊤
             (by omega : 0 < v) hw adv))
         (SM_DT_PRE_Advantage
-          (chainPreimageReduction hash (TargetSum.encoding params) K (Interval.full h)
+          (chainPreimageReduction hash (TargetSum.encoding params) K ⊤
             (by omega : 0 < v) hw adv)) := by
   exact target_sum_strong_unforgeability_bound hash params hEpoch hseed K qs
     (TargetSum.acceptedCount_two_le_of_small_target v w target hv htarget hfit) adv

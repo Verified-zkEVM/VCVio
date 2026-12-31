@@ -48,6 +48,7 @@ theorem setup_finish_bound :
       pure b)
     (by
       intro k
+      rw [isQueryBoundP_def]
       cases k <;> refine ⟨?_, fun _ => ⟨?_, fun _ => trivial⟩⟩
       all_goals first | exact Or.inr Nat.zero_lt_one | exact Or.inl Bool.false_ne_true)
     (do

@@ -222,7 +222,7 @@ example (pkSeed : (approvedPrimitives .SLHDSA_SHAKE_128s).core.PkSeed)
 
 /-- At every FIPS 205 parameter set no derivation key is a node key. -/
 example (ps : FipsParameterSet) (k : PrfKey (vp := ps.validatedParams) (approvedPrimitives ps).core)
-    (κ : NodeKey (vp := ps.validatedParams) (approvedPrimitives ps).core) : k.1 ≠ κ.1 :=
+    (κ : NodeKey (vp := ps.validatedParams) (approvedPrimitives ps).core) : k.val ≠ κ.val :=
   prfKey_val_ne_nodeKey_val _ (keySeparated_approvedPrimitives ps) k κ
 
 /-- At every FIPS 205 parameter set the points of the graph are injective at every length. -/

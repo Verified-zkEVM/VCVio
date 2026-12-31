@@ -40,13 +40,11 @@ theorem forall₂_filterMap_of_forall₂ {f : α → Option β} {R : β → γ �
 /-- Pointwise-ordered natural-number lists with equal sums are equal. -/
 theorem Forall₂.eq_of_sum_eq {xs ys : List ℕ}
     (hle : Forall₂ (· ≤ ·) xs ys) (hsum : xs.sum = ys.sum) : xs = ys := by
-  match xs, ys, hle with
-  | [], [], .nil => rfl
-  | a :: as, b :: bs, .cons hd htl =>
-    simp only [List.sum_cons] at hsum
-    have hsumLE : as.sum ≤ bs.sum := htl.sum_le_sum
-    obtain rfl : a = b := by omega
-    rw [Forall₂.eq_of_sum_eq htl (by omega)]
+  induction hle with
+  | nil => rfl
+  | cons _ htl ih =>
+    have := htl.sum_le_sum
+    grind
 
 end List
 
@@ -58,9 +56,6 @@ variable {α β : Type*}
 `n` exactly when each read value is related to the vector's entry at the same index. -/
 theorem forall₂_map_range_toList_iff {R : α → β → Prop} {n : ℕ} {f : ℕ → α} {v : Vector β n} :
     List.Forall₂ R ((List.range n).map f) v.toList ↔ ∀ i : Fin n, R (f i) v[i] := by
-  rw [List.forall₂_iff_get]
-  simp only [List.length_map, List.length_range, Vector.length_toList, List.get_eq_getElem,
-    List.getElem_map, List.getElem_range, Vector.getElem_toList, true_and]
-  exact ⟨fun h i ↦ h i i.isLt i.isLt, fun h i hi _ ↦ h ⟨i, hi⟩⟩
+  simp [List.forall₂_iff_get, Fin.forall_iff]
 
 end Vector

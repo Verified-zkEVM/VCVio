@@ -196,15 +196,15 @@ lemma prEvent_commit_hit_le (pk : Stmt) (sk : Wit) {ε : ℝ}
   have h_sum_le : ∑ w ∈ S, Pr{let x ← commitDist}[x = w] ≤ ∑ w ∈ S, ENNReal.ofReal ε :=
     Finset.sum_le_sum fun w _ => hGuess w
   have h_card_le : (S.card : ℝ≥0∞) ≤ QueryCache.enncard c := by
-    have hex : ∀ w : ↑(S : Set Commit), ∃ v : Chal, c (msg, w.1) = some v := fun w =>
-      Option.ne_none_iff_exists'.mp ((Finset.mem_filter.mp w.2).2)
+    have hex : ∀ w : ↑(S : Set Commit), ∃ v : Chal, c (msg, w.val) = some v := fun w =>
+      Option.ne_none_iff_exists'.mp ((Finset.mem_filter.mp w.property).2)
     let cacheEntryOfHit : ↑(S : Set Commit) → c.toSet := fun w =>
-      ⟨⟨(msg, w.1), Classical.choose (hex w)⟩, Classical.choose_spec (hex w)⟩
+      ⟨⟨(msg, w.val), Classical.choose (hex w)⟩, Classical.choose_spec (hex w)⟩
     have h_inj : Function.Injective cacheEntryOfHit := by
       intro w₁ w₂ h
       apply Subtype.ext
-      have hdomain : ((msg, w₁.1) : M × Commit) = (msg, w₂.1) :=
-        congrArg (fun x : c.toSet => x.1.1) h
+      have hdomain : ((msg, w₁.val) : M × Commit) = (msg, w₂.val) :=
+        congrArg (fun x : c.toSet => x.val.1) h
       exact congrArg Prod.snd hdomain
     have henc : (S : Set Commit).encard ≤ c.toSet.encard := by
       simpa using Function.Embedding.encard_le ⟨cacheEntryOfHit, h_inj⟩

@@ -8,7 +8,7 @@ module
 public import VCVio.OracleComp.Coercions.Add.Basic
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 public import VCVio.OracleComp.SimSemantics.QueryImpl.Compose
-public import PolyFun.PFunctor.Handler.Stateful
+public import PolyFun.PFunctor.Handler.Stateful.Link
 public import PolyFun.PFunctor.Lens.State
 
 /-!
@@ -302,6 +302,15 @@ def link (outer : QueryImpl.Stateful M E σ₁) (inner : QueryImpl.Stateful I M 
     QueryImpl.Stateful I E (σ₁ × σ₂) :=
   outer.linkWith (Frame.prod σ₁ σ₂) inner
 
+/-- Transporting private state is the generic handler state equivalence. -/
+theorem toHandler_transportState (h : QueryImpl.Stateful I E σ) (φ : σ ≃ σ') :
+    (h.transportState φ).toHandler = h.toHandler.stateCongr φ := rfl
+
+/-- The product frame links the two handlers in the same order as PolyFun. -/
+theorem toHandler_link (outer : QueryImpl.Stateful M E σ₁)
+    (inner : QueryImpl.Stateful I M σ₂) :
+    (outer.link inner).toHandler = outer.toHandler.link inner.toHandler := rfl
+
 /-- One query of `outer.link inner` from `(s₁, s₂)` runs the query of `outer` from `s₁`, answers
 its imports with `inner` from `s₂`, and pairs the two final states. -/
 lemma link_impl_apply_run (outer : QueryImpl.Stateful M E σ₁)
@@ -339,7 +348,7 @@ theorem simulateQ_link_run {α : Type v}
     (simulateQ (outer.link inner) A).run (s₁, s₂) =
       (Frame.prod σ₁ σ₂).linkReshape (s₁, s₂) <$>
         (simulateQ inner ((simulateQ outer A).run s₁)).run s₂ :=
-  simulateQ_linkWith_run (Frame.prod σ₁ σ₂) outer inner A (s₁, s₂)
+  PFunctor.Handler.Stateful.run_link outer.toHandler inner.toHandler A s₁ s₂
 
 /-- Absorb a stateful outer handler and starting state into the client
 computation. -/

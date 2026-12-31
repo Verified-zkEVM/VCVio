@@ -685,7 +685,7 @@ private theorem shared_fresh_candidate_zero (pk : PublicKeyCore core)
     leftClass leftPos fresh leftNotFired z hz
   have rightBound := fresh_candidate_pointwise core pk kappa L hs second rightR M
     rightClass rightPos fresh rightNotFired z hz
-  apply le_zero_iff.mp
+  apply nonpos_iff_eq_zero.mp
   change potential core pk kappa L first z.2 * potential core pk kappa L second z.2 ≤ 0
   have bound := mul_le_mul' leftBound rightBound
   have zero : ({leftR} : Set core.Y).indicator (fun _ => (1 : ℝ≥0∞)) z.1 *

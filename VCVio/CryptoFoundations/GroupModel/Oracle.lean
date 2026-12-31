@@ -51,10 +51,7 @@ abbrev Tbl (V : S → Type) := (s : S) → List (V s)
 theorem mapTbl_append [DecidableEq S] (φ : (s : S) → V s → W s) (tbl : Tbl V) (s : S) (v : V s) :
     mapTbl φ (append tbl s v) = append (mapTbl φ tbl) s (φ s v) := by
   funext t
-  by_cases h : t = s
-  · subst h
-    simp [mapTbl, append]
-  · simp [mapTbl, append, Function.update_of_ne h]
+  obtain rfl | h := eq_or_ne t s <;> simp [mapTbl, append, *]
 
 /-- Linear maps commute with lookup, including its zero default. -/
 theorem lookup_mapTbl [CommSemiring F]
@@ -77,10 +74,7 @@ theorem Tbl.Extends.trans {tbl₁ tbl₂ tbl₃ : Tbl V} (h₁₂ : Tbl.Extends 
 theorem extends_append [DecidableEq S] (tbl : Tbl V) (s : S) (v : V s) :
     Tbl.Extends tbl (append tbl s v) := by
   intro t
-  by_cases h : t = s
-  · subst h
-    simp [append]
-  · simp [append, Function.update_of_ne h]
+  obtain rfl | h := eq_or_ne t s <;> simp [append, *]
 
 /-- A lookup at or past the end of its sort's table returns zero. -/
 theorem lookup_eq_zero [∀ s, Zero (V s)] (tbl : Tbl V) (s : S) (h : Handle)

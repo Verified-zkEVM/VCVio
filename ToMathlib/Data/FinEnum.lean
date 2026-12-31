@@ -43,13 +43,10 @@ theorem List.mem_sym {α : Type u} :
       classical
       rw [List.sym, List.mem_append]
       by_cases hx : x ∈ z
-      · refine Or.inl (List.mem_map.mpr ⟨z.erase x hx, ?_, Sym.cons_erase hx⟩)
-        exact List.mem_sym fun a ha =>
-          h a (by rw [← Sym.cons_erase hx]; exact Sym.mem_cons.mpr (Or.inr ha))
-      · refine Or.inr (List.mem_sym fun a ha => ?_)
-        rcases List.mem_cons.mp (h a ha) with rfl | ha'
-        · exact absurd ha hx
-        · exact ha'
+      · obtain ⟨z, rfl⟩ := Sym.exists_cons_of_mem hx
+        exact .inl (List.mem_map_of_mem (List.mem_sym fun a ha => h a (Sym.mem_cons_of_mem ha)))
+      · exact .inr (List.mem_sym fun a ha =>
+          (List.mem_cons.mp (h a ha)).resolve_left fun hax => hx (hax ▸ ha))
 
 /-- `Bool` enumerated as `[true, false]`. -/
 instance : FinEnum Bool := .ofList [true, false] (by decide)

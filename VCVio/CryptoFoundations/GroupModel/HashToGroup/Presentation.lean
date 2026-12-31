@@ -55,8 +55,7 @@ theorem toExplained_programmed_transport [DecidableEq Label] [CommSemiring F]
       z.1.1.value.groups () := by
   have hp : (z.1.1, z.2) ∈ support (runProgramWithCoins B sample
       ((toExplained A enc).main ⟨(), fun _ => st.2.map (Fintype.linearCombination F B)⟩) st) := by
-    rw [runProgramWithCoins, ← runGameWithCoins_run]
-    rw [support_map]
+    rw [runProgramWithCoins, ← runGameWithCoins_run, support_map]
     exact ⟨z, hz, rfl⟩
   exact runProgramWithCoins_transport B sample _ st ((toExplained A enc).algebraic _) _ hp
 

@@ -56,7 +56,6 @@ open SLHDSA.Security.CanonicalGames SLHDSA.DigestTransport
 open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.Bridge.SharedExperiment.Native
-set_option maxHeartbeats 180000 in
 -- The source settlement retains the real typed replay and all raw signing replies.
 /-- A non-aborted winning wire transcript has settled typed replays and undrawn hidden cells. -/
 theorem native_nonabort_winning_settled

@@ -214,33 +214,6 @@ theorem fixedTableLoggedRun_hashQuery [DecidableEq D]
   letI : MeasurableSpace ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
   ∫⁻ z, freshQueryCharge error z.1.2 ∂𝒟[randomOracleLoggedRun oa]
 
-/-- Logging the queries of a stateful handler beside passed-through imports and dropping the log
-gives the unlogged run. -/
-theorem map_run_simulateQ_passthrough_add_withLogging {ν ι σ : Type} {I : OracleSpec ν}
-    {spec : OracleSpec ι} (impl : QueryImpl spec (StateT σ (OracleComp I)))
-    (program : OracleComp (I + spec) α) (state : σ) :
-    (fun z : (α × QueryLog spec) × σ => (z.1.1, z.2)) <$>
-      ((simulateQ (I.passthrough + impl.withLogging) program).run).run state =
-      (simulateQ (I.passthrough + impl) program).run state := by
-  let base := (QueryImpl.id' I).liftTarget (StateT σ (OracleComp I)) + impl
-  let trace (t : (I + spec).Domain) (v : (I + spec).Range t) : QueryLog spec :=
-    match t with
-    | .inl _ => []
-    | .inr q => [⟨q, v⟩]
-  have h : I.passthrough + impl.withLogging = base.withTraceAppend trace := by
-    apply QueryImpl.ext
-    rintro (n | q)
-    · simp only [base, QueryImpl.add_apply_inl, QueryImpl.withTraceAppend_apply]
-      simp [trace, QueryImpl.liftTarget_apply]
-      rfl
-    · change impl.withLogging q = base.withTraceAppend trace (.inr q)
-      rw [QueryImpl.withLogging_apply, QueryImpl.withTraceAppend_apply]
-      rfl
-  rw [h]
-  have hmap := congrArg (fun x : StateT σ (OracleComp I) α => x.run state)
-    (base.fst_map_run_withTraceAppend trace program)
-  exact (StateT.run_map _ _ _).symm.trans hmap
-
 /-- Forgetting the ordered log recovers the existing random-oracle-model execution, including
 its returned output and final cache. -/
 theorem randomOracleLoggedRun_project [DecidableEq D]
@@ -250,6 +223,19 @@ theorem randomOracleLoggedRun_project [DecidableEq D]
     (fun z => (z.1.1, z.2)) <$> randomOracleLoggedRun oa cache =
       (simulateQ (ofFn R).romImpl oa).run cache :=
   map_run_simulateQ_passthrough_add_withLogging (ofFn R).randomOracle oa cache
+
+/-- A key is cached at the end of a random-oracle run exactly when it was cached at the start or
+appears in the log. -/
+theorem cache_ne_none_iff_of_mem_support_randomOracleLoggedRun [DecidableEq D]
+    [∀ d, SampleableType (R d)]
+    {program : OracleComp (unifSpec + ofFn R) α} {cache : (ofFn R).QueryCache}
+    {z : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache}
+    (hz : z ∈ support (randomOracleLoggedRun program cache)) (q : D) :
+    z.2 q ≠ none ↔ cache q ≠ none ∨ q ∈ freshKeysOfLog z.1.2 := by
+  have h := QueryImpl.isCached_of_mem_support_run_withCaching_withLogging _ program cache hz q
+  rw [Bool.eq_iff_iff] at h
+  simpa [QueryCache.isCached, Option.isSome_iff_ne_none,
+    QueryLog.wasQueried_eq_decide_mem_map_fst, freshKeysOfLog] using h
 
 /-- A key cached at the end of a fixed-table run was cached at the start or appears in the log. -/
 theorem cache_ne_none_or_mem_freshKeysOfLog_of_mem_support_fixedTableLoggedRun [DecidableEq D]

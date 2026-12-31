@@ -192,6 +192,21 @@ whole programs. `multipleBad_bad_le_sessionCollisionBound` takes a point-mass bo
 `Pr{let n ← $ᵗ Nonce}[n = nonce]` on the nonce sampler and bounds the measure of the final Boolean
 collision observation.
 
+## Fischlin honest acceptance
+
+For a perfectly complete underlying protocol, use
+[`Fischlin.acceptance_eq_massThrough`](../../VCVio/CryptoFoundations/Fischlin/Score.lean)
+for the exact acceptance probability of the key generation, signing and verification game.
+In the uniform-search model a repetition contributes the minimum of `t` independent
+`b`-bit scores, where `t` is the number of challenges. Subtracting adjacent tail
+probabilities gives its mass function. Multiply the score polynomials for the repetitions
+and sum coefficients through the inclusive cutoff `S`.
+
+[The one-bit example](../../VCVioTest/FischlinScore.lean) has two challenges, two
+repetitions and cutoff one. Each repetition scores one with probability one quarter.
+The only rejecting pair scores one twice, giving rejection probability `1/16`.
+The union bound `completenessError` gives `1/2` at those parameters.
+
 ## Fischlin extraction and log inspections
 
 `VCVio/CryptoFoundations/Fischlin/ExtractionGuarantee.lean` retains the actual verifier verdict
@@ -262,6 +277,16 @@ resampling between phases accepts with probability `1/2`. Clearing memoization w
 keeping the same underlying fixed hash function still accepts, as
 `reset_same_table_accepts` proves. This distinguishes a representation change from a
 change to the oracle's stateful behavior.
+
+The last section runs the game in the random oracle model through
+`MerkleTreeMultiExtractability.extractabilityInnerOfCoins`. A fair coin, drawn before the game,
+decides whether the adversary makes the late query and opens its claim. The recorded checkpoint is
+the same on both sides of the coin. The frozen-checkpoint failure and the drift are `1/4`
+(`coinGame_publicFailure`, `coinGame_drift`), and the terminal-log observer still reports zero
+(`coinGame_lateFailure`). `coinGame_strongBound` applies
+`MerkleTreeMultiExtractability.anyCheckpointDisagreement_romImpl_bound_of_coins` with a budget of
+one Merkle query; the coin draw is not charged. With two digests that bound is `3`, and
+`VCVioTest/MerkleCheckpoints.lean` has the same game with 32-bit digests, where it is `6 / 2 ^ 32`.
 
 ## Bounded Schnorr transform guarantees
 

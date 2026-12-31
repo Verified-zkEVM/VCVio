@@ -216,13 +216,8 @@ theorem Balanced.evalDistEq_run'_shared [Finite A] [Finite B] [DecidableEq A] [D
     (simulateQ (B →ₒ S).romImpl (p.mapLens (sharedLens address field))).run' ∅ =ᵈ
       (simulateQ (A →ₒ R).romImpl p).run' ∅ := by
   let : MeasurableSpace X := ⊤
-  have project (f : A → R) :
-      (fun z => z.1.1) <$> fixedTableLoggedRun (R := fun _ => R) p f ∅ =
-        simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn f)) p := by
-    simpa only [completeTable_empty] using
-      fixedTableLoggedRun_completeTable_project (R := fun _ => R) p ∅ f
-  have hrun := (h.agreeOnRestrictions.loggedRun hp).map (fun z => z.1.1)
-  simp only [map_bind, bind_map_left, project] at hrun
+  have hrun := h.agreeOnRestrictions.simulateQ hp
+  rw [bind_map_left] at hrun
   refine (EvalDistEq.of_evalDist_eq (evalDist_simulateQ_romImpl_run'_eq_completeTable
     (p.mapLens (sharedLens address field)) ∅)).trans ?_
   refine EvalDistEq.trans ?_ (EvalDistEq.of_evalDist_eq
