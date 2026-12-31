@@ -17,7 +17,8 @@ VCVio's `OracleComp` programs, compiled down to Foxglove's free Bernoulli monad,
 Foxglove's weakest precondition and its rules apply to them.
 
 * `OracleBernoulliInterpretable`: an oracle spec whose queries are answered by coin flips, with
-  `unifSpec` answered by rejection sampling (`Interp.split`).
+  `unifSpec` and `probSpec` answered by rejection sampling (`Interp.split`).  The instance for
+  `coinSpec` is scoped, in `CoinSpec.lean`.
 * `bernoulliImpl`: the handler answering each query by its coin-flip program, and `interp`,
   the compilation `simulateQ (bernoulliImpl spec)`, a monad morphism
   (`LawfulBernoulliInterpretable`).
@@ -43,6 +44,11 @@ biased coins.  At each step it either selects the current value or advances to t
 it finishes within `n` flips. -/
 instance : OracleBernoulliInterpretable unifSpec where
   interp_op := split
+
+/-- `probSpec.query (n, m)` is answered by `split m`, uniform on `Fin (m + 1)`.  The first
+component is unused, as in `probSpec` itself. -/
+instance : OracleBernoulliInterpretable probSpec where
+  interp_op q := split q.2
 
 open OracleBernoulliInterpretable in
 /-- A query to a sum of specs is answered by the summand it belongs to. -/
