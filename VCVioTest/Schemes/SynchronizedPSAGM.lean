@@ -16,7 +16,8 @@ Multiplication is the pairing and both generators are one. The tests check:
   placed before the honest key, with and without its share;
 - that two signatures in one period interpolate a fresh valid aggregate, and that the experiment
   itself rejects the attacker for its repeated period;
-- the weighted gap, the forgetful map, and the x- and y-reductions on a fixed adversary;
+- the weighted gap, the forgetful map, and the x-, y- and hash reductions on fixed adversaries,
+  the y-reduction also where its denominator is nonzero;
 - the bound, with natural-number periods.
 -/
 
@@ -194,6 +195,38 @@ theorem xReduction_explicit_run :
   refine ⟨0, by simp, 71, by simp, ?_⟩
   symm
   exact (div_eq_iff (by decide : (71 : ZMod 101) ≠ 0)).2 (by decide)
+
+/-- The generator fixture on message scalar one. -/
+@[expose] def generatorForgeryOne :
+    AlgebraicAdversary (ZMod 101) ℕ (ZMod 101) (ZMod 101)
+      (LinearMap.mul (ZMod 101) (ZMod 101)) 1 1 where
+  main input := pure (Explained.ofVectors input.groups ((23, 1), ([], [])) (fun s => match s with
+    | false => [fun i => if i.val = 0 then 1 else 0]
+    | true => []))
+  algebraic _ := Explained.valid_ofVectors _ _ _
+
+/-- With message scalar one the y-reduction's denominator `ρ · m - D'` is the target-period
+exponent `ρ`, so on this fixture it returns `(1 - x ρ) / ρ` whatever the challenge. -/
+theorem yReduction_generatorOne :
+    yReduction generatorForgeryOne 1 7 1 7 = (do
+      let x ← ($ᵗ (ZMod 101) : ProbComp _)
+      let ρ ← $ᵗ (ZMod 101)
+      return (1 - x * ρ) / ρ) := by
+  simp [yReduction, reductionRun, generatorForgeryOne, indexedWeightedExtractionProgram,
+    Explained.ofVectors, AGM.initialInput, sourceInputs, coefficients, evaluate,
+    terms, weightedQuery, offset, QueryImpl.simulateQ_add_liftM_right]
+
+/-- With no signing queries the hash reduction reads the target period's table pair `(a, b)` and
+returns `-b / a`, whatever the challenge. Its first two uniform samples are the secret keys. -/
+theorem hashReduction_generator (X Y : ZMod 101) :
+    hashReduction generatorForgery 1 X 1 Y = (do
+      let _x ← ($ᵗ (ZMod 101) : ProbComp _)
+      let _y ← ($ᵗ (ZMod 101) : ProbComp _)
+      let r ← $ᵗ (ZMod 101 × ZMod 101)
+      return -r.2 / r.1) := by
+  simp [hashReduction, reductionRun, indexedWeightedExtractionProgram, hashQuotient,
+    generatorForgery, evaluate, terms,
+    weightedQuery, QueryImpl.simulateQ_add_liftM_right]
 
 /-- The main certified-key bound instantiates over the test field with an infinite period type. -/
 theorem generatorForgery_unforgeable_bound :

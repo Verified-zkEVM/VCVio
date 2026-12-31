@@ -14,6 +14,9 @@ import VCVio.OracleComp.EvalDist.Measure
 The canonical discrete `ProbComp` runtime gives every reachable key positive probability and
 preserves total key-generation mass. These facts transport per-key correctness to the joint
 experiment. Arbitrary probability runtimes require separate sampling and generated-key laws.
+
+A signer that maps a computation returning `Option α` has the success mass of that computation
+returning `some`, when verification accepts every value it can return.
 -/
 
 public section
@@ -48,17 +51,28 @@ theorem Complete.mono {alg : SyncSignatureAlg m M PK SK S E}
 theorem complete_zero_iff (alg : SyncSignatureAlg m M PK SK S E)
     (runtime : ProbCompRuntime m) :
     alg.Complete runtime 0 ↔ ∀ ep msg, alg.jointSuccessMass runtime ep msg = 1 := by
-  constructor
-  · intro h ep msg
-    exact le_antisymm (alg.jointSuccessMass_le_one runtime ep msg) (by simpa using h ep msg)
-  · intro h ep msg
-    simpa using (h ep msg).ge
+  simp only [Complete, tsub_zero, (alg.jointSuccessMass_le_one runtime _ _).ge_iff_eq]
 
 /-- In the canonical discrete runtime, generated keys are exactly reachable keys. -/
 theorem generated_probComp_iff_mem_support (alg : SyncSignatureAlg ProbComp M PK SK S E)
     (ks : PK × SK) :
     alg.Generated ProbCompRuntime.probComp ks ↔ ks ∈ support alg.keygen := by
   simp [Generated, ProbCompRuntime.probComp_evalDist, prEvent_pos_iff]
+
+/-- If signing maps `f` over the result of `oa`, and verification accepts `f a` for every `some a`
+that `oa` can return, then the canonical success mass is the probability that `oa` returns
+`some`, written as the mass of `Option.isNone <$> oa` at `false`. -/
+theorem successMass_probComp_eq_of_sign_eq_map {α : Type}
+    (alg : SyncSignatureAlg ProbComp M PK SK S E) (ks : PK × SK) (ep : E) (msg : M)
+    (oa : ProbComp (Option α)) (f : α → S) (hsign : alg.sign ks.2 ep msg = Option.map f <$> oa)
+    (hverify : ∀ a, some a ∈ support oa → alg.verify ks.1 ep msg (f a) = true) :
+    alg.successMass ProbCompRuntime.probComp ks ep msg = 𝒟[Option.isNone <$> oa] {false} := by
+  rw [successMass, hsign, Functor.map_map, ProbCompRuntime.probComp_evalDist,
+    ← prEvent_eq_evalDist_singleton, ← prEvent_eq_evalDist_singleton, prEvent_map, prEvent_map]
+  refine prEvent_congr_of_support _ _ _ fun o ho => ?_
+  cases o with
+  | none => simp
+  | some a => simp [hverify a ho]
 
 /-- Canonical joint acceptance integrates the fixed-key acceptance probabilities. -/
 theorem jointSuccessMass_probComp_eq_lintegral
@@ -78,12 +92,9 @@ theorem jointSuccessMass_probComp_ge_of_perKey
     (h : ∀ ks, alg.Generated ProbCompRuntime.probComp ks →
       bound ≤ alg.successMass ProbCompRuntime.probComp ks ep msg) :
     bound ≤ alg.jointSuccessMass ProbCompRuntime.probComp ep msg := by
-  let : MeasurableSpace (PK × SK) := ⊤
-  rw [jointSuccessMass_probComp_eq_lintegral]
-  calc
-    bound = ∫⁻ _ : PK × SK, bound ∂𝒟[alg.keygen] := by simp
-    _ ≤ _ := lintegral_mono_ae <| ae_evalDist_of_forall_mem_support alg.keygen
-      fun ks hks => h ks ((alg.generated_probComp_iff_mem_support ks).2 hks)
+  rw [jointSuccessMass, correctnessExperiment, ProbCompRuntime.probComp_evalDist]
+  exact le_evalDist_bind_apply_of_support _ _ (measurableSet_singleton true) fun ks hks =>
+    h ks ((alg.generated_probComp_iff_mem_support ks).2 hks)
 
 /-- Per-key correctness implies joint correctness in the canonical discrete runtime. -/
 theorem CompletePerKey.complete {alg : SyncSignatureAlg ProbComp M PK SK S E} {δ : ℝ≥0∞}

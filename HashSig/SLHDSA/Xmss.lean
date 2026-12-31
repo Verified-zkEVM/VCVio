@@ -6,7 +6,7 @@ Authors: Nicolas Consigny, Bolton Bailey
 
 module
 public import HashSig.SLHDSA.Wots
-public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Monadic
+public import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Climb
 import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.QueryBound
 
 /-!
@@ -76,7 +76,7 @@ abbrev XmssSig := XmssSigCore
 /-! ### Low-level callback-parametric helpers -/
 
 /-- Callback-parametric XMSS leaf computation: generate the WOTS+ public key at leaf `t`. -/
-def xmssLeafWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+@[inline] def xmssLeafWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
     (sk : core.SkSeed) (pk : core.PkSeed) (adrs : Adrs) (t : ℕ) : m core.Y :=
@@ -89,7 +89,7 @@ def xmssNodeHashWith {Y : Type} {m : Type → Type*}
   nodeHash (xmssNodeAdrs adrs z t) l r
 
 /-- Low-level callback-parametric subtree root at `(height z, index t)`. -/
-def xmssNodeWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+@[inline] def xmssNodeWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
     (nodeHash : Adrs → core.Y → core.Y → m core.Y)
@@ -98,7 +98,7 @@ def xmssNodeWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (xmssNodeHashWith nodeHash adrs) z t
 
 /-- Low-level callback-parametric XMSS tree root. -/
-def xmssRootWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+@[inline] def xmssRootWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
     (nodeHash : Adrs → core.Y → core.Y → m core.Y)
@@ -107,7 +107,7 @@ def xmssRootWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
 
 /-- Low-level callback-parametric XMSS signing. Following FIPS 205 Algorithm 10,
 the sibling-only authentication path is computed before the WOTS+ signature. -/
-def xmssSignWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+@[inline] def xmssSignWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
     (nodeHash : Adrs → core.Y → core.Y → m core.Y)
@@ -121,7 +121,7 @@ def xmssSignWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
 
 /-- Low-level callback-parametric XMSS root recovery. The WOTS+ public key is
 recovered before the authentication path is climbed. -/
-def xmssPkFromSigWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+@[inline] def xmssPkFromSigWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
     (nodeHash : Adrs → core.Y → core.Y → m core.Y)
@@ -687,9 +687,7 @@ theorem xmssSignM_isTotalQueryBound (core : CorePrimitives p)
     (xmssAuthPathM_isTotalQueryBound core sk pk adrs idx p.hp) fun path =>
       isTotalQueryBound_bind
         (wotsSignM_isTotalQueryBound core msg sk pk (wotsLeafAdrs adrs idx)) fun sig =>
-          show IsTotalQueryBound
-            (pure ⟨sig, path⟩ : OracleComp (publicHashSpec core) (XmssSig p core)) 0 from
-              trivial
+          isTotalQueryBound_pure (⟨sig, path⟩ : XmssSig p core) 0
   simpa [Nat.add_comm] using hbound
 
 /-- Signing followed by recovery stays within one complete pass over every WOTS+ chain, one

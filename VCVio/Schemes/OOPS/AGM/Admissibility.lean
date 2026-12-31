@@ -11,7 +11,7 @@ public import VCVio.Schemes.OOPS.Unforgeability
 
 /-! # The OOPS degree rule as an adversary property
 
-The degree rule `admissible` gives a nonzero gap coordinate for every explanation of a fresh
+The degree rule `OOPS.Admissible` gives a nonzero gap coordinate for every explanation of a fresh
 forgery. `AlgebraicAdversary.Admissible` says that an adversary's successful fresh forgeries in
 `SignatureAlg.unforgeableExperiment` obey the rule; for such an adversary that experiment and
 `OOPS.unforgeableExperiment` have the same success probability.
@@ -28,13 +28,11 @@ when the final message is fresh and obeys the target-topic degree rule. -/
 theorem exists_gapCoeff_ne_zero_of_admissible {F T : Type}
     [Field F] [DecidableEq F] [DecidableEq T] {degree : ℕ}
     (signed : List (F × T)) (mt : F × T) (coeff : Fin signed.length → F)
-    (hdegree : admissible degree mt signed) (hfresh : mt ∉ signed) :
+    (hdegree : OOPS.Admissible degree mt signed) (hfresh : mt ∉ signed) :
     ∃ j : Fin (degree + 1),
       GroupModel.LinearFunctional.gapCoeff (weight degree) mt signed.get coeff (mt.2, j) ≠ 0 := by
-  apply exists_gapCoeff_ne_zero
-  · simpa only [List.ofFn_get] using hdegree
-  · intro q h
-    exact hfresh (h ▸ List.get_mem signed q)
+  exact exists_gapCoeff_ne_zero _ _ _ (by simpa only [List.ofFn_get] using hdegree)
+    fun q h => hfresh (h ▸ List.get_mem signed q)
 
 /-- The degree rule holds on supported successful fresh forgeries. The ordinary signing
 runner and verifier share one random-oracle cache, and the public key and signer use the same
@@ -51,6 +49,6 @@ secret scalar. Losing outcomes impose no degree restriction. -/
     let accepted ← (scheme e g₂ degree).verify (x • g₂) w.1.1 w.1.2
     return (w, accepted))).run' ∅) →
     z.1.1.1 ∉ z.1.2.map (fun q => q.1) → z.2 = true →
-      admissible degree z.1.1.1 (z.1.2.map fun q => q.1)
+      OOPS.Admissible degree z.1.1.1 (z.1.2.map fun q => q.1)
 
 end OOPS

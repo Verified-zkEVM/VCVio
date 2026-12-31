@@ -104,10 +104,7 @@ lemma oracle_apply_of_leak_ne (b : Bool) {m₀ m₁ : M} (h : leak m₀ ≠ leak
 /-- Exchanging the two messages of a query is the same as flipping the hidden bit. -/
 lemma oracle_apply_swap (b : Bool) (m₀ m₁ : M) :
     oracle enc leak b (m₁, m₀) = oracle enc leak (!b) (m₀, m₁) := by
-  by_cases h : leak m₀ = leak m₁
-  · rw [oracle_apply_of_leak_eq enc leak b h.symm, oracle_apply_of_leak_eq enc leak (!b) h]
-    cases b <;> rfl
-  · rw [oracle_apply_of_leak_ne enc leak b (Ne.symm h), oracle_apply_of_leak_ne enc leak (!b) h]
+  by_cases h : leak m₀ = leak m₁ <;> cases b <;> simp [h, eq_comm]
 
 /-- Without leakage every pair is admissible, so the oracle never answers `none`. -/
 @[simp]
@@ -178,10 +175,7 @@ lemma run_cappedOracle_apply (enc : M → m C) (b : Bool) (m₀ m₁ : M) (j : �
       if leak m₀ = leak m₁ ∧ j < qEnc then
         (fun c => (some c, j + 1)) <$> enc (if b then m₁ else m₀)
       else pure (none, j) := by
-  rw [cappedOracle, run_cap_apply]
-  by_cases h : leak m₀ = leak m₁ ∧ j < qEnc
-  · rw [ite_eq_left h, ite_eq_left h, oracle_apply_of_leak_eq enc leak b h.1, Functor.map_map]
-  · rw [ite_eq_right h, ite_eq_right h]
+  by_cases h : leak m₀ = leak m₁ <;> simp [cappedOracle, run_cap_apply, h]
 
 /-- Below the cap, the capped oracle answers as the oracle `LeftOrRight.oracle`: a pair with
 equal leakage by the encryption, any other pair by `none`. -/

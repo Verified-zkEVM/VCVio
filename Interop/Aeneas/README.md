@@ -10,12 +10,12 @@ sub-project of [`Interop/`](../README.md), whose index states the rules all sub-
   `cargo-hax-v0.5.0`.
   The package requires hax's Lean library (`hax-lib/proof-libs/lean`); the example crates depend on
   `hax-lib` at the same commit (`Hax/Cargo.toml`), and extraction needs `cargo-hax` at that commit.
-- **Aeneas**: the fork [`dtumad/aeneas`](https://github.com/dtumad/aeneas) at `1e414a54`
-  (`backends/lean`). It combines hax's `RustM` interface with the upstream Lean 4.36 fixes for enum
+- **Aeneas**: the fork [`dtumad/aeneas`](https://github.com/dtumad/aeneas) at `6a3733ed`
+  (`backends/lean`). It adds two things to the backend that hax pins: the upstream fixes for enum
   declarations and scalar set-membership rules
-  ([Aeneas Lean update](https://github.com/AeneasVerif/aeneas/pull/1547)). The override can be
-  removed when hax pins a compatible backend.
-- **Lean and Mathlib** v4.36.0, the root's pins, so the sub-project shares the root's dependency
+  ([Aeneas Lean update](https://github.com/AeneasVerif/aeneas/pull/1547)), and a port to Lean 4.37.
+  The override can be removed when hax pins a backend with both.
+- **Lean and Mathlib** v4.37.0, the root's pins, so the sub-project shares the root's dependency
   cache.
 
 hax and Aeneas emit code in one monad, `Aeneas.Std.RustM`. hax's Lean library builds on Aeneas's,
@@ -55,11 +55,11 @@ The crates in `Hax/`, each extracted by the hax CLI and proved in VCVio:
 
 | Example | Shows |
 |---|---|
-| `CenteredBinomial` | ML-KEM's CBD(η = 1) step: its contract that the result is `-1`, `0` or `1`, its exact distribution, and its possible values by core's `vcgen` |
+| `CenteredBinomial` | ML-KEM's CBD(η = 1) step: its contract that the result is `-1`, `0` or `1`, its exact distribution, that it never fails, and its possible values by core's `vcgen` |
 | `Barrett` | ML-KEM's signed Barrett reduction modulo 3329: the result is reduced and congruent to the input, by hax's own proof |
 | `Adc` | 32-bit add-with-carry, the multi-precision building block, by hax's own proof |
 | `Computation` | `x + x + 1` from hax's Lean test suite, without overflow |
-| `Division` | checked `/`: the quotient for a nonzero divisor, a panic for zero, and a panic probability of `1/2` under a uniform bit |
+| `Division` | checked `/`: the quotient for a nonzero divisor, a panic for zero, and a panic probability, hence a failure probability, of `1/2` under a uniform bit |
 | `Examples` | a Rust addition after an oracle query, specified over every possible answer |
 
 `Adc` and `Barrett` are vendored from hax's examples, with provenance.
@@ -71,6 +71,7 @@ The crates in `Hax/`, each extracted by the hax CLI and proved in VCVio:
 | `Interop.Aeneas.Lift.Common` | `RustOracleComp spec α := ExceptT Error (OptionT (OracleComp spec)) α`: Rust panics, then divergence, then oracle queries |
 | `Interop.Aeneas.Lift.Run` | `.run.run` equations for that stack, for probabilistic proofs |
 | `Interop.Aeneas.Lift.RustM` | the lift `RustM → RustOracleComp spec`, with its `pure`/`bind` laws, `LawfulMonadLift` and a bundled `MonadHom` |
+| `Interop.Aeneas.Lift.Runtime` | the possible outputs, output measure, events and failure probability of `RustOracleComp spec` and of lifted `RustM` code, through `.run.run`. Failure is a panic or a divergence. `rustRuntime` is a `ProbCompRuntime` for `RustOracleComp unifSpec` that satisfies `AKE.UAKE.RuntimeCoherent` |
 | `Interop.Aeneas.Lift.Signature` | Rust's effects as the polynomial signature `rustSig = C Error + 1` and Rust programs with oracle access as PolyFun's free monad over `rustSig + spec.toPFunctor`, interpreted by handlers into `RustOracleComp spec`, into `OptionT (OracleComp spec)` and, without oracles, into `RustM`; the monad morphism `toRustProg` from `RustM`, followed by the interpretation into `RustOracleComp spec`, is the lift, and the interpretation into `RustM` is its left inverse |
 | `Interop.Aeneas.Lift.Triple` | Aeneas's specifications (`spec`, `dspec`, `Std.Do` triples, and the implication form of hax's extracted contracts) as `Std.WP` triples for the lift, under any interpretation of `OracleComp spec`, and the `vcgen` rule `Spec.liftRustM` |
 | `Interop.Aeneas.ITree` | Aeneas's interaction trees as PolyFun's: an injective monad morphism into `ITree ⟨E.I, E.O⟩`, sending `div` to `ITree.diverge` |
@@ -82,8 +83,8 @@ A `Std.WP` contract for `RustOracleComp` can specify each exception channel by t
 `throws (e : Interop.Rust.Error) => …` describes a panic and `throws (u : Unit) => …` describes
 divergence. The [Lean example](Hax/Examples/Verification.lean) uses different postconditions for
 the two exits under an arbitrary interpretation of oracle queries. Its caller applies the generated
-`panicOrDiverge.spec` theorem directly. On Lean 4.36, bare `vcgen` fails to reconstruct this
-two-slot rule at a call site.
+`panicOrDiverge.spec` theorem directly, because `vcgen` on Lean 4.37 cannot build the rule for two
+exception postconditions. The example checks this with `fail_if_success`.
 
 The declarations are in the namespaces `Interop.Rust` (the lift), `Aeneas.Data.Coinductive` (the
 interaction-tree bridges) and `Interop.Hax` (the examples). CI's axiom sweep holds every root of

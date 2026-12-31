@@ -30,6 +30,8 @@ The same PolyFun file holds the laws for `OptionT.lift` and for `guard`, such as
 
 ## Main statements
 
+* `OptionT.prEvent_liftM_bind_mk` moves a lifted draw inside `OptionT.mk` so that a bound on
+  the underlying bind applies to the whole event.
 * `OptionT.prEvent_mk_bind_eq_one_of_support`: if `mx` is lossless and every continuation from a
   possible output of `mx` returns `some y` with `p y` true with probability one, then so does
   `OptionT.mk (mx >>= f)`.
@@ -55,16 +57,21 @@ theorem mk_bind_eq_lift_bind (mx : m α) (f : α → m (Option β)) :
     OptionT.mk (mx >>= f) = (OptionT.lift mx >>= fun a ↦ OptionT.mk (f a) : OptionT m β) := by
   simp [OptionT.ext_iff]
 
+/-- An event after a lifted prefix can be observed by wrapping the whole bind once.
+This keeps the state sampled by the prefix inside the underlying computation. -/
+theorem prEvent_liftM_bind_mk [EvalDistSemantics m] (mx : m α) (f : α → m (Option β))
+    (p : β → Prop) :
+    Pr{let a ← liftM mx; let b ← OptionT.mk (f a)}[p b] =
+      Pr{let b ← OptionT.mk (mx >>= f)}[p b] := by
+  rw [mk_bind_eq_lift_bind, map_bind]
+  rfl
+
 variable [MonadAttach m] [ExactMonadAttach m]
 
 /-- Reachable outputs of a lifted computation are reachable in the computation. -/
 theorem mem_support_of_mem_support_lift {mx : m α} {a : α}
     (ha : a ∈ support (OptionT.lift mx)) : a ∈ support mx := by
-  rw [MonadAttach.mem_support, MonadAttach.OptionT.canReturn_iff, OptionT.run_lift,
-    MonadAttach.mem_support_bind] at ha
-  obtain ⟨a', ha', h⟩ := ha
-  rw [MonadAttach.mem_support_pure] at h
-  exact Option.some_injective _ h ▸ ha'
+  simpa [MonadAttach.OptionT.canReturn_iff] using ha
 
 variable [EvalDistSemantics m] [LawfulEvalDistSemantics m]
 

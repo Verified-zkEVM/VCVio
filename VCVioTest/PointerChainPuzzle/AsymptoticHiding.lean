@@ -100,7 +100,7 @@ theorem negligible_inv_card_bytes :
   refine negligible_of_le (fun lam => ?_) hdecay
   rw [card_bytes, ENNReal.ofReal_pow (by norm_num), one_div, ENNReal.ofReal_inv_of_pos two_pos,
     ENNReal.ofReal_ofNat, Nat.cast_pow, Nat.cast_ofNat, ENNReal.inv_pow]
-  exact pow_le_pow_right_of_le_one' (ENNReal.inv_le_one.2 one_le_two) (by omega)
+  exact pow_le_pow_right_of_le_one (ENNReal.inv_le_one.2 one_le_two) (by omega)
 
 /-! ## The family -/
 
@@ -126,7 +126,7 @@ def idleFamily : HidingAdversaryFamily (fun _ => 2) Bytes Bytes OneByte OneByte 
 online points within `keyRound 2 1 - 1` rounds, no challenge query, and no efficiency condition. -/
 theorem idleFamily_mem :
     hidingAdversaryClass (fun _ => 1) id id (fun _ => 0) (fun _ => True) idleFamily :=
-  ⟨trivial, fun _ => ⟨⟨trivial, fun _ _ => isOnlineQueryBound_pure _ _⟩,
+  ⟨trivial, fun _ => ⟨⟨OracleComp.isQueryBoundP_pure _ _ _, fun _ _ => isOnlineQueryBound_pure _ _⟩,
     fun _ _ => isQueryBoundP_pure _ _ _⟩⟩
 
 /-- The asymptotic hiding game of the toy family: `n = 2`, `m = 1`, hashes, links and nonces of
@@ -156,3 +156,64 @@ example : negligible (toyGame.advantage idleFamily) :=
   toyGame_secureAgainst _ idleFamily_mem
 
 end VCVioTest.PointerChainPuzzle.AsymptoticHiding
+
+/-! ## Hiding theorem statements -/
+
+namespace PointerChainPuzzle
+
+recall hidingSecurityGame_secureAgainst
+    {n m : ℕ → ℕ} {S L Salt Ctx N K : ℕ → Type}
+    [∀ lam, NeZero (n lam)] [∀ lam, AddCommGroup (L lam)] [∀ lam, DecidableEq (S lam)]
+    [∀ lam, DecidableEq (L lam)] [∀ lam, DecidableEq (Salt lam)] [∀ lam, DecidableEq (Ctx lam)]
+    [∀ lam, DecidableEq (N lam)] [∀ lam, SampleableType (S lam)] [∀ lam, SampleableType (Salt lam)]
+    [∀ lam, SampleableType (L lam)] [∀ lam, SampleableType (N lam)] [∀ lam, SampleableType (K lam)]
+    (prf : (lam : ℕ) → PRFScheme (K lam) ByteArray (Bytes 32)) {w : ℕ → ℕ}
+    (codec : (lam : ℕ) → FixedCodec (N lam) (w lam))
+    (encodePuzzle : (lam : ℕ) → Puzzle (n lam) (S lam) (L lam) (Salt lam) → ByteArray)
+    (mkCtx : (lam : ℕ) → Salt lam → Ctx lam) (initAcc : (lam : ℕ) → Ctx lam → S lam)
+    [∀ lam, Finite (Ctx lam)] [∀ lam, Fintype (S lam)] [∀ lam, Fintype (L lam)]
+    [∀ lam, Fintype (N lam)]
+    [∀ lam, Fintype (Salt lam)]
+    (hprf : ∀ lam, (prf lam).UniformKey) (hctx : ∀ lam, Function.Injective (mkCtx lam))
+    {Qpre Qon qEnc : ℕ → ℕ}
+    {isEff : HidingAdversaryFamily n S L Salt Ctx N K → Prop}
+    {isPPT' : ((lam : ℕ) → PRFAdversary (Fin (2 * qEnc lam) × ByteArray) (Bytes 32)) → Prop}
+    (hstat : negligible (hidingStatisticalBound n m S L Salt N Qpre Qon qEnc))
+    (hreduce : ∀ A, hidingAdversaryClass m Qpre Qon qEnc isEff A →
+      isPPT' (hidingReduction m codec encodePuzzle mkCtx initAcc qEnc A))
+    (hsecure : (prfSecurityGame fun lam => (prf lam).multiKey (Fin (2 * qEnc lam))).secureAgainst
+      isPPT') :
+    (hidingSecurityGame m prf codec encodePuzzle mkCtx initAcc).secureAgainst
+      (hidingAdversaryClass m Qpre Qon qEnc isEff)
+
+recall hidingSecurityGame_secureAgainst_of_card
+    {n m : ℕ → ℕ} {S L Salt Ctx N K : ℕ → Type}
+    [∀ lam, NeZero (n lam)] [∀ lam, AddCommGroup (L lam)] [∀ lam, DecidableEq (S lam)]
+    [∀ lam, DecidableEq (L lam)] [∀ lam, DecidableEq (Salt lam)] [∀ lam, DecidableEq (Ctx lam)]
+    [∀ lam, DecidableEq (N lam)] [∀ lam, SampleableType (S lam)] [∀ lam, SampleableType (Salt lam)]
+    [∀ lam, SampleableType (L lam)] [∀ lam, SampleableType (N lam)] [∀ lam, SampleableType (K lam)]
+    (prf : (lam : ℕ) → PRFScheme (K lam) ByteArray (Bytes 32)) {w : ℕ → ℕ}
+    (codec : (lam : ℕ) → FixedCodec (N lam) (w lam))
+    (encodePuzzle : (lam : ℕ) → Puzzle (n lam) (S lam) (L lam) (Salt lam) → ByteArray)
+    (mkCtx : (lam : ℕ) → Salt lam → Ctx lam) (initAcc : (lam : ℕ) → Ctx lam → S lam)
+    [∀ lam, Finite (Ctx lam)] [∀ lam, Fintype (S lam)] [∀ lam, Fintype (L lam)]
+    [∀ lam, Fintype (N lam)]
+    [∀ lam, Nonempty (Salt lam)]
+    (hprf : ∀ lam, (prf lam).UniformKey) (hctx : ∀ lam, Function.Injective (mkCtx lam))
+    (hS : negligible fun lam => (Fintype.card (S lam) : ℝ≥0∞)⁻¹)
+    (hL : negligible fun lam => (Fintype.card (L lam) : ℝ≥0∞)⁻¹)
+    (hN : negligible fun lam => (Fintype.card (N lam) : ℝ≥0∞)⁻¹)
+    {Qpre Qon qEnc : ℕ → ℕ}
+    (hP : Cslib.PolynomiallyBounded fun lam => solvePoints (n lam) (m lam))
+    (hQpre : Cslib.PolynomiallyBounded Qpre) (hQon : Cslib.PolynomiallyBounded Qon)
+    (hqEnc : Cslib.PolynomiallyBounded qEnc)
+    {isEff : HidingAdversaryFamily n S L Salt Ctx N K → Prop}
+    {isPPT' : ((lam : ℕ) → PRFAdversary (Fin (2 * qEnc lam) × ByteArray) (Bytes 32)) → Prop}
+    (hreduce : ∀ A, hidingAdversaryClass m Qpre Qon qEnc isEff A →
+      isPPT' (hidingReduction m codec encodePuzzle mkCtx initAcc qEnc A))
+    (hsecure : (prfSecurityGame fun lam => (prf lam).multiKey (Fin (2 * qEnc lam))).secureAgainst
+      isPPT') :
+    (hidingSecurityGame m prf codec encodePuzzle mkCtx initAcc).secureAgainst
+      (hidingAdversaryClass m Qpre Qon qEnc isEff)
+
+end PointerChainPuzzle

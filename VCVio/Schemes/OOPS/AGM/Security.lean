@@ -22,7 +22,7 @@ open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 namespace OOPS
 
 private abbrev Trace (F T G₁ G₂ : Type) (degree : ℕ) :=
-  Explained F (F × T) (SourceGroup G₁ G₂) × List ((T × Fin (degree + 1)) ⊕ (F × T))
+  Explained F (F × T) (AGM.Group G₁ G₂) × List ((T × Fin (degree + 1)) ⊕ (F × T))
 
 /-- Every algebraic OOPS adversary has advantage in `OOPS.unforgeableExperiment`, whose win
 includes the degree rule, at most the successes of the two named (1,1)-DLog reductions plus one
@@ -70,10 +70,10 @@ theorem unforgeableAdvantage_le_of_algebraic {F T G₁ G₂ Gₜ : Type}
     AGM.verificationGap degree ((z.1.coefficients false).headD []) z.2 z.1.value.data i.val
   let valid := fun z : F × Trace F T G₁ G₂ degree =>
     z.2.1.value.data ∉ weightedSignedMessages z.2.2 ∧
-      admissible degree z.2.1.value.data (weightedSignedMessages z.2.2)
+      OOPS.Admissible degree z.2.1.value.data (weightedSignedMessages z.2.2)
   let win := fun z : (S → F) × F × Trace F T G₁ G₂ degree =>
     z.2.2.1.value.data ∉ weightedSignedMessages z.2.2.2 ∧
-      admissible degree z.2.2.1.value.data (weightedSignedMessages z.2.2.2) ∧
+      OOPS.Admissible degree z.2.2.1.value.data (weightedSignedMessages z.2.2.2) ∧
       e (AGM.forgery z.2.2.1).2 g₂ =
         e (AGM.scalarHash degree (extendTable S 0 z.1) z.2.2.1.value.data • g₁) (z.2.1 • g₂)
   let good := fun z : (S → F) × F × Trace F T G₁ G₂ degree =>
@@ -209,10 +209,7 @@ theorem signatureAlg_unforgeableAdvantage_le_of_admissible {F T G₁ G₂ Gₜ :
   have hmono : ∀ {S S' : Finset (T × Fin (degree + 1))} {α : Type}
       {oa : OracleComp (unifSpec + ((T × Fin (degree + 1)) →ₒ G₁)) α},
       S ⊆ S' → QueriesCovered S oa → QueriesCovered S' oa := fun hSS h =>
-    h.mono fun q hq => by
-      cases q with
-      | inl n => trivial
-      | inr i => exact hSS hq
+    h.mono fun q hq => by rcases q with n | i; exacts [trivial, hSS hq]
   have heq : SignatureAlg.unforgeableAdvantage
       (ProbCompRuntime.rom ((T × Fin (degree + 1)) →ₒ G₁)) A.toUnforgeableAdversary =
       OOPS.unforgeableAdvantage
@@ -221,20 +218,10 @@ theorem signatureAlg_unforgeableAdvantage_le_of_admissible {F T G₁ G₂ Gₜ :
         (hmono Finset.subset_union_left hS₁),
       AGM.unforgeableAdvantage_eq_scalarTable A hbij (S₁ ∪ S₂)
         (hmono Finset.subset_union_right hS₂)]
-    let : MeasurableSpace (↥(S₁ ∪ S₂) → F) := ⊤
-    let : MeasurableSpace F := ⊤
-    rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-    apply MeasureTheory.lintegral_congr
-    intro ρ
-    rw [prEvent_bind_of_discrete, prEvent_bind_of_discrete]
-    apply MeasureTheory.lintegral_congr
-    intro κ
-    apply prEvent_congr_of_support
-    intro z hz
-    constructor
-    · exact fun h => ⟨h.1, AGM.fixedView_admissible A hA κ _ z hz h.1 h.2, h.2⟩
-    · exact fun h => ⟨h.1, h.2.2⟩
-  rw [heq]
-  exact unforgeableAdvantage_le_of_algebraic A hg₁ he
+    refine OracleComp.prEvent_bind_congr_of_support _ _ _ fun ρ _ => ?_
+    refine OracleComp.prEvent_bind_congr_of_support _ _ _ fun κ _ => ?_
+    exact prEvent_congr_of_support _ _ _ fun z hz =>
+      ⟨fun h => ⟨h.1, AGM.fixedView_admissible A hA κ _ z hz h.1 h.2, h.2⟩, fun h => ⟨h.1, h.2.2⟩⟩
+  exact heq.trans_le (unforgeableAdvantage_le_of_algebraic A hg₁ he)
 
 end OOPS

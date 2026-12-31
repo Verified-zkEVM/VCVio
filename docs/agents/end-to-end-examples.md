@@ -82,6 +82,17 @@ The reusable replay bound is in
 checks zero-query acceptance with a challenge-independent verifier, adaptive final-query
 cache hits and misses, and the corresponding extraction budgets.
 
+`FiatShamir/Sigma/ReprogramExtraction.lean` extracts by reprogramming one random-oracle entry
+(Attema, Fehr and Klooß, Section 4): `FiatShamir.reprogramTranscripts` is the one-round case of
+`Rewinding.lazySubextractorTree`. `FiatShamir.reprogramExtractor_success` needs
+`SigmaProtocol.TranscriptsSpeciallySoundAt`, and `FiatShamir.reprogramExtractor_success_two`
+gives it from special soundness with `SigmaProtocol.pairExtract`. The bound is affine in the
+acceptance probability. The reruns draw their challenges from `Rewinding.challengePool`, which
+lists the whole challenge set, so the extractor as written runs only for small challenge sets;
+with `[FinEnum Chal]` the next unused challenge could instead be drawn by a uniform index into
+the remaining ones. Tests: `VCVioTest/FiatShamirKnowledgeExtraction.lean`,
+`VCVioTest/Schemes/Schnorr/Transforms.lean`.
+
 ## Restricted Schnorr Challenges
 
 [`VCVio/CryptoFoundations/SigmaProtocol/ChallengeRestriction.lean`](../../VCVio/CryptoFoundations/SigmaProtocol/ChallengeRestriction.lean)
@@ -133,20 +144,19 @@ Reading order:
    [`Examples/CommitmentScheme/Extractability.lean`](../../Examples/CommitmentScheme/Extractability.lean)
    exhibits the explicit log-scanning extractor `CMExtract` and proves
    `extractability_bound` (`(t·(t-1) + 2) / (2·|C|)`, for `t ≥ 3`).
-4. **Hiding:** the
-   [`Examples/CommitmentScheme/Hiding/`](../../Examples/CommitmentScheme/Hiding/)
-   subtree builds the identical-until-bad chain. The packaged theorem
-   `hiding_bound_finite` in
-   [`Examples/CommitmentScheme/Hiding/Main.lean`](../../Examples/CommitmentScheme/Hiding/Main.lean)
-   delivers the bound
+4. **Hiding.** [`hiding_bound_independent`](../../Examples/CommitmentScheme/Hiding/Independent.lean)
+   compares `hidingMixedReal` with `HidingAdversary.independent`. In each game, the two
+   adversary phases share one cache. The real game samples a uniform hidden salt and reads the
+   commitment at that salt. The ideal game samples a fresh commitment outside the cache.
+   The total variation distance is at most `t / |S|` for a client making at most `t` queries.
+   The proof first bounds it by the expected fraction of distinct salts read in the ideal
+   game. Repeated reads add no new salts.
 
-```
-measureETVDist (hidingMixedReal A) (hidingMixedSim A)  ≤  t / |S|,
-```
-
-where the salt is sampled inside the experiment and `t` is the adversary's
-total query budget. The bound is intrinsically averaged over the salt: the
-per-salt version is false.
+The redirected game `hidingMixedSim` retains the original cache keys, so it preserves
+the real output law. [The four-salt example](../../Examples/CommitmentScheme/Hiding/SaltExample.lean)
+reads the same key before and after the challenge. Counting distinct salts tightens
+the bound from `1/2` to `1/4`. The comparison succeeds with probability `5/8` in the
+real game and `1/2` with a fresh independent commitment.
 
 The framework machinery exercised: `cachingOracle`, `loggingOracle`,
 `IsTotalQueryBound`, the birthday bound
@@ -181,6 +191,21 @@ whole programs. `multipleBad_bad_le_sessionCollisionBound` takes a point-mass bo
 `Pr{let n ← $ᵗ Nonce}[n = nonce]` on the nonce sampler and bounds the measure of the final Boolean
 collision observation.
 
+## Fischlin honest acceptance
+
+For a perfectly complete underlying protocol, use
+[`Fischlin.acceptance_eq_massThrough`](../../VCVio/CryptoFoundations/Fischlin/Score.lean)
+for the exact acceptance probability of the key generation, signing and verification game.
+In the uniform-search model a repetition contributes the minimum of `t` independent
+`b`-bit scores, where `t` is the number of challenges. Subtracting adjacent tail
+probabilities gives its mass function. Multiply the score polynomials for the repetitions
+and sum coefficients through the inclusive cutoff `S`.
+
+[The one-bit example](../../VCVioTest/FischlinScore.lean) has two challenges, two
+repetitions and cutoff one. Each repetition scores one with probability one quarter.
+The only rejecting pair scores one twice, giving rejection probability `1/16`.
+The union bound `completenessError` gives `1/2` at those parameters.
+
 ## Fischlin extraction and log inspections
 
 `VCVio/CryptoFoundations/Fischlin/ExtractionGuarantee.lean` retains the actual verifier verdict
@@ -189,11 +214,47 @@ random-oracle cache, while extraction uses only the log captured before verifica
 single-proof soundness bound therefore gives an acceptance-minus-error lower bound for that
 named extractor at a fixed statement and message.
 
-`ExtractionCost.lean` instruments the same nested log search. Erasing the counter recovers the
-actual extractor as a program equality; each execution inspects at most `ρ * log.length` records.
-Empty logs and zero repetitions cost zero, and a first-record match in a single repetition stops
-after one inspection. Record comparisons and sigma verification have separate computational cost.
-`VCVioTest/FischlinExtraction.lean` exercises these laws through ordinary imports.
+`ExtractionCost.lean` accounts for the same nested log search at two boundaries. The counted
+search erases to the actual extractor as a program equality and inspects at most
+`ρ * log.length` records; empty logs and zero repetitions cost zero, and a first-record match in a
+single repetition stops after one inspection. `onlineExtractProg` then prices what an inspection
+does: it is the extractor as a free program whose requests are statement, commitment,
+repetition-index and challenge comparisons, Σ-verifier runs and the one Σ-extractor run.
+Answering the requests with `onlineExtractImpl` gives back `onlineExtract`
+(`simulateQ_onlineExtractImpl_onlineExtractProg`), and under an `OnlineExtractPrices` list the
+program runs within `ρ · |log| · (t_stmt + ρ · t_commit + t_rep + t_verify + t_chal) + t_extract`
+whatever the requests answer (`onlineExtractProg_isChargeBound`). The bound is quadratic in `ρ`
+because each inspection compares the logged commitment list with the proof's `ρ` commitments.
+
+On the prover's logged run (`loggedProverRun`, the first step of `knowledgeRun`) a prover making
+at most `Q` random-oracle queries leaves at most `Q` records (`loggedProverRun_log_length_le`).
+`onlineExtract_runningTime_and_success` states, at a fixed statement and message, the erasure, the
+running time `ρ · Q · (…) + t_extract` on every such run, and the acceptance-minus-error recovery
+bound. `VCVioTest/FischlinExtraction.lean` exercises these laws through ordinary imports and checks
+that the running-time bound is attained at `ρ = 2`. The nested VCVioFrontier package gives one
+strict PPT machine for `onlineExtract` that takes `ρ`, `b`, the statement, the proof and the log as
+input, when the Σ-verifier runs in polynomial time and the Σ-extractor is strict PPT
+([`Fischlin/Extraction.lean`](../../VCVioFrontier/VCVioFrontier/CryptoFoundations/Fischlin/Extraction.lean)).
+
+## Merkle transcript extractor running time
+
+`VCVio/CryptoFoundations/MerkleTree/ExtractorCost.lean` writes the transcript extractor `treeAt`
+as a free program, `treeAtProg`, whose requests are inspections of logged entries (an address
+and a label comparison) and builds of output vertices. Evaluating it with `treeAtImpl` gives back
+`treeAt` (`evalWithAnswerFn_treeAtImpl_treeAtProg`), and under a `TreeAtPrices` list it runs
+within `(ℓ - 1) · |log| · t_inspect + (2ℓ - 1) · t_node` on a skeleton with `ℓ` leaves
+(`treeAtProg_isChargeBound`): one log search per internal vertex reached, and every vertex of the
+output tree built, unreached subtrees included. In `MerkleTree/Extractability.lean`, the commit log
+of an adversary with two-phase query bound `qb` has at most `qb` entries
+(`Adversary.commit_log_length_le`), and `extractability_runningTime_and_rom_bound` pairs the
+running time `(ℓ - 1) · qb · t_inspect + (2ℓ - 1) · t_node` with `extractability_rom_bound`.
+`VCVioTest/MerkleTreeExtractability.lean` checks that the running-time bound is attained on a
+four-leaf skeleton. The nested VCVioFrontier package gives, for each implementation that answers
+inspections and vertex builds in strict PPT, one strict PPT machine for `treeAtProg` simulated by
+it. The machine takes the skeleton, its keys, the log and the root as input, and needs the
+address and the children of a query to be read in polynomial time. At `treeAtImpl` it is a
+machine for `treeAt`
+([`MerkleTree/Extractor.lean`](../../VCVioFrontier/VCVioFrontier/CryptoFoundations/MerkleTree/Extractor.lean)).
 
 ## Merkle Checkpoint Observation
 
@@ -215,6 +276,16 @@ resampling between phases accepts with probability `1/2`. Clearing memoization w
 keeping the same underlying fixed hash function still accepts, as
 `reset_same_table_accepts` proves. This distinguishes a representation change from a
 change to the oracle's stateful behavior.
+
+The last section runs the game in the random oracle model through
+`MerkleTreeMultiExtractability.extractabilityInnerOfCoins`. A fair coin, drawn before the game,
+decides whether the adversary makes the late query and opens its claim. The recorded checkpoint is
+the same on both sides of the coin. The frozen-checkpoint failure and the drift are `1/4`
+(`coinGame_publicFailure`, `coinGame_drift`), and the terminal-log observer still reports zero
+(`coinGame_lateFailure`). `coinGame_strongBound` applies
+`MerkleTreeMultiExtractability.anyCheckpointDisagreement_romImpl_bound_of_coins` with a budget of
+one Merkle query; the coin draw is not charged. With two digests that bound is `3`, and
+`VCVioTest/MerkleCheckpoints.lean` has the same game with 32-bit digests, where it is `6 / 2 ^ 32`.
 
 ## Bounded Schnorr transform guarantees
 

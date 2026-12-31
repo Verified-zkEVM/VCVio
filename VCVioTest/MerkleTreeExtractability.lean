@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 module
 
+public import VCVio.CryptoFoundations.MerkleTree.ExtractorCost
 public import VCVio.CryptoFoundations.MerkleTree.Inductive.Extractability
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Evolution
 
@@ -221,8 +222,8 @@ abbrev depthZeroAdversary :
   opening _ := pure ⟨.ofLeaf, false, List.Vector.nil⟩
 
 private lemma depthZeroAdversary_totalBound :
-    depthZeroAdversary.IsTwoPhaseTotalQueryBound 0 := by
-  trivial
+    depthZeroAdversary.IsTwoPhaseTotalQueryBound 0 :=
+  isTotalQueryBound_pure (spec := InductiveMerkleTree.spec Bool) () 0
 
 /-- At depth zero, a query-free two-phase adversary has zero extraction-failure probability.
 This pins the fact that the verifier hashes internal nodes only; it does not hash a raw leaf. -/
@@ -244,8 +245,8 @@ abbrev freshHitAdversary : InductiveMerkleTree.Adversary Bool depthOneSkeleton w
   opening _ := pure ⟨leftIndex, false, leftProof⟩
 
 private lemma freshHitAdversary_totalBound :
-    freshHitAdversary.IsTwoPhaseTotalQueryBound 0 := by
-  trivial
+    freshHitAdversary.IsTwoPhaseTotalQueryBound 0 :=
+  isTotalQueryBound_pure (spec := InductiveMerkleTree.spec Bool) () 0
 
 /-- The public finite-maximum theorem sees the `c = 0` stopping branch and its one reachable
 target, recovering the exact `1 / |Bool| = 1/2` bound for this game. -/
@@ -540,6 +541,26 @@ example :
   constructor
   · decide
   · rfl
+
+/-! ### Running time of the priced extractor
+
+On the four-leaf skeleton with a two-entry log, the bound of `treeAtProg_isChargeBound`,
+`(4 - 1) · 2 · 1 + (2 · 4 - 1) · 2 = 20`, is attained: the program does not fit in `19`. The test
+fails if the extractor stops charging the build of its internal vertices. Dropping the build step
+at reached leaves alone leaves the worst case unchanged, since the path that misses below the root
+builds the same leaves as unknown. -/
+
+/-- Distinct prices for an inspection and a vertex build. -/
+def prices : MerkleTreeExtractor.TreeAtPrices := ⟨1, 2⟩
+
+example : ¬ PFunctor.FreeM.IsChargeBound
+    (MerkleTreeExtractor.treeAtProg queryView skeleton addressKey (preLog ++ [growingEntry]) root)
+    prices.charge 19 := by
+  rw [PFunctor.FreeM.isChargeBound_iff_isRollBound_nat, ← isQueryBound_iff_isRollBound]
+  simp [MerkleTreeExtractor.treeAtProg, MerkleTreeExtractor.treeWithProg,
+    MerkleTreeExtractor.childrenProg, MerkleTreeExtractor.unknownTreeProg, skeleton, preLog,
+    growingEntry, prices, MerkleTreeExtractor.TreeAtPrices.charge, bind_assoc,
+    isQueryBound_query_bind_iff]
 
 end EvolutionCanary
 

@@ -69,44 +69,28 @@ corresponding round count, including all unfinished prefixes. -/
 theorem serialExperiment_eq_tokenExperiment (rounds : ℕ) :
     serialExperiment network impl setup rounds = tokenExperiment network impl setup rounds := by
   simp only [serialExperiment, tokenExperiment, ← map_eq_pure_bind]
-  apply bind_congr
-  intro service
-  exact outcome_runSerial impl network.environment rounds (initial network service) rfl
+  exact bind_congr fun service =>
+    outcome_runSerial impl network.environment rounds (initial network service) rfl
 
 /-- Passing to exact cofree behavior preserves the token experiment. -/
 theorem tokenExperiment_behavior (fuel : ℕ) :
     tokenExperiment network.behavior impl setup fuel = tokenExperiment network impl setup fuel := by
-  simp only [tokenExperiment, initial_behavior, runToken_behavior, bind_map_left]
-  congr 1
-  funext service
-  congr 1
-  funext finalState
-  rw [show network.behavior.environment = network.environment from rfl, outcome_behavior]
+  simp only [tokenExperiment, initial_behavior, runToken_behavior, bind_map_left, outcome_behavior]
+  rfl
 
 /-- Passing to exact cofree behavior preserves the FIFO experiment. -/
 theorem fifoExperiment_behavior (schedule : List (Activation Node)) :
     fifoExperiment network.behavior impl setup schedule =
       fifoExperiment network impl setup schedule := by
-  simp only [fifoExperiment, initial_behavior, runFIFO_behavior, bind_map_left]
-  congr 1
-  funext service
-  congr 1
-  funext finalState
-  rw [show network.behavior.environment = network.environment from rfl, outcome_behavior]
+  simp only [fifoExperiment, initial_behavior, runFIFO_behavior, bind_map_left, outcome_behavior]
+  rfl
 
 /-- Renaming nodes preserves the token experiment when handlers and control move together. -/
 theorem tokenExperiment_reindex {Node' : Type} [DecidableEq Node'] (e : Node' ≃ Node)
     (fuel : ℕ) :
     tokenExperiment (network.reindex e) (fun node => impl (e node)) setup fuel =
       tokenExperiment network impl setup fuel := by
-  simp only [tokenExperiment, initial_reindex, runToken_reindex, bind_map_left]
-  congr 1
-  funext service
-  congr 1
-  funext state
-  rw [Network.reindex_environment]
-  simpa only [Equiv.apply_symm_apply] using
-    congrArg (pure (f := ProbComp)) (outcome_reindex e (e.symm network.environment) state)
+  simp [tokenExperiment, initial_reindex, runToken_reindex]
 
 /-- FIFO relabeling preserves observations when delivery positions and node activations are
 transported together. -/
@@ -115,30 +99,23 @@ theorem fifoExperiment_reindex {Node' : Type} [DecidableEq Node'] (e : Node' ≃
     fifoExperiment (network.reindex e) (fun node => impl (e node)) setup
         (schedule.map (Activation.reindex e)) =
       fifoExperiment network impl setup schedule := by
-  simp only [fifoExperiment, initial_reindex, runFIFO_reindex, bind_map_left]
-  congr 1
-  funext service
-  congr 1
-  funext state
-  rw [Network.reindex_environment]
-  simpa only [Equiv.apply_symm_apply] using
-    congrArg (pure (f := ProbComp)) (outcome_reindex e (e.symm network.environment) state)
+  simp [fifoExperiment, initial_reindex, runFIFO_reindex]
 
 /-- Equal network data has the same token experiment with the transported handlers. -/
 theorem tokenExperiment_castNetwork {network' : Network Node boundary result}
     (h : network = network') (fuel : ℕ) :
     tokenExperiment network' (castHandlers h impl) setup fuel =
       tokenExperiment network impl setup fuel := by
-  cases h
-  rw [castHandlers_rfl]
+  subst h
+  rfl
 
 /-- Equal network data has the same FIFO experiment with the transported handlers. -/
 theorem fifoExperiment_castNetwork {network' : Network Node boundary result}
     (h : network = network') (schedule : List (Activation Node)) :
     fifoExperiment network' (castHandlers h impl) setup schedule =
       fifoExperiment network impl setup schedule := by
-  cases h
-  rw [castHandlers_rfl]
+  subst h
+  rfl
 
 /-- A proved graph factorization preserves the actual token experiment and private setup. -/
 theorem tokenExperiment_factorization {Node' : Type} [DecidableEq Node']

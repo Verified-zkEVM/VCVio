@@ -12,16 +12,10 @@ public import VCVio.ProgramLogic.Unary.WP.LowerSpecs
 /-!
 # `wp` equations after `simp` normalizes the exception postcondition
 
-The abbreviation `OracleComp.ProgramLogic.wp oa post` is core's `Std.WP.wp oa post epost` at
-the exception postcondition `epost = Lean.Order.bot`, and `simp` rewrites that postcondition to
-`PUnit.unit`. The `wp` equations of `VCVio.ProgramLogic.Unary.HoareTriple`,
-`VCVio.ProgramLogic.Unary.SimulateQ` and `VCVio.ProgramLogic.Unary.WP.LowerSpecs` hold at every
-exception postcondition, so `simp only` still rewrites with them afterwards.
-
-Each example fails if one of the equations it names is stated at `Lean.Order.bot` only. The first
-example reaches the normalized goal from a goal written with `wp`, and checks with
-`wp_pure_bot`, `wp_pure` stated through `wp`, that the goal shape is one such an equation
-does not rewrite.
+The first test starts with `OracleComp.ProgramLogic.wp`. It checks that an equation
+specialized to `Lean.Order.bot` stops matching after `simp` rewrites the exception postcondition
+to `PUnit.unit`. The other examples check that the equations still simplify normalized goals
+for pure computations, loops, queries, sampling and simulation.
 -/
 
 public section
@@ -33,16 +27,16 @@ namespace VCVioTest.ProgramLogic.WPEquations
 
 variable {ι : Type} {spec : OracleSpec ι} [OracleSpec.AnswerMeasure spec] {α β σ : Type}
 
-/-- `wp_pure` stated through `wp`, at the exception postcondition `Lean.Order.bot`. -/
-theorem wp_pure_bot (x : α) (post : α → ℝ≥0∞) :
+/-- The equation specialized to the abbreviation's fixed exception postcondition. -/
+private theorem wp_pure_bot (x : α) (post : α → ℝ≥0∞) :
     wp (pure x : OracleComp spec α) post = post x :=
   wp_pure x post _
 
 /-- `simp` leaves the result of `wp_bind` in the form `Std.WP.wp _ _ Lean.Order.bot`, and its
 default lemmas turn that exception postcondition into `PUnit.unit`. `wp_pure_bot` then no longer
 rewrites the goal, and `wp_pure` does. -/
-example (x : α) (f : α → OracleComp spec β) (post : β → ℝ≥0∞) (c : ℝ≥0∞)
-    (h : wp (f x) post = c) :
+theorem wp_pure_after_normalization (x : α) (f : α → OracleComp spec β)
+    (post : β → ℝ≥0∞) (c : ℝ≥0∞) (h : wp (f x) post = c) :
     wp (pure x >>= f) post = c := by
   simp only [wp_bind, LeanOrder.bot_eq_bot, PUnit.bot_eq]
   fail_if_success simp only [wp_pure_bot]
@@ -79,6 +73,10 @@ example (oa : OracleComp spec α) (f g : α → ℝ≥0∞) (c : ℝ≥0∞) (s 
         ∑ i ∈ s, Std.WP.wp oa (h i) PUnit.unit := by
   simp only [wp_add, wp_mul_const, wp_const_mul, wp_const, wp_finsetSum]
 
+example (oa : OracleComp spec α) (p : α → Prop) [DecidablePred p] (c : ℝ≥0∞) :
+    Std.WP.wp oa (fun x ↦ if p x then c else 0) PUnit.unit = Pr{let x ← oa}[p x] * c := by
+  simp only [wp_ite_zero]
+
 example (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) :
     Std.WP.wp (query t : OracleComp spec (spec.Range t)) post PUnit.unit =
       ∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t := by
@@ -103,7 +101,7 @@ example (post : Bool → ℝ≥0∞) :
     Std.WP.wp ($ᵗ Bool) (fun b => post (!b)) PUnit.unit =
       (∑' b, post b) / Nat.card Bool := by
   simp only [wp_uniformSample_comp_of_bijective Bool.involutive_not.bijective post,
-    Lower.wp_uniformSample_eq_tsum]
+    Lower.wp_uniformSample_eq_tsum Bool post]
 
 example [MeasurableSpace α] (oa : OracleComp spec α) (post : α → ℝ≥0∞) (hpost : Measurable post) :
     Std.WP.wp oa post PUnit.unit = ∫⁻ x, post x ∂𝒟[oa] := by

@@ -6,13 +6,14 @@ Authors: James Waters
 
 module
 public import Examples.CommitmentScheme.Hiding.LoggingBounds.Average
+import Examples.CommitmentScheme.Hiding.Independent
 
 /-!
 # Query-Salt Logging Bounds
 
-Bounds on the probability that the adversary's salt-specific query count
-exceeds a threshold, obtained via counting-oracle projections and
-indicator function analysis. These feed into the averaged hiding bound.
+A salt-specific counter measures distinct keys inserted into the cache.
+The final estimate bounds the sum of the bad-event probabilities by the
+expected number of distinct salts in an independent execution.
 -/
 
 @[expose] public section
@@ -900,77 +901,6 @@ theorem sum_prEvent_hidingBad_le [Fintype S] [Inhabited S] [Finite M] {AUX : Typ
     (A : HidingAdversary M S C AUX t) :
     (∑ s : S, Pr{let z ← (
       (simulateQ (hidingImpl₁ s) (hidingOa A s)).run (∅, 0))}[hidingBad z.2]) ≤ t := by
-  have : Fintype M := Fintype.ofFinite M
-  classical
-  rw [sum_wp_badIndicator_eq_wp_choose]
-  refine (OracleComp.ProgramLogic.wp_mono_of_support _
-    (fun qchoose hqchoose ↦
-      wp_badIndicator_le_chooseHit_add_freshDistinguishIncrement_of_choose_support
-        (M := M) (S := S) (C := C) A hqchoose)).trans ?_
-  apply OracleComp.ProgramLogic.wp_le_const_of_support
-  intro qchoose hqchoose
-  have hhit :
-      (∑ s : S, OracleComp.ProgramLogic.propInd (0 < qchoose.2.2 s)) ≤
-        (∑ s : S, qchoose.2.2 s : ℝ≥0∞) :=
-    sum_chooseHitIndicators_le_sumCounts qchoose.2.2
-  have hfresh :
-      (∑ s : S,
-        OracleComp.ProgramLogic.wp
-          ((hidingImplCountAll (M := M) (S := S) (C := C)
-            (qchoose.1.1, s)).run qchoose.2)
-          (fun qch : C × HidingCountState M S C =>
-            OracleComp.ProgramLogic.wp
-              ((simulateQ hidingImplCountAll
-                (A.distinguish qchoose.1.2 qch.1)).run
-                qch.2)
-              (fun z : Bool × HidingCountState M S C =>
-                OracleComp.ProgramLogic.propInd
-                  (qchoose.2.2 s = 0 ∧
-                    qch.2.2 s < z.2.2 s)))) ≤
-        (t - ∑ s : S, qchoose.2.2 s) :=
-    sum_wp_freshDistinguishIncrement_le_queryResidual_of_choose_support
-      (M := M) (S := S) (C := C) A hqchoose
-  have hcounts :
-      (∑ s : S, qchoose.2.2 s) ≤ t :=
-    sum_counts_le_queryBound_of_mem_support_run_hidingChoose
-      (M := M) (S := S) (C := C) A hqchoose
-  calc
-    (∑ s : S,
-      (OracleComp.ProgramLogic.propInd (0 < qchoose.2.2 s) +
-        OracleComp.ProgramLogic.wp
-          ((hidingImplCountAll (M := M) (S := S) (C := C)
-            (qchoose.1.1, s)).run qchoose.2)
-          (fun qch : C × HidingCountState M S C =>
-            OracleComp.ProgramLogic.wp
-              ((simulateQ hidingImplCountAll
-                (A.distinguish qchoose.1.2 qch.1)).run
-                qch.2)
-              (fun z : Bool × HidingCountState M S C =>
-                OracleComp.ProgramLogic.propInd
-                  (qchoose.2.2 s = 0 ∧
-                    qch.2.2 s < z.2.2 s)))))
-      = (∑ s : S,
-          OracleComp.ProgramLogic.propInd
-            (0 < qchoose.2.2 s)) +
-          (∑ s : S,
-            OracleComp.ProgramLogic.wp
-              ((hidingImplCountAll (M := M) (S := S) (C := C)
-                (qchoose.1.1, s)).run qchoose.2)
-              (fun qch : C × HidingCountState M S C =>
-                OracleComp.ProgramLogic.wp
-                  ((simulateQ hidingImplCountAll
-                    (A.distinguish qchoose.1.2 qch.1)).run
-                    qch.2)
-                  (fun z : Bool × HidingCountState M S C =>
-                    OracleComp.ProgramLogic.propInd
-                      (qchoose.2.2 s = 0 ∧
-                        qch.2.2 s < z.2.2 s)))) := by
-          rw [Finset.sum_add_distrib]
-    _ ≤ (∑ s : S, qchoose.2.2 s : ℝ≥0∞) +
-          (t - ∑ s : S, qchoose.2.2 s) := by
-          exact add_le_add hhit hfresh
-    _ = t := by
-          have hcast : (∑ s : S, qchoose.2.2 s : ℝ≥0∞) ≤ t := by
-            exact_mod_cast hcounts
-          rw [add_comm, Nat.cast_sum]
-          exact tsub_add_cancel_of_le hcast
+  let _ := SampleableType.ofFintype C
+  exact (Finset.sum_le_sum fun s _ => A.bad_le_hit s).trans
+    (A.sum_hit_eq_marks.le.trans A.marks_le_budget)

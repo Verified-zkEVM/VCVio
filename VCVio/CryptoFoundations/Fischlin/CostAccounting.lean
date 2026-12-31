@@ -628,7 +628,7 @@ theorem sign_expectedQueryCost_le
     (val : κ → ENNReal) (hcost : ∀ t, costFn t ≤ w) (hval : Monotone val)
     (hvalMeas : Measurable val) :
     ExpectedQueryCost[
-      (Fischlin σ hr ρ b S M).sign pk sk msg in runtime by costFn via val
+      (Fischlin σ hr ρ b S M).sign pk sk msg in runtime by costFn using val
     ] ≤ val (ρ • (FinEnum.card Chal • w)) := by
   exact HasQuery.expectedQueryCost_le_of_usesCostAtMost
     (sign_usesWeightedQueryCostAtMost

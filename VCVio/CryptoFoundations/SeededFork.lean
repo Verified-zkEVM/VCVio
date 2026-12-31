@@ -231,7 +231,7 @@ private lemma expectedQueryCount_seededForkWithSeedValue_le_aux
     (cf : α → Option (Fin (qb i + 1))) {seed : QuerySeed spec}
     (hmain : IsPerIndexQueryBound main qb) (hseed : ∀ t, qb t ≤ (seed t).length) :
     wp ($ᵗ spec.Range i) (fun u => expectedCost (seededForkWithSeedValue main qb i cf seed u)
-      CostModel.unit (fun n : ℕ => (n : ENNReal))) ≤ qb i := by
+      (fun _ => (1 : ℕ)) (fun n : ℕ => (n : ENNReal))) ≤ qb i := by
   let : Fintype ι := Fintype.ofFinite ι
   rw [← wp_const ($ᵗ spec.Range i) (qb i : ENNReal)]
   refine wp_mono _ fun u => ?_
@@ -250,7 +250,7 @@ theorem expectedQueryCount_seededForkWithSeedValue_le
     (cf : α → Option (Fin (qb i + 1)))
     (hmain : IsPerIndexQueryBound main qb) (hjs : SeedListCovers qb js) :
     wp (generateSeed spec qb js) (fun seed => wp ($ᵗ spec.Range i)
-      (fun u => expectedCost (seededForkWithSeedValue main qb i cf seed u) CostModel.unit
+      (fun u => expectedCost (seededForkWithSeedValue main qb i cf seed u) (fun _ => (1 : ℕ))
         (fun n : ℕ => (n : ENNReal)))) ≤ qb i := by
   calc
     _ ≤ wp (generateSeed spec qb js) (fun _ => (qb i : ENNReal)) := by
@@ -291,7 +291,7 @@ theorem seededForkExpectedQueryWork_le
             (fun u =>
               expectedCost
                 (seededForkWithSeedValue main qb i cf seed u)
-                CostModel.unit
+                (fun _ => (1 : ℕ))
                 (fun n : ℕ => (n : ENNReal)))) ≤
       ((js.map fun j => qb j * sampleCost j).sum + sampleCost i + qb i : ENNReal) :=
   add_le_add

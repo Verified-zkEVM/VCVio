@@ -3,6 +3,11 @@
 /.ignore/
 /.gauss/
 
+# Files Lake writes in the documentation package (`docbuild/lakefile.toml`).
+/docbuild/.lake/
+/docbuild/lake-manifest.json
+/docbuild/lean-toolchain
+
 # Cargo build artifacts for the `third_party/` hax demo crates. These
 # are regenerable from the Rust source + `cargo hax into lean`; only the
 # source (`Cargo.toml`, `src/`) and the emitted Lean

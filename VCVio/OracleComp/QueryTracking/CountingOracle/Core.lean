@@ -5,6 +5,7 @@ Authors: Devon Tuma, Quang Dao
 -/
 
 module
+public import PolyFun.PFunctor.Handler.Charge
 public import VCVio.OracleComp.QueryTracking.Structures
 public import VCVio.OracleComp.QueryTracking.Tracing.Core
 
@@ -30,6 +31,7 @@ execution.
 
 * `QueryImpl.withCost`: answers each query `t` like the given handler and first writes the charge
   `costFn t` into a `WriterT ω` layer.
+* `QueryImpl.withAddCost`: the same with additive charges, in an `AddWriterT ω` layer.
 * `costOracle`: `(QueryImpl.id' spec).withCost costFn`; runs a computation against its own oracles
   and records the product of its query charges.
 * `QueryImpl.withCounting`: answers each query `t` like the given handler and first adds one query
@@ -43,12 +45,17 @@ execution.
 
 * `QueryImpl.fst_map_run_withCost`: dropping the cost from `simulateQ (so.withCost costFn) mx`
   recovers `simulateQ so mx`.
+* `QueryImpl.withAddCost_eq_withChargeW`: over a lawful monad, `impl.withAddCost costFn` is
+  `QueryImpl.ofHandler (impl.toHandler.withChargeW costFn)`, PolyFun's charge writer on `impl`.
 * `QueryImpl.run_simulateQ_withCost_const_one`: when every charge is `1`, the cost is always `1`.
 * `QueryImpl.fst_map_runAdd_withCounting`: dropping the count recovers `simulateQ so mx`.
 * `costOracle.fst_map_run_simulateQ`, `countingOracle.fst_map_run_simulateQ`: dropping the cost
   or the count from a run under `costOracle costFn` or `OracleSpec.countingOracle` recovers `oa`.
 * `countingOracle.mem_support_simulate_iff`: the reachable results from a starting count `qc` are
   the reachable results from `0` with `qc` added to the count.
+* `countingOracle.mem_support_simulate_zero_iff_path`: the reachable results from `0` are the
+  outputs of the completed paths of `oa`, each with the number of queries its path makes at every
+  index.
 * `countingOracle.mem_support_simulate_queryBind_iff`: `z` is a reachable result of
   `query t >>= oa` exactly when its count at `t` is nonzero and, with one query at `t` removed, it
   is a reachable result of `oa u` for some answer `u`.
@@ -189,6 +196,30 @@ end costOracle
 
 end CostTrace
 
+namespace QueryImpl
+
+variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {m : Type u → Type v} [Monad m]
+
+/-- `impl.withAddCost costFn` answers each query `t` like `impl` and first adds the charge
+`costFn t` to an additive cost in an `AddWriterT ω` layer. The charge depends only on the query
+input; it does not measure the work the program does between queries. Read the result and the
+total cost with `(simulateQ (impl.withAddCost costFn) oa).runAdd : m (α × ω)`. The definition is
+`impl.withCost` with the charge `Multiplicative.ofAdd (costFn t)`. -/
+@[expose] def withAddCost {ω : Type u} [AddMonoid ω]
+    (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
+    QueryImpl spec (AddWriterT ω m) :=
+  QueryImpl.withCost (spec := spec) (m := m) impl
+    (fun t ↦ Multiplicative.ofAdd (costFn t))
+
+/-- Over a lawful monad, additive cost instrumentation is PolyFun's charge writer: each query
+writes its charge before the implementation runs. -/
+theorem withAddCost_eq_withChargeW [LawfulMonad m] {ω : Type u} [AddMonoid ω]
+    (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
+    impl.withAddCost costFn = ofHandler (impl.toHandler.withChargeW costFn) :=
+  congrArg ofHandler (PFunctor.Handler.withChargeW_eq_withTraceBefore impl.toHandler costFn).symm
+
+end QueryImpl
+
 /-! ## Per-index query counting
 
 A query count `QueryCount ι` is written into a writer over the response universe, so here the
@@ -203,13 +234,13 @@ namespace QueryImpl
 variable {m : Type u → Type v} [Monad m]
 
 /-- `so.withCounting` answers each query `t` like `so` and first adds one query at `t` to a count
-`QueryCount ι`, which maps each index to a natural number. It is `so.withCost` with the charge
-`Multiplicative.ofAdd (QueryCount.single t)`, written into `AddWriterT (QueryCount ι) m`. Read the
-count with `(simulateQ so.withCounting oa).runAdd : m (α × QueryCount ι)`. Counting happens before
+`QueryCount ι`, which maps each index to a natural number. It is `so.withAddCost QueryCount.single`,
+written into `AddWriterT (QueryCount ι) m`. Read the count
+with `(simulateQ so.withCounting oa).runAdd : m (α × QueryCount ι)`. Counting happens before
 the implementation runs; failure in the base monad can discard the writer result. -/
 @[expose] def withCounting [DecidableEq ι] (so : QueryImpl spec m) :
     QueryImpl spec (AddWriterT (QueryCount ι) m) :=
-  so.withCost (fun t => Multiplicative.ofAdd (QueryCount.single t))
+  so.withAddCost QueryCount.single
 
 @[simp, grind =]
 lemma withCounting_apply [DecidableEq ι] (so : QueryImpl spec m) (t : spec.Domain) :
@@ -303,6 +334,21 @@ lemma mem_support_simulate_iff (oa : OracleComp spec α) (qc : QueryCount ι)
       ∃ qc', (z.1, qc') ∈ support (simulate oa 0) ∧ qc + qc' = z.2 := by
   rw [support_simulate]
   aesop
+
+/-- The results of counting from `0` are the pairs of the output of a completed path of `oa` and
+the number of queries that path makes at each index. -/
+lemma mem_support_simulate_zero_iff_path (oa : OracleComp spec α) (z : α × QueryCount ι) :
+    z ∈ support (simulate oa 0) ↔
+      ∃ p : PFunctor.FreeM.Path oa,
+        (PFunctor.FreeM.output oa p, PFunctor.FreeM.Path.charge QueryCount.single oa p) = z := by
+  have h : support (simulateQ countingOracle oa).run =
+      Set.range fun p : PFunctor.FreeM.Path oa =>
+        (PFunctor.FreeM.output oa p,
+          Multiplicative.ofAdd (PFunctor.FreeM.Path.charge QueryCount.single oa p)) := by
+    rw [countingOracle, QueryImpl.withCounting, QueryImpl.withAddCost_eq_withChargeW]
+    exact PFunctor.Handler.support_run_liftM_id_withChargeW _ oa
+  rw [simulate, AddWriterT.runAdd, support_map, support_map, h]
+  simp [Set.mem_image, Set.mem_range]
 
 lemma mem_support_simulate_iff_of_le (oa : OracleComp spec α) (qc : QueryCount ι)
     (z : α × QueryCount ι) (hz : qc ≤ z.2) :

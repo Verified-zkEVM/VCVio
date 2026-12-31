@@ -161,7 +161,7 @@ With `LeftOrRight.oracle`, a pair is admissible when its messages have the same 
 the paper's check `|M₀| ≠ |M₁| → ⊥` (`fig:games`). The envelope reveals the length of its
 plaintext, since its ciphertext is as long, so no smaller leakage is possible. -/
 @[expose]
-def plaintextLength (msg : Plaintext) : ℕ := msg.1.size
+def plaintextLength (msg : Plaintext) : ℕ := msg.val.size
 
 /-! ## The hybrid with private subkeys -/
 
@@ -259,10 +259,9 @@ theorem isQueryBound_privateAdversary
     {Q : ℕ} {b' : ℕ × ℕ} (h : adv.IsQueryBound Q b') (b : Bool) :
     (privateAdversary prf codec encodePuzzle adv b).IsQueryBound Q b' := by
   refine ⟨h.1, fun σ puzzle => ?_⟩
-  have key := IsQueryBound.simulateQ_run_of_step (h.2 σ puzzle) (combine := (· + ·))
-    (mapBudget := id) (stepBudget := fun t _ => onlineStep t)
+  have key := IsOnlineQueryBound.simulateQ_run_of_step (h.2 σ puzzle)
     (impl := privateImpl prf codec encodePuzzle puzzle b)
-    (fun h₁ h₂ => isOnlineQueryBound_bind h₁ h₂) (fun t b s _ => ?_) (fun t b ht => ?_) ∅
+    (fun t s => ?_) ∅
   · simpa [privateAdversary, StateT.run'_eq, IsOnlineQueryBound, isQueryBound_map_iff] using key
   · rcases t with (k | ⟨m₀, m₁⟩) | ts
     · simp only [privateImpl, add_apply_inl, onlineStep_inl]
@@ -275,10 +274,6 @@ theorem isQueryBound_privateAdversary
       · simp only [hm, ↓reduceIte, StateT.run_pure]
         exact isOnlineQueryBound_pure _ _
     · simp [privateImpl]
-  · rcases t with k | ts
-    · simp
-    · simp only [onlineCanQuery_inr] at ht
-      refine Prod.ext ?_ ?_ <;> simp <;> omega
 
 variable (m) in
 /-- **The hybrid `G₁`.** The delay experiment for any output (`TimeLockPuzzle.guessExperiment`) of
@@ -381,18 +376,11 @@ theorem prEvent_privateExperiment_badK_le [Finite Ctx] [Fintype S] [Fintype L] [
       (E := E) (ε := ((Qpre + Qon : ℕ) : ℝ≥0∞) / Fintype.card S) fun out => ?_).trans
       (le_of_eq ?_)
     · set l := out.2.take (Qpre + Qon)
-      have h := SampleableType.prEvent_uniformSample_exists_eq_le
-        (fun i : Fin l.length => Sum.elim Prod.fst Prod.fst l[i])
-      refine le_trans (le_of_eq_of_le (prEvent_congr _ _ _ fun u => ?_) h) ?_
-      · change (∃ x ∈ l, _ = u) ↔ _
-        constructor
-        · rintro ⟨x, hx, rfl⟩
-          obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
-          exact ⟨⟨i, hi⟩, rfl⟩
-        · rintro ⟨i, rfl⟩
-          exact ⟨_, List.getElem_mem _, rfl⟩
-      · gcongr
-        exact List.length_take_le _ _
+      have h := SampleableType.prEvent_uniformSample_mem_le (l.map (Sum.elim Prod.fst Prod.fst))
+      rw [List.length_map] at h
+      refine (prEvent_congr _ _ _ fun _ => List.mem_map.symm).trans_le (h.trans ?_)
+      gcongr
+      exact List.length_take_le _ _
     · rw [add_assoc _ (_ / _), ENNReal.div_add_div_same]
       push_cast
       ring_nf
@@ -829,7 +817,7 @@ theorem absDiff_hidingExperiment_privateExperiment_le [SampleableType Salt] [NeZ
       Pr{let z ← (simulateQ (sealSpec n S L Salt Ctx N K).romImpl
         (privateExperiment m prf codec encodePuzzle mkCtx initAcc adv b)).run ∅}[
           BadK z.1.2 z.2] := by
-  rw [ProbCompRuntime.rom_evalDist, ← prEvent_eq_evalDist_singleton, StateT.run'_eq, prEvent_map]
+  rw [ProbCompRuntime.rom_evalDist_singleton]
   have hA : Pr{let x ← (simulateQ (sealSpec n S L Salt Ctx N K).romImpl
       ((sealScheme n m mkCtx initAcc N K).hidingExperiment
         (sealDEM (Ctx := Ctx) prf codec encodePuzzle) plaintextLength adv b)).run ∅}[x.1 = true] ≤

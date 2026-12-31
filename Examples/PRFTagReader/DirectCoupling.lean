@@ -347,13 +347,13 @@ end ReaderStepCoupling
 
 /-! ### Composition
 
-The pieces above — the eager-table sub-sampler `evalDist_slotZeroSubTable_uniformSample`, the
-deterministic reader lift `mReader_accepts_imp_sReader_accepts`, and the tag-step first-session
-equality `multipleTableHandler_tag_run_eq_singleTableHandler_tag_run_of_sessionsUsed_zero` — are
-composed in `DirectCoupling/Compose.lean` by the eager-form induction
+The eager-table sub-sampler `evalDist_slotZeroSubTable_uniformSample` and the deterministic reader
+lift `mReader_accepts_imp_sReader_accepts` are composed with the per-query steps of
+`DirectCoupling/StepLemmas.lean` in `DirectCoupling/Compose.lean`, by the eager-form induction
 `multipleBadEager_le_singleEager_DC_aux` and the lazy-form headline
-`multipleIdeal_le_singleIdeal_add_bad_DC` (the hdist-free multiple-to-single bound). This module
-deliberately stops at the per-step structural primitives. -/
+`multipleIdeal_le_singleIdeal_add_bad_DC` (the hdist-free multiple-to-single bound). On the first
+session of a tag the two worlds take the same step
+(`multipleTableHandler_tag_run_eq_singleTableHandler_tag_run_of_sessionsUsed_zero`). -/
 
 end DirectCoupling
 

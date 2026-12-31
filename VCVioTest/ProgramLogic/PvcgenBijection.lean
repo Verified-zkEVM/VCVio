@@ -81,8 +81,12 @@ example {α : Type} [SampleableType α] (f : α → α) (hf : Function.Bijective
 
 /-! ## Up to bad
 
-`pvcgen` takes the complement of the premise of a hypothesis as the bad event. These fail if the
-`compute` route stops trying bad events, also when it is selected alone. -/
+`pvcgen` takes the complement of the premise of a hypothesis as the bad event. The first example
+fails if the `compute` route stops trying bad events when it is selected alone. The second needs no
+bad event: the `compute` route compares the two sides pointwise. In the third, the first hypothesis
+gives a bad event whose probability the route cannot bound by `ε`, and the second one that it can:
+the example fails if the route stops trying bad events, or if the first candidate counts as closing
+the goal. -/
 
 example {α : Type} [SampleableType α] [Fintype α] (x₀ : α) (f g : α → Bool)
     (h : ∀ x, x ≠ x₀ → f x = g x) :
@@ -91,6 +95,12 @@ example {α : Type} [SampleableType α] [Fintype α] (x₀ : α) (f g : α → B
 
 example {α : Type} (oa : ProbComp α) (bad p q : α → Prop) (h : ∀ x, ¬ bad x → p x → q x) :
     Pr{let x ← oa}[p x] ≤ Pr{let x ← oa}[q x] + Pr{let x ← oa}[bad x] := by
+  pvcgen
+
+example {α : Type} (oa : ProbComp α) (p q A bad : α → Prop) (ε : ℝ≥0∞)
+    (_h₁ : ∀ x, A x → p x → q x) (h₂ : ∀ x, ¬ bad x → p x → q x)
+    (hε : Pr{let x ← oa}[bad x] ≤ ε) :
+    Pr{let x ← oa}[p x] ≤ Pr{let x ← oa}[q x] + ε := by
   pvcgen
 
 end VCVioTest.ProgramLogic.PvcgenBijection

@@ -67,6 +67,15 @@ def countingImpl : QueryImpl fixedSpec (StateT (ℕ → ℕ) (OracleComp fixedSp
     modify (fun counts n ↦ counts n + 1)
     query t
 
+/-- The payoff sees the incremented state even when the answer is ignored. -/
+example (counts : ℕ → ℕ) (i : ℕ) (epost : EStack⟨⟩) :
+    Std.WP.wp ((simulateQ countingImpl (fixedSpec.query () : OracleComp fixedSpec Bool)).run counts)
+      (fun z ↦ z.2 i) epost = ↑(counts i + 1) := by
+  simp only [wp_simulateQ_run]
+  change Std.WP.wp ((countingImpl ()).run counts) (fun z ↦ z.2 i) epost = _
+  simp only [countingImpl, StateT.run_bind, StateT.run_modify, pure_bind,
+    HasQuery.instOfMonadLift_query, StateT.run_monadLift, wp_bind, wp_pure, wp_const]
+
 example {α : Type} (mx : OracleComp fixedSpec α) (counts : ℕ → ℕ) (post : α → ENNReal) :
     wp ((simulateQ countingImpl mx).run' counts) post = wp mx post := by
   apply wp_simulateQ_run'_eq

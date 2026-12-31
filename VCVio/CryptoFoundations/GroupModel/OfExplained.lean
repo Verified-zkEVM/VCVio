@@ -37,7 +37,6 @@ namespace GroupModel
 
 open Interaction
 
-
 variable {S F Input Query Result : Type} {G E : S → Type} {Reply : Query → Type}
 
 /-- Every received handle is in range and reads back to the corresponding chronological input. -/
@@ -52,12 +51,8 @@ theorem Received.readback [∀ s, Zero (G s)] {tbl : Tbl G}
     (h : Received tbl handles basis) :
     (fun s => (handles s).map (lookup tbl s)) = basis := by
   funext s
-  have hh := h s
-  generalize handles s = hs at hh ⊢
-  generalize basis s = gs at hh ⊢
-  induction hh with
-  | nil => rfl
-  | cons _ _ ih => simp_all
+  rw [← List.forall₂_eq_eq_eq, List.forall₂_map_left_iff]
+  exact (h s).imp fun _ _ hh => hh.2
 
 /-- The initial range handles satisfy the received-handle invariant. -/
 theorem received_initial [∀ s, Zero (G s)] (basis : Groups G) :
@@ -73,12 +68,16 @@ private theorem lookup_extends [∀ s, Zero (G s)] {tbl tbl' : Tbl G}
     h < (tbl' s).length ∧ lookup tbl' s h = lookup tbl s h :=
   ⟨lt_of_lt_of_le hh (he s).length_le, lookup_eq_of_prefix s (he s) h hh⟩
 
+private theorem list_received_extends [∀ s, Zero (G s)] {tbl tbl' : Tbl G}
+    (he : Tbl.Extends tbl tbl') (s : S) {hs : List Handle} {gs : List (G s)}
+    (h : List.Forall₂ (fun h g => h < (tbl s).length ∧ lookup tbl s h = g) hs gs) :
+    List.Forall₂ (fun h g => h < (tbl' s).length ∧ lookup tbl' s h = g) hs gs :=
+  h.imp fun _ _ hh => (lookup_extends he s _ hh.1).imp_right (·.trans hh.2)
+
 private theorem received_extends [∀ s, Zero (G s)] {tbl tbl' : Tbl G}
     {handles : Groups (fun _ : S => Handle)} {basis : Groups G}
-    (h : Received tbl handles basis) (he : Tbl.Extends tbl tbl') : Received tbl' handles basis := by
-  intro s
-  exact (h s).imp fun _ _ hh =>
-    ⟨(lookup_extends he s _ hh.1).1, (lookup_extends he s _ hh.1).2.trans hh.2⟩
+    (h : Received tbl handles basis) (he : Tbl.Extends tbl tbl') : Received tbl' handles basis :=
+  fun s => list_received_extends he s (h s)
 
 /-- Installing a game reply extends the received basis and preserves all previous receipts. -/
 theorem received_pushGroups [∀ s, Zero (G s)] {tbl : Tbl G}
@@ -239,13 +238,6 @@ private theorem evaluate_cons {s : S} [CommSemiring F]
     evaluate (c :: cs) (g :: gs) = c • g + evaluate cs gs := by
   simp [evaluate]
 
-private theorem list_received_extends [∀ s, Zero (G s)] {tbl tbl' : Tbl G}
-    (he : Tbl.Extends tbl tbl') (s : S) {hs : List Handle} {gs : List (G s)}
-    (h : List.Forall₂ (fun h g => h < (tbl s).length ∧ lookup tbl s h = g) hs gs) :
-    List.Forall₂ (fun h g => h < (tbl' s).length ∧ lookup tbl' s h = g) hs gs :=
-  h.imp fun _ _ hh =>
-    ⟨(lookup_extends he s _ hh.1).1, (lookup_extends he s _ hh.1).2.trans hh.2⟩
-
 @[simps]
 private def certifiedHandler {N : Type → Type} [Monad N]
     (random : QueryImpl unifSpec N) (game : QueryImpl (plainSpec G Query Reply) N) :
@@ -275,15 +267,15 @@ private abbrev handler : QueryImpl (Target F S E Query Reply) (StateT (Tbl G) N)
 private theorem run_smul (s : S) (c : F) (h : Handle) (tbl : Tbl G) :
     (simulateQ (handler M enc random game)
       (smulQ s c h)).run tbl =
-      pure ((tbl s).length, append tbl s (c • lookup tbl s h)) := by
-  exact congrArg (fun st : StateT (Tbl G) N Handle => st.run tbl)
+      pure ((tbl s).length, append tbl s (c • lookup tbl s h)) :=
+  congrArg (fun st : StateT (Tbl G) N Handle => st.run tbl)
     (simulateQ_spec_query (handler M enc random game) (.inl (.smul s c h)))
 
 private theorem run_add (s : S) (a b : Handle) (tbl : Tbl G) :
     (simulateQ (handler M enc random game)
       (addQ s a b)).run tbl =
-      pure ((tbl s).length, append tbl s (lookup tbl s a + lookup tbl s b)) := by
-  exact congrArg (fun st : StateT (Tbl G) N Handle => st.run tbl)
+      pure ((tbl s).length, append tbl s (lookup tbl s a + lookup tbl s b)) :=
+  congrArg (fun st : StateT (Tbl G) N Handle => st.run tbl)
     (simulateQ_spec_query (handler M enc random game) (.inl (.add s a b)))
 
 private theorem run_coin (n : ℕ) (tbl : Tbl G) :
@@ -297,8 +289,8 @@ private theorem run_game (q : Message Query (fun _ : S => Handle)) (tbl : Tbl G)
     (simulateQ (handler M enc random game) (gameQ q)).run tbl = (do
       let reply ← game (lookupMessage tbl q)
       pure (⟨reply.data, (pushGroups reply.groups tbl).1⟩,
-        (pushGroups reply.groups tbl).2)) := by
-  exact congrArg (fun st : StateT (Tbl G) N (Message (Reply q.data) (fun _ : S => Handle)) =>
+        (pushGroups reply.groups tbl).2)) :=
+  congrArg (fun st : StateT (Tbl G) N (Message (Reply q.data) (fun _ : S => Handle)) =>
     st.run tbl) (simulateQ_spec_query (handler M enc random game) (.inr (.inr (.inr q))))
 
 private theorem run_buildVectorAux [DecidableEq F] (s : S) (cs : List F) (hs : List Handle)
@@ -313,46 +305,29 @@ private theorem run_buildVectorAux [DecidableEq F] (s : S) (cs : List F) (hs : L
       | some h => h < (tbl' s).length ∧ lookup tbl' s h = evaluate cs gs := by
   induction cs generalizing hs gs tbl with
   | nil =>
-      have hg : gs = [] := List.length_eq_zero_iff.mp hlen.symm
-      subst gs
-      cases hr
+      obtain rfl := List.length_eq_zero_iff.mp hlen.symm
       exact ⟨none, tbl, by simp [buildVectorAux], Tbl.Extends.refl tbl, by simp [evaluate]⟩
   | cons c cs ih =>
       cases hr with
       | nil => simp at hlen
-      | @cons h g hs gs hh ht =>
+      | @cons h _ hs gs hh ht =>
+          obtain ⟨-, rfl⟩ := hh
           have hl : cs.length = gs.length := Nat.succ.inj hlen
           by_cases hc : c = 0
-          · obtain ⟨opt, tbl', hrun, he, hv⟩ := ih hs gs tbl ht hl
-            refine ⟨opt, tbl', ?_, he, ?_⟩
-            · simpa [buildVectorAux, hc] using hrun
-            · simpa [evaluate_cons, hc] using hv
-          · let tbl₁ := append tbl s (c • lookup tbl s h)
-            have he₁ : Tbl.Extends tbl tbl₁ := extends_append tbl s _
-            obtain ⟨opt, tbl₂, hrun, he₂, hv⟩ :=
-              ih hs gs tbl₁ (list_received_extends he₁ s ht) hl
+          · simpa [buildVectorAux, evaluate_cons, hc] using ih hs gs tbl ht hl
+          · have he₁ := extends_append tbl s (c • lookup tbl s h)
+            obtain ⟨opt, tbl₂, hrun, he₂, hv⟩ := ih hs gs _ (list_received_extends he₁ s ht) hl
             have ha := lookup_append_self tbl s (c • lookup tbl s h)
-            have ha₂ := lookup_extends he₂ s (tbl s).length ha.1
+            have ha₂ := (lookup_extends he₂ s _ ha.1).imp_right (·.trans ha.2)
             cases opt with
             | none =>
-                refine ⟨some (tbl s).length, tbl₂, ?_, Tbl.Extends.trans he₁ he₂, ?_⟩
-                · simp only [buildVectorAux, ite_eq_right hc, simulateQ_bind, StateT.run_bind,
-                    run_smul, pure_bind]
-                  rw [hrun]
-                  simp
-                · exact ⟨ha₂.1, by simpa [evaluate_cons, hv, hh.2] using ha₂.2.trans ha.2⟩
+                refine ⟨some (tbl s).length, tbl₂, ?_, he₁.trans he₂, ha₂.1, ?_⟩
+                · simp [buildVectorAux, hc, run_smul, hrun]
+                · simpa [evaluate_cons, hv] using ha₂.2
             | some b =>
-                let tbl₃ := append tbl₂ s (lookup tbl₂ s (tbl s).length + lookup tbl₂ s b)
-                refine ⟨some (tbl₂ s).length, tbl₃, ?_,
-                  Tbl.Extends.trans (Tbl.Extends.trans he₁ he₂) (extends_append tbl₂ s _), ?_⟩
-                · simp only [buildVectorAux, ite_eq_right hc, simulateQ_bind, StateT.run_bind,
-                    run_smul, pure_bind]
-                  rw [hrun]
-                  simp [run_add, tbl₃]
-                · have hf := lookup_append_self tbl₂ s
-                    (lookup tbl₂ s (tbl s).length + lookup tbl₂ s b)
-                  exact ⟨hf.1, by
-                    exact hf.2.trans (by rw [ha₂.2, ha.2, hh.2, hv.2, evaluate_cons])⟩
+                refine ⟨some (tbl₂ s).length, _, ?_,
+                  (he₁.trans he₂).trans (extends_append tbl₂ s _), lookup_append_self tbl₂ s _⟩
+                simp [buildVectorAux, hc, run_smul, hrun, run_add, ha₂.2, hv.2, evaluate_cons]
 
 private theorem run_buildVector [DecidableEq F] (s : S) (cs : List F) (hs : List Handle)
     (gs : List (G s)) (tbl : Tbl G)
@@ -365,12 +340,10 @@ private theorem run_buildVector [DecidableEq F] (s : S) (cs : List F) (hs : List
   obtain ⟨opt, tbl', hrun, he, hv⟩ := run_buildVectorAux M enc random game s cs hs gs tbl hr hlen
   cases opt with
   | none =>
-      refine ⟨(tbl' s).length, append tbl' s 0, ?_,
-        Tbl.Extends.trans he (extends_append tbl' s 0), ?_⟩
-      · simp [buildVector, StateT.run_bind, hrun, run_smul]
+      refine ⟨(tbl' s).length, append tbl' s 0, ?_, he.trans (extends_append tbl' s 0), ?_⟩
+      · simp [buildVector, hrun, run_smul]
       · simpa [hv] using lookup_append_self tbl' s 0
-  | some h =>
-      exact ⟨h, tbl', by simp [buildVector, StateT.run_bind, hrun], he, hv⟩
+  | some h => exact ⟨h, tbl', by simp [buildVector, hrun], he, hv⟩
 
 private theorem run_buildVectors [DecidableEq F] (s : S) (css : List (List F)) (hs : List Handle)
     (gs outs : List (G s)) (tbl : Tbl G)
@@ -385,13 +358,11 @@ private theorem run_buildVectors [DecidableEq F] (s : S) (css : List (List F)) (
   | @cons g cs outs css hv hvs ih =>
       obtain ⟨h, tbl₁, hrun₁, he₁, hh⟩ :=
         run_buildVector M enc random game s cs hs gs tbl hr hv.1
-      obtain ⟨handles, tbl₂, hrun₂, he₂, ht⟩ :=
-        ih tbl₁ (list_received_extends he₁ s hr)
-      refine ⟨h :: handles, tbl₂, ?_, Tbl.Extends.trans he₁ he₂, .cons ?_ ht⟩
+      obtain ⟨handles, tbl₂, hrun₂, he₂, ht⟩ := ih tbl₁ (list_received_extends he₁ s hr)
+      refine ⟨h :: handles, tbl₂, ?_, he₁.trans he₂, .cons ?_ ht⟩
       · simp only [List.mapM_cons, simulateQ_bind, StateT.run_bind, hrun₁, pure_bind,
           hrun₂, simulateQ_pure, StateT.run_pure]
-      · have heh := lookup_extends he₂ s h hh.1
-        exact ⟨heh.1, heh.2.trans (hh.2.trans hv.2)⟩
+      · exact (lookup_extends he₂ s h hh.1).imp_right (·.trans (hh.2.trans hv.2))
 
 private theorem run_sortMap (f : (s : S) →
     OracleComp (Target F S E Query Reply) (List Handle)) (values : Groups G) (tbl₀ : Tbl G)
@@ -409,13 +380,12 @@ private theorem run_sortMap (f : (s : S) →
   | nil => exact ⟨fun _ => [], tbl, by simp [sortMap], Tbl.Extends.refl tbl, by simp⟩
   | cons s ss ih =>
       obtain ⟨hs, tbl₁, hrun₁, he₁, hv₁⟩ := hf s tbl he
-      obtain ⟨rest, tbl₂, hrun₂, he₂, hv₂⟩ := ih tbl₁ (Tbl.Extends.trans he he₁)
-      refine ⟨Function.update rest s hs, tbl₂, ?_, Tbl.Extends.trans he₁ he₂, ?_⟩
-      · simp [sortMap, StateT.run_bind, hrun₁, hrun₂]
+      obtain ⟨rest, tbl₂, hrun₂, he₂, hv₂⟩ := ih tbl₁ (he.trans he₁)
+      refine ⟨Function.update rest s hs, tbl₂, ?_, he₁.trans he₂, ?_⟩
+      · simp [sortMap, hrun₁, hrun₂]
       · intro t ht
-        by_cases hts : t = s
-        · subst t
-          simpa using list_received_extends he₂ s hv₁
+        obtain rfl | hts := eq_or_ne t s
+        · simpa using list_received_extends he₂ t hv₁
         · simpa [Function.update_of_ne hts] using hv₂ t ((List.mem_cons.mp ht).resolve_left hts)
 
 private theorem run_decodeList (dec : (s : S) → E s → G s)
@@ -426,15 +396,13 @@ private theorem run_decodeList (dec : (s : S) → E s → G s)
   induction hs with
   | nil => simp
   | cons h hs ih =>
-      simp only [List.mapM_cons, simulateQ_bind, StateT.run_bind, simulateQ_pure,
-        StateT.run_pure]
       have hquery : (simulateQ (handler M enc random game)
           (encodingQ s h)).run tbl =
-          pure (enc s (lookup tbl s h), tbl) := by
-        exact congrArg (fun st : StateT (Tbl G) N (E s) => st.run tbl)
+          pure (enc s (lookup tbl s h), tbl) :=
+        congrArg (fun st : StateT (Tbl G) N (E s) => st.run tbl)
           (simulateQ_spec_query (handler M enc random game) (.inr (.inl (s, h))))
-      rw [hquery]
-      simp only [pure_bind, hdec, ih, List.map_cons]
+      simp only [List.mapM_cons, simulateQ_bind, StateT.run_bind, hquery, pure_bind, hdec, ih,
+        simulateQ_pure, StateT.run_pure, List.map_cons]
 
 private theorem run_decodeSorts (dec : (s : S) → E s → G s)
     (hdec : ∀ s g, dec s (enc s g) = g) (hs : Groups (fun _ : S => Handle))
@@ -449,12 +417,8 @@ private theorem run_decodeSorts (dec : (s : S) → E s → G s)
       simp only [sortMap, simulateQ_bind, StateT.run_bind,
         run_decodeList M enc random game dec hdec, pure_bind, ih,
         simulateQ_pure, StateT.run_pure]
-      congr 2
-      funext t
-      by_cases hts : t = s
-      · subst t
-        simp
-      · simp [hts]
+      congr 2 with t : 1
+      obtain rfl | hts := eq_or_ne t s <;> simp [*]
 
 private theorem run_buildMessage [DecidableEq F] [FinEnum S] {Data : Type}
     (handles : Groups (fun _ : S => Handle)) (basis : Groups G)
@@ -472,10 +436,7 @@ private theorem run_buildMessage [DecidableEq F] [FinEnum S] {Data : Type}
   refine ⟨⟨out.value.data, hs⟩, tbl', ?_, he, ?_⟩
   · simp [buildMessage, hrun]
   · have hh : Received tbl' hs out.value.groups := fun s => hreads s (FinEnum.mem_toList s)
-    cases out with
-    | mk value coefficients =>
-      cases value
-      simp only [lookupMessage, hh.readback]
+    exact congrArg (Message.mk out.value.data) hh.readback
 
 private theorem run_decodeGroups [FinEnum S] (dec : (s : S) → E s → G s)
     (hdec : ∀ s g, dec s (enc s g) = g) (hs : Groups (fun _ : S => Handle)) (tbl : Tbl G) :

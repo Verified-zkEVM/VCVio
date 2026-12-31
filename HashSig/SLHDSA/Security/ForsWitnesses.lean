@@ -583,7 +583,7 @@ theorem findForsTreeCollision_sound (prims : Primitives p) [DecidableEq prims.Y]
     {w : ForsWitness p prims}
     (hw : findForsTreeCollision prims sig md sk pk adrs i = some w) :
     w.Valid sk pk adrs md := by
-  rw [findForsTreeCollision] at hw
+  simp only [findForsTreeCollision] at hw
   split at hw
   · exact absurd hw (by simp)
   · rename_i hleaf

@@ -57,4 +57,9 @@ instance instModuleSourceGroup {F G₁ G₂ : Type} [Semiring F] [AddCommMonoid 
   | false => xs
   | true => ys
 
+/-- Read the output data and its first signature point, interpreting an empty list as zero. -/
+@[expose] def sourceForgery {F M G₁ G₂ : Type} [Zero G₁]
+    (out : Interaction.Explained F M (SourceGroup G₁ G₂)) : M × G₁ :=
+  (out.value.data, (out.value.groups false).headD 0)
+
 end GroupModel.LinearFunctional

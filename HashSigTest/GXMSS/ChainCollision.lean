@@ -35,9 +35,7 @@ open IncomparableEncoding OracleComp OracleSpec SyncSignatureAlg TweakableHash
     Function.Injective.comp Sum.inr_injective Sum.inl_injective⟩
   vectorInput := ⟨fun vector => Sum.inr (Sum.inr vector),
     Function.Injective.comp Sum.inr_injective Sum.inr_injective⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun c t => Sum.inl_ne_inr (a := c) (b := t)
+  tweak := Function.Embedding.refl _
 
 private def honestWord : Codeword 2 4 := fun i => if i = 0 then 1 else 0
 
@@ -60,7 +58,7 @@ private def encoding {R : Type} : IncomparableEncoding Unit Bool R (Fin 1) 2 4 w
     intro _ msg _ _ word h
     cases msg <;> simp_all [eq_comm]
 
-private def whole : Interval 0 := ⟨0, 0, by decide⟩
+private def whole : NonemptyInterval (Fin (2 ^ 0)) := ⟨(0, 0), by decide⟩
 
 /-- Two independently chosen start cells for the single epoch. -/
 @[expose] def starts (a b : Bool) (_ : Fin 1) (i : Fin 2) : Bool :=
@@ -70,14 +68,14 @@ private def fillers : Fillers whole Bool := fun _ => false
 
 private def honest (a b : Bool) : GXMSS.Signature Unit Bool 0 2 :=
   GXMSS.Interval.signatureOfWord hash whole
-    (GXMSS.Interval.keys hash whole () (starts a b) fillers).2 0 (honestWord, ())
+    (GXMSS.Interval.intervalKeys hash whole () (starts a b) fillers).2 0 (honestWord, ())
 
 private def flip (sig : GXMSS.Signature Unit Bool 0 2) : GXMSS.Signature Unit Bool 0 2 :=
   { sig with ots := fun i => if i = 0 then !sig.ots 0 else sig.ots 1 }
 
 private def source (a b msg changeOTS : Bool) :
     ExperimentResult (GXMSS.PublicKey Unit Bool) (Fin 1) Bool (GXMSS.Signature Unit Bool 0 2) :=
-  let (pk, _) := GXMSS.Interval.keys hash whole () (starts a b) fillers
+  let (pk, _) := GXMSS.Interval.intervalKeys hash whole () (starts a b) fillers
   (pk, (0, msg, if changeOTS then flip (honest a b) else honest a b),
     Function.update emptyHistory 0 (some (true, some (honest a b))))
 
@@ -116,6 +114,18 @@ private theorem cut_wins (a b : Bool) :
       (source a b false true)) = true := by
   cases a <;> cases b <;> decide
 
+/-- On the other message, the same-payload candidate loses, but the cut candidate wins
+at the second registered input. Replaying the original signature wins with neither candidate. -/
+private theorem combined_candidate_branches (a b msg changed : Bool) :
+    let targets := endpointTargets hash () (starts a b)
+    let out := source a b msg changed
+    let wins := SM_DT_TCR_IsCollision (chainTCRProblem hash) () targets
+    (wins (firstChainCandidate hash encoding targets false () out),
+      wins (secondChainCandidate hash encoding targets false () out),
+      wins (combinedChainCandidate hash encoding targets false () out)) =
+      (msg && changed, !msg && changed, changed) := by
+  cases a <;> cases b <;> cases msg <;> cases changed <;> decide
+
 /-- At index one the registered input is the honest chain value. -/
 private theorem target_orientation (a b : Bool) :
     (endpointTargets hash () (starts a b))[1]? =
@@ -144,15 +154,15 @@ private theorem actual_source (a b msg changeOTS : Bool) :
     simp only [runWithSigningOracle, runWithSigningKernel,
       run_simulateQ_query_bind, simulateQ_pure, StateT.run_pure] <;>
     dsimp only [StateT.run, StateT.bind, StateT.pure, signingKernelOracle] <;>
-    simp [GXMSS.Interval.scheme, GXMSS.Interval.sign, IncomparableEncoding.retry_one,
-      IncomparableEncoding.attempt, encoding, emptyHistory,
-      record, Epoch.IsActive, whole, source, honest, flip,
-      GXMSS.Interval.keys, GXMSS.keys, map_eq_bind_pure_comp, bind_assoc] <;> rfl
+    simp [GXMSS.Interval.intervalScheme, GXMSS.Interval.intervalSign,
+      IncomparableEncoding.retry_one, IncomparableEncoding.attempt, encoding, emptyHistory,
+      record, NonemptyInterval.mem_def, whole, source, honest, flip,
+      GXMSS.Interval.intervalKeys, map_eq_bind_pure_comp, bind_assoc] <;> rfl
 
 /-- Altering the signed OTS vector triggers the same-payload branch on the signed message
 and the cut branch on the other message. Exact replay triggers neither. -/
 private theorem collision_branches (a b msg changeOTS : Bool) :
-    let sk := (GXMSS.Interval.keys hash whole () (starts a b) fillers).2
+    let sk := (GXMSS.Interval.intervalKeys hash whole () (starts a b) fillers).2
     (fun out => (sameMessageRandomizerChainCollisionEvent hash encoding 1 whole sk out,
       chainCutCollisionEvent hash encoding 1 whole sk out)) <$>
         GXMSS.Interval.viewFromKeys hash encoding 1 whole (adversary msg changeOTS) ()
@@ -170,7 +180,7 @@ private theorem collision_branches (a b msg changeOTS : Bool) :
 /-- Equal codewords for one message with two different randomizers trigger the encoding
 collision even when the forged OTS vector differs from the signed vector. -/
 private theorem changed_randomizer (a b : Bool) :
-    let (pk, sk) := GXMSS.Interval.keys hash whole () (starts a b) fillers
+    let (pk, sk) := GXMSS.Interval.intervalKeys hash whole () (starts a b) fillers
     let signed := GXMSS.Interval.signatureOfWord hash whole sk 0 (honestWord, false)
     let altered := { signed with
       randomizer := true
@@ -198,31 +208,49 @@ private noncomputable def fallbackProgram : ProbComp Bool := do
   pure (decide (fallback ≠ starts 0 0))
 
 private theorem noQueries_run (pk : GXMSS.PublicKey Unit Bool)
-    (sk : GXMSS.Interval.SecretKey Unit Bool 0 2 whole) :
-      (GXMSS.Interval.scheme constantHash encoding 1 whole).interactionWithKeys noQueries pk sk =
+    (sk : GXMSS.Interval.IntervalSecretKey Unit Bool 0 2 whole) :
+      (GXMSS.Interval.intervalScheme constantHash encoding 1 whole).interactionWithKeys noQueries
+          pk sk =
         pure (pk, (0, true, ⟨(), fun _ => false, fun _ => false⟩), emptyHistory) := by
   simp only [interactionWithKeys, noQueries, Forgery, ExperimentResult, runWithSigningOracle,
     runWithSigningKernel, simulateQ_pure, StateT.run_pure, pure_bind]
 
-/-- Both registered games return whether the fallback differs from the first start. -/
+/-- All three registered games return whether the fallback differs from the first start. -/
 private theorem fallback_games :
     SM_DT_TCR_Experiment
         (sameMessageRandomizerChainTargetCollisionReduction constantHash encoding 1 whole noQueries)
       = fallbackProgram ∧
     SM_DT_TCR_Experiment (chainCutTargetCollisionReduction constantHash encoding 1 whole noQueries)
+      = fallbackProgram ∧
+    SM_DT_TCR_Experiment
+        (combinedChainTargetCollisionReduction constantHash encoding 1 whole noQueries)
       = fallbackProgram := by
-  constructor <;>
+  have win (fallback : Bool) (starts : Fin 1 → Fin 2 → Bool) :
+      SM_DT_TCR_IsCollision (chainTCRProblem constantHash) ()
+        (endpointTargets constantHash () starts) (0, constantHash.digestInput fallback) =
+        decide (fallback ≠ starts 0 0) := by
+    change decide (Sum.inl fallback ≠ (Sum.inl (starts 0 0) :
+      Bool ⊕ ((Bool × Bool) ⊕ (Fin 2 → Bool))) ∧ false = false) = _
+    simp
+  refine ⟨?_, ?_, ?_⟩ <;>
     unfold SM_DT_TCR_Experiment fallbackProgram <;>
     simp only [sameMessageRandomizerChainTargetCollisionReduction, chainCutTargetCollisionReduction,
-      chainCollisionReduction, chainSetup_run, bind_assoc, pure_bind] <;>
+      combinedChainTargetCollisionReduction, chainCollisionReduction, chainSetup_run, bind_assoc,
+      pure_bind] <;>
     rw [show (chainTCRProblem constantHash).th.seedGen = pure () from rfl, pure_bind] <;>
     apply bind_congr <;> intro fallback <;> apply bind_congr <;> intro starts <;>
     apply bind_congr <;> intro fs <;>
     erw [noQueries_run, pure_bind] <;>
     apply congrArg pure <;>
-    change decide (Sum.inl fallback ≠ (Sum.inl (starts 0 0) :
-      Bool ⊕ ((Bool × Bool) ⊕ (Fin 2 → Bool))) ∧ false = false) = _ <;>
-    simp
+    simp only [combinedChainCandidate, firstChainCandidate, secondChainCandidate, emptyHistory]
+  case refine_1 => exact win fallback starts
+  case refine_2 => exact win fallback starts
+  let targets := endpointTargets constantHash () starts
+  let candidate : ℕ × _ := (0, constantHash.digestInput fallback)
+  let wins := SM_DT_TCR_IsCollision (chainTCRProblem constantHash) () targets
+  change wins (if wins candidate then candidate else candidate) = _
+  exact (congrArg wins (ite_self (c := wins candidate = true) candidate)).trans
+    (win fallback starts)
 
 private theorem fallback_mass : 𝒟[fallbackProgram] {true} = 1 / 2 := by
   let other : ProbComp Bool := do
@@ -247,7 +275,7 @@ private theorem empty_history_fallback :
       = 1 / 2 := by
   refine ⟨?_, ?_, ?_, ?_⟩
   case refine_3 => rw [SM_DT_TCR_Advantage, fallback_games.1, fallback_mass]
-  case refine_4 => rw [SM_DT_TCR_Advantage, fallback_games.2, fallback_mass]
+  case refine_4 => rw [SM_DT_TCR_Advantage, fallback_games.2.1, fallback_mass]
   all_goals
     simp only [sameMessageRandomizerChainCollisionExperiment, chainCutCollisionExperiment,
       ← prEvent_eq_evalDist_singleton, prEvent_map]
@@ -259,5 +287,17 @@ private theorem empty_history_fallback :
     erw [pure_bind, mem_support_pure_iff] at hp
     subst p
     simp [sameMessageRandomizerChainCollisionEvent, chainCutCollisionEvent, emptyHistory]
+
+/-- The same successful fallback is charged once by the combined adversary and twice separately. -/
+private theorem strict_collision_saving :
+    SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction constantHash encoding 1 whole
+      noQueries) <
+    SM_DT_TCR_Advantage (sameMessageRandomizerChainTargetCollisionReduction constantHash encoding
+      1 whole noQueries) +
+    SM_DT_TCR_Advantage
+      (chainCutTargetCollisionReduction constantHash encoding 1 whole noQueries) := by
+  rw [empty_history_fallback.2.2.1, empty_history_fallback.2.2.2, SM_DT_TCR_Advantage,
+    fallback_games.2.2, fallback_mass]
+  exact ENNReal.lt_add_right (by norm_num) (by norm_num)
 
 end GXMSS.ChainCollisionProbe

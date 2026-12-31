@@ -20,16 +20,12 @@ namespace Nat
 
 /-- Rounding up to a power of `b` costs less than a factor of `b`: `b ^ ⌈log_b n⌉ ≤ b * n + 1`. -/
 theorem pow_clog_le_mul_add_one (b n : ℕ) : b ^ clog b n ≤ b * n + 1 := by
-  rcases Nat.lt_or_ge 1 n with hn | hn
-  · rcases Nat.lt_or_ge 1 b with hb | hb
-    · obtain ⟨c, hc⟩ := Nat.exists_eq_add_one_of_ne_zero (clog_pos hb hn).ne'
-      have h := pow_pred_clog_lt_self b hn
-      rw [hc, Nat.pred_succ] at h
-      rw [hc, Nat.pow_succ']
-      exact (Nat.mul_le_mul_left b h.le).trans (Nat.le_succ _)
-    · rw [clog_of_left_le_one hb, Nat.pow_zero]
+  rcases Nat.lt_or_ge 1 b with hb | hb
+  · rcases Nat.lt_or_ge 1 n with hn | hn
+    · have h := Nat.mul_le_mul_left b (pow_pred_clog_lt_self b hn).le
+      rw [← Nat.pow_succ', Nat.succ_pred (clog_pos hb hn).ne'] at h
       omega
-  · rw [clog_of_right_le_one hn, Nat.pow_zero]
-    omega
+    · simp [clog_of_right_le_one hn]
+  · simp [clog_of_left_le_one hb]
 
 end Nat

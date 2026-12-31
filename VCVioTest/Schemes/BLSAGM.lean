@@ -20,7 +20,7 @@ two reductions together must succeed with probability at least `100 / 101`. Samp
 
 public section
 
-open OracleComp OracleSpec GroupModel.Interaction
+open OracleComp OracleSpec GroupModel.Interaction GroupModel.LinearFunctional
 open scoped ENNReal
 
 namespace BLSAGMTest
@@ -48,7 +48,7 @@ def output (inputs : GroupModel.Interaction.Groups Groups)
 /-- Ask for the hash of `false` and return it as the signature. -/
 def oneHash : BLS.AlgebraicAdversary K Bool K K (LinearMap.mul K K) 1 1 where
   main input := do
-    let reply ← Spec.query ⟨⟨.inl (.inr false), BLS.AGM.groupInputs [] []⟩, fun _ => []⟩
+    let reply ← Spec.query ⟨⟨.inl (.inr false), sourceInputs [] []⟩, fun _ => []⟩
     return output input.groups reply
   algebraic input := by
     constructor
@@ -59,33 +59,30 @@ def oneHash : BLS.AlgebraicAdversary K Bool K K (LinearMap.mul K K) 1 1 where
 /-- `oneHash` forgets to the ordinary hash-and-return program. -/
 theorem oneHash_toUnforgeableAdversary (pk : K × K) :
     oneHash.toUnforgeableAdversary.main pk = (do
-      let h ← (BLS.AGM.rawSpec Bool K).query (.inl (.inr false))
+      let h ← (weightedInterfaceSpec Bool Bool K).query (.inl (.inr false))
       pure (false, h)) := by
-  simp [BLS.AlgebraicAdversary.toUnforgeableAdversary, oneHash, BLS.AGM.oracle,
+  simp [BLS.AlgebraicAdversary.toUnforgeableAdversary, oneHash, sourceOracle,
     output, Explained.ofVectors,
-    BLS.AGM.forgery, BLS.AGM.initialInput, BLS.AGM.groupInputs, extend, evaluate]
+    sourceForgery, BLS.AGM.initialInput, sourceInputs, extend, evaluate]
 
 /-- The good reduction against `oneHash` computes `ρ / ρ` for a uniform `ρ`. -/
 theorem goodReduction_oneHash (X Y : K) :
     BLS.goodReduction oneHash 1 X 1 Y = (fun ρ : K => ρ / ρ) <$> ($ᵗ K) := by
   simp only [BLS.goodReduction, BLS.reductionRun,
     GroupModel.LinearFunctional.extractionProgram, smul_eq_mul, mul_one, forgetExplanations_apply,
-    BLS.AGM.oracle,
+    sourceOracle,
     add_apply_inl, bind_pure_comp, add_apply_inr, oneHash, output, Explained.ofVectors, extend,
     evaluate, List.length_append, List.getElem?_ofFn, Fin.cast_mk, BLS.AGM.initialInput,
-    BLS.AGM.groupInputs, List.cons_append, List.nil_append, List.length_cons, List.length_nil,
+    sourceInputs, List.cons_append, List.nil_append, List.length_cons, List.length_nil,
     zero_add, Nat.reduceAdd, simulateQ_map, simulateQ_query, OracleQuery.input_query,
     OracleQuery.cont_query, Functor.map_map, id_eq, id_map, StateT.run_map, bind_map_left,
     simulateQ_bind, QueryImpl.add_apply_inr, QueryImpl.withCaching_apply, uniformSampleImpl_apply,
     map_bind, StateT.run'_eq, StateT.run_bind, StateT.run_get, pure_bind, BLS.coefficients,
-    List.isEmpty_iff, List.headD_eq_head?_getD, List.mapIdx_cons, Nat.ofNat_pos, ↓reduceDIte,
-    Fin.zero_eta, Fin.isValue, Option.getD_some, Nat.one_lt_ofNat, Fin.mk_one, Nat.lt_add_one,
-    Fin.reduceFinMk, List.mapIdx_nil, List.sum_cons, List.sum_nil, add_zero, List.map_cons,
-    Fin.coe_ofNat_eq_mod, Nat.zero_mod, OfNat.zero_ne_ofNat, ↓reduceIte, Nat.one_mod,
-    OfNat.one_ne_ofNat, zero_mul, Nat.mod_succ, one_mul, List.map_nil, List.cons_ne_self,
-    List.ofFn_succ, Fin.val_succ, Nat.reduceEqDiff, zero_ne_one, Fin.val_eq_zero, List.ofFn_zero,
-    List.head?_cons, getElem?_pos, List.getElem_cons_zero, zero_smul, List.getElem?_cons_succ,
-    Order.lt_two_iff, zero_le]
+    List.headD_eq_head?_getD, List.mapIdx_cons, Nat.ofNat_pos, Fin.isValue, Option.getD_some,
+    List.sum_cons, List.map_cons, Fin.coe_ofNat_eq_mod, Nat.zero_mod, OfNat.zero_ne_ofNat,
+    ↓reduceIte, List.map_nil, List.ofFn_succ, Fin.val_succ, Nat.reduceEqDiff, zero_ne_one,
+    Fin.val_eq_zero, List.ofFn_zero, List.head?_cons, getElem?_pos, List.getElem_cons_zero,
+    zero_smul, List.getElem?_cons_succ, Order.lt_two_iff, zero_le]
   rw [GroupModel.LinearFunctional.transcriptOracle_hash]
   simp [GroupModel.LinearFunctional.readTranscript]
 
@@ -109,7 +106,7 @@ def keyOutput (inputs : GroupModel.Interaction.Groups Groups)
 /-- Ask for the hash of `false` and sign it with the scalar read off the public key. -/
 def keyReader : BLS.AlgebraicAdversary K Bool K K (LinearMap.mul K K) 1 1 where
   main input := do
-    let reply ← Spec.query ⟨⟨.inl (.inr false), BLS.AGM.groupInputs [] []⟩, fun _ => []⟩
+    let reply ← Spec.query ⟨⟨.inl (.inr false), sourceInputs [] []⟩, fun _ => []⟩
     return keyOutput input.groups reply
   algebraic input := by
     constructor
@@ -120,11 +117,11 @@ def keyReader : BLS.AlgebraicAdversary K Bool K K (LinearMap.mul K K) 1 1 where
 /-- `keyReader` forgets to hashing `false` and multiplying by the first public-key point. -/
 theorem keyReader_toUnforgeableAdversary (pk : K × K) :
     keyReader.toUnforgeableAdversary.main pk = (do
-      let h : K ← (BLS.AGM.rawSpec Bool K).query (.inl (.inr false))
+      let h : K ← (weightedInterfaceSpec Bool Bool K).query (.inl (.inr false))
       pure (false, pk.1 * h)) := by
-  simp [BLS.AlgebraicAdversary.toUnforgeableAdversary, keyReader, BLS.AGM.oracle,
+  simp [BLS.AlgebraicAdversary.toUnforgeableAdversary, keyReader, sourceOracle,
     keyOutput, Explained.ofVectors,
-    BLS.AGM.forgery, BLS.AGM.initialInput, BLS.AGM.groupInputs, extend, evaluate]
+    sourceForgery, BLS.AGM.initialInput, sourceInputs, extend, evaluate]
 
 /-- `keyReader` forges on every run. -/
 theorem unforgeableAdvantage_keyReader :

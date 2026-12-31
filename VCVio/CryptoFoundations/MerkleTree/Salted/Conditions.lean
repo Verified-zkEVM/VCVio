@@ -43,18 +43,13 @@ theorem conditions :
   empty_mem := empty_mem_collisionFree
   binding hk idx hidx cm ans pf Ds hD h i := by
     obtain ⟨ha, hp⟩ := multiExtract_binding enc d hk idx hidx cm ans pf Ds hD h i
-    refine ⟨ha, ?_⟩
-    intro pf' hpf'
-    have heq : pf' = opening (d i) (ans i).dom
-        ((multiExtract enc d).extract (TpIC.full hk idx cm) Ds i).2 := by
-      simpa [scheme, DetVectorCommitment.toVectorCommitment] using hpf'
-    exact heq.trans hp
+    refine ⟨ha, fun pf' hpf' ↦ ?_⟩
+    simpa [scheme, DetVectorCommitment.toVectorCommitment, hp] using hpf'
   valid hk idx hidx cm Ds i pf hpf := by
-    have heq : pf = opening (d i)
+    obtain rfl : pf = opening (d i)
         ((multiExtract enc d).extract (TpIC.full hk idx cm) Ds i).1.dom
         ((multiExtract enc d).extract (TpIC.full hk idx cm) Ds i).2 := by
       simpa [scheme, DetVectorCommitment.toVectorCommitment] using hpf
-    subst pf
     exact multiExtract_valid enc d hk idx hidx cm Ds i
 
 end SaltedMerkle

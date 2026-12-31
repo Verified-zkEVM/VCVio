@@ -46,28 +46,12 @@ theorem IsQueryBoundP.liftComp_subSpec
   | pure x => simp
   | query_bind t mx ih =>
       rw [isQueryBoundP_query_bind_iff] at hoa
-      rw [liftComp_bind, liftComp_query]
-      change IsQueryBoundP
-        ((liftM (spec.query t) : OracleComp superSpec (spec.Range t)) >>=
-          fun u => liftComp (mx u) superSpec) q n
-      rw [show
-          (liftM (spec.query t) : OracleComp superSpec (spec.Range t)) =
-            liftM (superSpec.query (h.onQuery t)) >>= fun u =>
-              pure (h.onResponse t u) by
-        change ((liftM (spec.query t) : OracleQuery superSpec (spec.Range t)) :
-            OracleComp superSpec (spec.Range t)) =
-          (liftM (superSpec.query (h.onQuery t)) >>= fun u =>
-            pure (h.onResponse t u))
-        rw [show
-            (liftM (spec.query t) : OracleQuery superSpec (spec.Range t)) =
-              ⟨h.onQuery t, h.onResponse t⟩ from h.liftM_eq_lift _]
-        rfl]
-      rw [bind_assoc, isQueryBoundP_query_bind_iff]
-      refine ⟨by simpa [← hpq t] using hoa.1, fun u => ?_⟩
-      rw [pure_bind]
-      have hcont := ih (h.onResponse t u) (hoa.2 (h.onResponse t u))
-      by_cases hp : p t
-      · simpa [hp, (hpq t).1 hp] using hcont
-      · simpa [hp, mt (hpq t).2 hp] using hcont
+      have hlift : liftComp (liftM (spec.query t) >>= mx) superSpec =
+          liftM (superSpec.query (h.onQuery t)) >>= fun u =>
+            liftComp (mx (h.onResponse t u)) superSpec := by
+        rw [liftComp_bind, liftComp_query]
+        exact congrArg (· >>= _) (congrArg liftM (h.liftM_eq_lift (spec.query t)))
+      simp only [hlift, isQueryBoundP_query_bind_iff, ← hpq]
+      exact ⟨hoa.1, fun u => ih _ (hoa.2 _)⟩
 
 end OracleComp

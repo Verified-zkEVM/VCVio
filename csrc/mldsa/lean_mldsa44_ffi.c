@@ -31,18 +31,28 @@ static lean_obj_res lean_mk_pair(lean_obj_res a, lean_obj_res b) {
   return p;
 }
 
+/* `Option.none`. */
+static lean_obj_res lean_mk_none(void) { return lean_box(0); }
+
+/* `Option.some a`. */
+static lean_obj_res lean_mk_some(lean_obj_res a) {
+  lean_object *o = lean_alloc_ctor(1, 1, 0);
+  lean_ctor_set(o, 0, a);
+  return o;
+}
+
 LEAN_EXPORT lean_obj_res lean_mldsa44_keypair_internal(b_lean_obj_arg seed) {
   if (lean_sarray_size(seed) != MLDSA_SEED_BYTES) {
-    return lean_mk_pair(lean_mk_byte_array_copy((const uint8_t *)"", 0),
-                        lean_mk_byte_array_copy((const uint8_t *)"", 0));
+    return lean_mk_none();
   }
   const uint8_t *seed_ptr = lean_sarray_cptr(seed);
   uint8_t pk[MLDSA44_PK_BYTES];
   uint8_t sk[MLDSA44_SK_BYTES];
-  (void)MLD_API_NAMESPACE(keypair_internal)(pk, sk, seed_ptr);
-  lean_obj_res pk_arr = lean_mk_byte_array_copy(pk, MLDSA44_PK_BYTES);
-  lean_obj_res sk_arr = lean_mk_byte_array_copy(sk, MLDSA44_SK_BYTES);
-  return lean_mk_pair(pk_arr, sk_arr);
+  if (PQCP_MLDSA_NATIVE_MLDSA44_keypair_internal(pk, sk, seed_ptr) != 0) {
+    return lean_mk_none();
+  }
+  return lean_mk_some(lean_mk_pair(lean_mk_byte_array_copy(pk, sizeof pk),
+                                   lean_mk_byte_array_copy(sk, sizeof sk)));
 }
 
 LEAN_EXPORT lean_obj_res lean_mldsa44_sign_internal(b_lean_obj_arg sk,
@@ -50,7 +60,7 @@ LEAN_EXPORT lean_obj_res lean_mldsa44_sign_internal(b_lean_obj_arg sk,
                                                      b_lean_obj_arg rnd) {
   if (lean_sarray_size(sk) != MLDSA44_SK_BYTES ||
       lean_sarray_size(rnd) != MLDSA_RND_BYTES) {
-    return lean_mk_byte_array_copy((const uint8_t *)"", 0);
+    return lean_mk_none();
   }
   const uint8_t *sk_ptr = lean_sarray_cptr(sk);
   const uint8_t *msg_ptr = lean_sarray_cptr(msg);
@@ -58,14 +68,13 @@ LEAN_EXPORT lean_obj_res lean_mldsa44_sign_internal(b_lean_obj_arg sk,
   const uint8_t *rnd_ptr = lean_sarray_cptr(rnd);
 
   uint8_t sig[MLDSA44_SIG_BYTES];
-  size_t siglen = 0;
 
-  int rc = MLD_API_NAMESPACE(signature_internal)(
-      sig, &siglen, msg_ptr, msg_len, NULL, 0, rnd_ptr, sk_ptr, 0);
-  if (rc != 0 || siglen == 0) {
-    return lean_mk_byte_array_copy((const uint8_t *)"", 0);
+  int rc = PQCP_MLDSA_NATIVE_MLDSA44_signature_internal(
+      sig, msg_ptr, msg_len, NULL, 0, rnd_ptr, sk_ptr, 0);
+  if (rc != 0) {
+    return lean_mk_none();
   }
-  return lean_mk_byte_array_copy(sig, siglen);
+  return lean_mk_some(lean_mk_byte_array_copy(sig, sizeof sig));
 }
 
 LEAN_EXPORT uint8_t lean_mldsa44_verify_internal(b_lean_obj_arg pk,
@@ -79,9 +88,8 @@ LEAN_EXPORT uint8_t lean_mldsa44_verify_internal(b_lean_obj_arg pk,
   const uint8_t *msg_ptr = lean_sarray_cptr(msg);
   size_t msg_len = lean_sarray_size(msg);
   const uint8_t *sig_ptr = lean_sarray_cptr(sig);
-  size_t sig_len = lean_sarray_size(sig);
 
-  int rc = MLD_API_NAMESPACE(verify_internal)(
-      sig_ptr, sig_len, msg_ptr, msg_len, NULL, 0, pk_ptr, 0);
+  int rc = PQCP_MLDSA_NATIVE_MLDSA44_verify_internal(
+      sig_ptr, msg_ptr, msg_len, NULL, 0, pk_ptr, 0);
   return (rc == 0) ? 1 : 0;
 }

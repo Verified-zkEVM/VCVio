@@ -102,67 +102,6 @@ theorem recoverRoot_authPath (P : HashInstance PP T X H h w v) (pp : PP)
   simpa [recoverRoot, merkleRoot, he] using
     PerfectMerkleTree.climb_authPath (P.leafExtension pp xs) (P.nodeExtension pp) e h
 
-/-- Height zero still hashes the sole endpoint vector. -/
-theorem merkleRoot_zero (P : HashInstance PP T X H 0 w v) (pp : PP)
-    (xs : Fin (2 ^ 0) → Fin v → H) :
-    P.merkleRoot pp xs = P.leafHash pp 0 (xs 0) := by
-  simp [merkleRoot, leafExtension]
-
-/-- Leaf hashes that agree on every epoch give leaf extensions that agree below `2 ^ h`. -/
-theorem leafExtension_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
-    (xs ys : Fin (2 ^ h) → Fin v → H)
-    (hl : ∀ e, P.leafHash pp e (xs e) = Q.leafHash qq e (ys e)) (t : ℕ) (ht : t < 2 ^ h) :
-    P.leafExtension pp xs t = Q.leafExtension qq ys t := by
-  simpa [leafExtension, ht] using hl ⟨t, ht⟩
-
-/-- Reachable finite hash agreement supplies all natural-index engine obligations. -/
-theorem nodeExtension_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
-    (hn : PerfectMerkleTree.NodeHashAgreement h (P.nodeHash pp) (Q.nodeHash qq))
-    (z : ℕ) (hpos : 0 < z) (hz : z ≤ h) (t : ℕ) (ht : (t + 1) * 2 ^ z ≤ 2 ^ h)
-    (l r : H) : P.nodeExtension pp z t l r = Q.nodeExtension qq z t l r := by
-  obtain ⟨hz', ht'⟩ := PerfectMerkleTree.subtree_legal hz ht
-  simpa [nodeExtension, hz', ht'] using hn ⟨z, hz'⟩ ⟨t, ht'⟩ ⟨hpos, hz, ht⟩ l r
-
-/-- Root construction depends on the supplied hashed leaves and reachable pair hashes. -/
-theorem merkleRoot_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
-    (xs ys : Fin (2 ^ h) → Fin v → H)
-    (hl : ∀ e, P.leafHash pp e (xs e) = Q.leafHash qq e (ys e))
-    (hn : PerfectMerkleTree.NodeHashAgreement h (P.nodeHash pp) (Q.nodeHash qq)) :
-    P.merkleRoot pp xs = Q.merkleRoot qq ys :=
-  PerfectMerkleTree.root_extension_independent _ _ _ _ h h 0 le_rfl (by simp)
-    (leafExtension_congr P Q pp qq xs ys hl) (nodeExtension_congr P Q pp qq hn)
-
-/-- Canonical finite paths depend on the supplied hashed leaves and reachable pair hashes. -/
-theorem authPath_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
-    (xs ys : Fin (2 ^ h) → Fin v → H) (e : Fin (2 ^ h))
-    (hl : ∀ i, P.leafHash pp i (xs i) = Q.leafHash qq i (ys i))
-    (hn : PerfectMerkleTree.NodeHashAgreement h (P.nodeHash pp) (Q.nodeHash qq)) :
-    P.authPath pp xs e = Q.authPath qq ys e := by
-  apply List.ofFn_injective
-  rw [ofFn_authPath, ofFn_authPath]
-  exact PerfectMerkleTree.authPath_extension_independent _ _ _ _ h e
-    (leafExtension_congr P Q pp qq xs ys hl) (nodeExtension_congr P Q pp qq hn)
-
-/-- Recovery depends only on its starting hashed leaf and reachable pair hashes. -/
-theorem recoverRoot_congr (P Q : HashInstance PP T X H h w v) (pp qq : PP)
-    (e : Fin (2 ^ h)) (xs ys : Fin v → H) (auth : Fin h → H)
-    (hl : P.leafHash pp e xs = Q.leafHash qq e ys)
-    (hn : PerfectMerkleTree.NodeHashAgreement h (P.nodeHash pp) (Q.nodeHash qq)) :
-    P.recoverRoot pp e xs auth = Q.recoverRoot qq e ys auth := by
-  simpa only [recoverRoot, hl] using
-    PerfectMerkleTree.climb_extension_independent (P.nodeExtension pp) (Q.nodeExtension qq) h e
-      (P.leafHash pp e xs) auth (nodeExtension_congr P Q pp qq hn)
-
-/-- A height-zero path performs only its starting vector hash, for every endpoint vector. -/
-theorem recoverRoot_zero (P : HashInstance PP T X H 0 w v) (pp : PP)
-    (e : Fin (2 ^ 0)) (xs : Fin v → H) (auth : Fin 0 → H) :
-    P.recoverRoot pp e xs auth = P.leafHash pp e xs := by
-  have ha : auth = Fin.elim0 := by
-    funext z
-    exact Fin.elim0 z
-  rw [ha]
-  rfl
-
 end HashInstance
 
 end GXMSS

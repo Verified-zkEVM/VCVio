@@ -96,17 +96,10 @@ theorem noticingRightOf_prefix (leftKeep rightKeep : Bytes → σ → Prop)
     (hmem : result ∈ support ((simulateQ (noticingSplitTapeRecorder leftKeep rightKeep)
       computation).run state)) :
     rightOf state <+: rightOf result.2 := by
-  classical
-  induction computation using OracleComp.inductionOn generalizing state result with
-  | pure value =>
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hmem
-    rw [hmem]
-  | query_bind queried next ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hmem
-    obtain ⟨step, hstep, hrest⟩ := hmem
-    exact List.IsPrefix.trans
-      (noticingSplitTapeRecorder_step leftKeep rightKeep queried state step hstep)
-      (ih step.1 step.2 result hrest)
+  refine simulateQ_run_preservesInv _ (fun s => rightOf state <+: rightOf s) ?_
+    computation state List.prefix_rfl result hmem
+  intro queried s hprefix step hstep
+  exact hprefix.trans (noticingSplitTapeRecorder_step leftKeep rightKeep queried s step hstep)
 
 open scoped Classical in
 /-- **The disclosing recording only grows**, at the repaired recorder. -/
@@ -116,20 +109,15 @@ theorem noticingLeftOf_prefix (leftKeep rightKeep : Bytes → σ → Prop)
     (hmem : result ∈ support ((simulateQ (noticingSplitTapeRecorder leftKeep rightKeep)
       computation).run state)) :
     leftOf state <+: leftOf result.2 := by
-  classical
-  induction computation using OracleComp.inductionOn generalizing state result with
-  | pure value =>
-    rw [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hmem
-    rw [hmem]
-  | query_bind queried next ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, mem_support_bind_iff] at hmem
-    obtain ⟨step, hstep, hrest⟩ := hmem
-    refine List.IsPrefix.trans ?_ (ih step.1 step.2 result hrest)
-    rcases queried with coin | input
-    · exact leftOf_step leftKeep rightKeep (Sum.inl coin) state step hstep
-    · rw [noticingSplitTapeRecorder_run_inr] at hstep
-      exact leftOf_step leftKeep rightKeep (Sum.inr input)
-        (CacheView.onQuery state.1 input, state.2) step hstep
+  refine simulateQ_run_preservesInv _ (fun s => leftOf state <+: leftOf s) ?_
+    computation state List.prefix_rfl result hmem
+  intro queried s hprefix step hstep
+  apply hprefix.trans
+  rcases queried with coin | input
+  · exact leftOf_step leftKeep rightKeep (Sum.inl coin) s step hstep
+  · rw [noticingSplitTapeRecorder_run_inr] at hstep
+    exact leftOf_step leftKeep rightKeep (Sum.inr input)
+      (CacheView.onQuery s.1 input, s.2) step hstep
 
 /-! ## Independent blocks and selected counts
 
@@ -560,13 +548,8 @@ theorem mem_support_blockRunOf {ρ : Type}
     outcome.1.1 ∈ support (padding leftLength) ∧
       outcome.1.2 ∈ support (padding rightLength) ∧
         outcome.2 ∈ support (run outcome.1.1 outcome.1.2) := by
-  rw [blockRunOf, mem_support_bind_iff] at hmem
-  obtain ⟨leftTape, hleftTape, hrest⟩ := hmem
-  rw [mem_support_bind_iff] at hrest
-  obtain ⟨rightTape, hrightTape, hinner⟩ := hrest
-  rw [support_map] at hinner
-  obtain ⟨result, hresult, hshape⟩ := hinner
-  rw [← hshape]
-  exact ⟨hleftTape, hrightTape, hresult⟩
+  rw [blockRunOf_eq_generalDraw] at hmem
+  simpa only [TapeFactor.iidTapeList_uniform_eq_padding] using
+    AnswerTape.mem_support_blockRunOf _ _ _ _ _ hmem
 
 end SLHDSA.SHAKE128s.NoticingTape

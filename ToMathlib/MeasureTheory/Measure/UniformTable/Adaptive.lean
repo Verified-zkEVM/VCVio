@@ -137,10 +137,8 @@ theorem tableLabelExchangeList_symm_snd_invariant {Z : Type*}
   induction vs with
   | nil => rfl
   | cons v vs ih =>
-    rw [tableLabelExchangeList_cons_symm_apply]
-    change f (Function.update _ v _) = _
-    rw [hf v List.mem_cons_self]
-    exact ih (fun w hw ↦ hf w (List.mem_cons_of_mem _ hw))
+    simp only [List.forall_mem_cons] at hf
+    simp [tableLabelExchangeStep, hf.1, ih hf.2]
 
 end Exchange
 
@@ -162,8 +160,8 @@ theorem tableLabelProgram_apply_of_avoids
   induction vs with
   | nil => rfl
   | cons v vs ih =>
-    rw [tableLabelProgram, Function.update_of_ne (Ne.symm (havoid v List.mem_cons_self))]
-    exact ih (fun w hw ↦ havoid w (List.mem_cons_of_mem _ hw))
+    simp only [List.forall_mem_cons] at havoid
+    simp [tableLabelProgram, Function.update_of_ne havoid.1.symm, ih havoid.2]
 
 /-- Programming depends only on the addresses and labels of the listed writes. -/
 theorem tableLabelProgram_congr
@@ -174,9 +172,8 @@ theorem tableLabelProgram_congr
   induction vs with
   | nil => rfl
   | cons v vs ih =>
-    simp only [tableLabelProgram, ih (fun w hw ↦ hinput w (List.mem_cons_of_mem _ hw))
-      (fun w hw ↦ hlabel w (List.mem_cons_of_mem _ hw)), hinput v List.mem_cons_self,
-      hlabel v List.mem_cons_self]
+    simp only [List.forall_mem_cons] at hinput hlabel
+    simp only [tableLabelProgram, ih hinput.2 hlabel.2, hinput.1, hlabel.1]
 
 /-- Removing writes whose addresses avoid a point preserves the programmed response there.
 The retained writes may have repeated addresses and arbitrary complementary response tails. -/
@@ -189,18 +186,14 @@ theorem tableLabelProgram_filter_apply_of_avoids
   induction vs with
   | nil => rfl
   | cons v vs ih =>
-    have hi := ih (fun w hw ↦ havoid w (List.mem_cons_of_mem _ hw))
-    cases hv : p v with
-    | false =>
-      rw [List.filter_cons_of_neg (by simp [hv]), tableLabelProgram,
-        Function.update_of_ne (Ne.symm (havoid v List.mem_cons_self hv))]
-      exact hi
-    | true =>
-      rw [List.filter_cons_of_pos (by simp [hv]), tableLabelProgram, tableLabelProgram]
-      by_cases hd : d = input v l
-      · subst d
-        simp only [Function.update_self, hi]
-      · simpa only [Function.update_of_ne hd] using hi
+    simp only [List.forall_mem_cons] at havoid
+    have hi := ih havoid.2
+    by_cases hd : d = input v l
+    · subst hd
+      cases hv : p v
+      · exact absurd rfl (havoid.1 hv)
+      · simp [hv, tableLabelProgram, hi]
+    · cases hv : p v <;> simpa [hv, tableLabelProgram, hd] using hi
 
 /-- At distinct written cells, programming rejoins each fixed label with that cell's original
 response tail. Only the scheduled labels need distinct cells. -/
@@ -210,19 +203,17 @@ theorem tableLabelProgram_apply_of_injOn
     (hinj : Set.InjOn (fun v ↦ input v l) {w | w ∈ vs}) {v : V} (hv : v ∈ vs) :
     tableLabelProgram input split vs H l (input v l) =
       (split v).symm (l v, (split v (H (input v l))).2) := by
-  classical
   induction vs with
   | nil => simp at hv
   | cons w vs ih =>
     have hn := List.nodup_cons.mp hnodup
-    by_cases hvw : v = w
-    · subst v
-      rw [tableLabelProgram, Function.update_self]
-      rw [tableLabelProgram_apply_of_avoids input split vs H l (input w l)
-        (fun u hu he ↦ hn.1 (hinj (List.mem_cons_of_mem _ hu) List.mem_cons_self he ▸ hu))]
-    · rw [tableLabelProgram, Function.update_of_ne (fun he ↦ hvw (hinj hv List.mem_cons_self he))]
-      exact ih hn.2 (hinj.mono fun u hu ↦ List.mem_cons_of_mem _ hu)
-        ((List.mem_cons.mp hv).resolve_left hvw)
+    rcases List.mem_cons.mp hv with rfl | hv'
+    · rw [tableLabelProgram, Function.update_self,
+        tableLabelProgram_apply_of_avoids input split vs H l _
+          fun u hu he ↦ hn.1 (hinj (List.mem_cons_of_mem _ hu) List.mem_cons_self he ▸ hu)]
+    · rw [tableLabelProgram, Function.update_of_ne fun he ↦
+        ne_of_mem_of_not_mem hv' hn.1 (hinj hv List.mem_cons_self he)]
+      exact ih hn.2 (hinj.mono fun u hu ↦ List.mem_cons_of_mem _ hu) hv'
 
 /-- At distinct written cells, programming rejoins each fixed label with that cell's original
 response tail. -/
@@ -251,12 +242,10 @@ theorem tableLabelExchangeList_symm_fst [DecidableEq V]
     have hn := List.nodup_cons.mp hnodup
     have hc := List.pairwise_cons.mp hcausal
     have hi := tableLabelExchangeList_symm_snd_invariant input split hinput vs (input v) hc.1 p
-    have hl := tableLabelExchangeList_symm_snd_invariant input split hinput vs
-      (fun l ↦ l v) (fun w hw l a ↦ by
-        have hwv : v ≠ w := fun h ↦ hn.1 (h ▸ hw)
-        exact Function.update_of_ne hwv a l) p
-    rw [tableLabelExchangeList_cons_symm_apply]
-    simp only [tableLabelExchangeStep, tableLabelProgram, hi, hl, ih hn.2 hc.2]
+    have hl := tableLabelExchangeList_symm_snd_invariant input split hinput vs (fun l ↦ l v)
+      (fun w hw l a ↦ Function.update_of_ne (ne_of_mem_of_not_mem hw hn.1).symm a l) p
+    simp only [tableLabelExchangeList_cons_symm_apply, tableLabelExchangeStep, tableLabelProgram,
+      hi, hl, ih hn.2 hc.2]
 
 end Equiv
 

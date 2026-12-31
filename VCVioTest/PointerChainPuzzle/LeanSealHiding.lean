@@ -116,3 +116,91 @@ axioms: [propext, Classical.choice, Quot.sound]
 #print axioms hidingAdvantage_byteScheme_24_3_2_le
 
 end VCVioTest.PointerChainPuzzle.LeanSealHiding
+
+/-! ## Hiding theorem statements -/
+
+namespace PointerChainPuzzle.LeanSeal
+
+variable {b n : ℕ}
+
+recall hidingAdvantage_byteScheme_eq (hb : b ≤ 32) (hn : n < 2 ^ 32) (m : ℕ) [NeZero n]
+    (adv : HidingAdversary byteSpec (Puzzle b n) Plaintext ByteArray) :
+    hidingAdvantage (byteScheme b n m) (byteEnvelope b n m) plaintextLength adv =
+      hidingAdvantage (typedSealScheme b n m) (typedSealDEM b n m) plaintextLength
+        ((sealEncoding hb hn).adaptHidingAdversary adv)
+
+recall hidingAdvantage_byteScheme_le (hb : b ≤ 32) (hn : n < 2 ^ 32) (m : ℕ) [NeZero n]
+    {adv : HidingAdversary byteSpec (Puzzle b n) Plaintext ByteArray} {Qpre Qon qEnc : ℕ}
+    (hadv : adv.IsQueryBound Qpre (keyRound n m - 1, Qon)) (henc : adv.MakesAtMostQueries qEnc) :
+    hidingAdvantage (byteScheme b n m) (byteEnvelope b n m) plaintextLength adv ≤
+      2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / 2 ^ (8 * b) else 0) + Qpre / 2 ^ (128 + 8 * b) +
+        ((Qpre + Qon) * (solvePoints n m + 2 * qEnc) +
+            ((solvePoints n m + 2 * qEnc : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 256 +
+        (qEnc : ℝ≥0∞) ^ 2 / 2 ^ 129 +
+        prfAdvantage (hmacPRF.multiKey (Fin (2 * qEnc)))
+          (byteHidingDistinguisher hb hn m qEnc adv))
+
+recall hidingSecureAgainst_byteScheme (hb : b ≤ 32) (hn : n < 2 ^ 32) (m : ℕ) [NeZero n]
+    (Qpre Qon qEnc : ℕ) {ε : ℝ≥0∞}
+    (Admissible : HidingAdversary byteSpec (Puzzle b n) Plaintext ByteArray → Prop)
+    (PRFAdmissible : PRFScheme.PRFAdversary (Fin (2 * qEnc) × ByteArray) (Bytes 32) → Prop)
+    (hreduce : ∀ adv, Admissible adv → adv.IsQueryBound Qpre (keyRound n m - 1, Qon) →
+      adv.MakesAtMostQueries qEnc → PRFAdmissible (byteHidingDistinguisher hb hn m qEnc adv))
+    (hε : ∀ D, PRFAdmissible D → prfAdvantage (hmacPRF.multiKey (Fin (2 * qEnc))) D ≤ ε) :
+    HidingSecureAgainst Admissible (byteScheme b n m) (byteEnvelope b n m) plaintextLength Qpre
+      (keyRound n m - 1, Qon) qEnc
+      (2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / 2 ^ (8 * b) else 0) + Qpre / 2 ^ (128 + 8 * b) +
+        ((Qpre + Qon) * (solvePoints n m + 2 * qEnc) +
+            ((solvePoints n m + 2 * qEnc : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 256 +
+        (qEnc : ℝ≥0∞) ^ 2 / 2 ^ 129 + ε))
+
+recall cappedHidingAdvantage_byteScheme_le (hb : b ≤ 32) (hn : n < 2 ^ 32) (m : ℕ) [NeZero n]
+    {adv : HidingAdversary byteSpec (Puzzle b n) Plaintext ByteArray} {Qpre Qon : ℕ} (qEnc : ℕ)
+    (hadv : adv.IsQueryBound Qpre (keyRound n m - 1, Qon)) :
+    (byteScheme b n m).cappedHidingAdvantage (byteEnvelope b n m) plaintextLength qEnc adv ≤
+      2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / 2 ^ (8 * b) else 0) + Qpre / 2 ^ (128 + 8 * b) +
+        ((Qpre + Qon) * (solvePoints n m + 2 * qEnc) +
+            ((solvePoints n m + 2 * qEnc : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 256 +
+        (qEnc : ℝ≥0∞) ^ 2 / 2 ^ 129 +
+        prfAdvantage (hmacPRF.multiKey (Fin (2 * qEnc)))
+          (byteHidingDistinguisher hb hn m qEnc (adv.capChallenges plaintextLength qEnc)))
+
+recall hidingAdvantage_byteScheme_le_of_valid {m : ℕ} [NeZero n] (hv : Valid b n m)
+    {adv : HidingAdversary byteSpec (Puzzle b n) Plaintext ByteArray} {Qpre Qon qEnc : ℕ}
+    (hadv : adv.IsQueryBound Qpre (keyRound n m - 1, Qon)) (henc : adv.MakesAtMostQueries qEnc) :
+    hidingAdvantage (byteScheme b n m) (byteEnvelope b n m) plaintextLength adv ≤
+      2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / 2 ^ (8 * b) else 0) + Qpre / 2 ^ (128 + 8 * b) +
+        ((Qpre + Qon) * (solvePoints n m + 2 * qEnc) +
+            ((solvePoints n m + 2 * qEnc : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 256 +
+        (qEnc : ℝ≥0∞) ^ 2 / 2 ^ 129 +
+        prfAdvantage (hmacPRF.multiKey (Fin (2 * qEnc)))
+          (byteHidingDistinguisher hv.le_32 hv.lt_two_pow_32 m qEnc adv))
+
+recall hidingSecureAgainst_byteScheme_of_valid {m : ℕ} [NeZero n] (hv : Valid b n m)
+    (Qpre Qon qEnc : ℕ) {ε : ℝ≥0∞}
+    (Admissible : HidingAdversary byteSpec (Puzzle b n) Plaintext ByteArray → Prop)
+    (PRFAdmissible : PRFScheme.PRFAdversary (Fin (2 * qEnc) × ByteArray) (Bytes 32) → Prop)
+    (hreduce : ∀ adv, Admissible adv → adv.IsQueryBound Qpre (keyRound n m - 1, Qon) →
+      adv.MakesAtMostQueries qEnc →
+        PRFAdmissible (byteHidingDistinguisher hv.le_32 hv.lt_two_pow_32 m qEnc adv))
+    (hε : ∀ D, PRFAdmissible D → prfAdvantage (hmacPRF.multiKey (Fin (2 * qEnc))) D ≤ ε) :
+    HidingSecureAgainst Admissible (byteScheme b n m) (byteEnvelope b n m) plaintextLength Qpre
+      (keyRound n m - 1, Qon) qEnc
+      (2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / 2 ^ (8 * b) else 0) + Qpre / 2 ^ (128 + 8 * b) +
+        ((Qpre + Qon) * (solvePoints n m + 2 * qEnc) +
+            ((solvePoints n m + 2 * qEnc : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 256 +
+        (qEnc : ℝ≥0∞) ^ 2 / 2 ^ 129 + ε))
+
+recall cappedHidingAdvantage_byteScheme_le_of_valid {m : ℕ} [NeZero n] (hv : Valid b n m)
+    {adv : HidingAdversary byteSpec (Puzzle b n) Plaintext ByteArray} {Qpre Qon : ℕ} (qEnc : ℕ)
+    (hadv : adv.IsQueryBound Qpre (keyRound n m - 1, Qon)) :
+    (byteScheme b n m).cappedHidingAdvantage (byteEnvelope b n m) plaintextLength qEnc adv ≤
+      2 * ((if 2 ≤ n then (Qon : ℝ≥0∞) / 2 ^ (8 * b) else 0) + Qpre / 2 ^ (128 + 8 * b) +
+        ((Qpre + Qon) * (solvePoints n m + 2 * qEnc) +
+            ((solvePoints n m + 2 * qEnc : ℕ) : ℝ≥0∞) ^ 2) / 2 ^ 256 +
+        (qEnc : ℝ≥0∞) ^ 2 / 2 ^ 129 +
+        prfAdvantage (hmacPRF.multiKey (Fin (2 * qEnc)))
+          (byteHidingDistinguisher hv.le_32 hv.lt_two_pow_32 m qEnc
+            (adv.capChallenges plaintextLength qEnc)))
+
+end PointerChainPuzzle.LeanSeal

@@ -20,6 +20,11 @@ on:
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
+    inputs:
+      replay_frontier:
+        description: Replay VCVioFrontier in a fresh kernel and report elapsed time and peak memory
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -66,6 +71,13 @@ jobs:
       - name: Check axioms and sorry debt
         run: >-
           lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --check
+      - name: Measure fresh kernel replay
+        if: github.event_name == 'workflow_dispatch' && inputs.replay_frontier
+        run: |
+          /usr/bin/time -a -o "$GITHUB_STEP_SUMMARY" \
+            -f 'VCVioFrontier replay took %e s, peak RSS %M KiB, exit %x' \
+            lake env leanchecker --fresh VCVioFrontier
+
       - name: Save pinned dependencies
         if: success() && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

@@ -66,7 +66,7 @@ instance (priority := low) instOfMonadLift [MonadLiftT (OracleQuery spec) m] :
     HasQuery spec m where
   query t := liftM (OracleSpec.query t)
 
-@[simp]
+@[simp, grind =]
 lemma instOfMonadLift_query [MonadLiftT (OracleQuery spec) m] (t : spec.Domain) :
     HasQuery.query (spec := spec) (m := m) t =
       liftM (OracleSpec.query t) :=

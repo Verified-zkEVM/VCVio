@@ -145,6 +145,18 @@ example : IsOnlineQueryBound emptyRound (1, 0) := by
 example : ¬ IsOnlineQueryBound emptyRound (0, 5) := by
   simp [emptyRound]
 
+/-- Counting and forwarding each request preserves the empty round's zero point budget. -/
+example (n : ℕ) :
+    let forward : QueryImpl (unifSpec + hetSpec.batch)
+        (StateT ℕ (OracleComp (unifSpec + hetSpec.batch))) :=
+      ⟨fun t s => (fun x => (x, s + 1)) <$> liftM ((unifSpec + hetSpec.batch).query t)⟩
+    IsOnlineQueryBound ((simulateQ forward emptyRound).run n) (1, 0) := by
+  intro forward
+  apply IsOnlineQueryBound.simulateQ_run_of_step
+  · simp [emptyRound]
+  · intro t s
+    cases t <;> simp [forward, StateT.run]
+
 /-- Unbatched, it makes no query to `hetSpec`. -/
 example : IsQueryBoundP (simulateQ hetSpec.unbatch emptyRound) (·.isRight) 0 := by
   refine IsOnlineQueryBound.isQueryBoundP_simulateQ_unbatch (r := 1) ?_

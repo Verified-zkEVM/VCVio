@@ -167,17 +167,8 @@ lemma embedAtIndexImpl_run_inl_inr (domainSample : PK → ProbComp Domain) (pk :
                else (psf.eval pk sd, (s.1.cacheQuery q (psf.eval pk sd), s.2 + 1)) :
                 Range × ((Salt × M →ₒ Range).QueryCache × ℕ)))
               <$> (domainSample pk : ProbComp Domain)) := by
-  cases hq : s.1 q with
-  | none =>
-      simp only [add_apply_inl, add_apply_inr, embedAtIndexImpl, bind_pure_comp,
-        map_eq_bind_pure_comp, bind_assoc, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, pure_bind, hq, StateT.run_monadLift, monadLift_self,
-        Function.comp_apply]
-      refine bind_congr fun sd => ?_
-      split_ifs with hb <;> simp [StateT.run_set]
-  | some v =>
-      simp [embedAtIndexImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, hq]
+  by_cases hw : s.2 = w <;> cases hq : s.1 q <;>
+    simp [embedAtIndexImpl, map_eq_bind_pure_comp, hq, hw]
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- One-step unfolding of `embedAtIndexImpl` on a signing query. -/
@@ -190,9 +181,7 @@ lemma embedAtIndexImpl_run_inr (domainSample : PK → ProbComp Domain) (pk : PK)
           ((r, sd), (s.1.cacheQuery (r, msg) (psf.eval pk sd), s.2 + 1)) :
             Domain → (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × ℕ))
           <$> (domainSample pk : ProbComp Domain)) := by
-  simp only [add_apply_inr, embedAtIndexImpl, bind_pure_comp, map_eq_bind_pure_comp,
-    bind_assoc, QueryImpl.add_apply_inr, StateT.run_bind, StateT.run_monadLift, monadLift_self,
-    StateT.run_get, Function.comp_apply, pure_bind, StateT.run_set, StateT.run_pure]
+  simp [embedAtIndexImpl, map_eq_bind_pure_comp]
 
 /-- **Trapdoor-uniform sibling of the pre-sampled-index handler.** Same state `cache × ℕ`, counter
 logic, and never-overwrite discipline as `embedAtIndexImpl`, but every cached image is drawn
@@ -268,17 +257,8 @@ lemma embedTrapImpl_run_inl_inr (pk : PK) (sk : SK)
                else (v, (s.1.cacheQuery q v, s.2 + 1)) :
                 Range × ((Salt × M →ₒ Range).QueryCache × ℕ)))
               <$> ($ᵗ Range : ProbComp Range)) := by
-  cases hq : s.1 q with
-  | none =>
-      simp only [add_apply_inl, add_apply_inr, embedTrapImpl, bind_pure_comp,
-        map_eq_bind_pure_comp, bind_assoc, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, pure_bind, hq, StateT.run_monadLift, monadLift_self,
-        Function.comp_apply]
-      refine bind_congr fun v => ?_
-      split_ifs with hb <;> simp [StateT.run_set]
-  | some v =>
-      simp [embedTrapImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr,
-        StateT.run_bind, StateT.run_get, hq]
+  by_cases hw : s.2 = w <;> cases hq : s.1 q <;>
+    simp [embedTrapImpl, map_eq_bind_pure_comp, hq, hw]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- One-step unfolding of `embedTrapImpl` on a signing query. -/
@@ -292,9 +272,7 @@ lemma embedTrapImpl_run_inr (pk : PK) (sk : SK)
             ((r, x), (s.1.cacheQuery (r, msg) c, s.2 + 1)) :
               Domain → (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × ℕ))
             <$> (psf.trapdoorSample pk sk c : ProbComp Domain)) := by
-  simp only [add_apply_inr, embedTrapImpl, bind_pure_comp, map_eq_bind_pure_comp,
-    bind_assoc, QueryImpl.add_apply_inr, StateT.run_bind, StateT.run_monadLift, monadLift_self,
-    StateT.run_get, Function.comp_apply, pure_bind, StateT.run_set, StateT.run_pure]
+  simp [embedTrapImpl, map_eq_bind_pure_comp]
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Per-step equidistribution of `embedAtIndexImpl` and `embedTrapImpl`.** For every query
@@ -401,9 +379,7 @@ lemma evalDistEq_run_embedAtIndexImpl_eq_embedTrap {β : Type}
     (s : (Salt × M →ₒ Range).QueryCache × ℕ) :
     ((simulateQ (embedAtIndexImpl psf M Salt domainSample pk w y) oa).run s) =ᵈ
       ((simulateQ (embedTrapImpl psf M Salt pk sk w y) oa).run s) :=
-  evalDistEq_simulateQ_run
-    (embedAtIndexImpl psf M Salt domainSample pk w y)
-    (embedTrapImpl psf M Salt pk sk w y)
+  evalDistEq_simulateQ_run _ _
     (evalDistEq_embedAtIndex_step_eq_embedTrap psf M Salt domainSample pk sk w y hreg) oa s
 
 open Classical in
@@ -505,13 +481,7 @@ lemma reductionImpl_run_inl_inr (domainSample : PK → ProbComp Domain) (pk : PK
             pure (psf.eval pk sd,
               (s.1.cacheQuery q (psf.eval pk sd),
                 fun t' => if t' = q then some sd else s.2 t'))) := by
-  cases hq : s.1 q with
-  | none =>
-      simp [reductionImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, StateT.run_bind,
-        StateT.run_get, StateT.run_set, bind_assoc, map_eq_bind_pure_comp, hq]
-  | some v =>
-      simp [reductionImpl, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, StateT.run_bind,
-        StateT.run_get, hq]
+  cases hq : s.1 q <;> simp [reductionImpl, map_eq_bind_pure_comp, hq]
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **One-step unfolding of `reductionImpl` on a signing query.** -/
@@ -524,8 +494,7 @@ lemma reductionImpl_run_inr (domainSample : PK → ProbComp Domain) (pk : PK) (m
         pure ((r, sd),
           (s.1.cacheQuery (r, msg) (psf.eval pk sd),
             fun t' => if t' = (r, msg) then some sd else s.2 t'))) := by
-  simp only [reductionImpl, QueryImpl.add_apply_inr]
-  simp [StateT.run_bind, StateT.run_get, StateT.run_set, bind_assoc, map_eq_bind_pure_comp]
+  simp [reductionImpl, map_eq_bind_pure_comp]
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **One-step unfolding of `progGameRunImplNoRec` on a uniform query.** -/
@@ -544,13 +513,7 @@ lemma progGameRunImplNoRec_run_inl_inr (domainSample : PK → ProbComp Domain) (
         | none => do
             let sd ← (domainSample pk : ProbComp Domain)
             pure (psf.eval pk sd, s.cacheQuery q (psf.eval pk sd))) := by
-  cases hq : s q with
-  | none =>
-      simp [progGameRunImplNoRec, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, StateT.run_bind,
-        StateT.run_get, StateT.run_set, bind_assoc, map_eq_bind_pure_comp, hq]
-  | some v =>
-      simp [progGameRunImplNoRec, QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, StateT.run_bind,
-        StateT.run_get, hq]
+  cases hq : s q <;> simp [progGameRunImplNoRec, map_eq_bind_pure_comp, hq]
 
 /-! #### D2. Projection of the combined handler onto the programmed game handler
 
@@ -574,22 +537,12 @@ lemma progGameRunImplCombined_proj_table (domainSample : PK → ProbComp Domain)
           ((Salt × M) → Option Domain) → ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) <$>
         (progGameRunImplCombined psf M Salt domainSample pk t).run s =
       (progGameRunImplNoRecFlagFresh psf M Salt domainSample pk t).run s.1 := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [progGameRunImplCombined_run_inl_inl, progGameRunImplNoRecFlagFresh_run_inl,
-            progGameRunImplNoRec_run_inl_inl]
-          rfl
-      | inr q =>
-          rw [progGameRunImplCombined_run_inl_inr, progGameRunImplNoRecFlagFresh_run_inl,
-            progGameRunImplNoRec_run_inl_inr]
-          cases s.1.1.1 q with
-          | none => simp [map_eq_bind_pure_comp, Prod.map]
-          | some v => rfl
-  | inr msg =>
-      rw [progGameRunImplCombined_run_inr, progGameRunImplNoRecFlagFresh_run_inr]
-      simp only [map_bind, map_pure, Prod.map, id_eq]
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [progGameRunImplCombined_run_inl_inr, progGameRunImplNoRecFlagFresh_run_inl,
+      progGameRunImplNoRec_run_inl_inr]
+    cases s.1.1.1 q <;> simp [Prod.map]
+  · simp [Prod.map]
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Run-level table projection of the combined handler.** Dropping the hidden preimage table from
@@ -605,9 +558,7 @@ lemma map_run_progGameRunImplCombined_proj_table (domainSample : PK → ProbComp
           ((Salt × M) → Option Domain) → ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) <$>
         (simulateQ (progGameRunImplCombined psf M Salt domainSample pk) oa).run s =
       (simulateQ (progGameRunImplNoRecFlagFresh psf M Salt domainSample pk) oa).run s.1 :=
-  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _
-    (Prod.fst : (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) ×
-      ((Salt × M) → Option Domain) → ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool)
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ _
     (progGameRunImplCombined_proj_table psf M Salt domainSample pk) oa s
 
 /-! #### D2′. Write-only-table deferral: the `eval→trapdoor-recording` run rewrite
@@ -731,42 +682,23 @@ lemma evalDistEq_progGameRunImplCombined_step_eq_trap
     (s : (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) × ((Salt × M) → Option Domain)) :
     ((progGameRunImplCombined psf M Salt domainSample pk t).run s) =ᵈ
       ((progGameRunImplCombinedTrap psf M Salt pk sk t).run s) := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [progGameRunImplCombined_run_inl_inl, progGameRunImplCombinedTrap_run_inl_inl]
-      | inr q =>
-          rw [progGameRunImplCombined_run_inl_inr, progGameRunImplCombinedTrap_run_inl_inr]
-          cases hq : s.1.1.1 q with
-          | some v => rfl
-          | none =>
-              -- Programming step (miss): map `hreg` through the cache/table update keyed at `q`.
-              have h := EvalDistEq.map hreg
-                (fun p : Range × Domain =>
-                  (p.1,
-                    (((s.1.1.1.cacheQuery q p.1, s.1.1.2), s.1.2),
-                      fun t' => if t' = q then some p.2 else s.2 t'))
-                    : Range × Domain →
-                      Range × ((((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) ×
-                        ((Salt × M) → Option Domain)))
-              simpa only [OracleSpec.add_apply_inl, OracleSpec.add_apply_inr,
-                map_bind, map_pure, bind_assoc] using h
-  | inr msg =>
-      rw [progGameRunImplCombined_run_inr, progGameRunImplCombinedTrap_run_inr]
-      -- Programming step (signing): draw salt `r`, then map `hreg` through the salt-keyed update.
-      refine EvalDistEq.bind_right _ fun r => ?_
-      have h := EvalDistEq.map hreg
-        (fun p : Range × Domain =>
-          ((r, p.2),
-            (((s.1.1.1.cacheQuery (r, msg) p.1, insert msg s.1.1.2),
-              s.1.2 || saltKeyed M Salt s.1.1.1 r),
-              fun t' => if t' = (r, msg) then some p.2 else s.2 t'))
-            : Range × Domain →
-              (Salt × Domain) × ((((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) ×
-                ((Salt × M) → Option Domain)))
-      simpa only [OracleSpec.add_apply_inl, OracleSpec.add_apply_inr,
-        map_bind, map_pure, bind_assoc] using h
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [progGameRunImplCombined_run_inl_inr, progGameRunImplCombinedTrap_run_inl_inr]
+    cases s.1.1.1 q with
+    | some v => rfl
+    | none =>
+        -- Programming step (miss): map `hreg` through the cache/table update keyed at `q`.
+        simpa only [map_bind, map_pure] using EvalDistEq.map hreg fun p : Range × Domain =>
+          (p.1, (((s.1.1.1.cacheQuery q p.1, s.1.1.2), s.1.2),
+            fun t' => if t' = q then some p.2 else s.2 t'))
+  · -- Programming step (signing): draw the salt `r`, then map `hreg` through the update at `r`.
+    rw [progGameRunImplCombined_run_inr, progGameRunImplCombinedTrap_run_inr]
+    refine EvalDistEq.bind_right _ fun r => ?_
+    simpa only [map_bind, map_pure] using EvalDistEq.map hreg fun p : Range × Domain =>
+      ((r, p.2), (((s.1.1.1.cacheQuery (r, msg) p.1, insert msg s.1.1.2),
+        s.1.2 || saltKeyed M Salt s.1.1.1 r),
+        fun t' => if t' = (r, msg) then some p.2 else s.2 t'))
 
 omit [DecidableEq Range] [Fintype Salt] in
 /-- **Write-only-table deferral / `eval→trapdoor-recording` run rewrite.** For *any*
@@ -793,9 +725,7 @@ lemma evalDistEq_run_progGameRunImplCombinedTrap_eq {β : Type}
     (s : (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) × ((Salt × M) → Option Domain)) :
     ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk) oa).run s) =ᵈ
       ((simulateQ (progGameRunImplCombinedTrap psf M Salt pk sk) oa).run s) :=
-  evalDistEq_simulateQ_run
-    (progGameRunImplCombined psf M Salt domainSample pk)
-    (progGameRunImplCombinedTrap psf M Salt pk sk)
+  evalDistEq_simulateQ_run _ _
     (evalDistEq_progGameRunImplCombined_step_eq_trap psf M Salt domainSample pk sk hreg) oa s
 
 /-! #### D3. Projection of the combined handler onto the collision-reduction handler
@@ -820,20 +750,12 @@ lemma progGameRunImplCombined_proj_reduction (domainSample : PK → ProbComp Dom
             ((Salt × M) → Option Domain) => (s.1.1.1, s.2)) <$>
         (progGameRunImplCombined psf M Salt domainSample pk t).run s =
       (reductionImpl psf M Salt domainSample pk t).run (s.1.1.1, s.2) := by
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [progGameRunImplCombined_run_inl_inl, reductionImpl_run_inl_inl]
-          rfl
-      | inr q =>
-          rw [progGameRunImplCombined_run_inl_inr, reductionImpl_run_inl_inr]
-          cases s.1.1.1 q with
-          | none => simp [map_eq_bind_pure_comp, Prod.map]
-          | some v => rfl
-  | inr msg =>
-      rw [progGameRunImplCombined_run_inr, reductionImpl_run_inr]
-      simp only [map_bind, map_pure, Prod.map, id_eq]
+  rcases t with (q | q) | msg
+  · rfl
+  · rw [progGameRunImplCombined_run_inl_inr, reductionImpl_run_inl_inr]
+    cases s.1.1.1 q <;> simp [Prod.map]
+  · rw [reductionImpl_run_inr]
+    simp [Prod.map]
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Run-level reduction projection of the combined handler.** Dropping the signed-set and the flag
@@ -850,9 +772,7 @@ lemma map_run_progGameRunImplCombined_proj_reduction (domainSample : PK → Prob
             ((Salt × M) → Option Domain) => (s.1.1.1, s.2)) <$>
         (simulateQ (progGameRunImplCombined psf M Salt domainSample pk) oa).run s =
       (simulateQ (reductionImpl psf M Salt domainSample pk) oa).run (s.1.1.1, s.2) :=
-  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _
-    (fun s : (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) ×
-        ((Salt × M) → Option Domain) => (s.1.1.1, s.2))
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ _
     (progGameRunImplCombined_proj_reduction psf M Salt domainSample pk) oa s
 
 /-! #### D4. Cache/table coherence invariant of the combined handler
@@ -872,6 +792,36 @@ the table is a `psf.eval pk`-preimage of the cached random-oracle value there. -
   ∀ t : Salt × M, ∀ d : Domain, s.2 t = some d → s.1.1.1 t = some (psf.eval pk d)
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
+/-- A query step of `progGameRunImplCombined` either keeps the state, or draws a preimage `sd` and
+programs one point `q` with it: the cache maps `q` to `psf.eval pk sd` and the table maps `q` to
+`sd`. -/
+private lemma progGameRunImplCombined_step_cases {domainSample : PK → ProbComp Domain} {pk : PK}
+    {t : ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain))).Domain}
+    {s : (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) × ((Salt × M) → Option Domain)}
+    {y : ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain))).Range t ×
+      ((((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) × ((Salt × M) → Option Domain))}
+    (hy : y ∈ support ((progGameRunImplCombined psf M Salt domainSample pk t).run s)) :
+    y.2 = s ∨ ∃ q : Salt × M, ∃ sd ∈ support (domainSample pk),
+      y.2.1.1.1 = s.1.1.1.cacheQuery q (psf.eval pk sd) ∧
+        y.2.2 = fun t' => if t' = q then some sd else s.2 t' := by
+  rcases t with (q | q) | msg
+  · obtain ⟨v, rfl⟩ : ∃ v, (v, s) = y := by simpa using hy
+    exact .inl rfl
+  · rw [progGameRunImplCombined_run_inl_inr] at hy
+    cases h : s.1.1.1 q with
+    | some v =>
+      simp only [h, support_pure, Set.mem_singleton_iff] at hy
+      exact .inl (hy ▸ rfl)
+    | none =>
+      simp only [h, bind_pure_comp, support_map] at hy
+      obtain ⟨sd, hsd, rfl⟩ := hy
+      exact .inr ⟨q, sd, hsd, rfl, rfl⟩
+  · simp only [progGameRunImplCombined_run_inr, mem_support_bind_iff, bind_pure_comp,
+      support_map] at hy
+    obtain ⟨r, -, sd, hsd, rfl⟩ := hy
+    exact .inr ⟨(r, msg), sd, hsd, rfl, rfl⟩
+
+omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Per-step preservation of cache/table coherence.** Each `progGameRunImplCombined` query step
 preserves `combinedCacheTableInv`: a uniform query and a random-oracle cache hit leave cache and
 table unchanged; a random-oracle miss and a signing step add a *matched* pair `t ↦ s` (table) and
@@ -882,54 +832,17 @@ lemma combinedCacheTableInv_step (domainSample : PK → ProbComp Domain) (pk : P
     (hs : combinedCacheTableInv psf M Salt pk s) :
     ∀ y ∈ support ((progGameRunImplCombined psf M Salt domainSample pk t).run s),
       combinedCacheTableInv psf M Salt pk y.2 := by
-  intro y hy
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [progGameRunImplCombined_run_inl_inl] at hy
-          simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hy
-          obtain ⟨v, _, hw⟩ := hy
-          subst hw
-          exact hs
-      | inr q =>
-          rw [progGameRunImplCombined_run_inl_inr] at hy
-          cases hq : s.1.1.1 q with
-          | some v =>
-              rw [hq] at hy
-              simp only [support_pure, Set.mem_singleton_iff] at hy
-              subst hy
-              exact hs
-          | none =>
-              rw [hq] at hy
-              simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hy
-              obtain ⟨sd, hsd, hw⟩ := hy
-              subst hw
-              intro t' d ht'
-              dsimp only at ht' ⊢
-              by_cases htq : t' = q
-              · subst htq
-                rw [ite_eq_left rfl, Option.some_inj] at ht'
-                subst ht'
-                exact QueryCache.cacheQuery_self _ _ _
-              · rw [ite_eq_right htq] at ht'
-                rw [QueryCache.cacheQuery_of_ne _ _ htq]
-                exact hs t' d ht'
-  | inr msg =>
-      rw [progGameRunImplCombined_run_inr] at hy
-      simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hy
-      obtain ⟨r, _, sd, hsd, hw⟩ := hy
-      subst hw
-      intro t' d ht'
-      dsimp only at ht' ⊢
-      by_cases htq : t' = (r, msg)
-      · subst htq
-        rw [ite_eq_left rfl, Option.some_inj] at ht'
-        subst ht'
-        exact QueryCache.cacheQuery_self _ _ _
-      · rw [ite_eq_right htq] at ht'
-        rw [QueryCache.cacheQuery_of_ne _ _ htq]
-        exact hs t' d ht'
+  intro y hy t' d hd
+  obtain h | ⟨q, sd, -, hcache, htable⟩ := progGameRunImplCombined_step_cases psf M Salt hy
+  · rw [h] at hd ⊢
+    exact hs t' d hd
+  rw [htable] at hd
+  rw [hcache]
+  obtain rfl | h := eq_or_ne t' q
+  · obtain rfl : sd = d := by simpa using hd
+    exact QueryCache.cacheQuery_self _ _ _
+  · rw [QueryCache.cacheQuery_of_ne _ _ h]
+    exact hs t' d (by simpa [h] using hd)
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Cache/table coherence holds throughout the combined simulation.** Starting from any state
@@ -943,8 +856,7 @@ lemma progGameRunImplCombined_run_inv (domainSample : PK → ProbComp Domain) (p
     (hs : combinedCacheTableInv psf M Salt pk s) :
     ∀ y ∈ support ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk) oa).run s),
       combinedCacheTableInv psf M Salt pk y.2 :=
-  OracleComp.simulateQ_run_preserves_inv_of_query _
-    (combinedCacheTableInv psf M Salt pk)
+  OracleComp.simulateQ_run_preserves_inv_of_query _ _
     (combinedCacheTableInv_step psf M Salt domainSample pk) oa s hs
 
 /-- **Cache ⇒ table coherence predicate.** At every programmed point, a cached random-oracle value
@@ -967,52 +879,16 @@ lemma combinedCacheImpliesTableInv_step (domainSample : PK → ProbComp Domain) 
     (hs : combinedCacheImpliesTableInv psf M Salt pk s) :
     ∀ y ∈ support ((progGameRunImplCombined psf M Salt domainSample pk t).run s),
       combinedCacheImpliesTableInv psf M Salt pk y.2 := by
-  intro y hy
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [progGameRunImplCombined_run_inl_inl] at hy
-          simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hy
-          obtain ⟨v, _, hw⟩ := hy
-          subst hw
-          exact hs
-      | inr q =>
-          rw [progGameRunImplCombined_run_inl_inr] at hy
-          cases hq : s.1.1.1 q with
-          | some v =>
-              rw [hq] at hy
-              simp only [support_pure, Set.mem_singleton_iff] at hy
-              subst hy
-              exact hs
-          | none =>
-              rw [hq] at hy
-              simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hy
-              obtain ⟨sd, _hsd, hw⟩ := hy
-              subst hw
-              intro t' v' ht'
-              dsimp only at ht' ⊢
-              by_cases htq : t' = q
-              · subst htq
-                rw [QueryCache.cacheQuery_self, Option.some_inj] at ht'
-                exact ⟨sd, by rw [ite_eq_left rfl], ht'.symm⟩
-              · rw [QueryCache.cacheQuery_of_ne _ _ htq] at ht'
-                obtain ⟨d, hd, hv⟩ := hs t' v' ht'
-                exact ⟨d, by rw [ite_eq_right htq]; exact hd, hv⟩
-  | inr msg =>
-      rw [progGameRunImplCombined_run_inr] at hy
-      simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hy
-      obtain ⟨r, _, sd, _hsd, hw⟩ := hy
-      subst hw
-      intro t' v' ht'
-      dsimp only at ht' ⊢
-      by_cases htq : t' = (r, msg)
-      · subst htq
-        rw [QueryCache.cacheQuery_self, Option.some_inj] at ht'
-        exact ⟨sd, by rw [ite_eq_left rfl], ht'.symm⟩
-      · rw [QueryCache.cacheQuery_of_ne _ _ htq] at ht'
-        obtain ⟨d, hd, hv⟩ := hs t' v' ht'
-        exact ⟨d, by rw [ite_eq_right htq]; exact hd, hv⟩
+  intro y hy t' v hv
+  obtain h | ⟨q, sd, -, hcache, htable⟩ := progGameRunImplCombined_step_cases psf M Salt hy
+  · rw [h] at hv ⊢
+    exact hs t' v hv
+  rw [hcache] at hv
+  rw [htable]
+  obtain rfl | h := eq_or_ne t' q
+  · exact ⟨sd, by simp, by simpa using hv.symm⟩
+  · rw [QueryCache.cacheQuery_of_ne _ _ h] at hv
+    simpa [h] using hs t' v hv
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Cache ⇒ table coherence holds throughout the combined simulation.** Starting from any state
@@ -1024,8 +900,7 @@ lemma progGameRunImplCombined_run_cacheImpliesTable (domainSample : PK → ProbC
     (hs : combinedCacheImpliesTableInv psf M Salt pk s) :
     ∀ y ∈ support ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk) oa).run s),
       combinedCacheImpliesTableInv psf M Salt pk y.2 :=
-  OracleComp.simulateQ_run_preserves_inv_of_query _
-    (combinedCacheImpliesTableInv psf M Salt pk)
+  OracleComp.simulateQ_run_preserves_inv_of_query _ _
     (combinedCacheImpliesTableInv_step psf M Salt domainSample pk) oa s hs
 
 /-- **Table values are drawn preimages.** Every hidden preimage recorded in the combined run's table
@@ -1046,52 +921,15 @@ lemma combinedTableInDomainInv_step (domainSample : PK → ProbComp Domain) (pk 
     (hs : combinedTableInDomainInv M Salt domainSample pk s) :
     ∀ y ∈ support ((progGameRunImplCombined psf M Salt domainSample pk t).run s),
       combinedTableInDomainInv M Salt domainSample pk y.2 := by
-  intro y hy
-  cases t with
-  | inl q =>
-      cases q with
-      | inl q =>
-          rw [progGameRunImplCombined_run_inl_inl] at hy
-          simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hy
-          obtain ⟨v, _, hw⟩ := hy
-          subst hw
-          exact hs
-      | inr q =>
-          rw [progGameRunImplCombined_run_inl_inr] at hy
-          cases hq : s.1.1.1 q with
-          | some v =>
-              rw [hq] at hy
-              simp only [support_pure, Set.mem_singleton_iff] at hy
-              subst hy
-              exact hs
-          | none =>
-              rw [hq] at hy
-              simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hy
-              obtain ⟨sd, hsd, hw⟩ := hy
-              subst hw
-              intro t' d ht'
-              dsimp only at ht' ⊢
-              by_cases htq : t' = q
-              · subst htq
-                rw [ite_eq_left rfl, Option.some_inj] at ht'
-                subst ht'
-                exact hsd
-              · rw [ite_eq_right htq] at ht'
-                exact hs t' d ht'
-  | inr msg =>
-      rw [progGameRunImplCombined_run_inr] at hy
-      simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hy
-      obtain ⟨r, _, sd, hsd, hw⟩ := hy
-      subst hw
-      intro t' d ht'
-      dsimp only at ht' ⊢
-      by_cases htq : t' = (r, msg)
-      · subst htq
-        rw [ite_eq_left rfl, Option.some_inj] at ht'
-        subst ht'
-        exact hsd
-      · rw [ite_eq_right htq] at ht'
-        exact hs t' d ht'
+  intro y hy t' d hd
+  obtain h | ⟨q, sd, hsd, -, htable⟩ := progGameRunImplCombined_step_cases psf M Salt hy
+  · rw [h] at hd
+    exact hs t' d hd
+  rw [htable] at hd
+  obtain rfl | h := eq_or_ne t' q
+  · obtain rfl : sd = d := by simpa using hd
+    exact hsd
+  · exact hs t' d (by simpa [h] using hd)
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **`combinedTableInDomainInv` holds throughout the combined simulation.** -/
@@ -1101,8 +939,7 @@ lemma progGameRunImplCombined_run_tableInDomain (domainSample : PK → ProbComp 
     (hs : combinedTableInDomainInv M Salt domainSample pk s) :
     ∀ y ∈ support ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk) oa).run s),
       combinedTableInDomainInv M Salt domainSample pk y.2 :=
-  OracleComp.simulateQ_run_preserves_inv_of_query _
-    (combinedTableInDomainInv M Salt domainSample pk)
+  OracleComp.simulateQ_run_preserves_inv_of_query _ _
     (combinedTableInDomainInv_step psf M Salt domainSample pk) oa s hs
 
 end GPVHashAndSign

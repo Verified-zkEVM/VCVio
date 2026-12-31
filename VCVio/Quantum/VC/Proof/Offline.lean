@@ -148,7 +148,7 @@ def recordSplit (i : Fin k) :
 /-- The register splitting selects the queried database and leaves all spectators together. -/
 @[simp]
 theorem recordSplit_apply (i : Fin k) (xy : X × Y) (d : Fin k → Database X Y) (r : R) :
-    recordSplit i (xy, (d, r)) = ((xy, d i), ((fun j ↦ d j.1), r)) := rfl
+    recordSplit i (xy, (d, r)) = ((xy, d i), ((fun j ↦ d j.val), r)) := rfl
 
 end recordSplit
 

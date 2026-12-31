@@ -23,9 +23,8 @@ public meta section
 
 namespace HashSigTest.SLHDSA.Refactor.Recovery.Generic
 
-/-- Decode the closed counted-domination proposition with its independent ordered universes. -/
-def readGoal : CommandElabM (List Name × Expr) := do
-  let raw ← ofExcept (Json.parse r####"
+/-- First half of the encoded counted-domination proposition. -/
+private def goalLiteralHead : String := r####"
 ["forall",["str",["anonymous"],"ι"],"implicit",["sort",["succ",["param",["str",
 ["anonymous"],"i"]]]],["forall",["str",["anonymous"],"spec"],"implicit",["app",["const",
 ["str",["anonymous"],"OracleSpec"],[["param",["str",["anonymous"],"i"]],["zero"]]],
@@ -131,6 +130,10 @@ def readGoal : CommandElabM (List Name × Expr) := do
 ["zero"]]],["bvar",11]],["bvar",10]]],["app",["const",["str",["str",["str",["anonymous"],
 "PFunctor"],"FreeM"],"instMonad"],[["param",["str",["anonymous"],"i"]],["zero"],
 ["zero"]]],["app",["app",["const",["str",["str",["anonymous"],"OracleSpec"],"toPFunctor"],
+"####
+
+/-- Second half of the encoded counted-domination proposition. -/
+private def goalLiteralTail : String := r####"
 [["param",["str",["anonymous"],"i"]],["zero"]]],["bvar",11]],["bvar",10]]]],["bvar",2]]],
 ["app",["app",["app",["app",["app",["app",["app",["app",["const",["str",["str",["str",
 ["anonymous"],"SignatureAlg"],"UnforgeableAdversary"],"main"],[["param",["str",
@@ -236,7 +239,11 @@ def readGoal : CommandElabM (List Name × Expr) := do
 ["const",["str",["anonymous"],"Bool"],[]]]],["app",["const",["str",["str",["anonymous"],
 "Set"],"instSingletonSet"],[["zero"]]],["const",["str",["anonymous"],"Bool"],[]]]],
 ["const",["str",["str",["anonymous"],"Bool"],"true"],[]]]]]]]]]]]]]]]]]
-"####)
+"####
+
+/-- Decode the closed counted-domination proposition with its independent ordered universes. -/
+def readGoal : CommandElabM (List Name × Expr) := do
+  let raw ← ofExcept (Json.parse (goalLiteralHead ++ goalLiteralTail))
   let type ← ofExcept (decodeExpr raw)
   unless (← ofExcept (encodeExpr type)) == raw do
     throwError "Generic counted literal type roundtrip changed"

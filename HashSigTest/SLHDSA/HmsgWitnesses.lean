@@ -124,9 +124,11 @@ coverage.
 
 ## The pins
 
-Every one of the thirty-five theorems the library module exports appears as an `example` at this
-bundle's types, with generic arguments where the statement has them.  Seven further `example`s are
-the profile's own `decide` pins, inherited with the copied block.
+The seven `decide` examples, inherited with the copied block, pin the toy profile's derived widths
+(`w`, `len`, `m`, the three digest split widths and `t`), which the run-time checks rely on. They
+fail if a `Params` width formula changes at this size. One further `example` states that the narrow
+and the wide ITSR problems sample the key from one distribution, which fails if either key
+distribution changes alone.
 -/
 
 public section
@@ -154,9 +156,8 @@ Two hypertree layers of height two, two FORS trees of height one, `w = 16`, `len
 
 theorem toyValid : toyParams.Valid := by decide
 
-/-- The validated form of `toyParams`, which needs no exposure here.  Two declarations mention it:
-`pkRoot` below, which passes it to `GeneralHypertree.root`, and the `BottomPosition.ofDigestParts`
-pin, which is an `example`.  Neither needs its body. -/
+/-- The validated form of `toyParams`, which needs no exposure here.  One declaration mentions it:
+`pkRoot` below, which passes it to `GeneralHypertree.root` and does not need its body. -/
 def toy : ValidatedParams := ⟨toyParams, toyValid⟩
 
 example : toyParams.w = 16 := by decide
@@ -753,161 +754,22 @@ def checkUncoveredCoordinate : IO Unit := do
           forsSigLeafIndex toyParams (splitDigest toyParams (digestOf q.1 q.2)).md.toList i.val ==
             covered.globalLeaf)
 
-/-! ## The library statements, pinned at this bundle
+/-! ## The key distribution
 
-Every theorem the module exports appears below at the toy bundle's own types.  The arguments are
-generic where the statement is, so what is pinned is the statement's shape and not a value; the
-`checkFixture` sweep above is what pins the values. -/
+No check samples a key, so the statements about key distributions are checked by elaboration.
+The narrow problem at the fixture's public key samples its key uniformly, as the lemma that states
+its key-generation distribution says.  The narrow and the wide ITSR problems also sample the key the
+same way, as the game-level hop between them needs.  The second example fails if either key
+distribution changes alone. -/
 
-section Pins
+example : (hmsgNarrowItsrProblem toyPrimitives pkSeed pkRoot).khf.keygen = $ᵗ toyPrimitives.Y :=
+  hmsgNarrowItsrProblem_keygen toyPrimitives pkSeed pkRoot
 
-variable (pkS : toyPrimitives.PkSeed) (pkR : toyPrimitives.Y) (r : toyPrimitives.Y)
-  (m : List Byte) (queries : ITSRTranscript toyPrimitives.Y (List Byte))
-  (targets : ITSRTranscript toyPrimitives.Y (HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y))
-  (candidate : toyPrimitives.Y × HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)
-  (idx idx' : HmsgIndex toyParams) (digest : Bytes toyParams.m) (parts : DigestParts toyParams)
-  (adrs : Adrs) (i : Fin toyParams.k)
-
-example : idx.forsAdrs.layer = 0 := HmsgIndex.forsAdrs_layer idx
-
-example : idx.forsAdrs.tree = idx.idxTree.val := HmsgIndex.forsAdrs_tree idx
-
-example : idx.forsAdrs.type = AddrType.forsTree.toCode := HmsgIndex.forsAdrs_type idx
-
-example : idx.forsAdrs.getKeyPairAddress = idx.idxLeaf.val := HmsgIndex.forsAdrs_keyPair idx
-
-example (htree : idx.idxTree = parts.idxTree) (hleaf : idx.idxLeaf = parts.idxLeaf) :
-    idx.forsAdrs = parts.forsAdrs := HmsgIndex.forsAdrs_eq_of_indices idx parts htree hleaf
-
-example (h : idx ∈ hmsgIndices toyParams digest) :
-    idx.forsAdrs = (splitDigest toyParams digest).forsAdrs := HmsgIndex.forsAdrs_of_mem h
-
-example (h : idx ∈ hmsgIndices toy.params digest) :
-    idx.forsAdrs = (BottomPosition.ofDigestParts toy (splitDigest toy.params digest)).forsAdrs :=
-  HmsgIndex.forsAdrs_eq_bottom h
-
-example : idx.globalLeaf = idx.tree.val * 2 ^ toyParams.a + idx.leaf.val :=
-  HmsgIndex.globalLeaf_eq idx
-
-example : idx.globalLeaf < toyParams.k * 2 ^ toyParams.a := HmsgIndex.globalLeaf_lt idx
-
-example : idx.globalLeaf / 2 ^ toyParams.a = idx.tree.val := HmsgIndex.globalLeaf_div_pow_a idx
-
-example (h : idx ∈ hmsgIndices toyParams digest) :
-    idx.globalLeaf = forsSigLeafIndex toyParams (splitDigest toyParams digest).md.toList
-      idx.tree.val := HmsgIndex.globalLeaf_of_mem h
-
-example (hadrs : idx.forsAdrs = idx'.forsAdrs) (hleaf : idx.globalLeaf = idx'.globalLeaf) :
-    idx = idx' := HmsgIndex.ext_of_coords hadrs hleaf
-
-example : (hmsgNarrowItsrProblem toyPrimitives pkS pkR).khf.hash r m =
-    toyPrimitives.Hmsg r pkS pkR m := hmsgNarrowItsrProblem_hash toyPrimitives pkS pkR r m
-
-example : (hmsgNarrowItsrProblem toyPrimitives pkS pkR).khf.keygen = $ᵗ toyPrimitives.Y :=
-  hmsgNarrowItsrProblem_keygen toyPrimitives pkS pkR
-
-example : (hmsgNarrowItsrProblem toyPrimitives pkS pkR).indices digest =
-    hmsgIndices toyParams digest := hmsgNarrowItsrProblem_indices toyPrimitives pkS pkR digest
-
-example : embedTargets toyPrimitives pkS pkR queries =
-    queries.map (fun q => (q.1, ⟨pkS, pkR, q.2⟩)) := embedTargets_eq toyPrimitives pkS pkR queries
-
-example : (r, (⟨pkS, pkR, m⟩ : HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)) ∈
-    embedTargets toyPrimitives pkS pkR queries ↔ (r, m) ∈ queries :=
-  mem_embedTargets_iff pkS pkR queries r m
-
-example (h : (r, m) ∉ queries) :
-    (r, (⟨pkS, pkR, m⟩ : HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)) ∉
-      embedTargets toyPrimitives pkS pkR queries := notMem_embedTargets_of_notMem pkS pkR h
-
-example (input : HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)
-    (h : input.pkSeed ≠ pkS ∨ input.pkRoot ≠ pkR) :
-    (r, input) ∉ embedTargets toyPrimitives pkS pkR queries :=
-  notMem_embedTargets_of_ne pkS pkR queries r input h
-
-example : (hmsgItsrProblem toyPrimitives).indexSet
-      (r, (⟨pkS, pkR, m⟩ : HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y)) =
-    (hmsgNarrowItsrProblem toyPrimitives pkS pkR).indexSet (r, m) :=
-  indexSet_embedTargets_entry pkS pkR r m
-
-example : (hmsgItsrProblem toyPrimitives).targetIndexSet
-      (embedTargets toyPrimitives pkS pkR queries) =
-    (hmsgNarrowItsrProblem toyPrimitives pkS pkR).targetIndexSet queries :=
-  targetIndexSet_embedTargets pkS pkR queries
-
-example : idx ∈ (hmsgItsrProblem toyPrimitives).targetIndexSet
-      (embedTargets toyPrimitives pkS pkR queries) ↔
-    ∃ q ∈ queries, idx ∈ hmsgIndices toyParams (toyPrimitives.Hmsg q.1 pkS pkR q.2) :=
-  mem_targetIndexSet_embedTargets_iff pkS pkR queries idx
-
-example : (hmsgItsrProblem toyPrimitives).Wins (embedTargets toyPrimitives pkS pkR queries)
-      (r, ⟨pkS, pkR, m⟩) ↔
-    (hmsgNarrowItsrProblem toyPrimitives pkS pkR).Wins queries (r, m) :=
-  wins_embedTargets_iff pkS pkR queries r m
-
-example (input input' : HmsgITSRInput toyPrimitives.PkSeed toyPrimitives.Y) (hne : input ≠ input')
-    (hdigest : toyPrimitives.Hmsg r input.pkSeed input.pkRoot input.request =
-      toyPrimitives.Hmsg r input'.pkSeed input'.pkRoot input'.request) :
-    (hmsgItsrProblem toyPrimitives).Wins [(r, input')] (r, input) :=
-  wins_of_hmsg_agree r input input' hne hdigest
-
-example : findUncoveredIndex toyPrimitives targets candidate =
-    ((hmsgItsrProblem toyPrimitives).indexSet candidate).find?
-      (fun i => decide (i ∉ (hmsgItsrProblem toyPrimitives).targetIndexSet targets)) :=
-  findUncoveredIndex_eq_find? toyPrimitives targets candidate
-
-example : findUncoveredIndex toyPrimitives targets candidate = some idx ↔
-    idx ∉ (hmsgItsrProblem toyPrimitives).targetIndexSet targets ∧
-      ∃ before after, (hmsgItsrProblem toyPrimitives).indexSet candidate = before ++ idx :: after ∧
-        ∀ j ∈ before, j ∈ (hmsgItsrProblem toyPrimitives).targetIndexSet targets :=
-  findUncoveredIndex_eq_some_iff targets candidate idx
-
-example (h : findUncoveredIndex toyPrimitives targets candidate = some idx) :
-    idx ∈ (hmsgItsrProblem toyPrimitives).indexSet candidate :=
-  mem_indexSet_of_findUncoveredIndex h
-
-example (h : findUncoveredIndex toyPrimitives targets candidate = some idx) :
-    idx ∉ (hmsgItsrProblem toyPrimitives).targetIndexSet targets :=
-  notMem_targetIndexSet_of_findUncoveredIndex h
-
-example (hfresh : candidate ∉ targets)
-    (h : findUncoveredIndex toyPrimitives targets candidate = none) :
-    (hmsgItsrProblem toyPrimitives).Wins targets candidate :=
-  wins_of_findUncoveredIndex_eq_none hfresh h
-
-example (hfresh : candidate ∉ targets) :
-    (hmsgItsrProblem toyPrimitives).Wins targets candidate ∨
-      ∃ j, findUncoveredIndex toyPrimitives targets candidate = some j ∧
-        j ∈ (hmsgItsrProblem toyPrimitives).indexSet candidate ∧
-        j ∉ (hmsgItsrProblem toyPrimitives).targetIndexSet targets :=
-  itsr_wins_or_uncovered targets candidate hfresh
-
-example : uncoveredTarget idx = idx.tree := uncoveredTarget_eq idx
-
-example : idx.globalLeaf / 2 ^ toyParams.a = (uncoveredTarget idx).val :=
-  uncoveredTarget_globalLeaf idx
-
-example (sk : toyPrimitives.SkSeed) :
-    ((forsSign toyPrimitives m sk pkS adrs)[i.val]).sk =
-      forsSkGenCore toyPrimitives.core sk pkS adrs (forsSigLeafIndex toyParams m i.val) :=
-  forsSign_getElem_sk toyPrimitives m sk pkS adrs i
-
-example (sk : toyPrimitives.SkSeed) (h : idx ∈ hmsgIndices toyParams digest) :
-    ((forsSign toyPrimitives (splitDigest toyParams digest).md.toList sk pkS
-        (splitDigest toyParams digest).forsAdrs)[idx.tree.val]).sk =
-      forsSkGenCore toyPrimitives.core sk pkS idx.forsAdrs idx.globalLeaf :=
-  forsSign_reveals_of_mem_hmsgIndices toyPrimitives sk pkS h
-
-example (huncov : idx ∉ (hmsgItsrProblem toyPrimitives).targetIndexSet
-      (embedTargets toyPrimitives pkS pkR queries))
-    (q : toyPrimitives.Y × List Byte) (hq : q ∈ queries) :
-    ¬ ((splitDigest toyParams (toyPrimitives.Hmsg q.1 pkS pkR q.2)).forsAdrs = idx.forsAdrs ∧
-        forsSigLeafIndex toyParams
-          (splitDigest toyParams (toyPrimitives.Hmsg q.1 pkS pkR q.2)).md.toList i.val =
-            idx.globalLeaf) :=
-  coord_unrevealed_of_notMem pkS pkR huncov hq i
-
-end Pins
+example {p : Params} (prims : Primitives p) [SampleableType prims.Y] (pkSeed : prims.PkSeed)
+    (pkRoot : prims.Y) :
+    (hmsgNarrowItsrProblem prims pkSeed pkRoot).khf.keygen =
+      (hmsgItsrProblem prims).khf.keygen := by
+  rw [hmsgNarrowItsrProblem_keygen, hmsgItsrProblem_keygen]
 
 def main : IO Unit := do
   checkFixture

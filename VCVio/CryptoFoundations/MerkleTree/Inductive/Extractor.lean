@@ -104,8 +104,8 @@ theorem tree_leaf (log : (spec α).QueryLog) (root : α) :
 
 @[simp]
 theorem tree_getRootValue (s : Skeleton) (log : (spec α).QueryLog) (root : α) :
-    (tree s log root).getRootValue = some root := by
-  exact MerkleTreeExtractor.treeAt_getRootValue queryView s (fun _ => ()) log root
+    (tree s log root).getRootValue = some root :=
+  MerkleTreeExtractor.treeAt_getRootValue queryView s (fun _ => ()) log root
 
 /-- If no logged response equals `a`, extraction cannot recover its children. -/
 theorem children_eq_none_of_find?_eq_none (log : (spec α).QueryLog) (a : α)
@@ -120,11 +120,9 @@ theorem tree_internal_of_children_eq_none (left right : Skeleton)
       FullData.internal (some root)
         (populateDown left (Option.bindPair (children log)) none)
         (populateDown right (Option.bindPair (children log)) none) := by
-  change MerkleTreeExtractor.children queryView log () root = none at hchildren
-  simp only [tree, MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt,
-    MerkleTreeExtractor.treeWith, hchildren]
   rw [populateDown_none_eq left (Option.bindPair (children log)) rfl,
     populateDown_none_eq right (Option.bindPair (children log)) rfl]
+  simp_all [tree, children, MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt]
 
 /-- The internal-node equation when the log determines children `(x, y)` for `root`. -/
 theorem tree_internal_of_children_eq_some (left right : Skeleton)
@@ -132,9 +130,7 @@ theorem tree_internal_of_children_eq_some (left right : Skeleton)
     (hchildren : children log root = some (x, y)) :
     tree (.internal left right) log root =
       FullData.internal (some root) (tree left log x) (tree right log y) := by
-  change MerkleTreeExtractor.children queryView log () root = some (x, y) at hchildren
-  simp [tree, MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt,
-    MerkleTreeExtractor.treeWith, hchildren]
+  simp_all [tree, children, MerkleTreeExtractor.tree, MerkleTreeExtractor.treeAt]
 
 @[simp]
 theorem targets_leaf (log : (spec α).QueryLog) (root : α) :
@@ -147,21 +143,16 @@ theorem root_mem_targets (s : Skeleton) (log : (spec α).QueryLog) (root : α) :
 
 theorem targets_internal_of_children_eq_none (left right : Skeleton)
     (log : (spec α).QueryLog) (root : α) (hchildren : children log root = none) :
-    targets (.internal left right) log root = [root] := by
-  change MerkleTreeExtractor.children queryView log () root = none at hchildren
-  simpa [targets] using
-    (MerkleTreeExtractor.targets_internal_of_children_eq_none queryView left right
-      (fun _ => ()) log root hchildren)
+    targets (.internal left right) log root = [root] :=
+  MerkleTreeExtractor.targets_internal_of_children_eq_none queryView left right _ log root hchildren
 
 theorem targets_internal_of_children_eq_some (left right : Skeleton)
     (log : (spec α).QueryLog) (root x y : α)
     (hchildren : children log root = some (x, y)) :
     targets (.internal left right) log root =
-      root :: (targets left log x ++ targets right log y) := by
-  change MerkleTreeExtractor.children queryView log () root = some (x, y) at hchildren
-  simpa [targets] using
-    (MerkleTreeExtractor.targets_internal_of_children_eq_some queryView left right
-      (fun _ => ()) log root x y hchildren)
+      root :: (targets left log x ++ targets right log y) :=
+  MerkleTreeExtractor.targets_internal_of_children_eq_some queryView left right _ log root x y
+    hchildren
 
 /-- If the first logged preimage of `root` is `(x, y)`, extraction recurses from `x` and `y`. -/
 theorem tree_internal_eq_of_find?_eq (left right : Skeleton)
@@ -181,9 +172,8 @@ theorem targets_length_le (s : Skeleton) (log : (spec α).QueryLog) (root : α) 
 /-- Every extractor target is the claimed root or one component of a logged hash input. -/
 theorem mem_targets_root_or_log_input (s : Skeleton) (log : (spec α).QueryLog)
     (root : α) {target : α} (htarget : target ∈ targets s log root) :
-    target = root ∨ ∃ entry ∈ log, target = entry.1.1 ∨ target = entry.1.2 := by
-  simpa [queryView] using
-    (MerkleTreeExtractor.mem_targets_root_or_log_input queryView s (fun _ => ()) log root htarget)
+    target = root ∨ ∃ entry ∈ log, target = entry.1.1 ∨ target = entry.1.2 :=
+  MerkleTreeExtractor.mem_targets_root_or_log_input queryView s (fun _ => ()) log root htarget
 
 end Extractor
 

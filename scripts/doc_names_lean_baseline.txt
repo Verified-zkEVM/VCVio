@@ -40,10 +40,6 @@ Extern/Falcon/SamplerZ.lean shake_context
 Extern/Falcon/SamplerZ.lean shake_next_u64
 Extern/Falcon/SamplerZ.lean shake_next_u8
 Extern/Falcon/Sampling.lean HashToPoint
-Extern/MLDSA/Sampling.lean ExpandA
-Extern/MLDSA/Sampling.lean ExpandMask
-Extern/MLDSA/Sampling.lean ExpandSeed
-Extern/MLDSA/Sampling.lean RejBoundedPoly
 Extern/MLKEM/Instance.lean CBD_η
 HashSig/SLHDSA/C13/Concrete.lean PK.seed
 HashSig/SLHDSA/C13/Params.lean PK.root
@@ -386,7 +382,6 @@ VCVio/ProgramLogic/Tactics/Common/Registry.lean Loom.Tactic.lspecSimpExt
 VCVio/ProgramLogic/Tactics/Common/Registry.lean Std.WP.wp
 VCVio/ProgramLogic/Tactics/Common/Registry.lean Sym.DiscrTree.getMatch
 VCVio/ProgramLogic/Tactics/Common/Registry.lean apply_wp
-VCVio/ProgramLogic/Tactics/Common/WpStepDispatch.lean Std.WP.wp
 VCVio/ProgramLogic/Tactics/Unary/Internals/Driver.lean Loom.Tactic.VCGen.GoalKind
 VCVio/ProgramLogic/Tactics/Unary/Internals/Driver.lean Loom.Tactic.VCGen.solve
 VCVio/ProgramLogic/Tactics/Unary/Internals/Driver.lean classifyGoalKind

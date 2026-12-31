@@ -107,6 +107,10 @@ open scoped Classical in
 lemma propInd_not {P : Prop} : propInd (¬P) = 1 - propInd P := by
   unfold propInd; split_ifs <;> simp_all
 
+lemma propInd_option_elim {α : Type*} (o : Option α) (p : α → Prop) :
+    propInd (o.elim False p) = o.elim 0 (fun a => propInd (p a)) := by
+  cases o <;> simp
+
 
 
 variable {ι : Type u} {spec : OracleSpec ι}
@@ -123,14 +127,11 @@ variable [OracleSpec.AnswerMeasure spec]
 abbreviations of core's `Std.WP.wp` and `Std.WP.Triple`. `OracleComp` raises no exceptions, and
 the abbreviations fix the exception postcondition to `Lean.Order.bot`.
 
-The equations for `wp` are stated for core's `Std.WP.wp oa post epost` at every exception
-postcondition `epost : EStack⟨⟩`, so they still apply after `simp` has normalized
-`Lean.Order.bot : EStack⟨⟩` to `PUnit.unit`, where an equation stated through `wp` does not
-match. `simp` also applies the equations to goals written with `wp`, since it unfolds the
-abbreviation, and leaves its results in the `Std.WP.wp` form. `rw` matches the head symbol
-syntactically, so it applies them only to goals in the `Std.WP.wp` form. Inequalities and
-congruence lemmas keep the `wp` form: `apply` and `gcongr` unify up to definitional equality,
-under which `Lean.Order.bot` and `PUnit.unit` agree.
+The equations compute `Std.WP.wp oa post epost` for any `epost : EStack⟨⟩`. They apply both
+before and after `simp` normalizes `Lean.Order.bot` to `PUnit.unit`. On a goal written with the
+`wp` abbreviation, use `simp only [wp_bind]` or unfold `wp` before `rw [wp_bind]`.
+Inequalities and congruence lemmas keep the abbreviated form. Both `apply` and `gcongr` use
+the definitional equality of the two exception postconditions.
 -/
 
 /-- The expected value of `post` on the output of `oa`, with each query answered according to the
@@ -141,6 +142,12 @@ answer measures of `OracleSpec.AnswerMeasure spec`. It equals `∫⁻ x, post x 
 precondition with the exception postcondition fixed to `Lean.Order.bot`. -/
 noncomputable abbrev wp (oa : OracleComp spec α) (post : α → ℝ≥0∞) : ℝ≥0∞ :=
   Std.WP.wp oa post Lean.Order.bot
+
+/-- `simp` writes the exception postcondition `Lean.Order.bot` of `wp` as `PUnit.unit`. The
+`wp_to_prEvent` simp set uses this equation to recover the abbreviated form for event goals. -/
+theorem wp_punit_eq_wp (oa : OracleComp spec α) (post : α → ℝ≥0∞) :
+    @Std.WP.wp _ _ _ Std.WP.EStackEnd _ _ _ oa post PUnit.unit = wp oa post :=
+  rfl
 
 /-- A quantitative weakest precondition integrates the postcondition one oracle call at a time. -/
 theorem wp_eq_wpFold (oa : OracleComp spec α) (post : α → ℝ≥0∞) (epost : EStack⟨⟩) :
@@ -165,16 +172,14 @@ noncomputable abbrev Triple (pre : ℝ≥0∞) (oa : OracleComp spec α)
 distribution `𝒟[oa]`. -/
 theorem wp_eq_lintegral [MeasurableSpace α] (oa : OracleComp spec α)
     (post : α → ℝ≥0∞) (hpost : Measurable post) (epost : EStack⟨⟩) :
-    Std.WP.wp oa post epost = ∫⁻ x, post x ∂𝒟[oa] := by
-  cases epost
-  exact ExpectationWP.Lower.wp_eq_lintegral oa post hpost
+    Std.WP.wp oa post epost = ∫⁻ x, post x ∂𝒟[oa] :=
+  ExpectationWP.Lower.wp_eq_lintegral oa post hpost
 
 /-- `wp oa post` is the integral of the identity against the distribution of `post` applied to
 the output of `oa`. Unlike `wp_eq_lintegral`, this needs no measurable structure on `α`. -/
 theorem wp_eq_lintegral_map (oa : OracleComp spec α) (post : α → ℝ≥0∞) (epost : EStack⟨⟩) :
-    Std.WP.wp oa post epost = ∫⁻ y, y ∂𝒟[post <$> oa] := by
-  cases epost
-  exact ExpectationWP.Lower.wp_eq_lintegral_map oa post
+    Std.WP.wp oa post epost = ∫⁻ y, y ∂𝒟[post <$> oa] :=
+  ExpectationWP.Lower.wp_eq_lintegral_map oa post
 
 /-- `Triple pre oa post` holds exactly when `pre ≤ wp oa post`. -/
 theorem triple_iff_le_wp
@@ -292,21 +297,18 @@ theorem wp_const (oa : OracleComp spec α) (c : ℝ≥0∞) (epost : EStack⟨�
   ExpectationWP.Lower.wp_const_of_oracle oa c epost
 
 @[game_rule] theorem wp_add (oa : OracleComp spec α) (f g : α → ℝ≥0∞) (epost : EStack⟨⟩) :
-    Std.WP.wp oa (fun x ↦ f x + g x) epost = Std.WP.wp oa f epost + Std.WP.wp oa g epost := by
-  cases epost
-  exact ExpectationWP.Lower.wp_add_of_oracle oa f g
+    Std.WP.wp oa (fun x ↦ f x + g x) epost = Std.WP.wp oa f epost + Std.WP.wp oa g epost :=
+  ExpectationWP.Lower.wp_add_of_oracle oa f g
 
 theorem wp_const_mul (oa : OracleComp spec α) (f : α → ℝ≥0∞) (c : ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp oa (fun x ↦ f x * c) epost = Std.WP.wp oa f epost * c := by
-  cases epost
   simpa only [mul_comm] using
     (ExpectationWP.Lower.wp_const_mul_of_oracle oa c f)
 
 @[game_rule] theorem wp_mul_const (oa : OracleComp spec α) (c : ℝ≥0∞) (f : α → ℝ≥0∞)
     (epost : EStack⟨⟩) :
-    Std.WP.wp oa (fun x ↦ c * f x) epost = c * Std.WP.wp oa f epost := by
-  cases epost
-  exact ExpectationWP.Lower.wp_const_mul_of_oracle oa c f
+    Std.WP.wp oa (fun x ↦ c * f x) epost = c * Std.WP.wp oa f epost :=
+  ExpectationWP.Lower.wp_const_mul_of_oracle oa c f
 
 /-- A support-wise postcondition bound controls the quantitative WP. -/
 theorem wp_le_const_of_support (oa : OracleComp spec α) {post : α → ℝ≥0∞} {c : ℝ≥0∞}
@@ -323,9 +325,8 @@ theorem wp_le_const_add_of_support (oa : OracleComp spec α) {f g : α → ℝ�
 /-- Finite sums of quantitative postconditions commute with expectation. -/
 theorem wp_finsetSum {κ : Type*} (oa : OracleComp spec α) (s : Finset κ)
     (f : κ → α → ℝ≥0∞) (epost : EStack⟨⟩) :
-    Std.WP.wp oa (fun x ↦ ∑ i ∈ s, f i x) epost = ∑ i ∈ s, Std.WP.wp oa (f i) epost := by
-  cases epost
-  exact ExpectationWP.Lower.wp_finsetSum_of_oracle oa s f
+    Std.WP.wp oa (fun x ↦ ∑ i ∈ s, f i x) epost = ∑ i ∈ s, Std.WP.wp oa (f i) epost :=
+  ExpectationWP.Lower.wp_finsetSum_of_oracle oa s f
 
 /-! ## `Triple` lemmas (against `Triple _ _ _`)
 
@@ -390,21 +391,18 @@ open scoped Classical in
 lemma prEvent_eq_wp_indicator (oa : OracleComp spec α) (p : α → Prop)
     [DecidablePred p] :
     Pr{let x ← oa}[p x] = wp oa (fun x ↦ if p x then 1 else 0) := by
-  rw [prEvent_eq_evalDist_map]
-  have h := wp_eq_lintegral (p <$> oa) (fun b ↦ if b then 1 else 0) Measurable.of_discrete
-    Lean.Order.bot
-  rw [wp_map] at h
-  have hi : (fun b : Prop ↦ if b then (1 : ℝ≥0∞) else 0) =
-      ({True} : Set Prop).indicator (fun _ ↦ 1) := by
-    funext b
-    simp only [Set.indicator_apply, Set.mem_singleton_iff, eq_iff_iff, iff_true]
-  calc
-    _ = ∫⁻ b : Prop, (if b then 1 else 0) ∂𝒟[p <$> oa] := by
-      rw [hi, lintegral_indicator_const (measurableSet_singleton True), one_mul]
-    _ = _ := h.symm.trans (by
-      congr 1
-      funext x
-      by_cases hx : p x <;> simp [hx])
+  refine (ExpectationWP.prEvent_eq_wp (p <$> oa) Lean.Order.bot).trans ?_
+  exact (wp_map p oa (Set.indicator {True} 1) Lean.Order.bot).trans (by
+    congr 1
+    funext x
+    by_cases hx : p x <;> simp [hx])
+
+/-- The expected value of a fixed payoff on an event is its probability times the payoff. -/
+lemma wp_ite_zero (oa : OracleComp spec α) (p : α → Prop) [DecidablePred p] (c : ℝ≥0∞)
+    (epost : EStack⟨⟩) :
+    Std.WP.wp oa (fun x ↦ if p x then c else 0) epost = Pr{let x ← oa}[p x] * c := by
+  rw [prEvent_eq_wp_indicator, wp, ← wp_const_mul]
+  simp only [ite_mul, one_mul, zero_mul]
 
 /-- Event probability is WP of its proposition indicator. -/
 lemma prEvent_eq_wp_propInd {ι : Type u} {spec : OracleSpec ι}
@@ -420,6 +418,21 @@ lemma prEvent_eq_wp {ι : Type u} {spec : OracleSpec ι} [OracleSpec.AnswerMeasu
     (mx : OracleComp spec Prop) : prEvent mx = wp mx (fun P => propInd P) := by
   simpa using prEvent_eq_wp_propInd mx id
 
+/-- The probability of a proposition-valued optional computation is the expectation of its
+indicator in the lower reading of `OptionT`, where an absent result counts `0`. An event over
+several draws of an optional computation, such as
+`Pr{let a ← liftM oa; let z ← OptionT.mk (mx a)}[p z]`, is of this form. -/
+lemma prEvent_OptionT_eq_wp {ι : Type u} {spec : OracleSpec ι} [OracleSpec.AnswerMeasure spec]
+    (mx : OptionT (OracleComp spec) Prop) :
+    prEvent mx = Std.WP.wp mx (fun P => propInd P) ((fun _ => 0), Lean.Order.bot) := by
+  have h : prEvent mx = Pr{let o ← mx.run}[o.elim False id] := by
+    simpa using OptionT.prEvent_eq_run mx id
+  rw [h, OptionT.wp_apply_eq, prEvent_eq_wp_propInd]
+  change wp mx.run _ = wp mx.run _
+  congr 1
+  funext o
+  cases o <;> simp [Lean.Order.pushOption]
+
 /-- Assertions agreeing on possible outputs have equal quantitative WP. -/
 lemma wp_congr_of_support (oa : OracleComp spec α) {f g : α → ℝ≥0∞}
     (hfg : ∀ x ∈ support oa, f x = g x) : wp oa f = wp oa g :=
@@ -433,22 +446,14 @@ no measurable-space instance. -/
 theorem wp_eq_sum_finSupport [∀ t, Fintype (spec.Range t)] [DecidableEq α] (oa : OracleComp spec α)
     (post : α → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp oa post epost = ∑ x ∈ finSupport oa, Pr{let y ← oa}[y = x] * post x := by
-  classical
-  cases epost
   calc
-    _ = wp oa (fun y ↦ ∑ x ∈ finSupport oa, if y = x then post x else 0) := by
+    _ = Std.WP.wp oa (fun y ↦ ∑ x ∈ finSupport oa, if y = x then post x else 0) epost := by
       apply wp_congr_of_support
       intro y hy
       simp [Finset.sum_ite_eq, mem_finSupport_iff_mem_support, hy]
-    _ = ∑ x ∈ finSupport oa, wp oa (fun y ↦ if y = x then post x else 0) :=
-      wp_finsetSum oa _ _ _
-    _ = _ := by
-      apply Finset.sum_congr rfl
-      intro x _
-      rw [prEvent_eq_wp_indicator, ← wp_const_mul]
-      congr 1
-      funext y
-      split_ifs <;> simp
+    _ = ∑ x ∈ finSupport oa, Std.WP.wp oa (fun y ↦ if y = x then post x else 0) epost :=
+      wp_finsetSum oa _ _ epost
+    _ = _ := Finset.sum_congr rfl fun x _ => wp_ite_zero oa (· = x) (post x) epost
 
 open scoped Classical in
 /-- When every answer type is finite, `wp oa post` is the sum over all outputs `x` of the
@@ -463,14 +468,7 @@ theorem wp_eq_tsum [∀ t, Finite (spec.Range t)] (oa : OracleComp spec α) (pos
   apply tsum_eq_sum
   intro x hx
   have hn : x ∉ support oa := by simpa only [mem_finSupport_iff_mem_support] using hx
-  have hz : Pr{let y ← oa}[y = x] = 0 := by
-    rw [prEvent_congr_of_support oa _ (fun _ ↦ False)]
-    · exact prEvent_eq_zero_of_forall_not oa _ (fun _ h ↦ h)
-    · intro y hy
-      constructor
-      · intro h; subst y; exact hn hy
-      · intro h; exact h.elim
-  rw [hz, zero_mul]
+  rw [prEvent_eq_zero_of_not_mem_support oa hn, zero_mul]
 
 /-- A query's quantitative WP integrates against its configured answer measure. -/
 @[game_rule] theorem wp_query (t : spec.Domain) (post : spec.Range t → ℝ≥0∞)
@@ -534,9 +532,8 @@ is a numeral. -/
 theorem wp_uniformFin (n : ℕ) (post : Fin (n + 1) → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp ($[0..n] : ProbComp (Fin (n + 1))) post epost =
       (∑ i, post i) / ((n + 1 : ℕ) : ℝ≥0∞) := by
-  cases epost
   rw [Nat.cast_add_one, ← ProbComp.lintegral_evalDist_uniformFin,
-    ← wp_eq_lintegral _ _ (measurable_of_countable _)]
+    ← wp_eq_lintegral _ _ (measurable_of_countable _) epost]
 
 section answerMeasure
 
@@ -677,8 +674,8 @@ theorem triple_list_mapM {I : ℝ≥0∞}
 
 /-- `μ oa`, the expected value of a computation with outputs in `ℝ≥0∞`, is `wp oa id`. -/
 lemma μ_eq_wp (oa : OracleComp spec ℝ≥0∞) : μ oa = wp oa (fun x ↦ x) := by
-  change MAlgOrdered.μ oa = MAlgOrdered.μ (oa >>= fun x ↦ pure x)
-  rw [bind_pure]
+  rw [wp, wp_eq_lintegral_map, id_map']
+  rfl
 
 /-- If `post` applied to the outputs of `oa` and of `ob` has the same distribution, then `oa`
 and `ob` have the same expectation of `post`. -/
@@ -712,7 +709,6 @@ theorem wp_bind_bind_swap [∀ t, Countable (spec.Range t)]
     (e₁ e₂ e₃ e₄ : EStack⟨⟩) :
     Std.WP.wp mx (fun a => Std.WP.wp my (fun b => f a b) e₁) e₂ =
       Std.WP.wp my (fun b => Std.WP.wp mx (fun a => f a b) e₃) e₄ := by
-  cases e₁; cases e₂; cases e₃; cases e₄
   have h : ∀ oc : OracleComp spec ℝ≥0∞, wp oc id = ∫⁻ y, y ∂𝒟[oc] := fun oc => by
     simp only [wp_eq_lintegral_map, id_map]
   calc wp mx (fun a => wp my (fun b => f a b))
@@ -732,7 +728,6 @@ This adapts `wp_uniformSample_equiv` in Google DeepMind's code-verification repo
 theorem wp_uniformSample_comp_of_bijective [SampleableType α] [SampleableType β] {f : α → β}
     (hf : Function.Bijective f) (post : β → ℝ≥0∞) (epost : EStack⟨⟩) :
     Std.WP.wp ($ᵗ α) (fun x => post (f x)) epost = Std.WP.wp ($ᵗ β) post epost := by
-  cases epost
   let : MeasurableSpace α := ⊤
   let : MeasurableSpace β := ⊤
   refine (wp_map f ($ᵗ α) post _).symm.trans (wp_congr_evalDist ?_ post Measurable.of_discrete)
