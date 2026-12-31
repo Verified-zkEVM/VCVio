@@ -114,8 +114,13 @@ lemma simulateQ_optionT_list_mapM_pure
     simulateQ impl ((l.mapM f : OptionT (OracleComp spec) (List β)) :
       OracleComp spec (Option (List β))) =
     (pure (some (l.map g)) : n (Option (List β))) := by
-  refine ((OptionT.mapHom (simulateQ' impl)).mmap_mapM f l).trans ?_
-  exact (congrArg (l.mapM (m := OptionT n) ·) (funext hfg)).trans List.mapM_pure
+  let F := OptionT.mapHom (simulateQ' impl)
+  have hF (x : α) : F (f x) = pure (g x) := hfg x
+  change F (l.mapM f) = pure (l.map g)
+  induction l with
+  | nil => exact F.mmap_pure _
+  | cons x xs ih => simp only [List.mapM_cons, List.map_cons, F.mmap_bind, F.mmap_pure,
+      hF, ih, pure_bind]
 
 /-- `simulateQ` over `Vector.mapM` in `OptionT`: when each step is `pure (some (g x))`
 under `simulateQ`, the whole `mapM` is `pure (some (xs.map g))`. -/

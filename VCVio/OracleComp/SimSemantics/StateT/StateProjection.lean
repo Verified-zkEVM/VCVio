@@ -344,10 +344,11 @@ lemma mem_support_extendState_run_iff
     (t : spec.Domain) (s : σ × Q) (y : spec.Range t × σ × Q) :
     y ∈ support ((extendState so aux t).run s) ↔
       (y.1, y.2.1) ∈ support ((so t).run s.1) ∧ y.2.2 = aux t s.1 y.1 y.2.1 s.2 := by
-  obtain ⟨u, s', q⟩ := y
-  simp only [extendState_apply, mem_support_bind_iff, support_pure, Set.mem_singleton_iff,
-    Prod.mk.injEq]
-  grind
+  simp only [extendState_apply, mem_support_bind_iff, support_pure, Set.mem_singleton_iff]
+  constructor
+  · rintro ⟨v, hv, rfl⟩
+    exact ⟨hv, rfl⟩
+  · exact fun ⟨hv, hy⟩ => ⟨_, hv, by rw [← hy]⟩
 
 /-- Extend a stateful query implementation with an auxiliary component on the
 left of the product state. This is the same construction as `extendState`, but
