@@ -16,12 +16,12 @@ Generic protocol theory lives in PolyFun:
   environment actions, and leakage scaffolding: `PolyFun.Interaction.Open.*`
 - Reactive processes, networks, and their execution: `PolyFun.Interaction.Execution.*`
 
-For conceptual background, read [PolyFun's interaction guide](https://github.com/Verified-zkEVM/PolyFun/blob/7f64d8b21a0e52d5f84b1a9477e9e65e44edf429/docs/guides/interaction.md) and the module docstrings in
+For conceptual background, read [PolyFun's interaction guide](https://github.com/Verified-zkEVM/PolyFun/blob/e257e755c55ed4b9bdd9ee9fe8455960c79744af/docs/guides/interaction.md) and the module docstrings in
 the PolyFun dependency. VCVio should only document how those generic APIs are instantiated with
 probabilistic semantics, oracle computations, and crypto examples.
 
-The manifest pins PolyFun main at `7f64d8b21a0e52d5f84b1a9477e9e65e44edf429`, which includes
-the #314–#328 naming stack. Repin the dependency and this guide link together.
+The `PolyFun` entry in [the manifest](../../lake-manifest.json) gives the exact revision used
+by the root package.
 
 ## VCV-Specific Layers
 
@@ -102,6 +102,8 @@ Use `VCVio/Interaction/UC/Computational.lean` for the distributional observation
 
 ```lean
 import VCVio.Interaction.UC.Computational
+-- For graded composition and the eRHL equivalence
+import VCVio.Interaction.UC.ComputationalIndist
 ```
 
 Important definitions:

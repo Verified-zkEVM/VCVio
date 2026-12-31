@@ -19,7 +19,8 @@ open theory with plug factorization. PolyFun's generic `Indist.wire_compose` and
 alone. The third check uses `ProbComp`. A semantics that ignores the closed system relates any
 two systems at grade `0`, through the eRHL triple of a program with itself. It fails if
 `ObservedCompEmulates.ofOracleComp_iff_approxRelTriple` stops applying to the uniform-selection
-oracle.
+oracle. The final check uses an environment that separates two deterministic Boolean
+observations. Their least possible grade is one.
 -/
 
 public section
@@ -60,5 +61,17 @@ example {T : OpenTheory.{0}} {Δ : PortBoundary} (real ideal : T.Obj Δ) (oa : P
     ObservedCompEmulates (Semantics.ofOracleComp (T := T) fun _ => oa) 0 real ideal :=
   (ObservedCompEmulates.ofOracleComp_iff_approxRelTriple _).2 fun _ =>
     approxRelTriple_eqRel_iff_statEDist_le.2 (MeasureTheory.Measure.statEDist_self _).le
+
+/-- A single environment that produces different deterministic bits forces grade one. -/
+example {T : OpenTheory.{0}} {Δ : PortBoundary} (real ideal : T.Obj Δ)
+    (observe : T.Closed → Bool) (K : T.Plug Δ)
+    (h : observe (T.close real K) ≠ observe (T.close ideal K)) (ε : ℝ≥0∞) :
+    ObservedCompEmulates (Semantics.ofOracleComp (T := T)
+      fun c => (pure (observe c) : ProbComp Bool)) ε real ideal ↔ 1 ≤ ε := by
+  constructor
+  · intro hem
+    have hK := (ObservedCompEmulates.ofOracleComp_iff_approxRelTriple _).1 hem K
+    simpa [ApproxRelTriple, eRelWP_pure, RelPost.indicator, EqRel, h, tsub_eq_zero_iff_le] using hK
+  · exact fun hε _ => (Semantics.distAdvantage_le_one _ _ _).trans hε
 
 end VCVioTest.Interaction.UC.ComputationalIndist

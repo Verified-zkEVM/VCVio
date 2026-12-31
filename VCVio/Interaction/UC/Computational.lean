@@ -18,16 +18,13 @@ public import VCVio.EvalDist.MeasureTVDist.Basic
 
 This file gives a concrete computational reading of the abstract UC
 judgments (`Emulates`, `UCSecure`) in terms of distributional
-distinguishing advantage. It deliberately keeps the fixed-`ε` notion
-`ObservedCompEmulates` separate from the abstract `Emulates`-as-equivalence
-judgment, because the relation
-`fun c₁ c₂ => Measure.statEDist (sem c₁) (sem c₂) ≤ ε` is not transitive at fixed
-`ε` (the triangle inequality only gives `2ε`) and therefore cannot be
-packaged as `Observation T`. Its bounds do add along chains, so it is packaged
-instead as PolyFun's graded indistinguishability, `ObservedCompEmulates.indist`
-in `VCVio/Interaction/UC/ComputationalIndist.lean`. The principled bridge to abstract
-`Emulates` lives at the asymptotic level (`AsympObservedCompEmulates`), where
-sums of negligibles are still negligible.
+distinguishing advantage. `ObservedCompEmulates` at a fixed bound need not be
+transitive. Two steps at advantage `ε` give a bound of `ε + ε` by the triangle
+inequality. PolyFun's `Observation T` requires transitivity at the same bound.
+The graded relation `ObservedCompEmulates.indist` in
+`VCVio/Interaction/UC/ComputationalIndist.lean` records how the bounds add.
+At the asymptotic level, `AsympObservedCompEmulates` relates to abstract
+`Emulates` because sums of negligible functions are negligible.
 
 ## Design: bundled sub-probabilistic semantics
 

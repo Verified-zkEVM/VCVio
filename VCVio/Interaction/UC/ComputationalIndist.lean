@@ -14,7 +14,7 @@ public import VCVio.ProgramLogic.Relational.Quantitative
 # Computational emulation as graded indistinguishability
 
 `ObservedCompEmulates sem ε real ideal` bounds the distinguishing advantage of every environment
-by `ε`. At a fixed `ε` this relation is not transitive, but its bounds add along chains
+by `ε`. Two steps with bounds `ε₁` and `ε₂` give a bound of `ε₁ + ε₂`
 (`ObservedCompEmulates.triangle`). PolyFun's `Interaction.Open.Indist` is a family of relations
 indexed by such a grade, with grades adding along chains. `ObservedCompEmulates.indist sem` is
 computational emulation as an `Indist` graded by `ℝ≥0∞`.
