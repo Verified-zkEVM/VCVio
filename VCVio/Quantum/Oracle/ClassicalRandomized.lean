@@ -69,12 +69,10 @@ theorem toQuantumRandomized_query_bind (t : ℕ ⊕ X)
 
 /-- Classical randomized algorithms give lossless quantum programs. -/
 theorem lossless_toQuantumRandomized (oa : OracleComp (unifSpec + (X →ₒ Y)) α) :
-    oa.toQuantumRandomized.Lossless .instruments := by
-  apply lossless_toQuantumAt
-  intro t
-  rcases t with n | t
-  · exact QComp.lossless_coinImpl (spec := qromSpec X Y) (B := QReg.of Unit) n
-  · exact lossless_classicalQuery (Y := Y) t
+    oa.toQuantumRandomized.Lossless .instruments :=
+  lossless_toQuantumAt (fun
+    | .inl n => QComp.lossless_coinImpl n
+    | .inr t => lossless_classicalQuery t) oa
 
 /-- A bound counting only classical function queries transfers without charging private coins. -/
 theorem IsQueryBoundP.isQueryBound_toQuantumRandomized
@@ -84,18 +82,13 @@ theorem IsQueryBoundP.isQueryBound_toQuantumRandomized
   induction oa using OracleComp.inductionOn generalizing n with
   | pure a => exact QuantumComp₂.isQueryBound_pure a _
   | query_bind t k ih =>
-    rw [isQueryBoundP_query_bind_iff] at h
+    obtain ⟨hn, hk⟩ := (isQueryBoundP_query_bind_iff ..).mp h
     rw [toQuantumRandomized_query_bind]
     rcases t with m | t
-    · change ((QComp.coinImpl _ _ m).bind _).IsQueryBound _
-      rw [QComp.coinImpl, QComp.isQueryBound_act_bind_iff]
-      exact fun y ↦ ih y (h.2 y)
-    · change ((classicalQuery (Y := Y) t).bind _).IsQueryBound _
-      have hn : 0 < n := h.1.resolve_left (by simp)
-      refine (QuantumComp₂.isQueryBound_bind (isQueryBound_classicalQuery (Y := Y) t)
-        (fun y ↦ ih y (h.2 y))).mono fun _ ↦ ?_
-      simp only [Pi.add_apply, Sum.isRight_inr, ↓reduceIte]
-      omega
+    · exact (QComp.isQueryBound_act_bind_iff _ _ _).mpr fun y ↦ ih y (hk y)
+    · have hn : 0 < n := hn.resolve_left (by simp)
+      exact (QuantumComp₂.isQueryBound_bind (isQueryBound_classicalQuery (Y := Y) t)
+        fun y ↦ ih y (hk y)).mono fun _ ↦ (Nat.add_sub_of_le hn).le
 
 end OracleComp
 
@@ -115,27 +108,15 @@ theorem run_toQuantumRandomized (H : X → Y)
   induction oa using OracleComp.inductionOn with
   | pure a => simp
   | query_bind t k ih =>
-    rw [toQuantumRandomized_query_bind, simulateQ_bind, simulateQ_spec_query]
+    rw [toQuantumRandomized_query_bind, simulateQ_bind, simulateQ_spec_query,
+      QuantumRuntime.run₂_bind]
     rcases t with n | t
-    · change (additiveOracleRuntime H).run₂ .instruments
-        ((QComp.coinImpl (qromSpec X Y) (QReg.of Unit) n).bind
-          fun y ↦ (k y).toQuantumRandomized) =
-        (additiveOracleRuntime H).run₂ .instruments
-          ((liftM (unifSpec.query n) >>= fun y ↦
-            simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)) (k y)).toQuantumAt
-            (QComp.coinImpl (qromSpec X Y) (QReg.of Unit)))
-      rw [toQuantumAt_query_bind, QuantumRuntime.run₂_bind, QuantumRuntime.run₂_bind]
-      congr 1
-      funext y
-      exact ih y
-    · change (additiveOracleRuntime H).run₂ .instruments
-        ((classicalQuery t).bind fun y ↦ (k y).toQuantumRandomized) =
-        (additiveOracleRuntime H).run₂ .instruments
-          ((pure (H t) >>= fun y ↦
-            simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)) (k y)).toQuantumAt
-            (QComp.coinImpl (qromSpec X Y) (QReg.of Unit)))
-      rw [pure_bind, QuantumRuntime.run₂_bind, run_classicalQuery, SubInstrument.pure_bind]
-      exact ih _
+    · change _ = (additiveOracleRuntime H).run₂ .instruments
+        ((liftM (unifSpec.query n) >>= _ : ProbComp α).toQuantumAt _)
+      rw [toQuantumAt_query_bind, QuantumRuntime.run₂_bind]
+      exact congrArg _ (funext ih)
+    · exact (congrArg (SubInstrument.bind · _) (run_classicalQuery H t)).trans
+        ((SubInstrument.pure_bind _ _).trans (ih _))
 
 /-- At a fixed function, the quantum embedding has the classical fixed-table output measure. -/
 theorem evalDist_additiveOracleRuntime_toQuantumRandomized [MeasurableSpace α] (H : X → Y)
@@ -143,13 +124,8 @@ theorem evalDist_additiveOracleRuntime_toQuantumRandomized [MeasurableSpace α] 
     (additiveOracleRuntime H).evalDist₂ .instruments oa.toQuantumRandomized (SubState.basis ()) =
       𝒟[simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)) oa] := by
   rw [QuantumRuntime.evalDist₂, run_toQuantumRandomized,
-    outcomeMeasure_run₂_toQuantumAt_coinImpl]
-  have htrace : ((SubState.basis ()).prod (additiveOracleRuntime H).init).matrix.trace.re = 1 := by
-    rw [SubState.trace_re_prod, SubState.trace_basis]
-    change (1 : ℂ).re * (SubState.basis ()).matrix.trace.re = 1
-    rw [SubState.trace_basis]
-    norm_num
-  rw [htrace, ENNReal.ofReal_one, one_smul]
+    outcomeMeasure_run₂_toQuantumAt_coinImpl, SubState.trace_re_prod, SubState.trace_basis,
+    trace_re_additiveOracleRuntime_init, Complex.one_re, one_mul, ENNReal.ofReal_one, one_smul]
 
 section Sampled
 

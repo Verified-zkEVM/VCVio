@@ -112,12 +112,11 @@ theorem lossless_classicalQuery (t : X) :
 
 /-- A classical query makes one call. -/
 theorem isQueryBound_classicalQuery (t : X) :
-    (classicalQuery (Y := Y) t).IsQueryBound fun _ ↦ 1 := by
-  rw [classicalQuery, QComp.isQueryBound_act_bind_iff]
-  intro _
-  refine (QuantumComp₂.isQueryBound_bind (b₁ := fun _ ↦ 1) (b₂ := 0) ?_
-    fun _ ↦ QComp.isQueryBound_act _ _).mono (add_zero _).le
-  exact (QuantumComp₂.isQueryBound_query_iff _ _ _ _).mpr Nat.one_pos
+    (classicalQuery (Y := Y) t).IsQueryBound fun _ ↦ 1 :=
+  (QComp.isQueryBound_act_bind_iff _ _ _).mpr fun _ ↦
+    (QuantumComp₂.isQueryBound_bind (b₂ := 0)
+      ((QuantumComp₂.isQueryBound_query_iff _ _ _ _).mpr Nat.one_pos)
+      fun _ ↦ QComp.isQueryBound_act _ _).mono (add_zero _).le
 
 end Quantum
 
@@ -171,12 +170,10 @@ theorem isQueryBound_toQuantum {oa : OracleComp (X →ₒ Y) α} {n : ℕ}
   induction oa using OracleComp.inductionOn generalizing n with
   | pure a => exact QuantumComp₂.isQueryBound_pure a _
   | query_bind t k ih =>
-    rw [isTotalQueryBound_query_bind_iff] at h
+    obtain ⟨hn, hk⟩ := isTotalQueryBound_query_bind_iff.mp h
     rw [toQuantum_query_bind]
-    refine (QuantumComp₂.isQueryBound_bind (isQueryBound_classicalQuery t)
-      fun y ↦ ih y (h.2 y)).mono fun _ ↦ ?_
-    simp only [Pi.add_apply]
-    omega
+    exact (QuantumComp₂.isQueryBound_bind (isQueryBound_classicalQuery t)
+      fun y ↦ ih y (hk y)).mono fun _ ↦ (Nat.add_sub_of_le hn).le
 
 end OracleComp
 
@@ -189,9 +186,8 @@ variable {X Y α : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
 /-- The oracle unitary of `H` on a basis matrix. -/
 private theorem branch_oracleQuery_single (H : X → Y) (m : X × Y) :
     (oracleQuery H).branch () (Matrix.single m m 1) =
-      Matrix.single (m.1, m.2 + H m.1) (m.1, m.2 + H m.1) 1 := by
-  have h := congrArg SubState.matrix (post_oracleQuery_basis H m)
-  rwa [DSubInstrument.matrix_post, SubState.matrix_basis, SubState.matrix_basis] at h
+      Matrix.single (m.1, m.2 + H m.1) (m.1, m.2 + H m.1) 1 :=
+  congrArg SubState.matrix (post_oracleQuery_basis H m)
 
 /-- Against a runtime that answers a call on a basis state `|x, y⟩` by moving it to
 `|x, y + H x⟩` and leaves its private register alone, a classical query `t` from the trivial
@@ -202,17 +198,14 @@ theorem run_classicalQuery_branch_of_basis (H : X → Y) {R : QuantumRuntime (qr
     (t : X) (d : R.D) (y : Y) :
     (R.run₂ .instruments (classicalQuery t)).branch y (Matrix.single ((), d) ((), d) 1) =
       if H t = y then Matrix.single ((), d) ((), d) 1 else 0 := by
-  rw [classicalQuery, QuantumRuntime.run₂_act_bind, DSubInstrument.branch_bind_unit,
-    LinearMap.comp_apply, DSubInstrument.branch_frame_single, DSubInstrument.branch_classical_basis]
-  simp only [↓reduceDIte, cast_eq]
-  rw [Matrix.single_kronecker_single, one_mul, QuantumRuntime.run₂_query_bind,
-    DSubInstrument.branch_bind_unit, LinearMap.comp_apply, QuantumRuntime.queryStep_branch_apply,
-    SubInstrument.branch_relabel, SubInstrument.branch_relabel, conj_basisMatrix_equiv_single]
-  simp only [QuantumRuntime.queryEquivIn_apply, Equiv.prodPUnit_symm_apply]
-  rw [DSubInstrument.branch_frame_single, hR, Matrix.single_kronecker_single, one_mul,
-    conj_basisMatrix_equiv_single, QuantumRuntime.run₂_act, SubInstrument.bind_pure]
-  simp only [QuantumRuntime.queryEquivOut_apply]
-  rw [DSubInstrument.branch_frame_single, DSubInstrument.branch_classical_basis]
+  rw [classicalQuery, QuantumRuntime.run₂_act_bind, QuantumRuntime.run₂_query_bind,
+    QuantumRuntime.run₂_act, SubInstrument.bind_pure]
+  simp only [DSubInstrument.branch_bind_unit, LinearMap.comp_apply,
+    DSubInstrument.branch_frame_single, DSubInstrument.branch_classical_basis, ↓reduceDIte,
+    cast_eq, Matrix.single_kronecker_single, one_mul]
+  rw [QuantumRuntime.queryStep_branch_single, SubInstrument.branch_relabel, hR,
+    Matrix.single_kronecker_single, one_mul, conj_basisMatrix_equiv_single,
+    DSubInstrument.branch_frame_single, DSubInstrument.branch_classical_basis]
   by_cases h : H t = y <;> simp [h, Matrix.single_kronecker_single]
 
 /-- The oracle unitary of `H`, framed by the trivial register, on a basis matrix. -/
@@ -224,8 +217,8 @@ private theorem frame_oracleQuery_branch_single (H : X → Y) (m : X × Y) (d : 
 
 /-- The oracle runtime answers a call on a basis state `|x, y⟩` by moving it to
 `|x, y + H x⟩`. -/
-theorem additiveOracleRuntime_step_branch_single (H : X → Y) (m : X × Y) (d :
-  (additiveOracleRuntime H).D) :
+theorem additiveOracleRuntime_step_branch_single (H : X → Y) (m : X × Y)
+    (d : (additiveOracleRuntime H).D) :
     ((additiveOracleRuntime H).step ()).branch () (Matrix.single (m, d) (m, d) 1) =
       Matrix.single ((m.1, m.2 + H m.1), d) ((m.1, m.2 + H m.1), d) 1 :=
   frame_oracleQuery_branch_single H m d
@@ -235,31 +228,14 @@ theorem run_classicalQuery (H : X → Y) (t : X) :
     (additiveOracleRuntime H).run₂ .instruments (classicalQuery t) =
       SubInstrument.pure (H t) := by
   classical
-  apply DSubInstrument.ext
-  funext y
-  apply LinearMap.ext
-  intro ρ
-  let : Subsingleton (additiveOracleRuntime H).D := inferInstanceAs (Subsingleton Unit)
-  let e : (QReg.of Unit) × (additiveOracleRuntime H).D := ((), ())
-  have hρ : ρ = ρ e e • Matrix.single e e 1 := by
-    ext a b
-    have ha : a = e := Subsingleton.elim _ _
-    have hb : b = e := Subsingleton.elim _ _
-    subst a b
-    simp
-  rw [hρ, map_smul, map_smul]
-  change ρ e e • _ = ρ e e • _
-  congr 1
-  dsimp only [e]
-  rw [run_classicalQuery_branch_of_basis H (additiveOracleRuntime_step_branch_single H)
-    t ((): (additiveOracleRuntime H).D) y]
-  split_ifs with h
-  · subst y
-    exact (LinearMap.congr_fun (SubInstrument.branch_pure_self _) _).symm
-  · exact (LinearMap.congr_fun
-      (SubInstrument.branch_pure_of_ne
-        (A := (QReg.of Unit) × (additiveOracleRuntime H).D) (Ne.symm h))
-      (Matrix.single e e 1)).symm
+  refine DSubInstrument.ext (funext fun y ↦ Matrix.ext_linearMap ℂ fun i j ↦
+    LinearMap.ext_ring ?_)
+  obtain ⟨⟨⟩, ⟨⟩⟩ := i
+  obtain ⟨⟨⟩, ⟨⟩⟩ := j
+  refine (run_classicalQuery_branch_of_basis H (additiveOracleRuntime_step_branch_single H)
+    t () y).trans ?_
+  rw [SubInstrument.branch_pure, Pi.single_apply]
+  split_ifs with h h' h' <;> simp_all
 
 /-- Against a runtime that answers a call on a basis state `|x, y⟩` by moving it to
 `|x, y + H x⟩` and leaves its private register alone, the program of a classical algorithm from
@@ -275,17 +251,15 @@ theorem run_toQuantum_branch_of_basis [DecidableEq α] (H : X → Y)
   induction oa using OracleComp.inductionOn with
   | pure b =>
     rw [OracleComp.toQuantum_pure, QuantumRuntime.run₂_pure, evalWithAnswerFn_pure]
-    by_cases h : b = a
-    · subst h
-      simp
-    · simp [h, SubInstrument.branch_pure_of_ne (Ne.symm h)]
+    obtain rfl | h := eq_or_ne a b
+    · simp
+    · simp [h, h.symm]
   | query_bind t k ih =>
     rw [OracleComp.toQuantum_query_bind, QuantumRuntime.run₂_bind,
       DSubInstrument.branch_bind_apply, tsum_eq_single (H t) fun y hy ↦ by
-        simp [run_classicalQuery_branch_of_basis H hR, Ne.symm hy],
-      run_classicalQuery_branch_of_basis H hR]
-    simp only [↓reduceIte]
-    rw [ih, evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query]
+        simp [run_classicalQuery_branch_of_basis H hR, hy.symm],
+      run_classicalQuery_branch_of_basis H hR, ite_eq_left rfl, ih, evalWithAnswerFn_bind,
+      evalWithAnswerFn_liftM_query]
     rfl
 
 /-- Against a runtime that answers basis queries by `H`, leaves its private register alone and
@@ -422,12 +396,11 @@ theorem lossless_callBasis (p : spec.Port) (B : QReg) (a : spec.In p)
 /-- A basis call on port `p` is within every budget that allows a call of `p`. -/
 theorem isQueryBound_callBasis {p : spec.Port} {b : spec.Port → ℕ} (hb : 0 < b p) (B : QReg)
     (a : spec.In p) (read : spec.Out p → spec.Result p → β) :
-    (callBasis p B a read).IsQueryBound b := by
-  rw [callBasis, QComp.isQueryBound_act_bind_iff]
-  intro _
-  refine (QuantumComp₂.isQueryBound_bind (b₁ := b) (b₂ := 0) ?_
-    fun _ ↦ QComp.isQueryBound_act _ _).mono (add_zero _).le
-  exact (QuantumComp₂.isQueryBound_query_iff _ _ _ _).mpr hb
+    (callBasis p B a read).IsQueryBound b :=
+  (QComp.isQueryBound_act_bind_iff _ _ _).mpr fun _ ↦
+    (QuantumComp₂.isQueryBound_bind (b₂ := 0)
+      ((QuantumComp₂.isQueryBound_query_iff _ _ _ _).mpr hb)
+      fun _ ↦ QComp.isQueryBound_act _ _).mono (add_zero _).le
 
 /-- A basis call on port `p` makes one call of `p` and no other call. -/
 theorem isQueryBound_callBasis_single [DecidableEq spec.Port] (p : spec.Port) (B : QReg)
@@ -457,57 +430,35 @@ section allIn
 
 variable {k : ℕ} {B : QReg} (W : Finset (Fin k)) (f : Fin k → QComp spec B B Bool)
 
-/-- The fold behind `allIn`, along any list, is within the sum of the budgets of the checks it
-runs. -/
-private theorem isQueryBound_foldlM {b : Fin k → spec.Port → ℕ}
-    (hf : ∀ i ∈ W, (f i).IsQueryBound (b i)) (l : List (Fin k)) (acc : Bool) :
-    (l.foldlM (fun acc i ↦ if i ∈ W then (acc && ·) <$> f i else pure acc) acc).IsQueryBound
-      ((l.filter (· ∈ W)).map b).sum := by
-  induction l generalizing acc with
-  | nil => exact QuantumComp₂.isQueryBound_pure acc _
-  | cons i l ih =>
-    rw [List.foldlM_cons, List.filter_cons]
-    by_cases hi : i ∈ W
-    · simp only [hi, ↓reduceIte, decide_true, List.map_cons, List.sum_cons]
-      rw [QuantumComp₂.map_eq, QuantumComp₂.map_eq_bind_pure]
-      refine (QuantumComp₂.isQueryBound_bind (b₁ := b i + 0)
-        (QuantumComp₂.isQueryBound_bind (hf i hi) fun _ ↦ QuantumComp₂.isQueryBound_pure _ _)
-        fun s ↦ ih s).mono (by rw [add_zero])
-    · simp only [hi, ↓reduceIte, decide_false, Bool.false_eq_true]
-      exact ih acc
-
-/-- The fold behind `allIn` is lossless when the checks it runs are. -/
-private theorem lossless_foldlM (hf : ∀ i ∈ W, (f i).Lossless .instruments) (l : List (Fin k))
-    (acc : Bool) :
-    (l.foldlM (fun acc i ↦ if i ∈ W then (acc && ·) <$> f i else pure acc) acc).Lossless
-      .instruments := by
-  refine IPFunctor.FreeM₂.isRollBound_foldlM_unit (isDiagonalMonad (spec := spec) B) ?_ l acc
-  intro acc i
-  split_ifs with hi
-  · rw [QuantumComp₂.map_eq, QuantumComp₂.map_eq_bind_pure]
-    exact QuantumComp₂.lossless_bind (hf i hi) fun _ ↦ QuantumComp₂.lossless_pure _
-  · exact QuantumComp₂.lossless_pure acc
-
 /-- The conjunction of checks is within the sum, over `W`, of the budgets of the checks. -/
 theorem isQueryBound_allIn {b : Fin k → spec.Port → ℕ} (hf : ∀ i ∈ W, (f i).IsQueryBound (b i)) :
-    (allIn W f).IsQueryBound (∑ i ∈ W, b i) := by
-  have h := isQueryBound_foldlM W f hf (List.finRange k) true
-  rw [← List.sum_toFinset _ ((List.nodup_finRange k).filter _), List.toFinset_filter,
-    List.toFinset_finRange] at h
-  simp only [decide_eq_true_eq] at h
-  rw [Finset.filter_mem_eq_inter, Finset.univ_inter] at h
-  exact h
+    (allIn W f).IsQueryBound (∑ i ∈ W, b i) := fun p ↦ by
+  have hsum : (∑ i ∈ W, b i) p =
+      ((List.finRange k).map fun i ↦ if i ∈ W then b i p else 0).sum := by
+    simp [← List.sum_toFinset _ (List.nodup_finRange k)]
+  rw [hsum]
+  refine IPFunctor.FreeM₂.isChargeBound_foldlM (isDiagonalMonad (spec := spec) B) _
+    (fun acc i ↦ ?_) _ _
+  split_ifs with hi
+  · rw [QuantumComp₂.map_eq, QuantumComp₂.map_eq_bind_pure, ← Nat.add_zero (b i p)]
+    exact QuantumComp₂.isQueryBoundAt_bind (hf i hi p) fun _ ↦
+      QuantumComp.isQueryBoundAt_pure _ _ 0
+  · exact QuantumComp.isQueryBoundAt_pure _ _ 0
 
 /-- The conjunction of checks within a common budget `b` is within `#W • b`. -/
 theorem isQueryBound_allIn_const {b : spec.Port → ℕ} (hf : ∀ i ∈ W, (f i).IsQueryBound b) :
     (allIn W f).IsQueryBound (W.card • b) := by
-  have h := isQueryBound_allIn W f (b := fun _ ↦ b) hf
-  rwa [Finset.sum_const] at h
+  simpa only [Finset.sum_const] using isQueryBound_allIn W f (b := fun _ ↦ b) hf
 
 /-- The conjunction of lossless checks is lossless. -/
 theorem lossless_allIn (hf : ∀ i ∈ W, (f i).Lossless .instruments) :
-    (allIn W f).Lossless .instruments :=
-  lossless_foldlM W f hf _ true
+    (allIn W f).Lossless .instruments := by
+  refine IPFunctor.FreeM₂.isRollBound_foldlM_unit (isDiagonalMonad (spec := spec) B)
+    (fun acc i ↦ ?_) (List.finRange k) true
+  split_ifs with hi
+  · rw [QuantumComp₂.map_eq, QuantumComp₂.map_eq_bind_pure]
+    exact QuantumComp₂.lossless_bind (hf i hi) fun _ ↦ QuantumComp₂.lossless_pure _
+  · exact QuantumComp₂.lossless_pure acc
 
 end allIn
 
@@ -546,24 +497,21 @@ variable {L : LocalSig.{u, v}} {spec : QuantumOracleSpec.{u₁, v₁}} {A B : QR
 theorem run_forgetReg (x : QuantumComp₂ L spec A B α) :
     R.run I x.forgetReg =
       (R.run I x).map (C := fun q : Σ _ : QReg, α ↦ q.1 × R.D)
-        fun p : Σ u, QuantumComp₂.Leaf B α u ↦ ⟨p.1, p.2.2⟩ := by
-  exact run_bind R I x _
+        fun p : Σ u, QuantumComp₂.Leaf B α u ↦ ⟨p.1, p.2.2⟩ :=
+  run_bind R I x _
 
 /-- The joint post-state of a program with its register forgotten, at the leaf `⟨u, a⟩` read off
 the leaf `⟨u, ⟨h, a⟩⟩` of the program, is the joint post-state of the program there. -/
 theorem matrix_jointPost_forgetReg (x : QuantumComp₂ L spec A B α) (ρ : SubState A)
     (p : Σ u, QuantumComp₂.Leaf B α u) :
     (R.jointPost I x.forgetReg ρ ⟨p.1, p.2.2⟩).matrix = (R.jointPost I x ρ p).matrix := by
-  refine (matrix_jointPost R I _ ρ _).trans (Eq.trans ?_ (matrix_jointPost R I x ρ p).symm)
-  rw [run_forgetReg, DSubInstrument.map_eq_bind_ret,
+  rw [matrix_jointPost, run_forgetReg, DSubInstrument.map_eq_bind_ret,
     DSubInstrument.branch_bind_apply, tsum_eq_single p fun p' hp' ↦ ?_]
-  · rw [DSubInstrument.branch_ret_self, LinearMap.id_apply]
-  · obtain ⟨u, h, a⟩ := p
-    obtain ⟨u', h', a'⟩ := p'
-    subst h h'
-    have ha : a ≠ a' := fun ha ↦ hp' (by rw [ha])
-    rw [DSubInstrument.branch_ret_of_ne _ fun he ↦ ha (eq_of_heq (Sigma.mk.inj he).2),
-      LinearMap.zero_apply]
+  · rw [DSubInstrument.branch_ret_self]
+    rfl
+  · obtain ⟨_, rfl, a⟩ := p
+    obtain ⟨_, rfl, a'⟩ := p'
+    rw [DSubInstrument.branch_ret_of_ne _ fun he ↦ hp' (by cases he; rfl), LinearMap.zero_apply]
 
 /-- The joint post-state of a program with its register forgotten vanishes at a leaf that no
 leaf of the program reads to. -/
@@ -582,22 +530,17 @@ program. -/
 theorem outcomeLawWith_forgetReg {γ : Type*} [MeasurableSpace γ] (x : QuantumComp₂ L spec A B α)
     (ρ : SubState A) (f : (Σ _ : QReg, α) → γ) :
     R.evalDistMap I x.forgetReg ρ f = R.evalDistMap I x ρ fun p ↦ f ⟨p.1, p.2.2⟩ := by
-  ext s hs
-  refine (evalDistMap_apply R I _ ρ f hs).trans
-    (Eq.trans ?_ (evalDistMap_apply R I x ρ (fun p ↦ f ⟨p.1, p.2.2⟩) hs).symm)
-  have hg : Function.Injective fun p : Σ u, QuantumComp₂.Leaf B α u ↦
-      (⟨p.1, p.2.2⟩ : Σ _ : QReg, α) := by
-    rintro ⟨u, h, a⟩ ⟨u', h', a'⟩ he
-    subst h h'
-    cases eq_of_heq (Sigma.mk.inj he).2
-    rfl
-  refine (hg.tsum_eq fun q hq ↦ ?_).symm.trans (tsum_congr fun p ↦ ?_)
-  · by_contra hq'
-    refine hq ?_
-    beta_reduce
-    rw [matrix_jointPost_forgetReg_of_notMem R I x ρ hq', Matrix.trace_zero, Complex.zero_re,
-      ENNReal.ofReal_zero, zero_mul]
-  · simp only [matrix_jointPost_forgetReg]
+  let : MeasurableSpace (Σ _ : QReg, α) := ⊤
+  have hf : Measurable f := measurable_from_top
+  have h : R.evalDistMap I x.forgetReg ρ f = (R.evalDist I x.forgetReg ρ).map f := by
+    ext s hs
+    rw [Measure.map_apply hf hs, evalDistMap_apply _ _ _ _ _ hs]
+    exact (DSubInstrument.outcomeMeasure_apply _ _ (hf hs)).symm
+  rw [h, evalDist, run_forgetReg, DSubInstrument.outcomeMeasure_map,
+    Measure.map_sum hf.aemeasurable]
+  refine congrArg Measure.sum (funext fun p ↦ ?_)
+  rw [Measure.map_smul _ hf.aemeasurable, Measure.map_dirac' hf]
+  rfl
 
 end QuantumRuntime
 
@@ -659,12 +602,10 @@ theorem isQueryBound_toQuantumAt {ι : Type u} {ospec : OracleSpec.{u, u} ι} {�
   induction oa using OracleComp.inductionOn generalizing n with
   | pure a => exact QuantumComp₂.isQueryBound_pure a _
   | query_bind t k ih =>
-    rw [isTotalQueryBound_query_bind_iff] at h
-    rw [toQuantumAt_query_bind]
-    refine (QuantumComp₂.isQueryBound_bind (hq t) fun y ↦ ih y (h.2 y)).mono fun i ↦ ?_
-    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero h.1.ne'
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Nat.add_sub_cancel]
-    rw [Nat.succ_mul, add_comm]
+    obtain ⟨hn, hk⟩ := isTotalQueryBound_query_bind_iff.mp h
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_one_of_ne_zero hn.ne'
+    rw [toQuantumAt_query_bind, succ_nsmul']
+    exact QuantumComp₂.isQueryBound_bind (hq t) fun y ↦ ih y (hk y)
 
 variable {X Y α : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y] [AddCommGroup Y]
 

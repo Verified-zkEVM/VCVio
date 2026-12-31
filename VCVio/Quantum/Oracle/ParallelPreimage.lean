@@ -41,6 +41,19 @@ universe u v w
 variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
   [AddCommGroup Y] {L : LocalSig.{u, v}} {W : QReg → Type w} {A : QReg}
 
+/-- A uniform average is at most any bound on its terms. -/
+private theorem sum_inv_card_mul_le {Ω : Type*} [Fintype Ω] [Nonempty Ω] {f : Ω → ℝ≥0∞}
+    {c : ℝ≥0∞} (h : ∀ ω, f ω ≤ c) : ∑ ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ * f ω ≤ c :=
+  calc
+    _ ≤ ∑ _ω : Ω, (Fintype.card Ω : ℝ≥0∞)⁻¹ * c := by
+      gcongr with ω
+      exact h ω
+    _ = c := by simp [ENNReal.mul_inv_cancel_left]
+
+private theorem ofReal_inv_card (Ω : Type*) [Fintype Ω] [Nonempty Ω] :
+    ENNReal.ofReal (Fintype.card Ω : ℝ)⁻¹ = (Fintype.card Ω : ℝ≥0∞)⁻¹ := by
+  rw [ENNReal.ofReal_inv_of_pos (Nat.cast_pos.mpr Fintype.card_pos), ENNReal.ofReal_natCast]
+
 /-- Unconditional success at finding a preimage of a fixed target under one uniform function.
 The verifier reads the same function that answered every parallel oracle call. -/
 @[expose]
@@ -66,15 +79,7 @@ theorem preimageSearchAdvantage_le_one (target : Y) (I : L.Interp)
     (x : QuantumComp L (qromBatchSpec X Y) W A) (ρ : SubState A)
     (guess : (Σ B, W B) → X) : preimageSearchAdvantage target I x ρ guess ≤ 1 := by
   rw [preimageSearchAdvantage_eq_sum]
-  calc
-    _ ≤ ∑ _H : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ * 1 := by
-      apply Finset.sum_le_sum
-      intro H _
-      exact mul_le_mul le_rfl (measure_le_one _ _) bot_le bot_le
-    _ = 1 := by
-      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
-      exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-        (ENNReal.natCast_ne_top _)
+  exact sum_inv_card_mul_le fun _ ↦ measure_le_one _ _
 
 /-- A zero-point adversary guesses a fixed target with its successful execution mass
 at any reference oracle divided by the answer-space size. Empty batches are permitted. -/
@@ -84,11 +89,8 @@ theorem preimageSearchAdvantage_eq_of_isPointBound_zero (target : Y) (I : L.Inte
     preimageSearchAdvantage target I x ρ guess =
       (parallelOracleRuntime reference).evalDistMap I x ρ (fun _ ↦ ()) Set.univ /
         Fintype.card Y := by
-  have hf : (fun (H : X → Y) (leaf : Σ B, W B) ↦ H (guess leaf) = target) =
-      (fun H leaf ↦ target = H (guess leaf)) := by
-    funext H leaf
-    exact propext eq_comm
-  rw [preimageSearchAdvantage, hf, ← qromEvalDistMap_sequentialize I x ρ,
+  simp only [preimageSearchAdvantage, eq_comm (b := target)]
+  rw [← qromEvalDistMap_sequentialize I x ρ,
     qromEvalDistMap_guess_zero .instruments (hQ.qrom_sequentialize I) ρ
       guess (fun _ ↦ target) reference,
     (additiveOracleRuntime reference).run_sequentialize I x,
@@ -107,10 +109,8 @@ theorem preimageSearchAdvantage_eq_of_isPointBound_zero_of_lossless
     (parallelOracleRuntime (0 : X → Y)).evalDistMap_apply_univ I x ρ (fun _ ↦ ()),
     lossless_run_parallelOracleRuntime I hl 0
       (ρ.prod (parallelOracleRuntime (0 : X → Y)).init).matrix]
-  have ht : (parallelOracleRuntime (0 : X → Y)).init.matrix.trace.re = 1 := by
-    change (SubState.basis ()).matrix.trace.re = 1
-    rw [SubState.trace_basis]
-    rfl
+  have ht : (parallelOracleRuntime (0 : X → Y)).init.matrix.trace.re = 1 :=
+    trace_re_additiveOracleRuntime_init (0 : X → Y)
   rw [SubState.trace_re_prod, ht, mul_one]
 
 /-- Random-function preimage search under adaptive round and total-point bounds. The target
@@ -124,54 +124,29 @@ theorem preimageSearchAdvantage_le_of_isPointBound (target : Y) (I : L.Interp)
     preimageSearchAdvantage target I x ρ guess ≤ min 1
       (ENNReal.ofReal ((1 + 2 * Real.sqrt ((q : ℝ) * Q)) ^ 2) / Fintype.card Y) := by
   refine le_min (preimageSearchAdvantage_le_one target I x ρ guess) ?_
-  by_cases hc : Nonempty {y : Y // y ≠ target}
-  · let _ := hc
-    let F (H : X → Y) (S : Set X) :=
-      (parallelOracleRuntime H).evalDistMap I x ρ (fun leaf ↦ guess leaf ∈ S) {True}
-    rw [preimageSearchAdvantage_eq_sum]
-    change (∑ H : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ * F H (H ⁻¹' {target})) ≤ _
-    rw [average_targetPatch_with_preimage target F]
-    have hw : ENNReal.ofReal ((Fintype.card (X → Y) : ℝ)⁻¹) =
-        (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ := by
-      rw [ENNReal.ofReal_inv_of_pos (by exact_mod_cast Fintype.card_pos),
-        ENNReal.ofReal_natCast]
-    have hδ : ENNReal.ofReal ((Fintype.card Y : ℝ)⁻¹) =
-        (Fintype.card Y : ℝ≥0∞)⁻¹ := by
-      rw [ENNReal.ofReal_inv_of_pos (by exact_mod_cast Fintype.card_pos),
-        ENNReal.ofReal_natCast]
-    have hb (base : X → {y : Y // y ≠ target}) :
-        (∑ labels : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ *
-          F (targetPatch target base labels) (labels ⁻¹' {target})) ≤
-        ENNReal.ofReal ((1 + 2 * Real.sqrt ((q : ℝ) * Q)) ^ 2) / Fintype.card Y := by
-      have h := sum_mul_evalDistMap_mem_parallel_le_of_isPointBound I
-        (fun z ↦ (base z : Y)) (targetPatch target base)
-        (fun _ : X → Y ↦ (Fintype.card (X → Y) : ℝ)⁻¹) (fun _ ↦ by positivity)
-        (fun labels ↦ labels ⁻¹' {target})
-        (fun labels z hz ↦ targetPatch_eq_base_of_ne target base labels z hz)
-        ((Fintype.card Y : ℝ)⁻¹) (by positivity)
-        (fun z ↦ (sum_indicator_target_eq target z).le) hq hQ ρ guess
-      simpa only [hw, hδ, div_eq_mul_inv, mul_comm] using h
-    calc
-      _ ≤ ∑ _base : X → {y : Y // y ≠ target},
-          (Fintype.card (X → {y : Y // y ≠ target}) : ℝ≥0∞)⁻¹ *
-            (ENNReal.ofReal ((1 + 2 * Real.sqrt ((q : ℝ) * Q)) ^ 2) / Fintype.card Y) := by
-        apply Finset.sum_le_sum
-        intro base _
-        exact mul_le_mul le_rfl (hb base) bot_le bot_le
-      _ = _ := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-          ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-            (ENNReal.natCast_ne_top _), one_mul]
-  · have hcard : Fintype.card Y = 1 := by
-      apply Fintype.card_eq_one_iff.mpr
-      refine ⟨target, fun y ↦ ?_⟩
-      by_contra hy
-      exact hc ⟨⟨y, hy⟩⟩
+  cases isEmpty_or_nonempty {y : Y // y ≠ target} with
+  | inl hc =>
+    have hcard : Fintype.card Y = 1 :=
+      Fintype.card_eq_one_iff.mpr ⟨target, fun y ↦ not_not.mp fun hy ↦ hc.false ⟨y, hy⟩⟩
     rw [hcard, Nat.cast_one, div_one]
     refine (preimageSearchAdvantage_le_one target I x ρ guess).trans ?_
     rw [← ENNReal.ofReal_one]
-    apply ENNReal.ofReal_le_ofReal
-    nlinarith [Real.sqrt_nonneg ((q : ℝ) * Q)]
+    gcongr
+    exact one_le_pow₀ (le_add_of_nonneg_right (by positivity))
+  | inr hc =>
+    let F (H : X → Y) (S : Set X) :=
+      (parallelOracleRuntime H).evalDistMap I x ρ (fun leaf ↦ guess leaf ∈ S) {True}
+    rw [preimageSearchAdvantage_eq_sum]
+    refine (average_targetPatch_with_preimage target F).trans_le
+      (sum_inv_card_mul_le fun base ↦ ?_)
+    have h := sum_mul_evalDistMap_mem_parallel_le_of_isPointBound I
+      (fun z ↦ (base z : Y)) (targetPatch target base)
+      (fun _ : X → Y ↦ (Fintype.card (X → Y) : ℝ)⁻¹) (fun _ ↦ by positivity)
+      (fun labels ↦ labels ⁻¹' {target})
+      (fun labels z hz ↦ targetPatch_eq_base_of_ne target base labels z hz)
+      ((Fintype.card Y : ℝ)⁻¹) (by positivity)
+      (fun z ↦ (sum_indicator_target_eq target z).le) hq hQ ρ guess
+    simpa only [ofReal_inv_card, ENNReal.div_eq_inv_mul] using h
 
 /-- Random-function preimage search after at most `q` parallel rounds of width at most `k`.
 The zero-query guessing term and unconditional probability cap are retained. -/
@@ -183,8 +158,8 @@ theorem preimageSearchAdvantage_le (target : Y) (I : L.Interp)
       (ENNReal.ofReal ((1 + 2 * (q : ℝ) * Real.sqrt k) ^ 2) / Fintype.card Y) := by
   have h := preimageSearchAdvantage_le_of_isPointBound target I hq (hq.isPointBound hk) ρ guess
   have hsqrt : Real.sqrt ((q : ℝ) * ((k * q : ℕ) : ℝ)) = (q : ℝ) * Real.sqrt k := by
-    rw [Nat.cast_mul, show (q : ℝ) * ((k : ℝ) * q) = (q : ℝ) ^ 2 * k by ring,
-      Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (Nat.cast_nonneg _)]
+    rw [Nat.cast_mul, mul_left_comm, mul_comm, Real.sqrt_mul (mul_self_nonneg _),
+      Real.sqrt_mul_self (Nat.cast_nonneg _)]
   simpa only [hsqrt, mul_assoc] using h
 
 end Quantum

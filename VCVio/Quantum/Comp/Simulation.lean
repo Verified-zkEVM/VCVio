@@ -79,20 +79,18 @@ variable {R S : Type*} [Fintype R] [Fintype S] [DecidableEq R] [DecidableEq S]
 theorem intertwines_relabel_queryEquivIn {A I E : Type*} [Fintype A] [Fintype I] [Fintype E]
     [DecidableEq A] [DecidableEq I] [DecidableEq E] (ℓ : A ≃ I × E) :
     Intertwines (V.amplifyLeft A) (fun _ ↦ (V.amplifyLeft I).amplify E)
-      (relabel (queryEquivIn ℓ R)) (relabel (queryEquivIn ℓ S)) := fun u ↦ by
-  refine LinearMap.ext fun ρ ↦ ?_
-  ext x y
-  simp only [LinearMap.comp_apply, relabel_branch_apply]
+      (relabel (queryEquivIn ℓ R)) (relabel (queryEquivIn ℓ S)) := fun _ ↦ by
+  ext1 ρ
+  rw [LinearMap.comp_apply, LinearMap.comp_apply, relabel_branch_apply, relabel_branch_apply]
   rfl
 
 /-- The relabelling after a call intertwines through `id ⊗ V` on both sides. -/
 theorem intertwines_relabel_queryEquivOut (O E : Type*) [Fintype O] [Fintype E] [DecidableEq O]
     [DecidableEq E] :
     Intertwines ((V.amplifyLeft O).amplify E) (fun _ ↦ V.amplifyLeft (O × E))
-      (relabel (queryEquivOut O R E)) (relabel (queryEquivOut O S E)) := fun u ↦ by
-  refine LinearMap.ext fun ρ ↦ ?_
-  ext x y
-  simp only [LinearMap.comp_apply, relabel_branch_apply]
+      (relabel (queryEquivOut O R E)) (relabel (queryEquivOut O S E)) := fun _ ↦ by
+  ext1 ρ
+  rw [LinearMap.comp_apply, LinearMap.comp_apply, relabel_branch_apply, relabel_branch_apply]
   rfl
 
 end relabel
@@ -326,6 +324,19 @@ theorem queryStep_branch_single (i : spec.Port) (E : QReg) (ℓ : A ≃ spec.In 
 
 end forallQueries
 
+/-- A call has the same branches against two runtimes on the same register whose steps, framed by
+the remainder, agree on the operator presented to the port. -/
+private theorem queryStep_branch_apply_congr {D : QReg} {σ₁ σ₂ : SubState D}
+    {s₁ s₂ : ∀ i, SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i)}
+    {i : spec.Port} {E : QReg} {ℓ : A ≃ spec.In i × E} {r : spec.Result i}
+    {ρ : Matrix (A × D) (A × D) ℂ}
+    (h : ((s₁ i).frame E).branch r ((relabel (queryEquivIn ℓ D)).branch () ρ) =
+      ((s₂ i).frame E).branch r ((relabel (queryEquivIn ℓ D)).branch () ρ)) :
+    ((QuantumRuntime.mk D σ₁ s₁).queryStep i E ℓ).branch r ρ =
+      ((QuantumRuntime.mk D σ₂ s₂).queryStep i E ℓ).branch r ρ := by
+  rw [queryStep_branch_apply, queryStep_branch_apply]
+  exact congrArg _ h
+
 /-- **Only the presented operators matter.** Two runtimes on the same register whose steps,
 framed by any remainder, agree on every operator satisfying `P`, run a program to the same
 branches on an operator `ρ` from which every call of the run against the first runtime receives
@@ -348,11 +359,7 @@ theorem run_branch_apply_eq_of_forallQueries {D : QReg} {σ₁ σ₂ : SubState 
     rw [run_queryBind, run_queryBind, DSubInstrument.branch_bind_apply,
       DSubInstrument.branch_bind_apply]
     refine tsum_congr fun r ↦ ?_
-    have hq : ((QuantumRuntime.mk D σ₁ s₁).queryStep i E ℓ).branch r ρ =
-        ((QuantumRuntime.mk D σ₂ s₂).queryStep i E ℓ).branch r ρ := by
-      rw [queryStep_branch_apply, queryStep_branch_apply]
-      exact congrArg _ (hs i E _ hx.1 r)
-    rw [← hq]
+    rw [← queryStep_branch_apply_congr (σ₁ := σ₁) (hs i E _ hx.1 r)]
     exact ih r (hx.2 r)
 
 /-- **Only the presented operators matter**, for fixed-register programs. -/
@@ -380,11 +387,7 @@ theorem ForallQueries.of_congr {D : QReg} {σ₁ σ₂ : SubState D}
   | primBind _ o k ih => exact fun b ↦ ih b (hx b)
   | queryBind _ i E ℓ k ih =>
     refine ⟨hx.1, fun (r : spec.Result i) ↦ ?_⟩
-    have hq : ((QuantumRuntime.mk D σ₁ s₁).queryStep i E ℓ).branch r ρ =
-        ((QuantumRuntime.mk D σ₂ s₂).queryStep i E ℓ).branch r ρ := by
-      rw [queryStep_branch_apply, queryStep_branch_apply]
-      exact congrArg _ (hs i E _ hx.1 r)
-    rw [← hq]
+    rw [← queryStep_branch_apply_congr (σ₁ := σ₁) (hs i E _ hx.1 r)]
     exact ih r (hx.2 r)
 
 /-- Under the hypotheses of `run_branch_apply_eq_of_forallQueries` from the joint substate

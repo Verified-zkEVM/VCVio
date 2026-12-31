@@ -42,9 +42,7 @@ theorem actual_fold_accept (B : QReg) (log : QueryLog (X →ₒ Y)) (acc : Bool)
     rw [List.foldlM_nil, toQuantumAt_pure, QuantumRuntime.run₂_pure]
     cases acc
     · exact SubInstrument.branch_pure_of_ne (by decide)
-    · rw [SubInstrument.branch_pure_self]
-      simp only [ite_true, transcriptBranch_nil]
-      rfl
+    · exact (SubInstrument.branch_pure_self _).trans (H.transcriptBranch_nil B).symm
   | cons p log ih =>
     have hp : ((p :: log).foldlM QueryLog.recheckStep acc).toQuantumAt ⟨H.classicalCall B⟩ =
         (H.classicalCall B p.1).bind fun y ↦
@@ -55,16 +53,12 @@ theorem actual_fold_accept (B : QReg) (log : QueryLog (X →ₒ Y)) (acc : Bool)
       exact toQuantumAt_query_bind ⟨H.classicalCall B⟩ p.1 _
     rw [hp, QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply_univ,
       Finset.sum_eq_single p.2]
-    · rw [ih]
-      simp only [decide_true, Bool.and_true]
+    · rw [ih, H.branch_classicalCall]
       cases acc
       · simp
-      · simp only [↓reduceIte]
-        rw [H.branch_classicalCall]
-        exact (H.transcriptBranch_cons B p log).symm
+      · simpa using (H.transcriptBranch_cons B p log).symm
     · intro y _ hy
-      rw [ih]
-      simp only [hy, decide_false, Bool.and_false, Bool.false_eq_true, ite_false]
+      simp only [ih, hy, decide_false, Bool.and_false, Bool.false_eq_true, ite_false]
       rfl
     · simp
 
@@ -78,6 +72,16 @@ theorem actual_accept_eq_projectorProduct (B : QReg) (log : QueryLog (X →ₒ Y
   simpa only [QueryLog.recheck, ↓reduceIte, transcriptBranch] using
     H.actual_fold_accept B log true
 
+/-- A coherent ordinary step commutes with a transcript projector on the private register. -/
+private theorem commute_coherent_step (tr : QueryLog (X →ₒ Y)) (p r : Unit) :
+    (E.coherent.toRuntime.step p).branch r ∘ₗ
+        (MatrixMap.conj (H.projector tr)).amplifyLeft (EmulatedOracle.cohIn In) =
+      (MatrixMap.conj (H.projector tr)).amplifyLeft (EmulatedOracle.cohIn In) ∘ₗ
+        (E.coherent.toRuntime.step p).branch r := by
+  rw [E.coherent.toRuntime_step_branch, MatrixMap.amplifyLeft_conj, ← MatrixMap.conj_mul,
+    ← MatrixMap.conj_mul, EmulatedOracle.coherent_U_mul_one_kronecker E E (H.projector tr)
+      fun p ↦ H.ordinary_commute_projector p tr]
+
 /-- Transcript projectors commute through general quantum programs that coherently choose
 ordinary ports. This lifts portwise commutation without assuming a classical port schedule. -/
 theorem commute_coherent_run {L : LocalSig.{uL, vL}} (I : L.Interp) {W : QReg → Type w}
@@ -85,15 +89,9 @@ theorem commute_coherent_run {L : LocalSig.{uL, vL}} (I : L.Interp) {W : QReg �
     (leaf : Σ u, W u) (tr : QueryLog (X →ₒ Y)) :
     (E.coherent.toRuntime.run I prog).branch leaf ∘ₗ H.transcriptBranch B tr =
       H.transcriptBranch leaf.1 tr ∘ₗ (E.coherent.toRuntime.run I prog).branch leaf := by
-  have hs := QuantumRuntime.simulation (R₁ := E.coherent.toRuntime)
-    (R₂ := E.coherent.toRuntime) (V := MatrixMap.conj (H.projector tr)) I
-    (fun p r ↦ ?_) prog leaf
-  · simpa only [MatrixMap.amplifyLeft_conj, transcriptBranch] using hs
-  · cases p
-    rw [E.coherent.toRuntime_step_branch, MatrixMap.amplifyLeft_conj]
-    simp only [← MatrixMap.conj_mul]
-    rw [EmulatedOracle.coherent_U_mul_one_kronecker E E (H.projector tr)
-      (fun p ↦ H.ordinary_commute_projector p tr)]
+  simpa only [MatrixMap.amplifyLeft_conj, transcriptBranch] using
+    QuantumRuntime.simulation (R₁ := E.coherent.toRuntime) (R₂ := E.coherent.toRuntime) I
+      (H.commute_coherent_step tr) prog leaf
 
 /-- Exact replay after any quantum program using coherent ordinary ports. The full joint
 subnormalized branch is preserved on each possibly register-dependent final leaf. -/
@@ -124,17 +122,7 @@ theorem commute_mixed_run {Addr Ans : Type} [Fintype Ans] [DecidableEq Ans]
       EmulatedOracle.toRuntime, EmulatedOracle.coherent] at hs ⊢
     simpa only [MatrixMap.amplifyLeft_conj, transcriptBranch] using hs
   · cases p with
-    | inl p =>
-      change Unit at r
-      change (E.coherent.toRuntime.step p).branch r ∘ₗ
-          (MatrixMap.conj (H.projector tr)).amplifyLeft (EmulatedOracle.cohIn In) =
-        (MatrixMap.conj (H.projector tr)).amplifyLeft (EmulatedOracle.cohIn In) ∘ₗ
-          (E.coherent.toRuntime.step p).branch r
-      cases p
-      rw [E.coherent.toRuntime_step_branch, MatrixMap.amplifyLeft_conj]
-      simp only [← MatrixMap.conj_mul]
-      rw [EmulatedOracle.coherent_U_mul_one_kronecker E E (H.projector tr)
-        (fun p ↦ H.ordinary_commute_projector p tr)]
+    | inl p => exact H.commute_coherent_step tr p r
     | inr x =>
       change Ans at r
       change (K.step x).branch r ∘ₗ (MatrixMap.conj (H.projector tr)).amplifyLeft Unit =
@@ -256,27 +244,19 @@ theorem answer_orthogonal (x : Fin k × X) (z y : Y) :
     answer x z * answer x y = if z = y then answer x y else 0 := by
   rw [answer, answer, conj_mul_conj_of_involution _ (compressDatabases_mul_self k X Y),
     Matrix.diagonal_ite_mul_diagonal_ite]
-  by_cases h : z = y
-  · subst z
-    simp only [and_self, ↓reduceIte]
-  · have hd : (diagonal fun D : Fin k → Database X Y ↦
-        if (D x.1).lookup x.2 = z ∧ (D x.1).lookup x.2 = y then (1 : ℂ) else 0) = 0 := by
-      ext D D'
-      simp only [diagonal_apply, Matrix.zero_apply]
-      split_ifs with hD hc
-      · exact False.elim (h (hc.1.symm.trans hc.2))
-      all_goals rfl
-    rw [hd]
-    simp [h]
+  split_ifs with h
+  · simp only [h, and_self]
+  · have (D : Fin k → Database X Y) :
+        ¬((D x.1).lookup x.2 = z ∧ (D x.1).lookup x.2 = y) := fun hc ↦ h (hc.1.symm.trans hc.2)
+    simp only [this, ↓reduceIte, diagonal_zero, Matrix.mul_zero, Matrix.zero_mul]
 
 /-- Ordinary classical answers resolve the identity, with no reachable-state restriction. -/
 theorem answer_complete (x : Fin k × X) : ∑ y : Y, answer x y = 1 := by
   have hd : (∑ y : Y, diagonal fun D : Fin k → Database X Y ↦
       if (D x.1).lookup x.2 = y then (1 : ℂ) else 0) = 1 := by
     ext D D'
-    by_cases h : D = D'
-    · subst D'
-      simp [Matrix.sum_apply, eq_comm]
+    obtain rfl | h := eq_or_ne D D'
+    · simp [Matrix.sum_apply, eq_comm]
     · simp [Matrix.sum_apply, h]
   simp only [answer, ← Finset.sum_mul, ← Finset.mul_sum]
   rw [hd, Matrix.mul_one, compressDatabases_mul_self]
@@ -285,8 +265,7 @@ theorem answer_complete (x : Fin k × X) : ∑ y : Y, answer x y = 1 := by
 theorem answer_commute (x x' : Fin k × X) (y y' : Y) :
     answer x y * answer x' y' = answer x' y' * answer x y := by
   simp only [answer, conj_mul_conj_of_involution _ (compressDatabases_mul_self k X Y),
-    Matrix.diagonal_ite_mul_diagonal_ite]
-  simp only [and_comm]
+    Matrix.diagonal_ite_mul_diagonal_ite, and_comm]
 
 /-- Ordinary answer projectors commute with checked answers at every pair of cells. -/
 theorem answer_commute_checked (x x' : Fin k × X) (y : Y) (a : Option Y) :
@@ -294,8 +273,7 @@ theorem answer_commute_checked (x x' : Fin k × X) (y : Y) (a : Option Y) :
       compressedReadProjector k X Y x' a * answer x y := by
   simp only [answer, compressedReadProjector,
     conj_mul_conj_of_involution _ (compressDatabases_mul_self k X Y),
-    Matrix.diagonal_ite_mul_diagonal_ite]
-  simp only [and_comm]
+    Matrix.diagonal_ite_mul_diagonal_ite, and_comm]
 
 /-- The classical basis-call branch of the ordinary oracle on an arbitrary reference register. -/
 theorem branch_eq (B : QReg) (x : Fin k × X) (y : Y) :
@@ -348,13 +326,9 @@ theorem answer_commute_ordinary (p : Fin k) (x : Fin k × X) (y : Y) :
   have hT : tableOracle (fun d : Fin k → Database X Y ↦ (d p).lookup) *
       ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ D) =
         ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ D) *
-          tableOracle (fun d : Fin k → Database X Y ↦ (d p).lookup) := by
-    apply tableOracle_mul_one_kronecker_comm
-    intro d d' h
-    have he : d = d' := by
-      by_contra hn
-      exact h (by simp [D, diagonal_apply_ne _ hn])
-    rw [he]
+          tableOracle (fun d : Fin k → Database X Y ↦ (d p).lookup) :=
+    tableOracle_mul_one_kronecker_comm _ fun d d' h ↦ by
+      rw [not_imp_comm.mp (diagonal_apply_ne _) h]
   have hA : (1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ answer x y =
       C * ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ D) * C := by
     simp [C, D, answer, ← mul_kronecker_mul]
@@ -410,7 +384,7 @@ theorem branch_mixedCall (B : QReg) (x : (Fin k × X) ⊕ (Fin k × X)) (a : Y �
       (compressedVCOracle k X Y).classicalRead.step).run .instruments _).branch _ = _
     erw [QuantumRuntime.run_liftOrdinary, EmulatedOracle.run_toCoherent]
     exact branch_eq B x y
-  cases x <;> cases a
+  rcases x with x | x <;> rcases a with a | a
   all_goals
     erw [mixedCall, QuantumRuntime.run₂_map]
     change (DSubInstrument.map _ _).branch _ = _
@@ -418,16 +392,10 @@ theorem branch_mixedCall (B : QReg) (x : (Fin k × X) ⊕ (Fin k × X)) (a : Y �
     simp only [Sum.inl.injEq, Sum.inr.injEq, Sum.inl_ne_inr, Sum.inr_ne_inl,
       cast_eq, dite_eq_ite, ite_false, Finset.sum_const_zero,
       Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-  · erw [ho]
-    rfl
-  · simp only [ProjectiveClassicalAnswers.branch, mixedAnswers,
-      ProjectiveClassicalAnswers.sumAnswers, kronecker_zero, MatrixMap.conj_zero]
-    rfl
-  · simp only [ProjectiveClassicalAnswers.branch, mixedAnswers,
-      ProjectiveClassicalAnswers.sumAnswers, kronecker_zero, MatrixMap.conj_zero]
-    rfl
-  · erw [ProjectiveClassicalAnswers.branch_classicalCall]
-    rfl
+  · exact ho x a
+  · exact (congrArg MatrixMap.conj (kronecker_zero _)).trans MatrixMap.conj_zero |>.symm
+  · exact (congrArg MatrixMap.conj (kronecker_zero _)).trans MatrixMap.conj_zero |>.symm
+  · exact ProjectiveClassicalAnswers.branch_classicalCall _ B x a
 
 /-- A fixed mixed policy is realized by alternating actual ordinary and checked calls.
 The retained branch is the product of the mixed projectors selected by the answer history. -/

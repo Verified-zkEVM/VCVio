@@ -77,18 +77,9 @@ theorem plantedPreimageAdvantage_le_one [Nonempty X] (adv : PlantedPreimageAdver
   calc
     _ ≤ ∑ _secret : X, (Fintype.card X : ℝ≥0∞)⁻¹ *
         ∑ _H : X → Y, (Fintype.card (X → Y) : ℝ≥0∞)⁻¹ * 1 := by
-      apply Finset.sum_le_sum
-      intro secret _
-      apply mul_le_mul le_rfl _ bot_le bot_le
-      apply Finset.sum_le_sum
-      intro H _
-      exact mul_le_mul le_rfl (measure_le_one _ _) bot_le bot_le
-    _ = 1 := by
-      simp only [mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      rw [ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-        (ENNReal.natCast_ne_top _), mul_one,
-        ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _)]
+      gcongr
+      exact measure_le_one _ _
+    _ = 1 := by simp [ENNReal.mul_inv_cancel]
 
 /-- The full game equals an avoiding-base execution with the target planted at a hidden input.
 The secret and extra target-labelled cells remain joint with the final success event. -/
@@ -205,8 +196,8 @@ theorem plantedPreimageAdvantage_le [Nonempty X]
   have h := plantedPreimageAdvantage_le_of_isPointBound adv hq
     (fun target ↦ (hq target).isPointBound (hk target))
   have hsqrt : Real.sqrt ((q : ℝ) * ((k * q : ℕ) : ℝ)) = (q : ℝ) * Real.sqrt k := by
-    rw [Nat.cast_mul, show (q : ℝ) * ((k : ℝ) * q) = (q : ℝ) ^ 2 * k by ring,
-      Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (Nat.cast_nonneg _)]
+    rw [Nat.cast_mul, mul_left_comm, mul_comm, Real.sqrt_mul (mul_self_nonneg _),
+      Real.sqrt_mul_self (Nat.cast_nonneg _)]
   simpa only [hsqrt, mul_assoc] using h
 
 end Quantum

@@ -53,18 +53,10 @@ theorem historyValid_bind (P : H → ∀ B, Z B → Prop) (Q : H → ∀ B, T B 
   | pure A y => exact hk h A y hx
   | primBind A o cont ih =>
     rw [QuantumComp.primBind_bind]
-    change ∀ b, localAllowed o b h →
-      HistoryValid localHistory queryHistory localAllowed queryAllowed Q ((cont b).bind k)
-        (localHistory o b h)
-    intro b allow
-    exact ih b _ (hx b allow)
+    exact fun b allow => ih b _ (hx b allow)
   | queryBind A i E e cont ih =>
     rw [QuantumComp.queryBind_bind]
-    change ∀ r, queryAllowed i r h →
-      HistoryValid localHistory queryHistory localAllowed queryAllowed Q ((cont r).bind k)
-        (queryHistory i r h)
-    intro r allow
-    exact ih r _ (hx r allow)
+    exact fun r allow => ih r _ (hx r allow)
 
 /-- A weaker postcondition holds along every path on which a stronger one holds. -/
 theorem historyValid_mono (P Q : H → ∀ B, Z B → Prop) (imp : ∀ h B y, P h B y → Q h B y)
@@ -73,7 +65,7 @@ theorem historyValid_mono (P Q : H → ∀ B, Z B → Prop) (imp : ∀ h B y, P 
     HistoryValid localHistory queryHistory localAllowed queryAllowed Q x h := by
   simpa only [QuantumComp.bind_pure] using
     historyValid_bind localHistory queryHistory localAllowed queryAllowed P Q
-      x (fun _ y => QuantumComp.pure y) h hx (fun h' B y hy => imp h' B y hy)
+      x (fun _ y => QuantumComp.pure y) h hx imp
 
 /-- If disallowed responses have zero branch maps, a failed postcondition has zero
 terminal branch map, even in the presence of adaptive measurements and lost trace. -/
@@ -90,29 +82,21 @@ theorem runWithHistory_branch_eq_zero_of_historyValid (D : QReg)
     (hx : HistoryValid localHistory queryHistory localAllowed queryAllowed P x h)
     (b : H × (Σ u, Z u)) (hb : ¬ P b.1 b.2.1 b.2.2) :
     (runWithHistory D localHistory queryHistory localStep queryStep x h).branch b = 0 := by
-  classical
   induction x using QuantumComp.inductionOn generalizing h with
   | pure A y =>
     rw [runWithHistory_pure_eq]
-    apply DSubInstrument.branch_ret_of_ne
-    intro he
-    subst b
-    exact hb hx
+    exact DSubInstrument.branch_ret_of_ne _ (by rintro rfl; exact hb hx)
   | primBind A o k ih =>
-    apply LinearMap.ext
-    intro M
+    refine LinearMap.ext fun M => ?_
     rw [runWithHistory_primBind, DSubInstrument.branch_bind_apply]
-    refine (tsum_congr (g := fun _ => 0) ?_).trans tsum_zero
-    intro r
+    refine (tsum_congr fun r => ?_).trans tsum_zero
     by_cases hr : localAllowed o r h
     · simp only [ih r _ (hx r hr), LinearMap.zero_apply]
     · simp only [localZero o r h hr, LinearMap.zero_apply, map_zero]
   | queryBind A i E e k ih =>
-    apply LinearMap.ext
-    intro M
+    refine LinearMap.ext fun M => ?_
     rw [runWithHistory_queryBind, DSubInstrument.branch_bind_apply]
-    refine (tsum_congr (g := fun _ => 0) ?_).trans tsum_zero
-    intro r
+    refine (tsum_congr fun r => ?_).trans tsum_zero
     by_cases hr : queryAllowed i r h
     · simp only [ih r _ (hx r hr), LinearMap.zero_apply]
     · simp only [queryZero i E e r h hr, LinearMap.zero_apply, map_zero]

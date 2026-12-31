@@ -64,7 +64,7 @@ theorem parallelQROMBound_antitone (D P : ℕ) :
     Antitone (fun bits ↦ parallelQROMBound bits D P) := by
   intro bits bits' hbits
   exact ENNReal.div_le_div_left (ENNReal.ofReal_le_ofReal
-    (Real.rpow_le_rpow_of_exponent_le (by norm_num : (1 : ℝ) ≤ 2) hbits)) _
+    (Real.rpow_le_rpow_of_exponent_le one_le_two hbits)) _
 
 /-- A security certificate also certifies any smaller number of bits under the same
 admissibility predicate. -/
@@ -80,7 +80,7 @@ theorem parallelQROMBound_logb (N : ℝ) (hN : 0 < N) (D P : ℕ) :
     parallelQROMBound (Real.logb 2 N) D P =
       ENNReal.ofReal ((1 + 2 * (D : ℝ) * Real.sqrt P) ^ 2) / ENNReal.ofReal N := by
   unfold parallelQROMBound
-  rw [Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1) hN]
+  rw [Real.rpow_logb two_pos (by norm_num) hN]
 
 /-- A uniform search-shaped bound with positive denominator certifies its logarithmic bits. -/
 theorem parallelQROMBits_logb_of_le_div {Adv : Type*} (advantage : Adv → ℝ≥0∞)
@@ -134,14 +134,11 @@ theorem parallelQROMBits_plantedPreimage_of_density_le [Nonempty X] (bits : ℝ)
     ParallelQROMBits
       (plantedPreimageAdvantage (X := X) (Y := Y) (L := L) (W := W) (A := A))
       (fun adv D P ↦ (∀ target, (adv.program target).IsTotalQueryBound D) ∧
-        ∀ target, (adv.program target).IsWidthBound P) bits := by
-  intro D P adv hadv
-  refine ((plantedPreimageAdvantage_le adv hadv.1 hadv.2).trans
-    (min_le_right _ _)).trans ?_
-  rw [parallelQROMBound, div_eq_mul_inv, mul_comm]
-  apply mul_le_mul le_rfl _ bot_le bot_le
-  rw [← ENNReal.ofReal_inv_of_pos (Real.rpow_pos_of_pos (by norm_num) bits)]
-  exact ENNReal.ofReal_le_ofReal hρ
+        ∀ target, (adv.program target).IsWidthBound P) bits :=
+  have hpos := ProbabilityTheory.plantedTargetDensity_pos (X := X) (Y := Y)
+  parallelQROMBits_plantedPreimage.mono <|
+    (Real.le_logb_iff_rpow_le one_lt_two (inv_pos.mpr hpos)).mpr <|
+      (le_inv_comm₀ (by positivity) hpos).mpr hρ
 
 /-- If both spaces have at least `2 ^ (b + 1)` elements, secret-input inversion has at least
 `b` security bits. Each reciprocal cardinality contributes at most half of `2 ^ (-b)` to the

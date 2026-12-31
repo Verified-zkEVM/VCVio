@@ -143,9 +143,7 @@ theorem parallelOracleUnitary_eq_oracleUnitary_submatrix (H : X → Y) (k : ℕ)
         (Equiv.arrowProdEquivProdArrow (Fin k) (fun _ ↦ X) (fun _ ↦ Y)) := by
   let e := Equiv.arrowProdEquivProdArrow (Fin k) (fun _ ↦ X) (fun _ ↦ Y)
   ext x y
-  change (if x = parallelOracleEquiv H k y then (1 : ℂ) else 0) =
-    if e x = e (parallelOracleEquiv H k y) then 1 else 0
-  simp only [e.injective.eq_iff]
+  exact if_congr e.injective.eq_iff.symm rfl rfl
 
 variable [Fintype X] [Fintype Y]
 

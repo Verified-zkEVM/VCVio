@@ -77,18 +77,13 @@ private theorem runWithHistory_branch_eq_zero (live : H → Prop)
   induction x using QuantumComp.inductionOn generalizing h with
   | pure A y =>
     rw [runWithHistory_pure_eq]
-    apply DSubInstrument.branch_ret_of_ne
-    intro he
-    subst b
-    exact hd hb
+    exact DSubInstrument.branch_ret_of_ne _ (by rintro rfl; exact hd hb)
   | primBind A o k ih =>
-    apply LinearMap.ext
-    intro M
+    refine LinearMap.ext fun M => ?_
     rw [runWithHistory_primBind, DSubInstrument.branch_bind_apply]
     simp only [ih _ _ (fun h' => hd (hl _ _ _ h')), LinearMap.zero_apply, tsum_zero]
   | queryBind A i E e k ih =>
-    apply LinearMap.ext
-    intro M
+    refine LinearMap.ext fun M => ?_
     rw [runWithHistory_queryBind, DSubInstrument.branch_bind_apply]
     simp only [ih _ _ (fun h' => hd (hq _ _ _ h')), LinearMap.zero_apply, tsum_zero]
 
@@ -112,29 +107,21 @@ theorem runWithHistory_branch_eq_of_hidden
   induction x using QuantumComp.inductionOn generalizing h with
   | pure A y => rfl
   | primBind A o k ih =>
-    apply LinearMap.ext
-    intro M
+    refine LinearMap.ext fun M => ?_
     rw [runWithHistory_primBind, runWithHistory_primBind, DSubInstrument.branch_bind_apply,
       DSubInstrument.branch_bind_apply]
-    apply tsum_congr
-    intro r
+    refine tsum_congr fun r => ?_
     by_cases hr : live (localHistory o r h)
     · rw [ih, sl _ _ _ hr]
-    · rw [runWithHistory_branch_eq_zero _ _ _ localStep queryStep live hl hq _ _ _ hr hb,
-        runWithHistory_branch_eq_zero _ _ _ localStep' queryStep' live hl hq _ _ _ hr hb]
-      simp
+    · simp [runWithHistory_branch_eq_zero _ _ _ _ _ live hl hq _ _ _ hr hb]
   | queryBind A i E e k ih =>
-    apply LinearMap.ext
-    intro M
+    refine LinearMap.ext fun M => ?_
     rw [runWithHistory_queryBind, runWithHistory_queryBind, DSubInstrument.branch_bind_apply,
       DSubInstrument.branch_bind_apply]
-    apply tsum_congr
-    intro r
+    refine tsum_congr fun r => ?_
     by_cases hr : live (queryHistory i r h)
     · rw [ih, sq _ _ _ _ _ hr]
-    · rw [runWithHistory_branch_eq_zero _ _ _ localStep queryStep live hl hq _ _ _ hr hb,
-        runWithHistory_branch_eq_zero _ _ _ localStep' queryStep' live hl hq _ _ _ hr hb]
-      simp
+    · simp [runWithHistory_branch_eq_zero _ _ _ _ _ live hl hq _ _ _ hr hb]
 
 /-- If the steps run against one fixed runtime, erasing their recorded history recovers the
 whole terminal instrument. The erased history may depend on both local outcomes and oracle

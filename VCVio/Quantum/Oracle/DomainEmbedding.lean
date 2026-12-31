@@ -40,11 +40,8 @@ variable [AddCommGroup Y]
 
 /-- The additive oracle instrument is a relabelling of the joint basis. -/
 theorem oracleQuery_eq_relabel (h : X → Y) :
-    oracleQuery h = SubInstrument.relabel (oracleEquiv h) := by
-  apply DSubInstrument.ext
-  funext r
-  rw [branch_oracleQuery_apply, SubInstrument.branch_relabel]
-  rfl
+    oracleQuery h = SubInstrument.relabel (oracleEquiv h) :=
+  DSubInstrument.ext rfl
 
 private noncomputable def emulated (H : X → Y) :
     EmulatedOracle Unit (fun _ => QReg.of (X × Y)) where
@@ -55,10 +52,7 @@ private noncomputable def emulated (H : X → Y) :
 
 private theorem emulated_step (H : X → Y) :
     (emulated H).toRuntime.step = (additiveOracleRuntime H).step := by
-  funext i
-  apply DSubInstrument.ext
-  funext r
-  cases r
+  refine funext fun i => DSubInstrument.ext (funext fun r => ?_)
   rw [EmulatedOracle.toRuntime_step_branch, additiveOracleRuntime_step,
     DSubInstrument.branch_frame_apply, branch_oracleQuery_apply, MatrixMap.amplify_conj]
   exact congrArg MatrixMap.conj (basisMatrix_kronecker_one (oracleEquiv H)).symm
@@ -108,11 +102,7 @@ theorem run₂_query (H : X → Y) (E : QReg) :
       (QuantumComp₂.query (A := QReg.of ((X × Y) × E)) () E (Equiv.refl _)) =
       ((SubInstrument.relabel (oracleEquiv H)).frame E).frame Unit := by
   rw [QuantumRuntime.run₂_query, SubInstrument.bind_pure]
-  apply DSubInstrument.ext
-  funext r
-  cases r
-  apply LinearMap.ext
-  intro ρ
+  refine DSubInstrument.ext (funext fun _ => LinearMap.ext fun ρ => ?_)
   refine ((additiveOracleRuntime H).queryStep_branch_apply (A := QReg.of ((X × Y) × E))
     () E (Equiv.refl _) () ρ).trans ?_
   simp_rw [additiveOracleRuntime_step, oracleQuery_eq_relabel, SubInstrument.frame_relabel]

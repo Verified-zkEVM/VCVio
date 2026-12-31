@@ -104,14 +104,11 @@ theorem IsQueryChargeBound.bind {x : QuantumComp L s X A}
 theorem isQueryChargeBound_ite_iff [DecidableEq s.Port] (x : QuantumComp L s X A)
     (i : s.Port) (n : ℕ) :
     x.IsQueryChargeBound (fun j ↦ if j = i then 1 else 0) n ↔ x.IsQueryBoundAt i n := by
-  induction x using QuantumComp.inductionOn generalizing n with
-  | pure _ _ => exact Iff.rfl
-  | primBind _ o k ih =>
-    rw [isQueryChargeBound_primBind_iff, isQueryBoundAt_primBind_iff]
-    exact forall_congr' fun b ↦ ih b n
-  | queryBind _ j B e k ih =>
-    rw [isQueryChargeBound_queryBind_iff, isQueryBoundAt_queryBind_iff]
-    by_cases h : j = i <;> simp [h, Nat.succ_le_iff, ih]
+  refine iff_of_eq (congrArg (IFreeM.IsChargeBound x · n) ?_)
+  ext _ (_ | _)
+  · rfl
+  · simp only [Cmd.portCharge, queryCharge]
+    congr
 
 /-! ## Total call budgets -/
 
@@ -167,18 +164,9 @@ theorem IsTotalQueryBound.bind {x : QuantumComp L s X A}
 /-- On a single port, the per-port and total budgets coincide. -/
 theorem isTotalQueryBound_iff_isQueryBound [Unique s.Port] (x : QuantumComp L s X A) (n : ℕ) :
     x.IsTotalQueryBound n ↔ x.IsQueryBound (fun _ ↦ n) := by
-  have h : ∀ (i : s.Port), x.IsTotalQueryBound n ↔ x.IsQueryBoundAt i n := by
-    intro i
-    induction x using QuantumComp.inductionOn generalizing n with
-    | pure _ _ => exact Iff.rfl
-    | primBind _ o k ih =>
-      rw [isTotalQueryBound_primBind_iff, isQueryBoundAt_primBind_iff]
-      exact forall_congr' fun b ↦ ih b n
-    | queryBind _ j B e k ih =>
-      rw [isTotalQueryBound_queryBind_iff, isQueryBoundAt_queryBind_iff]
-      simp only [Subsingleton.elim j i, true_implies, ne_self_iff_false, false_implies, and_true]
-      exact and_congr Iff.rfl (forall_congr' fun r ↦ ih r (n - 1))
-  exact ⟨fun hx i ↦ (h i).mp hx, fun hx ↦ (h default).mpr (hx default)⟩
+  classical
+  simp [IsQueryBound, ← isQueryChargeBound_ite_iff, IsTotalQueryBound,
+    Subsingleton.elim _ (default : s.Port)]
 
 /-- The command lens embedding ordinary ports on the left of a sum signature. -/
 @[expose]
@@ -212,48 +200,40 @@ theorem liftOrdinary_queryBind (i : s.Port) (B : QReg) (e : A ≃ s.In i × B)
     (queryBind i B e k).liftOrdinary (t := t) =
       queryBind (spec := s.sum t) (.inl i) B e (fun r ↦ (k r).liftOrdinary) := rfl
 
-/-- Left injection preserves exactly the total call budgets. -/
-@[simp]
-theorem isTotalQueryBound_liftOrdinary_iff (x : QuantumComp L s X A) (n : ℕ) :
-    (x.liftOrdinary (t := t)).IsTotalQueryBound n ↔ x.IsTotalQueryBound n := by
-  unfold IsTotalQueryBound IsQueryChargeBound IFreeM.IsChargeBound liftOrdinary IFreeM.mapLens
+/-- Left injection preserves exactly the port-charge budgets, with the charges of the left
+ports. -/
+private theorem isQueryChargeBound_liftOrdinary_iff (x : QuantumComp L s X A)
+    (c : (s.sum t).Port → ℕ) (n : ℕ) :
+    (x.liftOrdinary (t := t)).IsQueryChargeBound c n ↔
+      x.IsQueryChargeBound (fun i ↦ c (.inl i)) n := by
+  unfold IsQueryChargeBound IFreeM.IsChargeBound liftOrdinary IFreeM.mapLens
   refine (IFreeM.isRollBound_reindex_iff ordinaryLens.toReindexing (fun _ value ↦ value)
     (fun _ c ↦ by cases c <;> exact fun answer ↦ ⟨answer, rfl⟩) x n).trans ?_
   exact IFreeM.isRollBound_congr (fun _ c _ ↦ by cases c <;> rfl)
     (fun _ c _ ↦ by cases c <;> rfl)
 
+/-- Left injection preserves exactly the total call budgets. -/
+@[simp]
+theorem isTotalQueryBound_liftOrdinary_iff (x : QuantumComp L s X A) (n : ℕ) :
+    (x.liftOrdinary (t := t)).IsTotalQueryBound n ↔ x.IsTotalQueryBound n :=
+  isQueryChargeBound_liftOrdinary_iff x _ n
+
 /-- Per-port call counts on the left are preserved as well. -/
 @[simp]
 theorem isQueryBoundAt_liftOrdinary_inl_iff (x : QuantumComp L s X A) (i : s.Port) (n : ℕ) :
     (x.liftOrdinary (t := t)).IsQueryBoundAt (.inl i) n ↔ x.IsQueryBoundAt i n := by
-  induction x using QuantumComp.inductionOn generalizing n with
-  | pure _ _ => exact Iff.rfl
-  | primBind _ o k ih =>
-    rw [liftOrdinary_primBind, isQueryBoundAt_primBind_iff, isQueryBoundAt_primBind_iff]
-    exact forall_congr' fun b ↦ ih b n
-  | queryBind _ j B e k ih =>
-    rw [liftOrdinary_queryBind, isQueryBoundAt_queryBind_iff j]
-    refine (isQueryBoundAt_queryBind_iff (spec := s.sum t) (.inl j) B e
-      (fun r ↦ (k r).liftOrdinary) (.inl i) n).trans ?_
-    simp only [ne_eq, _root_.Sum.inl.injEq]
-    exact and_congr
-      (imp_congr_right fun _ ↦ and_congr Iff.rfl (forall_congr' fun r ↦ ih r (n - 1)))
-      (imp_congr_right fun _ ↦ forall_congr' fun r ↦ ih r n)
+  classical simp [← isQueryChargeBound_ite_iff, isQueryChargeBound_liftOrdinary_iff]
 
 /-- A left-injected program never calls a right port. -/
 @[simp]
 theorem isQueryBoundAt_liftOrdinary_inr (x : QuantumComp L s X A) (i : t.Port) (n : ℕ) :
     (x.liftOrdinary (t := t)).IsQueryBoundAt (.inr i) n := by
+  classical
+  rw [← isQueryChargeBound_ite_iff, isQueryChargeBound_liftOrdinary_iff]
   induction x using QuantumComp.inductionOn with
-  | pure _ _ => exact isQueryBoundAt_pure _ _ _
-  | primBind _ o k ih =>
-    rw [liftOrdinary_primBind, isQueryBoundAt_primBind_iff]
-    exact fun b ↦ ih b
-  | queryBind _ j B e k ih =>
-    rw [liftOrdinary_queryBind]
-    refine (isQueryBoundAt_queryBind_iff (spec := s.sum t) (.inl j) B e
-      (fun r ↦ (k r).liftOrdinary) (.inr i) n).2 ?_
-    exact ⟨fun h ↦ (Sum.inl_ne_inr h).elim, fun _ r ↦ ih r⟩
+  | pure _ _ => trivial
+  | primBind _ o k ih => simpa using ih
+  | queryBind _ j B e k ih => simpa using ih
 
 end QuantumComp
 
@@ -271,12 +251,7 @@ theorem run_liftOrdinary (x : QuantumComp L s X A) :
   induction x using QuantumComp.inductionOn with
   | pure _ _ => rfl
   | primBind _ o k ih => exact congrArg (((I o).frame R.D).bind) (funext ih)
-  | queryBind _ i B e k ih =>
-    change (DSubInstrument.bind (R.queryStep i B e) fun r ↦
-      (R.extend step).run I ((k r).liftOrdinary (t := t))) = _
-    congr 1
-    funext r
-    exact ih r
+  | queryBind _ i B e k ih => exact congrArg (DSubInstrument.bind (R.queryStep i B e)) (funext ih)
 
 /-- Selected weights are unchanged when the weights on the left ports agree. -/
 theorem queryWeight_liftOrdinary
@@ -325,27 +300,20 @@ theorem totalWeight_le_of_isTotalQueryBound
     {x : QuantumComp L s X A} {n : ℕ} (hx : x.IsTotalQueryBound n)
     {ρ : Matrix (A × R.D) (A × R.D) ℂ} (hρ : ρ.PosSemidef) :
     R.totalWeight I w x ρ ≤ n * ENNReal.ofReal ρ.trace.re := by
-  rw [totalWeight, tsum_eq_sum (s := Finset.range n) (fun j hj ↦
-    R.queryWeight_eq_zero_of_isTotalQueryBound I hx (by simpa using hj) ρ)]
-  calc
-    _ ≤ ∑ _j ∈ Finset.range n, ENNReal.ofReal ρ.trace.re :=
-      Finset.sum_le_sum fun j _ ↦ R.queryWeight_le_ofReal_trace I hw x hρ j
-    _ = _ := by simp
+  rw [totalWeight, tsum_eq_sum (s := Finset.range n) fun j hj ↦
+    R.queryWeight_eq_zero_of_isTotalQueryBound I hx (by simpa using hj) ρ]
+  simpa using Finset.sum_le_card_nsmul (Finset.range n) _ _ fun j _ ↦
+    R.queryWeight_le_ofReal_trace I hw x hρ j
 
 /-- The total mass, summed over every port, is bounded by total calls times input trace. -/
 theorem tsum_queryMass_le_of_isTotalQueryBound
     {x : QuantumComp L s X A} {n : ℕ} (hx : x.IsTotalQueryBound n)
     {ρ : Matrix (A × R.D) (A × R.D) ℂ} (hρ : ρ.PosSemidef) :
     ∑' i, R.queryMass I x ρ i ≤ n * ENNReal.ofReal ρ.trace.re := by
-  classical
-  simp only [queryMass, tsum_comm (f := fun i j ↦ R.queryMassAt I x ρ i j)]
-  rw [tsum_eq_sum (s := Finset.range n) (fun j hj ↦ ?_)]
-  · calc
-      _ ≤ ∑ _j ∈ Finset.range n, ENNReal.ofReal ρ.trace.re :=
-        Finset.sum_le_sum fun j _ ↦ R.tsum_queryMassAt_le I x hρ j
-      _ = _ := by simp
-  · exact tsum_eq_zero_iff.mpr fun i ↦
-      R.queryWeight_eq_zero_of_isTotalQueryBound I hx (by simpa using hj) ρ
+  simp only [queryMass]
+  rw [tsum_comm]
+  simp only [queryMassAt, tsum_queryWeight]
+  exact R.totalWeight_le_of_isTotalQueryBound I (fun _ _ _ ↦ by simp) hx hρ
 
 end QuantumRuntime
 end Quantum

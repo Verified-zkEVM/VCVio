@@ -38,8 +38,7 @@ def CollisionFree (D : Database X Y) : Prop :=
 
 /-- The empty database is collision-free. -/
 theorem collisionFree_empty : (empty : Database X Y).CollisionFree := by
-  intro x x' y hx
-  simp at hx
+  simp [CollisionFree]
 
 /-- The answers stored in the occupied entries of a database. -/
 @[expose]
@@ -58,34 +57,15 @@ theorem card_values_le [Fintype X] [DecidableEq Y] (D : Database X Y) :
   classical
   refine (Finset.card_biUnion_le).trans_eq ?_
   rw [size, Finset.card_filter]
-  apply Finset.sum_congr rfl
-  intro x _
-  cases D x <;> simp
+  exact Finset.sum_congr rfl fun x _ ↦ by cases D x <;> simp
 
 /-- Inserting an answer not stored elsewhere preserves collision-freedom in both directions. -/
 theorem collisionFree_update_some_iff [Fintype X] [DecidableEq X] [DecidableEq Y]
     {D : Database X Y} {x : X} (hx : D x = none) {y : Y} (hy : y ∉ D.values) :
     CollisionFree (Function.update D x (some y)) ↔ D.CollisionFree := by
   have fresh : ∀ z, D z ≠ some y := by simpa using hy
-  constructor
-  · intro h z z' v hz hz'
-    have hzx : z ≠ x := by rintro rfl; simp [hx] at hz
-    have hz'x : z' ≠ x := by rintro rfl; simp [hx] at hz'
-    exact h z z' v (by simpa [hzx] using hz) (by simpa [hz'x] using hz')
-  · intro h z z' v hz hz'
-    by_cases hzx : z = x
-    · subst z
-      simp only [Function.update_self, Option.some.injEq] at hz
-      subst v
-      by_cases hz'x : z' = x
-      · exact hz'x.symm
-      · exact False.elim (fresh z' (by simpa [hz'x] using hz'))
-    · by_cases hz'x : z' = x
-      · subst z'
-        simp only [Function.update_self, Option.some.injEq] at hz'
-        subst v
-        exact False.elim (fresh z (by simpa [hzx] using hz))
-      · exact h z z' v (by simpa [hzx] using hz) (by simpa [hz'x] using hz')
+  simp only [CollisionFree, Function.update_apply]
+  grind
 
 /-- The binary event that a database contains a collision. -/
 @[expose]
@@ -112,12 +92,8 @@ theorem collisionFlipSet_subset_values [Fintype X] [DecidableEq X] [Fintype Y]
   classical
   intro y hy
   by_contra hfresh
-  have hfree := collisionFree_update_some_iff hx hfresh
-  have hl : collisionLabel (Function.update D x (some y)) = D.collisionLabel := by
-    simp only [collisionLabel]
-    exact congrArg (fun p : Prop ↦ decide p) (propext (not_congr hfree))
   have he : Function.update D x none = D := by rw [← hx, Function.update_eq_self]
-  simp [binaryFlipSet, hl, he] at hy
+  simp [binaryFlipSet, collisionLabel, collisionFree_update_some_iff hx hfresh, he] at hy
 
 /-- The collision changing-answer count is bounded by the population outside the queried cell. -/
 theorem card_collisionFlipSet_le [Fintype X] [DecidableEq X] [Fintype Y]
@@ -147,11 +123,9 @@ theorem allCollisionLabel_update {ι : Type*} [DecidableEq ι]
     (D : ι → Database X Y) (i : ι) (d : Database X Y) :
     allCollisionLabel (Function.update D i d) =
       (decide (∃ j, j ≠ i ∧ ¬(D j).CollisionFree) || d.collisionLabel) := by
-  classical
   apply Bool.eq_iff_iff.mpr
   simp only [allCollisionLabel, collisionLabel, Bool.or_eq_true, decide_eq_true_eq,
-    AllCollisionFree, Function.forall_update_iff, not_and_or, not_forall]
-  simp only [exists_prop, or_comm]
+    AllCollisionFree, Function.forall_update_iff, not_and_or, not_forall, exists_prop, or_comm]
 
 /-- For a family collision event, changing one cell has at most the other-entry count
 of that database as changing answers. -/

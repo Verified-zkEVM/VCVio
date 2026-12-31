@@ -138,15 +138,10 @@ theorem coherentBlocks_diagonal (f : ∀ p, In p × D → ℂ) :
 theorem selectedCharge_eq_diagonal (selected : P → Bool) (θ : ℝ) :
     selectedCharge (In := In) (D := D) selected θ =
       diagonal (fun a : cohIn In × D ↦ ((if selected a.1.1 then θ else 0 : ℝ) : ℂ)) := by
-  unfold selectedCharge
-  have he : (fun p ↦ (if selected p then θ else 0) • (1 : Matrix (In p × D) (In p × D) ℂ)) =
-      fun p ↦ diagonal (fun _ : In p × D ↦ ((if selected p then θ else 0 : ℝ) : ℂ)) := by
-    funext p
-    rw [← diagonal_one, ← diagonal_smul]
-    congr 1
-    funext a
-    cases selected p <;> simp
-  rw [he, coherentBlocks_diagonal]
+  refine Eq.trans (congrArg coherentBlocks (funext fun p ↦ ?_))
+    (coherentBlocks_diagonal fun p _ ↦ ((if selected p then θ else 0 : ℝ) : ℂ))
+  rw [← diagonal_one, ← diagonal_smul]
+  exact congrArg diagonal (funext fun a ↦ by cases selected p <;> simp)
 
 /-- The charge trace is the selected ordinary input mass times the scalar charge. -/
 theorem trace_selectedCharge (E : EmulatedOracle P In) (selected : P → Bool) (θ : ℝ)
@@ -159,25 +154,12 @@ theorem trace_selectedCharge (E : EmulatedOracle P In) (selected : P → Bool) (
       ∑ a : cohIn In × E.S, if selected a.1.1 then σ a a else 0 := by
     calc
       _ = ∑ p, ∑ a : cohIn In × E.S,
-          if selected p then (if a.1.1 = p then σ a a else 0) else 0 := by
-        apply Finset.sum_congr rfl
-        intro p _
-        cases selected p <;> simp
-      _ = ∑ a : cohIn In × E.S, ∑ p,
-          if selected p then (if a.1.1 = p then σ a a else 0) else 0 := Finset.sum_comm
-      _ = _ := by
-        apply Finset.sum_congr rfl
-        intro a _
-        rw [Finset.sum_eq_single a.1.1]
-        · simp
-        · intro p _ hp
-          simp [Ne.symm hp]
-        · simp
+          if a.1.1 = p then (if selected p then σ a a else 0) else 0 :=
+        Finset.sum_congr rfl fun p _ ↦ by cases selected p <;> simp
+      _ = _ := by rw [Finset.sum_comm]; simp
   rw [hs, selectedCharge_eq_diagonal, Finset.mul_sum]
   simp only [Matrix.trace, diag_apply, diagonal_mul]
-  apply Finset.sum_congr rfl
-  intro a _
-  cases selected a.1.1 <;> simp
+  exact Finset.sum_congr rfl fun a _ ↦ by cases selected a.1.1 <;> simp
 
 /-- The weight of the selected ordinary interfaces on the current coherent input. -/
 @[expose]
@@ -192,10 +174,7 @@ theorem ofReal_trace_selectedCharge (E : EmulatedOracle P In) (selected : P → 
       ENNReal.ofReal θ * E.selectedMass selected σ := by
   rw [trace_selectedCharge E, Complex.re_ofReal_mul, Complex.re_sum,
     ENNReal.ofReal_mul hθ, ENNReal.ofReal_sum_of_nonneg]
-  · congr 1
-    apply Finset.sum_congr rfl
-    intro p _
-    cases selected p <;> simp
+  · exact congrArg _ (Finset.sum_congr rfl fun p _ ↦ by cases selected p <;> simp)
   · intro p _
     split_ifs
     · exact (hσ.mul_mul_conjTranspose_same _).trace_re_nonneg
@@ -225,14 +204,11 @@ theorem tsum_queryWeight_selectedMass (E : EmulatedOracle P In) {L : LocalSig}
     exact (tsum_fintype _).symm
   simp_rw [hw]
   rw [tsum_comm, tsum_fintype]
-  apply Finset.sum_congr rfl
-  intro p _
+  refine Finset.sum_congr rfl fun p _ ↦ ?_
   cases hp : selected p
-  · simp only [f, hp, Bool.false_eq_true, ite_false]
-    have hz n := E.coherent.toRuntime.queryWeight_const_mul I
-      (w := fun _ _ ↦ 0) 0 x ρ n
+  · have hz n := E.coherent.toRuntime.queryWeight_const_mul I (w := fun _ _ ↦ 0) 0 x ρ n
     simp only [zero_mul] at hz
-    simp only [hz, tsum_zero]
+    simp [f, hp, hz]
   · simp [f, hp, totalMass]
 
 /-- Selected mass up to the query budget is bounded both by actual mass and by the budget. -/
@@ -245,18 +221,12 @@ theorem sum_queryWeight_selectedMass_le (E : EmulatedOracle P In) {L : LocalSig}
         min (E.selectedTotalMass I selected x ρ) t := by
   have hm : E.selectedTotalMass I selected x ρ ≤ t := by
     calc
-      _ ≤ ∑ p, E.totalMass I x ρ p := by
-        apply Finset.sum_le_sum
-        intro p _
-        split_ifs <;> simp
+      _ ≤ ∑ p, E.totalMass I x ρ p := Finset.sum_le_sum fun p _ ↦ by split_ifs <;> simp
       _ ≤ t * ENNReal.ofReal ρ.trace.re := E.sum_totalMass_le I hx hρ
       _ ≤ t * 1 := by gcongr; exact ENNReal.ofReal_le_one.mpr htr
       _ = _ := mul_one _
-  have hs : (∑ n ∈ Finset.range t,
-      E.coherent.toRuntime.queryWeight I (fun _ σ ↦ E.selectedMass selected σ) x ρ n) ≤
-      E.selectedTotalMass I selected x ρ := by
-    rw [← E.tsum_queryWeight_selectedMass I selected x ρ]
-    exact sum_le_tsum _
+  have hs := (sum_le_tsum (Finset.range t)).trans_eq
+    (E.tsum_queryWeight_selectedMass I selected x ρ)
   exact le_min hs (hs.trans hm)
 
 /-- Portwise squared operator bounds lift to coherent selected mass on a supported input.

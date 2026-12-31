@@ -227,6 +227,13 @@ noncomputable def collisionCellPotential (Y : Type*) [DecidableEq Y] (t n c : �
     Matrix (Option Y) (Option Y) ℂ :=
   cellDiag (collisionPotential t n c) (collisionPotential t n (c + 1))
 
+/-- Two-level potentials subtract value by value. -/
+private theorem cellDiag_sub_cellDiag {Y : Type*} [DecidableEq Y] (u v u' v' : ℝ) :
+    (cellDiag u v : Matrix (Option Y) (Option Y) ℂ) - cellDiag u' v' =
+      cellDiag (u - u') (v - v') := by
+  ext a b
+  rcases a with _ | a <;> simp [cellDiag, diagonal_apply, ite_sub_ite]
+
 /-- A compressed query's potential drop dominates its empty/filled population reward.
 This includes the charge `t/2` on that ordinary-query selector. -/
 theorem posSemidef_collisionCellDrop {Y : Type*} [Fintype Y] [DecidableEq Y]
@@ -243,14 +250,7 @@ theorem posSemidef_collisionCellDrop {Y : Type*} [Fintype Y] [DecidableEq Y]
     (u := collisionPotential t (n + 1) c)
     (v := collisionPotential t (n + 1) (c + 1))
     (θ := (t : ℝ) / 2) (by linarith) (by push_cast at h₁; linarith) hm
-  have heq : (cellDiag (collisionPotential t n c - c)
-      (collisionPotential t n (c + 1) - (t : ℝ) / (n + 1) * (c + 1)) :
-      Matrix (Option Y) (Option Y) ℂ) = collisionCellPotential Y t n c -
-        cellDiag c ((t : ℝ) / (n + 1) * (c + 1)) := by
-    ext a b
-    rcases a with _ | a <;>
-      simp [collisionCellPotential, cellDiag, diagonal_apply, ite_sub_ite]
-  rw [heq] at h
+  rw [← cellDiag_sub_cellDiag] at h
   convert h using 1
   dsimp [collisionCellPotential]
   abel
@@ -265,11 +265,7 @@ theorem smul_cellDiag {Y : Type*} [DecidableEq Y] (r u v : ℝ) :
 theorem posSemidef_cellDiag_sub {Y : Type*} [DecidableEq Y] {u v u' v' : ℝ}
     (hu : u' ≤ u) (hv : v' ≤ v) :
     ((cellDiag u v : Matrix (Option Y) (Option Y) ℂ) - cellDiag u' v').PosSemidef := by
-  have heq : (cellDiag u v : Matrix (Option Y) (Option Y) ℂ) - cellDiag u' v' =
-      cellDiag (u - u') (v - v') := by
-    ext a b
-    rcases a with _ | a <;> simp [cellDiag, diagonal_apply, ite_sub_ite]
-  rw [heq]
+  rw [cellDiag_sub_cellDiag]
   exact posSemidef_cellDiag (sub_nonneg.mpr hu) (sub_nonneg.mpr hv)
 
 /-- A binary event with at most `c` changing answers, where `c` is the number of other
@@ -288,34 +284,24 @@ theorem posSemidef_collisionCellLeak {Y : Type*} [Fintype Y] [DecidableEq Y]
   let r : ℝ := 1 + 5 * (n + 1) / t
   have hN : 0 < N := Nat.cast_pos.mpr Fintype.card_pos
   have hn1 : (0 : ℝ) < n + 1 := by positivity
-  have hb : 1 ≤ b := by
-    apply (le_div_iff₀ hn1).mpr
-    simpa only [one_mul] using
-      (show (n : ℝ) + 1 ≤ t by exact_mod_cast (show n + 1 ≤ t by omega))
-  have hb0 : 0 < b := lt_of_lt_of_le zero_lt_one hb
+  have hb : 1 ≤ b := (one_le_div hn1).mpr (by exact_mod_cast hn)
+  have hb0 : 0 < b := zero_lt_one.trans_le hb
   have hβ : 0 ≤ β := by positivity
   have hr : 0 ≤ r := by positivity
-  have heq : 1⁻¹ + 5 * b⁻¹ = r := by
-    simp only [b, r, inv_one, inv_div]
-    ring
+  have heq : 1⁻¹ + 5 * b⁻¹ = r := by simp only [b, r, inv_one, inv_div]; ring
   have hl := posSemidef_smul_cellDiag_sub_flip χ fl
     (mul_nonneg hβ (by positivity : 0 ≤ 1⁻¹ + 5 * b⁻¹)) (by norm_num) hb0.le
     (leakBound_of_pos_of_le zero_lt_one hb hβ)
   rw [heq] at hl
   have hβc : β ≤ c / N :=
     div_le_div_of_nonneg_right (by exact_mod_cast hfl) hN.le
-  have h₀ : β * r ≤ collisionRate t n N * c := by
-    calc β * r ≤ (c / N) * r := mul_le_mul_of_nonneg_right hβc hr
-      _ = _ := by dsimp [r, collisionRate]; ring
+  have h₀ : β * r ≤ collisionRate t n N * c :=
+    (mul_le_mul_of_nonneg_right hβc hr).trans_eq (by dsimp [r, collisionRate]; ring)
   have hlam : 0 ≤ collisionRate t n N := collisionRate_nonneg t n hN.le
   have h₁ : β * r * b ≤ collisionRate t n N * (b * (c + 1)) := by
     nlinarith [mul_le_mul_of_nonneg_right h₀ hb0.le, mul_nonneg hlam hb0.le]
-  have hdiag := posSemidef_cellDiag_sub (Y := Y) h₀ h₁
-  have he : collisionRate t n N • cellDiag c (b * (c + 1)) -
-      (β * r) • (cellDiag 1 b : Matrix (Option Y) (Option Y) ℂ) =
-      cellDiag (collisionRate t n N * c) (collisionRate t n N * (b * (c + 1))) -
-        cellDiag (β * r) (β * r * b) := by rw [smul_cellDiag, smul_cellDiag, mul_one]
-  rw [← he] at hdiag
+  have hdiag := posSemidef_cellDiag_sub (Y := Y) ((mul_one _).trans_le h₀) h₁
+  rw [← smul_cellDiag, ← smul_cellDiag] at hdiag
   convert hdiag.add hl using 1
   dsimp [N, β, b]
   abel

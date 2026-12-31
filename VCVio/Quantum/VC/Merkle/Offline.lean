@@ -117,44 +117,28 @@ theorem merkle_offline_amplitude
     exact_mod_cast q1_le enc d dmax qs hd
   · intro t w A W x ρ hx hw
     let E := (compressedVCOracle k X Y).withExtract (multiExtract enc d) code
-    have hg := badEvent_compressedWithExtract_le (multiExtract enc d) code collisionFree
-      empty_mem_collisionFree .instruments x hx ρ
+    have hw' : ∑ i : Fin k, E.totalMass .instruments x
+        (ρ.matrix ⊗ₖ E.init.matrix) (.inl i) ≤ w := hw
     have hQ := isStarProjection_familyBadProjector (k := k) (collisionFree : Set (Database X Y))
     have hcap := (QuantumRuntime.eventWeight_le_trace .instruments E.coherent.toRuntime
       hQ.isSelfAdjoint hQ.isIdempotentElem x (ρ.prod E.init).posSemidef).trans
         (ENNReal.ofReal_le_one.mpr (ρ.prod E.init).trace_re_le_one)
-    apply le_min hcap
-    apply le_min
-    · calc
-        _ ≤ 24 * (t : ℝ≥0∞) * min w t *
-            Database.instability (offlineLabel (collisionFree : Set (Database X Y))) t := by
-          apply hg.trans
-          gcongr
-          convert hw using 1
-          rfl
-        _ ≤ 24 * (t : ℝ≥0∞) * min w t * (((t - 1 : ℕ) : ℝ≥0∞) / Fintype.card Y) := by
-          gcongr
-          exact offline_instability_le t
-        _ = _ := by rw [mul_div_assoc]
+    refine le_min hcap (le_min ?_ ?_)
+    · refine (badEvent_compressedWithExtract_le (multiExtract enc d) code collisionFree
+        empty_mem_collisionFree .instruments x hx ρ).trans (le_of_le_of_eq ?_
+          (mul_div_assoc _ _ _).symm)
+      gcongr
+      exact offline_instability_le t
     · have he : (collisionFree : Set (Database X Y)) = {D | D.CollisionFree} := rfl
       rw [he, familyBadProjector_collisionFree]
-      have hc := collisionEvent_compressedWithExtract_le (multiExtract enc d) code
-        .instruments x hx ρ
-      refine hc.trans ?_
-      have hn : (0 : ℝ) < Fintype.card Y := by positivity
-      rw [ENNReal.ofReal_div_of_pos (by positivity),
-        ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_add (by positivity) (by positivity),
-        ENNReal.ofReal_mul (by positivity)]
-      norm_num only [ENNReal.ofReal_natCast, ENNReal.ofReal_ofNat]
-      rw [ENNReal.ofReal_mul (by positivity)]
-      norm_num only [ENNReal.ofReal_natCast, ENNReal.ofReal_ofNat]
-      have hw' : ∑ i : Fin k, E.totalMass .instruments x
-          (ρ.matrix ⊗ₖ E.init.matrix) (.inl i) ≤ w := by
-        convert hw using 1
-        rfl
+      refine (collisionEvent_compressedWithExtract_le (multiExtract enc d) code
+        .instruments x hx ρ).trans ?_
+      rw [show ((7 * t + 5) * t / (4 * Fintype.card Y) : ℝ) =
+        ((7 * t + 5) * t : ℕ) / (4 * Fintype.card Y : ℕ) by push_cast; rfl,
+        ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast, ENNReal.ofReal_natCast]
+      push_cast
       exact (mul_le_mul_right (min_le_min hw' (le_rfl : (t : ℝ≥0∞) ≤ t)) _).trans_eq
         (by simp only [div_eq_mul_inv]; ring)
-
 
 /-- The two-amplitude error is bounded by its quadratic monotone facade. -/
 theorem merkleOfflineAmplitudeError_le {N : ℕ} (hN : 0 < N)

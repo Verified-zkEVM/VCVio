@@ -12,7 +12,7 @@ public import QuantumFoundations.Observe
 # Outcome measures are subprobability measures
 
 Registers the outcome measure `Quantum.DSubInstrument.outcomeMeasure` of a dependent
-subinstrument as an instance of VCVio's `MeasureTheory.IsSubprobabilityMeasure` class. The bound
+subinstrument as an instance of PolyFun's `MeasureTheory.IsSubprobabilityMeasure` class. The bound
 itself is `Quantum.DSubInstrument.outcomeMeasure_apply_univ_le_one`.
 -/
 

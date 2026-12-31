@@ -139,12 +139,10 @@ theorem callInput_amplifyLeft {R S : Type*} [Fintype R] [Fintype S] [DecidableEq
     [DecidableEq S] (V : MatrixMap R S) {A J E : Type*} [Fintype A] [Fintype J] [Fintype E]
     [DecidableEq A] [DecidableEq J] [DecidableEq E] (ℓ : A ≃ J × E)
     (ρ : Matrix (A × R) (A × R) ℂ) :
-    callInput ℓ S (V.amplifyLeft A ρ) = V.amplifyLeft J (callInput ℓ R ρ) := by
-  simp only [callInput, LinearMap.comp_apply]
-  rw [← LinearMap.comp_apply ((relabel (queryEquivIn ℓ S)).branch ()),
-    intertwines_relabel_queryEquivIn V ℓ (), LinearMap.comp_apply,
-    ← LinearMap.comp_apply (MatrixMap.traceRight (J × S) E), MatrixMap.traceRight_comp_amplify,
-    LinearMap.comp_apply]
+    callInput ℓ S (V.amplifyLeft A ρ) = V.amplifyLeft J (callInput ℓ R ρ) :=
+  (congrArg (MatrixMap.traceRight (J × S) E)
+    (LinearMap.congr_fun (intertwines_relabel_queryEquivIn V ℓ ()) ρ)).trans
+    (LinearMap.congr_fun (MatrixMap.traceRight_comp_amplify _) _)
 
 section simulation
 
@@ -163,22 +161,16 @@ theorem queryWeight_simulation
   induction x using QuantumComp.inductionOn generalizing j with
   | pure _ _ => rfl
   | primBind B o k ih =>
-    simp only [queryWeight_primBind]
-    refine tsum_congr fun b ↦ ?_
-    rw [← ih b]
-    exact congrArg (fun M ↦ R₂.queryWeight I w (k b) M j)
+    simp only [queryWeight_primBind, ← ih]
+    exact tsum_congr fun b ↦ congrArg (fun M ↦ R₂.queryWeight I w (k b) M j)
       (LinearMap.congr_fun (MatrixMap.amplify_comp_amplifyLeft ((I o).branch b) V) ρ)
   | queryBind B i E ℓ k ih =>
     cases j with
-    | zero =>
-      simp only [queryWeight_queryBind_zero]
-      rw [callInput_amplifyLeft]
+    | zero => simp only [queryWeight_queryBind_zero, callInput_amplifyLeft]
     | succ j =>
-      simp only [queryWeight_queryBind_succ]
-      refine tsum_congr fun r ↦ ?_
-      rw [← ih r]
-      exact congrArg (fun M ↦ R₂.queryWeight I w (k r) M j)
-        (LinearMap.congr_fun (intertwines_queryStep (fun r ↦ h i r) E ℓ r) ρ)
+      simp only [queryWeight_queryBind_succ, ← ih]
+      exact tsum_congr fun r ↦ congrArg (fun M ↦ R₂.queryWeight I w (k r) M j)
+        (LinearMap.congr_fun (intertwines_queryStep (h i) E ℓ r) ρ)
 
 end simulation
 
@@ -206,13 +198,10 @@ theorem queryWeight_eq_of_forallQueries {D : QReg} {σ₁ σ₂ : SubState D}
     | zero => simp only [queryWeight_queryBind_zero]
     | succ j =>
       simp only [queryWeight_queryBind_succ]
-      refine tsum_congr fun r ↦ ?_
-      have hq : ((QuantumRuntime.mk D σ₁ s₁).queryStep i E ℓ).branch r ρ =
-          ((QuantumRuntime.mk D σ₂ s₂).queryStep i E ℓ).branch r ρ := by
-        rw [queryStep_branch_apply, queryStep_branch_apply]
-        exact congrArg _ (hs i E _ hx.1 r)
-      rw [← hq]
-      exact ih r (hx.2 r) j
+      refine tsum_congr fun r ↦ (ih r (hx.2 r) j).trans
+        (congrArg (fun M ↦ queryWeight (QuantumRuntime.mk D σ₂ s₂) I w (k r) M j) ?_)
+      rw [queryStep_branch_apply, queryStep_branch_apply]
+      exact congrArg _ (hs i E _ hx.1 r)
 
 end QuantumRuntime
 
@@ -242,6 +231,13 @@ noncomputable def compressSteps (P : Matrix D D ℂ) (hP : (1 - Pᴴ * P).PosSem
   krausSandwich (s i) ((1 : Matrix (spec.In i) (spec.In i) ℂ) ⊗ₖ P)
     ((1 : Matrix (spec.Out i) (spec.Out i) ℂ) ⊗ₖ P) (Matrix.posSemidef_one_sub_one_kronecker hP)
     (Matrix.posSemidef_one_sub_one_kronecker hP)
+
+/-- `1 ⊗ Vᴴ` is a contraction for an isometry `V`. -/
+private theorem posSemidef_one_sub_one_kronecker_star {k : Type*} [Fintype k] [DecidableEq k]
+    {V : Matrix D D ℂ} (hV : Vᴴ * V = 1) :
+    (1 - ((1 : Matrix k k ℂ) ⊗ₖ Vᴴ)ᴴ * ((1 : Matrix k k ℂ) ⊗ₖ Vᴴ)).PosSemidef :=
+  Matrix.posSemidef_one_sub_one_kronecker
+    (Matrix.posSemidef_one_sub_conjTranspose_mul_self (by simpa using hV))
 
 /-- The steps rotated by an isometry `V` of the runtime register: `conj (V̂ U V̂ᴴ)` for steps
 `conj U`, with `V̂ = 1 ⊗ V`. -/
@@ -318,11 +314,9 @@ theorem compressSteps_frame_branch_eq {i : spec.Port} {E : QReg}
 theorem rotateSteps_simulation (i : spec.Port) (r : spec.Result i) :
     (rotateSteps V hV s i).branch r ∘ₗ (MatrixMap.conj V).amplifyLeft (spec.In i) =
       (MatrixMap.conj V).amplifyLeft (spec.Out i) ∘ₗ (s i).branch r := by
-  rw [MatrixMap.amplifyLeft_conj, MatrixMap.amplifyLeft_conj]
-  change ((MatrixMap.conj _).comp (((s i).branch r).comp (MatrixMap.conj _))).comp
-    (MatrixMap.conj _) = _
-  rw [LinearMap.comp_assoc, LinearMap.comp_assoc, ← MatrixMap.conj_mul, ← mul_kronecker_mul,
-    Matrix.one_mul, hV, one_kronecker_one, MatrixMap.conj_one, LinearMap.comp_id]
+  rw [rotateSteps, branch_krausSandwich, MatrixMap.amplifyLeft_conj, MatrixMap.amplifyLeft_conj,
+    LinearMap.comp_assoc, LinearMap.comp_assoc, ← MatrixMap.conj_mul,
+    one_kronecker_mul_one_kronecker, hV, one_kronecker_one, MatrixMap.conj_one, LinearMap.comp_id]
 
 end Hybrid
 
@@ -344,9 +338,7 @@ variable {spec : QuantumOracleSpec.{u₁, v₁}} {L : LocalSig.{u, v}} (I : L.In
 private theorem conj_one_kronecker_kronecker (ρ : Matrix A A ℂ) {σ : Matrix D D ℂ}
     (hVσ : MatrixMap.conj V σ = σ) :
     MatrixMap.conj ((1 : Matrix A A ℂ) ⊗ₖ V) (ρ ⊗ₖ σ) = ρ ⊗ₖ σ := by
-  rw [MatrixMap.conj_apply] at hVσ ⊢
-  rw [conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul, ← mul_kronecker_mul,
-    Matrix.one_mul, Matrix.mul_one, hVσ]
+  rw [← MatrixMap.amplifyLeft_conj, MatrixMap.amplifyLeft_kronecker, hVσ]
 
 section
 
@@ -370,21 +362,17 @@ private theorem tsum_indicator_eq_coisometry {γ : Type*} (f : (Σ u, X u) → �
       ∑' p, ENNReal.ofReal (MatrixMap.conj
         ((if f p ∈ s then (1 : Matrix p.1 p.1 ℂ) ⊗ₖ V else 0) *
           ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Vᴴ)) (B p)).trace.re := by
-  have hV' : V * Vᴴ = 1 := _root_.mul_eq_one_comm.mp hV
   refine tsum_congr fun p ↦ ?_
-  by_cases h : f p ∈ s
-  · simp [h, one_kronecker_mul_one_kronecker, hV']
-  · simp [h]
+  by_cases h : f p ∈ s <;>
+    simp [h, one_kronecker_mul_one_kronecker, _root_.mul_eq_one_comm.mp hV]
 
 private theorem posSemidef_one_sub_indicator_isometry {γ : Type*} (f : (Σ u, X u) → γ)
     (s : Set γ) [DecidablePred (· ∈ s)] (p : Σ u, X u) :
     (1 - (if f p ∈ s then (1 : Matrix p.1 p.1 ℂ) ⊗ₖ V else 0)ᴴ *
       (if f p ∈ s then (1 : Matrix p.1 p.1 ℂ) ⊗ₖ V else 0)).PosSemidef := by
-  by_cases h : f p ∈ s
-  · simp only [h, ↓reduceIte]
-    rw [Matrix.conjTranspose_one_kronecker_mul_self hV, sub_self]
-    exact Matrix.PosSemidef.zero
-  · simp [h, Matrix.PosSemidef.one]
+  by_cases h : f p ∈ s <;>
+    simp [h, conjTranspose_kronecker, one_kronecker_mul_one_kronecker, hV, Matrix.PosSemidef.one,
+      Matrix.PosSemidef.zero]
 
 open scoped Matrix.Norms.L2Operator
 
@@ -455,28 +443,25 @@ private theorem inImage_reduce (x : QuantumComp L spec X A) {ρ : Matrix (A × D
       ((1 : Matrix B B ℂ) ⊗ₖ Vᴴ) * ((1 : Matrix B B ℂ) ⊗ₖ V) = 1 := by
     simpa only [conjTranspose_kronecker, conjTranspose_one] using
       Matrix.conjTranspose_one_kronecker_mul_self (k := B) hV
-  have hs₀ : ∀ i E τ, InImageAt P s₀ i E τ → ∀ r,
-      ((s₀ i).frame E).branch r τ = ((compressSteps P hP s₀ i).frame E).branch r τ :=
-    fun _ _ _ hτ r ↦ (compressSteps_frame_branch_eq hP hτ r).symm
-  have hs₁ : ∀ i E τ, InImageAt P s₁ i E τ → ∀ r,
-      ((s₁ i).frame E).branch r τ = ((compressSteps P hP s₁ i).frame E).branch r τ :=
+  have hs (s : ∀ i, SubInstrument (spec.In i × D) (spec.Out i × D) (spec.Result i)) :
+      ∀ i E τ, InImageAt P s i E τ → ∀ r,
+        ((s i).frame E).branch r τ = ((compressSteps P hP s i).frame E).branch r τ :=
     fun _ _ _ hτ r ↦ (compressSteps_frame_branch_eq hP hτ r).symm
   have hρV : ρ = (MatrixMap.conj V).amplifyLeft A ρ := by
     rw [MatrixMap.amplifyLeft_conj, hVρ]
-  refine ⟨fun p ↦ ?_, fun p ↦ run_branch_apply_eq_of_forallQueries I hs₁ h₁ p, fun j ↦ ?_⟩
+  refine ⟨fun p ↦ ?_, run_branch_apply_eq_of_forallQueries I (hs s₁) h₁, fun j ↦ ?_⟩
   · have hsim := LinearMap.congr_fun (simulation I
       (R₁ := QuantumRuntime.mk D σ₀ (compressSteps P hP s₀))
       (R₂ := QuantumRuntime.mk D σ₀ (rotateSteps V hV (compressSteps P hP s₀)))
       (V := MatrixMap.conj V) (rotateSteps_simulation hV) x p) ρ
     rw [LinearMap.comp_apply, LinearMap.comp_apply, ← hρV, MatrixMap.amplifyLeft_conj] at hsim
     rw [hsim, ← LinearMap.comp_apply (MatrixMap.conj (O p * ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Vᴴ))),
-      ← MatrixMap.conj_mul, Matrix.mul_assoc,
-      hVV p.1, Matrix.mul_one,
-      run_branch_apply_eq_of_forallQueries (σ₂ := σ₀) I hs₀ h₀ p]
+      ← MatrixMap.conj_mul, Matrix.mul_assoc, hVV p.1, Matrix.mul_one,
+      run_branch_apply_eq_of_forallQueries (σ₂ := σ₀) I (hs s₀) h₀ p]
   · rw [hρV, queryWeight_simulation I (R₁ := QuantumRuntime.mk D σ₀ (compressSteps P hP s₀))
       (R₂ := QuantumRuntime.mk D σ₀ (rotateSteps V hV (compressSteps P hP s₀)))
       (V := MatrixMap.conj V) (rotateSteps_simulation hV), ← hρV,
-      ← queryWeight_eq_of_forallQueries (σ₂ := σ₀) I hs₀ _ h₀]
+      ← queryWeight_eq_of_forallQueries (σ₂ := σ₀) I (hs s₀) _ h₀]
     refine congrArg (fun w ↦ (QuantumRuntime.mk D σ₀ s₀).queryWeight I w x ρ j)
       (funext fun i ↦ funext fun σ ↦ ?_)
     simp only [krausWeight, MatrixMap.amplifyLeft_conj, lemmaKraus]
@@ -509,20 +494,14 @@ theorem rpow_inv_two_tsum_trace_conj_run_le_of_inImage (x : QuantumComp L spec X
         ∑' j, (QuantumRuntime.mk D σ₀ s₀).queryWeight I (krausWeight (lemmaKraus P V U W)) x
           ρ j ^ (2⁻¹ : ℝ) := by
   obtain ⟨e₀, e₁, e₂⟩ := inImage_reduce I hP hV x hVρ h₀ h₁ O
-  have hO' : ∀ p, (1 - (O p * ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Vᴴ))ᴴ *
-      (O p * ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Vᴴ))).PosSemidef := fun p ↦
-    Matrix.posSemidef_one_sub_mul (hO p)
-      (Matrix.posSemidef_one_sub_one_kronecker
-      (Matrix.posSemidef_one_sub_conjTranspose_mul_self (K := Vᴴ) (by simpa using hV)))
-  have h := rpow_inv_two_tsum_trace_conj_run_le I σ₀ σ₁
+  simp only [e₀, e₁]
+  refine (rpow_inv_two_tsum_trace_conj_run_le I σ₀ σ₁
     (s₀ := rotateSteps V hV (compressSteps P hP s₀)) (s₁ := compressSteps P hP s₁)
-    (fun i r ↦ branch_krausSandwich_of_eq_conj
-      (fun r ↦ branch_krausSandwich_of_eq_conj (hU i) _ _ _ _ r) _ _ _ _ r)
-    (fun i r ↦ branch_krausSandwich_of_eq_conj (hW i) _ _ _ _ r) x _ hO' hρ
-  simp only [← e₀, ← e₁] at h
-  refine h.trans_eq ?_
-  congr 1
-  exact tsum_congr fun j ↦ congrArg (· ^ (2⁻¹ : ℝ)) (e₂ j)
+    (fun i ↦ branch_krausSandwich_of_eq_conj
+      (branch_krausSandwich_of_eq_conj (hU i) _ _ _ _) _ _ _ _)
+    (fun i ↦ branch_krausSandwich_of_eq_conj (hW i) _ _ _ _) x _
+    (fun p ↦ Matrix.posSemidef_one_sub_mul (hO p) (posSemidef_one_sub_one_kronecker_star hV))
+    hρ).trans_eq (congrArg _ (tsum_congr fun j ↦ congrArg (· ^ (2⁻¹ : ℝ)) (e₂ j)))
 
 /-- **The square-root hybrid bound with a projector and an isometry**, converse direction. -/
 theorem rpow_inv_two_tsum_trace_conj_run_le_of_inImage' (x : QuantumComp L spec X A)
@@ -538,20 +517,14 @@ theorem rpow_inv_two_tsum_trace_conj_run_le_of_inImage' (x : QuantumComp L spec 
         ∑' j, (QuantumRuntime.mk D σ₀ s₀).queryWeight I (krausWeight (lemmaKraus P V U W)) x
           ρ j ^ (2⁻¹ : ℝ) := by
   obtain ⟨e₀, e₁, e₂⟩ := inImage_reduce I hP hV x hVρ h₀ h₁ O
-  have hO' : ∀ p, (1 - (O p * ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Vᴴ))ᴴ *
-      (O p * ((1 : Matrix p.1 p.1 ℂ) ⊗ₖ Vᴴ))).PosSemidef := fun p ↦
-    Matrix.posSemidef_one_sub_mul (hO p)
-      (Matrix.posSemidef_one_sub_one_kronecker
-      (Matrix.posSemidef_one_sub_conjTranspose_mul_self (K := Vᴴ) (by simpa using hV)))
-  have h := rpow_inv_two_tsum_trace_conj_run_le' I σ₀ σ₁
+  simp only [e₀, e₁]
+  refine (rpow_inv_two_tsum_trace_conj_run_le' I σ₀ σ₁
     (s₀ := rotateSteps V hV (compressSteps P hP s₀)) (s₁ := compressSteps P hP s₁)
-    (fun i r ↦ branch_krausSandwich_of_eq_conj
-      (fun r ↦ branch_krausSandwich_of_eq_conj (hU i) _ _ _ _ r) _ _ _ _ r)
-    (fun i r ↦ branch_krausSandwich_of_eq_conj (hW i) _ _ _ _ r) x _ hO' hρ
-  simp only [← e₀, ← e₁] at h
-  refine h.trans_eq ?_
-  congr 1
-  exact tsum_congr fun j ↦ congrArg (· ^ (2⁻¹ : ℝ)) (e₂ j)
+    (fun i ↦ branch_krausSandwich_of_eq_conj
+      (branch_krausSandwich_of_eq_conj (hU i) _ _ _ _) _ _ _ _)
+    (fun i ↦ branch_krausSandwich_of_eq_conj (hW i) _ _ _ _) x _
+    (fun p ↦ Matrix.posSemidef_one_sub_mul (hO p) (posSemidef_one_sub_one_kronecker_star hV))
+    hρ).trans_eq (congrArg _ (tsum_congr fun j ↦ congrArg (· ^ (2⁻¹ : ℝ)) (e₂ j)))
 
 /-! ## Events -/
 

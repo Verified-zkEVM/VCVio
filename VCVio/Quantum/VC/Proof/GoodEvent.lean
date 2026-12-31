@@ -49,8 +49,8 @@ noncomputable def familyBadProjector (Pgood : Set (Database X Y))
 /-- Bad and good are complementary compressed-basis events. -/
 theorem familyBadProjector_eq_one_sub (Pgood : Set (Database X Y))
     [DecidablePred (· ∈ Pgood)] :
-    familyBadProjector (k := k) Pgood = 1 - familyGoodProjector Pgood := by
-  exact (one_sub_labelProjector_bool _ true).symm
+    familyBadProjector (k := k) Pgood = 1 - familyGoodProjector Pgood :=
+  (one_sub_labelProjector_bool _ true).symm
 
 /-- The good-database event is an orthogonal projection. -/
 theorem isStarProjection_familyGoodProjector (Pgood : Set (Database X Y))
@@ -86,33 +86,30 @@ variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
 private theorem label_commutator_bound (π : Database X Y → Bool) (n : ℕ) :
     let Q := labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) false
     ‖Q * truncatedOracle X Y n - truncatedOracle X Y n * Q‖ ^ 2 ≤
-      24 * (Database.instability π n).toReal := by
-  exact (l2_opNorm_labelProjector_commutator_truncatedOracle_sq_le_six_mul π n false).trans
+      24 * (Database.instability π n).toReal :=
+  (l2_opNorm_labelProjector_commutator_truncatedOracle_sq_le_six_mul π n false).trans
     (mul_le_mul_of_nonneg_right (by norm_num) ENNReal.toReal_nonneg)
 
 private theorem label_source_bound (π : Database X Y → Bool) (n : ℕ) :
     let Q := labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) false
     ‖(Q * compressedOracle X Y - compressedOracle X Y * Q) * sizeProjector X Y n‖ ^ 2 ≤
       24 * (Database.instability π (n + 1)).toReal := by
-  dsimp only
-  let Q := labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) false (α := ℂ)
+  intro Q
   have he : (Q * compressedOracle X Y - compressedOracle X Y * Q) * sizeProjector X Y n =
       (Q * truncatedOracle X Y (n + 1) - truncatedOracle X Y (n + 1) * Q) *
         sizeProjector X Y n := by
     ext a b
     simp only [Q, labelProjector, Matrix.sub_apply, diagonal_mul, mul_diagonal,
       sizeProjector, truncatedOracle]
-    by_cases hb : b.2.size ≤ n
-    · by_cases hz : compressedOracle X Y a b = 0
-      · simp [hz]
-      · have ha := (size_le_of_compressedOracle_apply_ne_zero hz).trans (Nat.add_le_add_right hb 1)
-        simp [hb, ha, Nat.le_succ_of_le hb]
-    · simp [hb]
-  have hp := l2_opNorm_sizeProjector_le_one (X := X) (Y := Y) n
+    by_cases hz : compressedOracle X Y a b = 0
+    · simp [hz]
+    · have := size_le_of_compressedOracle_apply_ne_zero hz
+      grind
   rw [he]
-  exact (pow_le_pow_left₀ (norm_nonneg _)
-    ((l2_opNorm_mul _ _).trans (mul_le_of_le_one_right (norm_nonneg _) hp)) 2).trans
-      (label_commutator_bound π (n + 1))
+  refine le_trans ?_ (label_commutator_bound π (n + 1))
+  gcongr
+  exact (l2_opNorm_mul _ _).trans
+    (mul_le_of_le_one_right (norm_nonneg _) (l2_opNorm_sizeProjector_le_one n))
 
 end localBound
 
@@ -175,31 +172,26 @@ private theorem tsum_rpow_queryWeight_conj_le_of_grade
         min (E.selectedTotalMass I selected x ρ) t) ^ (2⁻¹ : ℝ) := by
   let m := fun j ↦ E.coherent.toRuntime.queryWeight I
     (fun _ σ ↦ E.selectedMass selected σ) x ρ j
-  have hz : ∀ j ∉ Finset.range t,
-      E.coherent.toRuntime.queryWeight I
-        (fun _ σ ↦ ENNReal.ofReal (MatrixMap.conj (coherentBlocks C) σ).trace.re) x ρ j ^
-          (2⁻¹ : ℝ) = 0 := by
-    intro j hj
+  rw [tsum_eq_sum (s := Finset.range t) fun j hj ↦ by
     rw [E.coherent.toRuntime.queryWeight_eq_zero_of_isQueryBound I hx Finset.univ
-      (by simp) (by simpa using hj) ρ, ENNReal.zero_rpow_of_pos (by norm_num)]
-  rw [tsum_eq_sum hz]
+      (by simp) (by simpa using hj) ρ, ENNReal.zero_rpow_of_pos (by norm_num)]]
   calc
     _ ≤ ∑ j ∈ Finset.range t, ENNReal.ofReal (r j) ^ (2⁻¹ : ℝ) * m j ^ (2⁻¹ : ℝ) := by
-      apply Finset.sum_le_sum
-      intro j hj
-      rw [← ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹)]
-      apply ENNReal.rpow_le_rpow _ (by norm_num)
+      gcongr with j hj
+      rw [← ENNReal.mul_rpow_of_nonneg _ _ (by norm_num)]
+      gcongr
       exact E.queryWeight_conj_le_selectedMass_of_grade g hE I x hρ 0 j hgrade C selected
         (hr j (Finset.mem_range.mp hj)) (by simpa using hC j (Finset.mem_range.mp hj))
     _ ≤ _ := by
       refine (ENNReal.inner_le_Lp_mul_Lq _ _ _ Real.HolderConjugate.two_two).trans ?_
       simp only [rpow_inv_two_rpow_two, one_div]
-      rw [← ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹)]
-      apply ENNReal.rpow_le_rpow _ (by norm_num)
+      rw [← ENNReal.mul_rpow_of_nonneg _ _ (by norm_num)]
       gcongr
       exact E.sum_queryWeight_selectedMass_le I selected (hx ()) hρ htr
 
-
+/-- If the port commutators with a projection `Q` have squared norm at most `r` on the selected
+ports and vanish on the other ports, on every grade reached by the run, then the event `Q` has
+weight at most `t r min(w, t)`, with `w` the query mass of the selected ports. -/
 private theorem eventWeight_le_of_graded_commutators
     (g : E.S → ℕ)
     (hE : ∀ p a a' d d', E.U p (a', d') (a, d) ≠ 0 → g d' ≤ g d + 1)
@@ -231,9 +223,7 @@ private theorem eventWeight_le_of_graded_commutators
       (fun i (_ : Unit) ↦ (1 ⊗ₖ Q) * E.coherent.U i - E.coherent.U i * (1 ⊗ₖ Q)) =
       (fun (_ : Unit) σ ↦ ENNReal.ofReal (MatrixMap.conj (coherentBlocks C) σ).trace.re) := by
     funext i σ
-    rw [QuantumRuntime.krausWeight]
-    cases i
-    simp only [tsum_fintype, Fintype.sum_unique, hc]
+    simp only [QuantumRuntime.krausWeight, tsum_fintype, Fintype.sum_unique, hc]
   rw [hw] at hhyb
   have hb := E.tsum_rpow_queryWeight_conj_le_of_grade g hE I hx hρ htr hgrade C selected
     (fun _ ↦ r) (fun _ _ ↦ hr) hC
@@ -244,7 +234,6 @@ private theorem eventWeight_le_of_graded_commutators
 end chargedComparison
 
 end EmulatedOracle
-
 
 section familyBound
 
@@ -260,13 +249,8 @@ private theorem databaseGrade_le (D : Fin k → Database X Y) (n : ℕ) :
 private theorem forall_split {B : Type*} (P : B → Prop) (i : Fin k)
     (d : B) (r : {j // j ≠ i} → B) :
     (∀ j, P ((Equiv.funSplitAt i B).symm (d, r) j)) ↔ P d ∧ ∀ j, P (r j) := by
-  constructor
-  · intro h
-    exact ⟨by simpa using h i, fun j ↦ by simpa [j.property] using h j⟩
-  · rintro ⟨hd, hr⟩ j
-    by_cases h : j = i
-    · subst j; simpa using hd
-    · simpa [h] using hr ⟨j, h⟩
+  rw [← (Equiv.sumCompl (· = i)).forall_congr_right]
+  simp +contextual
 
 variable [DecidableEq X] [Fintype Y] [DecidableEq Y] [Fintype Cm] [DecidableEq Cm]
   [Fintype Z] [DecidableEq Z] [AddGroup Z]
@@ -379,7 +363,6 @@ private theorem good_port_bound (n : ℕ) (p : Fin k ⊕ Unit) :
     rw [hc', sub_self, Matrix.zero_mul, conjTranspose_zero, Matrix.zero_mul,
       zero_smul, sub_zero]
     exact PosSemidef.zero
-
 
 /-- The bad-database event on the post-adversary state has weight at most
 `24 t min(w,t) I_off(t)`. Here `I_off(t) = Database.instability (offlineLabel Pgood) t` is the

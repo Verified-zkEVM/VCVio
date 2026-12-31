@@ -44,25 +44,25 @@ variable {P : Type*} {In : P → QReg} {E : EmulatedOracle P In}
 noncomputable def branch (B : QReg) (x : X) (y : Y) : MatrixMap (B × E.S) (B × E.S) :=
   MatrixMap.conj ((1 : Matrix B B ℂ) ⊗ₖ H.A x y)
 
+/-- Conjugations by operators beside a held register compose by multiplying the operators. -/
+private theorem conj_one_kronecker_comp {m n : Type*} [Fintype m] [DecidableEq m] [Fintype n]
+    (M N : Matrix n n ℂ) :
+    MatrixMap.conj ((1 : Matrix m m ℂ) ⊗ₖ M) ∘ₗ MatrixMap.conj ((1 : Matrix m m ℂ) ⊗ₖ N) =
+      MatrixMap.conj ((1 : Matrix m m ℂ) ⊗ₖ (M * N)) := by
+  rw [← MatrixMap.conj_mul, ← mul_kronecker_mul, Matrix.one_mul]
+
 /-- Repeating a classical call preserves exactly the recorded branch; other answers vanish. -/
 theorem repeat_branch (B : QReg) (x : X) (z y : Y) :
     H.branch B x z ∘ₗ H.branch B x y = if z = y then H.branch B x y else 0 := by
-  rw [branch, branch, ← MatrixMap.conj_mul, ← mul_kronecker_mul, Matrix.one_mul,
-    H.orthogonal]
+  rw [branch, branch, conj_one_kronecker_comp, H.orthogonal]
   split_ifs with h <;> simp [h]
 
 /-- Forgetting the answer gives an idempotent channel, including on substates. -/
 theorem forget_repeat (B : QReg) (x : X) :
     (∑ y, H.branch B x y) ∘ₗ (∑ y, H.branch B x y) = ∑ y, H.branch B x y := by
-  apply LinearMap.ext
-  intro ρ
-  simp only [LinearMap.comp_apply, LinearMap.sum_apply, map_sum]
-  have h (z y : Y) : H.branch B x z (H.branch B x y ρ) =
-      if z = y then H.branch B x y ρ else 0 := by
-    by_cases he : z = y <;> simpa [he] using
-      LinearMap.congr_fun (H.repeat_branch B x z y) ρ
-  simp_rw [h]
-  simp
+  have h (z y : Y) : H.branch B x z * H.branch B x y = _ := H.repeat_branch B x z y
+  change (∑ y, H.branch B x y) * (∑ y, H.branch B x y) = _
+  simp [Finset.sum_mul_sum, h]
 
 /-- Product of the projectors prescribed by a classical transcript. -/
 noncomputable def projector (tr : QueryLog (X →ₒ Y)) : Matrix E.S E.S ℂ :=
@@ -88,13 +88,9 @@ theorem projector_mul_self (tr : QueryLog (X →ₒ Y)) :
   induction tr with
   | nil => simp
   | cons q tr ih =>
-    simp only [projector_cons]
-    calc
-      _ = H.A q.1 q.2 * (H.projector tr * H.A q.1 q.2) * H.projector tr := by
-        simp only [Matrix.mul_assoc]
-      _ = H.A q.1 q.2 * (H.A q.1 q.2 * H.projector tr) * H.projector tr := by
-        rw [← H.answer_commute_projector]
-      _ = _ := by rw [← Matrix.mul_assoc, H.orthogonal, ite_eq_left rfl, Matrix.mul_assoc, ih]
+    rw [projector_cons]
+    exact IsIdempotentElem.mul_of_commute (H.answer_commute_projector q.1 q.2 tr)
+      ((H.orthogonal _ _ _).trans (ite_eq_left rfl)) ih
 
 /-- The projector of a transcript is Hermitian. -/
 theorem projector_hermitian (tr : QueryLog (X →ₒ Y)) :
@@ -125,8 +121,7 @@ theorem transcriptBranch_cons (B : QReg) (q : (_ : X) × Y) (tr : QueryLog (X �
 /-- Replaying any recorded transcript leaves its whole subnormalized branch unchanged. -/
 theorem replay_transcript (B : QReg) (tr : QueryLog (X →ₒ Y)) :
     H.transcriptBranch B tr ∘ₗ H.transcriptBranch B tr = H.transcriptBranch B tr := by
-  rw [transcriptBranch, ← MatrixMap.conj_mul, ← mul_kronecker_mul, Matrix.one_mul,
-    H.projector_mul_self]
+  rw [transcriptBranch, conj_one_kronecker_comp, H.projector_mul_self]
 
 /-- Products of cross-commuting answer families commute, so mixed transcripts may be grouped
 by capability without changing the retained joint branch. -/
@@ -135,16 +130,11 @@ theorem projector_commute {Addr Ans : Type} [Fintype Ans] [DecidableEq Ans]
     (hcomm : ∀ x y c a, H.A x y * K.A c a = K.A c a * H.A x y)
     (ts : QueryLog (X →ₒ Y)) (us : QueryLog (Addr →ₒ Ans)) :
     H.projector ts * K.projector us = K.projector us * H.projector ts := by
-  have ha (x : X) (y : Y) : H.A x y * K.projector us = K.projector us * H.A x y := by
-    induction us with
-    | nil => simp
-    | cons q us ih =>
-      rw [projector_cons, ← Matrix.mul_assoc, hcomm, Matrix.mul_assoc, ih,
-        ← Matrix.mul_assoc]
-  induction ts with
-  | nil => simp
-  | cons q ts ih =>
-    rw [projector_cons, Matrix.mul_assoc, ih, ← Matrix.mul_assoc, ha, Matrix.mul_assoc]
+  refine Commute.eq (Commute.list_prod_left _ _ fun _ hA ↦ Commute.list_prod_right _ _
+    fun _ hB ↦ ?_)
+  obtain ⟨q, _, rfl⟩ := List.mem_map.mp hA
+  obtain ⟨r, _, rfl⟩ := List.mem_map.mp hB
+  exact hcomm q.1 q.2 r.1 r.2
 
 /-- Replay of a transcript containing both commuting answer families preserves its whole
 branch. Fixing the query policies and coins fixes the two retained answer lists. -/
@@ -155,11 +145,9 @@ theorem replay_mixed_transcripts {Addr Ans : Type} [Fintype Ans] [DecidableEq An
     (H.transcriptBranch B ts ∘ₗ K.transcriptBranch B us) ∘ₗ
         (H.transcriptBranch B ts ∘ₗ K.transcriptBranch B us) =
       H.transcriptBranch B ts ∘ₗ K.transcriptBranch B us := by
-  simp only [transcriptBranch, ← MatrixMap.conj_mul, ← mul_kronecker_mul, Matrix.one_mul]
-  congr 2
-  rw [Matrix.mul_assoc, ← Matrix.mul_assoc (K.projector us),
-    ← H.projector_commute K hcomm ts us, Matrix.mul_assoc,
-    K.projector_mul_self, ← Matrix.mul_assoc, H.projector_mul_self]
+  simp only [transcriptBranch, conj_one_kronecker_comp]
+  rw [IsIdempotentElem.mul_of_commute (H.projector_commute K hcomm ts us)
+    (H.projector_mul_self ts) (K.projector_mul_self us)]
 
 /-- The adaptive transcript determined by a fixed choice of coins, inputs and answer prefix.
 The caller chooses a finite stopping prefix; no bound on the policy or its computation is used. -/
@@ -181,10 +169,20 @@ theorem replay_fixedCoins_transcript {Coins : Type*} (B : QReg)
 theorem projector_cons_mul_cons (q r : (_ : X) × Y) (ts us : QueryLog (X →ₒ Y)) :
     H.projector (q :: ts) * H.projector (r :: us) =
       (H.A q.1 q.2 * H.A r.1 r.2) * (H.projector ts * H.projector us) := by
-  simp only [projector_cons]
-  rw [Matrix.mul_assoc, ← Matrix.mul_assoc (H.projector ts),
-    ← H.answer_commute_projector]
-  simp only [Matrix.mul_assoc]
+  rw [projector_cons, projector_cons]
+  exact Commute.mul_mul_mul_comm (H.answer_commute_projector r.1 r.2 ts).symm _ _
+
+/-- Two transcripts that start at the same address multiply to zero unless their first answers
+agree; then the product is decided by the remaining transcripts. -/
+private theorem projector_cons_mul_cons_eq_ite (x : X) (y z : Y) {ys zs : List Y}
+    {ts us : QueryLog (X →ₒ Y)}
+    (h : z = y → H.projector us * H.projector ts = if zs = ys then H.projector ts else 0) :
+    H.projector (⟨x, z⟩ :: us) * H.projector (⟨x, y⟩ :: ts) =
+      if z :: zs = y :: ys then H.projector (⟨x, y⟩ :: ts) else 0 := by
+  rw [projector_cons_mul_cons, H.orthogonal, projector_cons]
+  by_cases hzy : z = y
+  · by_cases hs : zs = ys <;> simp [h, hzy, hs]
+  · simp [hzy]
 
 /-- Two adaptive transcripts of the same length are orthogonal unless every answer agrees.
 The query policy is recomputed from the same fixed inputs and coins in both executions. -/
@@ -193,23 +191,14 @@ theorem adaptive_projector_mul (next : List Y → X) (ys zs : List Y)
     H.projector (adaptiveTranscript next zs) * H.projector (adaptiveTranscript next ys) =
       if zs = ys then H.projector (adaptiveTranscript next ys) else 0 := by
   induction ys generalizing zs next with
-  | nil =>
-    have hz : zs = [] := List.length_eq_zero_iff.mp hlen
-    subst zs
-    simp [adaptiveTranscript]
+  | nil => simp [List.length_eq_zero_iff.mp hlen, adaptiveTranscript]
   | cons y ys ih =>
     cases zs with
     | nil => simp at hlen
     | cons z zs =>
-      have hl : zs.length = ys.length := Nat.succ.inj hlen
-      simp only [adaptiveTranscript]
-      rw [H.projector_cons_mul_cons, H.projector_cons]
-      rw [H.orthogonal]
-      by_cases hzy : z = y
-      · subst z
-        rw [ite_eq_left rfl, ih _ _ hl]
-        by_cases hzs : zs = ys <;> simp [hzs]
-      · simp [hzy]
+      refine H.projector_cons_mul_cons_eq_ite _ y z ?_
+      rintro rfl
+      exact ih _ _ (Nat.succ.inj hlen)
 
 /-- Replay returns the same adaptive answer transcript and preserves its joint branch.
 An alternative answer transcript of the same length has zero residual branch. -/
@@ -219,8 +208,8 @@ theorem replay_fixedCoins_answers {Coins : Type*} (B : QReg)
     H.transcriptBranch B (adaptiveTranscript (next coins) zs) ∘ₗ
         H.transcriptBranch B (adaptiveTranscript (next coins) ys) =
       if zs = ys then H.transcriptBranch B (adaptiveTranscript (next coins) ys) else 0 := by
-  rw [transcriptBranch, transcriptBranch, ← MatrixMap.conj_mul, ← mul_kronecker_mul,
-    Matrix.one_mul, H.adaptive_projector_mul _ _ _ hlen]
+  rw [transcriptBranch, transcriptBranch, conj_one_kronecker_comp,
+    H.adaptive_projector_mul _ _ _ hlen]
   split_ifs <;> simp
 
 /-- A finite answer sequence at which a deterministic stopping policy first stops.
@@ -237,22 +226,14 @@ theorem terminal_adaptive_projector_mul (next : List Y → X) (stop : List Y →
     H.projector (adaptiveTranscript next zs) * H.projector (adaptiveTranscript next ys) =
       if zs = ys then H.projector (adaptiveTranscript next ys) else 0 := by
   induction ys generalizing next stop zs with
-  | nil =>
-    cases zs with
-    | nil => simp [adaptiveTranscript]
-    | cons z zs => simp_all [TerminalTranscript]
+  | nil => cases zs <;> simp_all [TerminalTranscript, adaptiveTranscript]
   | cons y ys ih =>
     cases zs with
     | nil => simp_all [TerminalTranscript]
     | cons z zs =>
-      simp only [TerminalTranscript] at hy hz
-      simp only [adaptiveTranscript]
-      rw [H.projector_cons_mul_cons, H.projector_cons, H.orthogonal]
-      by_cases he : z = y
-      · subst z
-        rw [ite_eq_left rfl, ih _ _ _ hy.2 hz.2]
-        by_cases hs : zs = ys <;> simp [hs]
-      · simp [he]
+      refine H.projector_cons_mul_cons_eq_ite _ y z ?_
+      rintro rfl
+      exact ih _ _ _ hy.2 hz.2
 
 /-- Fixed-coin replay of a terminating adaptive classical algorithm has exactly its original
 terminal transcript and residual joint branch. No equality of transcript lengths is assumed. -/
@@ -263,8 +244,8 @@ theorem replay_fixedCoins_terminal {Coins : Type*} (B : QReg)
     H.transcriptBranch B (adaptiveTranscript (next coins) zs) ∘ₗ
         H.transcriptBranch B (adaptiveTranscript (next coins) ys) =
       if zs = ys then H.transcriptBranch B (adaptiveTranscript (next coins) ys) else 0 := by
-  rw [transcriptBranch, transcriptBranch, ← MatrixMap.conj_mul, ← mul_kronecker_mul,
-    Matrix.one_mul, H.terminal_adaptive_projector_mul _ _ _ _ hy hz]
+  rw [transcriptBranch, transcriptBranch, conj_one_kronecker_comp,
+    H.terminal_adaptive_projector_mul _ _ _ _ hy hz]
   split_ifs <;> simp
 
 /-- Combine two commuting answer families while retaining the capability in both the action
@@ -437,19 +418,16 @@ theorem answer_mul_projector_of_mem (q : (_ : X) × Y) (tr : QueryLog (X →ₒ 
   induction tr with
   | nil => simp at hq
   | cons r tr ih =>
-    rcases List.mem_cons.mp hq with h | h
-    · subst r
-      rw [projector_cons, ← Matrix.mul_assoc, H.orthogonal, ite_eq_left rfl]
-    · rw [projector_cons, ← Matrix.mul_assoc, H.commute_cells, Matrix.mul_assoc, ih h]
+    rw [projector_cons, ← Matrix.mul_assoc]
+    obtain rfl | h := List.mem_cons.mp hq
+    · rw [H.orthogonal, ite_eq_left rfl]
+    · rw [H.commute_cells, Matrix.mul_assoc, ih h]
 
 /-- A list prescribing two different answers at one address has zero projector. -/
 theorem projector_eq_zero_of_contradiction (tr : QueryLog (X →ₒ Y)) (x : X) (y z : Y)
     (hy : ⟨x, y⟩ ∈ tr) (hz : ⟨x, z⟩ ∈ tr) (hne : z ≠ y) : H.projector tr = 0 := by
-  calc
-    H.projector tr = H.A x z * (H.A x y * H.projector tr) := by
-      rw [H.answer_mul_projector_of_mem ⟨x, y⟩ tr hy,
-        H.answer_mul_projector_of_mem ⟨x, z⟩ tr hz]
-    _ = 0 := by rw [← Matrix.mul_assoc, H.orthogonal, ite_eq_right hne, Matrix.zero_mul]
+  rw [← H.answer_mul_projector_of_mem _ tr hz, ← H.answer_mul_projector_of_mem _ tr hy,
+    ← Matrix.mul_assoc, H.orthogonal, ite_eq_right hne, Matrix.zero_mul]
 
 /-- Contradictory transcripts have zero branch on every joint input. -/
 theorem transcriptBranch_eq_zero_of_contradiction (B : QReg) (tr : QueryLog (X →ₒ Y))
@@ -457,17 +435,20 @@ theorem transcriptBranch_eq_zero_of_contradiction (B : QReg) (tr : QueryLog (X �
     H.transcriptBranch B tr = 0 := by
   simp [transcriptBranch, H.projector_eq_zero_of_contradiction tr x y z hy hz hne]
 
+omit [DecidableEq Y] in
+/-- A complete family of projectors that commute with `F` leaves `F` unchanged when summed over
+its outcomes. -/
+private theorem sum_mul_mul_eq_of_commute {n : Type*} [Fintype n] [DecidableEq n]
+    {A : Y → Matrix n n ℂ} {F : Matrix n n ℂ} (hA : ∀ y, A y * A y = A y) (hsum : ∑ y, A y = 1)
+    (hF : ∀ y, A y * F = F * A y) : ∑ y, A y * F * A y = F := by
+  simp_rw [hF, Matrix.mul_assoc, hA, ← Finset.mul_sum, hsum, Matrix.mul_one]
+
 /-- Inserting and then forgetting an unused check leaves every commuting retained effect
 unchanged. This is an effect identity, not equality of the entire dephased state. -/
 theorem sum_unused_check (x : X) (F : Matrix E.S E.S ℂ)
     (hF : ∀ y, H.A x y * F = F * H.A x y) :
-    ∑ y, H.A x y * F * H.A x y = F := by
-  calc
-    _ = ∑ y, F * H.A x y := by
-      apply Finset.sum_congr rfl
-      intro y _
-      rw [hF, Matrix.mul_assoc, H.orthogonal, ite_eq_left rfl]
-    _ = F := by rw [← Finset.mul_sum, H.complete, Matrix.mul_one]
+    ∑ y, H.A x y * F * H.A x y = F :=
+  sum_mul_mul_eq_of_commute (fun y ↦ by simp [H.orthogonal]) (H.complete x) hF
 
 /-- A retained transcript effect is unaffected by summing any unused check outcome. -/
 theorem sum_unused_check_projector (x : X) (tr : QueryLog (X →ₒ Y)) :
@@ -481,17 +462,9 @@ theorem sum_unused_check_framed (B : QReg) (x : X) (F : Matrix (B × E.S) (B × 
       F * ((1 : Matrix B B ℂ) ⊗ₖ H.A x y)) :
     ∑ y, ((1 : Matrix B B ℂ) ⊗ₖ H.A x y) * F *
       ((1 : Matrix B B ℂ) ⊗ₖ H.A x y) = F := by
-  have hsum : (∑ y, (1 : Matrix B B ℂ) ⊗ₖ H.A x y) = 1 := by
-    change (∑ y, kroneckerBilinear (R := ℂ) (1 : Matrix B B ℂ) (H.A x y)) = 1
-    rw [← map_sum, H.complete]
-    exact one_kronecker_one
-  calc
-    _ = ∑ y, F * ((1 : Matrix B B ℂ) ⊗ₖ H.A x y) := by
-      apply Finset.sum_congr rfl
-      intro y _
-      rw [hF, Matrix.mul_assoc, ← mul_kronecker_mul, Matrix.one_mul,
-        H.orthogonal, ite_eq_left rfl]
-    _ = F := by rw [← Finset.mul_sum, hsum, Matrix.mul_one]
+  refine sum_mul_mul_eq_of_commute (fun y ↦ by simp [← mul_kronecker_mul, H.orthogonal]) ?_ hF
+  rw [← one_kronecker_one, ← H.complete x]
+  exact (map_sum (kroneckerBilinear (R := ℂ) (1 : Matrix B B ℂ)) (H.A x) Finset.univ).symm
 
 /-- Summing unused check outcomes preserves the unnormalized retained event probability.
 The input can be any matrix; in particular it can be an entangled substate. -/
@@ -500,15 +473,13 @@ theorem trace_sum_unused_check (B : QReg) (x : X)
     (hF : ∀ y, ((1 : Matrix B B ℂ) ⊗ₖ H.A x y) * F =
       F * ((1 : Matrix B B ℂ) ⊗ₖ H.A x y)) :
     ∑ y, trace (F * H.branch B x y ρ) = trace (F * ρ) := by
-  have he (y : Y) : trace (F * H.branch B x y ρ) =
-      trace ((((1 : Matrix B B ℂ) ⊗ₖ H.A x y) * F *
-        ((1 : Matrix B B ℂ) ⊗ₖ H.A x y)) * ρ) := by
-    simp only [branch, MatrixMap.conj_apply, conjTranspose_kronecker,
-      conjTranspose_one, H.hermitian]
-    rw [← Matrix.mul_assoc F, trace_mul_cycle]
-    simp only [Matrix.mul_assoc]
-  simp_rw [he]
-  rw [← trace_sum, ← Finset.sum_mul, H.sum_unused_check_framed B x F hF]
+  nth_rw 2 [← H.sum_unused_check_framed B x F hF]
+  rw [Finset.sum_mul, trace_sum]
+  refine Finset.sum_congr rfl fun y _ ↦ ?_
+  simp only [branch, MatrixMap.conj_apply, conjTranspose_kronecker, conjTranspose_one,
+    H.hermitian]
+  rw [← Matrix.mul_assoc F, trace_mul_cycle]
+  simp only [Matrix.mul_assoc]
 
 /-- Ordinary queries may be interposed between a transcript and its replay, on a separate
 call register, without changing the retained transcript projector. -/
@@ -518,8 +489,8 @@ theorem ordinary_commute_projector (p : P) (tr : QueryLog (X →ₒ Y)) :
   induction tr with
   | nil => simp
   | cons q tr ih =>
-    rw [projector_cons, ← Matrix.one_mul (1 : Matrix (In p) (In p) ℂ), mul_kronecker_mul]
-    rw [← Matrix.mul_assoc, H.commute_ordinary, Matrix.mul_assoc, ih, ← Matrix.mul_assoc]
+    rw [projector_cons, ← Matrix.one_mul (1 : Matrix (In p) (In p) ℂ), mul_kronecker_mul,
+      ← Matrix.mul_assoc, H.commute_ordinary, Matrix.mul_assoc, ih, ← Matrix.mul_assoc]
 
 /-- An ordinary query on a separate register can intervene before replay without changing
 the retained branch. The claim is an identity of joint-state maps, not only of probabilities. -/
@@ -528,10 +499,8 @@ theorem replay_after_ordinary (p : P) (tr : QueryLog (X →ₒ Y)) :
         H.transcriptBranch (In p) tr =
       MatrixMap.conj (E.U p) ∘ₗ H.transcriptBranch (In p) tr := by
   simp only [transcriptBranch, ← MatrixMap.conj_mul]
-  congr 1
   rw [← Matrix.mul_assoc, ← H.ordinary_commute_projector, Matrix.mul_assoc,
-    ← mul_kronecker_mul,
-    Matrix.one_mul, H.projector_mul_self]
+    ← mul_kronecker_mul, Matrix.one_mul, H.projector_mul_self]
 
 /-- A retained transcript commutes through every ordinary quantum program, including
 adaptive local instruments, aborts and register changes, separately on every final leaf. -/
@@ -543,9 +512,8 @@ theorem commute_run {L : LocalSig.{uL, vL}} (I : L.Interp) {W : QReg → Type w}
   have hs := QuantumRuntime.simulation (R₁ := E.toRuntime) (R₂ := E.toRuntime)
     (V := MatrixMap.conj (H.projector tr)) I (fun p r ↦ ?_) prog leaf
   · simpa only [MatrixMap.amplifyLeft_conj, transcriptBranch] using hs
-  · rw [E.toRuntime_step_branch, MatrixMap.amplifyLeft_conj]
-    simp only [← MatrixMap.conj_mul]
-    rw [H.ordinary_commute_projector]
+  · rw [E.toRuntime_step_branch, MatrixMap.amplifyLeft_conj, ← MatrixMap.conj_mul,
+      ← MatrixMap.conj_mul, H.ordinary_commute_projector]
 
 /-- Exact replay after a general ordinary quantum program. Local operations can change or
 measure the external registers; the private transcript remains fixed on each subnormalized leaf. -/

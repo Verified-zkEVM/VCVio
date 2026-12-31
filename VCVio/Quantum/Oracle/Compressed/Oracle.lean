@@ -256,9 +256,7 @@ theorem controlled_mul_standardOracle_mul_controlled_apply
     · subst h
       rfl
     all_goals simp_all
-  · intro m₂ _ hm
-    refine Finset.sum_eq_zero fun D₂ _ ↦ ?_
-    simp [hm]
+  · exact fun m₂ _ hm ↦ Finset.sum_eq_zero fun D₂ _ ↦ by simp [hm]
   · simp
 
 end standard
@@ -314,22 +312,16 @@ theorem compressedOracle_eq_controlled :
   simp only [compressAll, compressAt]
   rw [key, key]
   refine Finset.prod_congr rfl fun j _ ↦ ?_
-  by_cases hj : j = x
-  · subst hj
-    simp only [Pi.mulSingle_eq_same]
+  obtain rfl | hj := eq_or_ne j x
+  · simp only [Pi.mulSingle_eq_same]
   · simp only [hj, ↓reduceIte, one_mul, Pi.mulSingle_eq_of_ne hj]
     rw [← Matrix.mul_apply, ← Matrix.mul_apply, cellCompress_mul_self, Matrix.mul_one]
 
 /-- The compressed oracle is an isometry. -/
 theorem conjTranspose_compressedOracle_mul_self :
-    (compressedOracle X Y)ᴴ * compressedOracle X Y = 1 := by
-  rw [compressedOracle, conjTranspose_mul, conjTranspose_mul,
-    conjTranspose_one_kronecker_compressAll]
-  simp only [Matrix.mul_assoc]
-  rw [← Matrix.mul_assoc ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ compressAll X Y)
-      ((1 : Matrix (X × Y) (X × Y) ℂ) ⊗ₖ compressAll X Y),
-    one_kronecker_compressAll_mul_self, Matrix.one_mul, ← Matrix.mul_assoc (standardOracle X Y)ᴴ,
-    conjTranspose_standardOracle_mul_self, Matrix.one_mul, one_kronecker_compressAll_mul_self]
+    (compressedOracle X Y)ᴴ * compressedOracle X Y = 1 :=
+  have h := kronecker_mem_unitary (one_mem _) (compressAll_mem_unitaryGroup X Y)
+  mem_unitaryGroup_iff'.mp (mul_mem (mul_mem h standardOracle_mem_unitaryGroup) h)
 
 /-- The compressed oracle is unitary. -/
 theorem compressedOracle_mem_unitaryGroup :

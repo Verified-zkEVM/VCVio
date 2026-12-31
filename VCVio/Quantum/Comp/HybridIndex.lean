@@ -147,13 +147,12 @@ when `U` and `W` do: operators `1 ⊗ X` on the runtime register commute with th
 theorem RespectsIndex.lemmaKraus {D : QReg}
     {U W : ∀ i, spec.Result i → Matrix (spec.Out i × D) (spec.In i × D) ℂ}
     (hU : RespectsIndex B B' U) (hW : RespectsIndex B B' W) (P V : Matrix D D ℂ) :
-    RespectsIndex B B' (lemmaKraus P V U W) := fun i r k ↦ by
-  have h₁ := (hU.one_kronecker_mul_mul P P) i r k
-  have h₂ := (hW.one_kronecker_mul_mul P P) i r k
-  simp only at h₁ h₂
-  rw [Hybrid.lemmaKraus, Matrix.mul_sub, Matrix.sub_mul, Matrix.sub_mul,
-    Matrix.mul_mul_eq_of_comm_left (Matrix.kronecker_one_mul_one_kronecker (B' i k) V) h₁,
-    Matrix.mul_mul_eq_of_comm_right (Matrix.kronecker_one_mul_one_kronecker (B i k) V).symm h₂]
+    RespectsIndex B B' (lemmaKraus P V U W) :=
+  RespectsIndex.sub
+    (fun i r k ↦ Matrix.mul_mul_eq_of_comm_left
+      (Matrix.kronecker_one_mul_one_kronecker (B' i k) V) (hU.one_kronecker_mul_mul P P i r k))
+    (fun i r k ↦ Matrix.mul_mul_eq_of_comm_right
+      (Matrix.kronecker_one_mul_one_kronecker (B i k) V).symm (hW.one_kronecker_mul_mul P P i r k))
 
 end Respects
 
@@ -174,8 +173,9 @@ theorem IsCoherentIndex.sum_kronecker_one (hB : IsCoherentIndex B B') (i : spec.
 idempotents. -/
 theorem IsCoherentIndex.kronecker_one_mul_self (hB : IsCoherentIndex B B') (i : spec.Port)
     (k : κ i) :
-    (B i k ⊗ₖ (1 : Matrix D D ℂ)) * (B i k ⊗ₖ (1 : Matrix D D ℂ)) = B i k ⊗ₖ (1 : Matrix D D ℂ) :=
-  by rw [← mul_kronecker_mul, hB.mul_self i k, Matrix.one_mul]
+    (B i k ⊗ₖ (1 : Matrix D D ℂ)) * (B i k ⊗ₖ (1 : Matrix D D ℂ)) =
+      B i k ⊗ₖ (1 : Matrix D D ℂ) := by
+  rw [← mul_kronecker_mul, hB.mul_self i k, Matrix.one_mul]
 
 /-- The output blocks of a coherent index, on the output and the runtime register, have mutually
 orthogonal ranges. -/
@@ -204,8 +204,8 @@ section L2Operator
 
 open scoped Matrix.Norms.L2Operator
 
-/-- The constants of the blockwise bound, summed over the blocks of a port and against the
-weights of the blocks. -/
+/-- Exchange the sums over the results and the blocks, with weights that depend on the block
+only. -/
 private theorem tsum_tsum_mul_comm {ι K : Type*} (a : ι → K → ℝ≥0∞) (b : K → ℝ≥0∞) :
     ∑' r, ∑' k, a r k * b k = ∑' k, (∑' r, a r k) * b k := by
   rw [tsum_comm]
@@ -238,8 +238,7 @@ theorem queryWeight_krausWeight_le_tsum_mul_indexMassAt (R : QuantumRuntime spec
     R.queryWeight I (krausWeight F) x ρ j ≤
       ∑' c, (∑' r, ENNReal.ofReal (‖F c.1 r * (B c.1 c.2 ⊗ₖ (1 : Matrix R.D R.D ℂ))‖ ^ 2)) *
         R.indexMassAt I B x ρ c j :=
-  R.queryWeight_le_tsum_mul_indexMassAt I B
-    (fun c ↦ ∑' r, ENNReal.ofReal (‖F c.1 r * (B c.1 c.2 ⊗ₖ (1 : Matrix R.D R.D ℂ))‖ ^ 2))
+  R.queryWeight_le_tsum_mul_indexMassAt I B _
     (fun i _ hσ ↦ krausWeight_le_tsum_index hB hF i hσ) x hρ j
 
 /-- **Summed Kraus weights by total index masses.** -/
@@ -251,8 +250,7 @@ theorem tsum_queryWeight_krausWeight_le_tsum_mul_indexMass (R : QuantumRuntime s
     ∑' j, R.queryWeight I (krausWeight F) x ρ j ≤
       ∑' c, (∑' r, ENNReal.ofReal (‖F c.1 r * (B c.1 c.2 ⊗ₖ (1 : Matrix R.D R.D ℂ))‖ ^ 2)) *
         R.indexMass I B x ρ c :=
-  R.tsum_queryWeight_le_tsum_mul_indexMass I B
-    (fun c ↦ ∑' r, ENNReal.ofReal (‖F c.1 r * (B c.1 c.2 ⊗ₖ (1 : Matrix R.D R.D ℂ))‖ ^ 2))
+  R.tsum_queryWeight_le_tsum_mul_indexMass I B _
     (fun i _ hσ ↦ krausWeight_le_tsum_index hB hF i hσ) x hρ
 
 end L2Operator

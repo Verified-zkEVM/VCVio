@@ -40,9 +40,8 @@ namespace Quantum
 private theorem sub_kronecker_eq {A B C D : Type*} (U V : Matrix A B ℂ)
     (W : Matrix C D ℂ) :
     (U - V) ⊗ₖ W = U ⊗ₖ W - V ⊗ₖ W := by
-  classical
-  ext ⟨a, c⟩ ⟨b, d⟩
-  simp [kroneckerMap_apply, sub_mul]
+  ext
+  simp [sub_mul]
 
 open Classical in
 private theorem sum_union_incidence_le {X : Type} {Ω : Type*} [Fintype Ω]
@@ -50,21 +49,20 @@ private theorem sum_union_incidence_le {X : Type} {Ω : Type*} [Fintype Ω]
     (hS : ∀ x, ∑ ω, (if x ∈ S ω then w ω else 0) ≤ δ)
     (k : ℕ) (z : Fin k → X) :
     ∑ ω, (if ∃ i, z i ∈ S ω then w ω else 0) ≤ k * δ := by
-  classical
   calc
     _ ≤ ∑ ω, ∑ i : Fin k, if z i ∈ S ω then w ω else 0 := by
-      apply Finset.sum_le_sum
-      intro ω _
+      refine Finset.sum_le_sum fun ω _ ↦ ?_
+      have hn (i : Fin k) : 0 ≤ if z i ∈ S ω then w ω else 0 := by
+        have := hw ω
+        positivity
       split_ifs with hh
       · obtain ⟨i, hi⟩ := hh
-        simpa only [hi, ite_true] using
-          (Finset.single_le_sum (f := fun j : Fin k ↦ if z j ∈ S ω then w ω else 0)
-            (fun j _ ↦ by split_ifs <;> first | exact hw ω | exact le_rfl) (Finset.mem_univ i))
-      · exact Finset.sum_nonneg (fun i _ ↦ by split_ifs <;> first | exact hw ω | exact le_rfl)
+        exact (ite_eq_left hi).ge.trans
+          (Finset.single_le_sum (fun j _ ↦ hn j) (Finset.mem_univ i))
+      · exact Finset.sum_nonneg fun i _ ↦ hn i
     _ = ∑ i : Fin k, ∑ ω, if z i ∈ S ω then w ω else 0 := Finset.sum_comm
     _ ≤ ∑ _i : Fin k, δ := Finset.sum_le_sum fun i _ ↦ hS (z i)
     _ = k * δ := by simp
-
 
 section projectors
 
@@ -80,11 +78,7 @@ noncomputable def parallelInputProjector (k : ℕ) (S : Set X) :
 /-- The query-union projector is Hermitian. -/
 theorem parallelInputProjector_conjTranspose (k : ℕ) (S : Set X) :
     (parallelInputProjector (Y := Y) k S)ᴴ = parallelInputProjector k S := by
-  classical
-  simp only [parallelInputProjector, diagonal_conjTranspose]
-  congr 1
-  funext z
-  split_ifs <;> simp_all
+  simp [parallelInputProjector, diagonal_conjTranspose, apply_ite]
 
 variable [Fintype X] [Fintype Y]
 
@@ -92,11 +86,7 @@ variable [Fintype X] [Fintype Y]
 theorem parallelInputProjector_mul_self (k : ℕ) (S : Set X) :
     parallelInputProjector (Y := Y) k S * parallelInputProjector k S =
       parallelInputProjector k S := by
-  classical
-  simp only [parallelInputProjector, diagonal_mul_diagonal]
-  congr 1
-  funext z
-  split_ifs <;> simp_all
+  simp [parallelInputProjector]
 
 open Classical in
 /-- The weight of the query union is the sum of the selected diagonal weights. -/
@@ -104,31 +94,10 @@ theorem re_trace_conj_parallelInputProjector (k : ℕ) (S : Set X)
     (ρ : Matrix (Fin k → X × Y) (Fin k → X × Y) ℂ) :
     (MatrixMap.conj (parallelInputProjector (Y := Y) k S) ρ).trace.re =
       ∑ z, if ∃ i, (z i).1 ∈ S then (ρ z z).re else 0 := by
-  classical
   rw [MatrixMap.conj_apply, parallelInputProjector_conjTranspose]
-  simp only [parallelInputProjector,
-    Matrix.trace, Complex.re_sum]
-  apply Finset.sum_congr rfl
-  intro z _
+  simp only [parallelInputProjector, Matrix.trace, Complex.re_sum]
+  refine Finset.sum_congr rfl fun z _ ↦ ?_
   split_ifs <;> simp_all
-
-open Classical in
-private theorem sum_hit_weight_le (k : ℕ) (z : Fin k → X) {r : ℝ} (hr : 0 ≤ r) :
-    ∑ y : X, (if ∃ i, z i = y then r else 0) ≤ k * r := by
-  classical
-  calc
-    _ ≤ ∑ y : X, ∑ i : Fin k, if z i = y then r else 0 := by
-      apply Finset.sum_le_sum
-      intro y _
-      split_ifs with hy
-      · obtain ⟨i, hi⟩ := hy
-        simpa only [hi, ite_true] using
-          (Finset.single_le_sum (f := fun j : Fin k ↦ if z j = y then r else 0)
-            (fun j _ ↦ by split_ifs <;> positivity) (Finset.mem_univ i))
-      · exact Finset.sum_nonneg (fun i _ ↦ by split_ifs <;> positivity)
-    _ = k * r := by
-      rw [Finset.sum_comm]
-      simp
 
 /-- Summing the query-union weights over all possible single hidden inputs costs at most
 one input trace per slot, including repeated inputs and zero-width tuples. -/
@@ -136,12 +105,11 @@ theorem sum_re_trace_conj_parallelInputProjector_singleton_le (k : ℕ)
     {ρ : Matrix (Fin k → X × Y) (Fin k → X × Y) ℂ} (hρ : ρ.PosSemidef) :
     ∑ y : X, (MatrixMap.conj
       (parallelInputProjector (Y := Y) k {y}) ρ).trace.re ≤ k * ρ.trace.re := by
-  classical
-  simp only [re_trace_conj_parallelInputProjector, Set.mem_singleton_iff]
+  simp only [re_trace_conj_parallelInputProjector]
   rw [Finset.sum_comm, Matrix.trace, Complex.re_sum, Finset.mul_sum]
-  apply Finset.sum_le_sum
-  intro z _
-  exact sum_hit_weight_le k (fun i ↦ (z i).1) (Complex.nonneg_iff.mp hρ.diag_nonneg).1
+  exact Finset.sum_le_sum fun z _ ↦ sum_union_incidence_le (fun _ ↦ (ρ z z).re)
+    (fun _ ↦ (Complex.nonneg_iff.mp hρ.diag_nonneg).1) (fun y ↦ {y}) _ (by simp) k
+    fun i ↦ (z i).1
 
 /-- The singleton-union mass bound retains an arbitrary spectator register, including
 private quantum memory or a classical challenge register. -/
@@ -151,11 +119,9 @@ theorem sum_re_trace_conj_parallelInputProjector_singleton_frame_le
     (hρ : ρ.PosSemidef) :
     ∑ y : X, (MatrixMap.conj (parallelInputProjector (Y := Y) k {y} ⊗ₖ
       (1 : Matrix E E ℂ)) ρ).trace.re ≤ k * ρ.trace.re := by
-  classical
   simp_rw [MatrixMap.trace_conj_kronecker_one_apply]
   exact (sum_re_trace_conj_parallelInputProjector_singleton_le k hρ.traceRight).trans_eq
     (by rw [MatrixMap.trace_traceRight])
-
 
 /-- If every fixed input lies in a sampled disagreement set with weighted incidence at most
 `δ`, a width-`k` query has expected union weight at most `k * δ` times the input trace.
@@ -170,18 +136,12 @@ theorem sum_mul_re_trace_conj_parallelInputProjector_le {Ω : Type*} [Fintype Ω
   classical
   simp only [re_trace_conj_parallelInputProjector, Finset.mul_sum]
   rw [Finset.sum_comm, Matrix.trace, Complex.re_sum, Finset.mul_sum]
-  apply Finset.sum_le_sum
-  intro z _
+  refine Finset.sum_le_sum fun z _ ↦ ?_
   have hz := sum_union_incidence_le w hw S δ
     (fun x ↦ by simpa only [Set.indicator_apply] using hS x) k (fun i ↦ (z i).1)
   have hn : 0 ≤ (ρ z z).re := (Complex.nonneg_iff.mp hρ.diag_nonneg).1
-  calc
-    _ = (∑ ω, if ∃ i, (z i).1 ∈ S ω then w ω else 0) * (ρ z z).re := by
-      rw [Finset.sum_mul]
-      apply Finset.sum_congr rfl
-      intro ω _
-      split_ifs <;> simp
-    _ ≤ _ := mul_le_mul_of_nonneg_right hz hn
+  simpa only [Finset.sum_mul, ite_mul, zero_mul, mul_ite, mul_zero, diag_apply] using
+    mul_le_mul_of_nonneg_right hz hn
 
 /-- The expected query-union mass bound with an arbitrary spectator. A pointwise incidence
 bound `δ = s / card X` gives the usual `k * s / card X` estimate for hidden reprogramming
@@ -194,7 +154,6 @@ theorem sum_mul_re_trace_conj_parallelInputProjector_frame_le
     (hρ : ρ.PosSemidef) :
     ∑ ω, w ω * (MatrixMap.conj (parallelInputProjector (Y := Y) k (S ω) ⊗ₖ
       (1 : Matrix E E ℂ)) ρ).trace.re ≤ k * δ * ρ.trace.re := by
-  classical
   simp_rw [MatrixMap.trace_conj_kronecker_one_apply]
   exact (sum_mul_re_trace_conj_parallelInputProjector_le w hw S δ hS k hρ.traceRight).trans_eq
     (by rw [MatrixMap.trace_traceRight])
@@ -220,8 +179,7 @@ theorem parallelOracleUnitary_sub_eq_mul_projector (H H' : X → Y) (k : ℕ) (S
   · simp [hb]
   · have he : parallelOracleEquiv H k b = parallelOracleEquiv H' k b := by
       ext i <;> simp [h _ (fun hi ↦ hb ⟨i, hi⟩)]
-    simp only [parallelOracleUnitary, basisMatrix, Matrix.of_apply]
-    simp [hb, he]
+    simp [parallelOracleUnitary, basisMatrix, hb, he]
 
 variable {E : Type*} [Fintype E] [DecidableEq E]
 
@@ -235,7 +193,6 @@ theorem re_trace_parallel_disagreement_le (H H' : X → Y) (k : ℕ) (S : Set X)
       (1 : Matrix E E ℂ)) ρ).trace.re ≤
       4 * (MatrixMap.conj (parallelInputProjector (Y := Y) k S ⊗ₖ
         (1 : Matrix E E ℂ)) ρ).trace.re := by
-  classical
   simp_rw [MatrixMap.trace_conj_kronecker_one_apply]
   exact MatrixMap.re_trace_conj_sub_le_of_support _ _ _
     (Matrix.mem_unitaryGroup_iff'.mp (parallelOracleUnitary_mem_unitaryGroup H k))
@@ -257,7 +214,6 @@ theorem rpow_inv_two_parallel_reprogramming_le {C : Type*} [Fintype C]
       (4 * ENNReal.ofReal (MatrixMap.conj
         (parallelInputProjector (Y := Y) k S ⊗ₖ (1 : Matrix E E ℂ)) ρ).trace.re) ^
           (2⁻¹ : ℝ) := by
-  classical
   have hf := MatrixMap.finish_comparison (fun _ : Unit ↦ Φ) (fun _ ↦ hΦ) (fun _ ↦ hT)
     hρ (fun _ ↦ parallelOracleUnitary H k ⊗ₖ (1 : Matrix E E ℂ))
       (fun _ ↦ parallelOracleUnitary H' k ⊗ₖ (1 : Matrix E E ℂ))

@@ -71,12 +71,7 @@ theorem l2_opNorm_truncatedOracle_le_one (t : ℕ) : ‖truncatedOracle X Y t‖
   have hP := l2_opNorm_sizeProjector_le_one (X := X) (Y := Y) t
   have hO : ‖compressedOracle X Y‖ ≤ 1 :=
     l2_opNorm_le_one_of_conjTranspose_mul_self conjTranspose_compressedOracle_mul_self
-  calc ‖truncatedOracle X Y t‖ ≤ ‖sizeProjector X Y t * compressedOracle X Y‖ *
-        ‖sizeProjector X Y t‖ := l2_opNorm_mul _ _
-    _ ≤ ‖sizeProjector X Y t‖ * ‖compressedOracle X Y‖ * ‖sizeProjector X Y t‖ := by
-        gcongr; exact l2_opNorm_mul _ _
-    _ ≤ 1 * 1 * 1 := by gcongr
-    _ = 1 := by ring
+  grw [truncatedOracle, l2_opNorm_mul, l2_opNorm_mul, hP, hO, one_mul, one_mul, hP]
 
 end contraction
 
@@ -96,11 +91,10 @@ theorem l2_opNorm_labelProjector_kronecker_commutator_truncatedOracle_sq_le_six_
           (labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) i ⊗ₖ
             (1 : Matrix E E ℂ))‖ ^ 2 ≤
       6 * (Database.instability π t).toReal := by
-  have hsub : ∀ A B : Matrix ((X × Y) × Database X Y) ((X × Y) × Database X Y) ℂ,
+  have hsub (A B : Matrix ((X × Y) × Database X Y) ((X × Y) × Database X Y) ℂ) :
       A ⊗ₖ (1 : Matrix E E ℂ) - B ⊗ₖ (1 : Matrix E E ℂ) = (A - B) ⊗ₖ (1 : Matrix E E ℂ) := by
-    intro A B
     ext a b
-    simp [kroneckerMap_apply, sub_mul]
+    simp [sub_mul]
   rw [← mul_kronecker_mul, ← mul_kronecker_mul, Matrix.one_mul, hsub]
   exact (pow_le_pow_left₀ (norm_nonneg _) (l2_opNorm_kronecker_one_le _) 2).trans
     (l2_opNorm_labelProjector_commutator_truncatedOracle_sq_le_six_mul π t i)
@@ -138,39 +132,22 @@ theorem sum_norm_labelProjector_mulVec_sq_le_six_mul_sq_sum_sqrt (π : Database 
       6 * (Database.instability π t).toReal *
         (∑ j ∈ Finset.range q, √(∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2)) ^ 2 := by
   set Q := labelProjector (fun m : (X × Y) × Database X Y ↦ π m.2) i ⊗ₖ (1 : Matrix E E ℂ)
-  set c := 6 * (Database.instability π t).toReal with hc
-  have hc₀ : 0 ≤ c := mul_nonneg (by norm_num) ENNReal.toReal_nonneg
-  have hT' : ∀ j < q, ∀ k, ‖T j k‖ ≤ 1 := by
-    intro j hj k
+  set c := 6 * (Database.instability π t).toReal
+  have hc₀ : 0 ≤ c := by positivity
+  have hT' (j : ℕ) (hj : j < q) (k : κ) : ‖T j k‖ ≤ 1 := by
     by_cases hk : k ∈ S
     · rw [hS j hj k hk]
       exact (l2_opNorm_kronecker_one_le _).trans (l2_opNorm_truncatedOracle_le_one t)
     · exact hT j hj k hk
-  have hev := sum_norm_blockDiagonal_mulVec_sq_le_sq_sum_sqrt Q q ψ A T hA hAQ hT' hψ h0
-  refine hev.trans ?_
-  have hterm : ∀ j ∈ Finset.range q,
-      √(∑ k, ‖Q * T j k - T j k * Q‖ ^ 2 * ∑ x, ‖ψ j (x, k)‖ ^ 2) ≤
-        √c * √(∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2) := by
-    intro j hj
-    have hj : j < q := Finset.mem_range.mp hj
-    rw [← Real.sqrt_mul hc₀, Finset.mul_sum]
-    refine Real.sqrt_le_sqrt ?_
-    rw [← Finset.sum_add_sum_compl S]
-    have hzero : ∑ k ∈ Sᶜ, ‖Q * T j k - T j k * Q‖ ^ 2 * ∑ x, ‖ψ j (x, k)‖ ^ 2 = 0 :=
-      Finset.sum_eq_zero fun k hk ↦ by
-        rw [hTQ j hj k (Finset.mem_compl.mp hk), sub_self, norm_zero]
-        ring
-    rw [hzero, add_zero]
-    refine Finset.sum_le_sum fun k hk ↦ ?_
-    rw [hS j hj k hk]
-    exact mul_le_mul_of_nonneg_right
-      (l2_opNorm_labelProjector_kronecker_commutator_truncatedOracle_sq_le_six_mul π t i)
-      (Finset.sum_nonneg fun _ _ ↦ sq_nonneg _)
-  calc _ ≤ (∑ j ∈ Finset.range q, √c * √(∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2)) ^ 2 :=
-        pow_le_pow_left₀ (Finset.sum_nonneg fun _ _ ↦ Real.sqrt_nonneg _)
-          (Finset.sum_le_sum hterm) 2
-    _ = c * (∑ j ∈ Finset.range q, √(∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2)) ^ 2 := by
-        rw [← Finset.mul_sum, mul_pow, Real.sq_sqrt hc₀]
+  refine (sum_norm_blockDiagonal_mulVec_sq_le_sq_sum_sqrt Q q ψ A T hA hAQ hT' hψ h0).trans ?_
+  rw [← Real.sq_sqrt hc₀, ← mul_pow, Finset.mul_sum]
+  gcongr with j hj
+  have hj : j < q := Finset.mem_range.mp hj
+  rw [← Real.sqrt_mul hc₀, Finset.mul_sum, ← Finset.sum_subset S.subset_univ fun k _ hk ↦ by
+    rw [hTQ j hj k hk, sub_self, norm_zero, zero_pow two_ne_zero, zero_mul]]
+  gcongr with k hk
+  rw [hS j hj k hk]
+  exact l2_opNorm_labelProjector_kronecker_commutator_truncatedOracle_sq_le_six_mul π t i
 
 /-- **Database events of a query computation, by the total query mass.** Under the hypotheses of
 `Quantum.sum_norm_labelProjector_mulVec_sq_le_six_mul_sq_sum_sqrt`, the squared projected mass
@@ -200,23 +177,15 @@ theorem sum_norm_labelProjector_mulVec_sq_le_six_mul_mul_sum (π : Database X Y 
           ψ q) a‖ ^ 2 ≤
       6 * q * (Database.instability π t).toReal *
         ∑ j ∈ Finset.range q, ∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2 := by
-  have h := sum_norm_labelProjector_mulVec_sq_le_six_mul_sq_sum_sqrt π t i S q ψ A T hA hAQ hS hT
-    hTQ hψ h0
   have hcs : (∑ j ∈ Finset.range q, √(∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2)) ^ 2 ≤
       q * ∑ j ∈ Finset.range q, ∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2 := by
-    have := sq_sum_le_card_mul_sum_sq (s := Finset.range q)
-      (f := fun j ↦ √(∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2))
-    simp only [Finset.card_range] at this
-    refine this.trans_eq ?_
-    congr 1
-    refine Finset.sum_congr rfl fun j _ ↦ Real.sq_sqrt ?_
-    exact Finset.sum_nonneg fun _ _ ↦ Finset.sum_nonneg fun _ _ ↦ sq_nonneg _
-  have hc₀ : 0 ≤ 6 * (Database.instability π t).toReal :=
-    mul_nonneg (by norm_num) ENNReal.toReal_nonneg
-  calc _ ≤ _ := h
-    _ ≤ 6 * (Database.instability π t).toReal *
-          (q * ∑ j ∈ Finset.range q, ∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2) :=
-        mul_le_mul_of_nonneg_left hcs hc₀
+    refine sq_sum_le_card_mul_sum_sq.trans_eq ?_
+    rw [Finset.card_range]
+    exact congrArg _ (Finset.sum_congr rfl fun j _ ↦ Real.sq_sqrt (by positivity))
+  refine (sum_norm_labelProjector_mulVec_sq_le_six_mul_sq_sum_sqrt π t i S q ψ A T hA hAQ hS hT
+    hTQ hψ h0).trans ?_
+  calc _ ≤ 6 * (Database.instability π t).toReal *
+          (q * ∑ j ∈ Finset.range q, ∑ k ∈ S, ∑ x, ‖ψ j (x, k)‖ ^ 2) := by gcongr
     _ = _ := by ring
 
 end event

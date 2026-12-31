@@ -41,17 +41,19 @@ theorem filledCheck_eq_compressedCheckProjector (log : QueryLog ((Fin k × X) �
   rw [filledCheck, compressDatabases_eq_flat, partialCheck_eq_checkProjector,
     compressedCheckProjector, submatrix_mul_equiv, submatrix_mul_equiv]
 
+/-- Table flattening preserves the norm distance between the filled and partial checks. -/
+private theorem norm_filledCheck_sub_partialCheck (log : QueryLog ((Fin k × X) →ₒ Y)) :
+    ‖filledCheck log - partialCheck log‖ =
+      ‖compressedCheckProjector log - checkProjector Y log‖ := by
+  rw [filledCheck_eq_compressedCheckProjector, partialCheck_eq_checkProjector]
+  exact l2_opNorm_submatrix_equiv (compressedCheckProjector log - checkProjector Y log) _ _
+
 /-- Exact distinct-cell discrepancy for consistent prescriptions over any number of databases. -/
 theorem filled_partial_distance_sq [Nonempty Y] (log : QueryLog ((Fin k × X) →ₒ Y))
     (h : log.Consistent) :
     ‖filledCheck log - partialCheck log‖ ^ 2 =
       1 - (1 - (Fintype.card Y : ℝ)⁻¹) ^ (2 * (loggedCells log).card) := by
-  rw [filledCheck_eq_compressedCheckProjector, partialCheck_eq_checkProjector]
-  change ‖(compressedCheckProjector log - checkProjector Y log).submatrix
-    (Equiv.curry (Fin k) X (Option Y)).symm
-    (Equiv.curry (Fin k) X (Option Y)).symm‖ ^ 2 = _
-  rw [l2_opNorm_submatrix_equiv]
-  exact l2_opNorm_compressedCheckProjector_sub_sq h
+  rw [norm_filledCheck_sub_partialCheck, l2_opNorm_compressedCheckProjector_sub_sq h]
 
 /-- The filled and partial checkers both vanish for conflicting prescriptions. -/
 theorem filled_partial_eq_zero_of_conflict (log : QueryLog ((Fin k × X) →ₒ Y))
@@ -77,15 +79,10 @@ theorem filled_partial_distance [Nonempty Y] (log : QueryLog ((Fin k × X) →�
 theorem filled_partial_distance_le_sqrt [Nonempty Y] (log : QueryLog ((Fin k × X) →ₒ Y)) :
     ‖filledCheck log - partialCheck log‖ ≤
       Real.sqrt (2 * log.length / (Fintype.card Y : ℝ)) := by
-  rw [filledCheck_eq_compressedCheckProjector, partialCheck_eq_checkProjector]
-  change ‖(compressedCheckProjector log - checkProjector Y log).submatrix
-    (Equiv.curry (Fin k) X (Option Y)).symm
-    (Equiv.curry (Fin k) X (Option Y)).symm‖ ≤ _
-  rw [l2_opNorm_submatrix_equiv]
-  apply Real.le_sqrt_of_sq_le
-  exact (l2_opNorm_compressedCheckProjector_sub_sq_le log).trans (by
-    gcongr
-    exact_mod_cast card_loggedCells_le_length log)
+  rw [norm_filledCheck_sub_partialCheck]
+  refine Real.le_sqrt_of_sq_le ((l2_opNorm_compressedCheckProjector_sub_sq_le log).trans ?_)
+  gcongr
+  exact card_loggedCells_le_length log
 
 /-- Two logs around any contraction have discrepancy at most twice the square root
 of their total raw query count divided by the alphabet size. -/
@@ -195,14 +192,10 @@ theorem checkOn_batchLog (W : Finset (Fin k)) (c : OpeningClaim k Cm Msg ℓ Pf)
           D (c.idx i) p.1 = some p.2 := by
     obtain ⟨L, hL⟩ := Option.isSome_iff_exists.mp (hform i hi)
     simp [VectorCommitment.NonadaptiveCheck.checkOn, hL, QueryLog.agreesWith_eq_true_iff]
-  constructor
-  · intro h p hp
-    obtain ⟨i, hi, z, hz, rfl⟩ := (mem_batchLog chk W c p).mp hp
-    exact (hc i hi).mp (h i hi) z hz
-  · intro h i hi
-    apply (hc i hi).mpr
-    intro z hz
-    exact h _ ((mem_batchLog chk W c _).mpr ⟨i, hi, z, hz, rfl⟩)
+  refine ⟨fun h p hp ↦ ?_, fun h i hi ↦ (hc i hi).mpr fun z hz ↦
+    h _ ((mem_batchLog chk W c _).mpr ⟨i, hi, z, hz, rfl⟩)⟩
+  obtain ⟨i, hi, z, hz, rfl⟩ := (mem_batchLog chk W c p).mp hp
+  exact (hc i hi).mp (h i hi) z hz
 
 variable [Fintype X] [DecidableEq X] [Fintype Y]
 
@@ -224,20 +217,16 @@ theorem checkPassProjector_eq_zero_of_malformed (W : Finset (Fin k))
     (hbad : (chk i).log (c.cm i) (c.ans i) (c.pf i) = none) :
     checkPassProjector chk W c.idx c.cm c.ans c.pf = 0 := by
   have hn (D : Fin k → Database X Y) :
-      ¬ ∀ j ∈ W, (chk j).checkOn (D (c.idx j)) (c.cm j) (c.ans j) (c.pf j) = true := by
-    intro h
-    have hh := h i hi
-    simp [VectorCommitment.NonadaptiveCheck.checkOn, hbad] at hh
+      ¬ ∀ j ∈ W, (chk j).checkOn (D (c.idx j)) (c.cm j) (c.ans j) (c.pf j) = true := fun h ↦ by
+    simpa [VectorCommitment.NonadaptiveCheck.checkOn, hbad] using h i hi
   simp [checkPassProjector, hn]
 
 /-- The partial-database batch is a contraction, including malformed claims. -/
 theorem norm_checkPassProjector_le_one (W : Finset (Fin k))
     (c : OpeningClaim k Cm Msg ℓ Pf) :
     ‖checkPassProjector chk W c.idx c.cm c.ans c.pf‖ ≤ 1 := by
-  rw [checkPassProjector, l2_opNorm_diagonal]
-  apply (pi_norm_le_iff_of_nonneg (by norm_num : (0 : ℝ) ≤ 1)).mpr
-  intro D
-  split_ifs <;> norm_num
+  apply IsStarProjection.norm_le
+  exact ⟨Matrix.diagonal_ite_mul_self _, Matrix.conjTranspose_diagonal_ite _⟩
 
 variable [AddCommGroup Y]
 
@@ -263,12 +252,10 @@ theorem filledBatch_partial_distance (W : Finset (Fin k)) (c : OpeningClaim k Cm
       rfl
     rw [he, checkPassProjector_eq_partialCheck chk W c hf]
     exact CompressedReplay.filled_partial_distance_le_sqrt _
-  · obtain ⟨i, hn⟩ := not_forall.mp hf
-    obtain ⟨hi, hn⟩ := not_imp.mp hn
-    have hz : (chk i).log (c.cm i) (c.ans i) (c.pf i) = none := by
-      cases h : (chk i).log (c.cm i) (c.ans i) (c.pf i) <;> simp_all
-    have hp := checkPassProjector_eq_zero_of_malformed chk W c i hi hz
-    rw [filledBatch, hp, Matrix.mul_zero, Matrix.zero_mul, sub_zero, norm_zero]
+  · push Not at hf
+    obtain ⟨i, hi, hn⟩ := hf
+    rw [filledBatch, checkPassProjector_eq_zero_of_malformed chk W c i hi (by simpa using hn),
+      Matrix.mul_zero, Matrix.zero_mul, sub_zero, norm_zero]
     exact Real.sqrt_nonneg _
 
 /-- The discrepancy bound survives an arbitrary finite entangled reference register. -/
@@ -283,14 +270,12 @@ theorem reference_filledBatch_partial_distance (W : Finset (Fin k))
         (filledBatch chk W c - checkPassProjector chk W c.idx c.cm c.ans c.pf) := by
     ext a b
     simp only [Matrix.sub_apply, kroneckerMap_apply, mul_sub]
-  rw [he]
-  have hswap : ∀ M : Matrix (Fin k → Database X Y) (Fin k → Database X Y) ℂ,
+  have hswap (M : Matrix (Fin k → Database X Y) (Fin k → Database X Y) ℂ) :
       (1 : Matrix B B ℂ) ⊗ₖ M = (M ⊗ₖ (1 : Matrix B B ℂ)).submatrix
         (Equiv.prodComm B _) (Equiv.prodComm B _) := by
-    intro M
     ext a b
     exact mul_comm _ _
-  rw [hswap, l2_opNorm_submatrix_equiv]
+  rw [he, hswap, l2_opNorm_submatrix_equiv]
   exact (l2_opNorm_kronecker_one_le _).trans (filledBatch_partial_distance chk W c)
 
 /-- The two batch discrepancy amplitudes cost at most twice the square root of the total
@@ -301,30 +286,12 @@ theorem two_batch_reference_distance_le (c : OpeningClaim k Cm Msg ℓ Pf) (B : 
     Δ c.W + Δ c.Wᶜ ≤ 2 * Real.sqrt
       (((batchLog chk c.W c).length + (batchLog chk c.Wᶜ c).length) /
         (Fintype.card Y : ℝ)) := by
-  let Δ := fun W ↦ ‖(1 : Matrix B B ℂ) ⊗ₖ filledBatch chk W c -
-    (1 : Matrix B B ℂ) ⊗ₖ checkPassProjector chk W c.idx c.cm c.ans c.pf‖
-  have hsq (W) : Δ W ^ 2 ≤ 2 * (batchLog chk W c).length / (Fintype.card Y : ℝ) := by
-    have hh := reference_filledBatch_partial_distance chk W c B
-    have hn : 0 ≤ 2 * (batchLog chk W c).length / (Fintype.card Y : ℝ) := by positivity
-    have hs := Real.sq_sqrt hn
-    change Δ W ≤ _ at hh
-    nlinarith [Real.sqrt_nonneg (2 * (batchLog chk W c).length / (Fintype.card Y : ℝ)),
-      norm_nonneg ((1 : Matrix B B ℂ) ⊗ₖ filledBatch chk W c -
-        (1 : Matrix B B ℂ) ⊗ₖ checkPassProjector chk W c.idx c.cm c.ans c.pf)]
-  have h₁ := hsq c.W
-  have h₂ := hsq c.Wᶜ
-  have hroot := Real.sq_sqrt (show 0 ≤
-    (((batchLog chk c.W c).length + (batchLog chk c.Wᶜ c).length) / (Fintype.card Y : ℝ))
-      by positivity)
-  have he : 2 * (batchLog chk c.W c).length / (Fintype.card Y : ℝ) +
-      2 * (batchLog chk c.Wᶜ c).length / (Fintype.card Y : ℝ) =
-        2 * (((batchLog chk c.W c).length + (batchLog chk c.Wᶜ c).length) /
-          (Fintype.card Y : ℝ)) := by ring
-  dsimp only
-  change Δ c.W + Δ c.Wᶜ ≤ _
-  nlinarith [sq_nonneg (Δ c.W - Δ c.Wᶜ),
-    Real.sqrt_nonneg (((batchLog chk c.W c).length + (batchLog chk c.Wᶜ c).length) /
-      (Fintype.card Y : ℝ))]
+  refine (add_le_add (reference_filledBatch_partial_distance chk c.W c B)
+    (reference_filledBatch_partial_distance chk c.Wᶜ c B)).trans
+      (le_of_pow_le_pow_left₀ two_ne_zero (by positivity) (add_sq_le.trans_eq ?_))
+  rw [mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity),
+    Real.sq_sqrt (by positivity)]
+  ring
 
 omit [Fintype X] [DecidableEq X] [Fintype Y] [AddCommGroup Y] in
 /-- The raw lists in complementary batches are bounded by the total checker budget. -/
@@ -333,13 +300,9 @@ theorem length_two_batches_le (qs : ℕ) (c : OpeningClaim k Cm Msg ℓ Pf)
     (batchLog chk c.W c).length + (batchLog chk c.Wᶜ c).length ≤ q1 chk qs := by
   classical
   rw [length_batchLog, length_batchLog, Finset.sum_add_sum_compl]
-  calc
-    _ ≤ ∑ i, (chk i).qVC (c.ans i).dom.card := by
-      apply Finset.sum_le_sum
-      intro i _
-      cases h : (chk i).log (c.cm i) (c.ans i) (c.pf i) with
-      | none => simp
-      | some L => exact (chk i).length_le _ _ _ _ h
-    _ ≤ q1 chk qs := sum_qVC_le_q1 chk _ hq
+  refine (Finset.sum_le_sum fun i _ ↦ ?_).trans (sum_qVC_le_q1 chk _ hq)
+  cases h : (chk i).log (c.cm i) (c.ans i) (c.pf i) with
+  | none => simp
+  | some L => exact (chk i).length_le _ _ _ _ h
 
 end Quantum

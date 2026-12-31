@@ -63,16 +63,12 @@ theorem markedSearchAdvantage_le_one [Nonempty X] (I : L.Interp)
     (x : QuantumComp L (qromBatchSpec X (ZMod 2)) W A)
     (ρ : SubState A) (guess : (Σ a, W a) → X) :
     markedSearchAdvantage I x ρ guess ≤ 1 := by
-  classical
   rw [markedSearchAdvantage_eq_sum]
   calc
     _ ≤ (Fintype.card X : ℝ≥0∞)⁻¹ * ∑ _y : X, (1 : ℝ≥0∞) := by
       gcongr with y
       exact measure_le_one _ _
-    _ = 1 := by
-      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
-      exact ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-        (ENNReal.natCast_ne_top _)
+    _ = 1 := by simp [ENNReal.inv_mul_cancel]
 
 /-- Parallel marked search under a total round budget `q` and total point budget `Q`.
 The points add the widths along each adaptive branch; no maximum width is required.
@@ -84,23 +80,14 @@ theorem markedSearchAdvantage_le_of_isPointBound [Nonempty X] (I : L.Interp)
     (ρ : SubState A) (guess : (Σ a, W a) → X) :
     markedSearchAdvantage I x ρ guess ≤ min 1
       (ENNReal.ofReal ((1 + 2 * Real.sqrt ((q : ℝ) * Q)) ^ 2) / Fintype.card X) := by
-  apply le_min (markedSearchAdvantage_le_one I x ρ guess)
-  rw [markedSearchAdvantage_eq_sum]
-  have hsum : ∑ y, (parallelOracleRuntime (markedFunction y)).evalDistMap I x ρ
-      (fun p ↦ guess p = y) {True} ≤
-        ENNReal.ofReal ((1 + 2 * Real.sqrt ((q : ℝ) * Q)) ^ 2) := by
-    have h := sum_mul_evalDistMap_mem_parallel_le_of_isPointBound I
-      (0 : X → ZMod 2) markedFunction (fun _ : X ↦ (1 : ℝ)) (fun _ ↦ by norm_num)
-      (fun y ↦ {y}) (fun y z hz ↦ by
-        simp only [Set.mem_singleton_iff] at hz
-        simp [markedFunction, hz])
-      1 (by norm_num) (fun z ↦ by simp [Set.indicator]) hq hQ ρ guess
-    simpa only [ENNReal.ofReal_one, one_mul, Set.mem_singleton_iff] using h
-  calc
-    _ ≤ (Fintype.card X : ℝ≥0∞)⁻¹ *
-        ENNReal.ofReal ((1 + 2 * Real.sqrt ((q : ℝ) * Q)) ^ 2) :=
-      mul_le_mul le_rfl hsum bot_le bot_le
-    _ = _ := by rw [div_eq_mul_inv, mul_comm]
+  refine le_min (markedSearchAdvantage_le_one I x ρ guess) ?_
+  have h := sum_mul_evalDistMap_mem_parallel_le_of_isPointBound I
+    (0 : X → ZMod 2) markedFunction (fun _ : X ↦ (1 : ℝ)) (fun _ ↦ zero_le_one)
+    (fun y ↦ {y}) (fun _ _ hz ↦ ite_eq_right hz) 1 zero_le_one
+    (fun z ↦ by simp [Set.indicator]) hq hQ ρ guess
+  rw [markedSearchAdvantage_eq_sum, ENNReal.div_eq_inv_mul]
+  gcongr
+  simpa only [ENNReal.ofReal_one, one_mul, Set.mem_singleton_iff] using h
 
 /-- Parallel search for a uniformly hidden marked input after at most `q` rounds of width
 at most `k`. The initial state, local operations and guessing rule are independent of the mark.
@@ -113,8 +100,8 @@ theorem markedSearchAdvantage_le [Nonempty X] (I : L.Interp)
       (ENNReal.ofReal ((1 + 2 * (q : ℝ) * Real.sqrt k) ^ 2) / Fintype.card X) := by
   have h := markedSearchAdvantage_le_of_isPointBound I hq (hq.isPointBound hk) ρ guess
   have hsqrt : Real.sqrt ((q : ℝ) * ((k * q : ℕ) : ℝ)) = (q : ℝ) * Real.sqrt k := by
-    rw [Nat.cast_mul, show (q : ℝ) * ((k : ℝ) * q) = (q : ℝ) ^ 2 * k by ring,
-      Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (Nat.cast_nonneg _)]
+    rw [Nat.cast_mul, mul_left_comm, mul_comm, Real.sqrt_mul (mul_self_nonneg _),
+      Real.sqrt_mul_self (Nat.cast_nonneg _)]
   simpa only [hsqrt, mul_assoc] using h
 
 end Quantum

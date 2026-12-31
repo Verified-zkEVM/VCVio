@@ -74,11 +74,9 @@ theorem historyValid_of_portSupportCheck_bind {H : Type z}
   | pure A y => exact cert
   | primBind A o cont ih =>
     rw [QuantumComp.primBind_bind] at cert
-    change ∀ b, localOK o b → _ at cert
     exact fun b hb => ih b _ (cert b hb)
   | queryBind A i E e cont ih =>
     rw [QuantumComp.queryBind_bind] at cert
-    change allowed i ∧ ∀ r, replyOK i r → _ at cert
     exact fun r hr => ih r _ (cert.2 r hr)
 
 variable {localOK replyOK} {allowed allowed' : spec.Port → Prop} {A : QReg}
@@ -116,7 +114,6 @@ theorem PortSupport.stopMass_eq_zero (hx : PortSupport localOK replyOK allowed x
     (hs : ∀ i h, allowed i → stop i h = false) (h : H)
     {ρ : Matrix (A × D) (A × D) ℂ} (hρ : ρ.PosSemidef) :
     stopMass lh qh stop D ls qs x h ρ = 0 := by
-  classical
   induction hx generalizing h with
   | pure y =>
     rw [stopMass, historyEventMass, stopBeforeQuery_pure, runWithHistory_pure_eq,
@@ -126,18 +123,15 @@ theorem PortSupport.stopMass_eq_zero (hx : PortSupport localOK replyOK allowed x
   | primBind o k _ ih =>
     rw [stopMass, historyEventMass, stopBeforeQuery_primBind, runWithHistory_primBind,
       DSubInstrument.branchWeight_bind _ _ _ (fun b => acceptedTrace_tsum b.2.2.isRight) hρ]
-    apply tsum_eq_zero_iff.mpr
-    intro b
+    refine tsum_eq_zero_iff.mpr fun b => ?_
     by_cases hb : localOK o b
     · exact ih b hb _ ((ls o h).posSemidef_branch_apply b hρ)
     · simp [hl o b h hb, DSubInstrument.branchWeight_eq_tsum, acceptedTrace]
   | queryBind i E e k hi _ ih =>
     rw [stopMass, historyEventMass, runWithHistory_stopBeforeQuery_queryBind,
-      ite_eq_right (by simp only [hs i h hi, Bool.false_eq_true, not_false_eq_true]),
-      DSubInstrument.branchWeight_bind _ _ _
-        (fun b => acceptedTrace_tsum b.2.2.isRight) hρ]
-    apply tsum_eq_zero_iff.mpr
-    intro r
+      ite_eq_right (by simp [hs i h hi]),
+      DSubInstrument.branchWeight_bind _ _ _ (fun b => acceptedTrace_tsum b.2.2.isRight) hρ]
+    refine tsum_eq_zero_iff.mpr fun r => ?_
     by_cases hr : replyOK i r
     · exact ih r hr _ ((qs i E e h).posSemidef_branch_apply r hρ)
     · simp [hq i E e r h hr, DSubInstrument.branchWeight_eq_tsum, acceptedTrace]

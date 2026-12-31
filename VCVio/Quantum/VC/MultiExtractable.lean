@@ -143,8 +143,7 @@ theorem QuantumRuntime.outcomeMeasure_run_forgetReg {L : LocalSig.{u, v}}
     DSubInstrument.outcomeMeasure_apply _ _ hs]
   simp only [DSubInstrument.outcomeMeasure_ret, smul_apply, Measure.dirac_apply' _ hs',
     smul_eq_mul, DSubInstrument.matrix_post]
-  refine ((QuantumComp₂.leafEquiv B α).tsum_eq _).symm.trans (tsum_congr fun a ↦ ?_)
-  rfl
+  exact ((QuantumComp₂.leafEquiv B α).tsum_eq _).symm
 
 /-- A challenger experiment is the sum over the actual dependent post-adversary substates. -/
 theorem evalDistMap_experiment_true_eq_tsum {spec : QuantumOracleSpec.{u₁, v₁}} {A : QReg}
@@ -158,13 +157,9 @@ theorem evalDistMap_experiment_true_eq_tsum {spec : QuantumOracleSpec.{u₁, v�
   let _ : MeasurableSpace (Σ u, W u) := ⊤
   have hS : MeasurableSet (Sigma.snd ⁻¹' {true} : Set (Σ _ : QReg, Bool)) :=
     MeasurableSpace.measurableSet_top
-  have h₁ : R.evalDistMap .instruments (experiment x chal) ρ Sigma.snd {true} =
-      (R.run .instruments (experiment x chal)).outcomeMeasure (ρ.prod R.init)
-        (Sigma.snd ⁻¹' {true}) := by
-    rw [QuantumRuntime.evalDistMap_apply _ _ _ _ _ (measurableSet_singleton true),
-      DSubInstrument.outcomeMeasure_apply _ _ hS]
-    rfl
-  rw [h₁, run_experiment, DSubInstrument.outcomeMeasure_bind, Measure.sum_apply _ hS]
+  rw [QuantumRuntime.evalDistMap_apply _ _ _ _ _ (measurableSet_singleton true)]
+  refine (DSubInstrument.outcomeMeasure_apply _ (ρ.prod R.init) hS).symm.trans ?_
+  rw [run_experiment, DSubInstrument.outcomeMeasure_bind, Measure.sum_apply _ hS]
   simp only [QuantumRuntime.outcomeMeasure_run_forgetReg R _ _ _ (measurableSet_singleton true)
     hS]
   rfl
@@ -181,21 +176,14 @@ theorem run₂_bind_record (f : QuantumComp₂ L spec A B α)
     (g : α → QuantumComp₂ L spec B C β) (a : α) (b : β) :
     (R.run₂ I (f.bind fun a ↦ (g a).map (fun b ↦ (a, b)))).branch (a, b) =
       (R.run₂ I (g a)).branch b ∘ₗ (R.run₂ I f).branch a := by
-  classical
   ext ρ : 1
-  rw [run₂_bind, DSubInstrument.branch_bind_apply]
-  simp only [run₂_map, SubInstrument.map_eq_bind_pure, DSubInstrument.branch_bind_apply]
-  rw [tsum_eq_single a]
-  · rw [tsum_eq_single b]
-    · simp
-    · intro b' hb
-      rw [SubInstrument.branch_pure_of_ne (by simp [Ne.symm hb]), LinearMap.zero_apply]
-  · intro a' ha
-    have hz : ∀ b' : β,
-        (SubInstrument.pure (a', b') :
-          SubInstrument (C × R.D) (C × R.D) (α × β)).branch (a, b) = 0 :=
-      fun _ ↦ SubInstrument.branch_pure_of_ne (by simp [Ne.symm ha])
-    simp only [hz, LinearMap.zero_apply, tsum_zero]
+  simp only [run₂_bind, run₂_map, SubInstrument.map_eq_bind_pure, DSubInstrument.branch_bind_apply]
+  rw [tsum_eq_single a fun a' ha ↦ (tsum_congr fun b' ↦ by
+      rw [SubInstrument.branch_pure_of_ne (by simp [Ne.symm ha]), LinearMap.zero_apply]).trans
+        tsum_zero,
+    tsum_eq_single b fun b' hb ↦ by
+      rw [SubInstrument.branch_pure_of_ne (by simp [Ne.symm hb]), LinearMap.zero_apply]]
+  simp
 
 /-- Forgetting the first recorded outcome recovers ordinary sequencing. -/
 theorem bind_record_map_snd (f : QuantumComp₂ L spec A B α)
@@ -564,28 +552,22 @@ theorem readComDefect_trace_le_four (Env : QReg) (c : Fin k × X)
       (extractUnitary_mem_unitaryGroup ME code))
   have hJ : ∑ a, (J a)ᴴ * J a = 1 := E.read_kraus_complete _ c
   have hF : ∑ a, (J a * U)ᴴ * (J a * U) = 1 := by
-    calc
-      _ = Uᴴ * (∑ a, (J a)ᴴ * J a) * U := by
-        simp only [conjTranspose_mul, Matrix.mul_sum, Matrix.sum_mul, Matrix.mul_assoc]
-      _ = 1 := by rw [hJ, Matrix.mul_one, hU]
+    simp only [conjTranspose_mul, Matrix.mul_assoc]
+    simp only [← Matrix.mul_assoc (J _)ᴴ, ← Matrix.mul_sum, ← Matrix.sum_mul, hJ,
+      Matrix.one_mul, hU]
   have hG : ∑ a, (U * J a)ᴴ * (U * J a) = 1 := by
     simpa only [conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc Uᴴ U,
       hU, Matrix.one_mul] using hJ
   exact MatrixMap.sum_trace_conj_sub_le_four (fun a ↦ J a * U) (fun a ↦ U * J a) hF hG ρ.posSemidef
 
 /-- Both commutation defects are at most four for every total call budget. -/
-theorem comBound_four : ComBound.{v, w} E ME code (fun _ ↦ 4) := by
-  constructor
-  · intro i t A Env α x ρ _
-    exact (tsum_le_tsum fun a ↦ comDefect_trace_le_four E ME code Env i
-      ((E.mixedExtractRuntime ME code).jointPost₂ .instruments x ρ a)).trans
-      (tsum_weighted_trace_le _
-        (QuantumRuntime.tsum_jointPost₂_trace_le_one _ _ x ρ) 4)
-  · intro t A Env α x ρ c _
-    exact (tsum_le_tsum fun a ↦ readComDefect_trace_le_four E ME code Env (c a)
-      ((E.mixedExtractRuntime ME code).jointPost₂ .instruments x ρ a)).trans
-      (tsum_weighted_trace_le _
-        (QuantumRuntime.tsum_jointPost₂_trace_le_one _ _ x ρ) 4)
+theorem comBound_four : ComBound.{v, w} E ME code (fun _ ↦ 4) :=
+  ⟨fun i _ _ Env _ x ρ _ ↦
+    (tsum_le_tsum fun _ ↦ comDefect_trace_le_four E ME code Env i _).trans
+      (tsum_weighted_trace_le _ (QuantumRuntime.tsum_jointPost₂_trace_le_one _ _ x ρ) 4),
+    fun _ _ Env _ x ρ c _ ↦
+      (tsum_le_tsum fun a ↦ readComDefect_trace_le_four E ME code Env (c a) _).trans
+        (tsum_weighted_trace_le _ (QuantumRuntime.tsum_jointPost₂_trace_le_one _ _ x ρ) 4)⟩
 
 end commute
 
@@ -677,16 +659,14 @@ theorem lossless_runClassicalChecked {α : Type} (B : QReg) (j : Fin k)
   | pure a => exact QuantumComp₂.lossless_pure _
   | query_bind t f ih =>
     rw [runClassicalChecked_query_bind]
-    apply QuantumComp₂.lossless_bind
+    refine QuantumComp₂.lossless_bind ?_ ?_
     · cases t with
       | inl n =>
         exact QuantumComp₂.lossless_bind (QComp.lossless_coinImpl n) fun _ ↦
           QuantumComp₂.lossless_pure _
       | inr t => exact lossless_checkedRead B j t
-    · intro a
-      cases a with
-      | none => exact QuantumComp₂.lossless_pure _
-      | some y => exact ih y
+    · rintro (_ | y)
+      exacts [QuantumComp₂.lossless_pure _, ih y]
 
 /-- A read restores the trivial public factor around the runtime's read-port step. -/
 theorem run₂_checkedRead_eq (R : QuantumRuntime (mixedExtSpec k X Y Cm Z))
@@ -747,19 +727,15 @@ theorem run₂_checkedRead_rom [AddCommGroup Y] (H : Fin k → X → Y)
     (B : QReg) (j : Fin k) (t : X) :
     ((romVCOracle k X Y H).mixedExtractRuntime ME code).run₂ .instruments
       (checkedRead B j t) = SubInstrument.pure (some (H j t)) := by
-  apply DSubInstrument.ext
-  funext a
+  refine DSubInstrument.ext (funext fun a ↦ ?_)
   rw [branch_run₂_checkedRead]
   change MatrixMap.conj ((1 : Matrix B B ℂ) ⊗ₖ
     (if a = some (H j t) then (1 : Matrix Unit Unit ℂ) else 0)) = _
-  by_cases h : a = some (H j t)
-  · subst a
-    simp only [ite_true, one_kronecker_one, MatrixMap.conj_one]
-    erw [SubInstrument.branch_pure_self]
-    rfl
-  · simp only [ite_eq_right h, kronecker_zero, MatrixMap.conj_zero]
-    erw [SubInstrument.branch_pure_of_ne h]
-    rfl
+  split_ifs with h
+  · rw [one_kronecker_one, MatrixMap.conj_one, h]
+    exact (SubInstrument.branch_pure_self _).symm
+  · rw [kronecker_zero, MatrixMap.conj_zero]
+    exact (SubInstrument.branch_pure_of_ne h).symm
 
 /-- Against a real function, the complete joint checked law is the ordinary classical run
 with its result wrapped in `some`. Uniform coins and the residual workspace are retained. -/
@@ -772,7 +748,7 @@ theorem runClassicalChecked_rom [AddCommGroup Y] {α : Type} (H : Fin k → X �
         (QComp.coinImpl (mixedExtSpec k X Y Cm Z) B +
           (⟨fun t ↦ QuantumComp₂.pure (H j t)⟩ :
             QueryImpl (X →ₒ Y) (QComp (mixedExtSpec k X Y Cm Z) B B))))).map some := by
-  dsimp only
+  intro R
   induction p using OracleComp.inductionOn with
   | pure a => simp
   | query_bind t f ih =>
@@ -780,21 +756,14 @@ theorem runClassicalChecked_rom [AddCommGroup Y] {α : Type} (H : Fin k → X �
       QuantumRuntime.run₂_bind, QuantumRuntime.run₂_bind]
     cases t with
     | inl n =>
-      change (((romVCOracle k X Y H).mixedExtractRuntime ME code).run₂ .instruments
-        ((QComp.coinImpl (mixedExtSpec k X Y Cm Z) B n).map some)).bind _ = _
+      change (R.run₂ .instruments ((QComp.coinImpl _ B n).map some)).bind _ = _
       simp only [QuantumRuntime.run₂_map, SubInstrument.map_eq_bind_pure,
         DSubInstrument.bind_assoc, SubInstrument.pure_bind]
-      congr 1
-      funext y
-      exact ih y
+      exact congrArg _ (funext ih)
     | inr t =>
-      change (((romVCOracle k X Y H).mixedExtractRuntime ME code).run₂ .instruments
-        (checkedRead B j t)).bind _ = _
-      rw [run₂_checkedRead_rom]
-      change _ = SubInstrument.map some
-        ((((romVCOracle k X Y H).mixedExtractRuntime ME code).run₂ .instruments
-          (QuantumComp₂.pure (H j t))).bind _)
-      rw [QuantumRuntime.run₂_pure]
+      change (R.run₂ .instruments (checkedRead B j t)).bind _ =
+        SubInstrument.map some ((R.run₂ .instruments (QuantumComp₂.pure (H j t))).bind _)
+      rw [run₂_checkedRead_rom, QuantumRuntime.run₂_pure]
       erw [SubInstrument.pure_bind, SubInstrument.pure_bind]
       exact ih (H j t)
 
@@ -820,6 +789,20 @@ noncomputable def extractQuery (code : TpDCode k Dm Z) (B : QReg) (tic : TpIC k 
 variable [∀ i, DecidableEq (Dm i)] (E : VCOracle k X Y) (ME : MultiExtractor k Cm Dm E.S)
   (code : TpDCode k Dm Z) (B : QReg)
 
+omit [∀ i, DecidableEq (Dm i)] in
+/-- The block of the extraction port at an input `|tic, 0⟩`. -/
+private theorem block_extractPort (tic tic' : TpIC k Cm) (z : Z) :
+    (E.withExtract ME code).coherent.block () ⟨.inr (), ((tic', z) : TpIC k Cm × Z)⟩
+        ⟨.inr (), ((tic, 0) : TpIC k Cm × Z)⟩ =
+      (diagonal fun d ↦ if tic' = tic ∧ code.enc ⟨tic.1, ME.extract tic d⟩ = z then 1 else 0 :
+        Matrix E.S E.S ℂ) := by
+  ext d d'
+  rw [EmulatedOracle.block_apply]
+  refine (EmulatedOracle.coherent_U_apply_self _ (Sum.inr ()) _ _ _ _).trans
+    ((extractUnitary_apply ME code _ _ _ _ d d').trans (.trans ?_ (diagonal_apply ..).symm))
+  rw [zero_add]
+  grind
+
 /-- **Extraction is the measurement of `MultiExtract(tic, ·)`**: the branch of `extractQuery` at
 `some tdm` is the Kraus map of `1_B ⊗ Π_tdm`. This is the reading of extraction used in game G0
 of Lemma 9.3 of ePrint 2025/2166 (p. 59). -/
@@ -827,39 +810,21 @@ theorem run₂_extractQuery_branch (tic : TpIC k Cm) (tdm : TpDLen k Dm tic.1) :
     ((E.withExtract ME code).coherent.toRuntime.run₂ .instruments
       (extractQuery code B tic)).branch (some tdm) =
       MatrixMap.conj ((1 : Matrix B B ℂ) ⊗ₖ extractProj ME tic tdm) := by
-  rw [extractQuery, EmulatedOracle.branch_run₂_callBasis]
-  rw [Finset.sum_eq_single (⟨.inr (), ((tic, code.enc ⟨tic.1, tdm⟩) : TpIC k Cm × Z)⟩ :
-    Σ i, extIn k X Y Cm Z i)]
-  · simp only [readExtract, TpDCode.decodeAt_enc, ↓reduceIte]
-    congr 2
-    ext d d'
-    rw [EmulatedOracle.block_apply]
-    refine (EmulatedOracle.coherent_U_apply_self _ (Sum.inr ()) _ _ _ _).trans ?_
-    refine (extractUnitary_apply ME code _ _ _ _ d d').trans ?_
-    unfold extractProj
-    by_cases hd : d = d'
-    · subst hd
-      refine Eq.trans ?_ (diagonal_apply_eq _ d).symm
-      by_cases ht : ME.extract tic d = tdm
-      · exact (ite_eq_left ⟨rfl, by rw [zero_add, ht], rfl⟩).trans (ite_eq_left ht).symm
-      · refine (ite_eq_right fun h ↦ ht ?_).trans (ite_eq_right ht).symm
-        exact (code.enc_mk_inj.mp (h.2.1.trans (zero_add _))).symm
-    · exact (ite_eq_right fun h ↦ hd h.2.2).trans (diagonal_apply_ne _ hd).symm
+  rw [extractQuery, EmulatedOracle.branch_run₂_callBasis,
+    Finset.sum_eq_single (⟨.inr (), ((tic, code.enc ⟨tic.1, tdm⟩) : TpIC k Cm × Z)⟩ :
+      Σ i, extIn k X Y Cm Z i)]
+  · rw [block_extractPort]
+    simp only [readExtract, TpDCode.decodeAt_enc, ↓reduceIte, true_and, code.enc_mk_inj]
+    rfl
   · rintro ⟨_ | _, m⟩ _ hne
     · simp only [readExtract, reduceCtorEq, ↓reduceIte]
     · obtain ⟨tic', z⟩ := m
       split_ifs with h
-      · have hz : code.enc ⟨tic.1, tdm⟩ = z := code.decodeAt_eq_some_iff.mp h
-        have ht : tic' ≠ tic := fun ht ↦ hne (by subst ht hz; rfl)
-        have hb : (E.withExtract ME code).coherent.block ()
-            ⟨.inr (), ((tic', z) : TpIC k Cm × Z)⟩
-            ⟨.inr (), ((tic, 0) : TpIC k Cm × Z)⟩ = 0 := by
-          ext d d'
-          rw [EmulatedOracle.block_apply]
-          refine (EmulatedOracle.coherent_U_apply_self _ (Sum.inr ()) _ _ _ _).trans ?_
-          refine (extractUnitary_apply ME code _ _ _ _ d d').trans ?_
-          simp [ht]
-        rw [hb, kronecker_zero, MatrixMap.conj_zero]
+      · obtain rfl := code.decodeAt_eq_some_iff.mp h
+        have ht : tic' ≠ tic := fun ht ↦ hne (by rw [ht])
+        rw [block_extractPort]
+        simp only [ht, false_and, ↓reduceIte, diagonal_zero]
+        exact (congrArg MatrixMap.conj (kronecker_zero _)).trans MatrixMap.conj_zero
       · rfl
   · simp
 
@@ -870,22 +835,17 @@ theorem run₂_extractQuery_branch_none (tic : TpIC k Cm) :
       (extractQuery code B tic)).branch none = 0 := by
   classical
   rw [extractQuery, EmulatedOracle.branch_run₂_callBasis]
-  refine Finset.sum_eq_zero fun o _ ↦ ?_
-  split_ifs with h
-  · have hb : (E.withExtract ME code).coherent.block () o
-        ⟨.inr (), ((tic, 0) : TpIC k Cm × Z)⟩ = 0 := by
-      ext d d'
+  refine Finset.sum_eq_zero fun o _ ↦ ite_eq_right_iff.mpr fun h ↦ ?_
+  have hb : (E.withExtract ME code).coherent.block () o
+      ⟨.inr (), ((tic, 0) : TpIC k Cm × Z)⟩ = 0 := by
+    obtain ⟨_ | _, m⟩ := o
+    · ext d d'
       rw [EmulatedOracle.block_apply]
-      obtain ⟨_ | _, m⟩ := o
-      · exact EmulatedOracle.coherent_U_apply_of_ne _ Sum.inl_ne_inr _ _ _ _
-      · obtain ⟨tic', z⟩ := m
-        refine (EmulatedOracle.coherent_U_apply_self _ (Sum.inr ()) _ _ _ _).trans ?_
-        refine (extractUnitary_apply ME code _ _ _ _ d d').trans ?_
-        refine (ite_eq_right ?_).trans rfl
-        rintro ⟨rfl, rfl, -⟩
-        simp [readExtract] at h
-    rw [hb, kronecker_zero, MatrixMap.conj_zero]
-  · rfl
+      exact EmulatedOracle.coherent_U_apply_of_ne _ Sum.inl_ne_inr _ _ _ _
+    · refine (block_extractPort E ME code tic m.1 m.2).trans
+        (diagonal_eq_zero.mpr (funext fun d ↦ ite_eq_right fun h' ↦ ?_))
+      simp [readExtract, ← h'.2] at h
+  rw [hb, kronecker_zero, MatrixMap.conj_zero]
 
 end calls
 
@@ -1046,26 +1006,30 @@ theorem offlineFinish_accept [DecidableEq Msg] [∀ i, DecidableEq (Pf i)] (hk :
   simp [offlineFinish]
 
 omit [AddGroup Z] in
+/-- The mismatch branch vanishes if no accepted and decoded transcript is within its opening
+budget. -/
+private theorem run₂_offlineFinish_eq_zero [DecidableEq Msg] [∀ i, DecidableEq (Pf i)]
+    (R : QuantumRuntime (mixedExtSpec k X Y Cm Z))
+    (hk : 1 ≤ k) (qs : ℕ) (c : OpeningClaim k Cm Msg ℓ Pf) (B : QReg)
+    (r : Bool × Option (TpDLen k (DmOf ℓ Msg Td) (TupleLen.full hk)) × Bool)
+    (hr : ∀ tdm, r = (true, some tdm, true) → ¬ ∑ i, (c.ans i).dom.card ≤ qs) :
+    (R.run₂ .instruments (offlineFinish VC (Z := Z) hk qs c B r)).branch true = 0 := by
+  obtain ⟨a, _ | tdm, b⟩ := r
+  · simp [offlineFinish]
+  · ext ρ : 1
+    rw [offlineFinish, QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply]
+    refine (tsum_congr fun pf ↦ ?_).trans tsum_zero
+    cases a <;> cases b <;> simp_all
+
+omit [AddGroup Z] in
 /-- The mismatch branch vanishes unless both checks accept and extraction decodes. -/
 theorem run₂_offlineFinish_reject [DecidableEq Msg] [∀ i, DecidableEq (Pf i)]
     (R : QuantumRuntime (mixedExtSpec k X Y Cm Z))
     (hk : 1 ≤ k) (qs : ℕ) (c : OpeningClaim k Cm Msg ℓ Pf) (B : QReg)
     (r : Bool × Option (TpDLen k (DmOf ℓ Msg Td) (TupleLen.full hk)) × Bool)
     (hr : ¬ ∃ tdm, r = (true, some tdm, true)) :
-    (R.run₂ .instruments (offlineFinish VC (Z := Z) hk qs c B r)).branch true = 0 := by
-  rcases r with ⟨a, v, b⟩
-  cases v with
-  | none =>
-    simp only [offlineFinish, QuantumRuntime.run₂_pure,
-      SubInstrument.branch_pure_of_ne (by decide : true ≠ false)]
-  | some tdm =>
-    have hb : a = false ∨ b = false := by cases a <;> cases b <;> simp_all
-    ext ρ : 1
-    rw [offlineFinish, QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply]
-    simp only [LinearMap.zero_apply]
-    refine (tsum_congr fun pf ↦ ?_).trans tsum_zero
-    rcases hb with rfl | rfl <;>
-      simp [QuantumRuntime.run₂_pure]
+    (R.run₂ .instruments (offlineFinish VC (Z := Z) hk qs c B r)).branch true = 0 :=
+  run₂_offlineFinish_eq_zero VC R hk qs c B r fun tdm h ↦ (hr ⟨tdm, h⟩).elim
 
 omit [AddGroup Z] in
 /-- The finishing mismatch branch vanishes when the claim exceeds its opening budget. -/
@@ -1074,18 +1038,8 @@ theorem run₂_offlineFinish_over_budget [DecidableEq Msg] [∀ i, DecidableEq (
     (hk : 1 ≤ k) (qs : ℕ) (c : OpeningClaim k Cm Msg ℓ Pf) (B : QReg)
     (hq : ¬ ∑ i, (c.ans i).dom.card ≤ qs)
     (r : Bool × Option (TpDLen k (DmOf ℓ Msg Td) (TupleLen.full hk)) × Bool) :
-    (R.run₂ .instruments (offlineFinish VC (Z := Z) hk qs c B r)).branch true = 0 := by
-  rcases r with ⟨a, v, b⟩
-  cases v with
-  | none =>
-    simp only [offlineFinish, QuantumRuntime.run₂_pure,
-      SubInstrument.branch_pure_of_ne (by decide : true ≠ false)]
-  | some tdm =>
-    ext ρ : 1
-    rw [offlineFinish, QuantumRuntime.run₂_bind, DSubInstrument.branch_bind_apply]
-    simp only [LinearMap.zero_apply]
-    refine (tsum_congr fun pf ↦ ?_).trans tsum_zero
-    simp [hq, QuantumRuntime.run₂_pure]
+    (R.run₂ .instruments (offlineFinish VC (Z := Z) hk qs c B r)).branch true = 0 :=
+  run₂_offlineFinish_eq_zero VC R hk qs c B r fun _ _ ↦ hq
 
 /-- The actual P4 challenger is the retained prefix followed by its opening/mismatch decision.
 This is an equality of programs, including rejected checks and decoding failure. -/
@@ -1133,16 +1087,9 @@ theorem run₂_offlineChecks (R : QuantumRuntime (mixedExtSpec k X Y Cm Z))
         (R.run₂ .instruments (QuantumComp.liftOrdinary
           (extractQuery code B (TpIC.full hk c.idx c.cm)))).branch tdm) ∘ₗ
       (R.run₂ .instruments (QComp.allIn c.W fun i ↦
-        checkAt VC B i (c.idx i) (c.cm i) (c.ans i) (c.pf i))).branch b₁ := by
-  let checks := fun W ↦ QComp.allIn W fun i ↦
-    checkAt (Z := Z) VC B i (c.idx i) (c.cm i) (c.ans i) (c.pf i)
-  let extract : QComp (mixedExtSpec k X Y Cm Z) B B _ :=
-    QuantumComp.liftOrdinary (extractQuery code B (TpIC.full hk c.idx c.cm))
-  have h₁ := R.run₂_bind_record .instruments (checks c.W)
-    (fun _ ↦ extract.bind fun d ↦ (checks c.Wᶜ).map (fun b ↦ (d, b))) b₁ (tdm, b₂)
-  have h₂ := R.run₂_bind_record .instruments extract (fun _ ↦ checks c.Wᶜ) tdm b₂
-  exact h₁.trans
-    (congrArg (fun F ↦ F ∘ₗ (R.run₂ .instruments (checks c.W)).branch b₁) h₂)
+        checkAt VC B i (c.idx i) (c.cm i) (c.ans i) (c.pf i))).branch b₁ :=
+  (R.run₂_bind_record .instruments _ (fun _ ↦ _) b₁ (tdm, b₂)).trans
+    (congrArg (· ∘ₗ _) (R.run₂_bind_record .instruments _ (fun _ ↦ _) tdm b₂))
 
 /-- The retained event branch executes the finishing program on its particular transcript. -/
 theorem run₂_offlineInstrument [DecidableEq Msg] [∀ i, DecidableEq (Pf i)]
@@ -1163,30 +1110,17 @@ theorem offlineChallenger_weight_eq_retained [DecidableEq Msg] [∀ i, Decidable
       ∑' tdm, ENNReal.ofReal (((R.run₂ .instruments
         (offlineInstrument VC code hk qs c B)).branch ((true, some tdm, true), true))
           ρ.matrix).trace.re := by
-  classical
+  have hg : Function.Injective
+      fun tdm : TpDLen k (DmOf ℓ Msg Td) (TupleLen.full hk) ↦ (true, some tdm, true) :=
+    fun a b h ↦ by simpa using h
   rw [offlineChallenger_eq_bind_offlineChecks VC code, QuantumRuntime.run₂_bind]
   erw [DSubInstrument.outcomeMeasure_bind,
     Measure.sum_apply _ (measurableSet_singleton true)]
   simp only [DSubInstrument.outcomeMeasure_apply_singleton]
-  let f := fun r ↦ ENNReal.ofReal (((R.run₂ .instruments
-    (offlineFinish VC (Z := Z) hk qs c B r)).branch true)
-      (((R.run₂ .instruments (offlineChecks VC code hk c B)).branch r) ρ.matrix)).trace.re
-  let g := fun tdm : TpDLen k (DmOf ℓ Msg Td) (TupleLen.full hk) ↦ (true, some tdm, true)
-  have hg : Function.Injective g := by
-    intro a b h
-    exact Option.some.inj (congrArg (fun r ↦ r.2.1) h)
-  have hs : Function.support f ⊆ Set.range g := by
-    intro r hr
-    by_contra hn
-    have hz := run₂_offlineFinish_reject VC R hk qs c B r (by
-      simpa only [Set.mem_range, g, eq_comm] using hn)
-    exact hr (by simp [f, hz])
-  change (∑' r, f r) = _
-  rw [← hg.tsum_eq hs]
-  apply tsum_congr
-  intro tdm
-  rw [run₂_offlineInstrument]
-  rfl
+  refine Eq.trans (hg.tsum_eq fun r hr ↦ ?_).symm
+    (tsum_congr fun tdm ↦ by rw [run₂_offlineInstrument]; rfl)
+  by_contra hn
+  exact hr (by simp [run₂_offlineFinish_reject VC R hk qs c B r fun ⟨tdm, h⟩ ↦ hn ⟨tdm, h.symm⟩])
 
 /-- A rejected retained transcript has zero mismatch-event branch. -/
 theorem run₂_offlineInstrument_reject [DecidableEq Msg] [∀ i, DecidableEq (Pf i)]
@@ -1378,10 +1312,8 @@ theorem OnlineIndistinguishable.mono
     (h : OnlineIndistinguishable.{v, w} E ME code κ) (hκ : κ ≤ κ') :
     OnlineIndistinguishable.{v, w} E ME code κ' := by
   intro Yr Cell _ _ _ _ bot U hU t wVC wME wRec A W x f ρ hx h₁ h₂ h₃
-  have hle : κ t wVC wME wRec ^ (2⁻¹ : ℝ) ≤ κ' t wVC wME wRec ^ (2⁻¹ : ℝ) :=
-    ENNReal.rpow_le_rpow (hκ t wVC wME wRec) (by norm_num)
-  obtain ⟨h₄, h₅⟩ := h Yr Cell bot U hU t wVC wME wRec x f ρ hx h₁ h₂ h₃
-  exact ⟨h₄.trans (add_le_add le_rfl hle), h₅.trans (add_le_add le_rfl hle)⟩
+  refine (h Yr Cell bot U hU t wVC wME wRec x f ρ hx h₁ h₂ h₃).imp (·.trans ?_) (·.trans ?_) <;>
+    gcongr <;> exact hκ t wVC wME wRec
 
 end online
 

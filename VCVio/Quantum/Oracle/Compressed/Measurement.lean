@@ -57,13 +57,8 @@ family of Kraus operators. -/
 theorem sum_one_kronecker_single_conjTranspose_mul_self :
     ∑ D : Database X Y, ((1 : Matrix M M ℂ) ⊗ₖ Matrix.single D D (1 : ℂ))ᴴ *
       ((1 : Matrix M M ℂ) ⊗ₖ Matrix.single D D (1 : ℂ)) = 1 := by
-  have h (D : Database X Y) :
-      ((1 : Matrix M M ℂ) ⊗ₖ Matrix.single D D (1 : ℂ))ᴴ *
-        ((1 : Matrix M M ℂ) ⊗ₖ Matrix.single D D (1 : ℂ)) =
-      (1 : Matrix M M ℂ) ⊗ₖ Matrix.single D D (1 : ℂ) := by
-    rw [conjTranspose_kronecker, conjTranspose_one, Matrix.conjTranspose_single, star_one,
-      ← mul_kronecker_mul, Matrix.one_mul, Matrix.single_mul_single_same, mul_one]
-  rw [Finset.sum_congr rfl fun D _ ↦ h D]
+  simp only [conjTranspose_kronecker, conjTranspose_one, Matrix.conjTranspose_single, star_one,
+    ← mul_kronecker_mul, Matrix.single_mul_single_same, mul_one]
   ext ⟨m, D⟩ ⟨m', D'⟩
   by_cases hm : m = m' <;>
     simp [Matrix.sum_apply, Matrix.one_apply, Matrix.single_apply, ite_and, hm]
