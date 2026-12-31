@@ -6,9 +6,11 @@ Authors: Quang Dao
 
 module
 public import VCVio.CryptoFoundations.Rewinding.ThresholdFinder
+public import VCVio.CryptoFoundations.Rewinding.SelectedTree
 public import VCVio.CryptoFoundations.Rewinding.FinderBridge
 public import VCVio.CryptoFoundations.Rewinding.FixedTape
 meta import VCVio.CryptoFoundations.Rewinding.ThresholdFinder
+meta import VCVio.CryptoFoundations.Rewinding.SelectedTree
 
 /-!
 # Threshold extraction regressions
@@ -23,9 +25,10 @@ tree of accepting challenges exists, so it is never extracted and the scaled bou
 `ε ≤ κ + (1 − κ) p` holds with equality. This is checked for one round on the explicit pool and
 for the computable `thresholdFinder`, with its sampler-derived challenge pools, on two rounds of
 four challenges, where an acceptance function that accepts everything is always extracted with
-exactly four calls. On these two rounds, the sum of the per-round errors bounds the threshold
-error. A consumer instantiates the tree-finder contract and transfers it to frozen
-reruns.
+exactly four calls. The selected-tree program is checked on the same two acceptance functions
+over all choices of challenges and remaining draws. On these two rounds, the sum of the
+per-round errors bounds the threshold error. A consumer instantiates the tree-finder contract
+and transfers it to frozen reruns.
 -/
 
 public section
@@ -34,6 +37,14 @@ open OracleComp OracleSpec Rewinding
 open scoped ENNReal
 
 namespace VCVioTest.ThresholdFinder
+
+example (C : Type) [SampleableType C] [DecidableEq C] [Fintype C] :
+    (challengePool C).toFinset.card = (challengePool C).length := by
+  simp
+
+example (C : Type) [SampleableType C] [DecidableEq C] [Fintype C] :
+    (challengePool C).length ≤ Fintype.card C := by
+  grind
 
 /-! ## One round on an explicit pool -/
 
@@ -195,6 +206,62 @@ def twoRoundsCheck : IO Unit := do
     throw <| IO.userError "threshold finder: the guessing prover was extracted"
 
 run_cmd liftM twoRoundsCheck
+
+/-- Check every possible challenge and every allowed draw without replacement. -/
+def allSelectedRuns {α : Type} (test : α → Bool) :
+    PFunctor.FreeM (challengeInterface fourChallenges).withDraw α → Bool
+  | .pure x => test x
+  | .liftBind (.inl _) next => decide (∀ b : Fin 4, allSelectedRuns test (next b) = true)
+  | .liftBind (.inr q) next =>
+    decide (∀ b : q.2.val, allSelectedRuns test (next b) = true)
+
+/-- The selected-tree program passes the same success and cost checks on both provers. -/
+def selectedTreeCheck : IO Unit := do
+  unless allSelectedRuns (fun z => z.1.isSome && z.2 == 4)
+      (findChallenges fourChallenges twoBranches acceptAll) do
+    throw <| IO.userError "selected tree: expected success in four leaf visits"
+  unless allSelectedRuns (fun z => !z.1.isSome)
+      (findChallenges fourChallenges twoBranches guessZero) do
+    throw <| IO.userError "selected tree: the guessing prover was extracted"
+
+run_cmd liftM selectedTreeCheck
+
+/-- Average a rational observation at each draw. Counting paths equally would
+overweight attempts that drew more children before stopping. -/
+def observedMass {P : PFunctor.{0, 0}} {X : Type} (answers : ∀ a, Fintype (P.B a))
+    (event : Bool → ℕ → Bool) : P.FreeM (Option X × ℕ) → Rat
+  | .pure z => if event z.1.isSome z.2 then 1 else 0
+  | .liftBind a next =>
+    let _ := answers a
+    (∑ b, observedMass answers event (next b)) / Fintype.card (P.B a)
+
+/-- Check the mass of an individual outcome in both implementations. -/
+def checkOutcome {n : ℕ} (C : Fin n → Type)
+    [∀ i, Fintype (C i)] [∀ i, SampleableType (C i)] [∀ i, DecidableEq (C i)]
+    (k : Fin n → ℕ) (f : ((i : Fin n) → C i) → Bool)
+    (ok : Bool) (calls : ℕ) (ordered selected : Rat) : IO Unit := do
+  let event := fun b t => b == ok && t == calls
+  let x := observedMass (P := unifSpec.toPFunctor)
+    (fun j => inferInstanceAs (Fintype (Fin (j + 1))))
+    event (runFinder (thresholdFinder C k) f)
+  let answers : ∀ a, Fintype ((challengeInterface C).withDraw.B a)
+    | .inl i => inferInstanceAs (Fintype (C i))
+    | .inr q => inferInstanceAs (Fintype q.2.val)
+  let y := observedMass answers event (findChallenges C k f)
+  unless x == ordered && y == selected do
+    throw <| IO.userError s!"unexpected mass for {(ok, calls)} in ordered {x} or selected {y}"
+
+run_cmd liftM do
+  checkOutcome challenges branching accepts false 1 (1 / 3) (1 / 3)
+  checkOutcome challenges branching accepts true 2 (1 / 3) (1 / 3)
+  checkOutcome challenges branching accepts true 3 (1 / 3) (1 / 3)
+  checkOutcome challenges branching onlyZero false 3 (1 / 3) (1 / 3)
+  checkOutcome challenges (fun _ => 4) (fun _ => true) false 3 1 1
+  checkOutcome (n := 0) (fun _ => Fin 2) (fun _ => 1) (fun _ => false) false 1 1 1
+  checkOutcome (n := 2) (fun i => Fin (i.val + 2)) (fun _ => 1) (fun _ => true) true 1 1 1
+  -- A zero threshold stops before the first child only in the ordered implementation.
+  checkOutcome challenges (fun _ => 0) (fun _ => false) true 0 1 0
+  checkOutcome challenges (fun _ => 0) (fun _ => false) false 1 0 1
 
 /-! ## A consumer of the contract -/
 

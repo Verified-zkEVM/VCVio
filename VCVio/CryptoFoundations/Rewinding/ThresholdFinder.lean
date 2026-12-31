@@ -5,7 +5,7 @@ Authors: Quang Dao
 -/
 
 module
-public import VCVio.CryptoFoundations.Rewinding.ThresholdAnalysis
+public import VCVio.CryptoFoundations.Rewinding.FinderObservation
 public import VCVio.CryptoFoundations.Rewinding.FinderBridge
 
 /-!
@@ -71,7 +71,8 @@ theorem expectedCalls_thresholdFinder {n : ℕ} (C : Fin n → Type)
     expectedCalls (runFinder (thresholdFinder C k) f) ≤ ∏ i, (k i : ℝ≥0∞) :=
   expectedCalls_thresholdFinderWithPools n C k (fun i => challengePool (C i)) f
 
-/-! ## Success probability induction -/
+
+/-! ## Success under uniform challenges -/
 
 /-- The affine success estimate for the explicit recursive threshold finder: the acceptance rate
 is at most `κ + (1 − κ) p` for the threshold error `κ` and success probability `p`, the sharper
@@ -81,67 +82,8 @@ theorem thresholdFinder_success_scaled {n : ℕ} (C : Fin n → Type)
     (k : Fin n → ℕ) (hk : ∀ i, 1 ≤ k i ∧ k i ≤ Fintype.card (C i))
     (f : ((i : Fin n) → C i) → Bool) :
     acceptRate f ≤ thresholdError C k + (1 - thresholdError C k) *
-      Pr{let z ← runFinder (thresholdFinder C k) f}[z.1.isSome] := by
-  induction n with
-  | zero =>
-    have hrun : runFinder (thresholdFinder C k) f =
-        pure (if f (fun i => Fin.elim0 i) then some (VecTree.empty C k) else none, 1) := by
-      rw [thresholdFinder, runFinder, simulateQ_counted_thresholdFinderWithPools,
-        thresholdProgram]
-      simp [counted_apply]
-    rw [hrun]
-    have he : (default : (i : Fin 0) → C i) = (fun i => Fin.elim0 i) := Subsingleton.elim _ _
-    cases hf : f (fun i => Fin.elim0 i) with
-    | false => simp [thresholdError, acceptRate, he, hf]
-    | true =>
-      have hcard : ({c ∈ ({fun i => Fin.elim0 i} : Finset ((i : Fin 0) → C i)) |
-          f c = true}).card ≤ 1 := (Finset.card_filter_le _ _).trans (by simp)
-      simpa [thresholdError, acceptRate, he, hf] using hcard
-  | succ n ih =>
-    let tail := fun c : C 0 =>
-      runFinder (thresholdFinder (fun i : Fin n => C i.succ) (fun i => k i.succ))
-        (fun q => f (Fin.cons c q))
-    let p := fun c : C 0 => Pr{let z ← tail c}[z.1.isSome]
-    let child := fun c : C 0 =>
-      (fun z => (z.1.map (fun t => (c, t)), z.2)) <$>
-        runFinder (thresholdFinder (fun i : Fin n => C i.succ) (fun i => k i.succ))
-          (fun q => f (Fin.cons c q))
-    let node := (thresholdChildren (fun j => StateT.lift (ProbComp.uniformFin j))
-      (chargedChild child) (k 0) (challengePool (C 0))).run 0
-    have hlaw : runFinder (thresholdFinder C k) f =
-        (fun z => (z.1.bind assembleChildren, z.2)) <$> node :=
-      runFinder_thresholdFinderWithPools_succ n C k _ f
-    have hprob : Pr{let z ← runFinder (thresholdFinder C k) f}[z.1.isSome] =
-        Pr{let z ← node}[z.1.isSome] := by
-      rw [hlaw]
-      apply prEvent_assembleChildren
-      exact length_thresholdChildren_run ProbComp.uniformFin (chargedChild child)
-        (k 0) (challengePool (C 0)) 0
-    have hstep := thresholdChildren_success_scaled child (k 0) (challengePool (C 0)) (hk 0).1
-    simp only [sum_challengePool, length_challengePool, child, prEvent_map,
-      Option.isSome_map] at hstep
-    let a : ℝ≥0∞ := ((k 0 - 1 : ℕ) : ℝ≥0∞) / Fintype.card (C 0)
-    let b := thresholdError (fun i : Fin n => C i.succ) (fun i => k i.succ)
-    have htail : ∀ c : C 0, acceptRate (fun q => f (Fin.cons c q)) ≤
-        b + (1 - b) * p c := by
-      intro c
-      exact ih _ _ (fun i => hk i.succ) _
-    rw [hprob, thresholdError_cons C k (hk 0).1 (hk 0).2]
-    apply affine_error_compose (thresholdError_ratio_le_one (hk 0).1 (hk 0).2)
-      (thresholdError_le_one _ _)
-    calc
-      acceptRate f = (∑ c : C 0, acceptRate (fun q => f (Fin.cons c q))) /
-          Fintype.card (C 0) := acceptRate_cons f
-      _ ≤ (∑ c : C 0, (b + (1 - b) * p c)) / Fintype.card (C 0) :=
-        by
-          apply ENNReal.div_le_div_right
-          exact Finset.sum_le_sum (fun c _ => htail c)
-      _ = b + (1 - b) * ((∑ c : C 0, p c) / Fintype.card (C 0)) :=
-        ENNReal.average_affine _ _ _
-      _ ≤ b + (1 - b) * (a + (1 - a) * Pr{let z ← node}[z.1.isSome]) :=
-        by
-          apply add_le_add le_rfl
-          exact mul_le_mul' le_rfl hstep
+      Pr{let z ← runFinder (thresholdFinder C k) f}[z.1.isSome] :=
+  (thresholdFinder_bounds C k (fun i => (hk i).1) f).1
 
 /-! ## Tree-finder contract -/
 
@@ -155,6 +97,6 @@ theorem isTreeFinder_thresholdFinder {n : ℕ} (C : Fin n → Type)
   one_le i := (hk i).1
   sound := thresholdFinder_sound C k
   success := thresholdFinder_success_scaled C k hk
-  cost := expectedCalls_thresholdFinder C k
+  cost f := (thresholdFinder_bounds C k (fun i => (hk i).1) f).2
 
 end Rewinding
