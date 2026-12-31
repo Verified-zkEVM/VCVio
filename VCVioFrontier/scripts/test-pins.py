@@ -32,16 +32,22 @@ class FrontierPins(unittest.TestCase):
         lakefile.write_text("/- require «cslib-frontier» /- nested -/ -/\nrequire PolyFun from git\n")
         PINS["check_root"](self.root)
         for requirement in ('«cslib-frontier»', '"cslib-community" / "cslib-frontier"',
-                            'PolyFunFrontier', 'VCVioFrontier'):
+                            'PolyFunFrontier', 'VCVioFrontier', 'foxglove', 'VCVioFoxglove',
+                            'foxglove from git "https://github.com/NethermindEth/Foxglove.git" @',
+                            '«iris-lean»', '"leanprover-community" / "iris-lean"',
+                            'iris from git "https://example.org/fork" / "Iris" @'):
             with self.subTest(requirement=requirement):
                 lakefile.write_text(f"require /- comment -/\n {requirement} from git\n")
                 with self.assertRaisesRegex(SystemExit, "optional dependency"):
                     PINS["check_root"](self.root)
 
     def test_stale_root_manifest(self):
-        (self.root / "lake-manifest.json").write_text('{"packages":[{"name":"«cslib-frontier»"}]}')
-        with self.assertRaisesRegex(SystemExit, "unexpectedly resolves"):
-            PINS["check_root"](self.root)
+        for name in ("«cslib-frontier»", "foxglove", "«iris-lean»", "iris", "VCVioFoxglove"):
+            with self.subTest(name=name):
+                (self.root / "lake-manifest.json").write_text(
+                    json.dumps({"packages": [self.core, {"name": name}]}))
+                with self.assertRaisesRegex(SystemExit, "unexpectedly resolves"):
+                    PINS["check_root"](self.root)
 
     def test_interop_inherits_stable_polyfun(self):
         PINS["check_root"](self.root)

@@ -13,6 +13,10 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 PINNED = ("PolyFun", "PolyFunFrontier", "cslib-frontier", "cslib", "mathlib")
 FRONTIER_NAMES = {"VCVioFrontier", "VCVioFrontierExamples", "VCVioFrontierTest", "PolyFunFrontier", "CslibFrontier", "cslib-frontier"}
+# iris-lean's package is `iris`; Foxglove requires it as `iris-lean` from the `Iris` subdirectory.
+FOXGLOVE_NAMES = {"VCVioFoxglove", "VCVioFoxgloveExamples", "VCVioFoxgloveTest", "foxglove", "Foxglove",
+                  "iris-lean", "iris", "Iris", "IrisStepIndex", "IrisTest"}
+OPTIONAL_NAMES = FRONTIER_NAMES | FOXGLOVE_NAMES
 sys.path.insert(0, str(ROOT.parent / "scripts"))
 from lean_source_tokens import token_matches
 
@@ -26,15 +30,15 @@ def check_root(root):
     stable = {entry["name"].strip("«»"): entry
               for entry in json.loads((root / "lake-manifest.json").read_text())["packages"]}
     for name in stable:
-        if name in FRONTIER_NAMES:
+        if name in OPTIONAL_NAMES:
             sys.exit(f"stable VCVio unexpectedly resolves {name}")
     for token in token_matches((root / "lakefile.lean").read_text()):
         name = token[0].strip('«»"').removesuffix(".git").rsplit("/", 1)[-1]
-        if name in FRONTIER_NAMES:
+        if name in OPTIONAL_NAMES:
             sys.exit(f"stable VCVio lakefile names the optional dependency {name}")
 
     # Interop requires VCVio by path, so its inherited core PolyFun entry must follow VCVio.
-    # The optional Frontier package resolves its own pins on its own toolchain.
+    # The optional Frontier and Foxglove packages resolve their own lockfiles.
     core = stable.get("PolyFun", {})
     fields = ("type", "url", "subDir", "rev", "inputRev")
     for config in sorted((root / "Interop").glob("*/lakefile.toml")):
