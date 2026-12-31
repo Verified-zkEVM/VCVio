@@ -36,9 +36,7 @@ theorem simulateQ_fin_mOfFn_pure {m : Type u → Type*} [Monad m] [LawfulMonad m
     (impl : QueryImpl spec m) {n : ℕ} (f : Fin n → OracleComp spec α) (g : Fin n → α)
     (hfg : ∀ i, simulateQ impl (f i) = pure (g i)) :
     simulateQ impl (Fin.mOfFn n f) = pure g := by
-  rw [simulateQ_fin_mOfFn]
-  simp_rw [hfg]
-  exact Fin.mOfFn_pure n g
+  simp only [simulateQ_fin_mOfFn, hfg, Fin.mOfFn_pure]
 
 /-- The run of a finite family with fixed answers is the function of the runs. -/
 theorem evalWithAnswerFn_fin_mOfFn (ans : QueryImpl spec Id) {n : ℕ}
