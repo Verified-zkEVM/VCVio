@@ -694,6 +694,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Routing
 public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingLens
 public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
+public import VCVio.OracleComp.QueryTracking.RandomOracle.SharedRouting
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
 public import VCVio.OracleComp.QueryTracking.RandomOracle.StatefulTable

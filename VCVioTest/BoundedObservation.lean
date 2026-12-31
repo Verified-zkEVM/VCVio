@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 
 public import VCVio.CryptoFoundations.PRF.Perfect
+public import VCVio.OracleComp.QueryTracking.RandomOracle.SharedRouting
 public import VCVioTest.ObservationBind
 import VCVio.OracleComp.Constructions.SampleableType.Measure
 import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBind
@@ -19,6 +20,8 @@ import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBind
 
 * `parityPRF` evaluates to two key bits and their parity. Any two of the three values are
   independent, so `adaptiveReader` has advantage `0` although all three values are dependent.
+* `balanced` shows that one physical cell holding both bits can serve any two logical keys
+  through the shared lens. The three projections together violate balance.
 * `skew` is a random table whose law on any fixed pair of cells is within `1/4` of uniform, and
   `adaptiveReader` accepts it with probability `0` instead of `1/2`. A bound on fixed pairs
   therefore gives no equal bound against adaptive programs.
@@ -88,6 +91,90 @@ example (p : PRFScheme.PRFAdversary ℕ Bool) (h : IsQueryBoundP p (·.isRight =
   · simp [Finset.card_eq_zero.1 h]
   · obtain ⟨n, rfl⟩ := Finset.card_eq_one.1 h
     simp [SampleableType.prEvent_uniformSample_eq_singleton_natCard]
+
+/-! ## Sharing one physical cell -/
+
+section
+
+open OracleComp.RandomOracleRouting
+
+private theorem extendMask (m : Fin 3 → Bool) (j : Fin 3) :
+    ∃ u : Bool × Bool, ∀ i, i ≠ j → bit i u = m i := by
+  fin_cases j
+  · exact ⟨(m 1 ^^ m 2, m 1), by
+      intro i hi
+      fin_cases i <;> simp_all [bit]
+      cases m 1 <;> cases m 2 <;> rfl⟩
+  · exact ⟨(m 0, m 0 ^^ m 2), by
+      intro i hi
+      fin_cases i <;> simp_all [bit]⟩
+  · exact ⟨(m 0, m 1), by intro i hi; fin_cases i <;> simp_all [bit]⟩
+
+private def translate (u : Bool × Bool) : Equiv.Perm (Bool × Bool) where
+  toFun v := (v.1 ^^ u.1, v.2 ^^ u.2)
+  invFun v := (v.1 ^^ u.1, v.2 ^^ u.2)
+  left_inv v := by simp
+  right_inv v := by simp
+
+private theorem linear : ∀ i u v, bit i (translate u v) = (bit i v ^^ bit i u) := by decide
+
+/-- Any assignment on two keys can be translated into any other assignment. -/
+theorem balanced : Balanced 2 (fun _ => ()) bit := by
+  intro s hs x y b
+  obtain ⟨j, hj⟩ : ∃ j, j ∉ s := by
+    by_contra! h
+    have hfull : s = Finset.univ := Finset.eq_univ_of_forall h
+    simp [hfull] at hs
+  obtain ⟨u, hu⟩ := extendMask (fun i => if h : i ∈ s then x ⟨i, h⟩ ^^ y ⟨i, h⟩ else false) j
+  refine ⟨translate u, fun v => forall_congr' fun i => imp_congr_right fun _ => ?_⟩
+  rw [linear, hu _ (fun he => hj (he ▸ i.property)), dite_eq_left i.property]
+  change (bit i.val v ^^ (x i ^^ y i)) = y i ↔ bit i.val v = x i
+  generalize bit i.val v = a, x i = d, y i = c
+  cases a <;> cases d <;> cases c <;> decide
+
+/-- The logical transcript agrees even with private sampling and repeated reads. -/
+example {X : Type} (p : OracleComp (unifSpec + (Fin 3 →ₒ Bool)) X)
+    (h : ReadsAtMost (R := fun _ : Fin 3 => Bool) 2 p) :
+    ((view (fun _ => ()) bit <$> ($ᵗ (Unit → Bool × Bool) : ProbComp _)) >>=
+      fun f => fixedTableLoggedRun p f ∅) =ᵈ
+    (($ᵗ (Fin 3 → Bool) : ProbComp _) >>= fun f => fixedTableLoggedRun p f ∅) :=
+  balanced.agreeOnRestrictions.loggedRun h
+
+/-- The two lazy oracles give the same client outputs. -/
+example {X : Type} (p : OracleComp (unifSpec + (Fin 3 →ₒ Bool)) X)
+    (h : ReadsAtMost (R := fun _ : Fin 3 => Bool) 2 p) :
+    (simulateQ (Unit →ₒ Bool × Bool).romImpl
+        (p.mapLens (sharedLens (fun _ => ()) bit))).run' ∅ =ᵈ
+      (simulateQ (Fin 3 →ₒ Bool).romImpl p).run' ∅ :=
+  balanced.evalDistEq_run'_shared p h
+
+/-- A two-bit key suffices for perfect bounded observation of this three-cell table. -/
+@[expose] def sharedParityPRF : PRFScheme (Unit → Bool × Bool) (Fin 3) Bool where
+  keygen := $ᵗ (Unit → Bool × Bool)
+  eval := view (fun _ => ()) bit
+
+example (p : PRFScheme.PRFAdversary (Fin 3) Bool)
+    (h : ReadsAtMost (R := fun _ : Fin 3 => Bool) 2 p) : sharedParityPRF.prfAdvantage p = 0 :=
+  (sharedParityPRF.agreeOnRestrictions_iff_prfAdvantage_eq_zero 2).mp
+    balanced.agreeOnRestrictions p h
+
+example : sharedParityPRF.prfAdvantage adaptiveReader = 0 :=
+  (sharedParityPRF.agreeOnRestrictions_iff_prfAdvantage_eq_zero 2).mp
+    balanced.agreeOnRestrictions _ ObservationBindTest.twoKeys
+
+/-- All three projections cannot be balanced at once. -/
+example : ¬ Balanced 3 (fun _ => ()) bit := by
+  intro h
+  obtain ⟨e, he⟩ := h Finset.univ (by decide) (fun _ => false) (fun _ => true) ()
+  have he' := (he (false, false)).mpr (by decide)
+  have bad : ∀ u, ¬ ∀ i : (Finset.univ : Finset (Fin 3)), bit i.val u = true := by decide
+  exact bad (e (false, false)) (fun i => he' i rfl)
+
+/-- All three fields together satisfy parity. Exactly four of eight ideal tables do. -/
+example : (∀ u, bit 2 u = (bit 0 u ^^ bit 1 u)) ∧
+    (Finset.univ.filter (fun f : Fin 3 → Bool => f 2 = (f 0 ^^ f 1))).card = 4 := by decide
+
+end
 
 /-! ## Small distance on fixed pairs, large distance for an adaptive reader -/
 

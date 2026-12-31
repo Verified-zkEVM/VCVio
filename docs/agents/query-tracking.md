@@ -464,6 +464,19 @@ give the same bound for adaptive programs. In
 cells has total variation distance at most `1/4` from uniform, and a program that chooses its second
 cell from the first answer reaches `1/2`.
 
+### Sharing physical replies
+
+`OracleComp.RandomOracleRouting.sharedLens` sends logical request `a` to
+`address a` and extracts `field a` from the reply. To check a layout, consider all
+projections **together** at each physical address.
+`OracleComp.RandomOracleRouting.balanced_iff_agreeOnRestrictions` proves that the
+per-address permutation test is necessary and sufficient under finite uniform sampling.
+`OracleComp.RandomOracleRouting.Balanced.evalDistEq_run'_shared` then compares the
+client outputs under the two lazy oracles, each started with an empty cache.
+The physical and logical logs can differ. For example, a pair of bits and their parity
+can serve any two distinct logical reads from one cell. All three reads reveal the parity
+constraint.
+
 ## Input Routing and Domain Separation
 
 [`RandomOracle/Routing.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/Routing.lean)
