@@ -369,8 +369,9 @@ time, so a failed root can be retried independently.
 
 `HashSig` and `Examples` import the SHAKE-128s proofs, and a standard hosted runner has not
 completed their replay. A manual run with `replay_shake128s=true` adds both jobs. A failure
-in either job does not fail the run. The separate `VCVioFrontier` workflow accepts
-`replay_frontier=true` on a manual run to replay the production root on its own toolchain.
+in either job does not fail the run. On a manual run of the
+[VCVioFrontier workflow](.github/workflows/frontier.yml), set `replay_frontier=true` to
+replay the production root on its own toolchain.
 These optional replays record elapsed seconds, peak resident memory in KiB and exit status
 in the job summary.
 
