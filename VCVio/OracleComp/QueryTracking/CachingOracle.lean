@@ -47,6 +47,8 @@ caller updates on hits and misses. `QueryImpl.withCachingTraceAppend` (in
 
 * `QueryImpl.withCaching_run_some`, `QueryImpl.withCaching_run_none`: one step of
   `so.withCaching` on a cache hit and on a cache miss.
+* `QueryImpl.withCaching_run_of_mem_support`: after a step on `t`, a second step on `t` is
+  answered from the cache and returns the same answer and cache.
 * `QueryImpl.withCaching_run_eq_cacheQuery`: every possible outcome of one step records its
   answer at the queried input and leaves every other cache entry unchanged.
 * `cachingOracle.simulateQ_run_simulateQ`: answering the misses of `cachingOracle` with a handler
@@ -266,6 +268,14 @@ lemma withCaching_run_caches [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m
     rw [withCaching_run_none so ht, support_map] at hz
     obtain ⟨v, _, rfl⟩ := hz
     exact QueryCache.cacheQuery_self cache₀ t v
+
+/-- A second `withCaching` step on `t` is answered from the cache: from the final cache of any
+possible outcome `z` of a step on `t`, a step on `t` returns `z` without calling `so`. -/
+lemma withCaching_run_of_mem_support [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
+    (so : QueryImpl spec m) {t : spec.Domain} {cache₀ : QueryCache spec}
+    {z : spec.Range t × QueryCache spec} (hz : z ∈ support ((so.withCaching t).run cache₀)) :
+    (so.withCaching t).run z.2 = pure z :=
+  withCaching_run_some so (withCaching_run_caches so t cache₀ z hz)
 
 /-- Every possible outcome of a `withCaching` step on `t` records its answer at `t` and leaves
 every other entry of the cache unchanged. -/

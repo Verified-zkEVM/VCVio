@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 public import VCVio.EvalDist.ProbabilityNotation
 public import VCVio.OracleComp.EvalDist.Measure
+public import VCVio.OracleComp.Coercions.SubSpec.Measure
 public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import PolyFun.Control.Monad.Measure.OptionT
 public import VCVio.EvalDist.Defs.Measure.Core
@@ -104,5 +105,33 @@ example (g : ℝ → ENNReal) (hg : AEMeasurable g (gaussianReal 0 1)) :
   rw [FreeM.lintegral_evalDist_liftBind (P := GaussianSpec) () _ hcont
     (by simpa only [hroot] using hg)]
   simp only [evalDist_pure, gaussian_toMeasure, lintegral_dirac]
+
+section FoldTags
+
+open OracleSpec
+variable {ι : Type*} (I : OracleSpec.{_, 0} ι)
+
+private def foldTags : PFunctor.Lens (I + I).toPFunctor I.toPFunctor where
+  toFunA := Sum.elim id id
+  toFunB
+    | .inl _ => id
+    | .inr _ => id
+
+-- Both tags have the same answer law for each query. The laws can vary with the query.
+example [AnswerMeasure I] {α : Type} [MeasurableSpace α] (x : OracleComp (I + I) α) :
+    𝒟[x.mapLens (foldTags I)] = 𝒟[x] := by
+  apply evalDist_mapLens_of_evalDistEq
+  intro u
+  let : MeasurableSpace ((I + I).Range u) := ⊤
+  apply EvalDistEq.of_evalDist_eq
+  rw [mapLens_liftM_query]
+  rcases u with t | t
+  all_goals
+    let : MeasurableSpace (I.Range t) := ⊤
+    change 𝒟[id <$> (liftM (I.query t) : OracleComp I (I.Range t))] = _
+    rw [id_map, evalDist_liftM_query (spec := I) t, evalDist_liftM_query]
+    rfl
+
+end FoldTags
 
 end VCVioTest.MeasureIntegration

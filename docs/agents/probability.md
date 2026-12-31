@@ -708,6 +708,24 @@ constant-continuation laws.
 | `$ xs` | `uniformSelect` | `OptionT ProbComp β` | `[HasUniformSelect cont β]` |
 | `$! xs` | `uniformSelect!` | `ProbComp β` | `[HasUniformSelect! cont β]` |
 
+### Sampling passing positions
+
+For a fixed set of passing positions, import
+[`SampleableType.Subset`](../../VCVio/OracleComp/Constructions/SampleableType/Subset.lean).
+`SampleableType.prEvent_uniformSample_subset` counts passing subsets of a given size.
+`SampleableType.prEvent_uniformSample_pi_mem` gives the corresponding probability for
+independent draws. To reuse a bound on those draws, apply
+`SampleableType.prEvent_uniformSample_subset_le_pi` first. Its `_bind` form covers a
+passing set chosen by a preceding computation, even on an infinite history type.
+
+For a finite history followed by independent sampling, use
+[`SpotCheck`](../../VCVio/OracleComp/Constructions/SpotCheck.lean).
+`distinct_pass_eq_hasse` gives the probability that a uniform subset of size `k` passes.
+`iid_pass_image` gives the joint probability that `t` independent draws pass and visit
+exactly `k` distinct indices. The latter counts the surjections from draws to visited
+positions. [The four-position example](../../Examples/SpotCheck.lean) shows why
+averaging the passing fraction before taking a power gives the wrong answer.
+
 ### SampleableType instances
 
 Available for: `Bool`, `Fin n` (for `[NeZero n]`), `ZMod n`, `BitVec n`, `α × β` (from components), `Vector α n`, `Fin n → α`, `Matrix`.

@@ -384,7 +384,7 @@ lemma idealPoint_run_of_mem_support {P : Puzzle n S L Salt} {ℓ : Labels n m S 
       rw [idealPoint_of_legitLabel_eq_some h, StateT.run_pure, hz]
   | none => by
       rw [idealPoint_of_legitLabel_eq_none h] at hz ⊢
-      exact QueryImpl.withCaching_run_some _ (QueryImpl.withCaching_run_caches _ _ _ z hz)
+      exact QueryImpl.withCaching_run_of_mem_support _ hz
 
 lemma idealImpl_inl_run (P : Puzzle n S L Salt) (ℓ : Labels n m S L) (k : ℕ)
     (s : IdealState n m S L Salt Ctx) :
