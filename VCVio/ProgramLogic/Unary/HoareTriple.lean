@@ -395,20 +395,11 @@ open scoped Classical in
 lemma prEvent_eq_wp_indicator (oa : OracleComp spec α) (p : α → Prop)
     [DecidablePred p] :
     Pr{let x ← oa}[p x] = wp oa (fun x ↦ if p x then 1 else 0) := by
-  rw [prEvent_eq_evalDist_map]
-  have h := wp_eq_lintegral (p <$> oa) (fun b ↦ if b then 1 else 0) Measurable.of_discrete
-  rw [wp_map] at h
-  have hi : (fun b : Prop ↦ if b then (1 : ℝ≥0∞) else 0) =
-      ({True} : Set Prop).indicator (fun _ ↦ 1) := by
-    funext b
-    simp only [Set.indicator_apply, Set.mem_singleton_iff, eq_iff_iff, iff_true]
-  calc
-    _ = ∫⁻ b : Prop, (if b then 1 else 0) ∂𝒟[p <$> oa] := by
-      rw [hi, lintegral_indicator_const (measurableSet_singleton True), one_mul]
-    _ = _ := h.symm.trans (by
-      congr 1
-      funext x
-      by_cases hx : p x <;> simp [hx])
+  refine (ExpectationWP.prEvent_eq_wp (p <$> oa) Lean.Order.bot).trans ?_
+  exact (wp_map p oa (Set.indicator {True} 1)).trans (by
+    congr 1
+    funext x
+    by_cases hx : p x <;> simp [hx])
 
 /-- The expected value of a fixed payoff on an event is its probability times the payoff. -/
 lemma wp_ite_zero (oa : OracleComp spec α) (p : α → Prop) [DecidablePred p] (c : ℝ≥0∞) :

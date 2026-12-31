@@ -36,8 +36,8 @@ The layer is the subject of issue #706. Open questions and planned work are in
 * [6-instability](6-instability.md) — The classical instability calculus and its role in quantum
   proofs.
 * [7-time-lock-puzzles](7-time-lock-puzzles.md) — Quantum preprocessing, honest generation,
-  shared oracle memory and key-only recovery experiments; the exact pointer-chain encoding over
-  finite byte windows, retaining full raw responses and outside-image inputs.
+  shared oracle memory, the exact pointer-chain encoding over finite byte windows and
+  idealized masked-chain endpoint recovery with query-bounded preprocessing.
 
 ## The layers
 
@@ -89,6 +89,11 @@ key-recovery experiments.
 
 The pointer-chain encoding retains full raw responses and outside-image inputs and implements
 the honest algorithms over finite byte windows.
+
+The pointer-chain proof also gives rank frontiers and an exact programmed-oracle coupling.
+
+The masked-chain analysis bounds idealized endpoint recovery with and without query-bounded
+preprocessing.
 
 Open topics include infinite-dimensional systems, continuous measurement outcomes, nonterminating
 loops, coherent choice of oracle port, and a general converse putting programs into comb form.
