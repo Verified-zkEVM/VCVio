@@ -393,11 +393,11 @@ opening. -/
 theorem coinAdversary_prefixQueryBound (coin : Bool) :
     (coinAdversary coin).IsAdversaryPrefixQueryBound 1 1 := by
   have hbound := (coinAdversary coin).isAdversaryPrefixQueryBound_of_schedule 1 (fun _ => 0) 1
-    (fun _ _ => by cases coin <;> trivial)
+    (fun _ _ => by cases coin <;> exact isTotalQueryBound_pure _ _)
     (fun _ _ => by
       cases coin
-      · trivial
-      · exact isTotalQueryBound_query_bind_iff.mpr ⟨by decide, fun _ => trivial⟩)
+      · exact isTotalQueryBound_pure _ _
+      · exact isTotalQueryBound_query_bind_iff.mpr ⟨by decide, fun _ => isTotalQueryBound_pure _ _⟩)
   simpa [commitmentQueryBudget] using hbound
 
 /-- Both adversaries open at most one claim, and each claim costs the verifier one query. -/

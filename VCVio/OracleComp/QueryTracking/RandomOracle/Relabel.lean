@@ -138,11 +138,8 @@ variable [DecidableEq X] [DecidableEq K]
 
 theorem table_cacheQuery_inl (C : pub.QueryCache) (D : ((X ⊕ K) →ₒ R).QueryCache) (x : X)
     (u : R) : table (C, D.cacheQuery (.inl x) u) = (table (C, D)).cacheQuery x u := by
-  ext x'
-  by_cases h : x' = x
-  · subst h; simp
-  · simp [QueryCache.cacheQuery_of_ne _ _ h, QueryCache.cacheQuery_of_ne _ _
-      (show (Sum.inl x' : X ⊕ K) ≠ .inl x from fun e ↦ h (Sum.inl_injective e))]
+  ext x' : 1
+  obtain rfl | h := eq_or_ne x' x <;> simp [*]
 
 theorem table_cacheQuery_inr (C : pub.QueryCache) (D : ((X ⊕ K) →ₒ R).QueryCache) (k : K)
     (u : R) : table (C, D.cacheQuery (.inr k) u) = table (C, D) := by
@@ -183,14 +180,9 @@ theorem le_and_cell_eq_of_mem_support_drawCell {c : X ⊕ K} {st : RelabelState 
 theorem cell_eq_of_mem_support_drawCell {c c' : X ⊕ K} {st : RelabelState pub X K R}
     {z : R × RelabelState pub X K R} (hz : z ∈ support ((drawCell c).run st)) (hc : c' ≠ c) :
     z.2.2 c' = st.2 c' := by
-  cases h : st.2 c with
-  | some v =>
-    rw [drawCell_run_of_cell_eq_some h, support_pure, Set.mem_singleton_iff] at hz
-    rw [hz]
-  | none =>
-    rw [drawCell_run_of_cell_eq_none h, support_map] at hz
-    obtain ⟨u, -, rfl⟩ := hz
-    exact QueryCache.cacheQuery_of_ne _ _ hc
+  simp only [drawCell, StateT.run_mk, support_map] at hz
+  obtain ⟨w, hw, rfl⟩ := hz
+  simp [QueryImpl.withCaching_run_eq_cacheQuery _ hw, hc]
 
 /-- The label operations with every operation drawing its cell: `touch c` draws `c` and discards
 it, `read k` draws the label of `k`. -/
@@ -300,8 +292,8 @@ theorem merge_apply_of_not_exists {st : RelabelState pub X K R} {t : ι}
   refine QueryCache.ext fun t ↦ ?_
   by_cases ht : ∃ k vs, G.childVals (∅, ∅) k = some vs ∧ G.pt k vs = t
   · obtain ⟨k, vs, hk, rfl⟩ := ht
-    simp only [G.merge_apply_pt hk, QueryCache.empty_apply, Option.map_none]
-  · simp only [G.merge_apply_of_not_exists ht, QueryCache.empty_apply]
+    simp [G.merge_apply_pt hk]
+  · simp [G.merge_apply_of_not_exists ht]
 
 /-- The split state of the ideal game that a relabelled state stands for: the merged cache and
 the derivation table. -/
@@ -353,16 +345,14 @@ theorem Conflict.mono {st st' : RelabelState pub X K R} (hle : st ≤ st') (h : 
   exact ⟨k, vs, G.childVals_mono hle hk, QueryCache.isSome_mono hle.1 hc⟩
 
 theorem not_conflict_empty : ¬G.Conflict ((∅, ∅) : RelabelState pub X K R) := by
-  rintro ⟨k, vs, -, h⟩
-  simp only [QueryCache.empty_apply, Option.isSome_none, Bool.false_eq_true] at h
+  simp [Conflict]
 
 /-- Every drawn label belongs to a node whose children are all drawn. -/
 @[expose] def LabelsComplete (st : RelabelState pub X K R) : Prop :=
   ∀ k, (st.2 (.inr k)).isSome → (G.childVals st k).isSome
 
 theorem labelsComplete_empty : G.LabelsComplete ((∅, ∅) : RelabelState pub X K R) := by
-  intro k hk
-  simp only [QueryCache.empty_apply, Option.isSome_none, Bool.false_eq_true] at hk
+  simp [LabelsComplete]
 
 /-- Off a conflict, a state extending `st` merges to the same value as `st` at a point `t`
 where the public cache is unchanged and no node at `t` with drawn children has a new label, when
@@ -381,20 +371,13 @@ theorem merge_apply_eq_of_le {st st' : RelabelState pub X K R} (hle : st ≤ st'
       obtain rfl : ws = vs := Option.some_inj.1 ((G.childVals_mono hle hk).symm.trans hk')
       rw [G.merge_apply_pt hk]
     | none =>
-      have hl : st.2 (.inr k) = none := by
-        cases hl : st.2 (.inr k) with
-        | none => rfl
-        | some _ => simpa only [hk, hl, Option.isSome_some, Option.isSome_none,
-            Bool.false_eq_true, imp_false, not_true_eq_false] using hinv k
-      have hnot : ¬∃ k' vs', G.childVals st k' = some vs' ∧ G.pt k' vs' = G.pt k vs := by
-        rintro ⟨k', vs', hk'', hpt⟩
-        obtain ⟨rfl, rfl⟩ := G.eq_of_childVals_of_pt_eq (G.childVals_mono hle hk'') hk' hpt
-        rw [hk] at hk''
-        exact absurd hk'' (Option.some_ne_none _).symm
-      rw [G.merge_apply_of_not_exists hnot, ← hcache, hl, Option.map_none]
-      cases hC : st'.1 (G.pt k vs) with
-      | none => rfl
-      | some _ => exact absurd ⟨k, vs, hk', by rw [hC]; rfl⟩ hc
+      have hl : st.2 (.inr k) = none := by simpa [hk] using hinv k
+      have hC : st'.1 (G.pt k vs) = none :=
+        Option.not_isSome_iff_eq_none.1 fun h ↦ hc ⟨k, vs, hk', h⟩
+      rw [G.merge_apply_of_not_exists, ← hcache, hC, hl, Option.map_none]
+      rintro ⟨k', vs', hk'', hpt⟩
+      obtain ⟨rfl, rfl⟩ := G.eq_of_childVals_of_pt_eq (G.childVals_mono hle hk'') hk' hpt
+      simp [hk] at hk''
   · have ht : ¬∃ k vs, G.childVals st k = some vs ∧ G.pt k vs = t := fun ⟨k, vs, hk, hpt⟩ ↦
       ht' ⟨k, vs, G.childVals_mono hle hk, hpt⟩
     rw [G.merge_apply_of_not_exists ht', G.merge_apply_of_not_exists ht, hcache]
@@ -471,8 +454,7 @@ theorem TCHazard.mono {st st' : RelabelState pub X K R} (hle : st ≤ st') (h : 
   exact ⟨t, k, ℓ, hk, hle.2 hℓ, hle.1 hC⟩
 
 theorem not_tcHazard_empty : ¬nk.TCHazard ((∅, ∅) : RelabelState pub X K R) := by
-  rintro ⟨t, k, ℓ, -, hℓ, -⟩
-  simp only [QueryCache.empty_apply, reduceCtorEq] at hℓ
+  simp [TCHazard]
 
 /-- The public entries at node keys only grow with the public cache. -/
 theorem keyEntries_mono {C C' : pub.QueryCache} (hle : C ≤ C') :
@@ -480,9 +462,7 @@ theorem keyEntries_mono {C C' : pub.QueryCache} (hle : C ≤ C') :
   fun _ ⟨hC, hk⟩ ↦ ⟨QueryCache.isSome_mono hle hC, hk⟩
 
 @[simp] theorem keyEntries_empty : nk.keyEntries (∅ : pub.QueryCache) = ∅ := by
-  ext t
-  simp only [keyEntries, QueryCache.empty_apply, Option.isSome_none, Bool.false_eq_true,
-    false_and, Set.ofPred_false, Set.mem_empty_iff_false]
+  simp [keyEntries]
 
 end NodeKeys
 
@@ -603,22 +583,16 @@ theorem preservesInv_labelsComplete_relabelImpl :
       · obtain ⟨k₀, vs, hk₀, rfl⟩ := ht
         rw [G.relabelImpl_run_pt hk₀, support_map] at hz
         obtain ⟨w, hw, rfl⟩ := hz
-        simp only [RelabelState.drawCell, StateT.run_mk, support_map] at hw
-        obtain ⟨y, hy, rfl⟩ := hw
-        rcases (QueryImpl.withCaching_run_isSome_apply_iff _ hy (.inr k)).1 hk with h | h
-        · exact hinv k h
-        · cases h; rw [hk₀]; rfl
+        obtain rfl | h := eq_or_ne k k₀
+        · simp [hk₀]
+        · exact hinv k (RelabelState.cell_eq_of_mem_support_drawCell hw
+            (Sum.inr_injective.ne h) ▸ hk)
       · rw [G.relabelImpl_run_pub_of_not_exists ht, support_map] at hz
         obtain ⟨w, -, rfl⟩ := hz
         exact hinv k hk
-    · simp only [relabelImpl_apply_inr, RelabelState.drawCell, StateT.run_mk, support_map] at hz
-      obtain ⟨y, hy, rfl⟩ := hz
-      rcases (QueryImpl.withCaching_run_isSome_apply_iff _ hy (.inr k)).1 hk with h | h
-      · exact hinv k h
-      · cases h
-  obtain ⟨vs, hvs⟩ := Option.isSome_iff_exists.1 hsome
-  rw [G.childVals_mono hle hvs]
-  rfl
+    · exact hinv k (RelabelState.cell_eq_of_mem_support_drawCell (c' := .inr k) hz nofun ▸ hk)
+  exact Option.isSome_iff_exists.2
+    ((Option.isSome_iff_exists.1 hsome).imp fun _ ↦ G.childVals_mono hle)
 
 /-! ## The relabelled game projects onto the ideal game off a conflict -/
 
@@ -629,10 +603,8 @@ private theorem step_unif (n : ℕ) (st : RelabelState pub X K R)
         Q (z.1, G.toSplitCache z.2) ∧ ¬G.Conflict z.2] ≤
       Pr{let z ← ((SecretEncoding.idealImpl pub X R (.inl (.inl n))).run
         (G.toSplitCache st))}[Q z] := by
-  rw [relabelImpl_run_unif, prEvent_map]
-  change _ ≤ Pr{let z ← (fun u ↦ (u, G.toSplitCache st)) <$> (unifSpec.query n : ProbComp _)}[Q z]
-  rw [prEvent_map]
-  exact prEvent_mono _ (fun u ↦ Q (u, G.toSplitCache st) ∧ ¬G.Conflict st) _ fun _ h ↦ h.1
+  rw [relabelImpl_run_unif]
+  exact prEvent_map_le_map _ _ (fun u ↦ (u, G.toSplitCache st)) _ _ fun _ ↦ And.left
 
 private theorem step_derive (x : X) (st : RelabelState pub X K R) (hinv : G.LabelsComplete st)
     (Q : (pub.withDerivations X R).Range (.inr x) × SecretEncoding.SplitCache pub X R → Prop) :
@@ -653,10 +625,7 @@ private theorem step_derive (x : X) (st : RelabelState pub X K R) (hinv : G.Labe
         (st' := (st.1, st.2.cacheQuery (.inl x) u))
         ⟨le_rfl, QueryCache.le_cacheQuery _ hT⟩ hinv hu.2 rfl fun _ _ _ _ ↦
           QueryCache.cacheQuery_of_ne _ _ nofun
-    have h2 : G.toSplitCache (st.1, st.2.cacheQuery (.inl x) u) =
-        ((G.toSplitCache st).1, st.table.cacheQuery x u) := by
-      rw [toSplitCache, toSplitCache, hm, RelabelState.table_cacheQuery_inl]
-    exact h2 ▸ hu.1
+    simpa only [toSplitCache, hm, RelabelState.table_cacheQuery_inl] using hu.1
 
 private theorem step_pt (st : RelabelState pub X K R) (hinv : G.LabelsComplete st) {k : K}
     {vs : List R} (hk : G.childVals st k = some vs)
@@ -677,32 +646,26 @@ private theorem step_pt (st : RelabelState pub X K R) (hinv : G.LabelsComplete s
   | none =>
     rw [RelabelState.drawCell_run_of_cell_eq_none hl, Functor.map_map,
       SecretEncoding.idealImpl_run_pub_none (st := G.toSplitCache st)
-        (by rw [toSplitCache, hmerge, hl]; rfl),
-      prEvent_map]
-    refine le_trans ?_ (le_of_eq (prEvent_map _ _ _).symm)
-    rw [← SampleableType.prEvent_map_cast_uniformSample (G.range_eq k vs).symm, prEvent_map]
-    refine prEvent_mono _ _ _ fun u hu ↦ ?_
+        (by rw [toSplitCache, hmerge, hl]; rfl)]
+    refine le_trans ?_ (prEvent_map _ _ _).ge
+    rw [← SampleableType.prEvent_map_cast_uniformSample (G.range_eq k vs).symm]
+    refine prEvent_map_le_map _ _ _ _ _ fun u hu ↦ ?_
     set h := (G.range_eq k vs).symm
     have hle : st ≤ (st.1, st.2.cacheQuery (.inr k) u) := ⟨le_rfl, QueryCache.le_cacheQuery _ hl⟩
     have hm : G.merge (st.1, st.2.cacheQuery (.inr k) u) =
         (G.merge st).cacheQuery (G.pt k vs) (cast h u) := by
       refine QueryCache.ext fun t ↦ ?_
-      by_cases ht : t = G.pt k vs
-      · subst ht
-        rw [G.merge_apply_pt (G.childVals_mono hle hk), QueryCache.cacheQuery_self,
+      obtain rfl | ht := eq_or_ne t (G.pt k vs)
+      · rw [G.merge_apply_pt (G.childVals_mono hle hk), QueryCache.cacheQuery_self,
           QueryCache.cacheQuery_self]
         rfl
       · rw [QueryCache.cacheQuery_of_ne _ _ ht]
-        refine G.merge_apply_eq_of_le hle hinv hu.2 rfl fun k' vs' hk' hpt ↦ ?_
-        have hkk : k' ≠ k := by
-          rintro rfl
-          obtain rfl : vs' = vs := Option.some_inj.1 (hk'.symm.trans (G.childVals_mono hle hk))
-          exact ht hpt.symm
-        exact QueryCache.cacheQuery_of_ne _ _ fun e ↦ hkk (Sum.inr_injective e)
-    have h2 : G.toSplitCache (st.1, st.2.cacheQuery (.inr k) u) =
-        ((G.merge st).cacheQuery (G.pt k vs) (cast h u), st.table) := by
-      rw [toSplitCache, hm, RelabelState.table_cacheQuery_inr]
-    exact h2 ▸ hu.1
+        refine G.merge_apply_eq_of_le hle hinv hu.2 rfl fun k' vs' hk' hpt ↦
+          QueryCache.cacheQuery_of_ne _ _ (Sum.inr_injective.ne ?_)
+        rintro rfl
+        obtain rfl : vs' = vs := Option.some_inj.1 (hk'.symm.trans (G.childVals_mono hle hk))
+        exact ht hpt.symm
+    simpa only [Prod.map, id, toSplitCache, hm, RelabelState.table_cacheQuery_inr] using hu.1
 
 private theorem step_pub_of_not_exists (st : RelabelState pub X K R) (hinv : G.LabelsComplete st)
     {t : ι} (ht : ¬∃ k vs, G.childVals st k = some vs ∧ G.pt k vs = t)
@@ -716,31 +679,27 @@ private theorem step_pub_of_not_exists (st : RelabelState pub X K R) (hinv : G.L
   cases hc : st.1 t with
   | some v =>
     have hrun : (G.relabelImpl (.inl (.inr t))).run st = pure (v, st) := by
-      rw [G.relabelImpl_run_pub_of_not_exists ht, randomOracle.run_eq]
-      simp [hc]
+      simp [G.relabelImpl_run_pub_of_not_exists ht, hc]
     rw [hrun, SecretEncoding.idealImpl_run_pub_some (hmerge.trans hc)]
     exact prEvent_pure_le_pure _ _ _ _ And.left
   | none =>
     have hrun : (G.relabelImpl (.inl (.inr t))).run st =
         (fun u ↦ (u, (st.1.cacheQuery t u, st.2))) <$> ($ᵗ pub.Range t) := by
-      rw [G.relabelImpl_run_pub_of_not_exists ht, randomOracle.run_eq]
-      simp [hc]
+      simp [G.relabelImpl_run_pub_of_not_exists ht, hc]
     rw [hrun, SecretEncoding.idealImpl_run_pub_none (hmerge.trans hc)]
     refine prEvent_map_le_map _ _ _ _ _ fun u hu ↦ ?_
     set st' : RelabelState pub X K R := (st.1.cacheQuery t u, st.2)
     have hle : st ≤ st' := ⟨QueryCache.le_cacheQuery _ hc, le_rfl⟩
     have hm : G.merge st' = (G.merge st).cacheQuery t u := by
       refine QueryCache.ext fun t' ↦ ?_
-      by_cases htt : t' = t
-      · subst htt
-        rw [QueryCache.cacheQuery_self, G.merge_apply_of_not_exists (st := st') ht]
+      obtain rfl | htt := eq_or_ne t' t
+      · rw [QueryCache.cacheQuery_self, G.merge_apply_of_not_exists (st := st') ht]
         exact QueryCache.cacheQuery_self _ _ _
       · rw [QueryCache.cacheQuery_of_ne _ _ htt]
         exact G.merge_apply_eq_of_le hle hinv hu.2 (QueryCache.cacheQuery_of_ne _ _ htt)
           fun _ _ _ _ ↦ rfl
-    have h2 : G.toSplitCache st' = ((G.merge st).cacheQuery t u, st.table) := by
-      rw [toSplitCache, hm]; rfl
-    exact h2 ▸ hu.1
+    have h := hu.1
+    rwa [toSplitCache, hm] at h
 
 /-- Off a conflict, a step of the relabelled game, with its post-state merged, puts on every
 event at most the mass of the matching step of the ideal game from the merged state, when every

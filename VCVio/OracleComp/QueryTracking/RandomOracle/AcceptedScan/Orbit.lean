@@ -112,8 +112,7 @@ private theorem prEvent_scan_succ [DecidableEq X] (accepted : Finset Y) (encode 
   | some y =>
     by_cases yes : y ∈ accepted
     · simp [yes]
-    · have : r ≠ x := by
-        intro h; subst h; rw [hr, Option.some_inj] at cached; exact yes (cached ▸ ok)
+    · have : r ≠ x := by rintro rfl; exact yes (Option.some.inj (hr.symm.trans cached) ▸ ok)
       simp [yes, this]
   | none =>
     have : r ≠ x := by rintro rfl; simp [hr] at cached
@@ -136,14 +135,11 @@ private theorem prEvent_scan_eq_sum [DecidableEq X] (accepted : Finset Y) (encod
     rw [prEvent_scan_succ accepted encode step n cache cached ok r distinct, ih (step r) tail,
       Finset.sum_range_succ', Finset.mul_sum, add_comm]
     congr 1
-    · refine Finset.sum_congr rfl fun d _ => ?_
-      rw [Function.iterate_succ_apply]
-      split_ifs with h
-      · rw [Finset.prod_Icc_succ_top (by omega), mul_comm]
-        congr
-        rw [← h, ← Function.iterate_succ_apply]
-        exact (step.left_inv.iterate (d + 1) r).symm
-      · rw [mul_zero]
+    refine Finset.sum_congr rfl fun d _ => ?_
+    rw [mul_ite, mul_zero, Function.iterate_succ_apply]
+    refine ite_congr rfl (fun h => ?_) fun _ => rfl
+    rw [Finset.prod_Icc_succ_top (by omega), mul_comm, ← h, ← Function.iterate_succ_apply]
+    exact congrArg (_ * passFactor accepted encode cache ·) (step.left_inv.iterate (d + 1) r).symm
 
 /-- **Selection weight.** Let the orbit of every start have distinct encodings. Summed over all
 starts `r`, the probability that the scan of the orbit of `r` against the lazy random oracle from
@@ -194,10 +190,8 @@ theorem mul_sum_selectionWeight_le [Fintype X] (accepted : Finset Y) (encode : X
   have warm : s ⊆ occupied encode cache := fun x hx => by
     obtain ⟨w, hw, _⟩ := good x hx
     simp [occupied, hw]
-  have mass := cyclic_selection_mass_le accepted encode cache s warm step n distinct
-  simp only at mass ⊢
-  refine le_of_eq_of_le ?_ mass
-  congr 1
+  refine le_of_eq_of_le (congrArg _ ?_)
+    (cyclic_selection_mass_le accepted encode cache s warm step n distinct)
   simp_rw [prEvent_exists_finset_eq_sum s _
     (fun (x : X) (z : Option X × (A →ₒ Y).QueryCache) => z.1 = some x)
     (fun z i _ j _ hi hj => Option.some_injective _ (hi.symm.trans hj))]
@@ -217,7 +211,6 @@ theorem mul_sum_sum_selectionWeight_le [Fintype X] {L : Type} (lines : Finset L)
     let p := Pr{let y ← $ᵗ Y}[y ∈ accepted]
     p * ∑ l ∈ lines, ∑ x ∈ s l, selectionWeight accepted (encode l) step n cache x ≤
       ∑ l ∈ lines, (p * (occupied (encode l) cache).card + (1 - p) * (s l).card) := by
-  classical
   intro p
   rw [Finset.mul_sum]
   exact Finset.sum_le_sum fun l hl =>

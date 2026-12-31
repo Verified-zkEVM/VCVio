@@ -158,7 +158,8 @@ def signedBytes (pz : ByteArray) (nonce : N) (ct : List UInt8) : List UInt8 :=
 tag `prf.eval k_mac` of the signed bytes (SPEC §7). -/
 @[expose]
 def sealWith (pz : ByteArray) (nonce : N) (ks : K × K) (msg : Plaintext) : ByteArray :=
-  let e := signedBytes codec pz nonce (xorBytes msg.1.data.toList (keystream prf ks.1 msg.1.size))
+  let e := signedBytes codec pz nonce
+    (xorBytes msg.val.data.toList (keystream prf ks.1 msg.val.size))
   ⟨(e ++ (prf.eval ks.2 ⟨e.toArray⟩).toList).toArray⟩
 
 /-- The fields of an envelope read under known puzzle bytes, with nonces in `N`. -/
@@ -300,18 +301,18 @@ lemma parse_signedBytes_append (pz : ByteArray) (nonce : N) (ct : List UInt8)
       by simp [h4]; omega, Bytes.read_toList]
 
 lemma length_xorBytes_keystream (k : K) (msg : Plaintext) :
-    (xorBytes msg.1.data.toList (keystream prf k msg.1.size)).length = msg.1.size := by
+    (xorBytes msg.val.data.toList (keystream prf k msg.val.size)).length = msg.val.size := by
   simp [length_xorBytes]
 
 /-- Parsing an envelope under the puzzle bytes it carries reads back its nonce, its ciphertext,
 its signed bytes and its tag. -/
 lemma parse_sealWith (pz : ByteArray) (nonce : N) (ks : K × K) (msg : Plaintext) :
     parse codec pz (sealWith prf codec pz nonce ks msg) =
-      some ⟨nonce, xorBytes msg.1.data.toList (keystream prf ks.1 msg.1.size),
-        (length_xorBytes_keystream prf ks.1 msg).trans_le msg.2,
-        signedBytes codec pz nonce (xorBytes msg.1.data.toList (keystream prf ks.1 msg.1.size)),
+      some ⟨nonce, xorBytes msg.val.data.toList (keystream prf ks.1 msg.val.size),
+        (length_xorBytes_keystream prf ks.1 msg).trans_le msg.property,
+        signedBytes codec pz nonce (xorBytes msg.val.data.toList (keystream prf ks.1 msg.val.size)),
         prf.eval ks.2 ⟨(signedBytes codec pz nonce
-          (xorBytes msg.1.data.toList (keystream prf ks.1 msg.1.size))).toArray⟩⟩ :=
+          (xorBytes msg.val.data.toList (keystream prf ks.1 msg.val.size))).toArray⟩⟩ :=
   parse_signedBytes_append codec pz nonce _ _ _
 
 /-- Opening the fields of an envelope sealed under the subkeys `ks` with the same subkeys returns
@@ -355,9 +356,9 @@ that answers the two evaluations with oracle queries runs it in `OracleComp`. -/
 @[expose]
 def sealBy {μ : Type → Type} [Monad μ] (block tag : ByteArray → μ (Bytes 32)) (pz : ByteArray)
     (nonce : N) (msg : Plaintext) : μ ByteArray := do
-  let blocks ← (List.range ((msg.1.size + 31) / 32)).mapM fun j => block (be 8 j)
-  let ks := (blocks.flatMap fun x => x.toList).take msg.1.size
-  let e := signedBytes codec pz nonce (xorBytes msg.1.data.toList ks)
+  let blocks ← (List.range ((msg.val.size + 31) / 32)).mapM fun j => block (be 8 j)
+  let ks := (blocks.flatMap fun x => x.toList).take msg.val.size
+  let e := signedBytes codec pz nonce (xorBytes msg.val.data.toList ks)
   let t ← tag ⟨e.toArray⟩
   return ⟨(e ++ t.toList).toArray⟩
 
@@ -399,10 +400,10 @@ theorem sealBy_map {μ ν : Type → Type} [Monad μ] [Monad ν] {F : ∀ {α}, 
 /-- The block counters `be 8 i` at which the envelope of a plaintext evaluates the keystream are
 distinct: a plaintext has fewer than `256 ^ 8` blocks. -/
 theorem nodup_map_be_range (msg : Plaintext) :
-    ((List.range ((msg.1.size + 31) / 32)).map (be 8)).Nodup := by
-  have hlt : ∀ i ∈ List.range ((msg.1.size + 31) / 32), i ∈ Set.Iio (256 ^ 8) := fun i hi => by
+    ((List.range ((msg.val.size + 31) / 32)).map (be 8)).Nodup := by
+  have hlt : ∀ i ∈ List.range ((msg.val.size + 31) / 32), i ∈ Set.Iio (256 ^ 8) := fun i hi => by
     have := List.mem_range.mp hi
-    have := msg.2
+    have := msg.property
     simp only [maxLength] at *
     simp only [Set.mem_Iio]
     omega
@@ -475,7 +476,7 @@ theorem map_xorBytes_flatMap_evalDistEq {k : ℕ} {α : Type} (xs : List α) (l 
 block and the tag drawn uniformly and independently, the envelopes of two messages of the same
 length under the same puzzle bytes and nonce have the same distribution. -/
 theorem sealBy_uniform_evalDistEq (pz : ByteArray) (nonce : N) {msg msg' : Plaintext}
-    (h : msg.1.size = msg'.1.size) :
+    (h : msg.val.size = msg'.val.size) :
     sealBy codec (fun _ => ($ᵗ Bytes 32 : ProbComp (Bytes 32))) (fun _ => $ᵗ Bytes 32) pz nonce
         msg =ᵈ
       sealBy codec (fun _ => ($ᵗ Bytes 32 : ProbComp (Bytes 32))) (fun _ => $ᵗ Bytes 32) pz nonce
@@ -487,15 +488,15 @@ theorem sealBy_uniform_evalDistEq (pz : ByteArray) (nonce : N) {msg msg' : Plain
     pure ⟨(signedBytes codec pz nonce ct ++ t.toList).toArray⟩
   have key : ∀ m : Plaintext,
       sealBy codec (fun _ => ($ᵗ Bytes 32 : ProbComp (Bytes 32))) (fun _ => $ᵗ Bytes 32) pz nonce
-        m =ᵈ ((fun bs : List (Bytes 32) => (bs.flatMap Bytes.toList).take m.1.size) <$>
-          M m.1.size) >>= T := by
+        m =ᵈ ((fun bs : List (Bytes 32) => (bs.flatMap Bytes.toList).take m.val.size) <$>
+          M m.val.size) >>= T := by
     intro m
-    have hm : m.1.data.toList.length ≤ 32 * (List.range ((m.1.size + 31) / 32)).length := by
+    have hm : m.val.data.toList.length ≤ 32 * (List.range ((m.val.size + 31) / 32)).length := by
       simp only [length_data_toList, List.length_range]; omega
     have := (map_xorBytes_flatMap_evalDistEq _ _ hm).bind_left T
     simp only [length_data_toList] at this
     refine EvalDistEq.trans ?_ this
-    simp only [sealBy, bind_map_left, T, ← length_data_toList m.1, xorBytes_take_length]
+    simp only [sealBy, bind_map_left, T, ← length_data_toList m.val, xorBytes_take_length]
     exact EvalDistEq.rfl
   exact (key msg).trans (by rw [h]; exact (key msg').symm)
 

@@ -67,19 +67,19 @@ theorem statEDist_le_lintegral_absDiff_rnDeriv_div_two {μ ν : Measure α} [IsP
   rw [hD, mul_comm, ENNReal.mul_div_cancel_right two_ne_zero ENNReal.ofNat_ne_top]
   refine iSup_le fun A => ENNReal.absDiff_le_iff.2 ⟨?_, ?_⟩
   · -- `μ A = ∫_A f ≤ ∫_A ((f - 1) + 1) ≤ P + ν A`.
-    calc μ A.1 = ∫⁻ x in A.1, f x ∂ν := (hset A.1).symm
-      _ ≤ ∫⁻ x in A.1, ((f x - 1) + 1) ∂ν := lintegral_mono fun x => le_tsub_add
-      _ = ∫⁻ x in A.1, (f x - 1) ∂ν + ν A.1 := by
+    calc μ A.val = ∫⁻ x in A.val, f x ∂ν := (hset A.val).symm
+      _ ≤ ∫⁻ x in A.val, ((f x - 1) + 1) ∂ν := lintegral_mono fun x => le_tsub_add
+      _ = ∫⁻ x in A.val, (f x - 1) ∂ν + ν A.val := by
           rw [lintegral_add_right _ measurable_const, lintegral_one, Measure.restrict_apply_univ]
-      _ ≤ P + ν A.1 := by gcongr; exact setLIntegral_le_lintegral _ _
-      _ = ν A.1 + P := add_comm _ _
+      _ ≤ P + ν A.val := by gcongr; exact setLIntegral_le_lintegral _ _
+      _ = ν A.val + P := add_comm _ _
   · -- `ν A = ∫_A 1 ≤ ∫_A ((1 - f) + f) ≤ N + μ A`.
-    calc ν A.1 = ∫⁻ _ in A.1, 1 ∂ν := by rw [lintegral_one, Measure.restrict_apply_univ]
-      _ ≤ ∫⁻ x in A.1, ((1 - f x) + f x) ∂ν := lintegral_mono fun x => le_tsub_add
-      _ = ∫⁻ x in A.1, (1 - f x) ∂ν + μ A.1 := by
+    calc ν A.val = ∫⁻ _ in A.val, 1 ∂ν := by rw [lintegral_one, Measure.restrict_apply_univ]
+      _ ≤ ∫⁻ x in A.val, ((1 - f x) + f x) ∂ν := lintegral_mono fun x => le_tsub_add
+      _ = ∫⁻ x in A.val, (1 - f x) ∂ν + μ A.val := by
           rw [lintegral_add_right _ hf, hset]
-      _ ≤ N + μ A.1 := by gcongr; exact setLIntegral_le_lintegral _ _
-      _ = μ A.1 + P := by rw [hPN, add_comm]
+      _ ≤ N + μ A.val := by gcongr; exact setLIntegral_le_lintegral _ _
+      _ = μ A.val + P := by rw [hPN, add_comm]
 
 /-- **Statistical distance against the Hellinger affinity.** For probability measures `μ ≪ ν`,
 `SD(μ, ν)² ≤ 1 - M_{1/2}(μ ‖ ν)²`. -/
@@ -135,15 +135,15 @@ theorem statEDist_le_one_sub_inv_maxDiv (μ ν : Measure α) [IsProbabilityMeasu
           gcongr
           exact prob_le_one
       _ = ν s + e := by rw [one_mul]
-  refine iSup_le fun A => ENNReal.absDiff_le_iff.2 ⟨hup A.1, ?_⟩
+  refine iSup_le fun A => ENNReal.absDiff_le_iff.2 ⟨hup A.val, ?_⟩
   -- The other direction is the same bound on the complement.
-  have hc := hup A.1ᶜ
-  rw [prob_compl_eq_one_sub A.2, prob_compl_eq_one_sub A.2] at hc
-  calc ν A.1 = 1 - (1 - ν A.1) := (ENNReal.sub_sub_cancel ENNReal.one_ne_top prob_le_one).symm
-    _ ≤ μ A.1 + e := by
+  have hc := hup A.valᶜ
+  rw [prob_compl_eq_one_sub A.property, prob_compl_eq_one_sub A.property] at hc
+  calc ν A.val = 1 - (1 - ν A.val) := (ENNReal.sub_sub_cancel ENNReal.one_ne_top prob_le_one).symm
+    _ ≤ μ A.val + e := by
         rw [tsub_le_iff_right]
-        calc 1 ≤ (1 - μ A.1) + μ A.1 := le_tsub_add
-          _ ≤ (1 - ν A.1 + e) + μ A.1 := by gcongr
-          _ = μ A.1 + e + (1 - ν A.1) := by ring
+        calc 1 ≤ (1 - μ A.val) + μ A.val := le_tsub_add
+          _ ≤ (1 - ν A.val + e) + μ A.val := by gcongr
+          _ = μ A.val + e + (1 - ν A.val) := by ring
 
 end InformationTheory

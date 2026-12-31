@@ -1,4 +1,4 @@
-module  -- shake: keep-all --deprecated_module: ignore
+module -- shake: keep-all -- deprecated_module: ignore
 
 public import LatticeCrypto.DiscreteGaussian
 public import LatticeCrypto.Falcon.Arithmetic
@@ -30,9 +30,12 @@ public import LatticeCrypto.MLDSA.CommitGuessing
 public import LatticeCrypto.MLDSA.Concrete.Encoding
 public import LatticeCrypto.MLDSA.Concrete.Instance
 public import LatticeCrypto.MLDSA.Concrete.LawBounds
+public import LatticeCrypto.MLDSA.Concrete.Laws
 public import LatticeCrypto.MLDSA.Concrete.NTT
+public import LatticeCrypto.MLDSA.Concrete.Pure
 public import LatticeCrypto.MLDSA.Concrete.Rounding
 public import LatticeCrypto.MLDSA.Concrete.Sampling
+public import LatticeCrypto.MLDSA.Concrete.VerifyBytes
 public import LatticeCrypto.MLDSA.Encoding
 public import LatticeCrypto.MLDSA.LowPartBound
 public import LatticeCrypto.MLDSA.Params
@@ -59,8 +62,10 @@ public import LatticeCrypto.MLKEM.KPKE
 public import LatticeCrypto.MLKEM.Params
 public import LatticeCrypto.MLKEM.Primitives
 public import LatticeCrypto.MLKEM.Security
+public import LatticeCrypto.MLKEM.SecurityExpansion
 public import LatticeCrypto.MLKEM.SecurityINDCPA
 public import LatticeCrypto.MLKEM.SecurityMLWE
+public import LatticeCrypto.MLKEM.SecurityPRCPA
 public import LatticeCrypto.Ring.Core
 public import LatticeCrypto.Ring.IntegralLift
 public import LatticeCrypto.Ring.Kernel

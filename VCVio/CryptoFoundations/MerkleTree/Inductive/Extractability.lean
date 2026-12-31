@@ -96,6 +96,7 @@ theorem extractabilityInner_eq_unaddressed [DecidableEq α] {s : Skeleton}
         return (root, aux,
           ⟨idx, leaf, proof, extractedTree, extractedProof, verified⟩) := by
   simp [extractabilityInner, MerkleTreeExtractability.extractabilityInner,
+    MerkleTreeExtractability.extractabilityInnerWith,
     MerkleTreeExtractability.verifyOpening, unitAddressQueryModel,
     getPutativeRoot_unitAddress_eq, Extractor.tree]
 
@@ -139,6 +140,17 @@ theorem extractabilityExperiment_isTotalQueryBound [DecidableEq α]
 /-- Exact stopping-time numerator inherited from the query-parametric theorem. -/
 def extractabilityROMErrorNumerator (s : Skeleton) (qb : ℕ) : ℕ :=
   MerkleTreeExtractability.extractabilityROMErrorNumerator s qb
+
+/-- The cache-sensitive bound for this commitment strategy. -/
+theorem extractability_rom_bound_of_commitCost [DecidableEq α] [Finite α]
+    [UniformAnswerMeasure (spec α)]
+    {s : Skeleton} (𝒜 : Adversary α s) (qb : ℕ)
+    (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
+    Pr{let z ← extractabilityExperiment 𝒜}[OpeningExtractionFailure z] ≤
+      (MerkleTreeExtractability.commitCost 𝒜.toGeneric qb : ENNReal) *
+    (Nat.card α : ENNReal)⁻¹ := by
+  rw [openingExtractionFailure_eq_generic]
+  exact MerkleTreeExtractability.extractability_rom_bound_of_commitCost _ _ 𝒜.toGeneric qb h
 
 theorem extractability_rom_bound [DecidableEq α] [Fintype α]
     [UniformAnswerMeasure (spec α)]

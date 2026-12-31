@@ -62,8 +62,6 @@ and the tail-sum formula relate the expected cost to the probability of a large 
 
 ## Main statements
 
-* `QueryImpl.withAddCost_eq_withChargeW`: over a lawful monad, `impl.withAddCost costFn` is
-  `QueryImpl.ofHandler (impl.toHandler.withChargeW costFn)`, PolyFun's charge writer on `impl`.
 * `QueryImpl.fst_map_run_simulateQ_withAddCost`: dropping the cost recovers `simulateQ impl oa`.
 * `QueryImpl.run_simulateQ_withAddCost_id`: with a handler into `Id`, the run returns the output
   and the charge of the one completed path the handler picks.
@@ -107,13 +105,6 @@ namespace QueryImpl
 section addCost
 
 variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {m : Type u → Type*} [Monad m]
-
-/-- Over a lawful monad, additive cost instrumentation is PolyFun's charge writer: each query
-writes its charge before the implementation runs. -/
-theorem withAddCost_eq_withChargeW [LawfulMonad m] {ω : Type u} [AddMonoid ω]
-    (impl : QueryImpl spec m) (costFn : spec.Domain → ω) :
-    impl.withAddCost costFn = ofHandler (impl.toHandler.withChargeW costFn) :=
-  congrArg ofHandler (PFunctor.Handler.withChargeW_eq_withTraceBefore impl.toHandler costFn).symm
 
 /-- Forgetting the additive cost recovers the uninstrumented simulation. -/
 theorem fst_map_run_simulateQ_withAddCost [LawfulMonad m] {ω α : Type u} [AddMonoid ω]

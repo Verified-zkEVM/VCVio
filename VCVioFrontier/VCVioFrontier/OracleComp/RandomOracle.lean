@@ -73,8 +73,8 @@ theorem runState_mapLens_ofCodec {σ : Type}
     (O : Unit × List Bool → StateT σ _root_.ProbComp (List Bool)) {α : Type}
     (oa : OracleComp (unifSpec + (X →ₒ Y)) α) :
     Cslib.ProbOracleComp.runState
-        ((oa.mapLens (probOracleLens X Y)).mapLens (Lens.ofCodec c cap dec) : WordOracleComp Unit α)
-        O =
+        ((oa.mapLens (probOracleLens X Y)).mapLens (Lens.ofCodec c cap dec) :
+          FunctionOracleComp Unit α) O =
       simulateQ (wordOracleImpl c cap dec O) oa := by
   unfold Cslib.ProbOracleComp.runState Cslib.OracleComp.interpret
   rw [FreeM.liftM_mapLens, FreeM.liftM_mapLens]
@@ -165,7 +165,7 @@ theorem evalDistEq_runState_cachedSamplerOracle (valid : List Bool → Bool)
     Prod.map id (decodeCache c cap dec) <$>
         ((Cslib.ProbOracleComp.runState
           ((oa.mapLens (probOracleLens X Y)).mapLens (Lens.ofCodec c cap dec) :
-            WordOracleComp Unit α)
+            FunctionOracleComp Unit α)
           (fun req => cachedSamplerOracle valid sampleReply req.2) :
             StateT (List (List Bool × List Bool)) _root_.ProbComp α).run []) =ᵈ
       (simulateQ (X →ₒ Y).romImpl oa).run ∅ := by
@@ -185,7 +185,7 @@ theorem rom_evalDist_eq_runState_cachedSamplerOracle (valid : List Bool → Bool
       𝒟[(Prod.fst <$>
         (Cslib.ProbOracleComp.runState
           ((oa.mapLens (probOracleLens X Y)).mapLens (Lens.ofCodec c cap dec) :
-            WordOracleComp Unit α)
+            FunctionOracleComp Unit α)
           (fun req => cachedSamplerOracle valid sampleReply req.2) :
             StateT (List (List Bool × List Bool)) _root_.ProbComp α).run [] :
           _root_.ProbComp α)] := by

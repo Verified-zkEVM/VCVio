@@ -192,6 +192,21 @@ whole programs. `multipleBad_bad_le_sessionCollisionBound` takes a point-mass bo
 `Pr{let n ← $ᵗ Nonce}[n = nonce]` on the nonce sampler and bounds the measure of the final Boolean
 collision observation.
 
+## Fischlin honest acceptance
+
+For a perfectly complete underlying protocol, use
+[`Fischlin.acceptance_eq_massThrough`](../../VCVio/CryptoFoundations/Fischlin/Score.lean)
+for the exact acceptance probability of the key generation, signing and verification game.
+In the uniform-search model a repetition contributes the minimum of `t` independent
+`b`-bit scores, where `t` is the number of challenges. Subtracting adjacent tail
+probabilities gives its mass function. Multiply the score polynomials for the repetitions
+and sum coefficients through the inclusive cutoff `S`.
+
+[The one-bit example](../../VCVioTest/FischlinScore.lean) has two challenges, two
+repetitions and cutoff one. Each repetition scores one with probability one quarter.
+The only rejecting pair scores one twice, giving rejection probability `1/16`.
+The union bound `completenessError` gives `1/2` at those parameters.
+
 ## Fischlin extraction and log inspections
 
 `VCVio/CryptoFoundations/Fischlin/ExtractionGuarantee.lean` retains the actual verifier verdict
