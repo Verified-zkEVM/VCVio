@@ -205,4 +205,14 @@ example :
   (Runtime.experiment_eq_runtime (E := QReg.of Unit) testScheme testAdversary
     countedWin).symm.trans experiment_countedWin
 
+-- The reference evaluator preserves both the event and the counted query budget.
+example :
+    letI : AddCommGroup FIPS205.Answer := answerXorGroup
+    letI : MeasurableSpace Result := ⊤
+    ∫⁻ z, countedWin z ∂qromEvalDist₂ .instruments
+        (Runtime.compile (E := QReg.of Unit) testScheme testAdversary)
+        testAdversary.initial = 1 / 2 :=
+  (Runtime.experiment_eq_lintegral_qromEvalDist₂ (E := QReg.of Unit) testScheme testAdversary
+    countedWin).symm.trans experiment_countedWin
+
 end SLHDSA.SHAKE128s.QuantumGame
