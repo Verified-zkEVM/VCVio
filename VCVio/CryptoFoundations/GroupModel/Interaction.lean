@@ -166,16 +166,13 @@ theorem Adversary.run_valid {Input I : Type} {ambient : OracleSpec I}
   generalize input.groups = basis at h hz
   induction program using OracleComp.inductionOn generalizing basis z with
   | pure out =>
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      simpa only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff]
-        using hz ▸ h
+      obtain rfl := (mem_support_pure_iff _ _).mp hz
+      exact h
   | query_bind q next ih =>
-      change IsAlgebraic basis (liftM ((explainedSpec F G Query Reply).query q) >>= next) at h
       obtain ⟨_, hnext⟩ := (isAlgebraic_query basis q next).mp h
       simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, StateT.run_mk,
         bind_assoc, pure_bind] at hz
-      rw [mem_support_bind_iff] at hz
-      obtain ⟨reply, _, hz⟩ := hz
+      obtain ⟨reply, _, hz⟩ := (mem_support_bind_iff _ _ _).mp hz
       exact ih reply z _ (hnext reply) hz
 
 end Algebraicity

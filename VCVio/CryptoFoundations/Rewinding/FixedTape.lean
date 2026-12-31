@@ -57,28 +57,12 @@ def Fresh (w : tapeSpec.QueryCache) (c : Cursor) : Prop :=
 private theorem fresh_cacheQuery {w : tapeSpec.QueryCache} {c : Cursor} (h : Fresh w c)
     (q : ℕ) (u : Fin (q + 1)) : Fresh (w.cacheQuery (q, c q) u) (advance c q) := by
   intro n k hk
-  have hne : (n, k) ≠ (q, c q) := by
-    intro heq
-    cases heq
-    simp [advance] at hk
-  rw [QueryCache.cacheQuery_of_ne _ _ hne]
-  apply h
-  by_cases hn : n = q
-  · subst n
-    simp only [advance, Function.update_self] at hk
-    omega
-  · simpa [advance, Function.update_of_ne hn] using hk
-
-/-- A run that starts beyond every sampled entry draws fresh honest coins. -/
-theorem run'_simulateQ_answer_of_fresh {α : Type} (oa : ProbComp α) (w : tapeSpec.QueryCache)
-    (c : Cursor) (h : Fresh w c) : (simulateQ answer oa).run' (w, c) = oa := by
-  induction oa using OracleComp.inductionOn generalizing w c with
-  | pure a => simp
-  | query_bind q k ih =>
-    rw [simulateQ_bind, simulateQ_spec_query, StateT.run'_bind', answer_run]
-    rw [randomOracle.run_eq, h q (c q) le_rfl]
-    simp only [map_bind, map_pure, bind_assoc, pure_bind]
-    exact bind_congr fun u => ih u _ _ (fresh_cacheQuery h q u)
+  rcases eq_or_ne n q with rfl | hn
+  · have hk' : c n + 1 ≤ k := by simpa [advance] using hk
+    rw [QueryCache.cacheQuery_of_ne _ _ (by simp; omega)]
+    exact h _ _ (by omega)
+  · rw [QueryCache.cacheQuery_of_ne _ _ (by simp [hn])]
+    exact h _ _ (by simpa [advance, hn] using hk)
 
 /-- Fresh external coins can be interleaved with a single honest private-tape execution. -/
 theorem run'_add_eq {α : Type} (oa : OracleComp (unifSpec + unifSpec) α)
@@ -99,6 +83,13 @@ theorem run'_add_eq {α : Type} (oa : OracleComp (unifSpec + unifSpec) α)
       rw [answer_run, randomOracle.run_eq, h q (c q) le_rfl]
       simp only [map_bind, map_pure, bind_assoc, pure_bind]
       exact bind_congr fun u => ih u _ _ (fresh_cacheQuery h q u)
+
+/-- A run that starts beyond every sampled entry draws fresh honest coins. -/
+theorem run'_simulateQ_answer_of_fresh {α : Type} (oa : ProbComp α) (w : tapeSpec.QueryCache)
+    (c : Cursor) (h : Fresh w c) : (simulateQ answer oa).run' (w, c) = oa := by
+  rw [← QueryImpl.simulateQ_add_liftComp_right (coins (S := tapeSpec.QueryCache × Cursor)) answer,
+    run'_add_eq _ w c h, QueryImpl.simulateQ_add_liftComp_right]
+  exact StateT_run'_simulateQ_eq_self _ (fun _ _ => by simp [coins]) oa ()
 
 /-- Interleaving fresh external coins preserves the honest distribution of one execution. -/
 theorem faithful_add {α : Type} (oa : OracleComp (unifSpec + unifSpec) α) :

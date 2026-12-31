@@ -38,10 +38,10 @@ is the data-processing transfer of Step-1 across that post-processing: for *any*
 `k`, the success probability of the real post-processed game exceeds that of the
 programmed post-processed game by at most `collisionBound`.
 
-It is a pure consequence of the data-processing inequality `OracleComp.measureTVDist_bind_right_le`
-(binding both runs with the same continuation `k` does not increase TV distance) chained with
-Step-1, transported to `ℝ≥0∞` through the bool-valued TV bridge
-`abs_prEvent_toReal_sub_le_measureTVDist`. It carries no new probabilistic content beyond Step-1 and
+It is a pure consequence of the data-processing inequality
+`OracleComp.measureETVDist_bind_right_le` (binding both runs with the same continuation `k` does not
+increase TV distance) chained with Step-1 and the event bound
+`prEvent_le_prEvent_add_measureETVDist`. It carries no new probabilistic content beyond Step-1 and
 is reusable for any verification post-processor. -/
 theorem gpv_realGameVerify_le_progGameVerify_add_collisionBound
     [Nonempty Salt]
@@ -59,36 +59,16 @@ theorem gpv_realGameVerify_le_progGameVerify_add_collisionBound
     Pr{let x ← realGameRun psf hr M Salt adv pk sk >>= k}[x = true]
       ≤ Pr{let x ← progGameRun psf hr M Salt adv domainSample pk >>= k}[x = true]
         + collisionBound Salt qSign qHash := by
-  -- Both probabilities are `< ⊤`, so it suffices to prove the `toReal` inequality.
-  have hcb_lt_top : collisionBound Salt qSign qHash < ⊤ := by
-    refine ENNReal.div_lt_top ?_ ?_
-    · simp
-    · simp only [ne_eq, mul_eq_zero, OfNat.ofNat_ne_zero, Nat.cast_eq_zero, false_or]
-      exact Fintype.card_ne_zero
-  set pProg := Pr{let x ← progGameRun psf hr M Salt adv domainSample pk >>= k}[x = true] with hpProg
-  rw [← ENNReal.ofReal_toReal (prEvent_ne_top _),
-      ← ENNReal.ofReal_toReal (a := pProg) (prEvent_ne_top _),
-      ← ENNReal.ofReal_toReal hcb_lt_top.ne]
-  rw [← ENNReal.ofReal_add ENNReal.toReal_nonneg ENNReal.toReal_nonneg]
-  refine ENNReal.ofReal_le_ofReal ?_
-  -- `Pr[real⋯].toReal ≤ Pr[prog⋯].toReal + measureTVDist(real⋯)(prog⋯)` via the bool TV bridge,
-  -- then `measureTVDist(real⋯)(prog⋯) ≤ measureTVDist(real)(prog) ≤ collisionBound`
-  -- (DPI + Step-1).
-  have hbridge :=
-    abs_prEvent_toReal_sub_le_measureTVDist
-      (realGameRun psf hr M Salt adv pk sk >>= k)
-      (progGameRun psf hr M Salt adv domainSample pk >>= k) (· = true) Measurable.of_discrete
-  have hsub :=
-    (abs_le.mp hbridge).2
+  have hcb : collisionBound Salt qSign qHash ≠ ⊤ :=
+    ENNReal.div_ne_top (by simp) (by simp [Fintype.card_ne_zero])
   let : MeasurableSpace (M × (Salt × Domain)) := ⊤
-  have hdpi : measureTVDist
-        (realGameRun psf hr M Salt adv pk sk >>= k)
-        (progGameRun psf hr M Salt adv domainSample pk >>= k)
-      ≤ (collisionBound Salt qSign qHash).toReal :=
-    le_trans (OracleComp.measureTVDist_bind_right_le _ _ k)
-      (gpv_measureTVDist_real_programmed_le_collisionBound psf hr M Salt pk sk adv domainSample
-        qSign qHash hQ hreg)
-  linarith [le_trans hsub hdpi]
+  -- Bound the event gap by the distance of the games, then by that of the runs before `k`.
+  refine (prEvent_le_prEvent_add_measureETVDist _ _ _ .of_discrete).trans
+    (add_le_add le_rfl ((OracleComp.measureETVDist_bind_right_le _ _ k).trans ?_))
+  rw [← ENNReal.toReal_le_toReal (measureETVDist_ne_top _ _) hcb,
+    ← measureTVDist_eq_toReal_measureETVDist]
+  exact gpv_measureTVDist_real_programmed_le_collisionBound psf hr M Salt pk sk adv domainSample
+    qSign qHash hQ hreg
 
 open Classical in
 omit [Fintype Salt] in
@@ -124,17 +104,13 @@ theorem prEvent_unforgeableExp_eq_keygen_average
               let verified ← (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
                 psf hr M Salt).verify pksk.1 msg σ
               return !log.wasQueried msg && verified))}[x = true] := by
-  classical
   rw [SignatureAlg.unforgeableAdvantage, SignatureAlg.unforgeableExperiment,
-    runtime_evalDist_singleton]
-  rw [show (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range)))
-        psf hr M Salt).keygen
+    runtime_evalDist_singleton,
+    show (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range))) psf hr M Salt).keygen
       = (liftM hr.gen : OracleComp (unifSpec + (Salt × M →ₒ Range)) (PK × SK)) from rfl]
   refine congrArg (fun d : ProbComp Bool => Pr{let x ← d}[x = true]) ?_
   simp only [runtimeRun, runtimeSemantics]
   rw [withStateOracle_run'_liftM_bind]
-  refine bind_congr fun pksk => ?_
-  obtain ⟨pk, sk⟩ := pksk
   rfl
 
 open Classical in
@@ -171,15 +147,10 @@ lemma simulateQ_writerImpl_verify_fold (pk : PK) (sk : SK)
             psf hr M Salt).signingOracle pk sk)
         (adv.main pk >>= fun out =>
           (fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out)).run := by
-  classical
   rw [simulateQ_bind, WriterT.run_bind]
-  refine bind_congr fun z => ?_
-  obtain ⟨⟨msg, σ⟩, log⟩ := z
-  -- The verification read is a single `.inl (.inr _)` RO query routed through the lifted base
-  -- `baseW`, which logs nothing; `verify` and `gpvVerifyRead` are the same RO read + check.
-  obtain ⟨r, s⟩ := σ
-  -- The RHS `gpvVerifyRead` is a single `Sum.inl (Sum.inr (r, msg))` RO read; route it through the
-  -- lifted base `baseW` (`simulateQ_spec_query` + `add_apply_inl` + `liftTarget_apply`).
+  refine bind_congr fun ⟨⟨msg, r, s⟩, log⟩ => ?_
+  -- `verify` and `gpvVerifyRead` are the same check after one RO read at `(r, msg)`. The read goes
+  -- through the lifted base handler, which logs nothing.
   simp only [gpvVerifyRead, GPVHashAndSign, simulateQ_map, bind_pure_comp]
   erw [simulateQ_spec_query]
   simp only [QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, HasQuery.toQueryImpl_apply,
@@ -445,21 +416,13 @@ lemma isShort_of_mem_support_domainSample
             : ProbComp (Range × Domain)))
     (s : Domain) (hs : s ∈ support (domainSample pk)) :
     psf.isShort s = true := by
-  classical
-  have hmemL : (psf.eval pk s, s) ∈
-      support (do let s' ← domainSample pk; pure (psf.eval pk s', s') :
-        ProbComp (Range × Domain)) := by
-    simp only [support_bind, support_pure, Set.mem_iUnion]
-    exact ⟨s, hs, rfl⟩
-  have hmemR : (psf.eval pk s, s) ∈
-      support (do let c ← ($ᵗ Range); let s' ← psf.trapdoorSample pk sk c; pure (c, s') :
-        ProbComp (Range × Domain)) := by
-    rw [← support_eq_of_evalDistEq hreg]
-    exact hmemL
+  have hmem : (psf.eval pk s, s) ∈ support (do let s ← domainSample pk; pure (psf.eval pk s, s) :
+      ProbComp (Range × Domain)) := by
+    simpa using hs
+  rw [support_eq_of_evalDistEq hreg] at hmem
   simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
-    Prod.mk.injEq] at hmemR
-  obtain ⟨c, _hc, s', hs', heq1, heq2⟩ := hmemR
-  subst heq2
+    Prod.mk.injEq] at hmem
+  obtain ⟨c, -, _, hs', -, rfl⟩ := hmem
   exact (hcorrect c s hs').2
 
 omit [SampleableType Range] [Fintype Salt] in
@@ -476,12 +439,7 @@ lemma run_combined_gpvVerifyRead_of_cache_hit (domainSample : PK → ProbComp Do
     (simulateQ (progGameRunImplCombined psf M Salt domainSample pk)
         (gpvVerifyRead psf M Salt pk (msg, (r, s)))).run st =
       pure (decide (psf.eval pk s = v) && psf.isShort s, st) := by
-  rw [gpvVerifyRead]
-  rw [simulateQ_bind, simulateQ_query, StateT.run_bind]
-  simp only [OracleQuery.input_query, OracleQuery.cont_query, StateT.run_map, simulateQ_pure,
-    StateT.run_pure]
-  rw [progGameRunImplCombined_run_inl_inr, hhit]
-  simp only [id_eq, map_pure, pure_bind]
+  simp [gpvVerifyRead, hhit]
 
 omit [SampleableType Range] [Fintype Salt] in
 /-- **The verification continuation is table-passive on a cache hit.** The `verifyKont`-shaped
@@ -498,8 +456,7 @@ lemma run_combined_verifyKont_of_cache_hit (domainSample : PK → ProbComp Domai
           gpvVerifyRead psf M Salt pk (msg, (r, s)))).run st =
       pure (((msg, (r, s)), decide (psf.eval pk s = v) && psf.isShort s), st) := by
   rw [simulateQ_map, StateT.run_map,
-    run_combined_gpvVerifyRead_of_cache_hit psf M Salt domainSample pk msg r s v st hhit]
-  simp only [map_pure]
+    run_combined_gpvVerifyRead_of_cache_hit psf M Salt domainSample pk msg r s v st hhit, map_pure]
 
 omit [Fintype Salt] in
 /-- **`hForge` transported to the combined run.** Under `ForgesQueriedPoint`, every final state of
@@ -517,17 +474,10 @@ lemma combined_cache_forge_point_ne_none (domainSample : PK → ProbComp Domain)
       (adv.main pk)).run ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false),
         fun _ => none))) :
     w.2.1.1.1 (w.1.2.1, w.1.1) ≠ none := by
-  have hproj := map_run_progGameRunImplCombined_proj_table psf M Salt domainSample pk
-    (adv.main pk) ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false),
-      fun _ => none)
-  have hmem : (Prod.map id
-      (Prod.fst : (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) ×
-        ((Salt × M) → Option Domain) → ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool)) w ∈
-      support ((simulateQ (progGameRunImplNoRecFlagFresh psf M Salt domainSample pk)
-        (adv.main pk)).run (((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false)) := by
-    rw [← hproj, support_map]
-    exact ⟨w, hw, rfl⟩
-  exact hForge pk _ hmem
+  refine hForge pk (Prod.map id Prod.fst w) ?_
+  rw [← map_run_progGameRunImplCombined_proj_table psf M Salt domainSample pk (adv.main pk)
+    (((∅, ∅), false), fun _ => none), support_map]
+  exact Set.mem_image_of_mem _ hw
 
 open Classical in
 omit [Fintype Salt] in
@@ -545,18 +495,9 @@ lemma progGameVerifyFresh_eq_prEvent_combined (domainSample : PK → ProbComp Do
               (fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out)).run
             ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false), fun _ => none))}[
                 (decide (w.1.1.1 ∉ w.2.1.1.2) && w.1.2) = true] := by
-  have hgame : Pr{let x ← progGameVerifyFresh psf hr M Salt adv domainSample pk}[x = true]
-      = Pr{let x ← ((fun z : ((M × (Salt × Domain)) × Bool) ×
-            (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) =>
-            decide (z.1.1.1 ∉ z.2.1.2) && z.1.2) <$>
-          (simulateQ (progGameRunImplNoRecFlagFresh psf M Salt domainSample pk)
-            (adv.main pk >>= fun out =>
-              (fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out)).run
-            (((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false))}[x = true] := rfl
-  rw [hgame, ← map_run_progGameRunImplCombined_proj_table psf M Salt domainSample pk
+  rw [progGameVerifyFresh, ← map_run_progGameRunImplCombined_proj_table psf M Salt domainSample pk
     (adv.main pk >>= fun out => (fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out)
-    ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false), fun _ => none),
-    Functor.map_map, prEvent_map]
+    (((∅, ∅), false), fun _ => none), Functor.map_map, prEvent_map]
   rfl
 
 open Classical in
@@ -581,24 +522,12 @@ lemma reduction_collision_eq_prEvent_combined [DecidableEq Domain]
                 (decide (sHidden ≠ w.1.2.2) &&
                   decide (psf.eval pk sHidden = psf.eval pk w.1.2.2) &&
                   psf.isShort sHidden && psf.isShort w.1.2.2) = true] := by
-  rw [reduction_eq_run_reductionImpl psf hr M Salt adv domainSample pk]
-  rw [← map_run_progGameRunImplCombined_proj_reduction psf M Salt domainSample pk
-    (adv.main pk) ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false),
-      fun _ => none)]
-  rw [bind_assoc, bind_map_left, OracleComp.prEvent_bind_eq_tsum]
-  conv_rhs => rw [← bind_pure ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk)
-    (adv.main pk)).run ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false),
-      fun _ => none)), OracleComp.prEvent_bind_eq_tsum]
-  refine tsum_congr fun w => ?_
-  congr 1
-  rcases w with ⟨out, st⟩
-  obtain ⟨msgStar, rStar, sStar⟩ := out
-  simp only [Prod.map, id_eq]
-  rcases hlk : st.2 (rStar, msgStar) with _ | sHidden
-  · simp only [hlk, pure_bind, prEvent_pure, ne_eq, not_true_eq_false,
-      decide_false, Bool.false_and]
-    simp
-  · simp only [hlk, pure_bind, prEvent_pure, Option.some.injEq, exists_eq_left']
+  rw [reduction_eq_run_reductionImpl psf hr M Salt adv domainSample pk,
+    ← map_run_progGameRunImplCombined_proj_reduction psf M Salt domainSample pk (adv.main pk)
+      (((∅, ∅), false), fun _ => none), bind_assoc, bind_map_left, map_bind,
+    map_eq_bind_pure_comp]
+  refine prEvent_bind_congr_of_support _ _ _ fun ⟨⟨msg, r, s⟩, st⟩ _ => ?_
+  rcases hlk : st.2 (r, msg) with _ | sHidden <;> simp [hlk]
 
 open Classical in
 omit [Fintype Salt] in
@@ -630,34 +559,20 @@ lemma distinct_implies_collision_pointwise [DecidableEq Domain]
     ∃ sHidden : Domain, st.2 (out.2.1, out.1) = some sHidden ∧
       (decide (sHidden ≠ out.2.2) && decide (psf.eval pk sHidden = psf.eval pk out.2.2) &&
         psf.isShort sHidden && psf.isShort out.2.2) = true := by
-  -- Cache hit at the forged point (from `hForge`).
-  have hcache_ne : st.1.1.1 (out.2.1, out.1) ≠ none :=
-    combined_cache_forge_point_ne_none psf hr M Salt domainSample pk adv hForge (out, st) hmem
-  obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hcache_ne
-  -- Cache ⇒ table coherence: the hidden preimage and the eval relation.
-  have hci : combinedCacheImpliesTableInv psf M Salt pk st :=
+  -- The forged point is cached, so the table records a preimage of the cached value.
+  obtain ⟨v, hv⟩ : ∃ v, st.1.1.1 (out.2.1, out.1) = some v := Option.ne_none_iff_exists'.mp
+    (combined_cache_forge_point_ne_none psf hr M Salt domainSample pk adv hForge (out, st) hmem)
+  obtain ⟨sHidden, htbl, hveq⟩ :=
     progGameRunImplCombined_run_cacheImpliesTable psf M Salt domainSample pk (adv.main pk)
-      _ (by intro t v ht; simp at ht) (out, st) hmem
-  obtain ⟨sHidden, htbl, hveq⟩ := hci (out.2.1, out.1) v hv
+      _ (by intro t v ht; simp at ht) (out, st) hmem (out.2.1, out.1) v hv
   -- Table values are drawn preimages, hence short.
-  have htd : combinedTableInDomainInv M Salt domainSample pk st :=
-    progGameRunImplCombined_run_tableInDomain psf M Salt domainSample pk (adv.main pk)
-      _ (by intro t d ht; simp at ht) (out, st) hmem
-  have hHidden_mem : sHidden ∈ support (domainSample pk) := htd (out.2.1, out.1) sHidden htbl
-  have hHidden_short : psf.isShort sHidden = true :=
-    isShort_of_mem_support_domainSample psf domainSample pk sk hcorrect hreg sHidden hHidden_mem
-  -- Unpack the winning Bool: verification holds, so `eval pk s⋆ = v` and `isShort s⋆`.
-  rw [hvb] at hwin
-  simp only [hv, Option.getD_some, Bool.and_eq_true, decide_eq_true_eq] at hwin
-  obtain ⟨_hfresh, hverify_eq, hshort_star⟩ := hwin
-  -- Assemble the collision.
-  refine ⟨sHidden, htbl, ?_⟩
-  have hsHidden_ne : sHidden ≠ out.2.2 := by
-    intro h; exact hdist (h ▸ htbl)
-  have heval : psf.eval pk sHidden = psf.eval pk out.2.2 := by
-    rw [← hveq, ← hverify_eq]
-  simp only [hsHidden_ne, hverify_eq, hshort_star, hHidden_short, heval, decide_true,
-    Bool.and_self, ne_eq, not_false_eq_true]
+  have hshort : psf.isShort sHidden = true :=
+    isShort_of_mem_support_domainSample psf domainSample pk sk hcorrect hreg sHidden
+      (progGameRunImplCombined_run_tableInDomain psf M Salt domainSample pk (adv.main pk)
+        _ (by intro t d ht; simp at ht) (out, st) hmem (out.2.1, out.1) sHidden htbl)
+  have hne : sHidden ≠ out.2.2 := fun h => hdist (h ▸ htbl)
+  simp only [hvb, hv, Option.getD_some, Bool.and_eq_true, decide_eq_true_eq] at hwin
+  exact ⟨sHidden, htbl, by simp [hne, hshort, ← hveq, hwin.2.1, hwin.2.2]⟩
 
 omit [SampleableType Range] [SampleableType Salt] in
 /-- **Table-domain of a combined-run state.** The finite set of random-oracle keys `(r, m)` at
@@ -681,15 +596,10 @@ lemma combinedTableSupport_write_card_le [Fintype M]
     (hs' : s'.2 = fun t' => if t' = q then some sd else s.2 t') :
     (combinedTableSupport M Salt s').card ≤ (combinedTableSupport M Salt s).card + 1 := by
   classical
-  refine le_trans (Finset.card_le_card ?_)
-    (le_trans (Finset.card_insert_le q (combinedTableSupport M Salt s)) (by rw [add_comm]))
-  intro t ht
-  simp only [combinedTableSupport, Finset.mem_filter, Finset.mem_univ, true_and, hs'] at ht
-  simp only [Finset.mem_insert, combinedTableSupport, Finset.mem_filter, Finset.mem_univ, true_and]
-  by_cases htq : t = q
-  · exact Or.inl htq
-  · rw [ite_eq_right htq] at ht
-    exact Or.inr ht
+  refine (Finset.card_le_card (t := insert q (combinedTableSupport M Salt s)) fun t ht => ?_).trans
+    (Finset.card_insert_le _ _)
+  simp only [combinedTableSupport, hs', Finset.mem_insert, Finset.mem_filter] at ht ⊢
+  grind
 
 omit [DecidableEq Range] [SampleableType Range] in
 /-- **Table-domain growth through the whole combined run.** Over any adversary computation `oa`
@@ -787,23 +697,44 @@ lemma combined_run_table_card_le [Fintype M]
     (hmem : y ∈ support ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk) oa).run
       ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false), fun _ => none))) :
     (combinedTableSupport M Salt y.2).card ≤ qSign + qHash := by
-  have hbase : (combinedTableSupport M Salt
-      (((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false),
-        (fun _ => none : (Salt × M) → Option Domain)))).card = 0 := by
-    simp [combinedTableSupport]
-  refine le_trans (combinedTableSupport_run_card_le psf M Salt domainSample pk oa _ qSign qHash
-    hQ.1 hQ.2 y hmem) ?_
-  rw [hbase]
-  omega
+  simpa [combinedTableSupport] using combinedTableSupport_run_card_le psf M Salt domainSample pk oa
+    _ qSign qHash hQ.1 hQ.2 y hmem
+
+omit [Fintype Salt] in
+/-- The verification read after the combined run of `adv.main pk` hits the cache at the forged
+point, so an event on the verify-extended run is the event on the run of `adv.main pk` with the
+verification Bool computed from the final cache. -/
+private lemma prEvent_combined_verifyKont_eq (domainSample : PK → ProbComp Domain) (pk : PK)
+    (adv : SignatureAlg.UnforgeableAdversary
+      (GPVHashAndSign (m := OracleComp (unifSpec + (Salt × M →ₒ Range))) psf hr M Salt))
+    (hForge : ForgesQueriedPoint psf hr M Salt adv domainSample)
+    (p : ((M × (Salt × Domain)) × Bool) ×
+      ((((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) × ((Salt × M) → Option Domain)) →
+      Prop) :
+    Pr{let w ← ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk)
+          (adv.main pk >>= fun out => (fun v => (out, v)) <$> gpvVerifyRead psf M Salt pk out)).run
+          ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false), fun _ => none))}[p w]
+      = Pr{let w ← ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk)
+            (adv.main pk)).run
+            ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false), fun _ => none))}[
+                p ((w.1, decide (psf.eval pk w.1.2.2 =
+                    (w.2.1.1.1 (w.1.2.1, w.1.1)).getD (psf.eval pk w.1.2.2)) &&
+                  psf.isShort w.1.2.2), w.2)] := by
+  rw [simulateQ_bind, StateT.run_bind, map_bind, map_eq_bind_pure_comp]
+  refine prEvent_bind_congr_of_support _ _ _ fun ⟨⟨msg, r, s⟩, st⟩ hmem => ?_
+  rw [run_combined_verifyKont_of_cache_hit psf M Salt domainSample pk msg r s _ st
+    (Option.getD_of_ne_none (combined_cache_forge_point_ne_none psf hr M Salt domainSample pk adv
+      hForge _ hmem) (psf.eval pk s)).symm, map_pure]
+  rfl
 
 open Classical in
 omit [Fintype Salt] in
 /-- **Distinct-collision transfer (probability level).** The distinct-preimage winning mass on the
 combined verify-extended run is bounded by the collision event on the combined run of `adv.main pk`.
 The verify continuation is table-passive on the cache hit (`run_combined_verifyKont_of_cache_hit`),
-so the distinct event on the verify-extended run reduces, support-pointwise, to the distinct event
-on `adv.main pk`'s final state, which the pointwise transfer `distinct_implies_collision_pointwise`
-turns into the table collision. -/
+so the distinct event on the verify-extended run equals the distinct event on `adv.main pk`'s final
+state, which the pointwise transfer `distinct_implies_collision_pointwise` turns into the table
+collision. -/
 lemma gpv_perKey_distinct_le_collision [DecidableEq Domain]
     (domainSample : PK → ProbComp Domain) (pk : PK) (sk : SK)
     (hcorrect : psf.CorrectAt pk sk)
@@ -825,29 +756,10 @@ lemma gpv_perKey_distinct_le_collision [DecidableEq Domain]
                 (decide (sHidden ≠ w.1.2.2) &&
                   decide (psf.eval pk sHidden = psf.eval pk w.1.2.2) &&
                   psf.isShort sHidden && psf.isShort w.1.2.2) = true] := by
-  rw [simulateQ_bind, StateT.run_bind]
-  conv_rhs => rw [← bind_pure ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk)
-    (adv.main pk)).run ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false),
-      fun _ => none))]
-  refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun p hmem => ?_
-  obtain ⟨out, st⟩ := p
-  obtain ⟨msg, r, s⟩ := out
-  rw [run_combined_verifyKont_of_cache_hit psf M Salt domainSample pk msg r s
-      ((st.1.1.1 (r, msg)).getD (psf.eval pk s)) st ?_, prEvent_pure, prEvent_pure]
-  · by_cases hwin : (decide (msg ∉ st.1.1.2) &&
-        (decide (psf.eval pk s = (st.1.1.1 (r, msg)).getD (psf.eval pk s)) &&
-          psf.isShort s)) = true ∧ st.2 (r, msg) ≠ some s
-    · obtain ⟨sHidden, htbl, hcoll⟩ :=
-        distinct_implies_collision_pointwise psf hr M Salt domainSample pk sk hcorrect hreg adv
-          hForge (msg, (r, s)) st hmem _ rfl hwin.1 hwin.2
-      rw [ite_eq_left hwin, ite_eq_left ⟨sHidden, htbl, hcoll⟩]
-    · rw [ite_eq_right hwin]
-      exact zero_le
-  · have hcache_ne : st.1.1.1 (r, msg) ≠ none :=
-      combined_cache_forge_point_ne_none psf hr M Salt domainSample pk adv hForge
-        ((msg, (r, s)), st) hmem
-    obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hcache_ne
-    rw [hv, Option.getD_some]
+  rw [prEvent_combined_verifyKont_eq psf hr M Salt domainSample pk adv hForge]
+  exact prEvent_mono_of_support _ _ _ fun w hw h =>
+    distinct_implies_collision_pointwise psf hr M Salt domainSample pk sk hcorrect hreg adv
+      hForge w.1 w.2 hw _ rfl h.1 h.2
 
 open Classical in
 omit [DecidableEq Range] [SampleableType Range] [DecidableEq M] [DecidableEq Salt]
@@ -907,10 +819,8 @@ lemma tsum_reservoirStep_survival (k : ℕ) :
     (∑' x : Fin (k + 1),
         (if x ≠ 0 then Pr{let y ← ($ᵗ Fin (k + 1) : ProbComp (Fin (k + 1)))}[y = x] else 0))
       = (k : ℝ≥0∞) / ((k : ℝ≥0∞) + 1) := by
-  rw [← OracleComp.prEvent_eq_tsum_ite, SampleableType.prEvent_uniformSample]
-  simp only [Fintype.card_fin]
-  rw [Finset.filter_ne', Finset.card_erase_of_mem (Finset.mem_univ _)]
-  simp [Fintype.card_fin]
+  rw [← OracleComp.prEvent_eq_tsum_ite]
+  exact prEvent_reservoirStep_miss k
 
 /-- **Reservoir step, earlier target.** At the `k`-th reservoir step, for a fixed prior winner `w`
 and a target index `j ≠ k`, the step lands on `some j` exactly when the coin misses (`b ≠ 0`) and
@@ -920,22 +830,11 @@ lemma prEvent_reservoirStep_ne (k : ℕ) (w : Option ℕ) (j : ℕ) (hjk : j ≠
     Pr{let x ← (($ᵗ Fin (k + 1) : ProbComp (Fin (k + 1))) >>= fun b =>
         pure (if b = 0 then some k else w) : ProbComp (Option ℕ))}[x = some j]
       = (if w = some j then ((k : ℝ≥0∞) / ((k : ℝ≥0∞) + 1)) else 0) := by
-  rw [OracleComp.prEvent_bind_eq_tsum]
-  simp only [prEvent_pure]
-  have hrw : ∀ x : Fin (k + 1),
-      Pr{let y ← ($ᵗ Fin (k + 1) : ProbComp (Fin (k + 1)))}[y = x] *
-        (if (if x = 0 then some k else w) = some j then (1 : ℝ≥0∞) else 0)
-        = (if x ≠ 0 then Pr{let y ← ($ᵗ Fin (k + 1) : ProbComp (Fin (k + 1)))}[y = x] else 0) *
-            (if w = some j then (1 : ℝ≥0∞) else 0) := by
-    intro x
-    by_cases hx : x = 0
-    · subst hx
-      simp [Ne.symm hjk]
-    · by_cases hw : w = some j <;> simp [hx, hw]
-  rw [tsum_congr hrw, ENNReal.tsum_mul_right, tsum_reservoirStep_survival]
-  by_cases hw : w = some j
-  · rw [ite_eq_left hw, ite_eq_left hw, mul_one]
-  · rw [ite_eq_right hw, ite_eq_right hw, mul_zero]
+  rw [bind_pure_comp, prEvent_map]
+  split_ifs with hw
+  · rw [← prEvent_reservoirStep_miss]
+    exact prEvent_congr_of_support _ _ _ fun b _ => by grind
+  · exact prEvent_eq_zero_of_forall_mem_support _ _ fun b _ => by grind
 
 /-- **Reservoir step, new target.** At the `k`-th reservoir step, for any prior winner `w ≠ some k`,
 the step lands on the new entry `some k` exactly when the coin hits (`b = 0`), with probability
@@ -944,20 +843,8 @@ lemma prEvent_reservoirStep_eq (k : ℕ) (w : Option ℕ) (hw : w ≠ some k) :
     Pr{let x ← (($ᵗ Fin (k + 1) : ProbComp (Fin (k + 1))) >>= fun b =>
         pure (if b = 0 then some k else w) : ProbComp (Option ℕ))}[x = some k]
       = ((k : ℝ≥0∞) + 1)⁻¹ := by
-  rw [OracleComp.prEvent_bind_eq_tsum]
-  simp only [prEvent_pure]
-  have hrw : ∀ x : Fin (k + 1),
-      Pr{let y ← ($ᵗ Fin (k + 1) : ProbComp (Fin (k + 1)))}[y = x] *
-        (if (if x = 0 then some k else w) = some k then (1 : ℝ≥0∞) else 0)
-        = (if x = 0 then Pr{let y ← ($ᵗ Fin (k + 1) : ProbComp (Fin (k + 1)))}[y = x] else 0) := by
-    intro x
-    by_cases hx : x = 0
-    · subst hx
-      simp
-    · simp [hx, hw]
-  rw [tsum_congr hrw, tsum_eq_single 0 (fun x hx => by rw [ite_eq_right hx]), ite_eq_left rfl,
-    SampleableType.prEvent_uniformSample_eq_singleton]
-  simp [Fintype.card_fin]
+  rw [bind_pure_comp, prEvent_map, ← prEvent_reservoirStep_win]
+  exact prEvent_congr_of_support _ _ _ fun b _ => by grind
 
 /-- **Reservoir winner index is bounded.** Every winner index in the support of an `n`-step
 reservoir run is strictly below `n`: a winner is only ever recorded at an entry that has already
@@ -966,21 +853,14 @@ yet-unseen index `k`, the side condition consumed by `prEvent_reservoirStep_eq`.
 lemma reservoirWinnerIndex_support_lt :
     ∀ (n : ℕ) (w : Option ℕ), w ∈ support (reservoirWinnerIndex n) →
       ∀ i, w = some i → i < n
-  | 0, w, hw, i, hi => by
-      simp only [reservoirWinnerIndex, support_pure, Set.mem_singleton_iff] at hw
-      rw [hw] at hi; exact absurd hi (by simp)
+  | 0, w, hw, i, hi => by simp_all [reservoirWinnerIndex]
   | k + 1, w, hw, i, hi => by
-      rw [reservoirWinnerIndex_succ] at hw
-      simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hw
-      obtain ⟨w', hw', b, _, hwb⟩ := hw
-      by_cases hb0 : b = 0
-      · rw [ite_eq_left hb0] at hwb
-        rw [hwb] at hi
-        have : i = k := Option.some.inj hi.symm
-        omega
-      · rw [ite_eq_right hb0] at hwb
-        rw [hwb] at hi
-        exact Nat.lt_succ_of_lt (reservoirWinnerIndex_support_lt k w' hw' i hi)
+      simp only [reservoirWinnerIndex_succ, support_bind, support_pure, Set.mem_iUnion,
+        Set.mem_singleton_iff] at hw
+      obtain ⟨w', hw', b, -, rfl⟩ := hw
+      split_ifs at hi with hb
+      · grind
+      · exact Nat.lt_succ_of_lt (reservoirWinnerIndex_support_lt k w' hw' i hi)
 
 /-- The winner marginal of the reservoir process is a genuine distribution: its outputs sum to `1`,
 so the per-index probabilities partition the unit mass. -/
@@ -993,80 +873,45 @@ each entry with probability exactly `1 / N`.  The winner marginal depends only o
 coins `b_k ← $ᵗ Fin (k + 1)` — drawn independently of every cache value — so it is computed purely
 by the recursion `reservoirWinnerIndex`; the telescoping of the per-step embedding mass
 `1 / (k + 1)` against the survival product `∏ k / (k + 1)` collapses to the uniform `1 / N`. This is
-the
-data-independent winner-selection core of the GPV Step-2 reservoir close, separable from the
+the data-independent winner-selection core of the GPV Step-2 reservoir close, separable from the
 embedding-indistinguishability coupling `hreg`. -/
 lemma prEvent_reservoirWinnerIndex_eq :
     ∀ (N j : ℕ), j < N → Pr{let x ← reservoirWinnerIndex N}[x = some j] = (N : ℝ≥0∞)⁻¹
   | 0, j, hj => absurd hj (by omega)
   | k + 1, j, hj => by
-      rw [reservoirWinnerIndex_succ, OracleComp.prEvent_bind_eq_tsum]
-      by_cases hjk : j = k
-      · -- the target is the new entry; every prior winner `w ≠ some j` loses to it
-        subst hjk
-        have hcongr : ∀ w : Option ℕ,
-            Pr{let x ← reservoirWinnerIndex j}[x = w] *
-              Pr{let x ← (($ᵗ Fin (j + 1) : ProbComp (Fin (j + 1))) >>= fun b =>
-                pure (if b = 0 then some j else w) : ProbComp (Option ℕ))}[x = some j]
-              = Pr{let x ← reservoirWinnerIndex j}[x = w] * ((j : ℝ≥0∞) + 1)⁻¹ := by
-          intro w
-          by_cases hw : w ∈ support (reservoirWinnerIndex j)
-          · rw [prEvent_reservoirStep_eq j w (fun hwk =>
-              absurd (reservoirWinnerIndex_support_lt j w hw j hwk) (by omega))]
-          · rw [prEvent_eq_zero_of_not_mem_support _ hw, zero_mul, zero_mul]
-        rw [tsum_congr hcongr, ENNReal.tsum_mul_right,
-          tsum_prEvent_reservoirWinnerIndex, one_mul]
-        push_cast; ring_nf
+      rw [reservoirWinnerIndex_succ, OracleComp.prEvent_bind_eq_tsum, Nat.cast_succ]
+      obtain rfl | hjk := eq_or_ne j k
+      · -- the target is the new entry, which no prior winner equals
+        exact OracleComp.tsum_prEvent_mul_of_const_on_support _ fun w hw =>
+          prEvent_reservoirStep_eq j w fun h => (reservoirWinnerIndex_support_lt j w hw j h).false
       · -- the target is an earlier entry `j < k`; it must survive (`b ≠ 0`) and already be `w`
-        rw [tsum_congr (fun w => by rw [prEvent_reservoirStep_ne k w j hjk] :
-          ∀ w : Option ℕ, Pr{let x ← reservoirWinnerIndex k}[x = w] *
-              Pr{let x ← (($ᵗ Fin (k + 1) : ProbComp (Fin (k + 1))) >>= fun b =>
-                pure (if b = 0 then some k else w) : ProbComp (Option ℕ))}[x = some j]
-            = Pr{let x ← reservoirWinnerIndex k}[x = w] *
-                (if w = some j then ((k : ℝ≥0∞) / ((k : ℝ≥0∞) + 1)) else 0))]
-        rw [tsum_eq_single (some j) (fun w hw => by rw [ite_eq_right (fun h => hw h), mul_zero]),
-          ite_eq_left rfl, prEvent_reservoirWinnerIndex_eq k j (by omega)]
         have hk : (k : ℝ≥0∞) ≠ 0 := by
           simp only [ne_eq, Nat.cast_eq_zero]; omega
-        rw [ENNReal.div_eq_inv_mul, ← mul_assoc, mul_comm ((k : ℝ≥0∞))⁻¹ ((k : ℝ≥0∞) + 1)⁻¹,
-          mul_assoc, ENNReal.inv_mul_cancel hk (by simp), mul_one]
-        push_cast
-        ring_nf
+        simp only [prEvent_reservoirStep_ne k _ j hjk, mul_ite, mul_zero, tsum_ite_eq]
+        rw [prEvent_reservoirWinnerIndex_eq k j (by omega), ← mul_div_assoc,
+          ENNReal.inv_mul_cancel hk (by simp), one_div]
 
 /-- **D2b — the reservoir winner index always lands on a programmed entry.** Starting from at least
 one programmed entry, the reservoir winner marginal places no mass on `none`: every run of
 `reservoirWinnerIndex (N + 1)` selects one of the recorded slots.  This is the exhaustiveness fact
 the in-fold lift consumes: the union of the per-slot winning events `{winner = some j}` exhausts the
 winner marginal, so summing the per-slot uniform mass `1 / N` (`prEvent_reservoirWinnerIndex_eq`)
-over the `N` slots recovers the whole probability with no leftover `none` branch. Proved by
-partitioning the unit total mass (`tsum_prEvent_reservoirWinnerIndex`) into the `none` atom and
-the `some j` atoms, the latter summing to `∑_{j < N} 1 / N = 1` by D2a together with the support
-bound `reservoirWinnerIndex_support_lt`. -/
+over the `N` slots recovers the whole probability with no leftover `none` branch. The first step
+always records its entry, because its coin ranges over `Fin 1`, and later steps never return to
+`none`. -/
 lemma prEvent_reservoirWinnerIndex_none_eq_zero (N : ℕ) (hN : N ≠ 0) :
     Pr{let x ← reservoirWinnerIndex N}[x = (none : Option ℕ)] = 0 := by
-  have hsplit : ∑' w : Option ℕ, Pr{let x ← reservoirWinnerIndex N}[x = w]
-      = Pr{let x ← reservoirWinnerIndex N}[x = (none : Option ℕ)]
-        + ∑' j : ℕ, Pr{let x ← reservoirWinnerIndex N}[x = some j] := by
-    rw [tsum_option _ CompleteLattice.summable]
-  rw [tsum_prEvent_reservoirWinnerIndex] at hsplit
-  have hsome : ∑' j : ℕ, Pr{let x ← reservoirWinnerIndex N}[x = some j] = 1 := by
-    have hpt : ∀ j : ℕ,
-        Pr{let x ← reservoirWinnerIndex N}[x = some j] = if j < N then (N : ℝ≥0∞)⁻¹ else 0 := by
-      intro j
-      by_cases hj : j < N
-      · rw [ite_eq_left hj, prEvent_reservoirWinnerIndex_eq N j hj]
-      · rw [ite_eq_right hj]
-        exact prEvent_eq_zero_of_not_mem_support _
-          (fun hmem => hj (reservoirWinnerIndex_support_lt N (some j) hmem j rfl))
-    rw [tsum_congr hpt,
-      tsum_eq_sum (s := Finset.range N) (fun j hj => by rw [ite_eq_right]; simpa using hj)]
-    rw [Finset.sum_congr rfl (fun j hj => by rw [ite_eq_left (Finset.mem_range.mp hj)])]
-    rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul,
-      ENNReal.mul_inv_cancel (by exact_mod_cast hN) (by simp)]
-  rw [hsome] at hsplit
-  have h1 : Pr{let x ← reservoirWinnerIndex N}[x = (none : Option ℕ)] + 1 = 0 + 1 := by
-    rw [zero_add]; exact hsplit.symm
-  exact WithTop.add_right_cancel one_ne_top h1
+  refine prEvent_eq_zero_of_not_mem_support _ fun h => ?_
+  induction N with
+  | zero => exact hN rfl
+  | succ k ih =>
+    simp only [reservoirWinnerIndex_succ, support_bind, support_pure, Set.mem_iUnion,
+      Set.mem_singleton_iff] at h
+    obtain ⟨w, hw, b, -, hb⟩ := h
+    split_ifs at hb with hb0
+    obtain rfl | hk := eq_or_ne k 0
+    · exact hb0 (Fin.fin_one_eq_zero b)
+    · exact ih hk (hb ▸ hw)
 
 /-- **D2b — reservoir winner uniform lower bound.** When the realized programmed-entry count `N` is
 at most the multi-target budget `Q := qSign + qHash`, the reservoir winner lands on any fixed slot
@@ -1173,19 +1018,16 @@ theorem gpv_progGameVerifyFreshAvg_le_of_perKey [DecidableEq Domain]
         + ((qSign + qHash : ℕ) : ENNReal) *
           programmedPreimageAdvantage (psf := psf) (hr := hr)
             (programmedPreimageReduction psf hr M Salt adv domainSample qSign qHash) := by
-  classical
   rw [collisionFindingAdvantage_reduction_eq psf hr M Salt adv domainSample,
     programmedPreimageAdvantage_reduction_eq psf hr M Salt adv domainSample qSign qHash,
     bind_map_left]
-  rw [OracleComp.prEvent_bind_eq_tsum hr.gen, OracleComp.prEvent_bind_eq_tsum hr.gen,
-    OracleComp.prEvent_bind_eq_tsum hr.gen]
+  simp only [OracleComp.prEvent_bind_eq_tsum hr.gen]
   rw [← ENNReal.tsum_mul_left, ← tsum_add]
   refine tsum_le_tsum fun x => ?_
   by_cases hx : x ∈ support hr.gen
   · rw [mul_left_comm (↑(qSign + qHash) : ENNReal), ← mul_add]
     exact mul_le_mul' le_rfl (h x hx)
-  · have hzero : Pr{let y ← hr.gen}[y = x] = 0 := prEvent_eq_zero_of_not_mem_support _ hx
-    simp [hzero]
+  · simp [prEvent_eq_zero_of_not_mem_support _ hx]
 
 omit [Fintype Salt] in
 /-- **D0 — exact-match advantage as a target-averaged reservoir win.** The per-key exact-match term
@@ -1217,13 +1059,12 @@ omit [Fintype Salt] in
 *alone*.  As in the distinct-preimage transfer `gpv_perKey_distinct_le_collision`, the verify
 continuation is table-passive on the forced cache hit at the forged point
 (`run_combined_verifyKont_of_cache_hit`, the forged point is cached by `hForge`), so the
-verify-extended event reduces, support-pointwise, to the corresponding event on the final state of
-`adv.main pk`'s combined run: the forged message is fresh, the recomputed verification holds, and
-the hidden-preimage table records exactly the forged preimage `s⋆` at the forged point.
+verify-extended event is the corresponding event on the final state of `adv.main pk`'s combined run:
+the forged message is fresh, the recomputed verification holds, and the hidden-preimage table
+records exactly the forged preimage `s⋆` at the forged point.
 
-This is the exact-match twin of the distinct-branch verify-strip embedded in
-`gpv_perKey_distinct_le_collision`; it separates the verify-elimination bookkeeping from the
-reservoir coupling, leaving a per-key bound that reads only `adv.main pk`'s combined final state. -/
+This separates the verify-elimination bookkeeping from the reservoir coupling, leaving a per-key
+bound that reads only `adv.main pk`'s combined final state. -/
 lemma gpv_perKey_exactMatch_verifyStrip_le
     (domainSample : PK → ProbComp Domain) (pk : PK)
     (adv : SignatureAlg.UnforgeableAdversary
@@ -1241,22 +1082,8 @@ lemma gpv_perKey_exactMatch_verifyStrip_le
                   (decide (psf.eval pk w.1.2.2 =
                       (w.2.1.1.1 (w.1.2.1, w.1.1)).getD (psf.eval pk w.1.2.2)) &&
                     psf.isShort w.1.2.2)) = true ∧
-                w.2.2 (w.1.2.1, w.1.1) = some w.1.2.2] := by
-  rw [simulateQ_bind, StateT.run_bind]
-  conv_rhs => rw [← bind_pure ((simulateQ (progGameRunImplCombined psf M Salt domainSample pk)
-    (adv.main pk)).run ((((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false),
-      fun _ => none))]
-  refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun p hmem => ?_
-  obtain ⟨out, st⟩ := p
-  obtain ⟨msg, r, s⟩ := out
-  have hhit : st.1.1.1 (r, msg) = some ((st.1.1.1 (r, msg)).getD (psf.eval pk s)) := by
-    have hcache_ne : st.1.1.1 (r, msg) ≠ none :=
-      combined_cache_forge_point_ne_none psf hr M Salt domainSample pk adv hForge
-        ((msg, (r, s)), st) hmem
-    obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hcache_ne
-    rw [hv, Option.getD_some]
-  rw [run_combined_verifyKont_of_cache_hit psf M Salt domainSample pk msg r s
-      ((st.1.1.1 (r, msg)).getD (psf.eval pk s)) st hhit, prEvent_pure, prEvent_pure]
+                w.2.2 (w.1.2.1, w.1.1) = some w.1.2.2] :=
+  (prEvent_combined_verifyKont_eq psf hr M Salt domainSample pk adv hForge _).le
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Embed-index handler counter bound.** Over any adversary computation `oa` making at most
@@ -1352,8 +1179,7 @@ lemma embedAtIndexImpl_run_count_le_budget (domainSample : PK → ProbComp Domai
     (hmem : z ∈ support ((simulateQ (embedAtIndexImpl psf M Salt domainSample pk w y) oa).run
       ((∅ : (Salt × M →ₒ Range).QueryCache), (0 : ℕ)))) :
     z.2.2 ≤ qSign + qHash := by
-  have := embedAtIndexImpl_run_count_le psf M Salt domainSample pk w y oa
-    ((∅ : (Salt × M →ₒ Range).QueryCache), (0 : ℕ)) qSign qHash hQ.1 hQ.2 z hmem
-  simpa using this
+  simpa using embedAtIndexImpl_run_count_le psf M Salt domainSample pk w y oa (∅, 0) qSign qHash
+    hQ.1 hQ.2 z hmem
 
 end GPVHashAndSign

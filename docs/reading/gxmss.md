@@ -19,9 +19,10 @@ separate instances in that namespace; neither is required by general GXMSS.
 
 [`Scheme.lean`](../../HashSig/GXMSS/Scheme.lean) captures configuration before
 parameterless key generation. Hash input embeddings may overlap, while chain
-and tree tweaks have disjoint images. Positive chain steps use the paper's
-`k + 1` convention. Merkle collision witnesses place the honest ordered child
-pair in `first` and the forged pair in `second`.
+and tree tweaks are the two sides of one injective tweak map, so their images
+are disjoint. Positive chain steps use the paper's `k + 1` convention. Merkle
+collision witnesses place the honest ordered child pair in `first` and the
+forged pair in `second`.
 
 For `N = 2^h`, the interval `I = [a,b]` is inclusive, with `a ≤ b < N`.
 [`Interval/Scheme.lean`](../../HashSig/GXMSS/Interval/Scheme.lean) retains a

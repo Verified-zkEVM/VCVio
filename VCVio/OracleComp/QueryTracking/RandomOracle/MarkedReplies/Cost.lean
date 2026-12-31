@@ -51,24 +51,16 @@ private theorem paid_step (t : (Queries pub Notice).Domain) (s : State pub K V)
     exact Nat.le_refl _
   · rw [public_run, support_map] at hz
     obtain ⟨w, _, rfl⟩ := hz
-    unfold update
-    split
-    · exact Nat.le_succ _
-    · split
-      · exact Nat.le_succ _
-      · exact le_rfl
-  · change z ∈ support (pure _) at hz
-    rw [mem_support_pure_iff] at hz
-    subst z
+    grind [update, publicCost]
+  · obtain rfl := (mem_support_pure_iff _ _).1 hz
     exact Nat.le_refl _
 
 /-- On every supported execution, fresh watched queries consume at most the total physical calls. -/
 theorem paid_le_count (caller : OracleComp (Queries pub Notice) α) (s : State pub K V) (n : Nat)
     (initial : s.paid ≤ n) {z} (hz : z ∈ support ((simulateQ
       (counted register role project) caller).run (s, n))) : z.2.1.paid ≤ z.2.2 := by
-  apply simulateQ_run_preservesInv _ (fun st : State pub K V × Nat => st.1.paid ≤ st.2) _ caller
-    (s, n) initial z hz
-  intro t st hst y hy
+  refine simulateQ_run_preservesInv _ (fun st : State pub K V × Nat => st.1.paid ≤ st.2)
+    (fun t st hst y hy => ?_) caller (s, n) initial z hz
   obtain ⟨base, cost⟩ := (QueryImpl.mem_support_extendState_run_iff _ _ _ _ _).mp hy
   rw [cost]
   exact (paid_step register role project t st.1 base).trans (Nat.add_le_add_right hst _)
@@ -103,8 +95,7 @@ theorem counted_forget_run (caller : OracleComp (Queries pub Notice) α) (s : St
   rw [← QueryImpl.simulateQ_compose]
   apply map_run_simulateQ_eq_of_query_map_eq (proj := fun st : State pub K V × Nat =>
     (st.1.cache, st.2))
-  intro input st
-  rcases st with ⟨s, n⟩
+  rintro input ⟨s, n⟩
   cases input with
   | inr notice =>
     rw [counted, QueryImpl.extendState_apply]
@@ -133,8 +124,7 @@ theorem prEvent_hit_and_count (ε : ℝ≥0∞) (finite : ε ≠ ⊤) (rate : �
   have same := extendState_run_proj_eq (impl register role project)
     (fun t _ _ _ (k : Nat) => k + publicCost t) caller s n
   rw [← same, prEvent_map] at bound
-  apply (prEvent_mono_of_support _ _ _ ?_).trans bound
-  rintro z hz ⟨hit, cost⟩
-  exact ⟨hit, (paid_le_count register role project caller s n initial hz).trans cost⟩
+  exact (prEvent_mono_of_support _ _ _ fun z hz ⟨hit, cost⟩ => ⟨hit,
+    (paid_le_count register role project caller s n initial hz).trans cost⟩).trans bound
 
 end randomOracle.Targets

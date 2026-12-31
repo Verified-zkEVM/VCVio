@@ -80,8 +80,7 @@ theorem weightedFixedRun_mem_cover {F I M G α : Type}
   intro tr htr hz
   induction oa using OracleComp.inductionOn generalizing tr with
   | pure out =>
-    have he : z = (out, tr) := by simpa using hz
-    subst z
+    obtain rfl : z = (out, tr) := by simpa using hz
     exact ⟨by simpa [WeightedInterfaceCovered] using h, htr⟩
   | query_bind q next ih =>
     obtain ⟨hq, hn⟩ := (allPathsSatisfy_query_bind q next).mp h
@@ -90,19 +89,9 @@ theorem weightedFixedRun_mem_cover {F I M G α : Type}
     · simp only [weightedFixedOracle_apply, StateT.run, bind_map_left] at hz
       obtain ⟨r, _, hr⟩ := mem_support_bind_peel _ _ hz
       exact ih r (hn r (Set.mem_univ _)) tr htr hr
-    · simp only [weightedFixedOracle_apply, StateT.run, pure_bind] at hz
-      apply ih (hash i) (hn _ (Set.mem_univ _)) _ _ hz
-      intro q hmem
-      rcases List.mem_append.mp hmem with hmem | hmem
-      · exact htr q hmem
-      · rcases List.mem_singleton.mp hmem with rfl
-        exact hq
-    · simp only [weightedFixedOracle_apply, StateT.run, pure_bind] at hz
-      apply ih (sign m) (hn _ (Set.mem_univ _)) _ _ hz
-      intro q hmem
-      rcases List.mem_append.mp hmem with hmem | hmem
-      · exact htr q hmem
-      · rcases List.mem_singleton.mp hmem with rfl
-        exact hq
+    all_goals
+      simp only [weightedFixedOracle_apply, StateT.run, pure_bind] at hz
+      refine ih _ (hn _ (Set.mem_univ _)) _ ?_ hz
+      exact List.forall_mem_append.2 ⟨htr, List.forall_mem_singleton.2 hq⟩
 
 end GroupModel.LinearFunctional

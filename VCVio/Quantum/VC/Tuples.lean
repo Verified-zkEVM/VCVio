@@ -49,7 +49,7 @@ variable {k : ℕ}
 
 /-- The length as a natural number. -/
 @[expose]
-def len (j : TupleLen k) : ℕ := j.1
+def len (j : TupleLen k) : ℕ := j.val
 
 /-- The length of `⟨j, h⟩` is `j`. -/
 @[simp]
@@ -58,11 +58,11 @@ theorem len_mk (j : Fin (k + 1)) (h : j ≠ 0) : len ⟨j, h⟩ = j :=
 
 /-- A tuple length is at most `k`. -/
 theorem len_le (j : TupleLen k) : j.len ≤ k :=
-  Nat.lt_succ_iff.mp j.1.isLt
+  Nat.lt_succ_iff.mp j.val.isLt
 
 /-- A tuple length is positive. -/
 theorem len_pos (j : TupleLen k) : 0 < j.len :=
-  Nat.pos_of_ne_zero fun h ↦ j.2 (Fin.ext h)
+  Nat.pos_of_ne_zero fun h ↦ j.property (Fin.ext h)
 
 /-- The tuple length with the given value `n ∈ [1, k]`. -/
 @[expose]

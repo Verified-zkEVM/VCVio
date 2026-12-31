@@ -82,15 +82,13 @@ theorem bindingAdvantage_toCommitment_le_keyedCRAdvantage
       keyedCRAdvantage H (bindingAdversary_toKeyedCRAdversary A) := by
   let : MeasurableSpace K := ⊤
   let : MeasurableSpace (C × M × S × M × S) := ⊤
-  unfold bindingAdvantage CommitmentScheme.bindingExperiment
-    keyedCRAdvantage keyedCRExperiment bindingAdversary_toKeyedCRAdversary
-    KeyedHashFamily.toCommitment
-  simp only [monad_norm]
-  refine evalDist_bind_apply_mono_of_discrete _ _ _ (MeasurableSet.singleton true) fun k => ?_
-  refine evalDist_bind_apply_mono_of_discrete _ _ _ (MeasurableSet.singleton true)
-    fun ⟨c, m₁, s₁, m₂, s₂⟩ => ?_
-  simp only [evalDist_pure, MeasureTheory.Measure.dirac_apply]
-  simp [Set.indicator]
+  simp only [bindingAdvantage, CommitmentScheme.bindingExperiment, keyedCRAdvantage,
+    keyedCRExperiment, bindingAdversary_toKeyedCRAdversary, KeyedHashFamily.toCommitment,
+    monad_norm]
+  refine evalDist_bind_apply_mono_of_discrete _ _ _ (MeasurableSet.singleton true) fun k =>
+    evalDist_bind_apply_mono_of_discrete _ _ _ (MeasurableSet.singleton true)
+      fun ⟨c, m₁, s₁, m₂, s₂⟩ => ?_
+  simp only [evalDist_pure, MeasureTheory.Measure.dirac_apply, Set.indicator]
   split_ifs <;> simp_all
 
 -- Declaration-specific naming exception for the underscore-separated conversion name.

@@ -8,11 +8,10 @@ module
 public import Mathlib.MeasureTheory.Measure.Prod
 
 /-!
-# Pushforward and Giry bind
+# Measurable families of pushforwards
 
-Measurable pushforwards commute with composition of measure-valued families. A fixed s-finite
-measure also gives a measurable family under a jointly measurable parameterized pushforward.
-These laws keep the measurable spaces explicit and impose no normalization of the measures.
+A fixed s-finite measure gives a measurable family of measures under a jointly measurable
+parameterized pushforward. The measure need not be normalized.
 -/
 
 public section

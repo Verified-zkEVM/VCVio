@@ -60,34 +60,17 @@ theorem exists_gapCoeff_ne_zero [Field F] [DecidableEq F] [DecidableEq T]
       have hRq : R.eval (v q).1 = 0 := Lagrange.eval_nodal_at_node (v := id) hm
       simp [ht, hRq]
     · simp [ht]
-  by_contra hnonzero
-  push Not at hnonzero
-  have hev : ∀ x : F, R.eval x = ∑ j : Fin (d + 1), R.coeff j * x ^ (j : ℕ) := by
-    intro x
+  by_contra! hgap
+  have hev (x : F) : R.eval x = ∑ j : Fin (d + 1), R.coeff j * x ^ (j : ℕ) := by
     rw [Polynomial.eval_eq_sum_range' (Nat.lt_succ_of_le hRdeg),
       Finset.sum_range fun j => R.coeff j * x ^ j]
-  have hswap :
-      ∑ q, xi q *
-          (if mstar.2 = (v q).2
-            then ∑ j : Fin (d + 1), R.coeff j * (v q).1 ^ (j : ℕ) else 0)
-        = ∑ j : Fin (d + 1), R.coeff j *
-            (∑ q, xi q *
-              (if mstar.2 = (v q).2 then (v q).1 ^ (j : ℕ) else 0)) := by
-    simp only [Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun q _ => by
-      by_cases ht : mstar.2 = (v q).2
-      · simp only [ite_eq_left ht, Finset.mul_sum]
-        exact Finset.sum_congr rfl fun j _ => by ring
-      · simp [ht]
-  have heval : R.eval mstar.1 =
-      ∑ q, xi q * (if mstar.2 = (v q).2 then R.eval (v q).1 else 0) := by
-    simp only [hev]
-    rw [hswap]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    have hj := hnonzero j
-    simp only [gapCoeff, weight, ite_eq_left, sub_eq_zero] at hj
-    rw [hj]
-  exact hRstar (heval.trans hquery)
+  have hj (j : Fin (d + 1)) : mstar.1 ^ (j : ℕ) =
+      ∑ q, xi q * (if mstar.2 = (v q).2 then (v q).1 ^ (j : ℕ) else 0) := by
+    simpa only [gapCoeff, weight, ite_eq_left, sub_eq_zero] using hgap j
+  refine hRstar (Eq.trans ?_ hquery)
+  simp only [hev, hj, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun q _ => ?_
+  split_ifs <;> simp [Finset.mul_sum, mul_left_comm]
 
 end OOPS

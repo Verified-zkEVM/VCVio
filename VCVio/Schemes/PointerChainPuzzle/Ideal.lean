@@ -126,13 +126,13 @@ the links up to `x_{i+1}`, and `x ↦ μ + x` is a bijection of `L`. -/
 def linkEquiv [NeZero n] (salt : Salt) : (Fin n → L) ≃ L × (Fin (n - 1) → L) where
   toFun := maskLinks m mkCtx O salt
   invFun p := unmaskLinks m mkCtx O salt p.1 p.2
-  left_inv xs := funext fun i => unmaskLink_maskLinks m mkCtx O salt xs i i.2
+  left_inv xs := funext fun i => unmaskLink_maskLinks m mkCtx O salt xs i i.isLt
   right_inv p := by
     obtain ⟨x, z⟩ := p
     refine Prod.ext rfl (funext fun i => ?_)
     change O.mask _ (chainState mkCtx O salt _ (unmaskLink m mkCtx O salt x z i) m) +
       unmaskLink m mkCtx O salt x z (i + 1) = z i
-    simp only [unmaskLink, i.2, ↓reduceDIte]
+    simp only [unmaskLink, i.isLt, ↓reduceDIte]
     exact add_sub_cancel _ _
 
 lemma linkEquiv_apply [NeZero n] (salt : Salt) (xs : Fin n → L) :

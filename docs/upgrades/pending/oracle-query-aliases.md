@@ -1,10 +1,9 @@
-# Removed duplicates of single-query lemmas
+# Single-query lemmas
 
-Six lemmas that restate another lemma about a single oracle query are removed:
-
-- For `OracleQuery.input_apply` and `OracleQuery.cont_apply`, use `OracleQuery.input_mk` and
+- Replace `OracleQuery.input_apply` and `OracleQuery.cont_apply` with `OracleQuery.input_mk` and
   `OracleQuery.cont_mk`.
-- For `OracleComp.pure_ne_query` and `OracleComp.query_ne_pure`, use `OracleComp.pure_ne_liftM` and
-  `OracleComp.liftM_ne_pure`, which hold for every lifted query and are `simp` lemmas.
-- For `OracleComp.pure_eq_query_iff_false` and `OracleComp.query_eq_pure_iff_false`, use `simp`, or
-  `iff_false_intro` with `OracleComp.pure_ne_liftM` or `OracleComp.liftM_ne_pure`.
+- Replace `OracleComp.pure_ne_query t u` with `OracleComp.pure_ne_liftM u (spec.query t)`.
+  In the other direction, replace `OracleComp.query_ne_pure t u` with
+  `OracleComp.liftM_ne_pure (spec.query t) u`. Both replacements are `simp` lemmas.
+- For `OracleComp.pure_eq_query_iff_false` and `OracleComp.query_eq_pure_iff_false`, use `simp`
+  or apply `iff_false_intro` to the corresponding inequality.

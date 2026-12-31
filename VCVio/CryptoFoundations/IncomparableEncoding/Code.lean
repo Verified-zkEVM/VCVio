@@ -48,24 +48,18 @@ theorem Codeword.card (v r : ℕ) :
 private theorem eq_of_sum_eq_of_le {n radix : ℕ} {x y : Codeword n radix}
     (hsum : x.digitSum = y.digitSum)
     (hle : ∀ i, x i ≤ y i) : x = y := by
-  have hcoords : ∀ i ∈ Finset.univ, (x i).val = (y i).val :=
-    (Finset.sum_eq_sum_iff_of_le fun i _ ↦ show (x i).val ≤ (y i).val from hle i).mp hsum
-  funext i
-  exact Fin.ext (hcoords i (Finset.mem_univ i))
+  have hcoords := (Finset.sum_eq_sum_iff_of_le fun i _ ↦ Fin.le_def.1 (hle i)).1 hsum
+  exact funext fun i ↦ Fin.ext (hcoords i (Finset.mem_univ i))
 
 /-- Distinct words with equal digit sums are incomparable. -/
 theorem incomparableWords_of_sum_eq {n radix : ℕ} {x y : Codeword n radix}
     (hne : x ≠ y) (hsum : x.digitSum = y.digitSum) :
     IncomparableWords x y := by
-  have strict_coordinate : ∀ {a b : Codeword n radix},
-      a ≠ b → a.digitSum = b.digitSum → ∃ i, a i < b i := by
-    intro a b hab hsum'
-    by_contra h
-    have hle : ∀ i, b i ≤ a i := by
-      intro i
-      exact le_of_not_gt (fun hi ↦ h ⟨i, hi⟩)
-    exact hab (eq_of_sum_eq_of_le hsum'.symm hle).symm
-  exact ⟨strict_coordinate hne hsum, strict_coordinate hne.symm hsum.symm⟩
+  have strict {a b : Codeword n radix} (hab : a ≠ b) (hsum : a.digitSum = b.digitSum) :
+      ∃ i, a i < b i := by
+    by_contra! h
+    exact hab (eq_of_sum_eq_of_le hsum.symm h).symm
+  exact ⟨strict hne hsum, strict hne.symm hsum.symm⟩
 
 /-- The first coordinate at which `x` is strictly below `y`, if there is one. -/
 @[expose] def findLt {n radix : ℕ} (x y : Codeword n radix) : Option (Fin n) :=

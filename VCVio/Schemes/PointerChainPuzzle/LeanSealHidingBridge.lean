@@ -146,14 +146,8 @@ theorem isQueryBound_adaptTwoPhase {Puzzle Out : Type}
     (h : adv.IsQueryBound Q b) : (E.adaptTwoPhase adv).IsQueryBound Q b := by
   refine ⟨h.1.simulateQ_run_StateT_of_step (E.isQueryBoundP_preprocessImpl) ∅, fun σ puzzle => ?_⟩
   have hrun : IsOnlineQueryBound ((simulateQ E.freeOnlineImpl (adv.online σ.1 puzzle)).run σ.2) b :=
-    IsQueryBound.simulateQ_run_of_step (combine := (· + ·)) (mapBudget := id)
-      (stepBudget := fun t _ => onlineStep t) (h.2 σ.1 puzzle) isOnlineQueryBound_bind
-      (fun t _ s _ => E.isOnlineQueryBound_freeOnlineImpl t s)
-      (fun t b hb => by
-        rcases t with t | xs
-        · simp
-        · simp only [onlineCanQuery_inr] at hb
-          refine Prod.ext ?_ ?_ <;> simp <;> omega) σ.2
+    IsOnlineQueryBound.simulateQ_run_of_step (h.2 σ.1 puzzle)
+      (fun t s => E.isOnlineQueryBound_freeOnlineImpl t s) σ.2
   exact (isQueryBound_map_iff _ _ _ _ _).2 hrun
 
 end FreeSummand
@@ -182,8 +176,7 @@ lemma isQueryBoundP_freeOnlineImpl_challenge
   · simp only [freeOnlineImpl_apply, StateT.run_lift]
     exact isQueryBoundP_bind_zero _ _ (by simp) fun _ => isQueryBoundP_pure _ _ _
   · simp only [freeOnlineImpl_apply, StateT.run_lift, ↓reduceIte]
-    rw [← Nat.add_zero 1]
-    exact isQueryBoundP_bind (by simp) fun _ _ => isQueryBoundP_pure _ _ _
+    exact isQueryBoundP_bind (n := 1) (m := 0) (by simp) fun _ _ => isQueryBoundP_pure _ _ _
   · simp only [freeOnlineImpl_apply, sideDraws, StateT.run_bind, StateT.run_mk, StateT.run_lift,
       bind_assoc, pure_bind, StateT.run_pure]
     refine isQueryBoundP_bind_zero _ _ (isQueryBoundP_liftComp_challenge _) fun _ => ?_
@@ -200,8 +193,7 @@ theorem makesAtMostQueries_adaptHidingAdversary {Puzzle : Type}
     (h σ.1 puzzle).simulateQ_run_StateT_of_step
       (fun t s => by
         rcases t with (k | mm) | xs <;> exact E.isQueryBoundP_freeOnlineImpl_challenge _ s) σ.2
-  rw [← isQueryBoundP_map_iff _ Prod.fst, ← StateT.run'_eq] at hrun
-  exact (isQueryBoundP_congr_pred fun _ => Iff.rfl).mp hrun
+  exact (isQueryBoundP_map_iff _ Prod.fst _).2 hrun
 
 end Hiding
 
@@ -384,8 +376,7 @@ lemma typedImpl_combinedHidingExperiment_evalDistEq {Puzzle Key Λ : Type} [Deci
   have hpre := simulateQ_run_simulateQ_run_evalDistEq spec.romImpl E.preprocessImpl
     (E.typedImpl ∘ₛ rawLift) (fun t s q => by rw [E.preprocessImpl_run_step]) adv.preprocess ∅ ∅
   simp only [combinedHidingExperiment, hidingExperiment, adaptHidingAdversary, adaptTwoPhase,
-    simulateQ_bind,
-    StateT.run_bind, StateT.run'_eq, map_bind]
+    simulateQ_bind, StateT.run_bind, StateT.run'_eq, map_bind]
   refine EvalDistEq.trans ?_ (hpre.bind_left _).symm
   rw [← QueryImpl.simulateQ_compose, bind_map_left]
   refine EvalDistEq.bind_right _ fun z => ?_

@@ -78,20 +78,6 @@ private def runProbEqCongrCore : TacticM Bool := do
              | exact MeasurableSet.of_discrete)
       | refine OracleComp.evalDist_bind_congr_of_support _ _ _ ?_))
 
-/-- Apply probability bind congruence without support hypotheses and introduce named values. -/
-def runProbEqCongrNoSupportWithNames (names : Array Name) : TacticM Bool := do
-  normalizeProbEqGoal
-  if ← runProbEqCongrCore then
-    discard <| introMainGoalNames names
-    discard <| tryEvalTacticSyntax (← `(tactic| intro _))
-    return true
-  return false
-
-/-- Apply probability bind congruence using fresh names without support hypotheses. -/
-def runProbEqCongrNoSupport : TacticM Bool := do
-  let names ← getProbCongrNames false
-  runProbEqCongrNoSupportWithNames names
-
 /-- Try to decompose a `Pr{let x ← mx; …}[…] = Pr{let x ← mx; …}[…]` goal, or an equality of output
 measures of binds, by congruence, then auto-intro the bound variable and support hypothesis. -/
 def runProbEqCongrWithNames (names : Array Name) : TacticM Bool := do
@@ -100,6 +86,19 @@ def runProbEqCongrWithNames (names : Array Name) : TacticM Bool := do
     discard <| introMainGoalNames names
     return true
   return false
+
+/-- Apply probability bind congruence and introduce the bound value with a name from `names`,
+leaving its support hypothesis unnamed. -/
+def runProbEqCongrNoSupportWithNames (names : Array Name) : TacticM Bool := do
+  if ← runProbEqCongrWithNames names then
+    discard <| tryEvalTacticSyntax (← `(tactic| intro _))
+    return true
+  return false
+
+/-- Apply `runProbEqCongrNoSupportWithNames` with a fresh name. -/
+def runProbEqCongrNoSupport : TacticM Bool := do
+  let names ← getProbCongrNames false
+  runProbEqCongrNoSupportWithNames names
 
 /-- Try support-sensitive probability congruence, then its unconditional variant. -/
 def runProbEqCongr : TacticM Bool := do
@@ -251,17 +250,13 @@ private def mkRewriteChain (depth : Nat) : List ProbEqAction :=
     [ProbEqAction.rewrite]
 
 private def probEqCongrPlans (maxDepth : Nat) : List (List ProbEqAction) :=
-  let layers := (List.range maxDepth).map fun idx =>
-    let depth := idx + 1
-    [List.replicate depth ProbEqAction.congr,
-      List.replicate depth ProbEqAction.congrNoSupport]
-  layers.foldr List.append []
+  (List.range maxDepth).flatMap fun idx =>
+    [List.replicate (idx + 1) .congr, List.replicate (idx + 1) .congrNoSupport]
 
 private def probEqRewritePlans (maxDepth : Nat) : List (List ProbEqAction) :=
-  let layers := ((List.range (maxDepth + 1)).reverse.map fun depth =>
+  (List.range (maxDepth + 1)).reverse.flatMap fun depth =>
     let chain := mkRewriteChain depth
-    [chain ++ [ProbEqAction.congr], chain ++ [ProbEqAction.congrNoSupport], chain])
-  layers.foldr List.append []
+    [chain ++ [.congr], chain ++ [.congrNoSupport], chain]
 
 /-- Candidate sequences of swapping, rewriting, and congruence for probability equalities. -/
 def probEqActionPlans : List (List ProbEqAction) :=
@@ -280,8 +275,9 @@ def probEqActionPlans : List (List ProbEqAction) :=
   , [.rewriteUnder 2, .rewriteUnder 1, .rewrite]
   ]
 
-private def probEqPlannerActionPlans : List (List ProbEqAction) :=
-  probEqRewritePlans 4 ++ probEqCongrPlans 3 ++
+private def probEqPlannerActionPlans (maxRewriteDepth : Nat := 4) (maxCongrDepth : Nat := 3) :
+    List (List ProbEqAction) :=
+  probEqRewritePlans maxRewriteDepth ++ probEqCongrPlans maxCongrDepth ++
     [ [.congr]
     , [.congrNoSupport]
     , [.congr, .swap]
@@ -327,21 +323,10 @@ private def probEqBindDepth? (target : Expr) : Option Nat := do
   let rhsComp ← probExprComp? (target.getArg! 2)
   some (Nat.min (topBindDepth lhsComp) (topBindDepth rhsComp))
 
-private def probEqPlannerActionPlansForDepth (bindDepth : Nat) : List (List ProbEqAction) :=
-  let maxRewriteDepth := Nat.min 4 (bindDepth - 2)
-  let maxCongrDepth := Nat.min 3 bindDepth
-  probEqRewritePlans maxRewriteDepth ++ probEqCongrPlans maxCongrDepth ++
-    [ [.congr]
-    , [.congrNoSupport]
-    , [.congr, .swap]
-    , [.congrNoSupport, .swap]
-    , [.swap]
-    ]
-
 private def probEqPlannerActionPlansForGoal : TacticM (List (List ProbEqAction)) := do
   let target ← instantiateMVars (← getMainTarget)
   match probEqBindDepth? target with
-  | some depth => return probEqPlannerActionPlansForDepth depth
+  | some depth => return probEqPlannerActionPlans (Nat.min 4 (depth - 2)) (Nat.min 3 depth)
   | none => return probEqPlannerActionPlans
 
 /-- Preview candidate probability-equality plans and execute the best successful candidate. -/
