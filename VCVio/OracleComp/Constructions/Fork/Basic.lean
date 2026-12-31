@@ -365,7 +365,7 @@ theorem prEvent_eq_wpFold_lintegral [OracleSpec.AnswerMeasure spec] {β : Type}
         (@PFunctor.OpSpec.lintegral spec.toPFunctor (fun _ => ⊤)
           OracleSpec.AnswerMeasure.toMeasure)
         oa (fun x => if p x then 1 else 0) := by
-  rw [ProgramLogic.prEvent_eq_wp_indicator, ProgramLogic.wp_eq_wpFold]
+  rw [ProgramLogic.prEvent_eq_wp_indicator, ProgramLogic.wp, ProgramLogic.wp_eq_wpFold]
 
 open PFunctor.FreeM in
 /-- Evaluate an event on a located fork using the stopping rule. On paths where the

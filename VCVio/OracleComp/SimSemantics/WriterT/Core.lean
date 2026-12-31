@@ -202,9 +202,7 @@ theorem simulateQ_WriterT_compose {ι₁ ι₂ : Type*} {spec₁ : OracleSpec ι
     simulateQ impl (simulateQ red oa).run = (simulateQ game oa).run := by
   induction oa using OracleComp.inductionOn with
   | pure x => simp
-  | query_bind t f ih =>
-    simp only [simulateQ_bind, WriterT.run_bind', simulateQ_spec_query, bridge t, simulateQ_map]
-    exact bind_congr fun p => by rw [ih p.1]
+  | query_bind t f ih => simp [bridge, ih]
 
 end OracleComp
 
@@ -223,8 +221,7 @@ theorem simulateQ_writerT_run_compose {ι₁ ι₂ : Type} {spec₁ : OracleSpec
   induction oa using OracleComp.inductionOn with
   | pure x => simp
   | query_bind t f ih =>
-    simp only [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query, bridge t, simulateQ_map]
-    exact bind_congr fun p => by rw [ih p.1]
+    simp only [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query, bridge, simulateQ_map, ih]
 
 /-- Two-stage simulation with a monoid log over a state: if a handler `red` into
 `WriterT ω (StateT σ (OracleComp spec₂))` followed by `impl` agrees with `game` on every query
@@ -240,9 +237,7 @@ theorem simulateQ_writerT_stateT_run_compose {ι₁ ι₂ : Type} {spec₁ : Ora
   | pure x => simp
   | query_bind t f ih =>
     simp only [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query, StateT.run_bind,
-      StateT.run_map, bridge t, simulateQ_map]
-    exact bind_congr fun p => by rw [ih p.1.1 p.2]
-
+      StateT.run_map, bridge, simulateQ_map, ih]
 
 /-- Moving the log into the state commutes with simulation: applying `WriterT.appendToState`
 to the run of `program` with a handler in `WriterT ω (StateT σ m)` is the same as running
@@ -274,11 +269,7 @@ theorem simulateQ_flattenStateTWriterT_run (impl : QueryImpl spec (StateT σ (Wr
   induction oa using OracleComp.inductionOn generalizing s w₀ with
   | pure x => simp
   | query_bind t k ih =>
-    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, WriterT.run_bind',
-      map_bind, QueryImpl.flattenStateTWriterT_apply, StateT.run_mk, bind_map_left]
-    refine bind_congr fun z => ?_
-    rw [ih z.1.1 z.1.2 (w₀ ++ z.2)]
-    simp [Functor.map_map, LawfulAppend.append_assoc]
+    simp [QueryImpl.flattenStateTWriterT_apply, ih, LawfulAppend.append_assoc]
 
 /-- The run of a handler over `StateT σ (WriterT ω m)` from the empty log, read off the run of its
 flattened handler. -/

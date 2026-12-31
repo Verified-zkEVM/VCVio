@@ -70,8 +70,7 @@ theorem program_query_bind (t : spec.Domain) (next : spec.Range t → OracleComp
         | some u => program (next u) := by
   simp only [program, simulateQ_bind, simulateQ_spec_query, OptionT.run_bind, Option.elimM,
     OptionT.run_mk]
-  refine bind_congr fun reply => ?_
-  cases reply <;> rfl
+  exact bind_congr fun reply => by cases reply <;> rfl
 
 /-- Running `program p` with the handler `fun t => (impl t).run`, which returns the optional
 answer of `impl`, is the `OptionT` run of `p` with `impl`. -/
@@ -81,12 +80,9 @@ theorem simulate_program {m : Type → Type} [Monad m] [LawfulMonad m]
   induction p using OracleComp.inductionOn with
   | pure a => simp [program]
   | query_bind t next ih =>
-    simp only [program] at ih ⊢
-    simp only [simulateQ_bind, simulateQ_spec_query, OptionT.run_bind, Option.elimM, OptionT.run_mk]
-    apply bind_congr
-    rintro (_ | a)
-    · simp
-    · exact ih a
+    rw [program_query_bind]
+    simp only [simulateQ_bind, simulateQ_spec_query, OptionT.run_bind, Option.elimM]
+    exact bind_congr fun | none => simulateQ_pure _ _ | some a => ih a
 
 /-- Let `impl` answer queries in `OptionT (StateT σ ProbComp)`, and let its unwrapped handler
 preserve the invariant `I`, on which `reserve` is finite. If from each state satisfying `I` one

@@ -377,8 +377,8 @@ private theorem lintegral_coupling_pure_left (a : α) (y : OracleComp spec₂ β
     _ = ∫⁻ b, post a b ∂c.joint.map Prod.snd :=
         (lintegral_map Measurable.of_discrete measurable_snd).symm
     _ = wp y (post a) := by
-        rw [show c.joint.map Prod.snd = 𝒟[y] from c.isCoupling.snd_eq,
-          wp_eq_lintegral y (post a) Measurable.of_discrete]
+        rw [show c.joint.map Prod.snd = 𝒟[y] from c.isCoupling.snd_eq]
+        exact (wp_eq_lintegral y (post a) Measurable.of_discrete _).symm
 
 /-- A pure first computation collapses the coupled expectation to the unary expectation of the
 second computation. -/
@@ -500,7 +500,7 @@ theorem eRelWP_uniformSample_bij_ge
   have hgraph : Measurable fun a : α => (a, f a) := Measurable.of_discrete
   refine le_trans (le_of_eq ?_)
     (le_eRelWP_of_isCoupling post ⟨_, isCoupling_uniformSample_graph hf⟩)
-  rw [wp_eq_lintegral _ _ Measurable.of_discrete]
+  refine (wp_eq_lintegral _ _ Measurable.of_discrete _).trans ?_
   change _ = ∫⁻ z, post z.1 z.2 ∂(𝒟[($ᵗ α : ProbComp α)].map fun a => (a, f a))
   rw [lintegral_map (measurable_of_countable fun z : α × α => post z.1 z.2) hgraph]
 
@@ -538,7 +538,7 @@ theorem eRelWP_query_bij_ge (t : spec₁.Domain)
   have hgraph : Measurable fun a : spec₁.Range t => (a, f a) := Measurable.of_discrete
   refine le_trans (le_of_eq ?_)
     (le_eRelWP_of_isCoupling post ⟨_, isCoupling_query_graph t hf⟩)
-  rw [wp_eq_lintegral _ _ Measurable.of_discrete]
+  refine (wp_eq_lintegral _ _ Measurable.of_discrete _).trans ?_
   change _ = ∫⁻ z, post z.1 z.2 ∂(𝒟[(liftM (query t) : OracleComp spec₁ (spec₁.Range t))].map
     fun a => (a, f a))
   rw [lintegral_map (measurable_of_countable fun z : spec₁.Range t × spec₁.Range t =>

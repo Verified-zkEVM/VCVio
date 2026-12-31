@@ -244,6 +244,12 @@ lake exe mk_all --lib VCVioFrontierExamples --module --check
 lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --check
 ```
 
+To replay the production root and its imports in a fresh kernel after the build, run
+`lake env leanchecker --fresh VCVioFrontier` from this directory. The
+[VCVioFrontier workflow](../.github/workflows/frontier.yml) runs this check when you select
+`replay_frontier` on a manual run. Its summary reports elapsed seconds, peak resident
+memory in KiB and the exit status. Regular PR builds skip replay.
+
 The pin check requires Python 3.11 or newer. After publishing a new PolyFun revision, run
 `python3 ./scripts/check-pins.py --sync-from /path/to/PolyFun <commit>` here to update the
 two PolyFun dependencies, Frontier, CSLib, Mathlib and the toolchain together.

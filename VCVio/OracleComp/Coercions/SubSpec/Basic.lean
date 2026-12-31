@@ -177,7 +177,6 @@ variable {ι : Type u} {τ : Type v} {spec : OracleSpec ι} {superSpec : OracleS
 instance toLens_isCartesian : h.toLens.IsCartesian where
   bijective t := onResponse_bijective (h := h) t
 
-
 end LawfulSubSpec
 
 /-- Two inclusions of `spec₁` and `spec₂` into the same `superSpec` send queries to disjoint
@@ -198,7 +197,6 @@ macro:50 lhs:term " ⊥ₒ[" ambient:term "] " rhs:term : term =>
   `(DisjointSubSpec $lhs $rhs $ambient)
 
 end OracleSpec
-
 
 namespace OracleComp
 
@@ -305,8 +303,6 @@ lemma liftComp_seqRight (mx : OracleComp spec α) (my : OracleComp spec β) :
 -- section below for the analogous result.
 
 end liftComp
-
-
 
 section liftComp_support
 
