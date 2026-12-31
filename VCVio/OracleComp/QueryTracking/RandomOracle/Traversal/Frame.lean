@@ -44,16 +44,11 @@ theorem read_outside_of_mem_support
       (fun node cells answer => Function.update cells (key node) (value node answer))
       nodes state)) : final outside = state outside := by
   induction nodes generalizing state with
-  | nil =>
-      have same := OracleComp.eq_of_mem_support_pure state reachable
-      rw [same]
+  | nil => rw [OracleComp.eq_of_mem_support_pure state reachable]
   | cons node nodes ih =>
       obtain ⟨answer, _, reachable⟩ := OracleComp.mem_support_bind_peel _ _ reachable
-      have outsideHead : outside ≠ key node := Ne.symm (notWritten node (by simp))
-      have outsideTail : ∀ other ∈ nodes, key other ≠ outside :=
-        fun other member => notWritten other (by simp [member])
-      rw [ih _ outsideTail reachable]
-      exact Function.update_of_ne outsideHead _ _
+      rw [List.forall_mem_cons] at notWritten
+      exact (ih _ notWritten.2 reachable).trans (Function.update_of_ne notWritten.1.symm _ _)
 
 /-- Reading an unwritten cell in a continuation preserves the entire original traversal. -/
 theorem bind_read_outside

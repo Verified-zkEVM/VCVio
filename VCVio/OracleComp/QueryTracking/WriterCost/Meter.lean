@@ -71,17 +71,8 @@ the cost that program returns. -/
 theorem isMetered_iff {x : AddWriterT C (OracleComp spec) α} :
     IsMetered weight x ↔
       WriterT.run (simulateQ ((QueryImpl.id' spec).withAddCost weight) x.run) =
-        (fun z => (z, z.2)) <$> x.run := by
-  constructor
-  · intro h
-    have hrun := congrArg (fun y => WriterT.run (WriterT.run y)) h
-    simp only [copyCost, WriterT.run_mapHom] at hrun
-    exact hrun
-  · intro h
-    apply WriterT.ext
-    apply WriterT.ext
-    simp only [copyCost, WriterT.run_mapHom]
-    exact h
+        (fun z => (z, z.2)) <$> x.run :=
+  ⟨congrArg fun y => WriterT.run (WriterT.run y), fun h => WriterT.ext _ _ (WriterT.ext _ _ h)⟩
 
 namespace IsMetered
 
@@ -109,23 +100,18 @@ protected theorem simulateQ {κ : Type} {source : OracleSpec.{0, 0} κ}
     (body : OracleComp source α) : IsMetered weight (simulateQ h body) := by
   unfold IsMetered at *
   rw [simulateQ_natural, simulateQ_natural]
-  congr 2
-  funext t
-  exact hh t
+  exact congrArg (simulateQ ⟨·⟩ body) (funext hh)
 
 /-- A program whose queries are charged by `weight` is metered by `weight`. -/
 theorem withAddCost (body : OracleComp spec α) :
     IsMetered weight (simulateQ ((QueryImpl.id' spec).withAddCost weight) body) := by
-  refine IsMetered.simulateQ _ (fun t => ?_) body
-  apply WriterT.ext; apply WriterT.ext
-  simp [QueryImpl.withAddCost_apply, AddWriterT.addTell, WriterT.run_bind, copyCost,
-    QueryImpl.id', Functor.map_map]
+  refine IsMetered.simulateQ _ (fun t => isMetered_iff.2 ?_) body
+  simp [AddWriterT.addTell, WriterT.run_bind]
 
 /-- Writing no cost is metered. -/
 theorem addTell_zero :
-    IsMetered weight (AddWriterT.addTell (0 : C) : AddWriterT C (OracleComp spec) PUnit) := by
-  apply WriterT.ext; apply WriterT.ext
-  simp [AddWriterT.addTell, copyCost]
+    IsMetered weight (AddWriterT.addTell (0 : C) : AddWriterT C (OracleComp spec) PUnit) :=
+  isMetered_iff.2 (by simp [AddWriterT.addTell])
 
 /-- Under any stateful handler, a counter kept in extra state and advanced by `weight` at each
 query of a metered program ends at its start followed by the cost the program wrote. The
@@ -135,10 +121,8 @@ theorem run_extendState {σ : Type} {m : Type → Type v} [Monad m] [LawfulMonad
     (impl : QueryImpl spec (StateT σ m)) (s : σ) (t : C) :
     (simulateQ (impl.extendState (fun i _ _ _ n => n + weight i)) x.runAdd).run (s, t) =
       (fun z : (α × C) × σ => (z.1, (z.2, t + z.1.2))) <$> (simulateQ impl x.runAdd).run s := by
-  have h := congrArg (fun y => (WriterT.run (WriterT.run y))) hx
-  simp only [copyCost, WriterT.run_mapHom] at h
   rw [← OracleComp.run_withAddCost_eq_extendState]
-  simp [AddWriterT.runAdd, simulateQ_map, Functor.map_map, h]
+  simp [AddWriterT.runAdd, isMetered_iff.1 hx]
 
 end IsMetered
 

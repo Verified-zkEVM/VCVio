@@ -100,10 +100,8 @@ theorem card_inv_le [SampleableType K] [XorOp T] [Fintype T]
       _ = ∑ Δ : T, μ {Δ} := by rw [sum_measure_singleton, Finset.coe_univ]
       _ ≤ ∑ _Δ : T, ε := Finset.sum_le_sum fun Δ _ => hΔ Δ
       _ = Fintype.card T * ε := by simp
-  refine (ENNReal.inv_le_iff_le_mul (fun hε => ?_) (fun hT => absurd hT (natCast_ne_top _))).2
-    hone
-  rintro hT
-  simp [hT] at hone
+  rw [← one_div]
+  exact ENNReal.div_le_of_le_mul' hone
 
 end IsAlmostXorUniversal
 

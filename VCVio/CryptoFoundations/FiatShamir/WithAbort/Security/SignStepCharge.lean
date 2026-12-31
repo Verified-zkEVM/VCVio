@@ -45,6 +45,83 @@ variable (sim : Stmt → ProbComp (Option (Commit × Chal × Resp)))
 variable (adv : SignatureAlg.UnforgeableAdversary
   (FiatShamirWithAbort.inROM ids hr M maxAttempts))
 
+/-- Unfold the first attempt of a signing body in a weighted sum whose weight `f` vanishes when no
+commitment is recorded. An accepted first attempt contributes nothing; a rejected one records its
+commitment `ws.1` in front of the commitments recorded by the remaining `n` attempts. -/
+private lemma tsum_prEvent_run_ghostSignDrawBody_succ_mul
+    (pk : Stmt) (sk : Wit) (msg : M) (n : ℕ) (re : (M × Commit →ₒ Chal).QueryCache)
+    (f : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache → ℝ≥0∞)
+    (hf : ∀ out cache, f ((out, []), cache) = 0) :
+    (∑' alc, Pr{let x ← (ghostSignDrawBody ids M pk sk msg (n + 1)).run re}[x = alc] * f alc) =
+      ∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
+        (Pr{let x ← uniformSample Chal >>= fun ch => ids.respond pk sk ws.2 ch}[x = none] *
+          ∑' rws, Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re}[x = rws] *
+            f ((rws.1.1, ws.1 :: rws.1.2), rws.2)) := by
+  rw [run_ghostSignDrawBody_succ, OracleComp.tsum_prEvent_bind_mul]
+  refine tsum_congr fun ws => congrArg _ ?_
+  rw [OracleComp.prEvent_bind_eq_tsum, ← ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_bind_mul]
+  refine tsum_congr fun ch => ?_
+  rw [OracleComp.tsum_prEvent_bind_mul]
+  -- Only the reject (`none`) response survives: an accept records the empty list.
+  rw [tsum_eq_single (none : Option Resp) fun oz hoz => by
+    obtain ⟨z, rfl⟩ := Option.ne_none_iff_exists'.mp hoz
+    rw [OracleComp.tsum_prEvent_pure_mul, hf, mul_zero]]
+  rw [OracleComp.tsum_prEvent_map_mul, mul_assoc]
+
+/-- Let each commitment value have probability at most `ε`, and let `oa` record a list `rl z` of at
+most `N` commitments. A commitment drawn independently of `oa` then occurs in the recorded list at
+most `ε * N` times in expectation. -/
+private lemma tsum_prEvent_commit_mul_tsum_count_le {α : Type}
+    (commit : ProbComp (Commit × PrvState)) {ε : ℝ}
+    (hGuess : ∀ cm : Commit, Pr{let x ← Prod.fst <$> commit}[x = cm] ≤ ENNReal.ofReal ε)
+    (oa : ProbComp α) (rl : α → List Commit) {N : ℕ}
+    (hlen : ∀ z ∈ support oa, (rl z).length ≤ N) :
+    (∑' ws : Commit × PrvState, Pr{let x ← commit}[x = ws] *
+        ∑' z, Pr{let x ← oa}[x = z] * (((rl z).count ws.1 : ℕ) : ℝ≥0∞))
+      ≤ ENNReal.ofReal ε * (N : ℝ≥0∞) := by
+  calc (∑' ws : Commit × PrvState, Pr{let x ← commit}[x = ws] *
+          ∑' z, Pr{let x ← oa}[x = z] * (((rl z).count ws.1 : ℕ) : ℝ≥0∞))
+      = ∑' z, Pr{let x ← oa}[x = z] *
+          ∑' ws : Commit × PrvState, Pr{let x ← commit}[x = ws] *
+            (((rl z).count ws.1 : ℕ) : ℝ≥0∞) := by
+        -- Fully distribute the probability weights, reorder `ws` innermost, recombine.
+        simp_rw [← ENNReal.tsum_mul_left]
+        rw [tsum_comm]
+        exact tsum_congr fun z => tsum_congr fun ws => by ring
+    _ ≤ ∑' z, Pr{let x ← oa}[x = z] * (ENNReal.ofReal ε * (N : ℝ≥0∞)) := by
+        refine tsum_le_tsum fun z => ?_
+        by_cases hz : z ∈ support oa
+        · gcongr
+          refine (tsum_prEvent_commit_mul_count_le commit (rl z) ε hGuess).trans ?_
+          gcongr
+          exact hlen z hz
+        · rw [prEvent_eq_zero_of_not_mem_support _ hz, zero_mul, zero_mul]
+    _ = ENNReal.ofReal ε * (N : ℝ≥0∞) := by
+        rw [ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one, one_mul]
+
+/-- The expected number of recorded reads of the commitments `w :: ws` is that of `w` plus that of
+`ws`. The run that charges `w` may start from any drawn list `dr`, because the recorded reads do
+not depend on it. -/
+private lemma tsum_prEvent_deferredDrawRead_mul_sum_count_cons {γ : Type} (pk : Stmt) (sk : Wit)
+    (oa : OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))) γ)
+    (re : (M × Commit →ₒ Chal).QueryCache) (sgn : List M) (D dr : List Commit) (bad : Bool)
+    (rl : List Commit) (w : Commit) (ws : List Commit) :
+    (∑' z : γ × DeferredReadState M Commit Chal,
+        Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
+            ((((re, sgn), D), bad), rl))}[x = z] *
+          (((w :: ws).map (fun w => z.2.2.count w)).sum : ℝ≥0∞))
+      = (∑' z : γ × DeferredReadState M Commit Chal,
+            Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
+                ((((re, sgn), dr), bad), rl))}[x = z] * ((z.2.2.count w : ℕ) : ℝ≥0∞))
+        + ∑' z : γ × DeferredReadState M Commit Chal,
+            Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
+                ((((re, sgn), D), bad), rl))}[x = z] *
+              ((ws.map (fun w => z.2.2.count w)).sum : ℝ≥0∞) := by
+  simp only [List.map_cons, List.sum_cons, Nat.cast_add, mul_add]
+  rw [tsum_add]
+  congr 1
+  exact deferredDrawRead_run_count_dl_invariant ids M maxAttempts pk sk oa w re sgn rl D bad dr bad
+
 /-- **One step of the constant-length body charge (the per-attempt induction step).** The
 `succ` case of `ghostSignDrawBody_continuation_charge`: peel the head commit draw `ws` (kept
 *averaged* — the head `ε`-kernel needs the full `ids.commit` marginal, a per-`ws` bound is false),
@@ -86,402 +163,88 @@ theorem ghostSignDrawBody_succ_charge {γ : Type}
         ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
           Pr{let x ← (ghostSignDrawBody ids M pk sk msg (n + 1)).run re}[x = alc] *
             ((alc.1.2.length + 1 : ℕ) : ℝ≥0∞) := by
-  classical
-  set L₀ : ℝ≥0∞ := ENNReal.ofReal ε * ((rl.length + qH : ℕ) : ℝ≥0∞) with hL₀
-  -- The continuation run never fails, so its output mass is `1`.
-  have hcontMass : ∀ (u : ((unifSpec + (M × Commit →ₒ Chal)) +
-        (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg))
-      (cache : (M × Commit →ₒ Chal).QueryCache) (D : List Commit),
-      (∑' z : γ × DeferredReadState M Commit Chal,
-        Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob u)).run
-            ((((cache, sgn), D), bad), rl))}[x = z]) = 1 := fun u cache D =>
-    OracleComp.tsum_prEvent_eq_one _
-  -- The signing body never fails, so its output mass is `1`.
-  have hbodyMass : ∀ (re' : (M × Commit →ₒ Chal).QueryCache),
-      (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-        Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re'}[x = alc]) = 1 := by
-    intro re'
-    exact OracleComp.tsum_prEvent_eq_one _
-  -- Deterministic continuation-readlist bound: every continuation run started at read list `rl`
-  -- with read budget `qH` records `≤ rl.length + qH` reads.
-  have hlen : ∀ (u : ((unifSpec + (M × Commit →ₒ Chal)) +
-        (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg))
-      (cache : (M × Commit →ₒ Chal).QueryCache) (D : List Commit)
-      (z' : γ × DeferredReadState M Commit Chal),
-      z' ∈ support ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob u)).run
-          ((((cache, sgn), D), bad), rl)) →
-      (z'.2.2.length : ℝ≥0∞) ≤ ((rl.length + qH : ℕ) : ℝ≥0∞) := by
-    intro u cache D z' hz'
-    have := deferredDrawReadImpl_run_readlist_length_le ids M maxAttempts pk sk (ob u) qH
-      (hob u) ((((cache, sgn), D), bad), rl) z' hz'
-    exact_mod_cast this
+  set L₀ : ℝ≥0∞ := ENNReal.ofReal ε * ((rl.length + qH : ℕ) : ℝ≥0∞)
   -- Per-`ws` value-substituted ungated head charge.
   set H : Commit × PrvState → ℝ≥0∞ := fun ws =>
     ∑' rws : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
       Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re}[x = rws] *
         ∑' z : γ × DeferredReadState M Commit Chal,
           Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob rws.1.1)).run
-              ((((rws.2, sgn), dr), bad), rl))}[x = z] * ((z.2.2.count ws.1 : ℕ) : ℝ≥0∞) with hH
-  -- Per-`ws` recorded-length factor of the one-attempt body (RHS length factor minus the `+1`).
-  set R : Commit × PrvState → ℝ≥0∞ := fun ws =>
-    ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-      Pr{let x ← (uniformSample Chal >>= fun ch =>
-        ids.respond pk sk ws.2 ch >>= fun oz =>
-          match oz with
-          | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-          | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-              (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc] *
-        ((alc.1.2.length : ℕ) : ℝ≥0∞) with hR
-  -- The per-`ws` head bound, summed over `ws` (gate dropped, value-substituted, `ε`-kernel).
-  have hHead : (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] * H ws) ≤ L₀ := by
-    rw [hH]
-    -- Per `(rws, z)` the inner `ws`-marginal of `z.count ws.1` is `≤ L₀`; the body and continuation
-    -- have full mass, so the whole head expectation is `≤ L₀`.
-    have hinner : ∀ (rws : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache)
-        (z : γ × DeferredReadState M Commit Chal),
-        z ∈ support ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob rws.1.1)).run
-            ((((rws.2, sgn), dr), bad), rl)) →
-        (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws]
-            * ((z.2.2.count ws.1 : ℕ) : ℝ≥0∞))
-          ≤ L₀ := by
-      intro rws z hz
-      calc (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
-            ((z.2.2.count ws.1 : ℕ) : ℝ≥0∞))
-          ≤ ENNReal.ofReal ε * ((z.2.2.length : ℕ) : ℝ≥0∞) :=
-            tsum_prEvent_commit_mul_count_le (ids.commit pk sk) z.2.2 ε (fun cm => hGuess cm)
-        _ ≤ L₀ := by rw [hL₀]; gcongr; exact_mod_cast hlen rws.1.1 rws.2 dr z hz
-    -- Rewrite the head as a single average over `(ws, rws, z)`, reorder, bound, and recombine.
-    calc (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
-            ∑' rws : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-              Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re}[x = rws] *
-                ∑' z : γ × DeferredReadState M Commit Chal,
-                  Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                      (ob rws.1.1)).run ((((rws.2, sgn), dr), bad), rl))}[x = z] *
-                    ((z.2.2.count ws.1 : ℕ) : ℝ≥0∞))
-        = ∑' rws : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-            Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re}[x = rws] *
-              ∑' z : γ × DeferredReadState M Commit Chal,
-                Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                    (ob rws.1.1)).run ((((rws.2, sgn), dr), bad), rl))}[x = z] *
-                  (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
-                    ((z.2.2.count ws.1 : ℕ) : ℝ≥0∞)) := by
-          -- Fully distribute the probability weights, reorder `ws` innermost, recombine.
-          simp_rw [← ENNReal.tsum_mul_left]
-          rw [tsum_comm]
-          refine tsum_congr fun rws => ?_
-          rw [tsum_comm]
-          refine tsum_congr fun z => ?_
-          refine tsum_congr fun ws => by ring
-      _ ≤ ∑' rws : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-            Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re}[x = rws] *
-              ∑' z : γ × DeferredReadState M Commit Chal,
-                Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                    (ob rws.1.1)).run ((((rws.2, sgn), dr), bad), rl))}[x = z] * L₀ := by
-          refine tsum_le_tsum fun rws => ?_
-          refine mul_le_mul' le_rfl ?_
-          refine tsum_le_tsum fun z => ?_
-          rcases eq_or_ne Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-              (ob rws.1.1)).run ((((rws.2, sgn), dr), bad), rl))}[x = z] 0 with hz | hz
-          · rw [hz]; simp
-          · gcongr
-            exact hinner rws z ((OracleComp.mem_support_iff_prEvent_ne_zero _ _).mpr hz)
-      _ = L₀ * ∑' rws : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-            Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re}[x = rws] *
-              ∑' z : γ × DeferredReadState M Commit Chal,
-                Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                    (ob rws.1.1)).run ((((rws.2, sgn), dr), bad), rl))}[x = z] := by
-          rw [← ENNReal.tsum_mul_left]
-          refine tsum_congr fun rws => ?_
-          rw [ENNReal.tsum_mul_right, ← mul_assoc, mul_comm _ L₀, mul_assoc]
-      _ = L₀ := by
-          have hone : (∑' rws : (Option (Commit × Resp) × List Commit) ×
-              (M × Commit →ₒ Chal).QueryCache,
-              Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re}[x = rws] *
-                ∑' z : γ × DeferredReadState M Commit Chal,
-                  Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                      (ob rws.1.1)).run ((((rws.2, sgn), dr), bad), rl))}[x = z]) = 1 := by
-            rw [← hbodyMass re]
-            exact tsum_congr fun rws => by rw [hcontMass rws.1.1 rws.2 dr, mul_one]
-          rw [hone, mul_one]
-  -- The per-`ws` LHS inner bound: head + recursive (the inductive hypothesis).
-  have h_ws : ∀ ws : Commit × PrvState,
-      (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-        Pr{let x ← (uniformSample Chal >>= fun ch =>
-          ids.respond pk sk ws.2 ch >>= fun oz =>
-            match oz with
-            | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-            | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc] *
-          ∑' z : γ × DeferredReadState M Commit Chal,
-            Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob alc.1.1)).run
-                ((((alc.2, sgn), dr ++ alc.1.2), bad), rl))}[x = z] *
-              ((alc.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞))
-        ≤ H ws + L₀ * R ws := by
-    intro ws
-    -- Body-`n` expected `length + 1` (the reject-branch length factor; `+1` is the head commit).
-    set Rr : ℝ≥0∞ :=
-      ∑' rws : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
+              ((((rws.2, sgn), dr), bad), rl))}[x = z] * ((z.2.2.count ws.1 : ℕ) : ℝ≥0∞)
+  -- Body-`n` expected `length + 1` (the reject-branch length factor; `+1` is the head commit).
+  set Rr : ℝ≥0∞ :=
+    ∑' rws : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
       Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re}[x = rws] *
-        ((rws.1.2.length + 1 : ℕ) : ℝ≥0∞) with hRr
-    -- `R ws = Pr{…}[reject ws] · Rr` (accept records length `0`; reject records `ws.1 :: rws`).
-    have hR_eq : R ws = Pr{let x ← uniformSample Chal >>= fun ch => ids.respond pk sk ws.2
-                             ch}[x = none] *
-        Rr := by
-      rw [hR, OracleComp.prEvent_bind_eq_tsum, ← ENNReal.tsum_mul_right]
-      simp only []
-      rw [OracleComp.tsum_prEvent_bind_mul]
-      refine tsum_congr fun ch => ?_
-      rw [OracleComp.tsum_prEvent_bind_mul]
-      -- Per response `oz`: accept records length `0`; reject records `(ws.1 :: rws).length`.
-      have h_oz : ∀ oz : Option Resp,
-          (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-            Pr{let x ← (match oz with
-              | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-              | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                  (ghostSignDrawBody ids M pk sk msg n).run re :
-              ProbComp ((Option (Commit × Resp) × List Commit) ×
-                (M × Commit →ₒ Chal).QueryCache))}[x = alc] * ((alc.1.2.length : ℕ) : ℝ≥0∞))
-            = (if oz = none then Rr else 0) := by
-        intro oz
-        cases oz with
-        | some z => rw [ite_eq_right (by simp), OracleComp.tsum_prEvent_pure_mul]; simp
-        | none =>
-            rw [ite_eq_left rfl, hRr, map_eq_bind_pure_comp, OracleComp.tsum_prEvent_bind_mul]
-            refine tsum_congr fun rws => ?_
-            simp only [Function.comp]
-            rw [OracleComp.tsum_prEvent_pure_mul]
-            simp [List.length_cons]
-      rw [tsum_eq_single (none : Option Resp) fun oz hoz => by
-        rw [h_oz oz, ite_eq_right hoz, mul_zero]]
-      rw [h_oz none, ite_eq_left rfl]; ring
-    -- Peel the challenge `ch`. On *accept* the recorded list is empty (charge `0`); only the
-    -- *reject* branch contributes, gated by `Pr{let oz ← respond}[oz = none]`.
-    rw [OracleComp.tsum_prEvent_bind_mul]
-    -- Per-challenge: peel the response, then case on accept/reject.
-    have h_ch : ∀ ch : Chal,
-        (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-          Pr{let x ← (ids.respond pk sk ws.2 ch >>= fun oz =>
-            match oz with
-            | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-            | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc] *
-            ∑' z : γ × DeferredReadState M Commit Chal,
-              Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                   (ob alc.1.1)).run
-                  ((((alc.2, sgn), dr ++ alc.1.2), bad), rl))}[x = z] *
-                ((alc.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞))
-          ≤ Pr{let x ← ids.respond pk sk ws.2 ch}[x = none] * (H ws + L₀ * Rr) := by
-      intro ch
-      rw [OracleComp.tsum_prEvent_bind_mul]
-      -- Per response `oz`: accept records nothing (charge `0`); reject = head + recursion.
-      have h_oz : ∀ oz : Option Resp,
-          (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-            Pr{let x ← (match oz with
-              | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-              | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                  (ghostSignDrawBody ids M pk sk msg n).run re :
-              ProbComp ((Option (Commit × Resp) × List Commit) ×
-                (M × Commit →ₒ Chal).QueryCache))}[x = alc] *
-              ∑' z : γ × DeferredReadState M Commit Chal,
-                Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                     (ob alc.1.1)).run
-                    ((((alc.2, sgn), dr ++ alc.1.2), bad), rl))}[x = z] *
-                  ((alc.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞))
-            ≤ (if oz = none then H ws + L₀ * Rr else 0) := by
-        intro oz
-        cases oz with
-        | some z =>
-            rw [ite_eq_right (by simp), OracleComp.tsum_prEvent_pure_mul]
-            simp
-        | none =>
-            rw [ite_eq_left rfl, map_eq_bind_pure_comp, OracleComp.tsum_prEvent_bind_mul]
-            -- The reject branch: split the recorded count list `ws.1 :: rws.1.2` into head + tail.
-            have hsplit : ∀ rws : (Option (Commit × Resp) × List Commit) ×
-                (M × Commit →ₒ Chal).QueryCache,
-                (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-                  Pr{let x ← (pure ((rws.1.1, ws.1 :: rws.1.2), rws.2) :
-                    ProbComp ((Option (Commit × Resp) × List Commit) ×
-                      (M × Commit →ₒ Chal).QueryCache))}[x = alc] *
-                    ∑' z : γ × DeferredReadState M Commit Chal,
-                      Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                          (ob alc.1.1)).run ((((alc.2, sgn), dr ++ alc.1.2), bad), rl))}[x = z] *
-                        ((alc.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞))
-                  = (∑' z : γ × DeferredReadState M Commit Chal,
-                        Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                            (ob rws.1.1)).run ((((rws.2, sgn), dr), bad), rl))}[x = z] *
-                          ((z.2.2.count ws.1 : ℕ) : ℝ≥0∞))
-                    + ∑' z : γ × DeferredReadState M Commit Chal,
-                        Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                            (ob rws.1.1)).run
-                            ((((rws.2, sgn), (dr ++ [ws.1]) ++ rws.1.2), bad), rl))}[x = z] *
-                          ((rws.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞) := by
-              intro rws
-              rw [OracleComp.tsum_prEvent_pure_mul]
-              simp only [List.map_cons, List.sum_cons, Nat.cast_add]
-              rw [show dr ++ ws.1 :: rws.1.2 = (dr ++ [ws.1]) ++ rws.1.2 from by simp]
-              rw [show (∑' z : γ × DeferredReadState M Commit Chal,
-                    Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                        (ob rws.1.1)).run
-                          ((((rws.2, sgn), (dr ++ [ws.1]) ++ rws.1.2), bad), rl))}[x = z] *
-                      ((z.2.2.count ws.1 : ℝ≥0∞) +
-                        ((rws.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞)))
-                  = (∑' z : γ × DeferredReadState M Commit Chal,
-                        Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                            (ob rws.1.1)).run
-                            ((((rws.2, sgn), (dr ++ [ws.1]) ++ rws.1.2), bad), rl))}[x = z] *
-                          ((z.2.2.count ws.1 : ℕ) : ℝ≥0∞))
-                    + ∑' z : γ × DeferredReadState M Commit Chal,
-                        Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                            (ob rws.1.1)).run
-                            ((((rws.2, sgn), (dr ++ [ws.1]) ++ rws.1.2), bad), rl))}[x = z] *
-                          ((rws.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞) from by
-                rw [← tsum_add]; exact tsum_congr fun z => by rw [mul_add]]
-              -- Head: value-substitute the drawn list from `(dr ++ [ws.1]) ++ rws.1.2` to `dr`.
-              congr 1
-              exact deferredDrawRead_run_count_dl_invariant ids M maxAttempts pk sk (ob rws.1.1)
-                ws.1 rws.2 sgn rl ((dr ++ [ws.1]) ++ rws.1.2) bad dr bad
-            -- Now `h_oz none` reduces to
-            -- `∑' rws, Pr{let x ← …}[x = rws]·(head + rec) ≤ H ws + L₀·Rr`.
-            simp only [Function.comp]
-            simp_rw [hsplit, mul_add]
-            rw [tsum_add]
-            -- The head sum *is* `H ws`; the recursive sum is bounded by the inductive hypothesis.
-            refine add_le_add (le_of_eq ?_) ?_
-            · rw [hH]
-            · -- `dr ++ [ws.1]` form matches the inductive hypothesis at the extended prefix.
-              rw [hRr]
-              refine le_trans ?_ (ih re (dr ++ [ws.1]))
-              exact le_of_eq (tsum_congr fun x => by rw [List.append_assoc])
-      -- Sum over `oz`: only the reject (`none`) term survives, gated by
-      -- `Pr{let oz ← respond}[oz = none]`.
-      calc (∑' oz : Option Resp, Pr{let x ← ids.respond pk sk ws.2 ch}[x = oz] *
-              ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-                Pr{let x ← (match oz with
-                  | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-                  | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                      (ghostSignDrawBody ids M pk sk msg n).run re :
-                  ProbComp ((Option (Commit × Resp) × List Commit) ×
-                    (M × Commit →ₒ Chal).QueryCache))}[x = alc] *
-                  ∑' z : γ × DeferredReadState M Commit Chal,
-                    Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                        (ob alc.1.1)).run ((((alc.2, sgn), dr ++ alc.1.2), bad), rl))}[x = z] *
-                      ((alc.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞))
-          ≤ ∑' oz : Option Resp, Pr{let x ← ids.respond pk sk ws.2 ch}[x = oz] *
-              (if oz = none then H ws + L₀ * Rr else 0) :=
-            tsum_le_tsum fun oz => by gcongr; exact h_oz oz
-        _ = Pr{let x ← ids.respond pk sk ws.2 ch}[x = none] * (H ws + L₀ * Rr) := by
-            rw [tsum_eq_single (none : Option Resp) fun oz hoz => by
-              rw [ite_eq_right hoz, mul_zero], ite_eq_left rfl]
-    -- Sum over `ch`: factor out the reject probability and fold via `hR_eq`.
-    calc (∑' ch : Chal, Pr{let x ← uniformSample Chal}[x = ch] *
-            ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-              Pr{let x ← (ids.respond pk sk ws.2 ch >>= fun oz =>
-                match oz with
-                | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-                | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                    (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc] *
-                ∑' z : γ × DeferredReadState M Commit Chal,
-                  Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                      (ob alc.1.1)).run ((((alc.2, sgn), dr ++ alc.1.2), bad), rl))}[x = z] *
-                    ((alc.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞))
-        ≤ ∑' ch : Chal, Pr{let x ← uniformSample Chal}[x = ch] *
-            (Pr{let x ← ids.respond pk sk ws.2 ch}[x = none] * (H ws + L₀ * Rr)) :=
-          tsum_le_tsum fun ch => by gcongr; exact h_ch ch
-      _ = (∑' ch : Chal, Pr{let x ← uniformSample Chal}[x = ch] *
-            Pr{let x ← ids.respond pk sk ws.2 ch}[x = none]) * (H ws + L₀ * Rr) := by
-          rw [← ENNReal.tsum_mul_right]; exact tsum_congr fun ch => (mul_assoc _ _ _).symm
-      _ = Pr{let x ← uniformSample Chal >>= fun ch => ids.respond pk sk ws.2 ch}[x = none] *
-            (H ws + L₀ * Rr) := by rw [OracleComp.prEvent_bind_eq_tsum]
-      _ ≤ H ws + L₀ * R ws := by
-          rw [mul_add, hR_eq]
-          refine add_le_add (mul_le_of_le_one_left zero_le (prEvent_le_one _)) ?_
-          rw [← mul_assoc, mul_comm
-            Pr{let x ← uniformSample Chal >>= fun ch => ids.respond pk sk ws.2 ch}[x = none] L₀,
-                mul_assoc]
-  -- Assemble: unfold the `succ` body, peel the commit draw, apply `h_ws`, and split the sums.
-  rw [run_ghostSignDrawBody_succ, OracleComp.tsum_prEvent_bind_mul]
-  rw [OracleComp.tsum_prEvent_bind_mul]
-  -- RHS inner equals `R ws + 1` (the body never fails, so the `+1` carries full mass).
-  have hRinner : ∀ ws : Commit × PrvState,
-      (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-        Pr{let x ← (uniformSample Chal >>= fun ch =>
-          ids.respond pk sk ws.2 ch >>= fun oz =>
-            match oz with
-            | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-            | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc] *
-          ((alc.1.2.length + 1 : ℕ) : ℝ≥0∞))
-        = R ws + 1 := by
+        ((rws.1.2.length + 1 : ℕ) : ℝ≥0∞)
+  -- The per-`ws` head bound, summed over `ws` (gate dropped, value-substituted, `ε`-kernel). Every
+  -- continuation run started at read list `rl` with read budget `qH` records `≤ rl.length + qH`
+  -- reads.
+  have hHead : (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] * H ws) ≤ L₀ := by
+    have h := tsum_prEvent_commit_mul_tsum_count_le (ids.commit pk sk) hGuess
+      ((ghostSignDrawBody ids M pk sk msg n).run re >>= fun rws =>
+        (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob rws.1.1)).run
+          ((((rws.2, sgn), dr), bad), rl))
+      (fun z => z.2.2) (N := rl.length + qH) fun z hz => by
+        obtain ⟨rws, -, hz⟩ := (mem_support_bind_iff _ _ _).1 hz
+        exact deferredDrawReadImpl_run_readlist_length_le ids M maxAttempts pk sk (ob rws.1.1) qH
+          (hob rws.1.1) _ z hz
+    simpa only [OracleComp.tsum_prEvent_bind_mul] using h
+  -- The reject branch records `ws.1 :: rws.1.2`: its charge is the head plus the recursive charge,
+  -- which the inductive hypothesis bounds at the extended prefix `dr ++ [ws.1]`.
+  have hReject : ∀ ws : Commit × PrvState,
+      (∑' rws : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
+        Pr{let x ← (ghostSignDrawBody ids M pk sk msg n).run re}[x = rws] *
+          ∑' z : γ × DeferredReadState M Commit Chal,
+            Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob rws.1.1)).run
+                ((((rws.2, sgn), dr ++ ws.1 :: rws.1.2), bad), rl))}[x = z] *
+              (((ws.1 :: rws.1.2).map (fun w => z.2.2.count w)).sum : ℝ≥0∞))
+        ≤ H ws + L₀ * Rr := by
     intro ws
-    have hmass : (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-        Pr{let x ← (uniformSample Chal >>= fun ch =>
-          ids.respond pk sk ws.2 ch >>= fun oz =>
-            match oz with
-            | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-            | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc]) = 1 :=
-      OracleComp.tsum_prEvent_eq_one _
-    rw [hR]
-    simp only [Nat.cast_add, Nat.cast_one]
-    rw [show (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-          Pr{let x ← (uniformSample Chal >>= fun ch =>
-            ids.respond pk sk ws.2 ch >>= fun oz =>
-              match oz with
-              | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-              | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                  (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc] *
-            ((alc.1.2.length : ℝ≥0∞) + 1))
-        = (∑' alc, Pr{let x ← (uniformSample Chal >>= fun ch =>
-              ids.respond pk sk ws.2 ch >>= fun oz =>
-                match oz with
-                | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-                | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                    (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc]
-                        * (alc.1.2.length : ℝ≥0∞))
-          + ∑' alc, Pr{let x ← (uniformSample Chal >>= fun ch =>
-              ids.respond pk sk ws.2 ch >>= fun oz =>
-                match oz with
-                | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-                | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                    (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc] from by
-      rw [← tsum_add]; exact tsum_congr fun alc => by rw [mul_add, mul_one]]
-    rw [hmass]
+    simp_rw [tsum_prEvent_deferredDrawRead_mul_sum_count_cons ids M maxAttempts pk sk _ _ _ _ dr,
+      mul_add]
+    rw [tsum_add]
+    refine add_le_add le_rfl ((le_of_eq ?_).trans (ih re (dr ++ [ws.1])))
+    exact tsum_congr fun rws => by rw [List.append_assoc, List.singleton_append]
+  -- The expected recorded length plus one: the `+1` carries full mass.
+  have hLen : (∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
+      Pr{let x ← (ghostSignDrawBody ids M pk sk msg (n + 1)).run re}[x = alc] *
+        ((alc.1.2.length + 1 : ℕ) : ℝ≥0∞)) =
+      (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
+        (Pr{let x ← uniformSample Chal >>= fun ch => ids.respond pk sk ws.2 ch}[x = none] * Rr))
+        + 1 := by
+    simp only [Nat.cast_succ, mul_add, mul_one]
+    rw [tsum_add, OracleComp.tsum_prEvent_eq_one,
+      tsum_prEvent_run_ghostSignDrawBody_succ_mul ids M pk sk msg n re
+        (fun alc => (alc.1.2.length : ℝ≥0∞)) (fun _ _ => Nat.cast_zero)]
+    rfl
+  rw [hLen, tsum_prEvent_run_ghostSignDrawBody_succ_mul ids M pk sk msg n re
+    (fun alc => ∑' z : γ × DeferredReadState M Commit Chal,
+      Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob alc.1.1)).run
+          ((((alc.2, sgn), dr ++ alc.1.2), bad), rl))}[x = z] *
+        ((alc.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞)) (fun _ _ => by simp)]
+  refine (tsum_le_tsum fun ws =>
+    mul_le_mul' le_rfl (mul_le_mul' le_rfl (hReject ws))).trans ?_
   calc (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
-          ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-            Pr{let x ← (uniformSample Chal >>= fun ch =>
-              ids.respond pk sk ws.2 ch >>= fun oz =>
-                match oz with
-                | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-                | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                    (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc] *
-              ∑' z : γ × DeferredReadState M Commit Chal,
-                Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                    (ob alc.1.1)).run ((((alc.2, sgn), dr ++ alc.1.2), bad), rl))}[x = z] *
-                  ((alc.1.2.map (fun w => z.2.2.count w)).sum : ℝ≥0∞))
-        ≤ ∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] * (H ws + L₀ * R ws) :=
-          tsum_le_tsum fun ws => by gcongr; exact h_ws ws
-      _ = (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] * H ws)
-            + ∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] * (L₀ * R ws) := by
-          rw [← tsum_add]; exact tsum_congr fun ws => by rw [mul_add]
-      _ ≤ L₀ + ∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] * (L₀ * R ws) := by
-          gcongr
-      _ = L₀ * ∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
-            ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-              Pr{let x ← (uniformSample Chal >>= fun ch =>
-                ids.respond pk sk ws.2 ch >>= fun oz =>
-                  match oz with
-                  | some z => pure ((some (ws.1, z), []), re.cacheQuery (msg, ws.1) ch)
-                  | none => (fun rws => ((rws.1.1, ws.1 :: rws.1.2), rws.2)) <$>
-                      (ghostSignDrawBody ids M pk sk msg n).run re)}[x = alc] *
-                ((alc.1.2.length + 1 : ℕ) : ℝ≥0∞) := by
-          have hcommitMass : (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws]) =
-              1 :=
-            OracleComp.tsum_prEvent_eq_one _
-          simp_rw [hRinner, mul_add, mul_one]
-          rw [tsum_add, hcommitMass, mul_add, mul_one,
-            show (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] * (L₀ * R ws))
-              = L₀ * ∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] * R ws from by
-              rw [← ENNReal.tsum_mul_left]; exact tsum_congr fun ws => by ring, add_comm]
+          (Pr{let x ← uniformSample Chal >>= fun ch => ids.respond pk sk ws.2 ch}[x = none] *
+            (H ws + L₀ * Rr)))
+      ≤ ∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
+          (H ws + L₀ *
+            (Pr{let x ← uniformSample Chal >>= fun ch => ids.respond pk sk ws.2 ch}[x = none] *
+              Rr)) := by
+        refine tsum_le_tsum fun ws => mul_le_mul' le_rfl ?_
+        rw [mul_add, mul_left_comm]
+        exact add_le_add (mul_le_of_le_one_left zero_le (prEvent_le_one _)) le_rfl
+    _ = (∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] * H ws) +
+          L₀ * ∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
+            (Pr{let x ← uniformSample Chal >>= fun ch => ids.respond pk sk ws.2 ch}[x = none] *
+              Rr) := by
+        simp_rw [mul_add, mul_left_comm _ L₀]
+        rw [tsum_add, ENNReal.tsum_mul_left]
+    _ ≤ L₀ * ((∑' ws : Commit × PrvState, Pr{let x ← ids.commit pk sk}[x = ws] *
+            (Pr{let x ← uniformSample Chal >>= fun ch => ids.respond pk sk ws.2 ch}[x = none] *
+              Rr)) + 1) := by
+        rw [mul_add, mul_one, add_comm]
+        gcongr
 
 /-- **The constant-length body charge (the genuine per-attempt induction).** Over one signing body
 `ghostSignDrawBody n`, the expected continuation read-multiplicity of the body's *rejected* draws —
@@ -549,6 +312,68 @@ theorem ghostSignDrawBody_continuation_charge {γ : Type}
         bad n re dr ih
 
 
+/-- A weighted sum over the outcomes of one signing query of the read-recording handler is the
+weighted sum over the outcomes `alc` of the signing body, which appends its rejected commitments
+`alc.1.2` to the drawn list and `msg` to the signed list. -/
+private lemma tsum_prEvent_run_deferredDrawReadImpl_inr_mul (pk : Stmt) (sk : Wit) (msg : M)
+    (s : DeferredReadState M Commit Chal)
+    (f : (((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))).Range
+      (Sum.inr msg)) × DeferredReadState M Commit Chal → ℝ≥0∞) :
+    (∑' x, Pr{let y ← (deferredDrawReadImpl ids M maxAttempts pk sk (Sum.inr msg)).run s}[y = x] *
+        f x) =
+      ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
+        Pr{let x ← (ghostSignDrawBody ids M pk sk msg maxAttempts).run s.1.1.1.1}[x = alc] *
+          f (alc.1.1, ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2)) :=
+  OracleComp.tsum_prEvent_map_mul _ _ _
+
+/-- Take a run that starts after a signing query which recorded the commitments `rej` and signed
+`msg`. The expected growth of its drawn and signed lists measured from before the query is the
+growth measured from after it plus `rej.length + 1`. -/
+private lemma tsum_prEvent_deferredDrawRead_mul_growth_append {γ : Type} (pk : Stmt) (sk : Wit)
+    (oa : OracleComp ((unifSpec + (M × Commit →ₒ Chal)) + (M →ₒ Option (Commit × Resp))) γ)
+    (re : (M × Commit →ₒ Chal).QueryCache) (msg : M) (sgn : List M) (dr rej : List Commit)
+    (bad : Bool) (rl : List Commit) :
+    (∑' z : γ × DeferredReadState M Commit Chal,
+        Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
+            ((((re, msg :: sgn), dr ++ rej), bad), rl))}[x = z] *
+          (((z.2.1.1.2.length - dr.length)
+            + (z.2.1.1.1.2.length - sgn.length) : ℕ) : ℝ≥0∞))
+      = (∑' z : γ × DeferredReadState M Commit Chal,
+          Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
+              ((((re, msg :: sgn), dr ++ rej), bad), rl))}[x = z] *
+            (((z.2.1.1.2.length - (dr ++ rej).length)
+              + (z.2.1.1.1.2.length - (msg :: sgn).length) : ℕ) : ℝ≥0∞))
+        + ((rej.length + 1 : ℕ) : ℝ≥0∞) := by
+  rw [show ((rej.length + 1 : ℕ) : ℝ≥0∞)
+      = (∑' z : γ × DeferredReadState M Commit Chal,
+          Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
+              ((((re, msg :: sgn), dr ++ rej), bad), rl))}[x = z]) *
+          ((rej.length + 1 : ℕ) : ℝ≥0∞) from by rw [OracleComp.tsum_prEvent_eq_one, one_mul]]
+  rw [← ENNReal.tsum_mul_right, ← tsum_add]
+  refine tsum_congr fun z => ?_
+  by_cases hz : z ∈ support ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) oa).run
+      ((((re, msg :: sgn), dr ++ rej), bad), rl))
+  · have hdr := deferredDrawRead_run_drawn_prefix ids M maxAttempts pk sk oa
+      ((((re, msg :: sgn), dr ++ rej), bad), rl) z hz
+    have hsg := deferredDrawRead_run_signed_prefix ids M maxAttempts pk sk oa
+      ((((re, msg :: sgn), dr ++ rej), bad), rl) z hz
+    simp only at hdr hsg
+    rw [← mul_add]
+    congr 1
+    rw [← Nat.cast_add]
+    congr 1
+    simp only [List.length_append, List.length_cons] at hdr hsg ⊢
+    omega
+  · rw [prEvent_eq_zero_of_not_mem_support _ hz, zero_mul, zero_mul, zero_mul, add_zero]
+
+/-- The coincidences of a read list with the drawn list `dr ++ rej` split into those with `dr`,
+counted along the reads, and those with `rej`, counted along the draws. -/
+private lemma sum_map_count_append {α : Type} [DecidableEq α] (rl dr rej : List α) :
+    (rl.map (fun rc => (dr ++ rej).count rc)).sum =
+      (rl.map (fun rc => dr.count rc)).sum + (rej.map (fun w => rl.count w)).sum := by
+  simp only [List.count_append]
+  rw [List.sum_map_add, sum_map_count_comm rl rej]
+
 /-- The signing step charges read and reject coincidence pairs using the commitment-guessing
 bound, the deterministic read budget `s.2.length + qH`, and the expected growth in the
 recorded draw and signing counts. -/
@@ -602,80 +427,11 @@ theorem signStep_pair_charge_of_guess {γ : Type}
                     + (z.2.1.1.1.2.length - s.1.1.1.2.length) : ℕ) : ℝ≥0∞))) := by
   classical
   set L₀ : ℝ≥0∞ := ENNReal.ofReal ε * ((s.2.length + qH : ℕ) : ℝ≥0∞) with hL₀
-  -- Unfold the sign step: it maps each signing-body output `alc` to the post-state with drawn list
+  -- The sign step maps each signing-body output `alc` to the post-state with drawn list
   -- `s.drawn ++ alc.1.2` and signed list `msg :: s.signed`. Convert all three sign-step averages to
-  -- averages over the signing-body output `alc`.
-  have hLHS : (∑' x : (((unifSpec + (M × Commit →ₒ Chal)) +
-        (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg)) × DeferredReadState M Commit Chal,
-        Pr{let y ← (deferredDrawReadImpl ids M maxAttempts pk sk (Sum.inr msg)).run s}[y = x] *
-          ∑' z : γ × DeferredReadState M Commit Chal,
-            Pr{let y ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob x.1)).run
-                 x.2}[y = z] *
-              ((z.2.2.map (fun rc => z.2.1.1.2.count rc)).sum : ℝ≥0∞))
-      = ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-          Pr{let x ← (ghostSignDrawBody ids M pk sk msg maxAttempts).run s.1.1.1.1}[x = alc] *
-            ∑' z : γ × DeferredReadState M Commit Chal,
-              Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                  (ob alc.1.1)).run ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2),
-                    s.2))}[x = z] *
-                ((z.2.2.map (fun rc => z.2.1.1.2.count rc)).sum : ℝ≥0∞) :=
-    OracleComp.tsum_prEvent_map_mul _ _ _
-  have hRHS1 : (∑' x : (((unifSpec + (M × Commit →ₒ Chal)) +
-        (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg)) × DeferredReadState M Commit Chal,
-        Pr{let y ← (deferredDrawReadImpl ids M maxAttempts pk sk (Sum.inr msg)).run s}[y = x] *
-          ∑' z : γ × DeferredReadState M Commit Chal,
-            Pr{let y ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob x.1)).run
-                 x.2}[y = z] *
-              ((z.2.2.map (fun rc => s.1.1.2.count rc)).sum : ℝ≥0∞))
-      = ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-          Pr{let x ← (ghostSignDrawBody ids M pk sk msg maxAttempts).run s.1.1.1.1}[x = alc] *
-            ∑' z : γ × DeferredReadState M Commit Chal,
-              Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                  (ob alc.1.1)).run ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2),
-                    s.2))}[x = z] *
-                ((z.2.2.map (fun rc => s.1.1.2.count rc)).sum : ℝ≥0∞) :=
-    OracleComp.tsum_prEvent_map_mul _ _ _
-  have hRHS2 : (∑' x : (((unifSpec + (M × Commit →ₒ Chal)) +
-        (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg)) × DeferredReadState M Commit Chal,
-        L₀ * (Pr{let y ← (deferredDrawReadImpl ids M maxAttempts pk sk (Sum.inr msg)).run
-                   s}[y = x] *
-          ∑' z : γ × DeferredReadState M Commit Chal,
-            Pr{let y ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob x.1)).run
-                 x.2}[y = z] *
-              (((z.2.1.1.2.length - s.1.1.2.length)
-                + (z.2.1.1.1.2.length - s.1.1.1.2.length) : ℕ) : ℝ≥0∞)))
-      = L₀ * ∑' alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-          Pr{let x ← (ghostSignDrawBody ids M pk sk msg maxAttempts).run s.1.1.1.1}[x = alc] *
-            ∑' z : γ × DeferredReadState M Commit Chal,
-              Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-                  (ob alc.1.1)).run ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2),
-                    s.2))}[x = z] *
-                (((z.2.1.1.2.length - s.1.1.2.length)
-                  + (z.2.1.1.1.2.length - s.1.1.1.2.length) : ℕ) : ℝ≥0∞) := by
-    rw [ENNReal.tsum_mul_left]; exact congrArg (L₀ * ·) (OracleComp.tsum_prEvent_map_mul _ _ _)
-  -- Rewrite all three sums to body averages; the RHS is `(pre-existing) + L₀ · (slack)`.
-  rw [hLHS]
-  rw [tsum_add]
-  conv_rhs => rw [show (∑' x : (((unifSpec + (M × Commit →ₒ Chal)) +
-        (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg)) × DeferredReadState M Commit Chal,
-        ENNReal.ofReal ε * ((s.2.length + qH : ℕ) : ℝ≥0∞) *
-          (Pr{let y ← (deferredDrawReadImpl ids M maxAttempts pk sk (Sum.inr msg)).run s}[y = x] *
-            ∑' z : γ × DeferredReadState M Commit Chal,
-              Pr{let y ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob x.1)).run
-                   x.2}[y = z] *
-                (((z.2.1.1.2.length - s.1.1.2.length)
-                  + (z.2.1.1.1.2.length - s.1.1.1.2.length) : ℕ) : ℝ≥0∞)))
-      = ∑' x : (((unifSpec + (M × Commit →ₒ Chal)) +
-          (M →ₒ Option (Commit × Resp))).Range (Sum.inr msg)) × DeferredReadState M Commit Chal,
-        L₀ * (Pr{let y ← (deferredDrawReadImpl ids M maxAttempts pk sk (Sum.inr msg)).run
-                   s}[y = x] *
-          ∑' z : γ × DeferredReadState M Commit Chal,
-            Pr{let y ← (simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob x.1)).run
-                 x.2}[y = z] *
-              (((z.2.1.1.2.length - s.1.1.2.length)
-                + (z.2.1.1.1.2.length - s.1.1.1.2.length) : ℕ) : ℝ≥0∞)) from
-    tsum_congr fun x => by rw [hL₀]]
-  rw [hRHS1, hRHS2]
+  -- averages over the signing-body output `alc`; the RHS is `(pre-existing) + L₀ · (slack)`.
+  rw [tsum_add, ENNReal.tsum_mul_left]
+  simp_rw [tsum_prEvent_run_deferredDrawReadImpl_inr_mul]
   -- Both sides are now body averages; bound the LHS per `alc` by the inductive hypothesis at the
   -- post-body state, splitting the pre-existing drawn count and applying induction (1) to the body
   -- coincidence and the slack length identities.
@@ -693,49 +449,6 @@ theorem signStep_pair_charge_of_guess {γ : Type}
     rw [hL₀]
     exact ghostSignDrawBody_continuation_charge ids M maxAttempts qH ε hε pk sk hGuess msg ob
       (fun u => hob u) (msg :: s.1.1.1.2) s.2 s.1.2 maxAttempts s.1.1.1.1 s.1.1.2
-  -- The continuation runs never fail, so their mass is `1`.
-  have hcontMass : ∀ alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache,
-      (∑' z : γ × DeferredReadState M Commit Chal,
-        Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob alc.1.1)).run
-            ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2))}[x = z]) = 1 :=
-                fun alc =>
-    OracleComp.tsum_prEvent_eq_one _
-  -- Per `alc`: split the pre-existing drawn count and rewrite the slack via the prefix lemmas.
-  -- The slack inner sum splits as the post-body inductive slack plus the body's `#attempts + 1`.
-  have hslack : ∀ (alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache),
-      (∑' z : γ × DeferredReadState M Commit Chal,
-        Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob alc.1.1)).run
-            ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2))}[x = z] *
-          (((z.2.1.1.2.length - s.1.1.2.length)
-            + (z.2.1.1.1.2.length - s.1.1.1.2.length) : ℕ) : ℝ≥0∞))
-      = (∑' z : γ × DeferredReadState M Commit Chal,
-          Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob alc.1.1)).run
-              ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2))}[x = z] *
-            (((z.2.1.1.2.length - (s.1.1.2 ++ alc.1.2).length)
-              + (z.2.1.1.1.2.length - (msg :: s.1.1.1.2).length) : ℕ) : ℝ≥0∞))
-        + ((alc.1.2.length + 1 : ℕ) : ℝ≥0∞) := by
-    intro alc
-    rw [show ((alc.1.2.length + 1 : ℕ) : ℝ≥0∞)
-        = (∑' z : γ × DeferredReadState M Commit Chal,
-            Pr{let x ← ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk) (ob alc.1.1)).run
-                ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2))}[x = z]) *
-            ((alc.1.2.length + 1 : ℕ) : ℝ≥0∞) from by rw [hcontMass alc, one_mul]]
-    rw [← ENNReal.tsum_mul_right, ← tsum_add]
-    refine tsum_congr fun z => ?_
-    by_cases hz : z ∈ support ((simulateQ (deferredDrawReadImpl ids M maxAttempts pk sk)
-        (ob alc.1.1)).run ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2))
-    · have hdr := deferredDrawRead_run_drawn_prefix ids M maxAttempts pk sk (ob alc.1.1)
-        ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2) z hz
-      have hsg := deferredDrawRead_run_signed_prefix ids M maxAttempts pk sk (ob alc.1.1)
-        ((((alc.2, msg :: s.1.1.1.2), s.1.1.2 ++ alc.1.2), s.1.2), s.2) z hz
-      simp only at hdr hsg
-      rw [← mul_add]
-      congr 1
-      rw [← Nat.cast_add]
-      congr 1
-      simp only [List.length_append, List.length_cons] at hdr hsg ⊢
-      omega
-    · rw [prEvent_eq_zero_of_not_mem_support _ hz, zero_mul, zero_mul, zero_mul, add_zero]
   -- Per `alc`: the inductive hypothesis at the post-body state, with the pre-existing drawn count
   -- split into the start drawn count and the body coincidence (the bilinear count swap).
   have h_alc : ∀ (alc : (Option (Commit × Resp) × List Commit) × (M × Commit →ₒ Chal).QueryCache),
@@ -767,17 +480,9 @@ theorem signStep_pair_charge_of_guess {γ : Type}
     -- Pre-existing drawn count `(s.drawn ++ alc.1.2).count` splits into `s.drawn.count` plus the
     -- body coincidence (via the bilinear count swap).
     rw [← tsum_add]
-    refine tsum_congr fun z => ?_
-    rw [← mul_add]
-    congr 1
-    rw [← Nat.cast_add]
-    congr 1
-    rw [show (z.2.2.map (fun rc => (s.1.1.2 ++ alc.1.2).count rc))
-        = z.2.2.map (fun rc => s.1.1.2.count rc + alc.1.2.count rc) from
-      List.map_congr_left fun rc _ => by rw [List.count_append]]
-    rw [List.sum_map_add, sum_map_count_comm alc.1.2 z.2.2]
+    exact tsum_congr fun z => by rw [← mul_add, ← Nat.cast_add, sum_map_count_append]
   -- Assemble: sum the per-`alc` bound, split into pre-existing + body-coincidence + ih-slack, then
-  -- recombine the slack via `hslack` (the `#attempts + 1` gap) and the coincidence via `hbody`.
+  -- recombine the slack via the `#attempts + 1` gap and the coincidence via `hbody`.
   refine le_trans (tsum_le_tsum fun alc => mul_le_mul' le_rfl (h_alc alc)) ?_
   simp_rw [mul_add]
   rw [tsum_add, tsum_add, add_assoc]
@@ -805,7 +510,7 @@ theorem signStep_pair_charge_of_guess {γ : Type}
                   + (z.2.1.1.1.2.length - s.1.1.1.2.length) : ℕ) : ℝ≥0∞) := by
     rw [← ENNReal.tsum_mul_left, ← ENNReal.tsum_mul_left, ← tsum_add]
     refine tsum_congr fun alc => ?_
-    rw [hslack alc, mul_add, add_comm]
+    rw [tsum_prEvent_deferredDrawRead_mul_growth_append, mul_add, add_comm]
     ring
   rw [← hslackSum]
   exact add_le_add hbody le_rfl

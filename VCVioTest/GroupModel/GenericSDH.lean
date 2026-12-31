@@ -40,9 +40,12 @@ theorem tsdh_zmod_101 :
     (by simpa only [LinearMap.mul_apply', one_mul] using (one_ne_zero : (1 : ZMod 101) ≠ 0))
     2 _ 0 0 1 ?_ ?_ ?_).trans
   · norm_num [ZMod.card, Nat.choose]
-  · exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
-  · exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
-  · exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
 
 /-- One pairing and one equality test give the generic ARSDH bound `23/100`
 for a degree-two SRS and a three-element output set over `ZMod 101`. -/
@@ -63,8 +66,11 @@ theorem arsdh_zmod_101 :
     (by simpa only [LinearMap.mul_apply', one_mul] using (one_ne_zero : (1 : ZMod 101) ≠ 0))
     2 _ 0 0 1 ?_ ?_ ?_).trans
   · norm_num [ZMod.card, Nat.choose]
-  · exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
-  · exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
-  · exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => ⟨Or.inl (by intro h; cases h), fun _ => trivial⟩⟩
 
 end GroupModel

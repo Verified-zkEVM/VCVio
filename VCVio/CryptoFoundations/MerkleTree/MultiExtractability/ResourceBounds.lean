@@ -59,20 +59,10 @@ theorem nodeBudgetOfCheckpoints_le_length_mul
     (perCheckpoint : ℕ)
     (hconfig : ∀ tag, config.nodeBudget tag ≤ perCheckpoint) :
     nodeBudgetOfCheckpoints checkpoints ≤ checkpoints.length * perCheckpoint := by
-  induction checkpoints with
-  | nil => simp [nodeBudgetOfCheckpoints]
-  | cons checkpoint checkpoints ih =>
-      obtain ⟨tag, checkpoint⟩ := checkpoint
-      simp only [nodeBudgetOfCheckpoints, List.map_cons, List.sum_cons, List.length_cons]
-      have htag := hconfig tag
-      unfold Configuration.nodeBudget at htag
-      calc
-        2 * (config.skeleton tag).leafCount - 1 + nodeBudgetOfCheckpoints checkpoints ≤
-            perCheckpoint + checkpoints.length * perCheckpoint :=
-          Nat.add_le_add htag ih
-        _ = (checkpoints.length + 1) * perCheckpoint := by
-          rw [Nat.add_mul]
-          omega
+  simpa [nodeBudgetOfCheckpoints, Configuration.nodeBudget] using
+    List.sum_le_length_nsmul _ perCheckpoint
+    (List.forall_mem_map.2 fun (checkpoint : AnyCheckpoint Cfg Query Address Y config)
+      (_ : checkpoint ∈ checkpoints) => hconfig checkpoint.1)
 
 /-- State-level uniform per-checkpoint node bound. -/
 theorem ExtractorState.totalNodeBudget_le_checkpointCount_mul
@@ -92,11 +82,8 @@ theorem SequentialCommitter.runFromEmpty_totalNodeBudget_le
     (result : committer.State × ExtractorState Cfg Query Address Y config)
     (hresult : result ∈ support (committer.runFromEmpty config rounds)) :
     result.2.totalNodeBudget ≤ rounds * perCheckpoint := by
-  calc
-    result.2.totalNodeBudget ≤ result.2.checkpoints.length * perCheckpoint :=
-      result.2.totalNodeBudget_le_checkpointCount_mul perCheckpoint hconfig
-    _ = rounds * perCheckpoint := by
-      rw [committer.runFromEmpty_checkpoint_count config rounds result hresult]
+  rw [← committer.runFromEmpty_checkpoint_count config rounds result hresult]
+  exact result.2.totalNodeBudget_le_checkpointCount_mul perCheckpoint hconfig
 
 /-- An arbitrary supported sequential suffix adds at most `rounds * perCheckpoint` nodes to its
 initial extractor state. This additive form is the resource invariant used by phase induction. -/
@@ -112,28 +99,19 @@ theorem SequentialCommitter.runCommitments_totalNodeBudget_le_add
       (committer.runCommitments rounds firstRound state extractorState)) :
     result.2.totalNodeBudget ≤
       extractorState.totalNodeBudget + rounds * perCheckpoint := by
-  induction rounds generalizing firstRound state extractorState result with
+  induction rounds generalizing firstRound state extractorState with
   | zero =>
       simp only [SequentialCommitter.runCommitments, mem_support_pure_iff] at hresult
-      subst result
-      simp
+      simp [hresult]
   | succ rounds ih =>
       simp only [SequentialCommitter.runCommitments, mem_support_bind_iff] at hresult
-      obtain ⟨phaseResult, _hphase, hrest⟩ := hresult
-      obtain ⟨⟨tag, root, nextState⟩, phaseLog⟩ := phaseResult
-      have htail := ih (firstRound + 1) nextState
-        (extractorState.record tag phaseLog root) result hrest
+      obtain ⟨⟨⟨tag, root, nextState⟩, phaseLog⟩, -, hrest⟩ := hresult
       calc
         result.2.totalNodeBudget ≤
-            (extractorState.record tag phaseLog root).totalNodeBudget +
-              rounds * perCheckpoint := htail
-        _ = extractorState.totalNodeBudget + config.nodeBudget tag +
-              rounds * perCheckpoint := by rw [ExtractorState.totalNodeBudget_record]
-        _ ≤ extractorState.totalNodeBudget + perCheckpoint +
-              rounds * perCheckpoint := by gcongr; exact hconfig tag
-        _ = extractorState.totalNodeBudget + (rounds + 1) * perCheckpoint := by
-          rw [Nat.add_mul]
-          omega
+            extractorState.totalNodeBudget + config.nodeBudget tag + rounds * perCheckpoint := by
+          simpa using ih _ _ _ hrest
+        _ ≤ extractorState.totalNodeBudget + (rounds + 1) * perCheckpoint := by
+          linarith [hconfig tag]
 
 /-- A pruned proof never makes more verifier queries than the internal-node count of its
 skeleton. -/
@@ -149,17 +127,9 @@ theorem claimsQueryCount_le_length_mul
     (claims : List (OpeningClaim Query Y config)) (perClaim : ℕ)
     (hconfig : ∀ tag, (config.skeleton tag).leafCount - 1 ≤ perClaim) :
     claimsQueryCount claims ≤ claims.length * perClaim := by
-  induction claims with
-  | nil => simp [claimsQueryCount]
-  | cons claim claims ih =>
-      simp only [claimsQueryCount, List.map_cons, List.sum_cons, List.length_cons]
-      have hclaim := (claim.queryCount_le_leafCount_sub_one).trans (hconfig claim.tag)
-      calc
-        claim.queryCount + claimsQueryCount claims ≤
-            perClaim + claims.length * perClaim := Nat.add_le_add hclaim ih
-        _ = (claims.length + 1) * perClaim := by
-          rw [Nat.add_mul]
-          omega
+  simpa [claimsQueryCount] using List.sum_le_length_nsmul (claims.map OpeningClaim.queryCount)
+    perClaim (List.forall_mem_map.2 fun claim _ =>
+      claim.queryCount_le_leafCount_sub_one.trans (hconfig claim.tag))
 
 /-- If the terminal adversary returns at most `openingCount` claims, their full-batch verifier
 overhead is at most `openingCount * perClaim`. -/
@@ -233,9 +203,9 @@ theorem Adversary.hasVerifierQueryBound_of_openingCountBound
     (openingCount perClaim : ℕ)
     (hcount : adversary.HasOpeningCountBound openingCount)
     (hconfig : ∀ tag, (config.skeleton tag).leafCount - 1 ≤ perClaim) :
-    adversary.HasVerifierQueryBound (openingCount * perClaim) := by
-  intro privateState extractorState claims hclaims
-  exact claimsQueryCount_le_openingCount_mul claims openingCount perClaim
-    (hcount privateState extractorState claims hclaims) hconfig
+    adversary.HasVerifierQueryBound (openingCount * perClaim) :=
+  fun privateState extractorState claims hclaims =>
+    claimsQueryCount_le_openingCount_mul claims openingCount perClaim
+      (hcount privateState extractorState claims hclaims) hconfig
 
 end MerkleTreeMultiExtractability

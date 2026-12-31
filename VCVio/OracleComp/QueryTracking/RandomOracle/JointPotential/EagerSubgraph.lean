@@ -74,8 +74,7 @@ theorem preserves_bind {α β : Type} {p : OracleComp (pub.withLabels X K R) α}
 /-- Mapping the return value commutes with projection and keeps the frame. -/
 theorem preserves_map {α β : Type} (g : α → β) {p : OracleComp (pub.withLabels X K R) α}
     (ready : f.Preserves p) : f.Preserves (g <$> p) := by
-  rw [← bind_pure_comp]
-  exact f.preserves_bind ready (fun a => f.preserves_pure (g a))
+  exact bind_pure_comp g p ▸ f.preserves_bind ready fun a => f.preserves_pure (g a)
 
 omit [DecidableEq ι] [∀ t, SampleableType (pub.Range t)] in
 private theorem draw_selected (c : X ⊕ K) (s : RelabelState pub X' K' R) {z}
@@ -95,7 +94,7 @@ private theorem draw_selected (c : X ⊕ K) (s : RelabelState pub X' K' R) {z}
     obtain ⟨u, hu, rfl⟩ := run
     rw [RelabelState.drawCell_run_of_cell_eq_none here, support_map]
     refine ⟨⟨u, hu, ?_⟩, ?_⟩
-    · exact congrArg (fun t => (u, t)) (f.project_update s c u).symm
+    · exact congrArg (u, ·) (f.project_update s c u).symm
     · exact ⟨fun x outside => QueryCache.cacheQuery_of_ne _ _ (fun eq => outside ⟨c, eq.symm⟩),
         fun _ _ => rfl⟩
 
@@ -103,19 +102,16 @@ private theorem draw_selected (c : X ⊕ K) (s : RelabelState pub X' K' R) {z}
 theorem preserves_readCell (c : X ⊕ K) : f.Preserves (readCell (some c)) := by
   intro s z run
   rw [S.eagerImpl_readCell_run]
+  apply f.draw_selected
+  rw [← G.eagerImpl_readCell_run]
   cases c with
   | inl x =>
-    change z ∈ support ((simulateQ G.eagerImpl
-      (simulateQ f.liftQuery (query (spec := pub.withLabels X K R) (.inl (.inr x))))).run s) at run
-    rw [simulateQ_HasQuery_query] at run
-    exact f.draw_selected _ s (G.eagerImpl_readCell_run _ s ▸ run)
+    rw [readCell, simulateQ_HasQuery_query] at run
+    exact run
   | inr k =>
-    change z ∈ support ((simulateQ G.eagerImpl
-      (simulateQ f.liftQuery (query (spec := pub.withLabels X K R) (.inr (.inr k))))).run s) at run
-    rw [simulateQ_HasQuery_query] at run
-    exact f.draw_selected (.inr k) s (by
-      rw [f.node_cell]
-      exact G.eagerImpl_readCell_run _ s ▸ run)
+    rw [readCell, simulateQ_HasQuery_query] at run
+    rw [f.node_cell]
+    exact run
 
 /-- A physical query with a well-formed input for a selected node cannot select any other node. -/
 theorem preserves_public {I : Type} {A : CanonicalGraph (I →ₒ R) X K R}
@@ -134,14 +130,13 @@ theorem preserves_public {I : Type} {A : CanonicalGraph (I →ₒ R) X K R}
     rw [A.relabelImpl_run_pt ready, support_map]
     exact ⟨⟨_, smaller.1, rfl⟩, smaller.2⟩
   · have small : ¬∃ r xs, A.childVals (v.project s) r = some xs ∧ A.pt r xs = A.pt k vs := by
-      rintro ⟨r,xs,h,eq⟩
-      obtain ⟨rfl,rfl⟩ := A.pt_inj (A.length_eq_of_childVals_eq_some h) width eq
+      rintro ⟨r, xs, h, eq⟩
+      obtain ⟨rfl, rfl⟩ := A.pt_inj (A.length_eq_of_childVals_eq_some h) width eq
       exact ready h
     have large : ¬∃ r xs, B.childVals s r = some xs ∧ B.pt r xs = A.pt k vs := by
-      rintro ⟨r,xs,h,eq⟩
-      obtain ⟨same, rfl⟩ := B.pt_inj (B.length_eq_of_childVals_eq_some h) width'
+      rintro ⟨r, xs, h, eq⟩
+      obtain ⟨rfl, rfl⟩ := B.pt_inj (B.length_eq_of_childVals_eq_some h) width'
         (eq.trans (v.point k vs))
-      subst r
       exact ready ((v.childVals s k).symm.trans h)
     rw [B.relabelImpl_run_pub_of_not_exists large, support_map] at run
     obtain ⟨w, hw, rfl⟩ := run

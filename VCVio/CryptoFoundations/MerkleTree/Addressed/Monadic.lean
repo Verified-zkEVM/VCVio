@@ -109,10 +109,7 @@ theorem getPutativeRootAddressedM_natural (F : m →ᵐ n) {s : Skeleton}
       getPutativeRootAddressedM hashₙ idx leafValue proof := by
   induction idx with
   | ofLeaf => simp [getPutativeRootAddressedM]
-  | ofLeft idx ih =>
-      simp [getPutativeRootAddressedM, F.mmap_bind, ih, hhash]
-  | ofRight idx ih =>
-      simp [getPutativeRootAddressedM, F.mmap_bind, ih, hhash]
+  | ofLeft idx ih | ofRight idx ih => simp [getPutativeRootAddressedM, F.mmap_bind, ih, hhash]
 
 end Naturality
 
@@ -130,12 +127,8 @@ theorem idRun_getPutativeRootAddressedM :
         getPutativeRootAddressedWithHash
           (fun a l r => Id.run (nodeHash a l r)) idx leafValue proof
   | _, _, .ofLeaf, _, _ => rfl
-  | _, nodeHash, .ofLeft idx, leafValue, proof => by
-      simp [getPutativeRootAddressedM, getPutativeRootAddressedWithHash,
-        idRun_getPutativeRootAddressedM]
-  | _, nodeHash, .ofRight idx, leafValue, proof => by
-      simp [getPutativeRootAddressedM, getPutativeRootAddressedWithHash,
-        idRun_getPutativeRootAddressedM]
+  | _, _, .ofLeft _, _, _ | _, _, .ofRight _, _, _ => by
+      simp [getPutativeRootAddressedM, idRun_getPutativeRootAddressedM]
 
 end PureInterpretation
 
@@ -158,11 +151,8 @@ theorem buildMerkleTreeAddressedM_pure {m : Type v → Type*} [Monad m] [LawfulM
       (fun i a b => pure (nodeHash i a b)) =
         pure (buildMerkleTreeAddressedWithHash (LeafData.ofFun s leaf) nodeHash) := by
   induction s with
-  | leaf => simp [buildMerkleTreeAddressedM, LeafData.ofFun,
-      buildMerkleTreeAddressedWithHash, populateUpAddressed]
-  | internal l r ihl ihr =>
-      simp [buildMerkleTreeAddressedM, ihl, ihr, LeafData.ofFun,
-        buildMerkleTreeAddressedWithHash, populateUpAddressed]
+  | leaf => simp [buildMerkleTreeAddressedM, LeafData.ofFun]
+  | internal l r ihl ihr => simp [buildMerkleTreeAddressedM, ihl, ihr, LeafData.ofFun]
 
 section DeterministicInterpretation
 
@@ -178,18 +168,9 @@ theorem simulateQ_buildMerkleTreeAddressedM (impl : QueryImpl spec Id) :
       simulateQ impl (buildMerkleTreeAddressedM leaf nodeHash) =
         buildMerkleTreeAddressedWithHash
           (LeafData.ofFun s fun i => simulateQ impl (leaf i))
-          (fun a l r => simulateQ impl (nodeHash a l r))
-  | .leaf, leaf, _ => by
-      simp only [buildMerkleTreeAddressedM, simulateQ_map, LeafData.ofFun,
-        buildMerkleTreeAddressedWithHash, populateUpAddressed]
-      rfl
-  | .internal _ _, leaf, nodeHash => by
-      simp only [buildMerkleTreeAddressedM, simulateQ_bind]
-      rw [simulateQ_buildMerkleTreeAddressedM impl
-        (fun i => leaf (.ofLeft i)) (fun a => nodeHash (.ofLeft a))]
-      rw [simulateQ_buildMerkleTreeAddressedM impl
-        (fun i => leaf (.ofRight i)) (fun a => nodeHash (.ofRight a))]
-      rfl
+          (fun a l r => simulateQ impl (nodeHash a l r)) :=
+  fun leaf nodeHash => (simulateQ_buildMerkleTreeAddressedM_with impl leaf nodeHash).trans
+    (buildMerkleTreeAddressedM_pure (m := Id) _ _)
 
 /-- A deterministic handler commutes with effectful addressed root reconstruction. -/
 @[simp]
@@ -199,20 +180,10 @@ theorem simulateQ_getPutativeRootAddressedM (impl : QueryImpl spec Id) :
       (idx : SkeletonLeafIndex s) → (leafValue : Y) → (proof : List.Vector Y idx.depth) →
       simulateQ impl (getPutativeRootAddressedM nodeHash idx leafValue proof) =
         getPutativeRootAddressedWithHash
-          (fun a l r => simulateQ impl (nodeHash a l r)) idx leafValue proof
-  | _, _, .ofLeaf, _, _ => rfl
-  | _, nodeHash, .ofLeft idx, leafValue, proof => by
-      simp only [getPutativeRootAddressedM, simulateQ_bind,
-        getPutativeRootAddressedWithHash]
-      rw [simulateQ_getPutativeRootAddressedM impl
-        (fun a => nodeHash (.ofLeft a)) idx leafValue proof.tail]
-      rfl
-  | _, nodeHash, .ofRight idx, leafValue, proof => by
-      simp only [getPutativeRootAddressedM, simulateQ_bind,
-        getPutativeRootAddressedWithHash]
-      rw [simulateQ_getPutativeRootAddressedM impl
-        (fun a => nodeHash (.ofRight a)) idx leafValue proof.tail]
-      rfl
+          (fun a l r => simulateQ impl (nodeHash a l r)) idx leafValue proof :=
+  fun nodeHash idx leafValue proof =>
+    (getPutativeRootAddressedM_natural (simulateQ' impl) nodeHash _ (fun _ _ _ => rfl)
+      idx leafValue proof).trans (idRun_getPutativeRootAddressedM _ idx leafValue proof)
 
 end DeterministicInterpretation
 

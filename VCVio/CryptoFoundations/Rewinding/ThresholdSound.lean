@@ -100,9 +100,7 @@ theorem thresholdFinder_sound {n : ℕ} (C : Fin n → Type) [∀ i, SampleableT
     rw [support_map]
     exact ⟨z, hz, ht⟩
   rw [runFinder, counted_fst, thresholdFinder, simulateQ_thresholdFinderWithPools] at hz'
-  apply thresholdProgram_sound _ n C k _ _ f (fun i => nodup_challengePool (C i)) _ t hz'
-  intro q hq
-  change true ∈ support (pure (f q) : ProbComp Bool) at hq
-  simpa only [support_pure, Set.mem_singleton_iff, eq_comm] using hq
+  exact thresholdProgram_sound _ n C k _ _ f (fun i => nodup_challengePool (C i))
+    (fun _ hq => ((mem_support_pure_iff _ _).mp hq).symm) t hz'
 
 end Rewinding

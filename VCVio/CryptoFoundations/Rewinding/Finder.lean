@@ -87,9 +87,7 @@ theorem expectedCalls_pure {β : Type} (b : β) (n : ℕ) :
 /-- The complete-run expectation integrates the counter projection of the joint law. -/
 theorem expectedCalls_eq_lintegral {β : Type} [MeasurableSpace β]
     (mx : ProbComp (β × ℕ)) : expectedCalls mx = ∫⁻ z, (z.2 : ℝ≥0∞) ∂𝒟[mx] := by
-  rw [expectedCalls, AddWriterT.expectedCostNat, AddWriterT.expectedCost,
-    AddWriterT.costs_def]
-  simp only [WriterT.run_mk, Functor.map_map]
+  rw [expectedCalls_eq_lintegral_counter]
   exact lintegral_evalDist_map mx measurable_snd Measurable.of_discrete
 
 /-- The expected counter as the expectation of the counter observed in `ℝ≥0∞`. -/
@@ -101,8 +99,8 @@ theorem expectedCalls_eq_lintegral_id {β : Type} (mx : ProbComp (β × ℕ)) :
 /-- Equal joint output and counter laws have equal expected complete-run counts. -/
 theorem expectedCalls_eq_of_evalDistEq {β : Type} {mx my : ProbComp (β × ℕ)}
     (h : mx =ᵈ my) : expectedCalls mx = expectedCalls my := by
-  let : MeasurableSpace β := ⊤
-  rw [expectedCalls_eq_lintegral, expectedCalls_eq_lintegral, h.evalDist_eq]
+  rw [expectedCalls_eq_lintegral_counter, expectedCalls_eq_lintegral_counter,
+    (h.map Prod.snd).evalDist_eq]
 
 /-- Expected counters agree when the counters have the same law. -/
 theorem expectedCalls_congr_snd {β γ : Type} {mx : ProbComp (β × ℕ)} {my : ProbComp (γ × ℕ)}
@@ -126,36 +124,21 @@ theorem expectedCalls_bind_le_add {β γ : Type} (mx : ProbComp (β × ℕ))
     (hf : ∀ z ∈ support mx, ∀ y ∈ support (f z), y.2 ≤ z.2 + B) :
     expectedCalls (mx >>= f) ≤ expectedCalls mx + B := by
   let : MeasurableSpace (β × ℕ) := ⊤
-  rw [expectedCalls_bind]
-  calc
-    (∫⁻ z, expectedCalls (f z) ∂𝒟[mx]) ≤ ∫⁻ z, ((z.2 : ℝ≥0∞) + B) ∂𝒟[mx] := by
-      apply lintegral_mono_ae
-      apply evalDist.ae_of_forall_mem_support _ _ MeasurableSet.of_discrete
-      intro z hz
-      rw [expectedCalls_eq_lintegral_counter]
-      calc
-        (∫⁻ n, (n : ℝ≥0∞) ∂𝒟[Prod.snd <$> f z]) ≤
-            ∫⁻ _n, ((z.2 : ℝ≥0∞) + B) ∂𝒟[Prod.snd <$> f z] := by
-          apply lintegral_mono_ae
-          apply evalDist.ae_of_forall_mem_support _ _ MeasurableSet.of_discrete
-          intro n hn
-          rw [support_map] at hn
-          obtain ⟨y, hy, rfl⟩ := hn
-          exact_mod_cast hf z hz y hy
-        _ = ((z.2 : ℝ≥0∞) + B) * 𝒟[Prod.snd <$> f z] Set.univ := lintegral_const _
-        _ ≤ (z.2 : ℝ≥0∞) + B := mul_le_of_le_one_right zero_le (evalDist_apply_univ_le_one _)
-    _ = (∫⁻ z, (z.2 : ℝ≥0∞) ∂𝒟[mx]) + B * 𝒟[mx] Set.univ := by
-      rw [lintegral_add_right _ measurable_const, lintegral_const]
-    _ ≤ expectedCalls mx + B := by
-      rw [expectedCalls_eq_lintegral_counter, lintegral_evalDist_map_of_discrete]
-      gcongr
-      exact mul_le_of_le_one_right zero_le (evalDist_apply_univ_le_one mx)
+  have hint : expectedCalls mx + B = ∫⁻ z, ((z.2 : ℝ≥0∞) + B) ∂𝒟[mx] := by
+    rw [expectedCalls_eq_lintegral_counter, lintegral_evalDist_map_of_discrete,
+      lintegral_add_right _ measurable_const, lintegral_const, measure_univ, mul_one]
+  rw [expectedCalls_bind, hint]
+  refine lintegral_mono_ae (evalDist.ae_of_forall_mem_support _ _ .of_discrete fun z hz => ?_)
+  rw [expectedCalls_eq_lintegral_counter]
+  refine lintegral_le_const (evalDist.ae_of_forall_mem_support _ _ .of_discrete fun n hn => ?_)
+  rw [support_map] at hn
+  obtain ⟨y, hy, rfl⟩ := hn
+  exact_mod_cast hf z hz y hy
 
 /-- Changing only the output preserves the expected complete-run counter. -/
 theorem expectedCalls_map_output {α β : Type} (g : α → β) (mx : ProbComp (α × ℕ)) :
-    expectedCalls ((fun z => (g z.1, z.2)) <$> mx) = expectedCalls mx := by
-  simp only [expectedCalls, AddWriterT.expectedCostNat, AddWriterT.expectedCost,
-    AddWriterT.costs_def, WriterT.run_mk, Functor.map_map]
+    expectedCalls ((fun z => (g z.1, z.2)) <$> mx) = expectedCalls mx :=
+  expectedCalls_congr_snd (by rw [Functor.map_map])
 
 /-- An initial counter offset is added to the final counter without changing any answers. -/
 theorem counted_run_add {Q α β : Type} (f : Q → α)
@@ -163,19 +146,8 @@ theorem counted_run_add {Q α β : Type} (f : Q → α)
     (simulateQ (coins (S := ℕ) + counted f) alg).run (count + offset) =
       (fun z => (z.1, z.2 + offset)) <$>
         (simulateQ (coins (S := ℕ) + counted f) alg).run count := by
-  induction alg using OracleComp.inductionOn generalizing count with
-  | pure a => simp
-  | query_bind q next ih =>
-    cases q with
-    | inl q =>
-      simp only [coins] at ih
-      simp only [simulateQ_bind, simulateQ_spec_query, QueryImpl.add_apply_inl,
-        StateT.run_bind, coins, QueryImpl.liftTarget_apply_run, QueryImpl.ofLift_apply,
-        bind_map_left, map_bind, ih]
-    | inr q =>
-      simp only [simulateQ_bind, simulateQ_spec_query, QueryImpl.add_apply_inr,
-        StateT.run_bind, counted_apply, StateT.run_modify, StateT.run_pure, pure_bind]
-      simpa only [Nat.add_right_comm count offset 1] using ih (f q) (count + 1)
+  refine (map_run_simulateQ_eq_of_query_map_eq _ _ (· + offset) (fun t s => ?_) alg count).symm
+  cases t <;> simp [coins, counted_apply, Nat.add_right_comm]
 
 /-- A computation in `StateT ℕ ProbComp` whose counter is *additive*: run from the counter `s`, it
 adds to `s` what it adds to `0`. It is the property `Rewinding.counted_run_add` gives a simulated
@@ -187,10 +159,7 @@ finder, for computations that carry their counter themselves. -/
 theorem counterAdditive_simulateQ {Q α β : Type} (f : Q → α)
     (alg : OracleComp (unifSpec + rerunSpec Q α) β) :
     CounterAdditive (simulateQ (coins (S := ℕ) + counted f) alg) := fun s => by
-  have h := counted_run_add f alg 0 s
-  rw [zero_add] at h
-  rw [h]
-  simp only [add_comm]
+  simpa only [zero_add, add_zero, add_comm] using counted_run_add f alg 0 s
 
 /-- Running a finite sequence of computations with additive counters adds up their counters. -/
 theorem run_mOfFn_add {β : Type} :
@@ -283,9 +252,7 @@ theorem counted_mPi {Q α β : Type} (f : Q → α) {ι : Type} [Fintype ι]
 theorem acceptRate_le_one [Fintype R] [DecidableEq R] [∀ r, Fintype (C r)]
     (f : ((r : R) → C r) → Bool) : acceptRate f ≤ 1 := by
   rw [acceptRate]
-  refine ENNReal.div_le_of_le_mul ?_
-  rw [one_mul]
-  exact_mod_cast Finset.card_filter_le _ _
+  exact ENNReal.div_le_of_le_mul (by rw [one_mul]; exact_mod_cast Finset.card_filter_le _ _)
 
 /-- A black-box finder with output type `Out`, output predicate `good`, error `κ` and cost `T`.
 Against every acceptance function `f`, every returned output satisfies `good f`, the acceptance

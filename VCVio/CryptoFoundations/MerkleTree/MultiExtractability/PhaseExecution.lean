@@ -38,11 +38,9 @@ theorem adaptivePrefixRunFrom_eq_withQueryLog
       (simulateQ (Query →ₒ Y).cachingOracle
         (prefixComp.withQueryLog >>= fun phaseResult =>
           suffix phaseResult.1 (log ++ phaseResult.2))).run cache := by
-  unfold adaptivePrefixRunFrom
-  rw [cachingLoggingOracle.run_simulateQ_eq_map_run_simulateQ_withQueryLog]
-  simp only [StateT.run_bind, simulateQ_bind]
-  rw [map_eq_bind_pure_comp, bind_assoc]
-  simp only [pure_bind, Function.comp_apply]
+  rw [adaptivePrefixRunFrom,
+    cachingLoggingOracle.run_simulateQ_eq_map_run_simulateQ_withQueryLog]
+  simp
 
 /-- Executable `withQueryLog` form of the stable online phase theorem.  The abstract continuation
 is used only for structural query accounting; `suffix` is the computation actually executed
@@ -112,15 +110,8 @@ theorem adaptivePrefixRunFrom_commit_eq
         (commit.withQueryLog >>= fun phaseResult =>
           rest phaseResult.1
             (extractorState.record phaseResult.1.1 phaseResult.2 phaseResult.1.2.1))).run
-        cache := by
-  unfold adaptivePrefixRunFrom
-  rw [cachingLoggingOracle.run_simulateQ_eq_map_run_simulateQ_withQueryLog]
-  simp only [StateT.run_bind, simulateQ_bind]
-  rw [map_eq_bind_pure_comp, bind_assoc]
-  simp only [pure_bind, Function.comp_apply]
-  apply bind_congr
-  intro phaseResult
-  obtain ⟨⟨output, phaseLog⟩, nextCache⟩ := phaseResult
-  rw [ExtractorState.recordCumulative_append]
+        cache :=
+  (adaptivePrefixRunFrom_eq_withQueryLog commit _ cache extractorState.cumulativeLog).trans <| by
+    simp only [ExtractorState.recordCumulative_append]
 
 end MerkleTreeMultiExtractability

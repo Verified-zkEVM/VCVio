@@ -152,6 +152,11 @@ def testAddressAndProfiles : IO Unit := do
     (match Sha2Address.ofAdrs noncanonical with
      | .error error => error == .noncanonicalAddress
      | .ok _ => false)
+  let fullWidth : Adrs := { layer := 0x0a0b0c0d, tree := 0x0102030405060708090a0b0c,
+                            type := 2 ^ 32 + 6, word1 := 0xfffffffe,
+                            word2 := 2 ^ 70 + 0x11121314, word3 := 0xf1f2f3f4 }
+  checkHex "full-width address, higher bits dropped" ⟨fullWidth.toVector.toArray⟩
+    "0a0b0c0d0102030405060708090a0b0c00000006fffffffe11121314f1f2f3f4"
   for set in FipsParameterSet.all do
     let outputs := profileOutputs set
     ensure s!"six output widths {set.name}"

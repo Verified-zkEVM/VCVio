@@ -129,23 +129,8 @@ theorem gpvStep_agree (pk : PK) (sk : SK) (msgs : ℕ → M)
     (n : ℕ) (cache : (Salt × M →ₒ Range).QueryCache) (r : Salt) :
     gpvStepReal psf M Salt pk sk msgs n cache r =ᵈ
       gpvStepProg psf M Salt pk domainSample msgs n cache r := by
-  unfold gpvStepReal gpvStepProg
-  set proj : Range × Domain → (Salt × M →ₒ Range).QueryCache :=
-    fun cs => cache.cacheQuery (r, msgs n) cs.1 with hproj
-  have hR : (($ᵗ Range) >>= fun c => psf.trapdoorSample pk sk c >>=
-              fun _s => (pure (cache.cacheQuery (r, msgs n) c) : ProbComp _))
-        = ((($ᵗ Range) >>= fun c => psf.trapdoorSample pk sk c >>= fun s => pure (c, s)) >>=
-            fun cs => pure (proj cs)) := by simp [hproj]
-  have hP : (domainSample pk >>=
-              fun s => (pure (cache.cacheQuery (r, msgs n) (psf.eval pk s)) : ProbComp _))
-        = ((domainSample pk >>= fun s => pure (psf.eval pk s, s)) >>=
-            fun cs => pure (proj cs)) := by simp [hproj]
-  change (($ᵗ Range) >>= fun c => psf.trapdoorSample pk sk c >>=
-      fun _s => (pure (cache.cacheQuery (r, msgs n) c) : ProbComp _)) =ᵈ
-    (domainSample pk >>= fun s =>
-      (pure (cache.cacheQuery (r, msgs n) (psf.eval pk s)) : ProbComp _))
-  rw [hR, hP]
-  exact hreg.symm.bind_left _
+  simpa [gpvStepReal, gpvStepProg] using
+    EvalDistEq.map hreg.symm fun cs => cache.cacheQuery (r, msgs n) cs.1
 
 omit [DecidableEq Range] [SampleableType Salt] [Fintype Salt] in
 /-- **Real GPV signing-body cache splice (cache-miss key).** One real signing-query body, run
@@ -171,15 +156,10 @@ theorem evalDistEq_gpvSignBody_run_eq_gpvStepReal (pk : PK) (sk : SK) (msgs : �
         let _s ← psf.trapdoorSample pk sk p.1
         pure p.2 : ProbComp ((Salt × M →ₒ Range).QueryCache)) =ᵈ
       gpvStepReal psf M Salt pk sk msgs n cache r := by
-  unfold gpvStepReal
   rw [show (randomOracle (spec := (Salt × M →ₒ Range)) (r, msgs n)).run cache
-        = (fun u => (u, cache.cacheQuery (r, msgs n) u)) <$>
-            (uniformSampleImpl (spec := (Salt × M →ₒ Range)) (r, msgs n))
-      from QueryImpl.withCaching_run_none uniformSampleImpl hmiss]
-  rw [show (uniformSampleImpl (spec := (Salt × M →ₒ Range)) (r, msgs n))
-        = ($ᵗ Range : ProbComp Range) from rfl]
-  rw [map_eq_bind_pure_comp, bind_assoc]
-  simp only [Function.comp_apply, pure_bind, EvalDistEq.refl]
+        = (fun u => (u, cache.cacheQuery (r, msgs n) u)) <$> ($ᵗ Range : ProbComp Range)
+      from QueryImpl.withCaching_run_none uniformSampleImpl hmiss, bind_map_left]
+  rfl
 
 open Classical in
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in

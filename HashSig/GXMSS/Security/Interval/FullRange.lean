@@ -32,18 +32,18 @@ theorem strongUnforgeabilityBound_full
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
-    strongUnforgeabilityBound P enc K qs (Interval.full h) hv hw A =
-      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K (Interval.full h) A) +
+    strongUnforgeabilityBound P enc K qs ⊤ hv hw A =
+      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K ⊤ A) +
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-          P enc qs K (Interval.full h) A) +
+          P enc qs K ⊤ A) +
       SM_DT_TCR_Advantage
-        (sameMessageRandomizerChainTargetCollisionReduction P enc K (Interval.full h) A) +
-      SM_DT_TCR_Advantage (chainCutTargetCollisionReduction P enc K (Interval.full h) A) +
+        (sameMessageRandomizerChainTargetCollisionReduction P enc K ⊤ A) +
+      SM_DT_TCR_Advantage (chainCutTargetCollisionReduction P enc K ⊤ A) +
       (((2 ^ h) * v * (2 ^ w - 1) : ℕ) : ℝ≥0∞) *
-        SM_DT_PRE_Advantage (chainPreimageReduction P enc K (Interval.full h) hv hw A) +
+        SM_DT_PRE_Advantage (chainPreimageReduction P enc K ⊤ hv hw A) +
       (((2 ^ h) * v * (2 ^ w - 1) ^ 2 : ℕ) : ℝ≥0∞) *
-        SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K (Interval.full h) hv hw A) := by
+        SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K ⊤ hv hw A) := by
   unfold strongUnforgeabilityBound
   simp only [GXMSS.Interval.activeChainPositionCount_full,
     GXMSS.Interval.Filler.udAdvantage_full, GXMSS.Interval.Filler.preAdvantage_full, add_zero]
@@ -60,20 +60,20 @@ theorem powerOfTwoStrongUnforgeabilityBound_full
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
-    powerOfTwoStrongUnforgeabilityBound P enc K qs (Interval.full h) hv hw A =
-      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K (Interval.full h) A) +
+    powerOfTwoStrongUnforgeabilityBound P enc K qs ⊤ hv hw A =
+      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K ⊤ A) +
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-          P enc qs K (Interval.full h) A) +
+          P enc qs K ⊤ A) +
       SM_DT_TCR_Advantage
-        (sameMessageRandomizerChainTargetCollisionReduction P enc K (Interval.full h) A) +
-      SM_DT_TCR_Advantage (chainCutTargetCollisionReduction P enc K (Interval.full h) A) +
+        (sameMessageRandomizerChainTargetCollisionReduction P enc K ⊤ A) +
+      SM_DT_TCR_Advantage (chainCutTargetCollisionReduction P enc K ⊤ A) +
       (((2 ^ h) * v * 2 ^ w : ℕ) : ℝ≥0∞) *
         (((2 ^ w : ℕ) : ℝ≥0∞) *
-          SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K (Interval.full h) hv hw A) +
-          SM_DT_PRE_Advantage (chainPreimageReduction P enc K (Interval.full h) hv hw A)) := by
+          SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K ⊤ hv hw A) +
+          SM_DT_PRE_Advantage (chainPreimageReduction P enc K ⊤ hv hw A)) := by
   unfold powerOfTwoStrongUnforgeabilityBound
-  simp only [Interval.length_full,
+  simp only [activeEpochCount_full,
     GXMSS.Interval.Filler.udAdvantage_full, GXMSS.Interval.Filler.preAdvantage_full, add_zero]
   push_cast
   ring
@@ -88,16 +88,16 @@ theorem combinedChainStrongUnforgeabilityBound_full
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) :
-    combinedChainStrongUnforgeabilityBound P enc K qs (Interval.full h) hv hw A =
-      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K (Interval.full h) A) +
+    combinedChainStrongUnforgeabilityBound P enc K qs ⊤ hv hw A =
+      SM_DT_TCR_Advantage (merkleTargetCollisionAdversary P enc K ⊤ A) +
       TargetCollisionResistance.advantage
         (GXMSS.Interval.Reductions.encodingTargetCollisionReduction
-          P enc qs K (Interval.full h) A) +
-      SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K (Interval.full h) A) +
+          P enc qs K ⊤ A) +
+      SM_DT_TCR_Advantage (combinedChainTargetCollisionReduction P enc K ⊤ A) +
       (((2 ^ h) * v * (2 ^ w - 1) : ℕ) : ℝ≥0∞) *
-        SM_DT_PRE_Advantage (chainPreimageReduction P enc K (Interval.full h) hv hw A) +
+        SM_DT_PRE_Advantage (chainPreimageReduction P enc K ⊤ hv hw A) +
       (((2 ^ h) * v * (2 ^ w - 1) ^ 2 : ℕ) : ℝ≥0∞) *
-        SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K (Interval.full h) hv hw A) := by
+        SM_DT_UD_Advantage (chainUndetectabilityReduction P enc K ⊤ hv hw A) := by
   unfold combinedChainStrongUnforgeabilityBound
   simp only [GXMSS.Interval.activeChainPositionCount_full,
     GXMSS.Interval.Filler.udAdvantage_full, GXMSS.Interval.Filler.preAdvantage_full, add_zero]

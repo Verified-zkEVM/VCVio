@@ -66,6 +66,9 @@ beside the constructions it interprets, under the names VCVio uses:
   `PFunctor.FreeM.denote`, kernel handlers, path measures and the
   `EvalDistSemantics` instances of free programs, and
   `PolyFun.PFunctor.Wiring.Measure` interprets polynomial wiring by kernels;
+- `PolyFun.PFunctor.Resumption.Measure` gives the distribution at a query bound and the
+  limiting measure of returned values. VCVio also exports these through
+  `VCVio.EvalDist.ResumptionMeasure`.
 - `ToCslib/MeasureTheory/` and `ToCslib/Probability/` stage the lemmas about
   Mathlib's and core's types: subprobability measures and kernels, the
   measurable structures of `Option`, `Except` and `Prop`, couplings, and

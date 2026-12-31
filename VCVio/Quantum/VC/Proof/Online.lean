@@ -447,14 +447,14 @@ theorem swap_eq_of_extract_eq (ME : MultiExtractor k Cm Dm S)
 @[expose]
 noncomputable def restrictedExtractor (ME : MultiExtractor k Cm Dm S)
     (keys : Finset (TpIC k Cm)) (s₀ : S) :
-    MultiExtractor k Cm Dm (∀ q : keys, TpDLen k Dm q.1.1) :=
+    MultiExtractor k Cm Dm (∀ q : keys, TpDLen k Dm q.val.1) :=
   open Classical in
   ⟨fun q l ↦ if h : q ∈ keys then l ⟨q, h⟩ else ME.extract q s₀⟩
 /-- On an occupied-key sector, the swap is controlled only by that sector's labels. -/
 theorem swap_restrictedExtractor (ME : MultiExtractor k Cm Dm S)
     (keys : Finset (TpIC k Cm)) (s₀ s : S) (bot : Cell) (R : RecReg k Cm Dm Cell)
     (hR : occupied bot R ⊆ keys) :
-    swap (restrictedExtractor ME keys s₀) (fun q ↦ ME.extract q.1 s) R = swap ME s R := by
+    swap (restrictedExtractor ME keys s₀) (fun q ↦ ME.extract q.val s) R = swap ME s R := by
   apply swap_eq_of_extract_eq _ _ _ _ bot
   intro q hq
   simp [restrictedExtractor, hR hq]
@@ -549,7 +549,7 @@ theorem l2_opNorm_recordingDefect_le
     (hlocal : ∀ keys : Finset (TpIC k Cm),
       ‖permutationDefect
           (fun s ↦ RecReg.swapEquiv (RecReg.restrictedExtractor ME keys s₀)
-            (fun q ↦ ME.extract q.1 s)) M *
+            (fun q ↦ ME.extract q.val s)) M *
         diagonal (fun a : Q × S × RecReg k Cm Dm Cell ↦
           if g a.2.1 + keys.card ≤ t then (1 : ℂ) else 0)‖ ≤ c) :
     ‖permutationDefect (RecReg.swapEquiv ME) M *
@@ -576,7 +576,7 @@ theorem l2_opNorm_recordingDefect_le
   · intro keys
     let K := permutationDefect
       (fun s ↦ RecReg.swapEquiv (RecReg.restrictedExtractor ME keys s₀)
-        (fun q ↦ ME.extract q.1 s)) M *
+        (fun q ↦ ME.extract q.val s)) M *
       diagonal (fun a : Q × S × RecReg k Cm Dm Cell ↦
         if g a.2.1 + keys.card ≤ t then (1 : ℂ) else 0)
     have he : (permutationDefect (RecReg.swapEquiv ME) M *
@@ -586,8 +586,8 @@ theorem l2_opNorm_recordingDefect_le
         K.submatrix (Subtype.val : {a // β a = keys} → _)
           (Subtype.val : {a // β a = keys} → _) := by
       ext a b
-      have hb : RecReg.occupied bot b.1.2.2 = keys := b.2
-      have hs (s : S) := RecReg.swap_restrictedExtractor ME keys s₀ s bot b.1.2.2
+      have hb : RecReg.occupied bot b.val.2.2 = keys := b.property
+      have hs (s : S) := RecReg.swap_restrictedExtractor ME keys s₀ s bot b.val.2.2
         (Finset.Subset.trans (Finset.Subset.refl _) (by rw [hb]))
       simp only [submatrix_apply, mul_diagonal, permutationDefect, RecReg.swapEquiv,
         Equiv.coe_fn_mk, hs, RecReg.population, hb, K]
@@ -612,7 +612,7 @@ theorem l2_opNorm_familyDefect_source_le (i : Fin k)
         if (∑ j, (a.2.1 j).size) + n ≤ t then (1 : ℂ) else 0)‖ ≤ c := by
   classical
   let β : (X × Y) × (Fin k → Database X Y) × R → ({j // j ≠ i} → Database X Y) :=
-    fun a j ↦ a.2.1 j.1
+    fun a j ↦ a.2.1 j.val
   have hM (a b : (X × Y) × (Fin k → Database X Y) × R) :
       onFactor (splitAt (X × Y) (Database X Y) i) (compressedOracle X Y) (a.1, a.2.1) (b.1, b.2.1) =
         if β a = β b then compressedOracle X Y (a.1, a.2.1 i) (b.1, b.2.1 i) else 0 := by
@@ -631,14 +631,14 @@ theorem l2_opNorm_familyDefect_source_le (i : Fin k)
     let fix : Fin k → Database X Y := (Equiv.funSplitAt i (Database X Y)).symm
       (Database.empty, rest)
     let f : Fiber → (X × Y) × Database X Y × R :=
-      fun a ↦ (a.1.1, a.1.2.1 i, a.1.2.2)
-    have hd (a : Fiber) : Function.update fix i (a.1.2.1 i) = a.1.2.1 := by
+      fun a ↦ (a.val.1, a.val.2.1 i, a.val.2.2)
+    have hd (a : Fiber) : Function.update fix i (a.val.2.1 i) = a.val.2.1 := by
       funext j
       by_cases hj : j = i
       · subst j
         simp
       · rw [Function.update_of_ne hj]
-        have ha := congrFun a.2 ⟨j, hj⟩
+        have ha := congrFun a.property ⟨j, hj⟩
         simpa only [fix, Equiv.funSplitAt_symm_apply, dite_eq_right hj] using ha.symm
     have hf : Function.Injective f := by
       intro a b hab
@@ -647,13 +647,13 @@ theorem l2_opNorm_familyDefect_source_le (i : Fin k)
       have h₂ := congrArg (fun z ↦ z.2.1) hab
       have h₃ := congrArg (fun z ↦ z.2.2) hab
       dsimp only [f] at h₁ h₂ h₃
-      have hD : a.1.2.1 = b.1.2.1 := by rw [← hd a, ← hd b, h₂]
+      have hD : a.val.2.1 = b.val.2.1 := by rw [← hd a, ← hd b, h₂]
       exact Prod.ext h₁ (Prod.ext hD h₃)
     let K := permutationDefect (fun d ↦ e (Function.update fix i d)) (compressedOracle X Y) *
       diagonal (fun a : (X × Y) × Database X Y × R ↦
         if a.2.1.size + n ≤ t then (1 : ℂ) else 0)
     let P0 : Matrix Fiber Fiber ℂ :=
-      diagonal (fun a ↦ if (∑ j, (a.1.2.1 j).size) + n ≤ t then 1 else 0)
+      diagonal (fun a ↦ if (∑ j, (a.val.2.1 j).size) + n ≤ t then 1 else 0)
     have he : (permutationDefect e
         (onFactor (splitAt (X × Y) (Database X Y) i) (compressedOracle X Y)) *
         diagonal (fun a : (X × Y) × (Fin k → Database X Y) × R ↦
@@ -661,14 +661,14 @@ theorem l2_opNorm_familyDefect_source_le (i : Fin k)
           (Subtype.val : Fiber → _) (Subtype.val : Fiber → _) =
         K.submatrix f f * P0 := by
       ext a b
-      have hr : β a.1 = β b.1 := a.2.trans b.2.symm
-      have hs : (b.1.2.1 i).size ≤ ∑ j, (b.1.2.1 j).size :=
-        Finset.single_le_sum (f := fun j ↦ (b.1.2.1 j).size)
+      have hr : β a.val = β b.val := a.property.trans b.property.symm
+      have hs : (b.val.2.1 i).size ≤ ∑ j, (b.val.2.1 j).size :=
+        Finset.single_le_sum (f := fun j ↦ (b.val.2.1 j).size)
           (fun j _ ↦ Nat.zero_le _) (Finset.mem_univ i)
       simp only [submatrix_apply, mul_diagonal, permutationDefect, hM, hr, ite_true,
         K, P0, f, hd]
-      by_cases hg : (∑ j, (b.1.2.1 j).size) + n ≤ t
-      · have hi : (b.1.2.1 i).size + n ≤ t := by omega
+      by_cases hg : (∑ j, (b.val.2.1 j).size) + n ≤ t
+      · have hi : (b.val.2.1 i).size + n ≤ t := by omega
         simp [hg, hi]
       · simp [hg]
     rw [he]
@@ -732,7 +732,7 @@ theorem l2_opNorm_compressed_recordingDefect_source_sq_le
     (hi : ∀ (keys : Finset (TpIC k Cm)), 1 ≤ keys.card → keys.card ≤ t →
       ∀ Dfix : Fin k → Database X Y,
         24 * (Database.instability
-          (fun D ↦ fun q : keys ↦ ME.extract q.1 (Function.update Dfix i D))
+          (fun D ↦ fun q : keys ↦ ME.extract q.val (Function.update Dfix i D))
           (t - keys.card + 1)).toReal ≤ r) :
     ‖permutationDefect (RecReg.swapEquiv ME)
         (onFactor (splitAt (X × Y) (Database X Y) i) (compressedOracle X Y)) *
@@ -747,14 +747,14 @@ theorem l2_opNorm_compressed_recordingDefect_source_sq_le
   by_cases hz : keys = ∅
   · subst keys
     have he : ∀ s r : Fin k → Database X Y,
-        (fun q : (∅ : Finset (TpIC k Cm)) ↦ ME.extract q.1 s) =
-          (fun q : (∅ : Finset (TpIC k Cm)) ↦ ME.extract q.1 r) := by
+        (fun q : (∅ : Finset (TpIC k Cm)) ↦ ME.extract q.val s) =
+          (fun q : (∅ : Finset (TpIC k Cm)) ↦ ME.extract q.val r) := by
       intro s r
       exact Subsingleton.elim _ _
     have hzero : permutationDefect
         (fun s ↦ RecReg.swapEquiv (Cell := Cell)
           (RecReg.restrictedExtractor ME ∅ (fun _ ↦ Database.empty))
-          (fun q ↦ ME.extract q.1 s))
+          (fun q ↦ ME.extract q.val s))
         (onFactor (splitAt (X × Y) (Database X Y) i) (compressedOracle X Y)) = 0 := by
       ext a b
       simp only [permutationDefect, he a.2.1 b.2.1, sub_self, mul_zero, Matrix.zero_apply]
@@ -764,10 +764,10 @@ theorem l2_opNorm_compressed_recordingDefect_source_sq_le
     · apply l2_opNorm_familyDefect_source_le i _ keys.card t (Real.sqrt r) (Real.sqrt_nonneg r)
       intro Dfix
       have h := l2_opNorm_permutationDefect_source_sq_le
-        (fun D ↦ fun q : keys ↦ ME.extract q.1 (Function.update Dfix i D)) (t - keys.card)
+        (fun D ↦ fun q : keys ↦ ME.extract q.val (Function.update Dfix i D)) (t - keys.card)
         (RecReg.swapEquiv (Cell := Cell)
           (RecReg.restrictedExtractor ME keys (fun _ ↦ Database.empty)))
-      have hn : 1 ≤ keys.card := Finset.card_pos.mpr (Finset.nonempty_iff_ne_empty.mpr hz)
+      have hn : 1 ≤ keys.card := Finset.card_pos.mpr (Finset.ne_empty_iff_nonempty.mp hz)
       have hb := h.trans (hi keys hn ht Dfix)
       have hcut (D : Database X Y) : D.size + keys.card ≤ t ↔ D.size ≤ t - keys.card := by omega
       simpa only [hcut] using (Real.le_sqrt (norm_nonneg _) hr).mpr hb
@@ -1006,7 +1006,7 @@ theorem compressedVCOracle_U_totalSize_le (i : Fin k) (a b : X × Y)
     (compressedOracle X Y) (a, s) (b, r) ≠ 0 at h
   rw [onFactor_apply] at h
   split_ifs at h with he
-  · change (fun j : {j // j ≠ i} ↦ s j.1) = (fun j ↦ r j.1) at he
+  · change (fun j : {j // j ≠ i} ↦ s j.val) = (fun j ↦ r j.val) at he
     have hi := size_le_of_compressedOracle_apply_ne_zero h
     have hj (j : Fin k) : (s j).size ≤ (r j).size + if j = i then 1 else 0 := by
       by_cases hji : j = i

@@ -34,11 +34,10 @@ private theorem fixed_writerTMapBase {F T G₁ G₂ Gₜ : Type}
       QueryImpl.withLogging ⟨fun m : F × T =>
         (pure (x • ((terms degree m).map fun p => p.2 • H p.1).sum) : ProbComp G₁)⟩ := by
   ext q : 1
+  apply WriterT.ext
   rcases q with q | m
-  · apply WriterT.ext
-    simp [QueryImpl.writerTMapBase, QueryImpl.liftTarget]
-  · apply WriterT.ext
-    simp [QueryImpl.writerTMapBase, SignatureAlg.signingOracle, QueryImpl.withLogging_apply,
+  · simp [QueryImpl.writerTMapBase, QueryImpl.liftTarget]
+  · simp [QueryImpl.writerTMapBase, SignatureAlg.signingOracle, QueryImpl.withLogging_apply,
       scheme, polynomialHash, simulateQ_unifFwd_weightedQuery, map_eq_bind_pure_comp]
 
 /-- Fixing the base table preserves the exact signing-message projection of the existing
@@ -119,31 +118,24 @@ theorem fixedRun_admissible {F T G₁ G₂ Gₜ : Type}
     rw [hproj, support_map]
     exact ⟨z, hz, rfl⟩
   rw [support_map] at hz'
-  obtain ⟨w, hw, heq⟩ := hz'
-  have hm := congrArg (fun z => z.1.1) heq
-  have hs := congrArg Prod.snd heq
-  have hσ := congrArg (fun z => z.1.2) heq
-  change w.1.2 = (forgery z.1).2 at hσ
-  change w.1.1 = z.1.value.data at hm
-  change w.2.map (fun q => q.1) = weightedSignedMessages z.2 at hs
-  have hsuccess : (w, true) ∈ support
+  obtain ⟨⟨_, log⟩, hw, heq⟩ := hz'
+  obtain ⟨rfl, hs⟩ := Prod.mk.inj heq
+  have hsuccess : ((forgery z.1, log), true) ∈ support
       (simulateQ (unifFwdAnswerImpl (QueryImpl.ofFn H)) (do
         let w ← (scheme e g₂ degree).runWithSigningOracle (x • g₂) x
           (A.toUnforgeableAdversary.main (x • g₂))
         let accepted ← (scheme e g₂ degree).verify (x • g₂) w.1.1 w.1.2
         return (w, accepted))) := by
     simp only [simulateQ_bind, simulateQ_pure, support_bind, Set.mem_iUnion]
-    refine ⟨w, hw, ?_⟩
+    refine ⟨_, hw, ?_⟩
     simp only [scheme, polynomialHash, simulateQ_bind, simulateQ_unifFwd_weightedQuery,
       pure_bind, simulateQ_pure, support_pure, Set.mem_singleton_iff]
-    exact ⟨true, by simp only [hm, hσ, hverify, decide_true], rfl⟩
+    exact ⟨true, (decide_eq_true hverify).symm, rfl⟩
   obtain ⟨cache, hc⟩ :=
-    (exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff _ ∅ (w, true)).mp
-      ⟨QueryImpl.ofFn H, by intro i u hu; simp at hu, hsuccess⟩
-  have hadm := hA x (w, true) (by
-    rw [StateT.run'_eq, support_map]
-    exact ⟨((w, true), cache), hc, rfl⟩) (by simpa only [hm, hs] using hfresh) rfl
-  simpa only [hm, hs] using hadm
+    (exists_agreesWithFn_mem_support_simulateQ_unifFwdAnswerImpl_iff _ ∅ _).mp
+      ⟨QueryImpl.ofFn H, fun i u hu => by simp at hu, hsuccess⟩
+  rw [← hs] at hfresh ⊢
+  exact hA x _ (by rw [StateT.run'_eq, support_map]; exact ⟨_, hc, rfl⟩) hfresh rfl
 
 /-- The signature experiment with an arbitrary final test on the forged message, the signed
 messages and the verification bit. `SignatureAlg.unforgeableExperiment` and
@@ -201,8 +193,7 @@ private theorem winExperiment_fixedTable {F T G₁ G₂ Gₜ : Type}
     simulateQ_unifFwdAnswerImpl_liftM (QueryImpl.ofFn H) oa
   simp only [winExperiment, scheme, bind_assoc, pure_bind,
     simulateQ_bind, simulateQ_pure, hlift, polynomialHash, simulateQ_unifFwd_weightedQuery]
-  apply bind_congr
-  intro x
+  refine bind_congr fun x => ?_
   have h := congrArg (fun oc => (fun z : ((F × T) × G₁) × List (F × T) =>
     win z.1.1 z.2 (decide (e z.1.2 g₂ =
       e (((terms degree z.1.1).map fun p => p.2 • H p.1).sum) (x • g₂)))) <$> oc)
@@ -231,9 +222,8 @@ theorem fixedView_admissible {F T G₁ G₂ Gₜ : Type}
     (hfresh : z.1.value.data ∉ weightedSignedMessages z.2)
     (hverify : e (forgery z.1).2 g₂ = e (scalarHash degree ρ z.1.value.data • g₁) (x • g₂)) :
     OOPS.Admissible degree z.1.value.data (weightedSignedMessages z.2) := by
-  apply fixedRun_admissible A hA x (fun i => ρ i • g₁) z
+  refine fixedRun_admissible A hA x (fun i => ρ i • g₁) z ?_ hfresh ?_
   · simpa only [terms_smul, fixedView, scalarHash] using hz
-  · exact hfresh
   · simpa only [terms_smul, scalarHash] using hverify
 
 /-- Generator bijectivity turns the success probability of a `winExperiment` into the probability
@@ -258,19 +248,13 @@ private theorem winExperiment_eq_scalarTable {F T G₁ G₂ Gₜ : Type}
           (decide (e (forgery z.1).2 g₂ =
             e (scalarHash degree (extendTable S 0 ρ) z.1.value.data • g₁) (x • g₂))) = true] := by
   classical
-  have hbij : Function.Bijective (fun ρ : S → F => fun i => ρ i • g₁) := by
-    constructor
-    · intro a b h
-      exact funext fun i => hg₁.1 (congrFun h i)
-    · intro H
-      choose ρ hρ using fun i => hg₁.2 (H i)
-      exact ⟨ρ, funext hρ⟩
+  have hbij : Function.Bijective (fun ρ : S → F => fun i => ρ i • g₁) := hg₁.comp_left
   have h := (SampleableType.map_uniformSample_evalDistEq_of_bijective hbij).bind_left
     (fun H : S → G₁ => simulateQ
       (unifFwdAnswerImpl (QueryImpl.ofFn (extendTable S 0 H)))
       (winExperiment e g₂ degree win A.toUnforgeableAdversary))
-  rw [ProbCompRuntime.rom_evalDist, ← prEvent_eq_evalDist_singleton]
-  rw [(simulateQ_romImpl_evalDistEq_finite_table S _ hS (0 : G₁)).prEvent_eq,
+  rw [ProbCompRuntime.rom_evalDist, ← prEvent_eq_evalDist_singleton,
+    (simulateQ_romImpl_evalDistEq_finite_table S _ hS (0 : G₁)).prEvent_eq,
     ← h.prEvent_eq (· = true)]
   have htab (ρ : S → F) : extendTable S 0 (fun i => ρ i • g₁) =
       (fun i => extendTable S 0 ρ i • g₁) := funext (extendTable_smul S ρ g₁)

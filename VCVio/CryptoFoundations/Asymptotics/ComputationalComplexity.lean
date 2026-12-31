@@ -71,6 +71,7 @@ computation has the same total query bounds. -/
 @[simp]
 theorem isTotalQueryBound_packComp_iff {n : ℕ} {oa : OracleComp (spec n) (β n)} {k : ℕ} :
     IsTotalQueryBound (packComp n oa) k ↔ IsTotalQueryBound oa k := by
+  simp only [isTotalQueryBound_def]
   induction oa using OracleComp.inductionOn generalizing k with
   | pure x => exact Iff.rfl
   | query_bind t next ih => exact and_congr_right fun _ => forall_congr' fun answer => ih answer
