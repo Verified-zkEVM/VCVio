@@ -120,7 +120,8 @@ theorem knowledgeRun_bad (adv : KnowledgeSoundnessAdversary ρ b M) (x : Stmt) (
     (fun z : Bool × Option Wit => z.1 && !(z.2.any (rel x))) <$>
         knowledgeRun σ hr ρ b S M adv x msg =
       knowledgeSoundnessExperiment σ hr ρ b S M adv.run x msg := by
-  simp only [knowledgeRun, knowledgeSoundnessExperiment, map_bind, map_pure]
+  simp only [knowledgeRun, knowledgeSoundnessExperiment, knowledgeSoundnessExperimentWith,
+    map_bind, map_pure]
   rfl
 
 /-- The actual online extractor recovers a valid witness with probability at least acceptance

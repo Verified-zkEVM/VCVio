@@ -208,8 +208,10 @@ output is either `none` or an invalid witness.
 The `prover` argument is the raw function rather than `KnowledgeSoundnessAdversary`
 to keep type inference tractable. -/
 @[expose]
-def knowledgeSoundnessExperiment
+def knowledgeSoundnessExperimentWith
     [DecidableEq Resp] [FinEnum Chal] [Inhabited Chal] [Inhabited Resp] [DecidableEq M]
+    (extract : Stmt → FischlinProof Commit Chal Resp ρ →
+      QueryLog (fischlinROSpec Stmt Commit Chal Resp ρ b M) → ProbComp (Option Wit))
     (prover : Stmt → M →
       OracleComp (unifSpec + fischlinROSpec Stmt Commit Chal Resp ρ b M)
         (FischlinProof Commit Chal Resp ρ))
@@ -224,8 +226,19 @@ def knowledgeSoundnessExperiment
       (simulateQ (unifSpec.passthrough + ro)
         ((Fischlin (m := OracleComp (unifSpec + fischlinROSpec Stmt Commit Chal Resp ρ b M))
           σ hr ρ b S M).verify x msg π)).run cache
-    let extracted ← onlineExtract σ ρ b M x π roLog
+    let extracted ← extract x π roLog
     return (verified && !(match extracted with | some w => rel x w | none => false))
+
+/-- Knowledge soundness with the online extractor on the prover's log. -/
+@[expose]
+def knowledgeSoundnessExperiment
+    [DecidableEq Resp] [FinEnum Chal] [Inhabited Chal] [Inhabited Resp] [DecidableEq M]
+    (prover : Stmt → M →
+      OracleComp (unifSpec + fischlinROSpec Stmt Commit Chal Resp ρ b M)
+        (FischlinProof Commit Chal Resp ρ))
+    (x : Stmt) (msg : M) : ProbComp Bool :=
+  knowledgeSoundnessExperimentWith σ hr ρ b S M (onlineExtract σ ρ b M) prover x msg
+
 
 /-- The verification step of `knowledgeSoundnessExperiment`, as a standalone computation
 (definitionally the same term). -/
@@ -287,7 +300,7 @@ private lemma knowledgeSoundnessExperiment_bad_le_misses
         fischlinFindWitness σ ρ b M x out.1.1 out.1.2 = none] := by
   classical
   rw [← prEvent_eq_evalDist_singleton, prEvent_eq_wp_indicator, prEvent_eq_wp_indicator]
-  simp only [knowledgeSoundnessExperiment, ksSample, wp_bind]
+  simp only [knowledgeSoundnessExperiment, knowledgeSoundnessExperimentWith, ksSample, wp_bind]
   refine wp_mono _ fun ⟨⟨π', roLog'⟩, cache'⟩ => wp_mono_of_support _ fun ⟨v, c'⟩ hvc => ?_
   cases v with
   | false => simp
