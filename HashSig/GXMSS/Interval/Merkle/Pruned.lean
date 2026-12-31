@@ -22,7 +22,7 @@ namespace GXMSS.IntervalMerkle
 variable {h : ℕ}
 
 /-- The digest stored at a legal maximal inactive address. -/
-@[expose] def frontierValue {H : Type} (I : Interval h) (fillers : Fillers I H)
+@[expose] def frontierValue {H : Type} (I : NonemptyInterval (Fin (2 ^ h))) (fillers : Fillers I H)
     (subtreeHeight subtreeIndex : ℕ)
     (hf : Subtree.IsInactiveFrontier I subtreeHeight subtreeIndex) : H :=
   fillers ⟨(⟨subtreeHeight, Nat.lt_succ_of_le hf.height_le⟩,
@@ -31,7 +31,7 @@ variable {h : ℕ}
 /-- A direct partial-tree recursion. At a maximal inactive node it returns the stored filler
 without descending; otherwise it follows the ordinary hashed-leaf and pair-hash recursion. -/
 @[expose] def prunedRoot {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) : (subtreeHeight subtreeIndex : ℕ) → H
   | 0, subtreeIndex =>
       if hf : Subtree.IsInactiveFrontier I 0 subtreeIndex then
@@ -47,7 +47,7 @@ without descending; otherwise it follows the ordinary hashed-leaf and pair-hash 
 /-- The direct pruned recursion and the addressed perfect-tree engine have identical digests
 at every height and address. -/
 theorem prunedRoot_eq_subtreeRoot {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (subtreeHeight subtreeIndex : ℕ) :
     prunedRoot P I pp xs fillers subtreeHeight subtreeIndex =
@@ -69,7 +69,7 @@ theorem prunedRoot_eq_subtreeRoot {PP T X H : Type} {w v : ℕ}
 
 /-- Every authentication entry is the corresponding pruned sibling-subtree digest. -/
 theorem authPath_eq_prunedRoot {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (e : Fin (2 ^ h)) (z : Fin h) :
     authPath P I pp xs fillers e z = prunedRoot P I pp xs fillers z.val
@@ -79,7 +79,7 @@ theorem authPath_eq_prunedRoot {PP T X H : Type} {w v : ℕ}
 /-- The subtree roots at height `z` are the leaves of the tree above them, whose node at height
 `k` is the node of the full tree at height `z + k`. -/
 theorem subtreeRoot_shift {PP T X H : Type} {w v : ℕ}
-    (P : HashInstance PP T X H h w v) (I : Interval h) (pp : PP)
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) (pp : PP)
     (xs : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H)
     (z k t : ℕ) :
     subtreeRoot P I pp xs fillers (z + k) t =

@@ -90,9 +90,7 @@ private theorem filler_marginal :
     Function.Injective.comp Sum.inr_injective Sum.inl_injective⟩
   vectorInput := ⟨fun vector => Sum.inr (Sum.inr vector),
     Function.Injective.comp Sum.inr_injective Sum.inr_injective⟩
-  chainTweak := ⟨Sum.inl, Sum.inl_injective⟩
-  treeTweak := ⟨Sum.inr, Sum.inr_injective⟩
-  chain_ne_tree := fun c t => Sum.inl_ne_inr (a := c) (b := t)
+  tweak := Function.Embedding.refl _
 
 /-- All four projection laws are proved for the canonical product sampler. -/
 theorem projection_laws :
@@ -100,11 +98,10 @@ theorem projection_laws :
     Interval.PRFDerived.Unforgeability.ChainStartSamplingLaw projection ∧
     Interval.PRFDerived.Unforgeability.RetrySamplingLaw projection ∧
     Interval.PRFDerived.Unforgeability.FillerSamplingLaw projection := by
-  refine ⟨?_, start_marginal.evalDist_eq, retry_marginal.evalDist_eq,
-    filler_marginal.evalDist_eq⟩
-  change 𝒟[Prod.fst <$> ($ᵗ Response)] = 𝒟[pure ()]
-  have h := (product_fst Unit (Bool × Bool × Bool)).evalDist_eq
-  apply h.trans
+  refine ⟨?_, start_marginal, retry_marginal, filler_marginal⟩
+  refine EvalDistEq.trans (product_fst Unit (Bool × Bool × Bool)) ?_
+  change ($ᵗ Unit : ProbComp Unit) =ᵈ (pure () : ProbComp Unit)
+  apply evalDistEq_iff_evalDist_eq.mpr
   apply MeasureTheory.Measure.ext_of_singleton
   intro x
   cases x
@@ -225,7 +222,8 @@ private theorem ideal_start_mass :
     simp [PRFScheme.prfIdealExperiment, readStart, StateT.run'_eq, StateT.run_map,
       Functor.map_map]
   change 𝒟[PRFScheme.prfIdealExperiment readStart] {true} = _
-  rw [heq, show 𝒟[projection.chainStart <$> ($ᵗ Response)] = 𝒟[$ᵗ Bool] from projection_laws.2.1,
+  rw [heq, show 𝒟[projection.chainStart <$> ($ᵗ Response)] = 𝒟[$ᵗ Bool] from
+      EvalDistEq.evalDist_eq projection_laws.2.1,
     SampleableType.evalDist_uniformSample_singleton]
   norm_num
 
@@ -364,20 +362,17 @@ end
 @[expose] def badFillerProjection : Interval.PRFDerived.Interpretation Unit Bool Bool Response :=
   { projection with fillerDigest := fun _ => false }
 
-/-- The fourth global projection premise is actually false. -/
+/-- The biased projection never returns `true`, so it violates the filler sampling law. -/
 theorem bad_filler_law :
     ¬ Interval.PRFDerived.Unforgeability.FillerSamplingLaw badFillerProjection := by
   intro h
-  let : MeasurableSpace Bool := ⊤
-  change 𝒟[(fun _ : Response => false) <$> ($ᵗ Response)] = 𝒟[$ᵗ Bool] at h
-  have htrue := congrArg (fun μ : MeasureTheory.Measure Bool => μ {true}) h
-  norm_num at htrue
-  have hn : (2 : ENNReal)⁻¹ ≠ 0 := by simp
-  exact hn htrue.symm
+  have htrue := (SampleableType.prEvent_uniformSample_pos_iff (· = true)).2 ⟨true, rfl⟩
+  rw [← EvalDistEq.prEvent_eq h (· = true)] at htrue
+  simp [badFillerProjection] at htrue
 
 /-- The interior interval still uses all four product projection laws. -/
 theorem interval_security :
-    let I : Interval 3 := ⟨3, 4, by decide⟩
+    let I : NonemptyInterval (Fin (2 ^ 3)) := ⟨(3, 4), by decide⟩
     SyncSignatureAlg.strongUnforgeableAdvantage
       (Interval.PRFDerived.scheme hash enc prf projection 1 I)
       ProbCompRuntime.probComp adversary ≤
@@ -385,7 +380,7 @@ theorem interval_security :
         (by decide) (by decide) adversary := by
   obtain ⟨hseed, hstart, hretry, hfiller⟩ := projection_laws
   exact Interval.PRFDerived.Unforgeability.strong_unforgeability_reduction_bound
-    hash enc prf projection 1 1 ⟨3, 4, by decide⟩ (by decide) (by decide)
+    hash enc prf projection 1 1 ⟨(3, 4), by decide⟩ (by decide) (by decide)
     (enc.noMaximumOutput_of_two_codewords two_codewords) adversary one_signing_request
     hseed hstart hretry hfiller
 
@@ -408,7 +403,7 @@ theorem complete_security :
 theorem full_range_bad_filler_security :
     SyncSignatureAlg.strongUnforgeableAdvantage
       (Interval.PRFDerived.scheme hash enc prf badFillerProjection 1
-        (Interval.full 3)) ProbCompRuntime.probComp adversary ≤
+        ⊤) ProbCompRuntime.probComp adversary ≤
       Interval.PRFDerived.Unforgeability.fullRangeStrongUnforgeabilityBound hash enc prf
         badFillerProjection 1 1 (by decide) (by decide) adversary := by
   obtain ⟨hseed, hstart, hretry, _⟩ := projection_laws
@@ -420,14 +415,14 @@ theorem full_range_bad_filler_security :
 /-- The original-domain and full-range distinguishers each make at most eighteen function calls. -/
 theorem full_range_query_bounds :
     IsQueryBoundP (Interval.PRFDerived.Unforgeability.prfReduction hash enc
-      badFillerProjection 1 (Interval.full 3) adversary) (fun query => query.isRight = true) 18 ∧
+      badFillerProjection 1 ⊤ adversary) (fun query => query.isRight = true) 18 ∧
     IsQueryBoundP (PRFDerived.Unforgeability.randgenPRFReduction hash enc
       projection.toComplete 1 adversary) (fun query => query.isRight = true) 18 := by
   constructor
   · simpa [Interval.PRFDerived.Unforgeability.functionQueryCount,
       Interval.PRFDerived.Unforgeability.keyMaterialQueryCount] using
       Interval.PRFDerived.Unforgeability.prfReduction_functionQuery_bound hash enc
-        badFillerProjection 1 1 (Interval.full 3) adversary one_signing_request
+        badFillerProjection 1 1 ⊤ adversary one_signing_request
   · exact PRFDerived.Unforgeability.randgenPRFReduction_functionQuery_bound hash enc
       projection.toComplete 1 1 adversary one_signing_request
 

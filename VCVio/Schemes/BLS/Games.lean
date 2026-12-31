@@ -45,12 +45,8 @@ into a single state. -/
 private theorem valueCache_insert {V M : Type} [DecidableEq M]
     (s : OracleState V M) (j : Option ℕ) (msg : M) (v : V) :
     valueCache (s.insert j msg v) = (valueCache s).cacheQuery msg v := by
-  apply QueryCache.ext
-  intro n
-  by_cases hn : n = msg
-  · subst n
-    simp [valueCache, OracleState.insert]
-  · simp [valueCache, OracleState.insert, hn]
+  refine QueryCache.ext fun n => ?_
+  obtain rfl | hn := eq_or_ne n msg <;> simp [valueCache, OracleState.insert, *]
 
 private theorem indexedEntry_valueCache {G M : Type} [SampleableType G] [DecidableEq M]
     (j : Option ℕ) (msg : M) (s : OracleState G M) :
@@ -59,15 +55,10 @@ private theorem indexedEntry_valueCache {G M : Type} [SampleableType G] [Decidab
       ((M →ₒ G).randomOracle msg).run (valueCache s) := by
   rw [randomOracle.run_eq]
   cases hc : s.cache msg with
-  | some vi =>
-    obtain ⟨v, i⟩ := vi
-    simp [indexedEntry, StateT.run, valueCache, hc]
+  | some vi => simp [indexedEntry, StateT.run, valueCache, hc]
   | none =>
     have he : valueCache s msg = none := by simp [valueCache, hc]
-    simp only [indexedEntry, StateT.run, hc, he, Functor.map_map, bind_pure_comp]
-    congr 1
-    funext v
-    exact Prod.ext rfl (valueCache_insert s j msg v)
+    simp only [indexedEntry, StateT.run, hc, he, Functor.map_map, bind_pure_comp, valueCache_insert]
 
 private theorem indexedEntry_signed {G M : Type} [SampleableType G] [DecidableEq M]
     (j : Option ℕ) (msg : M) (s : OracleState G M) {α : Type}
@@ -87,37 +78,23 @@ private theorem indexedOracle_realOracle_proj {F G M : Type} [SMul F G]
       (indexedOracle (fun _ => $ᵗ G) id (x • ·) j t).run s =
       (realOracle x t).run (s.signed, valueCache s) := by
   rcases t with (t | msg) | msg
-  · simp only [realOracle, QueryImpl.flattenStateT_apply, indexedOracle, HAdd.hAdd, QueryImpl.add,
-      OracleSpec.romImpl, unifFwdImpl, QueryImpl.liftTarget_apply, QueryImpl.ofLift_apply,
-      StateT.run_monadLift, monadLift_self, Functor.map_map, StateT.run_mk,
-      StateT.run_map, bind_pure_comp]
-    simp only [StateT.run, Functor.map_map]
+  · rw [indexedOracle_run_unif, Functor.map_map]
+    simp only [realOracle, QueryImpl.flattenStateT_apply, OracleSpec.romImpl, unifFwdImpl,
+      QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply, StateT.run_monadLift, monadLift_self,
+      StateT.run_mk, StateT.run_map, bind_pure_comp, Functor.map_map]
     rfl
-  · rw [indexedOracle_run_hash]
-    simp only [Functor.map_map, id_eq]
-    rw [indexedEntry_signed j msg s (fun v c l => (v, l, c))]
-    have he := congrArg (fun oa => (fun z => (z.1, s.signed, z.2)) <$> oa)
-      (indexedEntry_valueCache j msg s)
-    simp only [Functor.map_map] at he
-    rw [he]
+  · rw [indexedOracle_run_hash, Functor.map_map]
+    refine (indexedEntry_signed j msg s fun v c l => (v, l, c)).trans ?_
     simp only [realOracle, QueryImpl.flattenStateT_apply, OracleSpec.romImpl,
       QueryImpl.add_apply_inl, QueryImpl.add_apply_inr, QueryImpl.liftTarget_apply,
-      StateT.run_monadLift, monadLift_self, StateT.run_map,
-      StateT.run_mk, Functor.map_map, bind_pure_comp]
-    rfl
-  · rw [indexedOracle_run_sign]
-    simp only [Functor.map_map]
-    change (fun z => (x • z.1.1, z.2.signed ++ [msg], valueCache z.2)) <$>
-      (indexedEntry (fun _ => $ᵗ G) j msg).run s = _
-    rw [indexedEntry_signed j msg s (fun v c l => (x • v, l ++ [msg], c))]
-    have he := congrArg (fun oa => (fun z => (x • z.1, s.signed ++ [msg], z.2)) <$> oa)
-      (indexedEntry_valueCache j msg s)
-    simp only [Functor.map_map] at he
-    rw [he]
+      StateT.run_monadLift, monadLift_self, StateT.run_map, StateT.run_mk, bind_pure_comp,
+      ← indexedEntry_valueCache j, Functor.map_map]
+  · rw [indexedOracle_run_sign, Functor.map_map]
+    refine (indexedEntry_signed j msg s fun v c l => (x • v, l ++ [msg], c)).trans ?_
     simp only [realOracle, QueryImpl.flattenStateT_apply, QueryImpl.add_apply_inr,
       QueryImpl.appendInputLog_apply, StateT.run_bind, StateT.run_map,
       StateT.run_modify, StateT.run_monadLift, monadLift_self, StateT.run_mk,
-      Functor.map_map, pure_bind, bind_pure_comp]
+      ← indexedEntry_valueCache j, Functor.map_map, pure_bind, bind_pure_comp]
 
 /-- The indexed execution projects to the real execution for any adaptive program. -/
 theorem simulateQ_indexedOracle_realOracle_proj {F G M α : Type} [SMul F G]
@@ -141,16 +118,11 @@ private theorem rom_writerTMapBase {F G₁ G₂ Gₜ M : Type}
       (WriterT (QueryLog (M →ₒ G₁)) (StateT (M →ₒ G₁).QueryCache ProbComp))) +
       QueryImpl.withLogging (realSign (M := M) (G := G₁) x) := by
   ext t : 1
-  rcases t with t | msg
-  · ext c
-    simp only [QueryImpl.writerTMapBase_apply, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply]
+  rcases t with t | msg <;> ext c
+  · simp only [QueryImpl.writerTMapBase_apply, QueryImpl.add_apply_inl, QueryImpl.liftTarget_apply]
     rfl
-  · ext c
-    simp [QueryImpl.writerTMapBase_apply, SignatureAlg.signingOracle, QueryImpl.withLogging_apply,
-      scheme, realSign, OracleSpec.romImpl, QueryImpl.add_apply_inr,
-      StateT.run_bind, StateT.run_pure, simulateQ_bind, simulateQ_pure,
-      WriterT.run_bind, WriterT.run_liftM, WriterT.run_tell, WriterT.run_pure,
-      map_eq_bind_pure_comp]
+  · simp [QueryImpl.writerTMapBase_apply, SignatureAlg.signingOracle, QueryImpl.withLogging_apply,
+      scheme, realSign, OracleSpec.romImpl, map_eq_bind_pure_comp]
 
 /-- The standard signing-oracle run under the ROM runtime is the flattened real execution,
 with the WriterT signature log projected to its queried messages. -/
@@ -179,7 +151,6 @@ theorem runWithSigningOracle_realOracle {F G₁ G₂ Gₜ M α : Type}
   have hbase : @HasQuery.toQueryImpl _ (unifSpec + (M →ₒ G₁))
       (StateT (M →ₒ G₁).QueryCache ProbComp) hq = (M →ₒ G₁).romImpl := rfl
   simp only [hbase] at hr'
-  rw [← hr']
-  simp only [bind_pure_comp, Functor.map_map]
+  simp only [← hr', bind_pure_comp, Functor.map_map]
 
 end BLS

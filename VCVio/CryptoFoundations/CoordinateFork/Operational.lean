@@ -91,30 +91,16 @@ examined. -/
 centre. -/
 theorem blockForkOpAt_const (k : ℕ) (ρ : (ι → S) → Bool) (c₀ : ι → S) :
     blockForkOpAt (S := fun _ => S) (fun _ => k) ρ c₀ = coordForkOpAt k ρ c₀ := by
-  classical
-  have hdraws : ∀ j, blockDraws (S := fun _ => S) (fun _ => k) ρ c₀ j =
-      List.map (Function.update c₀ j) <$> coordDraws k ρ c₀ j := by
-    intro j
-    rw [blockDraws, neighbourPool, coordDraws]
-    exact ProbComp.drawUntil_map _ _ _ _ _ rfl
-  have hcol : ∀ (d : ι → List S) (j : ι),
-      blockCollected ρ (fun j => (d j).map (Function.update c₀ j)) j =
-        (collected ρ c₀ d j).image (Function.update c₀ j) := by
-    intro d j
-    ext x
+  have hdraws : blockDraws (S := fun _ => S) (fun _ => k) ρ c₀ =
+      fun j => List.map (Function.update c₀ j) <$> coordDraws k ρ c₀ j :=
+    funext fun _ => ProbComp.drawUntil_map _ _ _ _ _ rfl
+  have hcol (d : ι → List S) : blockCollected ρ (fun j => (d j).map (Function.update c₀ j)) =
+      fun j => (collected ρ c₀ d j).image (Function.update c₀ j) := by
+    ext j x
     simp [blockCollected, collected, List.filter_map, Function.comp_def]
-  unfold blockForkOpAt coordForkOpAt
-  by_cases hacc : ρ c₀ = true
-  · rw [ite_eq_left hacc, ite_eq_left hacc]
-    have hd' : blockDraws (S := fun _ => S) (fun _ => k) ρ c₀ =
-        fun j => List.map (Function.update c₀ j) <$> coordDraws k ρ c₀ j := funext hdraws
-    rw [hd', ← FinEnum.mPi_map, bind_map_left]
-    refine bind_congr fun d => ?_
-    have hfam : blockCollected ρ (fun j => (d j).map (Function.update c₀ j)) =
-        fun j => (collected ρ c₀ d j).image (Function.update c₀ j) := funext (hcol d)
-    simp only [hfam, List.filter_map, List.length_map, Function.comp_def,
-      coordFamily_eq_neighbourFamily]
-  · rw [ite_eq_right hacc, ite_eq_right hacc]
+  rw [blockForkOpAt, coordForkOpAt, hdraws, ← FinEnum.mPi_map, bind_map_left]
+  simp only [hcol, List.filter_map, List.length_map, Function.comp_def,
+    coordFamily_eq_neighbourFamily]
 
 /-! ## Success and output -/
 
@@ -237,18 +223,12 @@ private theorem sum_eq_sum_column [Fintype S] (j : ι) (F : (ι → S) → ℝ�
     ∑ c : ι → S, F c
       = ∑ r ∈ (Finset.univ : Finset (ι → S)).image (fun c => Function.update c j d),
           ∑ x : S, F (Function.update r j x) := by
-  classical
-  set reps := (Finset.univ : Finset (ι → S)).image (fun c => Function.update c j d) with hreps
-  have hmaps : ∀ c ∈ (Finset.univ : Finset (ι → S)), Function.update c j d ∈ reps :=
-    fun c _ => Finset.mem_image_of_mem _ (Finset.mem_univ c)
-  have hrj : ∀ r ∈ reps, r j = d := by
-    rintro r hr
-    obtain ⟨c₀, -, rfl⟩ := Finset.mem_image.mp hr
-    simp
-  rw [← Finset.sum_fiberwise_of_maps_to hmaps F]
+  rw [← Finset.sum_fiberwise_of_maps_to (g := fun c => Function.update c j d)
+    fun c _ => Finset.mem_image_of_mem _ (Finset.mem_univ c)]
   refine Finset.sum_congr rfl fun r hr => ?_
-  rw [CoordinateWise.filter_update_eq_image (hrj r hr),
-    Finset.sum_image fun x _ y _ h => Function.update_injective r j h]
+  obtain ⟨c, -, rfl⟩ := Finset.mem_image.mp hr
+  rw [CoordinateWise.filter_update_eq_image (Function.update_self ..),
+    Finset.sum_image (Function.update_injective _ j).injOn]
 
 omit [SampleableType (ι → S)] [FinEnum ι] in
 /-- **The weighted counting step.** Averaged over the sampled challenge, one coordinate's
@@ -259,39 +239,20 @@ theorem sum_lintegral_weight_le [Fintype S]
         ∫⁻ dd, (dd.map (fun x => Γ (Function.update c₀ j x))).sum ∂𝒟[coordDraws k ρ c₀ j]
       else 0)
       ≤ ((k - 1 : ℕ) : ℝ≥0∞) * ∑ c : ι → S, Γ c := by
-  classical
-  obtain ⟨d⟩ := (inferInstance : Nonempty S)
+  obtain ⟨d⟩ := ‹Nonempty S›
   rw [sum_eq_sum_column j _ d, sum_eq_sum_column j Γ d, Finset.mul_sum]
   refine Finset.sum_le_sum fun r _ => ?_
-  set a : S → Bool := fun x => ρ (Function.update r j x) with ha
-  set g : S → ℝ≥0∞ := fun x => Γ (Function.update r j x) with hg
-  have hstep : ∀ v : S,
-      (if ρ (Function.update r j v) then
-          ∫⁻ dd, (dd.map
-              (fun x => Γ (Function.update (Function.update r j v) j x))).sum
-            ∂𝒟[coordDraws k ρ (Function.update r j v) j]
-        else 0)
-        = if a v then
-            ∫⁻ dd, (dd.map g).sum ∂𝒟[drawUntil a (k - 1) ((Finset.univ.erase v).toList)]
-          else 0 := by
-    intro v
-    have hupd : ∀ x : S, Function.update (Function.update r j v) j x = Function.update r j x :=
-      fun x => Function.update_idem ..
-    have hpool : (altPool (Function.update r j v) j).Perm (Finset.univ.erase v).toList := by
-      simpa only [Function.update_self] using perm_altPool (Function.update r j v) j
-    have hacc : (fun x => ρ (Function.update (Function.update r j v) j x)) = a :=
-      funext fun x => by simp only [hupd, ha]
-    -- The pool lists the same values as `(Finset.univ.erase v).toList`, in the order of the
-    -- `FinEnum S` instance, and the loop's law depends only on the values.
-    have hdraws : 𝒟[coordDraws k ρ (Function.update r j v) j]
-        = 𝒟[drawUntil a (k - 1) ((Finset.univ.erase v).toList)] := by
-      rw [coordDraws, hacc]
-      exact ProbComp.evalDist_drawUntil_congr a _ (k - 1) _ _ rfl hpool.length_eq.symm
-        (nodup_altPool _ _) (Finset.nodup_toList _) fun y => hpool.mem_iff
-    rw [hdraws, ha, hg]
-    simp only [hupd]
-  rw [Finset.sum_congr rfl fun v _ => hstep v, ← Finset.sum_filter]
-  exact ProbComp.sum_lintegral_sum_map_erase_le a (k - 1) g
+  refine le_of_eq_of_le ?_ (ProbComp.sum_lintegral_sum_map_erase_le
+    (fun x => ρ (Function.update r j x)) (k - 1) fun x => Γ (Function.update r j x))
+  rw [Finset.sum_filter]
+  refine Finset.sum_congr rfl fun v _ => ?_
+  -- The pool lists the same values as `(Finset.univ.erase v).toList`, in the order of the
+  -- `FinEnum S` instance, and the loop's law depends only on the values.
+  have hpool : (altPool (Function.update r j v) j).Perm (Finset.univ.erase v).toList := by
+    simpa only [Function.update_self] using perm_altPool (Function.update r j v) j
+  simp only [coordDraws, Function.update_idem]
+  rw [ProbComp.evalDist_drawUntil_congr _ _ (k - 1) _ _ rfl hpool.length_eq.symm
+    (nodup_altPool _ _) (Finset.nodup_toList _) fun _ => hpool.mem_iff]
 
 /-- Figure 11 with each entry examined charged `Γ` instead of counted. -/
 @[expose] noncomputable def coordForkOpWAt (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞)
@@ -318,40 +279,19 @@ theorem lintegral_weight_coordForkOpWAt (k : ℕ) (ρ : (ι → S) → Bool) (Γ
       = Γ c₀ + (if ρ c₀ then ∑ j,
           ∫⁻ dd, (dd.map (fun x => Γ (Function.update c₀ j x))).sum ∂𝒟[coordDraws k ρ c₀ j]
         else 0) := by
-  classical
-  rw [coordForkOpWAt]
-  by_cases hacc : ρ c₀
-  · rw [ite_eq_left hacc, ite_eq_left hacc, map_bind,
-      lintegral_evalDist_bind_of_discrete _ _ (g := fun w : ℝ≥0∞ => w) measurable_id']
-    have hinner : ∀ d : ι → List S,
-        ∫⁻ w, w ∂𝒟[Prod.snd <$>
-            (if ∀ j, ((d j).filter fun x => ρ (Function.update c₀ j x)).length = k - 1 then
-                (pure (some (coordFamily c₀ (collected ρ c₀ d)),
-                  Γ c₀ + ∑ j, ((d j).map (fun x => Γ (Function.update c₀ j x))).sum) :
-                  ProbComp (Option (Finset (ι → S)) × ℝ≥0∞))
-              else pure (none, Γ c₀ + ∑ j, ((d j).map (fun x => Γ (Function.update c₀ j x))).sum))]
-          = Γ c₀ + ∑ j, ((d j).map (fun x => Γ (Function.update c₀ j x))).sum := by
-      intro d
-      rw [show (Prod.snd <$>
-            (if ∀ j, ((d j).filter fun x => ρ (Function.update c₀ j x)).length = k - 1 then
-                (pure (some (coordFamily c₀ (collected ρ c₀ d)),
-                  Γ c₀ + ∑ j, ((d j).map (fun x => Γ (Function.update c₀ j x))).sum) :
-                  ProbComp (Option (Finset (ι → S)) × ℝ≥0∞))
-              else pure (none,
-                Γ c₀ + ∑ j, ((d j).map (fun x => Γ (Function.update c₀ j x))).sum)))
-          = (pure (Γ c₀ + ∑ j, ((d j).map (fun x => Γ (Function.update c₀ j x))).sum) :
-              ProbComp ℝ≥0∞) from by split <;> rfl,
-        evalDist_pure, lintegral_dirac]
-    simp only [hinner]
-    rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
-      lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
-    refine congrArg (Γ c₀ + ·) (Finset.sum_congr rfl fun j _ => ?_)
-    exact FinEnum.lintegral_evalDist_mPi_coord (coordDraws k ρ c₀)
-      (fun i => (isProbabilityMeasure_evalDist_drawUntil _ _ _ _ rfl).measure_univ) j
-      (fun dd => (dd.map (fun x => Γ (Function.update c₀ j x))).sum) Measurable.of_discrete
-  · rw [ite_eq_right hacc, ite_eq_right hacc, add_zero,
-      show (Prod.snd <$> (pure (none, Γ c₀) : ProbComp (Option (Finset (ι → S)) × ℝ≥0∞)))
-        = (pure (Γ c₀) : ProbComp ℝ≥0∞) from rfl, evalDist_pure, lintegral_dirac]
+  have hsnd : Prod.snd <$> coordForkOpWAt k ρ Γ c₀ = if ρ c₀ then
+      (fun d => Γ c₀ + ∑ j, ((d j).map fun x => Γ (Function.update c₀ j x)).sum) <$>
+        FinEnum.mPi (coordDraws k ρ c₀) else pure (Γ c₀) := by
+    simp only [coordForkOpWAt, apply_ite (Prod.snd <$> ·), map_bind, map_pure, ite_self,
+      bind_pure_comp]
+  rw [hsnd]
+  split_ifs
+  · rw [lintegral_evalDist_map _ .of_discrete measurable_id', lintegral_add_left measurable_const,
+      lintegral_const, measure_univ, mul_one, lintegral_finsetSum _ fun _ _ => .of_discrete]
+    exact congrArg (Γ c₀ + ·) (Finset.sum_congr rfl fun j _ =>
+      FinEnum.lintegral_evalDist_mPi_coord _ (fun _ => measure_univ) j
+        (fun l : List S => (l.map fun x => Γ (Function.update c₀ j x)).sum) .of_discrete)
+  · simp
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- **The weighted cost bound.** The fork's expected charge is at most `1 + ℓ(k-1)` times the
@@ -363,41 +303,17 @@ theorem lintegral_weight_coordForkOpW_le [Fintype S] (k : ℕ)
     ∫⁻ w, w ∂𝒟[Prod.snd <$> coordForkOpW k ρ Γ]
       ≤ (1 + Fintype.card ι * ((k - 1 : ℕ) : ℝ≥0∞))
           * ((∑ c : ι → S, Γ c) / Fintype.card (ι → S)) := by
-  classical
   -- The statement observes only the total charge; the draws are integrated with discrete lists.
   let _ : MeasurableSpace (List S) := ⊤
-  have _ : DiscreteMeasurableSpace (List S) := ⟨fun _ => trivial⟩
-  have hCne : (Fintype.card (ι → S) : ℝ≥0∞) ≠ 0 := by simp [Fintype.card_ne_zero]
-  have hCtop : (Fintype.card (ι → S) : ℝ≥0∞) ≠ ⊤ := by finiteness
   let _ : MeasurableSpace (ι → S) := ⊤
-  let _ : MeasurableSingletonClass (ι → S) := ⟨fun _ => trivial⟩
-  have hsplit : ∀ c₀ : ι → S,
-      (if ρ c₀ then ∑ j : ι,
-          ∫⁻ dd, (dd.map (fun x => Γ (Function.update c₀ j x))).sum ∂𝒟[coordDraws k ρ c₀ j]
-        else 0)
-        = ∑ j : ι, (if ρ c₀ then
-            ∫⁻ dd, (dd.map (fun x => Γ (Function.update c₀ j x))).sum ∂𝒟[coordDraws k ρ c₀ j]
-          else 0) := by
-    intro c₀
-    by_cases hacc : ρ c₀ <;> simp [hacc]
-  rw [coordForkOpW, map_bind,
-    lintegral_evalDist_bind_of_discrete _ _ (g := fun w : ℝ≥0∞ => w) measurable_id',
-    SampleableType.evalDist_uniformSample, lintegral_uniformOn_univ]
-  simp only [lintegral_weight_coordForkOpWAt, hsplit]
-  rw [Finset.sum_add_distrib, Finset.sum_comm, div_eq_mul_inv, mul_comm]
-  calc (Fintype.card (ι → S) : ℝ≥0∞)⁻¹ *
-        ((∑ c : ι → S, Γ c) + ∑ j : ι, ∑ c₀ : ι → S, (if ρ c₀ then
-          ∫⁻ dd, (dd.map (fun x => Γ (Function.update c₀ j x))).sum ∂𝒟[coordDraws k ρ c₀ j]
-        else 0))
-      ≤ (Fintype.card (ι → S) : ℝ≥0∞)⁻¹ *
-          ((∑ c : ι → S, Γ c)
-            + ∑ _j : ι, ((k - 1 : ℕ) : ℝ≥0∞) * ∑ c : ι → S, Γ c) :=
-        mul_le_mul' le_rfl
-          (add_le_add le_rfl (Finset.sum_le_sum fun j _ => sum_lintegral_weight_le k ρ Γ j))
-    _ = (1 + Fintype.card ι * ((k - 1 : ℕ) : ℝ≥0∞))
-          * ((∑ c : ι → S, Γ c) / Fintype.card (ι → S)) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, div_eq_mul_inv]
-        ring
+  rw [coordForkOpW, map_bind, lintegral_evalDist_bind_of_discrete _ _ measurable_id',
+    SampleableType.evalDist_uniformSample, lintegral_uniformOn_univ, ← mul_div_assoc]
+  simp only [lintegral_weight_coordForkOpWAt, Finset.ite_sum_zero]
+  refine ENNReal.div_le_div_right ?_ _
+  rw [Finset.sum_add_distrib, Finset.sum_comm, add_mul, one_mul]
+  refine add_le_add le_rfl
+    ((Finset.sum_le_sum fun j _ => sum_lintegral_weight_le k ρ Γ j).trans_eq ?_)
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_assoc]
 
 omit [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- The form a recursion consumes: if no entry costs more than `B`, the fork costs at most
@@ -409,13 +325,8 @@ theorem lintegral_weight_coordForkOpW_le_of_le (k : ℕ) (ρ : (ι → S) → Bo
     ∫⁻ w, w ∂𝒟[Prod.snd <$> coordForkOpW k ρ Γ]
       ≤ (1 + Fintype.card ι * ((k - 1 : ℕ) : ℝ≥0∞)) * B := by
   refine (lintegral_weight_coordForkOpW_le k ρ Γ).trans (mul_le_mul' le_rfl ?_)
-  have hCne : (Fintype.card (ι → S) : ℝ≥0∞) ≠ 0 := by simp [Fintype.card_ne_zero]
-  have hCtop : (Fintype.card (ι → S) : ℝ≥0∞) ≠ ⊤ := by finiteness
-  refine ENNReal.div_le_of_le_mul ?_
-  calc ∑ c : ι → S, Γ c
-      ≤ ∑ _c : ι → S, B := Finset.sum_le_sum fun c _ => hΓ c
-    _ = B * Fintype.card (ι → S) := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm]
+  refine ENNReal.div_le_of_le_mul ((Finset.sum_le_card_nsmul _ _ B fun c _ => hΓ c).trans_eq ?_)
+  rw [Finset.card_univ, nsmul_eq_mul, mul_comm]
 
 omit [Nonempty S] [SampleableType (ι → S)] [MeasurableSpace (List S)]
   [DiscreteMeasurableSpace (List S)] in
@@ -423,15 +334,7 @@ omit [Nonempty S] [SampleableType (ι → S)] [MeasurableSpace (List S)]
 theorem map_fst_coordForkOpWAt (k : ℕ) (ρ : (ι → S) → Bool) (Γ : (ι → S) → ℝ≥0∞)
     (c₀ : ι → S) :
     (·.1) <$> coordForkOpWAt k ρ Γ c₀ = (·.1) <$> coordForkOpAt k ρ c₀ := by
-  classical
-  rw [coordForkOpWAt, coordForkOpAt]
-  by_cases hacc : ρ c₀
-  · rw [ite_eq_left hacc, ite_eq_left hacc, map_bind, map_bind]
-    refine bind_congr fun d => ?_
-    by_cases hcond : ∀ j, ((d j).filter fun x => ρ (Function.update c₀ j x)).length = k - 1 <;>
-      simp [hcond]
-  · rw [ite_eq_right hacc, ite_eq_right hacc]
-    simp
+  simp only [coordForkOpWAt, coordForkOpAt, apply_ite (Prod.fst <$> ·), map_bind, map_pure]
 
 omit [Nonempty S] [MeasurableSpace (List S)] [DiscreteMeasurableSpace (List S)] in
 /-- The same, for the whole fork. -/
@@ -472,17 +375,11 @@ theorem coordForkOpT_success (V : (ι → S) → Y → Bool) (k : ℕ) (D : Prob
     {p : ((ι → S) → Y) × Finset (ι → S)} {cost : ℕ}
     (h : (some p, cost) ∈ support (coordForkOpT V k D)) :
     GoodTranscripts V k (some p) := by
-  rw [coordForkOpT, mem_support_bind_iff] at h
-  obtain ⟨τ, -, h⟩ := h
-  rw [mem_support_bind_iff] at h
-  obtain ⟨⟨r₁, r₂⟩, hr, h⟩ := h
-  rw [support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h
-  obtain ⟨hopt, -⟩ := h
-  rcases r₁ with _ | X
-  · simp at hopt
-  · obtain rfl : p = (τ, X) := by simpa [eq_comm] using hopt
-    rw [goodTranscripts_some_iff]
-    exact coordForkOp_success hr
+  simp only [coordForkOpT, mem_support_bind_iff, support_pure, Set.mem_singleton_iff,
+    Prod.mk.injEq] at h
+  obtain ⟨τ, -, ⟨_, n⟩, hr, hopt, -⟩ := h
+  obtain ⟨X, rfl, rfl⟩ := Option.map_eq_some_iff.mp hopt.symm
+  exact (goodTranscripts_some_iff V k τ X).mpr (coordForkOp_success hr)
 
 omit [DecidableEq Y] in
 /-- **The success clause with responses.** The loop's first component is `some` exactly as often
@@ -490,40 +387,21 @@ as the acceptance-table loop's is, averaged over the response table. -/
 theorem prEvent_isSome_coordForkOpT [Fintype S] (V : (ι → S) → Y → Bool) (k : ℕ)
     (D : ProbComp ((ι → S) → Y)) :
     Pr{let r ← coordForkOpT V k D}[r.1.isSome] = forkSuccOf k (acceptTable V D) := by
-  classical
   let _ : MeasurableSpace ((ι → S) → Y) := ⊤
-  let _ : DiscreteMeasurableSpace ((ι → S) → Y) := ⟨fun _ => trivial⟩
-  have hinner : ∀ τ : (ι → S) → Y,
-      Pr{let r ← (coordForkOp k (fun c => V c (τ c)) >>= fun r =>
-          pure (r.1.map fun X => (τ, X), r.2))}[r.1.isSome]
-        = ((goodSet k (fun c => V c (τ c))).card : ℝ≥0∞) / Fintype.card (ι → S) := by
-    intro τ
-    rw [← prEvent_isSome_coordForkOp k (fun c => V c (τ c)),
-      show (coordForkOp k (fun c => V c (τ c)) >>= fun r =>
-          pure (r.1.map fun X => (τ, X), r.2))
-        = (fun r : Option (Finset (ι → S)) × ℕ => (r.1.map fun X => (τ, X), r.2)) <$>
-            coordForkOp k (fun c => V c (τ c)) from by rw [map_eq_bind_pure_comp]; rfl,
-      prEvent_map]
-    exact prEvent_congr _ _ _ fun r => by cases r.1 <;> simp
-  rw [coordForkOpT, prEvent_bind_eq_lintegral_of_discrete]
-  simp only [hinner]
-  rw [forkSuccOf, acceptTable,
-    lintegral_evalDist_map_of_discrete D (f := fun (τ : (ι → S) → Y) c => V c (τ c))
-      (g := fun ρ => ((goodSet k ρ).card : ℝ≥0∞) / Fintype.card (ι → S))]
+  rw [coordForkOpT, prEvent_bind_eq_lintegral_of_discrete, forkSuccOf, acceptTable,
+    lintegral_evalDist_map_of_discrete]
+  simp only [bind_pure_comp, prEvent_map, Option.isSome_map, prEvent_isSome_coordForkOp]
 
 /-- Succeeding and returning good transcripts are the same event. -/
 theorem prEvent_goodTranscripts_coordForkOpT (V : (ι → S) → Y → Bool) (k : ℕ)
     (D : ProbComp ((ι → S) → Y)) :
     Pr{let r ← coordForkOpT V k D}[GoodTranscripts V k r.1]
       = Pr{let r ← coordForkOpT V k D}[r.1.isSome] := by
-  refine le_antisymm (prEvent_mono_of_support _ _ _ fun r _ hr => ?_)
-    (prEvent_mono_of_support _ _ _ fun r hr hs => ?_)
-  · obtain ⟨τ, X, hEq, -, -⟩ := hr
-    rw [hEq]; rfl
-  · obtain ⟨⟨o, n⟩, rfl⟩ : ∃ q : Option (((ι → S) → Y) × Finset (ι → S)) × ℕ, q = r := ⟨r, rfl⟩
-    rcases o with _ | p
-    · simp at hs
-    · exact coordForkOpT_success V k D hr
+  refine prEvent_congr_of_support _ _ _ fun ⟨o, n⟩ hr => ⟨?_, fun hs => ?_⟩
+  · rintro ⟨τ, X, rfl, -⟩
+    rfl
+  · obtain ⟨p, rfl⟩ := Option.isSome_iff_exists.mp hs
+    exact coordForkOpT_success V k D hr
 
 /-- **Lemma 7.1 for the paper's algorithm, with responses.** The resampling loop returns
 `ℓ(k-1)+1` verifier-accepting transcripts whose challenges form an `SS(S, ℓ, k)` set, with
@@ -542,18 +420,11 @@ theorem lintegral_cost_coordForkOpT_le (V : (ι → S) → Y → Bool) (k : ℕ)
     (D : ProbComp ((ι → S) → Y)) :
     ∫⁻ n, (n : ℝ≥0∞) ∂𝒟[Prod.snd <$> coordForkOpT V k D]
       ≤ 1 + Fintype.card ι * (k - 1 : ℕ) := by
-  classical
   let _ : MeasurableSpace ((ι → S) → Y) := ⊤
-  let _ : DiscreteMeasurableSpace ((ι → S) → Y) := ⟨fun _ => trivial⟩
   rw [coordForkOpT, map_bind, lintegral_evalDist_bind_of_discrete _ _ Measurable.of_discrete]
   refine (lintegral_mono fun τ => ?_).trans (by rw [lintegral_const, measure_univ, mul_one])
-  have hmap : (Prod.snd <$> (coordForkOp k (fun c => V c (τ c)) >>= fun r =>
-      pure (r.1.map fun X => (τ, X), r.2)))
-      = Prod.snd <$> coordForkOp k (fun c => V c (τ c)) := by
-    rw [map_bind, map_eq_bind_pure_comp]
-    exact bind_congr fun r => rfl
-  rw [hmap]
-  exact lintegral_cost_coordForkOp_le k fun c => V c (τ c)
+  simpa only [bind_pure_comp, Functor.map_map] using
+    lintegral_cost_coordForkOp_le k fun c => V c (τ c)
 
 end Transcripts
 

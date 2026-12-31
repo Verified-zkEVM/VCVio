@@ -8,7 +8,7 @@ module
 
 public import HashSig.SLHDSA.Security.ByteBound
 public import HashSig.SLHDSA.Concrete.Codec
-public import HashSig.SLHDSA.External
+public import HashSig.SLHDSA.External.Wire
 public import VCVio.CryptoFoundations.SignatureAlg.Wire
 
 /-!
@@ -93,6 +93,22 @@ theorem wireShakeScheme_map_shakeAnswer (hnm : vp.params.n ≤ vp.params.m) (ctx
         (signatureCodec vp (Concrete.shakeWireCodec vp.params)).canonicalEncoding := by
   unfold wireShakeScheme
   rw [SignatureAlg.Wire.map_scheme, shakeRomScheme_map_shakeAnswer_of_le hnm]
+
+/-- Answering the wire scheme's hash oracle by concrete SHAKE, its verifier is
+`External.verifyPureWire`, the byte verifier of Algorithm 24, at the fixed context. -/
+theorem wireShakeScheme_map_shakeAnswer_verify (hnm : vp.params.n ≤ vp.params.m)
+    (ctx : PureContext) (optRand : PublicKeyCore (shakeCore vp) → ProbComp (shakeCore vp).Y)
+    (pkSeedDist : ProbComp (shakeCore vp).PkSeed) (publicKey message signature : List Byte) :
+    ((wireShakeScheme vp ctx optRand pkSeedDist).map
+        (simulateQ' (unifFwdAnswerImpl (shakeAnswer vp)))).verify publicKey message signature =
+      pure (External.verifyPureWire vp (Concrete.shakePrimitives vp.params)
+        (Concrete.shakeWireCodec vp.params) publicKey message ctx.bytes signature) := by
+  rw [wireShakeScheme_map_shakeAnswer vp hnm]
+  simp only [SignatureAlg.Wire.scheme, WireCodec.canonicalEncoding, External.verifyPureWire,
+    decodePublicKey, decodeSignature]
+  cases (publicKeyCodec (Concrete.shakeWireCodec vp.params)).decode publicKey <;>
+    cases (signatureCodec vp (Concrete.shakeWireCodec vp.params)).decode signature <;>
+    simp [Except.toOption, internalAlg, External.verifyPure, PureContext.encode_eq_external]
 
 /-- The pure wire reduction preserves the adversary's own hash and signing budgets. -/
 theorem romQueryBound_wireReduce (ctx : PureContext)

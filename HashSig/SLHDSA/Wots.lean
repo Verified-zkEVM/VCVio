@@ -49,7 +49,7 @@ variable {p : Params}
 /-! ### The hash chain (FIPS 205 Algorithm 5) -/
 
 /-- Low-level callback-parametric implementation of the WOTS+ chain. -/
-def chainWith {Y : Type} {m : Type → Type*} [Monad m]
+@[inline] def chainWith {Y : Type} {m : Type → Type*} [Monad m]
     (hash : Adrs → Y → m Y) (adrs : Adrs) (x : Y) (i s : ℕ) : m Y :=
   VCVio.Algorithms.IndexedChain.chainM (fun j => hash (adrs.setHashAddress j)) i s x
 
@@ -338,7 +338,7 @@ theorem wotsPkGenTopsWith_eq {m : Type → Type*} [Monad m]
     Wots.Program.runChains_eq]
 
 /-- Low-level callback-parametric implementation of WOTS+ public-key generation. -/
-def wotsPkGenWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+@[inline] def wotsPkGenWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (hash : Adrs → core.Y → m core.Y)
     (compress : Adrs → List core.Y → m core.Y)
     (sk : core.SkSeed) (pk : core.PkSeed) (adrs : Adrs) : m core.Y :=
@@ -393,6 +393,22 @@ def wotsSignWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (fun i start steps value => chainWith hash (wotsChainAdrs adrs i.val) value start steps)
     (p.w - 1) (.sign (fun i => chainStepsCore core msg i.val))
 
+/-- `wotsSignWith` with the step counts computed once for all chains. -/
+def wotsSignWithSteps (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+    (hash : Adrs → core.Y → m core.Y)
+    (msg : core.Y) (sk : core.SkSeed) (pk : core.PkSeed)
+    (adrs : Adrs) : m (WotsSig p core) :=
+  let steps := (chainLengthsCore core msg).toArray
+  Wots.Program.runTops (I := Fin p.len) Vector.ofFnM
+    (fun i k => k (core.PRF pk sk (wotsSkAdrs adrs i.val)))
+    (fun i start steps value => chainWith hash (wotsChainAdrs adrs i.val) value start steps)
+    (p.w - 1) (.sign (fun i => steps.getD i.val 0))
+
+/-- Calls of `wotsSignWith` compile as calls of `wotsSignWithSteps`. -/
+@[csimp] theorem wotsSignWith_eq_wotsSignWithSteps : @wotsSignWith = @wotsSignWithSteps := by
+  funext p core m _ hash msg sk pk adrs
+  simp [wotsSignWith, wotsSignWithSteps, chainStepsCore]
+
 /-- Signing collects the native message-selected chain intervals. -/
 theorem wotsSignWith_eq {m : Type → Type*} [Monad m]
     (core : CorePrimitives p) (hash : Adrs → core.Y → m core.Y)
@@ -445,6 +461,24 @@ def wotsPkFromSigWith (core : CorePrimitives p) {m : Type → Type*} [Monad m]
     (fun i start steps value => chainWith hash (wotsChainAdrs adrs i.val) value start steps)
     (fun tops => compress (wotsPkAdrs adrs) tops.toList) (p.w - 1)
     (.recover (fun i => sig[i.val]) (fun i => chainStepsCore core msg i.val))
+
+/-- `wotsPkFromSigWith` with the step counts computed once for all chains. -/
+@[inline] def wotsPkFromSigWithSteps (core : CorePrimitives p) {m : Type → Type*} [Monad m]
+    (hash : Adrs → core.Y → m core.Y)
+    (compress : Adrs → List core.Y → m core.Y)
+    (sig : WotsSig p core) (msg : core.Y) (adrs : Adrs) : m core.Y :=
+  let steps := (chainLengthsCore core msg).toArray
+  Wots.Program.run (I := Fin p.len) Vector.ofFnM
+    (fun i k => k sig[i.val])
+    (fun i start steps value => chainWith hash (wotsChainAdrs adrs i.val) value start steps)
+    (fun tops => compress (wotsPkAdrs adrs) tops.toList) (p.w - 1)
+    (.recover (fun i => sig[i.val]) (fun i => steps.getD i.val 0))
+
+/-- Calls of `wotsPkFromSigWith` compile as calls of `wotsPkFromSigWithSteps`. -/
+@[csimp] theorem wotsPkFromSigWith_eq_wotsPkFromSigWithSteps :
+    @wotsPkFromSigWith = @wotsPkFromSigWithSteps := by
+  funext p core m _ hash compress sig msg adrs
+  simp [wotsPkFromSigWith, wotsPkFromSigWithSteps, chainStepsCore]
 
 /-- Recovery compression follows the collected native suffix tops. -/
 theorem wotsPkFromSigWith_eq {m : Type → Type*} [Monad m]
@@ -618,23 +652,6 @@ theorem wotsPkFromSigM_natural (core : CorePrimitives p)
 
 /-! ### Structural query bounds -/
 
-private theorem isTotalQueryBound_ofFnM {ι α : Type} {spec : OracleSpec ι} {k : ℕ}
-    (g : Fin k → OracleComp spec α) (budget : Fin k → ℕ)
-    (h : ∀ i, IsTotalQueryBound (g i) (budget i)) :
-    IsTotalQueryBound (Vector.ofFnM g) (∑ i, budget i) := by
-  induction k with
-  | zero =>
-      rw [Vector.ofFnM_zero]
-      trivial
-  | succ k ih =>
-      rw [Vector.ofFnM_succ]
-      rw [Fin.sum_univ_castSucc]
-      apply isTotalQueryBound_bind
-        (ih (fun i => g i.castSucc) (fun i => budget i.castSucc) (fun i => h i.castSucc))
-      intro xs
-      simpa using isTotalQueryBound_bind (n₂ := 0) (h (Fin.last k))
-        (fun a => show IsTotalQueryBound (pure (xs.push a) : OracleComp spec _) 0 from trivial)
-
 /-- An explicit WOTS+ chain of length `s` makes at most `s` public-hash queries. -/
 theorem chainM_isTotalQueryBound (core : CorePrimitives p) (pk : core.PkSeed)
     (adrs : Adrs) (x : core.Y) (i s : ℕ) :
@@ -643,7 +660,7 @@ theorem chainM_isTotalQueryBound (core : CorePrimitives p) (pk : core.PkSeed)
   induction s with
   | zero =>
       rw [chainM, chainWith_zero]
-      trivial
+      exact isTotalQueryBound_pure _ _
   | succ s ih =>
       rw [chainM, chainWith_succ]
       change IsTotalQueryBound

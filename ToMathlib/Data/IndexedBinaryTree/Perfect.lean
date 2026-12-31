@@ -81,10 +81,8 @@ theorem SkeletonLeafIndex.depth_ofNat (z i : ℕ) : (SkeletonLeafIndex.ofNat z i
   induction z with
   | zero => rfl
   | succ z ih =>
-    unfold SkeletonLeafIndex.ofNat
-    by_cases h : i / 2 ^ z % 2 = 0
-    · rw [ite_eq_left h]; simp [SkeletonLeafIndex.depth, ih]
-    · rw [ite_eq_right h]; simp [SkeletonLeafIndex.depth, ih]
+    rw [ofNat]
+    split_ifs <;> simp [depth, ih]
 
 /-- `natIndex` inverts `ofNat`: reading the low `z` bits of `i` into a leaf of the subtree whose
 root has horizontal index `i / 2 ^ z` lands back at horizontal index `i`. -/
@@ -92,19 +90,12 @@ root has horizontal index `i / 2 ^ z` lands back at horizontal index `i`. -/
 theorem SkeletonLeafIndex.natIndex_ofNat (z i : ℕ) :
     (SkeletonLeafIndex.ofNat z i).natIndex (i / 2 ^ z) = i := by
   induction z with
-  | zero => simp [SkeletonLeafIndex.ofNat, SkeletonLeafIndex.natIndex]
+  | zero => simp [ofNat, natIndex]
   | succ z ih =>
-    have hdiv : i / 2 ^ (z + 1) = i / 2 ^ z / 2 := by
-      rw [Nat.pow_succ, Nat.div_div_eq_div_mul]
-    have hdm := Nat.div_add_mod (i / 2 ^ z) 2
-    unfold SkeletonLeafIndex.ofNat
-    by_cases h : i / 2 ^ z % 2 = 0
-    · rw [ite_eq_left h]
-      have : 2 * (i / 2 ^ (z + 1)) = i / 2 ^ z := by omega
-      simp only [SkeletonLeafIndex.natIndex, this, ih]
-    · rw [ite_eq_right h]
-      have : 2 * (i / 2 ^ (z + 1)) + 1 = i / 2 ^ z := by omega
-      simp only [SkeletonLeafIndex.natIndex, this, ih]
+    rw [ofNat, Nat.pow_succ, ← Nat.div_div_eq_div_mul]
+    split_ifs with h <;> rw [natIndex]
+    · rwa [show 2 * (i / 2 ^ z / 2) = i / 2 ^ z by omega]
+    · rwa [show 2 * (i / 2 ^ z / 2) + 1 = i / 2 ^ z by omega]
 
 /-- The height component of an internal address is positive and at most the tree height. -/
 theorem SkeletonInternalIndex.natAddr_height_pos_le {z : ℕ} (t : ℕ)
@@ -114,9 +105,8 @@ theorem SkeletonInternalIndex.natAddr_height_pos_le {z : ℕ} (t : ℕ)
   | zero => nomatch a
   | succ z ih =>
     cases a with
-    | ofInternal => simp [SkeletonInternalIndex.natAddr]
-    | ofLeft a => simp only [SkeletonInternalIndex.natAddr]; have := ih (2 * t) a; omega
-    | ofRight a => simp only [SkeletonInternalIndex.natAddr]; have := ih (2 * t + 1) a; omega
+    | ofInternal => simp [natAddr]
+    | ofLeft a | ofRight a => exact (ih _ a).imp_right Nat.le_succ_of_le
 
 /-- Every leaf of the height-`z` subtree rooted at horizontal index `t` has horizontal index
 `t` once its low `z` bits are discarded. -/
@@ -124,15 +114,9 @@ theorem SkeletonLeafIndex.natIndex_div_pow {z : ℕ} (t : ℕ)
     (l : SkeletonLeafIndex (Skeleton.perfect z)) :
     l.natIndex t / 2 ^ z = t := by
   induction z generalizing t with
-  | zero => cases l; simp [SkeletonLeafIndex.natIndex]
+  | zero => cases l; simp [natIndex]
   | succ z ih =>
-    cases l with
-    | ofLeft l =>
-      simp only [SkeletonLeafIndex.natIndex]
-      rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul, ih]; omega
-    | ofRight l =>
-      simp only [SkeletonLeafIndex.natIndex]
-      rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul, ih]; omega
+    cases l <;> rw [natIndex, Nat.pow_succ, ← Nat.div_div_eq_div_mul, ih] <;> omega
 
 /-- Reading a leaf's horizontal index recovers its typed position. -/
 @[simp]
@@ -140,24 +124,15 @@ theorem SkeletonLeafIndex.ofNat_natIndex {z : ℕ} (t : ℕ)
     (l : SkeletonLeafIndex (Skeleton.perfect z)) : ofNat z (l.natIndex t) = l := by
   induction z generalizing t with
   | zero => cases l; rfl
-  | succ z ih =>
-    cases l with
-    | ofLeft l =>
-      simp [ofNat, natIndex, natIndex_div_pow, ih]
-    | ofRight l =>
-      simp [ofNat, natIndex, natIndex_div_pow, ih]
+  | succ z ih => cases l <;> simp [ofNat, natIndex, natIndex_div_pow, ih]
 
 /-- Left-to-right leaf numbering of a perfect tree, with the most significant bit first. -/
 def SkeletonLeafIndex.perfectEquiv (z : ℕ) :
     Fin (2 ^ z) ≃ SkeletonLeafIndex (Skeleton.perfect z) where
   toFun i := ofNat z i
-  invFun l := ⟨l.natIndex 0, by
-    have := natIndex_div_pow 0 l
-    exact (Nat.div_eq_zero_iff.mp this).resolve_left (Nat.ne_of_gt (Nat.two_pow_pos z))⟩
-  left_inv i := by
-    apply Fin.ext
-    have h := natIndex_ofNat z i
-    simpa [Nat.div_eq_of_lt i.isLt] using h
+  invFun l :=
+    ⟨l.natIndex 0, (Nat.div_eq_zero_iff_lt (Nat.two_pow_pos z)).mp (natIndex_div_pow 0 l)⟩
+  left_inv i := Fin.ext (by simpa [Nat.div_eq_of_lt i.isLt] using natIndex_ofNat z i)
   right_inv l := ofNat_natIndex 0 l
 
 theorem SkeletonLeafIndex.perfectEquiv_apply (z : ℕ) (i : Fin (2 ^ z)) :
@@ -185,16 +160,8 @@ theorem SkeletonInternalIndex.natAddr_index_of_isAncestorOf {z : ℕ} (t : ℕ)
   | zero => nomatch a
   | succ z ih =>
     cases a with
-    | ofInternal =>
-      simp only [SkeletonInternalIndex.natAddr]
-      exact (SkeletonLeafIndex.natIndex_div_pow t l).symm
-    | ofLeft a =>
-      cases l with
-      | ofLeft l => exact ih (2 * t) h
-      | ofRight l => exact absurd h (by simp)
-    | ofRight a =>
-      cases l with
-      | ofRight l => exact ih (2 * t + 1) h
-      | ofLeft l => exact absurd h (by simp)
+    | ofInternal => exact (SkeletonLeafIndex.natIndex_div_pow t l).symm
+    | ofLeft a | ofRight a =>
+      cases l <;> first | exact ih _ h | exact h.elim
 
 end BinaryTree

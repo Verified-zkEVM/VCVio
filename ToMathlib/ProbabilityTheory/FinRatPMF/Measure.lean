@@ -103,12 +103,8 @@ private lemma sum_smul_dirac_bind {γ : Type u} [MeasurableSpace β] (l : List (
   induction l with
   | nil => simp
   | cons a l ih =>
-    simp only [List.flatMap_cons, List.map_append, List.sum_append, List.map_cons,
-      List.sum_cons, List.map_map, Function.comp_def, ih]
-    congr 1
-    simp only [toMeasure, NNRat.cast_mul, ENNReal.coe_mul, mul_smul]
-    rw [List.smul_sum]
-    simp [List.map_map, Function.comp_def]
+    rw [List.flatMap_cons, List.map_append, List.sum_append, ih]
+    simp [toMeasure, List.smul_sum, Function.comp_def, mul_smul]
 
 variable [MeasurableSpace β]
 
@@ -118,12 +114,10 @@ theorem toMeasure_bind (p : Raw α) (f : α → Raw β)
     (p >>= f).toMeasure = p.toMeasure.bind fun a ↦ (f a).toMeasure := by
   ext s hs
   have hg : Measurable fun a ↦ (f a).toMeasure s := (Measure.measurable_coe hs).comp hf
-  rw [Measure.bind_apply hs hf.aemeasurable, lintegral_toMeasure p hg]
-  rw [toMeasure, bind_toList, sum_smul_dirac_bind]
+  rw [Measure.bind_apply hs hf.aemeasurable, lintegral_toMeasure p hg, toMeasure, bind_toList,
+    sum_smul_dirac_bind]
   induction p.toList with
   | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, List.sum_cons, add_apply, smul_apply,
-      smul_eq_mul, ih]
+  | cons a l ih => simp only [List.map_cons, List.sum_cons, add_apply, smul_apply, smul_eq_mul, ih]
 
 end FinRatPMF.Raw

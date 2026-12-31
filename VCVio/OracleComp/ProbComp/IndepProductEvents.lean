@@ -34,6 +34,7 @@ coordinate `i` depend on the coordinates before `i`.
 
 ## Main statements
 
+* `AnswerTape.evalDistEq_answerTape_uniformSample`: the tape is a uniform tuple.
 * `AnswerTape.evalDist_answerTape`: the measure of the tape is the product of uniform measures.
 * `AnswerTape.evalDist_answerTape_setOf_forall_mem_le_prod_image`: a coordinatewise event has
   probability at most the product, over the coordinates that `p` uses, of the mass of the
@@ -168,13 +169,17 @@ end Assign
 
 /-- `q` independent uniform draws from `α`, collected as a tuple. -/
 noncomputable def answerTape (α : Type) [SampleableType α] (q : ℕ) : ProbComp (Fin q → α) :=
-  Fin.mOfFn q (fun _ => ($ᵗ α : ProbComp α))
+  ProbComp.sampleIID q ($ᵗ α)
+
+/-- Uniform tapes specialize independent sampling to the uniform sampler. -/
+theorem answerTape_eq_sampleIID (α : Type) [SampleableType α] (q : ℕ) :
+    answerTape α q = ProbComp.sampleIID q ($ᵗ α) := by rw [answerTape]
 
 variable {α : Type} [SampleableType α] {q : ℕ}
 
 /-- A tape of zero draws is the empty tuple. -/
 @[simp] theorem answerTape_zero : answerTape α 0 = pure Fin.elim0 := by
-  simp [answerTape, Fin.mOfFn]
+  simp [answerTape, ProbComp.sampleIID, Fin.mOfFn]
 
 /-- A tape of `n + 1` draws is one draw followed by a tape of `n`. -/
 theorem answerTape_succ (n : ℕ) :
@@ -182,7 +187,23 @@ theorem answerTape_succ (n : ℕ) :
       (do let x ← ($ᵗ α : ProbComp α)
           let rest ← answerTape α n
           return (Fin.cons x rest : Fin (n + 1) → α)) := by
-  simp [answerTape, Fin.mOfFn]
+  simp [answerTape, ProbComp.sampleIID, Fin.mOfFn]
+
+/-- Independent uniform draws give the uniform distribution on words of that length. -/
+theorem evalDistEq_answerTape_uniformSample (α : Type) [SampleableType α] (n : ℕ) :
+    answerTape α n =ᵈ ($ᵗ (Fin n → α) : ProbComp _) := by
+  induction n with
+  | zero =>
+    apply EvalDistEq.of_forall_prEvent_eq
+    intro p
+    have hp : p = fun _ => p Fin.elim0 := funext fun _ => congrArg p (Subsingleton.elim _ _)
+    rw [hp, answerTape_zero]
+    by_cases h : p Fin.elim0 <;> simp [h]
+  | succ n ih =>
+    rw [answerTape_succ]
+    refine (EvalDistEq.bind_right _ fun _ => ih.bind_left _).trans ?_
+    apply SampleableType.evalDistEq_uniformSample_pair_of_bijective (f := fun a t => Fin.cons a t)
+    exact (Fin.consEquiv fun _ : Fin (n + 1) => α).bijective
 
 section Product
 
@@ -191,7 +212,7 @@ variable [MeasurableSpace α]
 /-- The tape denotes the product of `q` copies of the uniform measure. -/
 theorem evalDist_answerTape :
     𝒟[answerTape α q] = Measure.pi (fun _ : Fin q => 𝒟[($ᵗ α : ProbComp α)]) := by
-  rw [answerTape, evalDist_mOfFn]
+  rw [answerTape, ProbComp.sampleIID, evalDist_mOfFn]
 
 /-- A coordinatewise event on the tape has the product of the coordinate masses. -/
 theorem evalDist_answerTape_univPi (S : Fin q → Set α) :

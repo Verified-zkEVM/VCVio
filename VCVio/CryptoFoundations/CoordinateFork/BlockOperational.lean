@@ -142,17 +142,9 @@ theorem expectedDraws_hitSet_le {ι : Type} [DecidableEq ι] {S : ι → Type}
     NegHypergeom.expectedDraws (Fintype.card (S j) - 1) ((hitSet ρ c₀ j).card) (k - 1)
       ≤ ((k - 1 : ℕ) : ℝ≥0∞) * (Fintype.card (S j) : ℝ≥0∞)
           / ((columnCount (fun c => ρ c = true) j c₀ : ℕ) : ℝ≥0∞) := by
-  classical
-  have hpos : 0 < columnCount (fun c => ρ c = true) j c₀ :=
-    Finset.card_pos.mpr ⟨c₀ j, mem_filter_coord_self (accept := fun c => ρ c = true) hacc j⟩
-  have hle : columnCount (fun c => ρ c = true) j c₀ ≤ Fintype.card (S j) := by
-    simpa [columnCount, Finset.card_univ] using
-      Finset.card_le_card (Finset.filter_subset _ (Finset.univ : Finset (S j)))
-  have hcard : (hitSet ρ c₀ j).card = columnCount (fun c => ρ c = true) j c₀ - 1 := by
-    have := card_hitSet_succ hacc j
-    omega
-  rw [hcard]
-  exact NegHypergeom.expectedDraws_resample_le hpos hle
+  have hcard := card_hitSet_succ hacc j
+  rw [Nat.eq_sub_of_add_eq hcard]
+  exact NegHypergeom.expectedDraws_resample_le (by omega) (Finset.card_le_univ _)
 
 /-- **The counting step.** Averaged over the sampled challenge, one coordinate's resampling costs
 at most `k - 1` lookups. Coordinate `i` may range over its own alphabet `S i`. -/
@@ -163,27 +155,12 @@ theorem sum_expectedDraws_le {ι : Type} [DecidableEq ι] [Fintype ι] {S : ι �
         NegHypergeom.expectedDraws (Fintype.card (S j) - 1) ((hitSet ρ c₀ j).card) (k - 1)
       else 0)
       ≤ (k - 1 : ℕ) * Fintype.card ((i : ι) → S i) := by
-  classical
-  have hNne : (Fintype.card (S j) : ℝ≥0∞) ≠ 0 := by simp [Fintype.card_ne_zero]
-  have hNtop : (Fintype.card (S j) : ℝ≥0∞) ≠ ⊤ := by finiteness
-  refine (ENNReal.mul_le_mul_iff_right hNne hNtop).mp ?_
-  calc (Fintype.card (S j) : ℝ≥0∞) * ∑ c₀ : (i : ι) → S i, (if ρ c₀ then
-          NegHypergeom.expectedDraws (Fintype.card (S j) - 1) ((hitSet ρ c₀ j).card) (k - 1)
-        else 0)
-      ≤ (Fintype.card (S j) : ℝ≥0∞) * ∑ c₀ : (i : ι) → S i, (if ρ c₀ then
-          ((k - 1 : ℕ) : ℝ≥0∞) * (Fintype.card (S j) : ℝ≥0∞)
-            / ((columnCount (fun c => ρ c = true) j c₀ : ℕ) : ℝ≥0∞) else 0) := by
-        refine mul_le_mul' le_rfl (Finset.sum_le_sum fun c₀ _ => ?_)
-        by_cases hacc : ρ c₀
-        · rw [ite_eq_left hacc, ite_eq_left hacc]
-          exact expectedDraws_hitSet_le hacc j
-        · rw [ite_eq_right hacc, ite_eq_right hacc]
-    _ ≤ ((k - 1 : ℕ) : ℝ≥0∞) * (Fintype.card (S j) : ℝ≥0∞) *
-          (Fintype.card ((i : ι) → S i) : ℝ≥0∞) :=
-        CoordinateWise.card_mul_sum_div_columnCount_le_card j _
-    _ = (Fintype.card (S j) : ℝ≥0∞) *
-          (((k - 1 : ℕ) : ℝ≥0∞) * (Fintype.card ((i : ι) → S i) : ℝ≥0∞)) := by
-        ring
+  refine (ENNReal.mul_le_mul_iff_right (a := Fintype.card (S j)) (by simp) (by simp)).mp ?_
+  refine (mul_le_mul' le_rfl (Finset.sum_le_sum fun c₀ _ => ?_)).trans
+    ((CoordinateWise.card_mul_sum_div_columnCount_le_card (accept := fun c => ρ c = true) j
+      (((k - 1 : ℕ) : ℝ≥0∞) * Fintype.card (S j))).trans_eq (by ring))
+  split_ifs with hacc
+  exacts [expectedDraws_hitSet_le hacc j, le_rfl]
 
 variable {ι : Type} [DecidableEq ι] [Fintype ι] [FinEnum ι] {S : ι → Type}
   [∀ j, DecidableEq (S j)] [∀ j, FinEnum (S j)]
@@ -228,41 +205,33 @@ theorem mem_support_blockDraws (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ
     d j ∈ support (blockDraws k ρ c₀ j) :=
   FinEnum.mem_support_mPi _ d hd j
 
-/-- The loop collects as many accepted neighbours as it was asked for, or as many as the
-coordinate had. -/
-theorem card_blockCollected [∀ j, Fintype (S j)]
-    (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀))) (j : ι) :
-    (blockCollected ρ d j).card = min (k j - 1) ((hitSet ρ c₀ j).card) := by
-  classical
-  have hj := mem_support_blockDraws hd j
-  have hnodup : (d j).Nodup :=
-    nodup_of_mem_support_drawUntil _ _ _ _ rfl (nodup_neighbourPool c₀ j) _ hj
-  have hcount := countP_of_mem_support_drawUntil ρ (neighbourPool c₀ j).length (k j - 1) _ rfl _ hj
-  rw [blockCollected, List.toFinset_card_of_nodup (hnodup.filter _), ← List.countP_eq_length_filter,
-    hcount, countP_neighbourPool]
-
 omit [Fintype ι] in
 /-- The number of accepted neighbours a run drew at coordinate `j`. -/
 theorem length_filter_of_mem_support_blockDraws [∀ j, Fintype (S j)]
     (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀))) (j : ι) :
     ((d j).filter ρ).length = min (k j - 1) ((hitSet ρ c₀ j).card) := by
   rw [← List.countP_eq_length_filter, ← countP_neighbourPool]
-  exact countP_of_mem_support_drawUntil ρ (neighbourPool c₀ j).length (k j - 1) _ rfl _
-    (mem_support_blockDraws hd j)
+  exact countP_of_mem_support_drawUntil _ _ _ _ rfl _ (mem_support_blockDraws hd j)
+
+/-- The loop collects as many accepted neighbours as it was asked for, or as many as the
+coordinate had. -/
+theorem card_blockCollected [∀ j, Fintype (S j)]
+    (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀))) (j : ι) :
+    (blockCollected ρ d j).card = min (k j - 1) ((hitSet ρ c₀ j).card) := by
+  have hnodup : (d j).Nodup := nodup_of_mem_support_drawUntil _ _ _ _ rfl
+    (nodup_neighbourPool c₀ j) _ (mem_support_blockDraws hd j)
+  rw [blockCollected, List.toFinset_card_of_nodup (hnodup.filter _),
+    length_filter_of_mem_support_blockDraws hd j]
 
 theorem mem_neighbourPool_of_mem_blockCollected (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀)))
-    {j : ι} {y : (i : ι) → S i} (hy : y ∈ blockCollected ρ d j) : y ∈ neighbourPool c₀ j := by
-  classical
-  rw [blockCollected, List.mem_toFinset, List.mem_filter] at hy
-  exact mem_of_mem_support_drawUntil _ (neighbourPool c₀ j).length (k j - 1) _ rfl _
-    (mem_support_blockDraws hd j) y hy.1
+    {j : ι} {y : (i : ι) → S i} (hy : y ∈ blockCollected ρ d j) : y ∈ neighbourPool c₀ j :=
+  mem_of_mem_support_drawUntil _ _ _ _ rfl _ (mem_support_blockDraws hd j) y
+    (List.mem_of_mem_filter (List.mem_toFinset.mp hy))
 
 omit [DecidableEq ι] [FinEnum ι] [∀ j, FinEnum (S j)] in
 theorem accept_of_mem_blockCollected {j : ι} {y : (i : ι) → S i}
-    (hy : y ∈ blockCollected ρ d j) : ρ y = true := by
-  classical
-  rw [blockCollected, List.mem_toFinset, List.mem_filter] at hy
-  simpa using hy.2
+    (hy : y ∈ blockCollected ρ d j) : ρ y = true :=
+  List.of_mem_filter (List.mem_toFinset.mp hy)
 
 /-! ## Success and output -/
 
@@ -284,46 +253,29 @@ exhaustion. -/
 theorem forall_length_filter_blockDraws_iff [∀ j, Fintype (S j)] (hacc : ρ c₀ = true)
     (hd : d ∈ support (FinEnum.mPi (blockDraws k ρ c₀))) :
     (∀ j, ((d j).filter ρ).length = k j - 1) ↔ c₀ ∈ blockGoodSet k ρ := by
-  rw [mem_blockGoodSet]
-  refine ⟨fun h => ⟨hacc, fun j => ?_⟩, fun h j => ?_⟩
-  · have h1 := h j
-    rw [length_filter_of_mem_support_blockDraws hd j] at h1
-    have h2 := card_hitSet_succ hacc j
-    omega
-  · have h1 := h.2 j
-    rw [length_filter_of_mem_support_blockDraws hd j]
-    have h2 := card_hitSet_succ hacc j
-    omega
+  simp [mem_blockGoodSet, hacc, length_filter_of_mem_support_blockDraws hd,
+    ← card_hitSet_succ hacc]
 
 /-- **The output guarantee.** A successful run returns a block star of challenges the table
 accepts. -/
 theorem blockForkOpAt_success {X : Finset ((i : ι) → S i)} {cost : ℕ}
     (h : (some X, cost) ∈ support (blockForkOpAt k ρ c₀)) :
     IsBlockSpecialSound k X ∧ ∀ c ∈ X, ρ c = true := by
-  classical
   rw [blockForkOpAt] at h
-  by_cases hacc : ρ c₀ = true
-  · rw [ite_eq_left hacc, mem_support_bind_iff] at h
-    obtain ⟨d, hd, h⟩ := h
-    by_cases hcond : ∀ j, ((d j).filter ρ).length = k j - 1
-    · rw [ite_eq_left hcond] at h
-      obtain rfl : X = neighbourFamily c₀ (blockCollected ρ d) := by
-        simp only [support_pure, Set.mem_singleton_iff, Prod.mk.injEq,
-          Option.some.injEq] at h
-        exact h.1
-      have hcard : ∀ j, (blockCollected ρ d j).card = k j - 1 := fun j => by
-        rw [card_blockCollected hd j, ← length_filter_of_mem_support_blockDraws hd j, hcond j]
-      refine ⟨isBlockSpecialSound_neighbourFamily ?_ hcard, ?_⟩
-      · intro j y hy
-        exact differsOnlyAt_of_mem_neighbourPool (mem_neighbourPool_of_mem_blockCollected hd hy)
-      · intro c hc
-        rcases mem_neighbourFamily.mp hc with rfl | ⟨j, hj⟩
-        · exact hacc
-        · exact accept_of_mem_blockCollected hj
-    · rw [ite_eq_right hcond] at h
-      simp at h
-  · rw [ite_eq_right hacc] at h
-    simp at h
+  split_ifs at h with hacc
+  · obtain ⟨d, hd, h⟩ := (mem_support_bind_iff _ _ _).mp h
+    dsimp only at h
+    split_ifs at h with hcond
+    · simp only [support_pure, Set.mem_singleton_iff, Prod.mk.injEq, Option.some.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      refine ⟨isBlockSpecialSound_neighbourFamily (fun j y hy =>
+        differsOnlyAt_of_mem_neighbourPool (mem_neighbourPool_of_mem_blockCollected hd hy))
+          fun j => ?_, fun c hc => ?_⟩
+      · rw [card_blockCollected hd j, ← length_filter_of_mem_support_blockDraws hd j, hcond j]
+      · rcases mem_neighbourFamily.mp hc with rfl | ⟨j, hj⟩
+        exacts [hacc, accept_of_mem_blockCollected hj]
+    · simp at h
+  · simp at h
 
 theorem blockForkOp_success [SampleableType ((i : ι) → S i)] {X : Finset ((i : ι) → S i)}
     {cost : ℕ} (h : (some X, cost) ∈ support (blockForkOp k ρ)) :
@@ -339,42 +291,26 @@ challenge is good. Which neighbours the resampling happened to draw does not mat
 theorem prEvent_isSome_blockForkOpAt [∀ j, Fintype (S j)] (k : ι → ℕ) (ρ : ((i : ι) → S i) → Bool)
     (c₀ : (i : ι) → S i) :
     Pr{let r ← blockForkOpAt k ρ c₀}[r.1.isSome] = if c₀ ∈ blockGoodSet k ρ then 1 else 0 := by
-  classical
-  by_cases hacc : ρ c₀ = true
-  · rw [blockForkOpAt, ite_eq_left hacc]
-    by_cases hgood : c₀ ∈ blockGoodSet k ρ
-    · refine (prEvent_eq_one_of_forall_mem_support _ _ fun r hr => ?_).trans
-        (ite_eq_left hgood).symm
-      rw [mem_support_bind_iff] at hr
-      obtain ⟨d, hd, hr⟩ := hr
-      rw [ite_eq_left ((forall_length_filter_blockDraws_iff hacc hd).mpr hgood)] at hr
-      simp only [support_pure, Set.mem_singleton_iff] at hr
-      subst hr
-      simp
-    · refine (prEvent_eq_zero_of_forall_mem_support _ _ fun r hr => ?_).trans
-        (ite_eq_right hgood).symm
-      rw [mem_support_bind_iff] at hr
-      obtain ⟨d, hd, hr⟩ := hr
-      rw [ite_eq_right fun hc => hgood ((forall_length_filter_blockDraws_iff hacc hd).mp hc)] at hr
-      simp only [support_pure, Set.mem_singleton_iff] at hr
-      subst hr
-      simp
-  · have hgood : c₀ ∉ blockGoodSet k ρ := by simp [mem_blockGoodSet, hacc]
-    rw [blockForkOpAt, ite_eq_right hacc, ite_eq_right hgood]
-    simp
+  have h r (hr : r ∈ support (blockForkOpAt k ρ c₀)) : r.1.isSome ↔ c₀ ∈ blockGoodSet k ρ := by
+    rw [blockForkOpAt] at hr
+    split_ifs at hr with hacc
+    · obtain ⟨d, hd, hr⟩ := (mem_support_bind_iff _ _ _).mp hr
+      rw [← forall_length_filter_blockDraws_iff hacc hd]
+      dsimp only at hr
+      split_ifs at hr with hcond <;> simp_all
+    · simp_all [mem_blockGoodSet]
+  split_ifs with hgood
+  · exact prEvent_eq_one_of_forall_mem_support _ _ fun r hr => (h r hr).2 hgood
+  · exact prEvent_eq_zero_of_forall_mem_support _ _ fun r hr => mt (h r hr).1 hgood
 
 /-- **The success probability.** The loop succeeds exactly as often as the challenge is good. -/
 theorem prEvent_isSome_blockForkOp [∀ j, Fintype (S j)] [SampleableType ((i : ι) → S i)] (k : ι → ℕ)
     (ρ : ((i : ι) → S i) → Bool) :
     Pr{let r ← blockForkOp k ρ}[r.1.isSome]
       = ((blockGoodSet k ρ).card : ℝ≥0∞) / Fintype.card ((i : ι) → S i) := by
-  classical
-  let _ : MeasurableSpace ((i : ι) → S i) := ⊤
-  let _ : MeasurableSingletonClass ((i : ι) → S i) := ⟨fun _ => trivial⟩
-  rw [blockForkOp, prEvent_bind_eq_lintegral_of_discrete,
-    SampleableType.evalDist_uniformSample, lintegral_uniformOn_univ]
-  simp only [prEvent_isSome_blockForkOpAt]
-  rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_one]
+  rw [blockForkOp, prEvent_bind_eq_sum_fintype]
+  simp only [SampleableType.prEvent_uniformSample_eq_singleton, prEvent_isSome_blockForkOpAt]
+  simp [div_eq_mul_inv]
 
 /-! ## The expected number of lookups -/
 
@@ -387,42 +323,25 @@ theorem lintegral_cost_blockForkOpAt [∀ j, Fintype (S j)] (k : ι → ℕ) (ρ
           1 + ∑ j, NegHypergeom.expectedDraws (Fintype.card (S j) - 1) ((hitSet ρ c₀ j).card)
             (k j - 1)
         else 1 := by
-  classical
   -- The statement observes only the counter; the draws are integrated with discrete lists.
   let _ : MeasurableSpace (List ((i : ι) → S i)) := ⊤
-  have _ : DiscreteMeasurableSpace (List ((i : ι) → S i)) := ⟨fun _ => trivial⟩
-  rw [blockForkOpAt]
-  by_cases hacc : ρ c₀ = true
-  · rw [ite_eq_left hacc, ite_eq_left hacc, map_bind,
-      lintegral_evalDist_bind_of_discrete _ _ Measurable.of_discrete]
-    have hinner : ∀ d : ι → List ((i : ι) → S i),
-        ∫⁻ n, (n : ℝ≥0∞) ∂𝒟[Prod.snd <$>
-            (if ∀ j, ((d j).filter ρ).length = k j - 1 then
-                (pure (some (neighbourFamily c₀ (blockCollected ρ d)),
-                    1 + ∑ j, (d j).length) :
-                  ProbComp (Option (Finset ((i : ι) → S i)) × ℕ))
-              else pure (none, 1 + ∑ j, (d j).length))]
-          = 1 + ∑ j, ((d j).length : ℝ≥0∞) := by
-      intro d
-      rw [apply_ite (fun x => Prod.snd <$> x), map_pure, map_pure, ite_self, evalDist_pure,
-        lintegral_dirac]
-      push_cast
-      rfl
-    simp only [hinner]
-    rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
-      lintegral_finsetSum _ fun _ _ => Measurable.of_discrete]
-    refine congrArg (1 + ·) (Finset.sum_congr rfl fun j _ => ?_)
-    rw [FinEnum.lintegral_evalDist_mPi_coord (blockDraws k ρ c₀)
-        (fun i => (isProbabilityMeasure_evalDist_drawUntil _ _ _ _ rfl).measure_univ) j
-        (fun d => (d.length : ℝ≥0∞)) Measurable.of_discrete,
-      ← lintegral_evalDist_map (blockDraws k ρ c₀ j) (f := List.length)
-        (g := fun n : ℕ => (n : ℝ≥0∞)) Measurable.of_discrete Measurable.of_discrete,
-      blockDraws, lintegral_evalDist_length_drawUntil _ (neighbourPool c₀ j).length _ _ rfl,
-      length_neighbourPool, countP_neighbourPool]
-  · rw [ite_eq_right hacc, ite_eq_right hacc]
-    rw [map_pure, evalDist_pure, lintegral_dirac]
+  have hsnd : Prod.snd <$> blockForkOpAt k ρ c₀ = if ρ c₀ = true then
+      (fun d => 1 + ∑ j, (d j).length) <$> FinEnum.mPi (blockDraws k ρ c₀) else pure 1 := by
+    simp only [blockForkOpAt, apply_ite (Prod.snd <$> ·), map_bind, map_pure, ite_self,
+      bind_pure_comp]
+  rw [hsnd]
+  split_ifs
+  · rw [lintegral_evalDist_map_of_discrete]
     push_cast
-    ring
+    rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
+      lintegral_finsetSum _ fun _ _ => .of_discrete]
+    refine congrArg (1 + ·) (Finset.sum_congr rfl fun j _ => ?_)
+    rw [FinEnum.lintegral_evalDist_mPi_coord _ (fun _ => measure_univ) j
+        (fun l : List ((i : ι) → S i) => (l.length : ℝ≥0∞)) .of_discrete,
+      ← lintegral_evalDist_map_of_discrete _ List.length fun n : ℕ => (n : ℝ≥0∞),
+      blockDraws, lintegral_evalDist_length_drawUntil _ _ _ _ rfl, length_neighbourPool,
+      countP_neighbourPool]
+  · simp
 
 /-- **The expected-query clause.** The loop looks at one table entry for the sampled challenge and,
 on average, at most `k j - 1` further entries at coordinate `j`. -/
@@ -430,41 +349,19 @@ theorem lintegral_cost_blockForkOp_le [SampleableType ((i : ι) → S i)]
     (k : ι → ℕ) (ρ : ((i : ι) → S i) → Bool) :
     ∫⁻ n, (n : ℝ≥0∞) ∂𝒟[Prod.snd <$> blockForkOp k ρ]
       ≤ 1 + ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) := by
-  have : ∀ j, Nonempty (S j) := fun j => ⟨(Classical.arbitrary ((i : ι) → S i)) j⟩
-  classical
+  have : ∀ j, Nonempty (S j) := Classical.nonempty_pi.mp inferInstance
   let _ : MeasurableSpace ((i : ι) → S i) := ⊤
-  let _ : MeasurableSingletonClass ((i : ι) → S i) := ⟨fun _ => trivial⟩
-  have hCne : (Fintype.card ((i : ι) → S i) : ℝ≥0∞) ≠ 0 := by
-    exact_mod_cast Fintype.card_ne_zero
-  have hCtop : (Fintype.card ((i : ι) → S i) : ℝ≥0∞) ≠ ⊤ := by finiteness
-  have hsplit : ∀ c₀ : (i : ι) → S i,
-      (if ρ c₀ = true then
-          1 + ∑ j, NegHypergeom.expectedDraws (Fintype.card (S j) - 1) ((hitSet ρ c₀ j).card)
-            (k j - 1)
-        else 1)
-        = 1 + ∑ j, (if ρ c₀ = true then
-            NegHypergeom.expectedDraws (Fintype.card (S j) - 1) ((hitSet ρ c₀ j).card) (k j - 1)
-          else 0) := by
-    intro c₀
-    by_cases hacc : ρ c₀ = true <;> simp [hacc]
   rw [blockForkOp, map_bind, lintegral_evalDist_bind_of_discrete _ _ Measurable.of_discrete,
     SampleableType.evalDist_uniformSample, lintegral_uniformOn_univ]
-  simp only [lintegral_cost_blockForkOpAt, hsplit]
-  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one,
-    Finset.sum_comm, div_eq_mul_inv, mul_comm]
-  calc (Fintype.card ((i : ι) → S i) : ℝ≥0∞)⁻¹ *
-        ((Fintype.card ((i : ι) → S i) : ℝ≥0∞) + ∑ j : ι, ∑ c₀ : (i : ι) → S i,
-          (if ρ c₀ = true then NegHypergeom.expectedDraws (Fintype.card (S j) - 1)
-            ((hitSet ρ c₀ j).card) (k j - 1) else 0))
-      ≤ (Fintype.card ((i : ι) → S i) : ℝ≥0∞)⁻¹ *
-          ((Fintype.card ((i : ι) → S i) : ℝ≥0∞)
-            + ∑ j : ι, (((k j - 1 : ℕ) : ℝ≥0∞) *
-              (Fintype.card ((i : ι) → S i) : ℝ≥0∞))) :=
-        mul_le_mul' le_rfl
-          (add_le_add le_rfl (Finset.sum_le_sum fun j _ => sum_expectedDraws_le (k j) ρ j))
-    _ = 1 + ∑ j, ((k j - 1 : ℕ) : ℝ≥0∞) := by
-        rw [← Finset.sum_mul, mul_add, ENNReal.inv_mul_cancel hCne hCtop, ← mul_assoc,
-          mul_comm _ (∑ j, ((k j - 1 : ℕ) : ℝ≥0∞)), mul_assoc,
-          ENNReal.inv_mul_cancel hCne hCtop, mul_one]
+  have hsplit (c₀ : (i : ι) → S i) :
+      ∫⁻ n, (n : ℝ≥0∞) ∂𝒟[Prod.snd <$> blockForkOpAt k ρ c₀] = 1 + ∑ j, if ρ c₀ then
+        NegHypergeom.expectedDraws (Fintype.card (S j) - 1) ((hitSet ρ c₀ j).card) (k j - 1)
+      else 0 := by
+    rw [lintegral_cost_blockForkOpAt]
+    split_ifs <;> simp
+  simp only [hsplit]
+  refine ENNReal.div_le_of_le_mul ?_
+  rw [Finset.sum_add_distrib, Finset.sum_comm, add_mul, Finset.sum_mul]
+  exact add_le_add (by simp) (Finset.sum_le_sum fun j _ => sum_expectedDraws_le (k j) ρ j)
 
 end OracleComp

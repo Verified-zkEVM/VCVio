@@ -121,7 +121,8 @@ theorem dlog11_pairing_bound :
     (by simpa only [LinearMap.mul_apply', one_mul] using (one_ne_zero : (1 : K) ≠ 0))
     _ 1 ?_).trans
   · norm_num [ZMod.card, Nat.choose]
-  · exact ⟨by decide, fun _ => trivial⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨by decide, fun _ => trivial⟩
 
 /-- The concrete adversary's good reduction spends at most seven group operations. -/
 theorem scaledSignature_goodProgram_budget :

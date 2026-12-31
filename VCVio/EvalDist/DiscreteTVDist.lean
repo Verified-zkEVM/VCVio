@@ -77,8 +77,7 @@ variable [EvalDistSemantics m]
 /-- When the measurable space on `α` is discrete, `discreteTVDist` equals `measureTVDist`. -/
 theorem eq_measureTVDist [MeasurableSpace α] [DiscreteMeasurableSpace α] (mx my : m α) :
     discreteTVDist mx my = measureTVDist mx my := by
-  have h : ‹MeasurableSpace α› = ⊤ := top_unique fun _ _ => MeasurableSet.of_discrete
-  cases h
+  obtain rfl : ‹MeasurableSpace α› = ⊤ := top_unique fun _ _ => .of_discrete
   rfl
 
 @[simp]
@@ -142,9 +141,7 @@ discrete σ-algebra on `β`. -/
 theorem ofReal_discreteTVDist_eq (p q : m β) :
     ENNReal.ofReal (discreteTVDist p q) = (letI : MeasurableSpace β := ⊤; measureETVDist p q) := by
   let : MeasurableSpace β := ⊤
-  unfold discreteTVDist measureTVDist
-  exact ENNReal.ofReal_toReal (Measure.statEDist_ne_top _ _
-    (EvalDistSemantics.apply_univ_le_one _) (EvalDistSemantics.apply_univ_le_one _))
+  exact ENNReal.ofReal_toReal (measureETVDist_ne_top p q)
 
 variable [Monad m] [LawfulMonad m] [LawfulEvalDistSemantics m]
 
@@ -152,9 +149,7 @@ variable [Monad m] [LawfulMonad m] [LawfulEvalDistSemantics m]
 theorem discreteTVDist.eq_zero_of_evalDistEq {mx my : m β} (h : mx =ᵈ my) :
     discreteTVDist mx my = 0 := by
   let : MeasurableSpace β := ⊤
-  unfold discreteTVDist measureTVDist
-  rw [h.evalDist_eq]
-  exact Measure.statDist_self _
+  exact (measureTVDist_eq_zero_iff mx my).mpr h.evalDist_eq
 
 /-- **Probability transfer across total variation.** For any event `p`, its probability under
 `mx` is at most its probability under `my` plus `discreteTVDist mx my`. -/
@@ -163,12 +158,8 @@ theorem prEvent_le_prEvent_add_ofReal_discreteTVDist (mx my : m β)
     Pr{let x ← mx}[p x] ≤ Pr{let x ← my}[p x] + ENNReal.ofReal (discreteTVDist mx my) := by
   let : MeasurableSpace β := ⊤
   rw [prEvent_eq_evalDist mx p measurable_from_top, prEvent_eq_evalDist my p measurable_from_top,
-    discreteTVDist, measureTVDist, Measure.statDist, ENNReal.ofReal_toReal
-      (Measure.statEDist_ne_top _ _ (EvalDistSemantics.apply_univ_le_one _)
-        (EvalDistSemantics.apply_univ_le_one _))]
-  calc 𝒟[mx] {x | p x} ≤ 𝒟[my] {x | p x} + (𝒟[mx] {x | p x} - 𝒟[my] {x | p x}) := le_add_tsub
-    _ ≤ _ := by
-      gcongr; exact le_self_add.trans (measure_absDiff_apply_le_measureETVDist mx my trivial)
+    ofReal_discreteTVDist_eq]
+  exact (ENNReal.absDiff_le_iff.1 (measure_absDiff_apply_le_measureETVDist mx my trivial)).1
 
 /-- If `discreteTVDist mx my ≤ d` and an event has probability at most `ε` under `my`, then it has
 probability at most `ε + d` under `mx`. -/
@@ -176,8 +167,7 @@ theorem prEvent_le_of_discreteTVDist_le (mx my : m β) (p : β → Prop)
     {d : ℝ} {ε : ℝ≥0∞} (hTV : discreteTVDist mx my ≤ d)
     (hEvent : Pr{let x ← my}[p x] ≤ ε) :
     Pr{let x ← mx}[p x] ≤ ε + ENNReal.ofReal d :=
-  (prEvent_le_prEvent_add_ofReal_discreteTVDist mx my p).trans
-    (add_le_add hEvent (ENNReal.ofReal_le_ofReal hTV))
+  (prEvent_le_prEvent_add_ofReal_discreteTVDist mx my p).trans (by gcongr)
 
 /-- If `discreteTVDist mx my ≤ δ` and an event has probability at least `1 - ε` under `mx`, then
 it has probability at least `1 - (ε + δ)` under `my`. This transfers a completeness bound. The
@@ -187,10 +177,7 @@ theorem one_sub_le_prEvent_of_discreteTVDist_le (mx my : m β) (p : β → Prop)
     {ε δ : ℝ≥0} (hTV : discreteTVDist mx my ≤ (δ : ℝ))
     (hEvent : 1 - (ε : ℝ≥0∞) ≤ Pr{let x ← mx}[p x]) :
     1 - ((ε + δ : ℝ≥0) : ℝ≥0∞) ≤ Pr{let x ← my}[p x] := by
-  have h := hEvent.trans ((prEvent_le_prEvent_add_ofReal_discreteTVDist mx my p).trans
-    (add_le_add le_rfl (ENNReal.ofReal_le_ofReal hTV)))
-  rw [ENNReal.ofReal_coe_nnreal] at h
-  rw [ENNReal.coe_add, ← tsub_tsub]
-  exact tsub_le_iff_right.mpr h
+  rw [ENNReal.coe_add, ← tsub_tsub, tsub_le_iff_right, ← ENNReal.ofReal_coe_nnreal (p := δ)]
+  exact hEvent.trans (prEvent_le_of_discreteTVDist_le mx my p hTV le_rfl)
 
 end eventTransfer

@@ -50,10 +50,8 @@ theorem simulateQ_provenanceGame [DecidableEq Label] (decode : C → G)
     (p : OracleComp (plainSpec (fun _ : Unit => G) (CoinQuery Label)
       (CoinReply (fun _ => Unit))) ι) (st : State Label (Receipt n Label C)) :
     Prod.map id (mapState Prod.snd) <$> (simulateQ (provenanceGame n decode sample) p).run st =ᵈ
-      (simulateQ (gameWithCoins decode sample) p).run (mapState Prod.snd st) := by
-  apply simulateQ_gameWithCoins_mapState
-  intro l
-  simp [provenanceSample]
+      (simulateQ (gameWithCoins decode sample) p).run (mapState Prod.snd st) :=
+  simulateQ_gameWithCoins_mapState _ _ _ _ (fun l => by simp [provenanceSample]) p st
 
 /-- Perfect simulation may retain the entire provenance log: only the sampled row values
 are interpreted, while every fixed-input slot and hash label remains unchanged. -/
@@ -144,9 +142,7 @@ theorem merge_duplicate [Semiring F] [DecidableEq ι] (i : ι) :
 
 /-- Distinct origins remain different even when their visible group values are equal. -/
 theorem merge_pair_ne [Semiring F] [Nontrivial F] [DecidableEq ι] (i j : ι) (h : i ≠ j) :
-    merge (F := F) [i, j] [1, 0] ≠ merge [i, j] [0, 1] := by
-  intro heq
-  have hi := congrFun heq i
-  simp [merge, transport, evaluate, List.mapIdx_cons, List.mapIdx_nil, h] at hi
+    merge (F := F) [i, j] [1, 0] ≠ merge [i, j] [0, 1] := fun heq => by
+  simpa [merge, transport, evaluate, List.mapIdx_cons, List.mapIdx_nil, h] using congrFun heq i
 
 end GroupModel.HashToGroup

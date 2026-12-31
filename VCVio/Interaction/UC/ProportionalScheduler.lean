@@ -184,7 +184,7 @@ theorem prEvent_binary (left right : ℕ+) (choice : ULift Bool) :
           fun index => ULift.up (decide (index.val < left.val)) = ULift.up true) =
         (Finset.univ.filter fun index => index.val < left.val) := by
       ext index
-      simp
+      simp only [Finset.mem_filter_univ, ULift.up_inj, decide_eq_true_eq]
     rw [hevent]
     rw [card_filter_fin_lt left.val (left + right).val (by simp)]
     simp

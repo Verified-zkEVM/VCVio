@@ -9,6 +9,7 @@ module
 
 public import VCVioFrontierExamples.OneTimePad.Words
 public import VCVioFrontier.OracleComp.Realization
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
 import PolyFunFrontier.IPFunctor.Scoped.PolyTime
 import CslibFrontier.Tactic.PPT
 
@@ -93,7 +94,7 @@ theorem WordMachine.agrees {α : Type} {input : α ↪ List Bool} {p}
     M.output a = Cslib.ProbComp.eval (simulateQ fairBits (p a)) := by
   unfold WordMachine.output MachineRealization.output simulateQ
   have h := M.encoded_law a
-  simp only [encBits, Function.Embedding.coe_refl, PMF.map_id] at h
+  simp only [coe_encBits, PMF.map_id] at h
   exact h
 
 /-- The output at the same clock at which the machine halts has the source program's law. -/
@@ -106,7 +107,7 @@ theorem WordMachine.output_law {α : Type} {input : α ↪ List Bool} {p}
   dsimp only
   rw [M.output_measure a words, evalDist_eq_toMeasure, Cslib.ProbComp.eval_map]
   have h := (evalDist_fairBits (p a)).symm
-  simp only [encBits, Function.Embedding.coe_refl, PMF.map_id, simulateQ] at h ⊢
+  simp only [coe_encBits, PMF.map_id, simulateQ] at h ⊢
   exact h
 
 /-- A fixed fair-coin machine realizing encryption at every message width. -/
@@ -119,7 +120,7 @@ noncomputable def roundTripMachine : WordMachine encBits roundTripWord :=
 
 /-- A machine for encryption and decryption with an externally supplied key and data word. -/
 noncomputable def xorMachine :
-    WordMachine (encPair encBits encBits)
+    WordMachine (encProd encBits encBits)
       (fun p : List Bool × List Bool => pure (p.1.zipWith Bool.xor p.2)) :=
   .ofIsPPTOn (by
     simp only [FreeM.liftM_pure]
