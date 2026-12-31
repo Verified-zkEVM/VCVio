@@ -43,26 +43,8 @@ variable [DecidableEq ι]
 the unused queues in its final state. -/
 theorem run_seededOracle_eq_runOr (x : OracleComp spec α) (seed : QuerySeed spec) :
     (simulateQ spec.seededOracle x).run seed =
-      PFunctor.Supply.runOr (P := spec.toPFunctor) x seed := by
-  induction x using OracleComp.inductionOn generalizing seed with
-  | pure a => rfl
-  | query_bind t next ih =>
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query, OracleQuery.input_query,
-      id_map]
-    rw [seededOracle.run_bind_query_eq_pop t next]
-    change _ = PFunctor.Supply.runOr (PFunctor.FreeM.liftBind (P := spec.toPFunctor) t next) seed
-    cases h : seed t with
-    | nil =>
-      rw [PFunctor.Supply.runOr_liftBind_of_nil (P := spec.toPFunctor) next
-        (a := t) (s := seed) h]
-      simp only [QuerySeed.pop, h]
-      exact congrArg (PFunctor.FreeM.liftBind (P := spec.toPFunctor) t)
-        (funext fun b => ih b seed)
-    | cons b bs =>
-      rw [PFunctor.Supply.runOr_liftBind_of_cons (P := spec.toPFunctor) next
-        (a := t) (s := seed) h]
-      simp only [QuerySeed.pop, h]
-      exact ih b _
+      PFunctor.Supply.runOr (P := spec.toPFunctor) x seed :=
+  seededOracle.run_simulateQ_seededOracle x seed
 
 variable [∀ t, DecidableEq (spec.Range t)]
 
@@ -88,14 +70,9 @@ entire log, so the selected occurrence has the same index in both logs. -/
 theorem loggedFork_eq_forkByTrace (x : OracleComp spec α) (qb : ι → ℕ) (a : ι)
     (choose : α → Option (Fin (qb a + 1))) :
     loggedFork x qb a choose = PFunctor.FreeM.forkByTrace x choose a Fin.val := by
-  have hr (s : spec.toPFunctor.Supply) :
-      (simulateQ spec.seededOracle (PFunctor.FreeM.recordRun x)).run' s =
-        PFunctor.FreeM.map Prod.fst (PFunctor.Supply.runOr (PFunctor.FreeM.recordRun x) s) :=
-    congrArg (PFunctor.FreeM.map Prod.fst) (run_seededOracle_eq_runOr
-      (spec := spec) (PFunctor.FreeM.recordRun x) s)
   unfold loggedFork
   rw [map_withQueryLog_eq_recordRun x]
-  simp only [hr]
+  simp only [seededOracle.run'_simulateQ_seededOracle]
   unfold PFunctor.FreeM.forkByTrace
   refine congrArg (PFunctor.FreeM.bind (PFunctor.FreeM.recordRun x)) (funext fun r => ?_)
   cases choose r.1 with
