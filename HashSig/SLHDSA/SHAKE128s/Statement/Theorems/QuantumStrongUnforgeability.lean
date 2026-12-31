@@ -177,10 +177,10 @@ theorem slhDsa_qrom_sufCma_27 {B : ℕ} {E : QReg}
   calc
     _ ≤ ((3 / 2 / 2 ^ 15 + 1 / 2 ^ 15 : ℝ≥0∞) ^ (2 : ℕ)) +
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
-      refine add_le_add (pow_le_pow_left' (add_le_add ?_ direct) 2) le_rfl
+      refine add_le_add (pow_le_pow_left (add_le_add ?_ direct) 2) le_rfl
       refine (ENNReal.rpow_le_rpow ?_ (by norm_num : (0 : ℝ) ≤ 2⁻¹)).trans residual
       exact add_le_add (add_le_add (add_le_add coverage
-        (pow_le_pow_left' (add_le_add verifier direct) 2)) le_rfl) aliases
+        (pow_le_pow_left (add_le_add verifier direct) 2)) le_rfl) aliases
     _ < _ := by
       apply (ENNReal.toReal_lt_toReal (by finiteness) (by finiteness)).mp
       repeat first

@@ -481,8 +481,7 @@ theorem map_run_simulateQ_evalDistEq_of_eq_until_stopped
     by_cases hs : stopped s
     · exact (map_run_simulateQ_evalDistEq_pure_of_stopped impl₁ stopped obs h₁ _ hs).trans
         (map_run_simulateQ_evalDistEq_pure_of_stopped impl₂ stopped obs h₂ _ hs).symm
-    · simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind, map_bind, hagree t s hs]
+    · simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, map_bind, hagree t s hs]
       exact EvalDistEq.bind_right _ fun p => ih p.1 p.2
 
 end OracleComp

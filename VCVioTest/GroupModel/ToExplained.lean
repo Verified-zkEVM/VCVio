@@ -189,6 +189,6 @@ private theorem combine_roundTrip :
   · decide +kernel
   · decide +kernel
   · decide +kernel
-  · exact toExplained_ofExplained_run _ _ _ (fun _ _ => rfl) _ _ _
+  · with_reducible_and_instances exact toExplained_ofExplained_run _ _ _ (fun _ _ => rfl) _ _ _
 
 end GroupModelTest

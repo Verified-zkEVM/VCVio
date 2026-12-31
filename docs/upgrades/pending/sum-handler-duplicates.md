@@ -1,8 +1,10 @@
-# Removed duplicates of the sum-handler lifting lemmas
+# Lifting with a sum of handlers
 
-Three lemmas about running a lifted computation under a sum of handlers had the same statement as
-another lemma, and are removed:
+For `p : OracleComp (a + b) α`, the general lemmas also apply when the target is
+`(a + b) + c`. Replace each call as follows.
 
-- For `OracleComp.simulateQ_add_liftComp_sum_left`, use `QueryImpl.simulateQ_add_liftComp_left`.
-- For `OracleComp.simulateQ_add_liftM_sum_left`, use `QueryImpl.simulateQ_add_liftM_left`.
-- For `OracleComp.liftComp_eq_liftM_add_add`, use `OracleComp.liftComp_eq_liftM`.
+| Old call | New call |
+|---|---|
+| `OracleComp.simulateQ_add_liftComp_sum_left hab hc p` | `QueryImpl.simulateQ_add_liftComp_left hab hc p` |
+| `OracleComp.simulateQ_add_liftM_sum_left hab hc p` | `QueryImpl.simulateQ_add_liftM_left hab hc p` |
+| `OracleComp.liftComp_eq_liftM_add_add p` | `OracleComp.liftComp_eq_liftM p` |

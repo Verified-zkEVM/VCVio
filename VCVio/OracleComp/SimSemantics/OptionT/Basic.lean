@@ -137,10 +137,8 @@ lemma simulateQ_optionT_vector_mapM_pure {k : ℕ}
 
 The `List` companions to `simulateQ_optionT_bind`/`_lift` for an `OptionT`-monadic loop. -/
 
-/-- `simulateQ` distributes over an `OptionT`-monadic `forIn` on a list: the `OptionT`-loop
-sibling of `simulateQ_list_forIn`. The body lives in `OptionT (OracleComp spec)`, where
-`simulateQ impl` is also a monad morphism, so it commutes with the loop. Needed to push `simulateQ`
-past a verifier's spot-check `for j in List.finRange t do …` when that loop is `OptionT`-monadic. -/
+/-- Simulating an `OptionT` loop over a list gives the same result as simulating its body
+at each step. The monad morphism `OptionT.mapHom (simulateQ' impl)` preserves the loop. -/
 lemma simulateQ_optionT_list_forIn (xs : List α) (init : β)
     (body : α → β → OptionT (OracleComp spec) (ForInStep β)) :
     simulateQ impl ((forIn xs init body : OptionT (OracleComp spec) β) :
@@ -174,11 +172,8 @@ private lemma simulateQ_optionT_forIn_yield_ite (xs : List α) (init : β)
       · rw [ite_eq_right hx]
         exact (failure_bind (m := OptionT n) _).trans (by simp [hx]; rfl)
 
-/-- If under `simulateQ` every loop body resolves to `pure (some (ForInStep.yield init))` (yields
-the accumulator unchanged at the initial value), the whole `OptionT`-monadic `forIn` resolves to
-`pure (some init)`. Discharges a verifier spot-check loop whose body is a sequence of oracle reads
-followed by an always-passing `guard` (under the relevant accept hypothesis). The constant-yield
-`OptionT` companion to `simulateQ_list_forIn`. -/
+/-- If every simulated step yields the initial accumulator unchanged, the loop succeeds
+with that accumulator. This applies to a spot check when every guard passes. -/
 lemma simulateQ_optionT_forIn_yield_pure_some (xs : List α) (init : β)
     (body : α → β → OptionT (OracleComp spec) (ForInStep β))
     (hbody : ∀ a, simulateQ impl ((body a init : OptionT (OracleComp spec) (ForInStep β)) :
@@ -190,13 +185,8 @@ lemma simulateQ_optionT_forIn_yield_pure_some (xs : List α) (init : β)
   simpa using simulateQ_optionT_forIn_yield_ite impl xs init body (fun _ => True)
     (by simpa using hbody)
 
-/-- Failing companion to `simulateQ_optionT_forIn_yield_pure_some`: if each loop body, under
-`simulateQ`, resolves to `pure (some (ForInStep.yield init))` when its per-element condition
-`cond a` holds and to `pure none` otherwise, and *some* element of the list fails its
-condition, then the whole `OptionT`-monadic `forIn` resolves to `pure none` (the failure
-propagates through the remaining `OptionT` binds). Together the two lemmas characterize a
-guarded spot-check loop: `pure (some init)` iff every condition holds, `pure none`
-otherwise. -/
+/-- Suppose each simulated step yields the initial accumulator when its guard passes
+and fails otherwise. If some element of the list fails the guard, the loop returns `pure none`. -/
 lemma simulateQ_optionT_forIn_yield_pure_none (xs : List α) (init : β)
     (body : α → β → OptionT (OracleComp spec) (ForInStep β))
     (cond : α → Prop) [DecidablePred cond]

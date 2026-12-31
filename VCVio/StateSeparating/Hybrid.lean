@@ -50,7 +50,6 @@ theorem advantage_link_left_eq_advantage_shiftLeft
     (A : OracleComp E Bool) :
     (outer.link inner₀).advantage (sP, s₀) (outer.link inner₁) (sP, s₁) A =
       inner₀.advantage s₀ inner₁ s₁ (outer.shiftLeft sP A) := by
-  unfold advantage runProb
-  simp only [run_link_eq_run_shiftLeft]
+  simp only [advantage, run_link_eq_run_shiftLeft]
 
 end QueryImpl.Stateful

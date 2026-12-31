@@ -58,9 +58,7 @@ private theorem valid_before (accepted : Finset Y) (encode : X → A) (c : (A �
   intro r hr
   simp only [validRows, Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
   obtain ⟨w, ok, has⟩ := hr
-  refine ⟨w, ok, ?_⟩
-  have other : encode r ≠ a := fun h => by rw [h, cold] at has; cases has
-  exact (QueryCache.cacheQuery_of_ne c v other).trans has
+  exact ⟨w, ok, QueryCache.le_cacheQuery c cold has⟩
 
 open Classical in
 omit [SampleableType Y] in
@@ -69,26 +67,19 @@ private theorem valid_probe (accepted : Finset Y) (encode : X → A) (inj : Func
     validRows accepted encode (c.cacheQuery (encode target) v) =
       if v ∈ accepted then insert target (validRows accepted encode c) else
         validRows accepted encode c := by
-  classical
   ext r
-  by_cases same : r = target
-  · subst r
-    by_cases ok : v ∈ accepted <;>
-      simp [ok, validRows, QueryCache.cacheQuery_self, cold]
-  · have other : encode r ≠ encode target := fun h => same (inj h)
-    by_cases ok : v ∈ accepted <;>
-      simp [ok, same, validRows, QueryCache.cacheQuery_of_ne c v other]
+  rcases eq_or_ne r target with rfl | same
+  · by_cases ok : v ∈ accepted <;> simp [ok, validRows, cold]
+  · by_cases ok : v ∈ accepted <;>
+      simp [ok, same, validRows, QueryCache.cacheQuery_of_ne c v (inj.ne same)]
 
 private theorem cachedMass_eq_answer (accepted : Finset Y) (encode : X → A) (xs : List X)
     (c : (A →ₒ Y).QueryCache) : cachedMass accepted encode xs c =
       Pr{let z ← (simulateQ randomOracle (scanWithAnswer accepted encode xs)).run c}[
         cachedSelection accepted encode c z.1] := by
-  classical
   simp only [cachedMass, scan, simulateQ_map, StateT.run_map, prEvent_norm]
   apply prEvent_congr
-  rintro ⟨_ | ⟨x, v⟩, _⟩
-  · simp [cachedSelection]
-  · simp [validRows, cachedSelection]
+  rintro ⟨_ | ⟨x, v⟩, _⟩ <;> simp [validRows, cachedSelection]
 
 /-- Filling the probe by an accepted value cannot lower the cached selection mass. -/
 theorem cachedMass_le_after_accept (accepted : Finset Y) (encode : X → A) (xs : List X)
@@ -116,8 +107,7 @@ theorem mean_cachedMass (accepted : Finset Y) (encode : X → A) (inj : Function
   rw [gain]
   congr 1
   rw [prEvent_eq_tsum_ite, ← ENNReal.tsum_mul_right]
-  apply tsum_congr
-  intro v
+  refine tsum_congr fun v => ?_
   have originally : target ∉ validRows accepted encode c := by simp [validRows, cold]
   by_cases yes : v ∈ accepted
   · simp only [yes, ite_true]
@@ -129,28 +119,20 @@ theorem mean_cachedMass (accepted : Finset Y) (encode : X → A) (inj : Function
     simp only [before, after, input, valid_probe accepted encode inj c target v cold, yes, ite_true,
       Finset.mem_insert]
     constructor
-    · rintro ⟨⟨r, same | hr, pick⟩, old⟩
-      · exact same ▸ pick
-      · exact (old ⟨r, hr, pick⟩).elim
+    · rintro ⟨⟨r, rfl | hr, pick⟩, old⟩
+      exacts [pick, (old ⟨r, hr, pick⟩).elim]
     · rintro rfl
-      refine ⟨⟨target, Or.inl rfl, rfl⟩, ?_⟩
-      rintro ⟨r, hr, eq⟩
-      exact originally ((Option.some.inj eq).symm ▸ hr)
-  · simp only [yes, ite_false, zero_mul]
-    apply mul_eq_zero_of_right
-    apply prEvent_eq_zero_of_forall_mem_support
-    rintro z _ ⟨⟨r, h, eq⟩, old⟩
-    rw [show validRows accepted encode (c.cacheQuery input v) = validRows accepted encode c by
-      rw [valid_probe accepted encode inj c target v cold, ite_eq_right yes]] at h
-    exact old ⟨r, h, eq⟩
+      exact ⟨⟨target, .inl rfl, rfl⟩, fun ⟨r, hr, eq⟩ => originally (Option.some.inj eq ▸ hr)⟩
+  · have same : after v = before := by
+      simp only [after, before, input, valid_probe accepted encode inj c target v cold, yes,
+        ite_false]
+    simp [yes, same]
 
 private theorem mean_indicator (accepted : Finset Y) (b : ℝ≥0∞) :
     freshMean (fun v => if v ∈ accepted then b else 0) =
       Pr{let v ← $ᵗ Y}[v ∈ accepted] * b := by
-  rw [freshMean, prEvent_eq_tsum_ite, ← ENNReal.tsum_mul_right]
-  apply tsum_congr
-  intro v
-  by_cases ok : v ∈ accepted <;> simp [ok]
+  simp only [freshMean, mul_ite, mul_zero, prEvent_eq_tsum_ite _ (· ∈ accepted),
+    ← ENNReal.tsum_mul_right, ite_mul, zero_mul]
 
 omit [DecidableEq Y] in
 /-- An average over full replies distributes over addition of nonnegative masses. -/
@@ -173,7 +155,6 @@ theorem weighted_mass_drift (accepted : Finset Y) (encode : X → A) (xs : List 
     let p := Pr{let v ← $ᵗ Y}[v ∈ accepted]
     V * H c + p * (H c + V * R) ≤
       freshMean (fun v => (if v ∈ accepted then V + 1 else V) * H (c.cacheQuery a v)) := by
-  classical
   intro H p
   let update := fun v => c.cacheQuery a v
   have one v : V * H (update v) + (if v ∈ accepted then H c else 0) ≤
@@ -193,10 +174,8 @@ theorem mean_cachedMass_outside (accepted : Finset Y) (encode : X → A) (xs : L
     (c : (A →ₒ Y).QueryCache) (a : A) (cold : c a = none) (outside : ∀ x, encode x ≠ a) :
     freshMean (fun v => cachedMass accepted encode xs (c.cacheQuery a v)) =
       cachedMass accepted encode xs c := by
-  classical
   have rows v : validRows accepted encode (c.cacheQuery a v) = validRows accepted encode c := by
-    ext r
-    simp only [validRows, Finset.mem_filter, QueryCache.cacheQuery_of_ne c v (outside r)]
+    simp only [validRows, QueryCache.cacheQuery_of_ne c v (outside _)]
   unfold freshMean cachedMass
   simp_rw [rows]
   exact (prEvent_eq_average_cacheQuery (scan accepted encode xs) c a cold

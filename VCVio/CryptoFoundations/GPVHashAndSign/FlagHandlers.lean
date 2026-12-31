@@ -144,11 +144,10 @@ lemma gpvRealImplFlag_proj_fst (pk : PK) (sk : SK)
         (Salt × M →ₒ Range).QueryCache) <$>
         (gpvRealImplFlag psf hr M Salt pk sk t).run s =
       (gpvRealImpl psf hr M Salt pk sk t).run s.1 := by
-  cases t with
-  | inl q => rw [gpvRealImplFlag_run_inl]; simp [Functor.map_map, Prod.map]
-  | inr msg =>
-      rw [gpvRealImplFlag_run_inr, gpvRealImpl_run_sign]
-      simp only [map_bind, map_pure, Prod.map, id_eq]
+  rcases t with q | msg
+  · simp [Prod.map]
+  · rw [gpvRealImplFlag_run_inr, gpvRealImpl_run_sign]
+    simp only [map_bind, map_pure, Prod.map, id_eq]
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Per-query flag-projection of the programmed flag handler.** The programmed dual of
@@ -160,11 +159,10 @@ lemma progGameRunImplNoRecFlag_proj_fst (domainSample : PK → ProbComp Domain) 
         (Salt × M →ₒ Range).QueryCache) <$>
         (progGameRunImplNoRecFlag psf M Salt domainSample pk t).run s =
       (progGameRunImplNoRec psf M Salt domainSample pk t).run s.1 := by
-  cases t with
-  | inl q => rw [progGameRunImplNoRecFlag_run_inl]; simp [Functor.map_map, Prod.map]
-  | inr msg =>
-      rw [progGameRunImplNoRecFlag_run_inr, progGameRunImplNoRec_run_sign]
-      simp only [map_bind, map_pure, Prod.map, id_eq]
+  rcases t with q | msg
+  · simp [Prod.map]
+  · rw [progGameRunImplNoRecFlag_run_inr, progGameRunImplNoRec_run_sign]
+    simp only [map_bind, map_pure, Prod.map, id_eq]
 
 omit [Fintype Salt] in
 /-- **Run-level flag-projection of the real flag handler.** Dropping the flag from the full
@@ -207,18 +205,7 @@ lemma gpvRealImplFlag_bad_mono (pk : PK) (sk : SK)
     (t : ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain))).Domain)
     (p : (Salt × M →ₒ Range).QueryCache × Bool) (hp : p.2 = true) :
     ∀ z ∈ support ((gpvRealImplFlag psf hr M Salt pk sk t).run p), z.2.2 = true := by
-  intro z hz
-  cases t with
-  | inl q =>
-      rw [gpvRealImplFlag_run_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨w, _, hw⟩ := hz
-      simp [← hw, hp]
-  | inr msg =>
-      rw [gpvRealImplFlag_run_inr] at hz
-      simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hz
-      obtain ⟨r, _, c, _, sgn, _, hw⟩ := hz
-      subst hw; simp [hp]
+  rcases t with q | msg <;> simp [hp]
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Bad-monotonicity of the programmed flag handler.** The programmed dual of
@@ -228,18 +215,7 @@ lemma progGameRunImplNoRecFlag_bad_mono (domainSample : PK → ProbComp Domain) 
     (p : (Salt × M →ₒ Range).QueryCache × Bool) (hp : p.2 = true) :
     ∀ z ∈ support ((progGameRunImplNoRecFlag psf M Salt domainSample pk t).run p),
       z.2.2 = true := by
-  intro z hz
-  cases t with
-  | inl q =>
-      rw [progGameRunImplNoRecFlag_run_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨w, _, hw⟩ := hz
-      simp [← hw, hp]
-  | inr msg =>
-      rw [progGameRunImplNoRecFlag_run_inr] at hz
-      simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hz
-      obtain ⟨r, _, sgn, _, hw⟩ := hz
-      subst hw; simp [hp]
+  rcases t with q | msg <;> simp [hp]
 
 omit [Fintype Salt] [DecidableEq Range] [SampleableType Salt] in
 /-- **Off-bad joint agreement of the two original-run flag signing steps on a fresh inline salt (the
@@ -272,33 +248,11 @@ theorem evalDistEq_gpvImplFlag_run_sign_offbad_eq (pk : PK) (sk : SK)
           let sgn ← (domainSample pk : ProbComp Domain)
           pure (((r, sgn), (cache.cacheQuery (r, msg) (psf.eval pk sgn), false)) :
             (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × Bool))) := by
-  classical
-  set g : Range × Domain → (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × Bool) :=
-    fun cs => ((r, cs.2), (cache.cacheQuery (r, msg) cs.1, false)) with hg
   rw [show (randomOracle (spec := (Salt × M →ₒ Range)) (r, msg)).run cache
         = (fun u => (u, cache.cacheQuery (r, msg) u)) <$> ($ᵗ Range : ProbComp Range)
-      from QueryImpl.withCaching_run_none uniformSampleImpl hmiss]
-  have hLHS :
-      (do
-          let p ← (fun u => (u, cache.cacheQuery (r, msg) u)) <$> ($ᵗ Range : ProbComp Range)
-          let sgn ← psf.trapdoorSample pk sk p.1
-          pure (((r, sgn), (p.2, false)) :
-            (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × Bool))) =ᵈ
-              (g <$> (do let c ← ($ᵗ Range); let sgn ← psf.trapdoorSample pk sk c; pure (c, sgn)
-              : ProbComp (Range × Domain))) := by
-    simp only [hg, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def,
-      EvalDistEq.refl]
-  have hRHS :
-      (do
-          let sgn ← (domainSample pk : ProbComp Domain)
-          pure (((r, sgn), (cache.cacheQuery (r, msg) (psf.eval pk sgn), false)) :
-            (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × Bool))) =ᵈ
-              (g <$> (do let sd ← domainSample pk; pure (psf.eval pk sd, sd)
-              : ProbComp (Range × Domain))) := by
-    simp only [hg, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def,
-      EvalDistEq.refl]
-  refine hLHS.trans (EvalDistEq.trans ?_ hRHS.symm)
-  exact EvalDistEq.map hreg.symm g
+      from QueryImpl.withCaching_run_none uniformSampleImpl hmiss, bind_map_left]
+  simpa only [map_bind, map_pure] using EvalDistEq.map hreg.symm fun cs : Range × Domain =>
+    ((r, cs.2), (cache.cacheQuery (r, msg) cs.1, false))
 
 omit [Fintype Salt] in
 open Classical in
@@ -316,24 +270,12 @@ theorem evalDistEq_gpvImpl_run_read_eq (pk : PK) (sk : SK) (domainSample : PK �
             : ProbComp (Range × Domain))) :
     ((gpvRealImpl psf hr M Salt pk sk (.inl (.inr mc))).run cache) =ᵈ
       ((progGameRunImplNoRec psf M Salt domainSample pk (.inl (.inr mc))).run cache) := by
-  classical
   rw [gpvRealImpl_run_read, progGameRunImplNoRec_run_read]
   rcases h : cache mc with _ | v
-  · -- Cache miss: real draws a fresh uniform answer; prog programs `eval ∘ domainSample`.
+  · -- Cache miss: both sides record an answer, and the two answers have the same distribution.
     rw [QueryImpl.withCaching_run_none uniformSampleImpl h]
-    simp only []
-    -- The first marginal of `hreg`: `eval ∘ domainSample ~ $ᵗ Range`.
-    have hfst := evalDistEq_eval_domainSample_eq_uniform psf pk sk domainSample hreg
-    -- Both sides are `g <$> (·)` for `g w = (w, cache.cacheQuery mc w)` on the equal answers.
-    calc (fun u => (u, cache.cacheQuery mc u)) <$>
-            (uniformSampleImpl (spec := (Salt × M →ₒ Range)) mc)
-        = (fun w : Range => (w, cache.cacheQuery mc w)) <$> ($ᵗ Range : ProbComp Range) := rfl
-      _ =ᵈ (fun w : Range => (w, cache.cacheQuery mc w)) <$>
-            (do let sd ← domainSample pk; pure (psf.eval pk sd) : ProbComp Range) :=
-          EvalDistEq.map hfst.symm _
-      _ = (fun sd : Domain => (psf.eval pk sd, cache.cacheQuery mc (psf.eval pk sd))) <$>
-            (domainSample pk : ProbComp Domain) := by
-          simp only [map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
+    exact (EvalDistEq.map (evalDistEq_eval_domainSample_eq_uniform psf pk sk domainSample
+      hreg).symm fun u : Range => (u, cache.cacheQuery mc u)).trans (by simp)
   · -- Cache hit: both return the recorded value, cache unchanged.
     rw [QueryImpl.withCaching_run_some uniformSampleImpl h]
 
@@ -370,42 +312,26 @@ theorem gpvImplFlag_h_agree_good (pk : PK) (sk : SK) (domainSample : PK → Prob
   cases t with
   | inl q =>
       -- Non-signing query: flag is passive (`F = false`), reduce to the underlying agreement.
-      rw [gpvRealImplFlag_run_inl, progGameRunImplNoRecFlag_run_inl]
-      rw [prEvent_flagTag_false, prEvent_flagTag_false, ite_eq_left rfl, ite_eq_left rfl]
+      rw [gpvRealImplFlag_run_inl, progGameRunImplNoRecFlag_run_inl,
+        prEvent_flagTag_false, prEvent_flagTag_false, ite_eq_left rfl, ite_eq_left rfl]
       cases q with
-      | inl n =>
-          -- Uniform query: the two underlying handlers are literally identical.
-          rw [gpvRealImpl_run_unif, progGameRunImplNoRec_run_unif]
+      | inl n => rw [gpvRealImpl_run_unif, progGameRunImplNoRec_run_unif]
       | inr mc =>
-          -- Random-oracle read: agree by the underlying read agreement (hit/miss by `hreg`).
-          exact EvalDistEq.prEvent_eq
-            (evalDistEq_gpvImpl_run_read_eq psf hr M Salt pk sk domainSample mc s hreg) _
+          exact (evalDistEq_gpvImpl_run_read_eq psf hr M Salt pk sk domainSample mc s
+            hreg).prEvent_eq _
   | inr msg =>
-      -- Signing query: split over the inline salt `r`.  Keyed `r` ⇒ flag fires ⇒ both `0`;
-      -- unkeyed `r` ⇒ flag stays `false` ⇒ bodies agree by the inline-salt signing-miss bridge.
-      rw [gpvRealImplFlag_run_inr, progGameRunImplNoRecFlag_run_inr]
-      simp only [Bool.false_or]
-      rw [OracleComp.prEvent_bind_eq_tsum, OracleComp.prEvent_bind_eq_tsum]
-      refine tsum_congr (fun r => ?_)
-      refine congrArg _ ?_
-      rcases hkey : saltKeyed M Salt s r with _ | _
-      · -- Unkeyed salt `r`: flag stays `false`; bodies agree.
-        have hmiss : s (r, msg) = none := (saltKeyed_eq_false_iff M Salt s r).1 hkey msg
-        exact EvalDistEq.prEvent_eq
-          (evalDistEq_gpvImplFlag_run_sign_offbad_eq psf M Salt pk sk domainSample
-            msg r s hmiss hreg) _
-      · -- Keyed salt `r`: the flag fires (`true`); the `false`-flag output has probability `0`.
-        rw [prEvent_eq_zero_of_not_mem_support, prEvent_eq_zero_of_not_mem_support]
-        · -- Real side support: every output carries flag `true`.
-          intro hmem
-          simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
-            Prod.mk.injEq] at hmem
-          tauto
-        · -- Programmed side support: every output carries flag `true`.
-          intro hmem
-          simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
-            Prod.mk.injEq] at hmem
-          tauto
+      -- Signing query: split over the inline salt `r`.
+      rw [gpvRealImplFlag_run_inr, progGameRunImplNoRecFlag_run_inr,
+        OracleComp.prEvent_bind_eq_tsum, OracleComp.prEvent_bind_eq_tsum]
+      refine tsum_congr fun r => congrArg _ ?_
+      cases hkey : saltKeyed M Salt s r with
+      | false =>
+        -- Unkeyed salt: the flag stays `false` and the bodies agree.
+        exact (evalDistEq_gpvImplFlag_run_sign_offbad_eq psf M Salt pk sk domainSample msg r s
+          ((saltKeyed_eq_false_iff M Salt s r).1 hkey msg) hreg).prEvent_eq _
+      | true =>
+        -- Keyed salt: the flag fires, so the `false`-flag output has probability `0`.
+        rw [prEvent_eq_zero_of_not_mem_support, prEvent_eq_zero_of_not_mem_support] <;> simp
 
 omit [Fintype Salt] in
 open Classical in
@@ -441,12 +367,11 @@ This is the direct application of the framework identical-until-bad lemma
 `measureETVDist_simulateQ_run_le_prEvent_bad` to the flag-instrumented original handlers
 `gpvRealImplFlag` / `progGameRunImplNoRecFlag`, fed the universal off-bad per-query agreement
 `gpvImplFlag_h_agree_good` and the bad-monotonicity `gpvRealImplFlag_bad_mono` /
-`progGameRunImplNoRecFlag_bad_mono` (the `h_mono` hypotheses).  The run-level flag projection
-`map_run_gpvRealImplFlag_eq` / `map_run_progGameRunImplNoRecFlag_eq` identifies the output
-projection of the flagless original run with that of the flagged run, and
-`realGameRun_eq_run'_implReal` / `progGameRun_eq_run'_implNoRec` pin those flagless output
-projections to the actual game runs; the data-processing contraction `measureETVDist_map_le` then
-reduces the framework total-variation bound to the original-run TV distance.
+`progGameRunImplNoRecFlag_bad_mono` (the `h_mono` hypotheses). It is used in its output form
+`measureETVDist_simulateQ_run'_le_prEvent_bad`: the flag is passive (`gpvRealImplFlag_proj_fst` /
+`progGameRunImplNoRecFlag_proj_fst`), so the outputs of the flagged runs are those of the flagless
+runs, and `realGameRun_eq_run'_implReal` / `progGameRun_eq_run'_implNoRec` identify these with the
+game runs.
 
 Unlike a reduction over a front-loaded salt tape (`TapeFactorization.lean`), there is **no upfront
 salt tape**: each signing salt is drawn inline at its step, so the run-level flag probability
@@ -463,37 +388,18 @@ theorem gpv_measureTVDist_orig_run_le_prEvent_flag [MeasurableSpace (M × (Salt 
         (progGameRun psf hr M Salt adv domainSample pk)
       ≤ (Pr{let z ← ((simulateQ (gpvRealImplFlag psf hr M Salt pk sk) (adv.main pk)).run
             ((∅ : (Salt × M →ₒ Range).QueryCache), false))}[z.2.2 = true]).toReal := by
-  -- Pin both game runs to the output projections of the flagless original runs.
-  rw [realGameRun_eq_run'_implReal, progGameRun_eq_run'_implNoRec, StateT.run'_eq,
-    StateT.run'_eq]
-  -- The output projection of each flagless run equals the doubly-projected flagged run.
-  have hreal := map_run_gpvRealImplFlag_eq psf hr M Salt pk sk (adv.main pk)
-    ((∅ : (Salt × M →ₒ Range).QueryCache), false)
-  have hprog := map_run_progGameRunImplNoRecFlag_eq psf M Salt domainSample pk (adv.main pk)
-    ((∅ : (Salt × M →ₒ Range).QueryCache), false)
-  rw [show (Prod.fst <$> (simulateQ (gpvRealImpl psf hr M Salt pk sk) (adv.main pk)).run
-          (∅ : (Salt × M →ₒ Range).QueryCache))
-        = (fun z : (M × (Salt × Domain)) × ((Salt × M →ₒ Range).QueryCache × Bool) => z.1) <$>
-          (simulateQ (gpvRealImplFlag psf hr M Salt pk sk) (adv.main pk)).run
-            ((∅ : (Salt × M →ₒ Range).QueryCache), false) from by
-      rw [← hreal, Functor.map_map]; rfl]
-  rw [show (Prod.fst <$> (simulateQ (progGameRunImplNoRec psf M Salt domainSample pk)
-          (adv.main pk)).run (∅ : (Salt × M →ₒ Range).QueryCache))
-        = (fun z : (M × (Salt × Domain)) × ((Salt × M →ₒ Range).QueryCache × Bool) => z.1) <$>
-          (simulateQ (progGameRunImplNoRecFlag psf M Salt domainSample pk) (adv.main pk)).run
-            ((∅ : (Salt × M →ₒ Range).QueryCache), false) from by
-      rw [← hprog, Functor.map_map]; rfl]
-  -- Data-processing contraction then the framework identical-until-bad bound.
-  rw [measureTVDist_eq_toReal_measureETVDist]
-  refine ENNReal.toReal_mono (prEvent_ne_top _) ?_
-  let : MeasurableSpace ((M × (Salt × Domain)) × ((Salt × M →ₒ Range).QueryCache × Bool)) := ⊤
-  refine le_trans (measureETVDist_map_le _ _ _ Measurable.of_discrete) ?_
-  exact OracleComp.ProgramLogic.Relational.measureETVDist_simulateQ_run_le_prEvent_bad
-    (gpvRealImplFlag psf hr M Salt pk sk) (progGameRunImplNoRecFlag psf M Salt domainSample pk)
-    (fun s => s.2 = true) (gpvImplFlag_h_agree psf hr M Salt pk sk domainSample hreg)
-    (fun t s hs => gpvRealImplFlag_bad_mono psf hr M Salt pk sk t s hs)
-    (fun t s hs => progGameRunImplNoRecFlag_bad_mono psf M Salt domainSample pk t s hs)
-    (adv.main pk) ((∅ : (Salt × M →ₒ Range).QueryCache), false)
+  -- Each game run is the output of the flagged run, because the flag is passive.
+  rw [realGameRun_eq_run'_implReal, progGameRun_eq_run'_implNoRec,
+    ← OracleComp.run'_simulateQ_eq_of_query_map_eq _ _ Prod.fst
+      (gpvRealImplFlag_proj_fst psf hr M Salt pk sk) (adv.main pk) (∅, false),
+    ← OracleComp.run'_simulateQ_eq_of_query_map_eq _ _ Prod.fst
+      (progGameRunImplNoRecFlag_proj_fst psf M Salt domainSample pk) (adv.main pk) (∅, false),
+    measureTVDist_eq_toReal_measureETVDist]
+  exact ENNReal.toReal_mono (prEvent_ne_top _) <|
+    measureETVDist_simulateQ_run'_le_prEvent_bad _ _ (fun s => s.2 = true)
+      (gpvImplFlag_h_agree psf hr M Salt pk sk domainSample hreg)
+      (gpvRealImplFlag_bad_mono psf hr M Salt pk sk)
+      (progGameRunImplNoRecFlag_bad_mono psf M Salt domainSample pk) (adv.main pk) (∅, false)
 
 /-- **Finset of salts already keyed in the random-oracle cache.** The salts `r` for which some
 random-oracle key `(r, m)` is already recorded (`saltKeyed`).  Its cardinality is the size of the
@@ -513,20 +419,12 @@ lemma keyedSalts_cacheQuery_card_le (cache : (Salt × M →ₒ Range).QueryCache
     (keyedSalts M Salt (cache.cacheQuery (r, msg) v)).card
       ≤ (keyedSalts M Salt cache).card + 1 := by
   classical
-  refine le_trans (Finset.card_le_card ?_) (le_trans (Finset.card_insert_le r
-    (keyedSalts M Salt cache)) (by rw [add_comm]))
-  intro s hs
-  simp only [keyedSalts, Finset.mem_filter, Finset.mem_univ, true_and, saltKeyed,
-    decide_eq_true_eq] at hs
+  refine (Finset.card_le_card fun s hs => ?_).trans (Finset.card_insert_le r _)
+  simp only [keyedSalts, Finset.mem_insert, Finset.mem_filter, Finset.mem_univ, true_and,
+    saltKeyed, decide_eq_true_eq] at hs ⊢
   obtain ⟨m, hm⟩ := hs
-  simp only [Finset.mem_insert, keyedSalts, Finset.mem_filter, Finset.mem_univ, true_and,
-    saltKeyed, decide_eq_true_eq]
-  by_cases hsr : s = r
-  · exact Or.inl hsr
-  · refine Or.inr ⟨m, ?_⟩
-    have hne : (s, m) ≠ (r, msg) := by
-      simp only [ne_eq, Prod.mk.injEq, not_and]; intro h; exact absurd h hsr
-    rwa [OracleSpec.QueryCache.cacheQuery_of_ne (cache := cache) (u := v) hne] at hm
+  refine or_iff_not_imp_left.2 fun hsr => ⟨m, ?_⟩
+  rwa [QueryCache.cacheQuery_of_ne _ _ fun h => hsr (congrArg Prod.fst h)] at hm
 
 omit [DecidableEq Range] [SampleableType Salt] in
 /-- **Cache-slice growth through one lazy random-oracle read.** Any state `p` reachable from a
@@ -538,14 +436,11 @@ lemma keyedSalts_randomOracle_run_card_le (mc : Salt × M)
     (p : Range × (Salt × M →ₒ Range).QueryCache)
     (hp : p ∈ support ((randomOracle (spec := (Salt × M →ₒ Range)) mc).run cache)) :
     (keyedSalts M Salt p.2).card ≤ (keyedSalts M Salt cache).card + 1 := by
-  classical
   rcases hcache : cache mc with _ | u
-  · rw [QueryImpl.withCaching_run_none uniformSampleImpl hcache] at hp
-    rw [support_map] at hp
+  · rw [QueryImpl.withCaching_run_none uniformSampleImpl hcache, support_map] at hp
     obtain ⟨v, -, rfl⟩ := hp
     exact keyedSalts_cacheQuery_card_le M Salt cache mc.1 mc.2 v
-  · rw [QueryImpl.withCaching_run_some uniformSampleImpl hcache] at hp
-    rw [support_pure] at hp
+  · rw [QueryImpl.withCaching_run_some uniformSampleImpl hcache, support_pure] at hp
     obtain rfl := hp
     exact Nat.le_succ _
 
@@ -671,6 +566,25 @@ theorem gpv_orig_flag_le_collisionBound_aux
           (fun r : Salt => ¬ saltKeyed M Salt cache r = false) _ fun r hr hnr =>
             htail r hr (not_not.mp hnr)).trans (add_le_add_left hhead _)
 
+omit [DecidableEq Salt] [SampleableType Salt] in
+/-- The birthday bound is finite when there is at least one salt. -/
+private lemma collisionBound_ne_top [Nonempty Salt] (qSign qHash : ℕ) :
+    collisionBound Salt qSign qHash ≠ ⊤ :=
+  ENNReal.div_ne_top (by simp) (by simp)
+
+/-- The form of `gpv_orig_flag_le_collisionBound` in `ℝ≥0∞`, for any computation. It is the
+auxiliary bound `gpv_orig_flag_le_collisionBound_aux` from the empty cache, summed by
+`sum_range_div_card_le_collisionBound`. -/
+private lemma prEvent_flag_le_collisionBound (pk : PK) (sk : SK)
+    {β : Type} {oa : OracleComp ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain))) β}
+    {qSign qHash : ℕ}
+    (hQ : signHashQueryBound (S' := Salt × Domain) (oa := oa) (qSign := qSign) (qHash := qHash)) :
+    Pr{let z ← (simulateQ (gpvRealImplFlag psf hr M Salt pk sk) oa).run (∅, false)}[z.2.2 = true]
+      ≤ collisionBound Salt qSign qHash := by
+  refine (gpv_orig_flag_le_collisionBound_aux psf hr M Salt pk sk oa ∅ qHash qSign qHash
+    hQ.1 hQ.2 (by simp [keyedSalts, saltKeyed])).trans ?_
+  simpa only [Nat.add_comm qHash] using sum_range_div_card_le_collisionBound Salt qSign qHash
+
 open Classical in
 /-- **Original-run cardinality telescope: the run-level collision flag of the inline-salt real
 handler is bounded by `collisionBound`.**
@@ -680,27 +594,16 @@ The run-level collision-flag probability of the flag-instrumented *original* rea
 `(collisionBound Salt qSign qHash).toReal`.
 
 The flag fires when an inline-drawn signing salt `r ← $ᵗ Salt` lands on a key already recorded in
-the running random-oracle cache.  Because the salt is drawn *at* its signing step (not pre-drawn
-into an upfront tape), an `OracleComp.inductionOn` over `adv.main pk` threads the partial flag
-probability `Pr[flag fired in the first j queries]` across the adaptive adversary; at the `j`-th
-signing step the inline salt `r` is a fresh uniform `$ᵗ Salt` *independent of the running cache*
-(it has not yet been
-revealed at that point), so it lands on the cache slice with probability `card (cache j) / |Salt|`
-(`prEvent_mem_uniformSample`), where `card (cache j) ≤ j + qHash` by the cache-growth invariant
-(`hQ` bounds the adversary to `≤ qSign` signing salts and `≤ qHash` hash-query cache entries).
-Summing
-`∑_{j < qSign} (j + qHash) / |Salt| = (qSign + qHash)² / (2 |Salt|) = collisionBound`
-(`sum_range_div_card_le_collisionBound`) gives the bound, mapping onto the
-`prEvent_saltSeq_le_collisionBound` telescope — *without* the front-tape re-interleaving the
-upfront-tape route required.
+the running random-oracle cache. The salt is drawn *at* its signing step, so at the `j`-th signing
+step it is uniform and independent of the running cache, and it lands on the cache slice with
+probability `card (cache j) / |Salt|` (`prEvent_mem_uniformSample`). Here `card (cache j) ≤ j +
+qHash`, because `hQ` bounds the adversary to `qSign` signing queries and `qHash` hash queries.
+`gpv_orig_flag_le_collisionBound_aux` accumulates these charges over the adaptive adversary, and
+`sum_range_div_card_le_collisionBound` bounds their sum `∑_{j < qSign} (j + qHash) / |Salt|`.
 
-It is *true-as-stated* (counterexample-checked at `qSign = 0`: `hQ` permits no signing query, so the
-flag — which only fires on a signing step — is never set, the flag probability is `0`, and
-`0 ≤ (collisionBound …).toReal`) and *pinned* to the concrete flag handler `gpvRealImplFlag` and the
-actual game-run vehicle `adv.main pk` (NOT free parameters).  It carries the run-level coupling
-content; the off-collision per-query agreement it pairs with is `gpvImplFlag_h_agree_good`
-(universal), and the reduction of Step 1's TV to this flag probability is
-`gpv_measureTVDist_orig_run_le_prEvent_flag`. -/
+The off-collision per-query agreement that this bound is paired with is `gpvImplFlag_h_agree_good`,
+and `gpv_measureTVDist_orig_run_le_prEvent_flag` reduces the total-variation distance of the two
+game runs to this flag probability. -/
 theorem gpv_orig_flag_le_collisionBound [Nonempty Salt]
     (pk : PK) (sk : SK)
     (adv : SignatureAlg.UnforgeableAdversary
@@ -711,26 +614,9 @@ theorem gpv_orig_flag_le_collisionBound [Nonempty Salt]
       (oa := adv.main pk) (qSign := qSign) (qHash := qHash)) :
     Pr{let z ← ((simulateQ (gpvRealImplFlag psf hr M Salt pk sk) (adv.main pk)).run
           ((∅ : (Salt × M →ₒ Range).QueryCache), false))}[z.2.2 = true].toReal
-      ≤ (collisionBound Salt qSign qHash).toReal := by
-  -- Instantiate the general-motive auxiliary at the empty cache, with `m := qHash`, charging each
-  -- fresh inline signing salt against the running cache slice; then finish with the Gauss-sum
-  -- estimate `sum_range_div_card_le_collisionBound`.
-  obtain ⟨hQS, hQH⟩ := hQ
-  have hempty : (keyedSalts M Salt (∅ : (Salt × M →ₒ Range).QueryCache)).card = 0 := by
-    rw [Finset.card_eq_zero]
-    refine Finset.filter_eq_empty_iff.2 (fun r _ => ?_)
-    simp [saltKeyed]
-  have haux := gpv_orig_flag_le_collisionBound_aux psf hr M Salt pk sk (adv.main pk)
-    (∅ : (Salt × M →ₒ Range).QueryCache) qHash qSign qHash hQS hQH (by omega)
-  have hbound : Pr{let z ← (simulateQ (gpvRealImplFlag psf hr M Salt pk sk) (adv.main pk)).run
-                    ((∅ : (Salt × M →ₒ Range).QueryCache), false)}[z.2.2 = true]
-      ≤ collisionBound Salt qSign qHash := by
-    refine haux.trans (le_trans (Finset.sum_le_sum fun j _ => ?_)
-      (sum_range_div_card_le_collisionBound Salt qSign qHash))
-    rw [Nat.add_comm qHash j]
-  refine ENNReal.toReal_mono ?_ hbound
-  unfold collisionBound
-  exact ENNReal.div_ne_top (by simp) (by simp [Fintype.card_ne_zero])
+      ≤ (collisionBound Salt qSign qHash).toReal :=
+  ENNReal.toReal_mono (collisionBound_ne_top Salt qSign qHash)
+    (prEvent_flag_le_collisionBound psf hr M Salt pk sk hQ)
 
 omit [Fintype Salt] in
 /-- **Flag-neutrality of a signing-free continuation (real flag handler).**
@@ -738,9 +624,9 @@ The collision flag of `gpvRealImplFlag` is set *only* on a signing step. Hence a
 that issues **no** signing query (`ob.IsQueryBoundP (· matches .inr _) 0`) cannot move the flag: run
 from `(cache, b)`, every output state still carries flag `b`.
 
-Proved by `OracleComp.inductionOn` over `ob`: the `pure` case is immediate; a `.inl` (uniform /
-random-oracle) step leaves the flag at `s.2 = b` (`gpvRealImplFlag_run_inl`) and the IH applies; a
-`.inr` (signing) step is excluded because the query bound forbids it (`0 < 0` is false).
+A `.inl` (uniform or random-oracle) step leaves the flag alone, and the query bound excludes a
+`.inr` (signing) step, so the flag is an invariant of the run
+(`OracleComp.AllQueriesSatisfy.holds_of_mem_support_run_simulateQ`).
 
 This is the key fact that keeps the verify-Bool lift on the *same* `collisionBound`: appending the
 verification read (a signing-free `.inl` continuation) after `adv.main pk` adds no flag mass, so no
@@ -752,32 +638,13 @@ theorem gpvRealImplFlag_run_no_sign_flag_eq (pk : PK) (sk : SK) :
       ob.IsQueryBoundP (· matches .inr _) 0 →
       ∀ z ∈ support ((simulateQ (gpvRealImplFlag psf hr M Salt pk sk) ob).run (cache, b)),
         z.2.2 = b := by
-  intro γ ob
-  induction ob using OracleComp.inductionOn with
-  | pure x =>
-      intro cache b _ z hz
-      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      subst hz; rfl
-  | query_bind t mx ih =>
-      intro cache b hQ z hz
-      rw [simulateQ_query_bind, StateT.run_bind] at hz
-      rw [OracleComp.isQueryBoundP_query_bind_iff] at hQ
-      obtain ⟨hQ0, hQrec⟩ := hQ
-      simp only [mem_support_bind_iff] at hz
-      obtain ⟨w, hw, hz⟩ := hz
-      rcases t with q | msg
-      · -- non-signing step: the flag stays `s.2 = b`, then apply the IH.
-        simp only [OracleQuery.input_query, monadLift_self, gpvRealImplFlag_run_inl] at hw
-        simp only [support_map] at hw
-        obtain ⟨v, _, hv⟩ := hw
-        have hwb : w.2.2 = b := by rw [← hv]
-        have hbS := hQrec w.1
-        simp only [Bool.false_eq_true, ite_false] at hbS
-        have := ih w.1 w.2.1 w.2.2 hbS z hz
-        rw [this, hwb]
-      · -- signing step is excluded: `0 < 0` is false.
-        simp only [or_false, lt_self_iff_false] at hQ0
-        exact absurd trivial hQ0
+  intro γ ob cache b hob z hz
+  have h : ob.AllQueriesSatisfy (·.isLeft) :=
+    (isQueryBoundP_zero_iff ob _).1 (hob.of_imp fun t ht => by rcases t with q | msg <;> simp_all)
+  refine h.holds_of_mem_support_run_simulateQ (fun s => s.2 = b) (fun t ht s hs => ?_) rfl hz
+  rcases t with q | msg
+  · simp [hs]
+  · simp at ht
 
 omit [Fintype Salt] in
 /-- **A signing-free continuation cannot increase the collision flag (real flag handler).**
@@ -797,21 +664,10 @@ theorem prEvent_flag_bind_no_sign_le (pk : PK) (sk : SK)
         z.2.2 = true]
       ≤ Pr{let w ← (simulateQ (gpvRealImplFlag psf hr M Salt pk sk) oa).run (cache, b)}[
           w.2.2 = true] := by
-  classical
   rw [simulateQ_bind, StateT.run_bind]
-  refine (prEvent_bind_mono_of_forall_le_of_support _ _ pure _ (fun w => w.2.2 = true)
-    fun w _ => ?_).trans (le_of_eq (by rw [bind_pure]))
-  -- On every support point the flag of the signing-free continuation equals `w.2.2`.
-  rw [prEvent_pure]
-  by_cases hw : w.2.2 = true
-  · rw [ite_eq_left hw]; exact prEvent_le_one _
-  · rw [ite_eq_right hw]
-    refine le_of_eq (prEvent_eq_zero_of_forall_mem_support _ _ fun z hz => ?_)
-    obtain ⟨a, c', b'⟩ := w
-    have := gpvRealImplFlag_run_no_sign_flag_eq psf hr M Salt pk sk (kont a) c' b'
-      (hkont a) z hz
-    simp only [this]
-    simpa using hw
+  refine prEvent_bind_le_prEvent_of_support _ _ _ _ fun ⟨x, c, b'⟩ _ hb' =>
+    prEvent_eq_zero_of_forall_mem_support _ _ fun z hz => ?_
+  rwa [gpvRealImplFlag_run_no_sign_flag_eq psf hr M Salt pk sk (kont x) c b' (hkont x) z hz]
 
 open Classical in
 /-- **Verify-Bool coupling (fixed key pair).** Running the adversary `adv.main pk` followed by a
@@ -847,27 +703,16 @@ theorem gpv_measureTVDist_orig_verify_le_collisionBound [Nonempty Salt]
             (adv.main pk >>= kont)).run
           ((∅ : (Salt × M →ₒ Range).QueryCache), false))
       ≤ (collisionBound Salt qSign qHash).toReal := by
-  -- Framework identical-until-bad on the verify-extended computation: the conclusion keeps the
-  -- final cache, so `kont` reads against the shared random oracle.
+  -- The identical-until-bad bound keeps the final cache, so `kont` reads against the shared
+  -- random oracle; `kont` signs nothing, so it adds no flag mass.
   rw [measureTVDist_eq_toReal_measureETVDist]
-  refine ENNReal.toReal_mono ?_ (le_trans
-    (OracleComp.ProgramLogic.Relational.measureETVDist_simulateQ_run_le_prEvent_bad
-      (gpvRealImplFlag psf hr M Salt pk sk) (progGameRunImplNoRecFlag psf M Salt domainSample pk)
-      (fun s => s.2 = true) (gpvImplFlag_h_agree psf hr M Salt pk sk domainSample hreg)
-      (fun t s hs => gpvRealImplFlag_bad_mono psf hr M Salt pk sk t s hs)
-      (fun t s hs => progGameRunImplNoRecFlag_bad_mono psf M Salt domainSample pk t s hs)
-      (adv.main pk >>= kont) ((∅ : (Salt × M →ₒ Range).QueryCache), false)) ?_)
-  -- The verify-extended flag probability is ≤ the flag probability of `adv.main pk` alone
-  -- (no signing query in `kont`), which the cardinality telescope bounds by `collisionBound`.
-  · unfold collisionBound
-    exact ENNReal.div_ne_top (by simp) (by simp [Fintype.card_ne_zero])
-  · refine le_trans (prEvent_flag_bind_no_sign_le psf hr M Salt pk sk (adv.main pk) kont
-      (∅ : (Salt × M →ₒ Range).QueryCache) false hkont) ?_
-    have hreal := gpv_orig_flag_le_collisionBound psf hr M Salt pk sk adv qSign qHash hQ
-    have hne : (collisionBound Salt qSign qHash) ≠ ⊤ := by
-      unfold collisionBound
-      exact ENNReal.div_ne_top (by simp) (by simp [Fintype.card_ne_zero])
-    exact (ENNReal.toReal_le_toReal (prEvent_ne_top _) hne).mp hreal
+  exact ENNReal.toReal_mono (collisionBound_ne_top Salt qSign qHash) <|
+    (measureETVDist_simulateQ_run_le_prEvent_bad _ _ (fun s => s.2 = true)
+      (gpvImplFlag_h_agree psf hr M Salt pk sk domainSample hreg)
+      (gpvRealImplFlag_bad_mono psf hr M Salt pk sk)
+      (progGameRunImplNoRecFlag_bad_mono psf M Salt domainSample pk) _ _).trans <|
+    (prEvent_flag_bind_no_sign_le psf hr M Salt pk sk (adv.main pk) kont ∅ false hkont).trans
+      (prEvent_flag_le_collisionBound psf hr M Salt pk sk hQ)
 
 /-! ### Freshness-tracking vehicle (the signed-set product factor)
 
@@ -894,8 +739,7 @@ omit [DecidableEq Range] [SampleableType Range] [DecidableEq Salt] [SampleableTy
 underlying step `m : ProbComp (α' × QueryCache)` with a *fixed* signed-set `sgnSet` and a flag `F`
 gives the off-bad output probability: `0` if the flag fired, otherwise the signed-set must match
 `sgnSet` and the probability reduces to the underlying step. This is the signed-set-carrying
-analogue of `prEvent_flagTag_false`, used in the non-signing branch of the fresh
-`h_agree_good`. -/
+analogue of `prEvent_flagTag_false`. -/
 lemma prEvent_flagSignedTag_false {α' : Type}
     (m : ProbComp (α' × (Salt × M →ₒ Range).QueryCache)) (sgnSet sgnSet' : Finset M) (F : Bool)
     (u : α') (c' : (Salt × M →ₒ Range).QueryCache) :
@@ -904,14 +748,10 @@ lemma prEvent_flagSignedTag_false {α' : Type}
               x = (u, ((c', sgnSet'), false))]
       = if F = false ∧ sgnSet' = sgnSet then Pr{let x ← m}[x = (u, c')] else 0 := by
   rw [prEvent_map]
-  by_cases hF : F = false ∧ sgnSet' = sgnSet
+  split_ifs with hF
   · obtain ⟨rfl, rfl⟩ := hF
-    rw [ite_eq_left ⟨rfl, rfl⟩]
     exact prEvent_congr m _ _ fun x => by simp [Prod.ext_iff]
-  · rw [ite_eq_right hF]
-    refine prEvent_eq_zero_of_forall_not m _ fun x h => hF ?_
-    simp only [Prod.mk.injEq] at h
-    exact ⟨h.2.2, h.2.1.2.symm⟩
+  · exact prEvent_eq_zero_of_forall_not m _ fun x h => hF (by simp_all)
 
 open Classical in
 /-- **Flag-instrumented freshness-tracking real handler.** `gpvRealImplFlag` extended with a passive
@@ -1007,13 +847,7 @@ lemma gpvRealImplFlagFresh_proj (pk : PK) (sk : SK)
     Prod.map id (fun s : ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool => (s.1.1, s.2)) <$>
         (gpvRealImplFlagFresh psf hr M Salt pk sk t).run s =
       (gpvRealImplFlag psf hr M Salt pk sk t).run (s.1.1, s.2) := by
-  cases t with
-  | inl q =>
-      rw [gpvRealImplFlagFresh_run_inl, gpvRealImplFlag_run_inl]
-      simp only [Functor.map_map, Prod.map, id_eq]
-  | inr msg =>
-      rw [gpvRealImplFlagFresh_run_inr, gpvRealImplFlag_run_inr]
-      simp only [map_bind, map_pure, Prod.map, id_eq]
+  rcases t with q | msg <;> simp [Prod.map]
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Per-query signed-set projection of the programmed fresh flag handler.** The programmed dual of
@@ -1024,13 +858,7 @@ lemma progGameRunImplNoRecFlagFresh_proj (domainSample : PK → ProbComp Domain)
     Prod.map id (fun s : ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool => (s.1.1, s.2)) <$>
         (progGameRunImplNoRecFlagFresh psf M Salt domainSample pk t).run s =
       (progGameRunImplNoRecFlag psf M Salt domainSample pk t).run (s.1.1, s.2) := by
-  cases t with
-  | inl q =>
-      rw [progGameRunImplNoRecFlagFresh_run_inl, progGameRunImplNoRecFlag_run_inl]
-      simp only [Functor.map_map, Prod.map, id_eq]
-  | inr msg =>
-      rw [progGameRunImplNoRecFlagFresh_run_inr, progGameRunImplNoRecFlag_run_inr]
-      simp only [map_bind, map_pure, Prod.map, id_eq]
+  rcases t with q | msg <;> simp [Prod.map]
 
 omit [Fintype Salt] in
 /-- **Run-level signed-set projection of the real fresh flag handler.** Dropping the signed-set from
@@ -1045,8 +873,7 @@ lemma map_run_gpvRealImplFlagFresh_eq (pk : PK) (sk : SK)
     Prod.map id (fun s : ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool => (s.1.1, s.2)) <$>
         (simulateQ (gpvRealImplFlagFresh psf hr M Salt pk sk) oa).run s =
       (simulateQ (gpvRealImplFlag psf hr M Salt pk sk) oa).run (s.1.1, s.2) :=
-  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _
-    (fun s : ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool => (s.1.1, s.2))
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ _
     (gpvRealImplFlagFresh_proj psf hr M Salt pk sk) oa s
 
 omit [Fintype Salt] in
@@ -1057,18 +884,7 @@ lemma gpvRealImplFlagFresh_bad_mono (pk : PK) (sk : SK)
     (t : ((unifSpec + (Salt × M →ₒ Range)) + (M →ₒ (Salt × Domain))).Domain)
     (p : ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) (hp : p.2 = true) :
     ∀ z ∈ support ((gpvRealImplFlagFresh psf hr M Salt pk sk t).run p), z.2.2 = true := by
-  intro z hz
-  cases t with
-  | inl q =>
-      rw [gpvRealImplFlagFresh_run_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨w, _, hw⟩ := hz
-      simp [← hw, hp]
-  | inr msg =>
-      rw [gpvRealImplFlagFresh_run_inr] at hz
-      simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hz
-      obtain ⟨r, _, c, _, sgn, _, hw⟩ := hz
-      subst hw; simp [hp]
+  rcases t with q | msg <;> simp [hp]
 
 omit [DecidableEq Range] [SampleableType Range] [Fintype Salt] in
 /-- **Bad-monotonicity of the programmed fresh flag handler.** -/
@@ -1077,18 +893,7 @@ lemma progGameRunImplNoRecFlagFresh_bad_mono (domainSample : PK → ProbComp Dom
     (p : ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) (hp : p.2 = true) :
     ∀ z ∈ support ((progGameRunImplNoRecFlagFresh psf M Salt domainSample pk t).run p),
       z.2.2 = true := by
-  intro z hz
-  cases t with
-  | inl q =>
-      rw [progGameRunImplNoRecFlagFresh_run_inl] at hz
-      simp only [support_map, Set.mem_image] at hz
-      obtain ⟨w, _, hw⟩ := hz
-      simp [← hw, hp]
-  | inr msg =>
-      rw [progGameRunImplNoRecFlagFresh_run_inr] at hz
-      simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hz
-      obtain ⟨r, _, sgn, _, hw⟩ := hz
-      subst hw; simp [hp]
+  rcases t with q | msg <;> simp [hp]
 
 omit [Fintype Salt] [DecidableEq Range] [SampleableType Salt] in
 /-- **Off-bad joint agreement of the two fresh-vehicle flag signing steps on a fresh inline salt.**
@@ -1113,35 +918,10 @@ theorem evalDistEq_gpvImplFlagFresh_run_sign_offbad_eq (pk : PK) (sk : SK)
           pure (((r, sgn),
             ((cache.cacheQuery (r, msg) (psf.eval pk sgn), insert msg sgnSet), false)) :
             (Salt × Domain) × (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool))) := by
-  classical
-  -- Reuse the flagless-signed-set signing-miss bridge by post-composing the signed-set insertion.
-  set g : (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × Bool) →
-      (Salt × Domain) × (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool) :=
-    fun z => (z.1, ((z.2.1, insert msg sgnSet), z.2.2)) with hg
-  have hbase := evalDistEq_gpvImplFlag_run_sign_offbad_eq psf M Salt pk sk domainSample
-    msg r cache hmiss hreg
-  have hL :
-      (do
-          let p ← (randomOracle (spec := (Salt × M →ₒ Range)) (r, msg)).run cache
-          let sgn ← psf.trapdoorSample pk sk p.1
-          pure (((r, sgn), ((p.2, insert msg sgnSet), false)) :
-            (Salt × Domain) × (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool))) =ᵈ (g <$> (do
-            let p ← (randomOracle (spec := (Salt × M →ₒ Range)) (r, msg)).run cache
-            let sgn ← psf.trapdoorSample pk sk p.1
-            pure (((r, sgn), (p.2, false)) :
-              (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × Bool)))) := by
-    simp only [hg, map_bind, map_pure, EvalDistEq.refl]
-  have hR :
-      (do
-          let sgn ← (domainSample pk : ProbComp Domain)
-          pure (((r, sgn),
-            ((cache.cacheQuery (r, msg) (psf.eval pk sgn), insert msg sgnSet), false)) :
-            (Salt × Domain) × (((Salt × M →ₒ Range).QueryCache × Finset M) × Bool))) =ᵈ (g <$> (do
-            let sgn ← (domainSample pk : ProbComp Domain)
-            pure (((r, sgn), (cache.cacheQuery (r, msg) (psf.eval pk sgn), false)) :
-              (Salt × Domain) × ((Salt × M →ₒ Range).QueryCache × Bool)))) := by
-    simp only [hg, map_bind, map_pure, EvalDistEq.refl]
-  exact hL.trans ((EvalDistEq.map hbase g).trans hR.symm)
+  -- Insert `msg` into the signed-set after the agreeing steps of the vehicle without it.
+  simpa only [map_bind, map_pure] using
+    EvalDistEq.map (evalDistEq_gpvImplFlag_run_sign_offbad_eq psf M Salt pk sk domainSample
+      msg r cache hmiss hreg) fun z => (z.1, ((z.2.1, insert msg sgnSet), z.2.2))
 
 omit [Fintype Salt] in
 open Classical in
@@ -1150,8 +930,8 @@ open Classical in
 `s : QueryCache × Finset M`), the two fresh flag handlers assign equal probability to every off-bad
 output `(u, (s', false))`. This is the signed-set-carrying analogue of `gpvImplFlag_h_agree_good`:
 the signed-set is inserted identically on both sides at a signing step and untouched elsewhere, so
-that agreement carries over verbatim, with the signing-miss bridge supplied by
-`evalDistEq_gpvImplFlagFresh_run_sign_offbad_eq`. -/
+each fresh step is the step without the signed-set, tagged with the same signed-set on both sides,
+and that agreement carries over. -/
 theorem gpvImplFlagFresh_h_agree_good (pk : PK) (sk : SK) (domainSample : PK → ProbComp Domain)
     (hreg : (do let sd ← domainSample pk; pure (psf.eval pk sd, sd)
             : ProbComp (Range × Domain)) =ᵈ
@@ -1164,47 +944,22 @@ theorem gpvImplFlagFresh_h_agree_good (pk : PK) (sk : SK) (domainSample : PK →
     Pr{let x ← (gpvRealImplFlagFresh psf hr M Salt pk sk t).run (s, false)}[x = (u, (s', false))]
       = Pr{let x ← (progGameRunImplNoRecFlagFresh psf M Salt domainSample pk t).run (s, false)}[
           x = (u, (s', false))] := by
-  cases t with
-  | inl q =>
-      -- Non-signing query: signed-set and flag are passive; reduce to the underlying agreement.
-      rw [gpvRealImplFlagFresh_run_inl, progGameRunImplNoRecFlagFresh_run_inl]
-      obtain ⟨c', sgnSet'⟩ := s'
-      rw [prEvent_flagSignedTag_false, prEvent_flagSignedTag_false]
-      by_cases hsig : sgnSet' = s.2
-      · simp only [hsig, and_self, ite_eq_left]
-        cases q with
-        | inl n =>
-            -- Uniform query: the two underlying handlers are literally identical.
-            rw [gpvRealImpl_run_unif, progGameRunImplNoRec_run_unif]
-        | inr mc =>
-            -- Random-oracle read: agree by the underlying read agreement.
-            exact EvalDistEq.prEvent_eq
-              (evalDistEq_gpvImpl_run_read_eq psf hr M Salt pk sk domainSample mc s.1 hreg) _
-      · simp only [hsig, and_false, ite_false]
-  | inr msg =>
-      -- Signing query: split over the inline salt `r`; keyed `r` ⇒ flag fires ⇒ both `0`;
-      -- unkeyed `r` ⇒ flag stays `false`, signed-set inserts `msg`, bodies agree.
-      rw [gpvRealImplFlagFresh_run_inr, progGameRunImplNoRecFlagFresh_run_inr]
-      simp only [Bool.false_or]
-      rw [OracleComp.prEvent_bind_eq_tsum, OracleComp.prEvent_bind_eq_tsum]
-      refine tsum_congr (fun r => ?_)
-      refine congrArg _ ?_
-      rcases hkey : saltKeyed M Salt s.1 r with _ | _
-      · -- Unkeyed salt `r`: flag stays `false`; bodies agree (signed-set inserts `msg` on both).
-        have hmiss : s.1 (r, msg) = none := (saltKeyed_eq_false_iff M Salt s.1 r).1 hkey msg
-        exact EvalDistEq.prEvent_eq
-          (evalDistEq_gpvImplFlagFresh_run_sign_offbad_eq psf M Salt pk sk domainSample
-            msg r s.2 s.1 hmiss hreg) _
-      · -- Keyed salt `r`: the flag fires (`true`); the `false`-flag output has probability `0`.
-        rw [prEvent_eq_zero_of_not_mem_support, prEvent_eq_zero_of_not_mem_support]
-        · intro hmem
-          simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
-            Prod.mk.injEq] at hmem
-          tauto
-        · intro hmem
-          simp only [support_bind, support_pure, Set.mem_iUnion, Set.mem_singleton_iff,
-            Prod.mk.injEq] at hmem
-          tauto
+  -- Both fresh steps are the steps without the signed-set, tagged with the same signed-set `S`.
+  have htag (S : Finset M) :
+      Pr{let x ← (fun z => (z.1, ((z.2.1, S), z.2.2))) <$>
+          (gpvRealImplFlag psf hr M Salt pk sk t).run (s.1, false)}[x = (u, (s', false))] =
+        Pr{let x ← (fun z => (z.1, ((z.2.1, S), z.2.2))) <$>
+          (progGameRunImplNoRecFlag psf M Salt domainSample pk t).run (s.1, false)}[
+            x = (u, (s', false))] := by
+    obtain ⟨c', S'⟩ := s'
+    rw [prEvent_map, prEvent_map]
+    by_cases hS : S = S'
+    · simpa [Prod.ext_iff, hS] using
+        gpvImplFlag_h_agree_good psf hr M Salt pk sk domainSample hreg t s.1 u c'
+    · simp [hS]
+  rcases t with q | msg
+  · simpa using htag s.2
+  · simpa using htag (insert msg s.2)
 
 omit [Fintype Salt] in
 open Classical in
@@ -1244,17 +999,8 @@ lemma prEvent_flag_gpvRealImplFlagFresh_eq (pk : PK) (sk : SK)
         z.2.2 = true]
       = Pr{let w ← (simulateQ (gpvRealImplFlag psf hr M Salt pk sk) oa).run (cache, b)}[
           w.2.2 = true] := by
-  have hmap := map_run_gpvRealImplFlagFresh_eq psf hr M Salt pk sk oa ((cache, sgnSet), b)
-  calc Pr{let z ← (simulateQ (gpvRealImplFlagFresh psf hr M Salt pk sk) oa).run
-                      ((cache, sgnSet), b)}[z.2.2 = true]
-      = Pr{let w ← ((Prod.map id
-            (fun s : ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool => (s.1.1, s.2))) <$>
-            (simulateQ (gpvRealImplFlagFresh psf hr M Salt pk sk) oa).run
-              ((cache, sgnSet), b))}[w.2.2 = true] := by
-        rw [prEvent_map]; rfl
-    _ = Pr{let w ← (simulateQ (gpvRealImplFlag psf hr M Salt pk sk) oa).run (cache, b)}[
-        w.2.2 = true] := by
-        rw [hmap]
+  rw [← map_run_gpvRealImplFlagFresh_eq psf hr M Salt pk sk oa ((cache, sgnSet), b), prEvent_map]
+  rfl
 
 open Classical in
 /-- **Verify-Bool coupling on the freshness-tracking vehicle (fixed key pair).** Running the
@@ -1274,9 +1020,9 @@ flag probability, bounded by the *same* `collisionBound Salt qSign qHash` via
 `prEvent_flag_bind_no_sign_le` and `gpv_orig_flag_le_collisionBound` — no `qHash` off-by-one from
 the verification read.
 
-Unlike the frozen `gpv_measureTVDist_orig_verify_le_collisionBound`, the vehicle now carries the
-signed-set factor, so `kont` may compute the EUF-CMA freshness mask (the forged message not being
-among the signed messages) while staying within the same collision bound. -/
+Unlike in `gpv_measureTVDist_orig_verify_le_collisionBound`, the vehicle carries the signed-set
+factor, so `kont` may compute the EUF-CMA freshness mask (the forged message not being among the
+signed messages) while staying within the same collision bound. -/
 theorem gpv_measureTVDist_orig_verify_fresh_le_collisionBound [Nonempty Salt]
     {γ : Type} [MeasurableSpace (γ × ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool)]
     (pk : PK) (sk : SK)
@@ -1299,30 +1045,16 @@ theorem gpv_measureTVDist_orig_verify_fresh_le_collisionBound [Nonempty Salt]
             (adv.main pk >>= kont)).run
           (((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false))
       ≤ (collisionBound Salt qSign qHash).toReal := by
-  -- Framework identical-until-bad on the verify-extended computation over the fresh vehicle.
   rw [measureTVDist_eq_toReal_measureETVDist]
-  refine ENNReal.toReal_mono ?_ (le_trans
-    (OracleComp.ProgramLogic.Relational.measureETVDist_simulateQ_run_le_prEvent_bad
-      (gpvRealImplFlagFresh psf hr M Salt pk sk)
-      (progGameRunImplNoRecFlagFresh psf M Salt domainSample pk)
-      (fun s => s.2 = true) (gpvImplFlagFresh_h_agree psf hr M Salt pk sk domainSample hreg)
-      (fun t s hs => gpvRealImplFlagFresh_bad_mono psf hr M Salt pk sk t s hs)
-      (fun t s hs => progGameRunImplNoRecFlagFresh_bad_mono psf M Salt domainSample pk t s hs)
-      (adv.main pk >>= kont)
-      (((∅ : (Salt × M →ₒ Range).QueryCache), (∅ : Finset M)), false)) ?_)
-  -- Project the passive signed-set away, reducing the fresh flag to the `gpvRealImplFlag` flag,
-  -- then bound the verify-extended flag by `collisionBound` (signing-free `kont` adds no flag).
-  · unfold collisionBound
-    exact ENNReal.div_ne_top (by simp) (by simp [Fintype.card_ne_zero])
-  · rw [prEvent_flag_gpvRealImplFlagFresh_eq psf hr M Salt pk sk (adv.main pk >>= kont)
-      (∅ : (Salt × M →ₒ Range).QueryCache) (∅ : Finset M) false]
-    refine le_trans (prEvent_flag_bind_no_sign_le psf hr M Salt pk sk (adv.main pk) kont
-      (∅ : (Salt × M →ₒ Range).QueryCache) false hkont) ?_
-    have hreal := gpv_orig_flag_le_collisionBound psf hr M Salt pk sk adv qSign qHash hQ
-    have hne : (collisionBound Salt qSign qHash) ≠ ⊤ := by
-      unfold collisionBound
-      exact ENNReal.div_ne_top (by simp) (by simp [Fintype.card_ne_zero])
-    exact (ENNReal.toReal_le_toReal (prEvent_ne_top _) hne).mp hreal
+  refine ENNReal.toReal_mono (collisionBound_ne_top Salt qSign qHash) <|
+    (measureETVDist_simulateQ_run_le_prEvent_bad _ _ (fun s => s.2 = true)
+      (gpvImplFlagFresh_h_agree psf hr M Salt pk sk domainSample hreg)
+      (gpvRealImplFlagFresh_bad_mono psf hr M Salt pk sk)
+      (progGameRunImplNoRecFlagFresh_bad_mono psf M Salt domainSample pk) _ _).trans ?_
+  -- Project the passive signed-set away; `kont` signs nothing, so it adds no flag mass.
+  rw [prEvent_flag_gpvRealImplFlagFresh_eq]
+  exact (prEvent_flag_bind_no_sign_le psf hr M Salt pk sk (adv.main pk) kont ∅ false hkont).trans
+    (prEvent_flag_le_collisionBound psf hr M Salt pk sk hQ)
 
 open Classical in
 /-- **Flag-free freshness-tracking real handler.** `gpvRealImplFlagFresh` with the passive
@@ -1380,13 +1112,7 @@ lemma gpvRealImplFlagFresh_proj_flag (pk : PK) (sk : SK)
         (Salt × M →ₒ Range).QueryCache × Finset M) <$>
         (gpvRealImplFlagFresh psf hr M Salt pk sk t).run s =
       (gpvRealImplFresh psf hr M Salt pk sk t).run s.1 := by
-  cases t with
-  | inl q =>
-      rw [gpvRealImplFlagFresh_run_inl, gpvRealImplFresh_run_inl]
-      simp only [Functor.map_map, Prod.map, id_eq]
-  | inr msg =>
-      rw [gpvRealImplFlagFresh_run_inr, gpvRealImplFresh_run_inr]
-      simp only [map_bind, map_pure, Prod.map, id_eq]
+  rcases t with q | msg <;> simp [Prod.map]
 
 omit [Fintype Salt] in
 /-- **Run-level flag projection of the fresh flag handler.** Dropping the collision flag from the
@@ -1400,9 +1126,7 @@ lemma map_run_gpvRealImplFlagFresh_proj_flag (pk : PK) (sk : SK) {β : Type}
         (Salt × M →ₒ Range).QueryCache × Finset M) <$>
         (simulateQ (gpvRealImplFlagFresh psf hr M Salt pk sk) oa).run s =
       (simulateQ (gpvRealImplFresh psf hr M Salt pk sk) oa).run s.1 :=
-  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _
-    (Prod.fst : ((Salt × M →ₒ Range).QueryCache × Finset M) × Bool →
-      (Salt × M →ₒ Range).QueryCache × Finset M)
+  OracleComp.map_run_simulateQ_eq_of_query_map_eq _ _ _
     (gpvRealImplFlagFresh_proj_flag psf hr M Salt pk sk) oa s
 
 end GPVHashAndSign

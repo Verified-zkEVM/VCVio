@@ -16,6 +16,7 @@ public import VCVio.OracleComp.ProbCompLift
 public import PolyFun.Control.Monad.Measure.SemanticsVia
 public import VCVio.EvalDist.Defs.Measure.Core
 public import ToMathlib.MeasureTheory.Measure.GiryMonad
+import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
 
 /-!
 # Fujisaki-Okamoto T Transform
@@ -24,6 +25,17 @@ This file defines the derandomizing T transform:
 
 - coins are derived from a random oracle on the plaintext
 - decryption re-derives the coins and checks re-encryption
+
+In the random oracle model, the OW-PCVA game for the T transform decrypts its challenge
+correctly except with the correctness error of the underlying scheme
+(`TTransform.OW_PCVA_DecryptionError_le`). The usual win condition and that of HHK17 therefore
+differ by at most that error (`TTransform.absDiff_OW_PCVA_Advantage_le`).
+
+## References
+
+* [HHK17] D. Hofheinz, K. Hövelmanns, E. Kiltz, *A Modular Analysis of the Fujisaki-Okamoto
+  Transformation*, TCC 2017, [ePrint 2017/604](https://eprint.iacr.org/2017/604), November 2, 2021
+  revision: Theorem 3.1.
 -/
 
 @[expose] public section
@@ -269,5 +281,116 @@ def OW_PCVA_Adversary.MakesAtMostQueries
     (adversary pk cStar).IsQueryBoundP (· matches .inl (.inr _)) qH ∧
     (adversary pk cStar).IsQueryBoundP (· matches .inr (.inl _)) qP ∧
     (adversary pk cStar).IsQueryBoundP (· matches .inr (.inr _)) qV
+
+/-! ## Decryption error of the challenge
+
+In the OW-PCVA game for `TTransform pke` in the random oracle model, the challenge coins
+`G(msg)` are cached before the adversary runs and the lazy oracle never overwrites a cached entry.
+The challenge ciphertext therefore decrypts to the challenge message exactly when the underlying
+scheme decrypts it correctly, which `deltaCorrectPerMessage` bounds. -/
+
+section decryptionError
+
+variable [DecidableEq M] [SampleableType M] [SampleableType R] [DecidableEq C]
+  {pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C} {δ : ℝ≥0∞}
+
+/-- For a per-message `δ`-correct scheme, the challenge of the OW-PCVA game for the T transform
+fails to decrypt to the challenge message with probability at most `δ`. The game runs in the random
+oracle model, and the bound holds for every adversary. It is the gap between the two win
+conditions in HHK17, Theorem 3.1. -/
+theorem OW_PCVA_DecryptionError_le
+    (hδ : pke.deltaCorrectPerMessage δ)
+    (adversary : OW_PCVA_Adversary
+      (TTransform (m := OracleComp (TTransform.oracleSpec M R)) pke)) :
+    OW_PCVA_DecryptionError TTransform.runtime adversary ≤ δ := by
+  let tt := TTransform (m := OracleComp (TTransform.oracleSpec M R)) pke
+  -- The prefix samples the key pair, the challenge message and its coins `G(msg)`.
+  let pre : OracleComp (TTransform.oracleSpec M R) ((PK × (PK × SK)) × M × R) := do
+    let ks ← tt.keygen
+    let msg ← TTransform.runtime.liftProbComp ($ᵗ M)
+    let r ← HasQuery.query (spec := (M →ₒ R)) msg
+    return (ks, msg, r)
+  let rest : (PK × (PK × SK)) × M × R → OracleComp (TTransform.oracleSpec M R) Bool := fun z => do
+    let cStar := pke.encrypt z.1.1 z.2.1 z.2.2
+    let _ ← simulateQ (OW_PCVA_queryImpl tt z.1.2 cStar) (adversary z.1.1 cStar)
+    let dec ← tt.decrypt z.1.2 cStar
+    return decide (dec ≠ some z.2.1)
+  have hexp : OW_PCVA_DecryptionErrorExperiment TTransform.runtime adversary = pre >>= rest := by
+    simp only [OW_PCVA_DecryptionErrorExperiment, pre, rest, tt, TTransform, monad_norm]
+  have hpre : (simulateQ (M →ₒ R).romImpl pre).run ∅ = (do
+      let ks ← pke.keygen
+      let msg ← $ᵗ M
+      let r ← $ᵗ R
+      return (((ks.1, ks.1, ks.2), msg, r), (∅ : (M →ₒ R).QueryCache).cacheQuery msg r)) := by
+    simp only [pre, tt, TTransform, simulateQ_bind, StateT.run_bind, simulateQ_pure, runtime,
+      ProbCompRuntime.rom_liftProbComp,
+      show (monadLift pke.keygen : OracleComp (TTransform.oracleSpec M R) _) = liftM pke.keygen
+        from rfl, simulateQ_romImpl_liftM_run, roSim.simulateQ_HasQuery_query,
+      randomOracle.run_eq, StateT.run_pure, monad_norm, Function.comp_apply, pure_bind,
+      QueryCache.empty_apply]
+  rw [OW_PCVA_DecryptionError, hexp, TTransform.runtime, ProbCompRuntime.rom_evalDist,
+    simulateQ_bind, StateT.run'_eq, StateT.run_bind, map_bind, ← prEvent_eq_evalDist_singleton,
+    map_bind]
+  refine le_trans (prEvent_bind_mono_of_support _ _
+    (fun a => pure (pke.decrypt a.1.1.2.2 (pke.encrypt a.1.1.1 a.1.2.1 a.1.2.2) ≠
+      some a.1.2.1)) fun a ha => ?_) ?_
+  · rw [hpre] at ha
+    simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at ha
+    obtain ⟨ks, -, msg, -, r, -, rfl⟩ := ha
+    by_cases hdec : pke.decrypt ks.2 (pke.encrypt ks.1 msg r) = some msg
+    · -- The adversary only extends the cache, so decryption re-derives the challenge coins.
+      refine le_of_eq_of_le ((prEvent_eq_zero_iff _ _).2 fun b hb => ?_) zero_le
+      rw [support_map] at hb
+      obtain ⟨z, hz, rfl⟩ := hb
+      simp only [rest, simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hz
+      obtain ⟨u, hu, hz⟩ := hz
+      have hcache : u.2 msg = some r :=
+        OracleComp.le_snd_of_mem_support_run_unifFwdImpl_add_withCaching uniformSampleImpl _ hu
+          (QueryCache.cacheQuery_self _ _ _)
+      simp_all [tt, TTransform, TTransform.decrypt, HasQuery.instOfMonadLift_query,
+        roSim.simulateQ_liftM_spec_query, QueryImpl.withCaching_apply]
+    · simp [hdec]
+  · simpa [hpre, monad_norm] using
+      pke.prEvent_decrypt_ne_le hδ fun _ _ _ => (pure () : ProbComp Unit)
+
+/-- **HHK17, p. 8, for the T transform.** For a per-message `δ`-correct scheme, the usual
+OW-PCVA advantage against `TTransform pke` in the random oracle model is at most its OW-PCVA
+advantage of HHK17, Definition 2.1, plus `δ`. -/
+theorem OW_PCVA_Advantage_le_PcoAdvantage_add
+    (hδ : pke.deltaCorrectPerMessage δ)
+    (adversary : OW_PCVA_Adversary
+      (TTransform (m := OracleComp (TTransform.oracleSpec M R)) pke)) :
+    OW_PCVA_Advantage TTransform.runtime adversary ≤
+      OW_PCVA_PcoAdvantage TTransform.runtime adversary + δ :=
+  (_root_.OW_PCVA_Advantage_le_PcoAdvantage_add TTransform.runtime adversary
+    (OW_PCVA_Advantage_withStateOracle_eq (M →ₒ R).randomOracle ∅ adversary).le).trans
+    (add_le_add le_rfl (OW_PCVA_DecryptionError_le hδ adversary))
+
+/-- **HHK17, p. 8, for the T transform.** For a per-message `δ`-correct scheme, the OW-PCVA
+advantage of HHK17, Definition 2.1, against `TTransform pke` in the random oracle model is at
+most its usual OW-PCVA advantage plus `δ`. -/
+theorem OW_PCVA_PcoAdvantage_le_Advantage_add
+    (hδ : pke.deltaCorrectPerMessage δ)
+    (adversary : OW_PCVA_Adversary
+      (TTransform (m := OracleComp (TTransform.oracleSpec M R)) pke)) :
+    OW_PCVA_PcoAdvantage TTransform.runtime adversary ≤
+      OW_PCVA_Advantage TTransform.runtime adversary + δ :=
+  (_root_.OW_PCVA_PcoAdvantage_le_Advantage_add TTransform.runtime adversary
+    (OW_PCVA_Advantage_withStateOracle_eq (M →ₒ R).randomOracle ∅ adversary).ge).trans
+    (add_le_add le_rfl (OW_PCVA_DecryptionError_le hδ adversary))
+
+/-- **HHK17, p. 8, for the T transform.** For a per-message `δ`-correct scheme, the usual
+OW-PCVA advantage against `TTransform pke` in the random oracle model and its OW-PCVA advantage
+of HHK17, Definition 2.1, differ by at most `δ`. -/
+theorem absDiff_OW_PCVA_Advantage_le
+    (hδ : pke.deltaCorrectPerMessage δ)
+    (adversary : OW_PCVA_Adversary
+      (TTransform (m := OracleComp (TTransform.oracleSpec M R)) pke)) :
+    ENNReal.absDiff (OW_PCVA_Advantage TTransform.runtime adversary)
+      (OW_PCVA_PcoAdvantage TTransform.runtime adversary) ≤ δ :=
+  ENNReal.absDiff_le_iff.2 ⟨OW_PCVA_Advantage_le_PcoAdvantage_add hδ adversary,
+    OW_PCVA_PcoAdvantage_le_Advantage_add hδ adversary⟩
+
+end decryptionError
 
 end TTransform

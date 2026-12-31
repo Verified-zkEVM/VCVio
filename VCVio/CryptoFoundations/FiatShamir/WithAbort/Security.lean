@@ -109,24 +109,23 @@ lemma managedRoNmaExperiment_simulatedNmaAdv_eq_eufNmaExperiment :
       SignatureAlg.eufNmaExperiment (simulatedEufNmaAdv ids hr M maxAttempts sim adv) := by
   unfold SignatureAlg.managedRoNmaExperiment SignatureAlg.eufNmaExperiment
   refine bind_congr fun pksk => ?_
-  -- Reduce the eufNma side `Prod.fst <$> _` to a bind, so both sides bind over
-  -- `simulatedNmaAdv.main`, then compare the verification wrappers pointwise.
-  change ((simulatedNmaAdv ids hr M maxAttempts sim adv).main pksk.1 >>= fun result =>
-      withCacheOverlay result.2
-        ((FiatShamirWithAbort ids hr M maxAttempts).verify
-          pksk.1 result.1.1 result.1.2)) =
-    (Prod.fst <$> (simulatedNmaAdv ids hr M maxAttempts sim adv).main pksk.1) >>= fun ms =>
-      (FiatShamirWithAbort ids hr M maxAttempts).verify pksk.1 ms.1 ms.2
-  rw [map_eq_bind_pure_comp, bind_assoc]
-  -- Unfold `.main` to expose the inner managed run followed by the
-  -- post-processing, then `bind_congr` over the inner run.
-  simp only [simulatedNmaAdv, bind_assoc, pure_bind, Function.comp_apply]
+  -- Both sides bind over the inner managed run, followed by the post-processing of `main`.
+  simp only [simulatedEufNmaAdv, simulatedNmaAdv, map_bind, map_pure, bind_assoc, pure_bind]
   refine bind_congr fun r => ?_
-  -- `r.1.2` is the inner forgery's signature; the post-processed cache erases its own
-  -- verification point, so the overlay verification agrees with the plain verification.
+  -- `r.1.2` is the forgery's signature; the post-processed cache erases its own verification
+  -- point, so the overlay verification agrees with the plain verification.
   refine withCacheOverlay_verify_eq_of_miss ids hr M maxAttempts _ pksk.1 r.1.1 r.1.2 ?_
   intro w' z hσ
   simp only [hσ, QueryCache.toFn_ofFn, Function.update_self]
+
+/-- `managedRoNmaExperiment_simulatedNmaAdv_eq_eufNmaExperiment` at the level of advantages. -/
+private lemma managedRoNmaAdvantage_simulatedNmaAdv_eq_eufNmaAdvantage :
+    SignatureAlg.managedRoNmaAdvantage (runtime M)
+        (simulatedNmaAdv ids hr M maxAttempts sim adv) =
+      SignatureAlg.eufNmaAdvantage (runtime M)
+        (simulatedEufNmaAdv ids hr M maxAttempts sim adv) := by
+  rw [SignatureAlg.managedRoNmaAdvantage, SignatureAlg.eufNmaAdvantage,
+    managedRoNmaExperiment_simulatedNmaAdv_eq_eufNmaExperiment]
 
 /-! ## Assembly -/
 
@@ -266,11 +265,9 @@ theorem euf_cma_to_eufNma_of_good_hvzk_bounded
       SignatureAlg.eufNmaAdvantage (runtime M)
         (simulatedEufNmaAdv ids hr M maxAttempts sim adv) +
       ENNReal.ofReal (cmaToNmaLossBounded qS qH ε p_abort ζ_zk δ maxAttempts) := by
-  have h := euf_cma_to_nma_of_good_hvzk_bounded ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε
+  rw [← managedRoNmaAdvantage_simulatedNmaAdv_eq_eufNmaAdvantage]
+  exact euf_cma_to_nma_of_good_hvzk_bounded ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε
     p_abort δ hε hδ hp₀ Good hGood hhvzk hGuess hAbort hQ
-  rwa [SignatureAlg.managedRoNmaAdvantage,
-    managedRoNmaExperiment_simulatedNmaAdv_eq_eufNmaExperiment,
-    ← SignatureAlg.eufNmaAdvantage] at h
 
 /-- CMA-to-EUF-NMA bound for the capped transform without an abort hypothesis.
 `cmaToNmaLossBounded_one` gives the resulting polynomial in the cap and query budgets. -/
@@ -290,8 +287,8 @@ theorem euf_cma_to_eufNma_of_good_hvzk_bounded_noAbort
     SignatureAlg.unforgeableAdvantage (runtime M) adv ≤
       SignatureAlg.eufNmaAdvantage (runtime M)
         (simulatedEufNmaAdv ids hr M maxAttempts sim adv) +
-      ENNReal.ofReal (cmaToNmaLossBounded qS qH ε 1 ζ_zk δ maxAttempts) := by
-  exact euf_cma_to_eufNma_of_good_hvzk_bounded ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε 1 δ
+      ENNReal.ofReal (cmaToNmaLossBounded qS qH ε 1 ζ_zk δ maxAttempts) :=
+  euf_cma_to_eufNma_of_good_hvzk_bounded ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε 1 δ
     hε hδ zero_le_one Good hGood hhvzk hGuess
     (fun _ _ _ => by rw [ENNReal.ofReal_one]; exact prEvent_le_one _) hQ
 
@@ -316,11 +313,9 @@ theorem euf_cma_to_eufNma_of_good_hvzk
       SignatureAlg.eufNmaAdvantage (runtime M)
         (simulatedEufNmaAdv ids hr M maxAttempts sim adv) +
       ENNReal.ofReal (cmaToNmaLoss qS qH ε p_abort ζ_zk δ hp) := by
-  have h := euf_cma_to_nma_of_good_hvzk ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε p_abort δ
+  rw [← managedRoNmaAdvantage_simulatedNmaAdv_eq_eufNmaAdvantage]
+  exact euf_cma_to_nma_of_good_hvzk ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε p_abort δ
     hε hδ hp₀ hp Good hGood hhvzk hGuess hAbort hQ
-  rwa [SignatureAlg.managedRoNmaAdvantage,
-    managedRoNmaExperiment_simulatedNmaAdv_eq_eufNmaExperiment,
-    ← SignatureAlg.eufNmaAdvantage] at h
 
 /-- **CMA-to-NMA reduction for Fiat-Shamir with aborts**, at the plain EUF-NMA interface:
 under the hypotheses of `euf_cma_to_nma`, the CMA advantage is bounded by the EUF-NMA
@@ -343,12 +338,9 @@ theorem euf_cma_to_eufNma
     SignatureAlg.unforgeableAdvantage (runtime M) adv ≤
       SignatureAlg.eufNmaAdvantage (runtime M)
         (simulatedEufNmaAdv ids hr M maxAttempts sim adv) +
-      ENNReal.ofReal (cmaToNmaLoss qS qH ε p_abort ζ_zk δ hp) := by
-  have h := euf_cma_to_nma ids hr M maxAttempts sim adv ζ_zk hζ hhvzk qS qH ε p_abort δ
-    hε hδ hp₀ hp Good hGood hGuess hAbort hQ
-  rwa [SignatureAlg.managedRoNmaAdvantage,
-    managedRoNmaExperiment_simulatedNmaAdv_eq_eufNmaExperiment,
-    ← SignatureAlg.eufNmaAdvantage] at h
+      ENNReal.ofReal (cmaToNmaLoss qS qH ε p_abort ζ_zk δ hp) :=
+  euf_cma_to_eufNma_of_good_hvzk ids hr M maxAttempts sim adv ζ_zk hζ qS qH ε p_abort δ
+    hε hδ hp₀ hp Good hGood (fun pk sk hrel _ => hhvzk pk sk hrel) hGuess hAbort hQ
 
 omit [SampleableType Chal] in
 /-- Cache-invariant companion to `simulatedNmaAdv`: the reduction issues at most `qH`

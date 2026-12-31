@@ -65,21 +65,13 @@ theorem xdh₂Tables_degreeLE [Field F] :
     DegreeLE (fun | .g₁ => 0 | .g₂ => 2 | .gₜ => 2)
       (xdh₂Table (X 0 * X 1 : MvPolynomial (Fin 3) F)) ∧
     DegreeLE (fun | .g₁ => 0 | .g₂ => 1 | .gₜ => 1) (xdh₂Table (F := F) (X 2)) := by
-  constructor
-  · intro s p hp
-    cases s with
-    | g₂ => exact (ddhTables_degreeLE (F := F)).1 () p hp
-    | g₁ =>
-      have hp : p = 1 := by simpa [xdh₂Table] using hp
-      simp [hp]
-    | gₜ => simp [xdh₂Table] at hp
-  · intro s p hp
-    cases s with
-    | g₂ => exact (ddhTables_degreeLE (F := F)).2 () p hp
-    | g₁ =>
-      have hp : p = 1 := by simpa [xdh₂Table] using hp
-      simp [hp]
-    | gₜ => simp [xdh₂Table] at hp
+  constructor <;> rintro (_ | _ | _) p hp
+  · simp [List.mem_singleton.mp hp]
+  · exact ddhTables_degreeLE.1 () p hp
+  · exact absurd hp List.not_mem_nil
+  · simp [List.mem_singleton.mp hp]
+  · exact ddhTables_degreeLE.2 () p hp
+  · exact absurd hp List.not_mem_nil
 
 end GroupModel
 
@@ -124,18 +116,10 @@ private theorem real_experiment_evalDistEq [Field F] [DecidableEq F] [Sampleable
       (do let x ← $ᵗ (Fin 3 → F)
           Prod.fst <$> runGen (symbolic F pairingSig (Fin 3))
             (fun _ p => MvPolynomial.eval x p) A (xdh₂Table (X 0 * X 1))) := by
-  have hs := (XDH.uniformSample_fin_three (F := F)).bind_left (fun x =>
-    Adversary.ofGeneric e A g₂ (x 0 • g₂) (x 1 • g₂) ((x 0 * x 1) • g₂) g₁)
-  have hc := EvalDistEq.bind_right ($ᵗ F : ProbComp F) (fun a =>
-    EvalDistEq.bind_right ($ᵗ F : ProbComp F) (fun b =>
-      OracleComp.EvalDistEq.bind_const ($ᵗ F)
-        (Adversary.ofGeneric e A g₂ (a • g₂) (b • g₂) ((a * b) • g₂) g₁)))
-  have heq := hc.symm.trans (by
-    simpa only [bind_assoc, pure_bind, Matrix.cons_val_zero, Matrix.cons_val_one] using hs)
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa [realExperiment, ← runGen_xdh₂ e g₁ g₂ he, prEvent_norm] using
-    heq.prEvent_eq p
+  refine .trans (EvalDistEq.bind_right _ fun a => EvalDistEq.bind_right _ fun b =>
+    (OracleComp.EvalDistEq.bind_const ($ᵗ F) _).symm) ?_
+  simpa [← runGen_xdh₂ e g₁ g₂ he] using (XDH.uniformSample_fin_three (F := F)).bind_left fun x =>
+    Adversary.ofGeneric e A g₂ (x 0 • g₂) (x 1 • g₂) ((x 0 * x 1) • g₂) g₁
 
 private theorem random_experiment_evalDistEq [Field F] [DecidableEq F] [SampleableType F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
@@ -146,12 +130,9 @@ private theorem random_experiment_evalDistEq [Field F] [DecidableEq F] [Sampleab
       (do let x ← $ᵗ (Fin 3 → F)
           Prod.fst <$> runGen (symbolic F pairingSig (Fin 3))
             (fun _ p => MvPolynomial.eval x p) A (xdh₂Table (X 2))) := by
-  have hs := (XDH.uniformSample_fin_three (F := F)).bind_left (fun x =>
-    Adversary.ofGeneric e A g₂ (x 0 • g₂) (x 1 • g₂) (x 2 • g₂) g₁)
-  apply EvalDistEq.of_forall_prEvent_eq
-  intro p
-  simpa [randomExperiment, ← runGen_xdh₂ e g₁ g₂ he, prEvent_norm] using
-    hs.prEvent_eq p
+  simpa [randomExperiment, ← runGen_xdh₂ e g₁ g₂ he] using
+    (XDH.uniformSample_fin_three (F := F)).bind_left fun x =>
+      Adversary.ofGeneric e A g₂ (x 0 • g₂) (x 1 • g₂) (x 2 • g₂) g₁
 
 /-- In a Type 3 pairing group, a generic XDH₂ adversary with per-sort append budgets
 `n₁, n₂, nₜ` has advantage at most

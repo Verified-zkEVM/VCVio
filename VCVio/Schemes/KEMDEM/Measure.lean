@@ -73,9 +73,7 @@ lemma composedGame_eq [LawfulMonad m]
     composedGame prepare encaps finish coin =
     (coin >>= fun b => (if b then hybrid prepare encaps finish key true true
       else hybrid prepare encaps finish key true false) >>= fun z => pure (b == z)) := by
-  apply bind_congr
-  intro b
-  cases b <;> simp [hybrid]
+  exact bind_congr fun b => by cases b <;> simp [hybrid]
 
 variable [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
   [MeasurableSpace A] [DiscreteMeasurableSpace A]
@@ -91,17 +89,15 @@ lemma evalDist_kemGame (hkey : 𝒟[key] Set.univ = 1) (side : Bool) :
         else hybrid prepare encaps finish key false side) >>= fun z => pure (b == z)] := by
   unfold kemGame
   rw [evalDist_bind_bind_swap prepare coin _
-    (measurable_from_prod_countable_left fun _ => .of_discrete)]
-  rw [evalDist_bind_of_discrete coin, evalDist_bind_of_discrete coin]
-  apply Measure.bind_congr_right
-  apply Filter.Eventually.of_forall
-  intro b
+    (measurable_from_prod_countable_left fun _ => .of_discrete),
+    evalDist_bind_of_discrete coin, evalDist_bind_of_discrete coin]
+  refine Measure.bind_congr_right (.of_forall fun b => ?_)
   cases b
   · simp only [Bool.false_eq_true, ite_false, hybrid, bind_assoc]
   · simp only [ite_true, hybrid, bind_assoc, pure_bind]
     simp only [evalDist_bind_of_discrete]
-    apply Measure.bind_congr_right (Filter.Eventually.of_forall fun a => ?_)
-    apply Measure.bind_congr_right (Filter.Eventually.of_forall fun ck => ?_)
+    apply Measure.bind_congr_right (.of_forall fun a => ?_)
+    apply Measure.bind_congr_right (.of_forall fun ck => ?_)
     rw [evalDist_bind _ _ measurable_const, Measure.bind_const, hkey, one_smul]
     exact evalDist_bind_of_discrete _ _
 
@@ -114,16 +110,15 @@ lemma evalDist_demGame :
         else hybrid prepare encaps finish key false true) >>= fun z => pure (b == z)] := by
   unfold demGame
   rw [evalDist_bind_of_discrete coin, evalDist_bind_of_discrete coin]
-  apply Measure.bind_congr_right (Filter.Eventually.of_forall fun b => ?_)
+  refine Measure.bind_congr_right (.of_forall fun b => ?_)
   cases b <;> simp only [Bool.false_eq_true, ite_false, ite_true, Bool.not_false,
     Bool.not_true, hybrid, bind_assoc]
   all_goals
     rw [evalDist_bind_bind_swap key prepare _
-      (measurable_from_prod_countable_right fun _ => .of_discrete)]
-    rw [evalDist_bind_of_discrete prepare, evalDist_bind_of_discrete prepare]
-    apply Measure.bind_congr_right (Filter.Eventually.of_forall fun a => ?_)
-    exact evalDist_bind_bind_swap key (encaps a) _
-      (measurable_from_prod_countable_right fun _ => .of_discrete)
+      (measurable_from_prod_countable_right fun _ => .of_discrete),
+      evalDist_bind_of_discrete prepare, evalDist_bind_of_discrete prepare]
+    exact Measure.bind_congr_right (.of_forall fun a => evalDist_bind_bind_swap key (encaps a) _
+      (measurable_from_prod_countable_right fun _ => .of_discrete))
 
 /-- The composed bias is bounded by the two KEM biases and the DEM bias. -/
 lemma bias_compose_le
@@ -139,11 +134,8 @@ lemma bias_compose_le
       (hq : 𝒟[q] {true} + 𝒟[q] {false} = 1) :
       (𝒟[coin >>= fun b => (if b then p else q) >>= fun z => pure (b == z)]).boolBias =
         (𝒟[p]).boolDist 𝒟[q] := by
-    simp only [evalDist_bind_of_discrete, evalDist_pure]
-    have hif (b : Bool) : 𝒟[if b then p else q] =
-        (if b then 𝒟[p] else 𝒟[q]) := by cases b <;> rfl
-    simp_rw [hif]
-    exact Measure.boolBias_bind_coin _ _ _ hcT hcF hp hq
+    simpa only [evalDist_bind_of_discrete, evalDist_pure, apply_ite (𝒟[·])] using
+      Measure.boolBias_bind_coin _ _ _ hcT hcF hp hq
   rw [composedGame_eq prepare encaps finish coin key,
     evalDist_kemGame prepare encaps finish coin key hkey true,
     evalDist_kemGame prepare encaps finish coin key hkey false,
@@ -152,20 +144,15 @@ lemma bias_compose_le
     hbranch _ _ (htotal true true) (htotal false true),
     hbranch _ _ (htotal true false) (htotal false false),
     hbranch _ _ (htotal false false) (htotal false true)]
-  have h₁ := Measure.boolDist_triangle
-    𝒟[hybrid prepare encaps finish key true true]
-    𝒟[hybrid prepare encaps finish key false true]
-    𝒟[hybrid prepare encaps finish key true false]
-  have h₂ := Measure.boolDist_triangle
-    𝒟[hybrid prepare encaps finish key false true]
-    𝒟[hybrid prepare encaps finish key false false]
-    𝒟[hybrid prepare encaps finish key true false]
-  rw [Measure.boolDist_comm 𝒟[hybrid prepare encaps finish key false false]
-    𝒟[hybrid prepare encaps finish key true false],
-    Measure.boolDist_comm 𝒟[hybrid prepare encaps finish key false true]
-      𝒟[hybrid prepare encaps finish key false false]] at h₂
-  calc _ ≤ _ := h₁
-    _ ≤ _ := add_le_add le_rfl h₂
-    _ = _ := by ring
+  let H real side := 𝒟[hybrid prepare encaps finish key real side]
+  calc (H true true).boolDist (H true false)
+    _ ≤ (H true true).boolDist (H false true) + (H false true).boolDist (H true false) :=
+      Measure.boolDist_triangle _ _ _
+    _ ≤ (H true true).boolDist (H false true) +
+        ((H false true).boolDist (H false false) + (H false false).boolDist (H true false)) :=
+      add_le_add le_rfl (Measure.boolDist_triangle _ _ _)
+    _ = _ := by
+      rw [(H false true).boolDist_comm, (H false false).boolDist_comm (H true false)]
+      ring
 
 end KEMDEM

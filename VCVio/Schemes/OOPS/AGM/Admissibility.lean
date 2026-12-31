@@ -31,10 +31,8 @@ theorem exists_gapCoeff_ne_zero_of_admissible {F T : Type}
     (hdegree : OOPS.Admissible degree mt signed) (hfresh : mt ∉ signed) :
     ∃ j : Fin (degree + 1),
       GroupModel.LinearFunctional.gapCoeff (weight degree) mt signed.get coeff (mt.2, j) ≠ 0 := by
-  apply exists_gapCoeff_ne_zero
-  · simpa only [List.ofFn_get] using hdegree
-  · intro q h
-    exact hfresh (h ▸ List.get_mem signed q)
+  exact exists_gapCoeff_ne_zero _ _ _ (by simpa only [List.ofFn_get] using hdegree)
+    fun q h => hfresh (h ▸ List.get_mem signed q)
 
 /-- The degree rule holds on supported successful fresh forgeries. The ordinary signing
 runner and verifier share one random-oracle cache, and the public key and signer use the same

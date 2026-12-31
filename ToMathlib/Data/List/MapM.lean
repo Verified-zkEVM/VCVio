@@ -10,11 +10,11 @@ public import Batteries.Data.List.Lemmas
 public import Mathlib.Data.List.Forall2
 
 /-!
-# `List.mapM` in the `Option` monad
+# Entrywise success of an `Option`-valued function on a list
 
-`List.mapM f l` with `f : α → Option β` succeeds with `l'` exactly when `f` succeeds at every
-entry of `l` with the matching entry of `l'`, and so succeeds at all exactly when `f` succeeds at
-every entry of `l`. Entrywise success is the equation `l.map f = l'.map some`.
+For `f : α → Option β`, `List.mapM_eq_some_iff_forall₂` says that `l.mapM f` succeeds with `vs`
+exactly when `f` succeeds at every entry of `l` with the matching entry of `vs`. This file states
+that entrywise success as the equation `l.map f = vs.map some`.
 -/
 
 public section

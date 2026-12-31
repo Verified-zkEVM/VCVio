@@ -156,7 +156,7 @@ lemma triple_propInd_iff_prEvent_eq_one {ι : Type u} {spec : OracleSpec ι}
     Triple (𝟙⟦True⟧ : ℝ≥0∞) oa (fun x => 𝟙⟦p x⟧) ↔
       Pr{let x ← oa}[p x] = 1 := by
   rw [triple_iff_le_wp, propInd_true, ← prEvent_eq_wp_propInd]
-  exact ⟨fun h ↦ le_antisymm (prEvent_le_one _) h, fun h ↦ h.ge⟩
+  exact (prEvent_le_one _).ge_iff_eq
 
 /-- Lower-bound event goals are exactly quantitative triples with indicator postconditions. -/
 lemma triple_propInd_iff_le_prEvent {ι : Type u} {spec : OracleSpec ι}
@@ -189,9 +189,7 @@ theorem wp_propInd_or_le {ι : Type u} {spec : OracleSpec ι}
         wp oa (fun x => 𝟙⟦p x⟧) +
           wp oa (fun x => 𝟙⟦q x⟧) := by
   rw [← wp_add]
-  apply wp_mono
-  intro x
-  by_cases hp : p x <;> by_cases hq : q x <;> simp [propInd, hp, hq]
+  exact wp_mono oa fun x => by by_cases hp : p x <;> by_cases hq : q x <;> simp [propInd, hp, hq]
 
 /-- Markov inequality: if `a ≤ f x` whenever `p x`, then `a * Pr{let x ← oa}[p x] ≤ wp oa f`. -/
 theorem markov_bound {ι : Type u} {spec : OracleSpec ι}
@@ -200,23 +198,15 @@ theorem markov_bound {ι : Type u} {spec : OracleSpec ι}
     (hf : ∀ x, p x → a ≤ f x) :
     a * Pr{let x ← oa}[p x] ≤ wp oa f := by
   rw [prEvent_eq_wp_propInd, ← wp_mul_const]
-  refine wp_mono oa fun x => ?_
-  unfold propInd
-  split_ifs with hp
-  · simpa using hf x hp
-  · simp
+  exact wp_mono oa fun x => by by_cases hp : p x <;> simp [propInd, hp, hf]
 
 /-- If every possible output of `oa` satisfies `p`, then `oa` satisfies `p` with probability `1`:
 `Triple` holds with precondition `1` and the indicator of `p` as postcondition. -/
 theorem triple_propInd_of_support {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec] {α : Type}
     (oa : OracleComp spec α) (p : α → Prop) (h : ∀ x ∈ support oa, p x) :
-    Triple (1 : ℝ≥0∞) oa (fun x => 𝟙⟦p x⟧) := by
-  apply triple_ofLE
-  rw [← wp_const oa 1]
-  apply wp_mono_of_support
-  intro x hx
-  simp [propInd, h x hx]
+    Triple (1 : ℝ≥0∞) oa (fun x => 𝟙⟦p x⟧) :=
+  (triple_propInd_iff_le_prEvent oa p 1).2 (prEvent_eq_one_of_forall_mem_support oa p h).ge
 
 /-! ## Bridge lemmas: advantage -/
 
@@ -225,23 +215,17 @@ theorem triple_propInd_of_support {ι : Type u} {spec : OracleSpec ι}
 theorem AdvBound.of_measureETVDist {game₁ game₂ : OracleComp spec₁ Bool} {ε₁ ε₂ : ℝ≥0∞}
     (hbound : AdvBound game₁ ε₁) (htv : measureETVDist game₁ game₂ ≤ ε₂) :
     AdvBound game₂ (ε₁ + ε₂) := by
-  unfold AdvBound at *
-  calc ENNReal.absDiff (𝒟[game₂] {true}) (1 / 2)
-      ≤ ENNReal.absDiff (𝒟[game₂] {true}) (𝒟[game₁] {true}) +
-          ENNReal.absDiff (𝒟[game₁] {true}) (1 / 2) := ENNReal.absDiff_triangle _ _ _
-    _ ≤ ε₂ + ε₁ := by
-      refine add_le_add ?_ hbound
-      rw [ENNReal.absDiff_comm]
-      exact (measure_absDiff_apply_le_measureETVDist game₁ game₂
-        (measurableSet_singleton true)).trans htv
-    _ = ε₁ + ε₂ := add_comm _ _
+  rw [AdvBound, add_comm]
+  refine (ENNReal.absDiff_triangle _ (𝒟[game₁] {true}) _).trans (add_le_add ?_ hbound)
+  rw [ENNReal.absDiff_comm]
+  exact (measure_absDiff_apply_le_measureETVDist game₁ game₂
+    (measurableSet_singleton true)).trans htv
 
 /-- Transfer advantage bounds across games equal in distribution. -/
 theorem AdvBound.of_evalDistEq
     {g₁ g₂ : OracleComp spec₁ Bool} {ε : ℝ≥0∞}
     (heq : g₁ =ᵈ g₂) (hbound : AdvBound g₁ ε) :
     AdvBound g₂ ε := by
-  unfold AdvBound at *
-  rwa [← heq.evalDist_eq]
+  rwa [AdvBound, ← heq.evalDist_eq]
 
 end OracleComp.ProgramLogic

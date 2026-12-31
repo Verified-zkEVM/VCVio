@@ -148,10 +148,8 @@ noncomputable def ITSRAdvantage [DecidableEq K] [DecidableEq X] [DecidableEq Ind
 /-- The event-style advantage agrees with the Boolean experiment's success mass. -/
 theorem ITSRAdvantage_eq_evalDist_experiment [DecidableEq K] [DecidableEq X]
     [DecidableEq Index] {prob : ITSRProblem K X Y Index} (adv : ITSRAdversary prob) :
-    ITSRAdvantage adv = 𝒟[ITSRExperiment adv] {true} := by
-  simpa only [ITSRAdvantage, ITSRExperiment] using
-    (prEvent_eq_evalDist_decide (mx := adv.run)
-      (p := fun z => prob.Wins z.2 z.1))
+    ITSRAdvantage adv = 𝒟[ITSRExperiment adv] {true} :=
+  prEvent_eq_evalDist_decide _ _
 
 /-- Running one target query on `x` from transcript `targets` samples a key `k` and returns `k`
 with the transcript `targets ++ [(k, x)]`. -/
