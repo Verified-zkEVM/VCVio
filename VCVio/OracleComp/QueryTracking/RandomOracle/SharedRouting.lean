@@ -39,6 +39,30 @@ at each physical address. A witness permutes that one cell's answer space. -/
     (∀ i : s, address i.val = b → field i.val (e u) = y i) ↔
     (∀ i : s, address i.val = b → field i.val u = x i)
 
+private theorem exists_perm_iff_card_filter_eq [Fintype S] (p r : S → Prop)
+    [DecidablePred p] [DecidablePred r] :
+    (∃ e : Equiv.Perm S, ∀ u, r (e u) ↔ p u) ↔
+      (Finset.univ.filter p).card = (Finset.univ.filter r).card := by
+  rw [← Fintype.card_subtype, ← Fintype.card_subtype]
+  constructor
+  · rintro ⟨e, he⟩
+    exact Fintype.card_congr (e.subtypeEquiv fun u => (he u).symm)
+  · intro h
+    let e : {u // p u} ≃ {u // r u} := Fintype.equivOfCardEq h
+    exact ⟨e.extendSubtype, fun u =>
+      ⟨fun hu => by_contra fun hn => e.extendSubtype_not_mem u hn hu,
+        e.extendSubtype_mem u⟩⟩
+
+/-- Count the physical replies realizing each requested assignment at an address.
+For small finite layouts, rewriting by this criterion lets `decide` check balance. -/
+theorem balanced_iff_card_filter_eq [DecidableEq B] [DecidableEq R] [Fintype S]
+    {q : ℕ} (address : A → B) (field : A → S → R) :
+    Balanced q address field ↔
+      ∀ (s : Finset A), s.card ≤ q → ∀ (x y : s → R) (b : B),
+        (Finset.univ.filter fun u => ∀ i : s, address i.val = b → field i.val u = x i).card =
+        (Finset.univ.filter fun u => ∀ i : s, address i.val = b → field i.val u = y i).card := by
+  simp only [Balanced, ← exists_perm_iff_card_filter_eq]
+
 private theorem flat_mass {X : Type} [Finite X] (m : ProbComp X)
     (h : ∀ x y, Pr{let z ← m}[z = x] = Pr{let z ← m}[z = y]) (x : X) :
     Pr{let z ← m}[z = x] = (Nat.card X : ℝ≥0∞)⁻¹ := by
@@ -121,14 +145,9 @@ private theorem perm_of_equal_mass [SampleableType S] (p r : S → Prop)
     ∃ e : Equiv.Perm S, ∀ u, r (e u) ↔ p u := by
   classical
   let := Fintype.ofFinite S
-  have he : (Finset.univ.filter p).card = (Finset.univ.filter r).card := by
-    apply (SampleableType.prEvent_uniformSample_eq_div_iff _).mp
-    rw [h, SampleableType.prEvent_uniformSample]
-  let e : {u // p u} ≃ {u // r u} := Fintype.equivOfCardEq
-    (by simpa only [Fintype.card_subtype] using he)
-  exact ⟨e.extendSubtype, fun u =>
-    ⟨fun hu => by_contra fun hn => e.extendSubtype_not_mem u hn hu,
-      e.extendSubtype_mem u⟩⟩
+  apply (exists_perm_iff_card_filter_eq p r).mpr
+  apply (SampleableType.prEvent_uniformSample_eq_div_iff _).mp
+  rw [h, SampleableType.prEvent_uniformSample]
 
 /-- With finite uniform physical answers the per-address test is exact. Each
 address can be probed using just the logical keys above it. -/
