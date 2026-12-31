@@ -6,12 +6,17 @@ Authors: Quang Dao
 
 module
 public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform
+public import VCVio.CryptoFoundations.FujisakiOkamoto.UTransform.Security
+public import VCVio.CryptoFoundations.FujisakiOkamoto.TTransformBound
 
 /-!
 # Composed Fujisaki-Okamoto Transform
 
 This file exposes the composed two-RO Fujisaki-Okamoto transform together with a single-RO
-specialization for the `H(m)` branch.
+specialization for the `H(m)` branch. `FujisakiOkamoto.IND_CCA_Advantage_le` is the composed
+IND-CCA bound of the implicit-rejection transform. It is the bound of the U transform, with its
+OW-PCVA term replaced through the T transform by the OW-CPA advantage of
+`FujisakiOkamoto.indCcaOwCpaReduction`.
 -/
 
 @[expose] public section
@@ -113,5 +118,63 @@ noncomputable def singleRORuntime
   ProbCompRuntime.withStateOracle
     (singleROOracleImpl (PKHash := PKHash) (M := M) (R := R) (K := K))
     (∅ : SingleROQueryCache PKHash M R K)
+
+end FujisakiOkamoto
+
+/-! ## Composed IND-CCA bound for the implicit-rejection FO transform
+
+The U-transform bound `UTransformSecurity.IND_CCA_Advantage_le` leaves an OW-PCVA term for
+`UTransformSecurity.owPcaReduction`. The T-transform bound `TTransform.OW_PCVA_Advantage_le`, at
+`qV = 0`, turns it into an OW-CPA term for `TTransform.owCpaReduction`. Its `γ` term vanishes
+because no validity queries are made, so `γ` is instantiated with `1`, which every scheme
+satisfies. -/
+
+namespace FujisakiOkamoto
+
+open KEMScheme PRFScheme
+
+section composed
+
+variable [DecidableEq M] [DecidableEq C] [SampleableType M] [SampleableType R] [SampleableType K]
+  [Fintype M]
+
+/-- The OW-CPA reduction behind the composed IND-CCA bound. It is `TTransform.owCpaReduction`
+with hash and plaintext-checking budget `qH₁ + qH₂`, applied to the OW-PCVA reduction
+`UTransformSecurity.owPcaReduction adv`. -/
+noncomputable def indCcaOwCpaReduction (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+    {prf : PRFScheme KPRF C K} (qH₁ qH₂ : ℕ)
+    (adv : IND_CCA_Adversary (UTransformSecurity.uKEM pke prf)) : pke.OW_CPA_Adversary :=
+  TTransform.owCpaReduction pke (qH₁ + qH₂) (qH₁ + qH₂)
+    (UTransformSecurity.owPcaReduction adv)
+
+/-- **Composed IND-CCA bound for the implicit-rejection FO transform in the random oracle
+model.** The bound is `UTransformSecurity.IND_CCA_Advantage_le` with its OW-PCVA term
+`OW_PCVA_Advantage TTransform.runtime (owPcaReduction adv)` replaced, through
+`TTransform.OW_PCVA_Advantage_le` at `qV = 0`, by `2 * (qH₁ + qH₂) * δ` plus
+`(2 * (qH₁ + qH₂) + 1)` times the OW-CPA advantage of `indCcaOwCpaReduction`. The `δ`-correctness
+hypothesis `hδ` is the only correctness assumption; no `γ` term appears. -/
+theorem IND_CCA_Advantage_le {δ : ℝ≥0∞} (pke : AsymmEncAlg.ExplicitCoins ProbComp M PK SK R C)
+    (hδ : pke.deltaCorrect δ) {prf : PRFScheme KPRF C K}
+    (adv : IND_CCA_Adversary (UTransformSecurity.uKEM pke prf)) {qH₁ qD₁ qH₂ qD₂ : ℕ}
+    (hq : UTransformSecurity.IND_CCA_MakesAtMostQueries adv qH₁ qD₁ qH₂ qD₂) :
+    IND_CCA_Advantage UTransform.runtime adv ≤
+      2 * prf.prfAdvantage (UTransformSecurity.prfReduction adv) +
+      2 * (((qH₁ + qH₂ + qD₁ + qD₂ + 1 : ℕ) : ℝ≥0∞) * δ) +
+      2 * ((qD₁ : ℝ≥0∞) / (Fintype.card M : ℝ≥0∞)) +
+      2 * (((2 * (qH₁ + qH₂) : ℕ) : ℝ≥0∞) * δ +
+        ((2 * (qH₁ + qH₂) + 1 : ℕ) : ℝ≥0∞) *
+          pke.OW_CPA_Advantage (indCcaOwCpaReduction pke qH₁ qH₂ adv)) := by
+  classical
+  let := Fintype.ofFinite R
+  have hγ : pke.gammaSpread 1 := fun _ _ _ _ => prEvent_le_one _
+  have hOW := TTransform.OW_PCVA_Advantage_le pke (qH₁ + qH₂) (qH₁ + qH₂) 0
+    (UTransformSecurity.owPcaReduction adv)
+    (UTransformSecurity.owPcaReduction_makesAtMostQueries adv hq) hδ hγ
+  refine (UTransformSecurity.IND_CCA_Advantage_le hδ adv hq).trans ?_
+  refine add_le_add (add_le_add (add_le_add le_rfl le_rfl) le_rfl) ?_
+  exact mul_le_mul_of_nonneg_left
+    (hOW.trans_eq (by unfold indCcaOwCpaReduction; push_cast; ring)) zero_le
+
+end composed
 
 end FujisakiOkamoto
