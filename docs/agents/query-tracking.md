@@ -612,7 +612,12 @@ accounting. `queryImpl` gives the answers of a view as a `QueryImpl` into `Id`.
 `run_eq_evalWithAnswerFn` states the run as `evalWithAnswerFn`, and
 `costAtMost_iff_worstCaseCostBound` states the budget as `WorstCaseCostBound` on every view.
 `runAdd_fst_eq_run` and `CostAtMost.runAdd_le` relate the `withAddCost` run of `queryImpl` to the
-run and the budget. For singleton-response interfaces, `costAtMost_of_runAdd_le` derives
+run and the budget. To inspect what a particular run paid for, use `OracleComp.runLog_eq_trace`
+to identify the log with its PolyFun path trace. `OracleComp.runAdd_withAddCost_eq_runLog`
+identifies the recorded result and charge with the ordinary result and the sum of the logged
+prices. Each repeated request contributes again, in order. The prices need only form an
+additive monoid.
+For singleton-response interfaces, `costAtMost_of_runAdd_le` derives
 the all-path budget from that one run. `simulateQ_withAddCost_comp` splits the instrumented run of
 a composite into the inner run and the outer run.
 

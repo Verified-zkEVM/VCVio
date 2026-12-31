@@ -30,6 +30,7 @@ the logged queries give the same run.
 
 * `OracleComp.run_simulateQ_withLogging_eq_runLog`: the logged run with fixed answers is the run
   paired with `runLog`.
+* `OracleComp.runLog_eq_trace`: this log is the trace of the path selected by the answers.
 * `OracleComp.runLog_bind`, `OracleComp.runLog_query`: the log of a sequence concatenates the
   logs, and a query logs itself. `OracleComp.runLog_withQueryLog`: logging a program does not
   change its queries.
@@ -89,6 +90,17 @@ theorem runLog_bind (ans : QueryImpl spec Id) (oa : OracleComp spec α)
     runLog ans (liftM (spec.query t) >>= k) = ⟨t, ans t⟩ :: runLog ans (k (ans t)) := by
   rw [runLog_bind, runLog_query]
   rfl
+
+open PFunctor.FreeM in
+/-- Running the logging handler records the trace of the selected path, in order and with
+repeated queries. -/
+theorem runLog_eq_trace (ans : QueryImpl spec Id) (oa : OracleComp spec α) :
+    runLog ans oa = (Path.trace oa (Path.ofHandler (fun t => (ans t).run) oa)).toList := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => rfl
+  | query_bind t k ih =>
+    rw [runLog_query_bind, ih]
+    rfl
 
 @[simp] theorem runLog_map (ans : QueryImpl spec Id) (g : α → β) (oa : OracleComp spec α) :
     runLog ans (g <$> oa) = runLog ans oa := by
@@ -151,28 +163,33 @@ theorem mem_runLog_simulateQ {ι' : Type u} {spec' : OracleSpec.{u, u} ι'}
 
 /-! ## Agreeing answers -/
 
+open PFunctor.FreeM in
+/-- Agreement at queries of the first run suffices to select the same dependent path. -/
+theorem ofHandler_eq_of_forall_mem_runLog {ans ans' : QueryImpl spec Id}
+    {oa : OracleComp spec α} (h : ∀ e ∈ runLog ans oa, ans e.1 = ans' e.1) :
+    Path.ofHandler (fun t => (ans t).run) oa = Path.ofHandler (fun t => (ans' t).run) oa := by
+  rw [runLog_eq_trace] at h
+  refine (Path.ofHandler_eq_of_agree_trace _ _ _ ?_).symm
+  intro t ht
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp ht
+  exact (h e he).symm
+
+open PFunctor.FreeM in
 /-- **Identical until bad, on one path.** Answer functions that agree with `ans` at every query of
 the run with `ans` give the same run. -/
 theorem evalWithAnswerFn_eq_of_forall_mem_runLog {ans ans' : QueryImpl spec Id}
     {oa : OracleComp spec α} (h : ∀ e ∈ runLog ans oa, ans e.1 = ans' e.1) :
     evalWithAnswerFn ans oa = evalWithAnswerFn ans' oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => rfl
-  | query_bind t k ih =>
-    rw [runLog_query_bind, List.forall_mem_cons] at h
-    rw [evalWithAnswerFn_bind, evalWithAnswerFn_bind, evalWithAnswerFn_liftM_query,
-      evalWithAnswerFn_liftM_query, ih _ h.2, h.1]
+  have eq := congrArg (output oa) (ofHandler_eq_of_forall_mem_runLog h)
+  rw [output_ofHandler, output_ofHandler] at eq
+  exact eq
 
 /-- Answer functions that agree with `ans` at every query of the run with `ans` give the same
 log. -/
 theorem runLog_eq_of_forall_mem_runLog {ans ans' : QueryImpl spec Id}
     {oa : OracleComp spec α} (h : ∀ e ∈ runLog ans oa, ans e.1 = ans' e.1) :
     runLog ans oa = runLog ans' oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure a => rfl
-  | query_bind t k ih =>
-    rw [runLog_query_bind, List.forall_mem_cons] at h
-    rw [runLog_query_bind, runLog_query_bind, ih _ h.2, h.1]
+  rw [runLog_eq_trace, runLog_eq_trace, ofHandler_eq_of_forall_mem_runLog h]
 
 /-! ## Query predicates and bounds -/
 

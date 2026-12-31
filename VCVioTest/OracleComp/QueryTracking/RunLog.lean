@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 public import VCVio.OracleComp.QueryTracking.RunLog
+import VCVio.OracleComp.QueryTracking.DeterminedCost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.EvalDist.ProbabilityBounds
 
@@ -60,6 +61,18 @@ example : runLog allTrue twoQueries = [⟨true, true⟩, ⟨true, true⟩] := by
   simp [twoQueries, allTrue]
 
 example : runLog allFalse twoQueries = [⟨true, false⟩, ⟨false, false⟩] := by
+  simp [twoQueries, allFalse]
+
+-- Requesting the same position twice incurs its price twice.
+example : (simulateQ (allTrue.withAddCost fun t => if t then 2 else 5) twoQueries).runAdd =
+    (true, 4) := by
+  rw [runAdd_withAddCost_eq_runLog]
+  simp [twoQueries, allTrue]
+
+-- A noncommutative price records the order of the adaptive requests.
+example : (simulateQ (allFalse.withAddCost fun t => Additive.ofMul (FreeMonoid.of t))
+    twoQueries).runAdd = (false, Additive.ofMul (FreeMonoid.of true * FreeMonoid.of false)) := by
+  rw [runAdd_withAddCost_eq_runLog]
   simp [twoQueries, allFalse]
 
 -- Logging and answering gives the run paired with its log, and logging adds no query.
