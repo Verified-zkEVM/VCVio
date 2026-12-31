@@ -224,6 +224,19 @@ theorem randomOracleLoggedRun_project [DecidableEq D]
       (simulateQ (ofFn R).romImpl oa).run cache :=
   map_run_simulateQ_passthrough_add_withLogging (ofFn R).randomOracle oa cache
 
+/-- A key is cached at the end of a random-oracle run exactly when it was cached at the start or
+appears in the log. -/
+theorem cache_ne_none_iff_of_mem_support_randomOracleLoggedRun [DecidableEq D]
+    [∀ d, SampleableType (R d)]
+    {program : OracleComp (unifSpec + ofFn R) α} {cache : (ofFn R).QueryCache}
+    {z : (α × QueryLog (ofFn R)) × (ofFn R).QueryCache}
+    (hz : z ∈ support (randomOracleLoggedRun program cache)) (q : D) :
+    z.2 q ≠ none ↔ cache q ≠ none ∨ q ∈ freshKeysOfLog z.1.2 := by
+  have h := QueryImpl.isCached_of_mem_support_run_withCaching_withLogging _ program cache hz q
+  rw [Bool.eq_iff_iff] at h
+  simpa [QueryCache.isCached, Option.isSome_iff_ne_none,
+    QueryLog.wasQueried_eq_decide_mem_map_fst, freshKeysOfLog] using h
+
 /-- A key cached at the end of a fixed-table run was cached at the start or appears in the log. -/
 theorem cache_ne_none_or_mem_freshKeysOfLog_of_mem_support_fixedTableLoggedRun [DecidableEq D]
     (g : ∀ d, R d) (program : OracleComp (unifSpec + ofFn R) α) (cache : (ofFn R).QueryCache)

@@ -752,7 +752,8 @@ private theorem intervalSelectedSplice_mass_eq_filtered
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP) (fillers : Fillers I H)
     (selector splice : Guess h w v) (response : H) (starts : Fin (2 ^ h) → Fin v → H) :
@@ -772,7 +773,8 @@ private theorem intervalSelectedSplice_zero_real_resampling
     [SampleableType H] [SampleableType R] [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP) (fillers : Fillers I H)
     (selector splice : Guess h w v)
@@ -804,7 +806,8 @@ private theorem intervalSelectedSplice_zero_real_resampling
 private theorem runContextSpliced_honest_interval
     [SampleableType H] [SampleableType R] [DecidableEq H]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
     (starts : Fin (2 ^ h) → Fin v → H) (fillers : Fillers I H) :
@@ -812,8 +815,8 @@ private theorem runContextSpliced_honest_interval
       (P.chain pp guess.epoch guess.chain 0
         (guess.position.val + 1) (starts guess.epoch guess.chain))
       starts = (do
-        let (pk, sk) := GXMSS.Interval.keys P I pp starts fillers
-        let view ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
+        let (pk, sk) := intervalKeys P I pp starts fillers
+        let view ← (intervalScheme P enc K I).interactionWithKeys A pk sk
         let (publicKey, forgery, history) := view
         pure (⟨publicKey, sk.complete, forgery, history⟩ : ChainSpliceResult PP H M R h v)) := by
   have hend := splicedEndpoints_honest P pp guess starts
@@ -823,7 +826,7 @@ private theorem runContextSpliced_honest_interval
   rw [hend]
   dsimp only
   rw [hkernel]
-  simp only [intervalChainContext, GXMSS.Interval.keys_eq, GXMSS.keys,
+  simp only [intervalChainContext, intervalKeys_eq, keys,
     SyncSignatureAlg.interactionWithKeys, bind_assoc]
   rfl
 
@@ -836,9 +839,9 @@ variable {PP T X H M R : Type} {h w v : ℕ}
 
 private def jointOuterDraw
     [SampleableType H] [NeZero v] [NeZero (2 ^ w - 1)]
-    (P : HashInstance PP T X H h w v) (I : Interval h) :
+    (P : HashInstance PP T X H h w v) (I : NonemptyInterval (Fin (2 ^ h))) :
     ProbComp (PP × Guess h w v × Fillers I H) := by
-  letI : NeZero (I.last.val - I.first.val + 1) := ⟨by omega⟩
+  letI : NeZero (I.snd.val - I.fst.val + 1) := ⟨by omega⟩
   exact do
     let thf := P.thf
     let pp ← thf.seedGen
@@ -851,13 +854,14 @@ private def fixedSelectedSourceProgram
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) (pp : PP) (guess : Guess h w v)
     (fillers : Fillers I H) : ProbComp Bool := do
   let starts ← GXMSS.sampleStarts H h v
-  let (pk, sk) := GXMSS.Interval.keys P I pp starts fillers
-  let view ← (GXMSS.Interval.scheme P enc K I).interactionWithKeys A pk sk
+  let (pk, sk) := intervalKeys P I pp starts fillers
+  let view ← (intervalScheme P enc K I).interactionWithKeys A pk sk
   let (publicKey, forgery, history) := view
   pure (intervalSelectedChainObservation P enc K I fillers guess
     ⟨publicKey, sk.complete, forgery, history⟩)
@@ -869,7 +873,8 @@ def selectedSourceExperiment
     [DecidableEq H] [DecidableEq M] [DecidableEq R]
     [DecidableEq (GXMSS.Signature R H h v)]
     (P : HashInstance PP T X H h w v)
-    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ) (I : Interval h)
+    (enc : IncomparableEncoding PP M R (Fin (2 ^ h)) v (2 ^ w)) (K : ℕ)
+    (I : NonemptyInterval (Fin (2 ^ h)))
     (hv : 0 < v) (hw : 0 < w)
     (A : UnforgeableAdversary unifSpec (GXMSS.PublicKey PP H) (Fin (2 ^ h)) M
       (GXMSS.Signature R H h v)) : ProbComp Bool := by

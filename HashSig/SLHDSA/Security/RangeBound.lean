@@ -62,7 +62,7 @@ theorem securityBoundEval_le_mul_coefficient (p : Params)
     NNRat.coe_le_coe.mpr hcover
   have hnonneg :
       (0 : ℚ) ≤ weightedTargetCoverEval p.h p.a p.k maxSign maxHash ((maxSign : ℚ≥0) / card) :=
-    (weightedTargetCoverEval _ _ _ _ _ _).property
+    (weightedTargetCoverEval _ _ _ _ _ _).val_nonneg
   have hfactor : (qh : ℚ) + 1 ≤ qh * (1 + 1 / (minHash : ℚ)) := by
     apply (mul_le_mul_iff_right₀ hlq).mp
     field_simp

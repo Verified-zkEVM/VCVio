@@ -268,7 +268,7 @@ private def rootLabel : NodeKey core :=
 private def belowRoot : Set (DeriveQuery core ⊕ NodeKey core) :=
   {cell | match cell with
     | .inl _ => True
-    | .inr label => label.1 ≠ core.adrsToKey (rootAddress (vp := vp))}
+    | .inr label => label.val ≠ core.adrsToKey (rootAddress (vp := vp))}
 
 variable [SampleableType core.Y]
 
@@ -278,7 +278,7 @@ private theorem readsWithin_labNode (s : core.PkSeed) {a : Adrs}
   apply (slhGraph core s).allQueriesSatisfy_readsWithin_readCell
   intro cell hcell
   obtain ⟨label, _, hkey, rfl⟩ := (childCell_inr_eq_some_iff core).1 hcell
-  change label.1 ≠ core.adrsToKey (rootAddress (vp := vp))
+  change label.val ≠ core.adrsToKey (rootAddress (vp := vp))
   exact hkey ▸ hne
 
 private theorem readsWithin_labChain_top (s : core.PkSeed) (hkey : core.RootKeySeparated vp)
@@ -292,7 +292,7 @@ private theorem readsWithin_labChain_top (s : core.PkSeed) (hkey : core.RootKeyS
   apply (slhGraph core s).allQueriesSatisfy_readsWithin_touchRead
   intro cell hcell
   obtain ⟨label, _, hlabel, rfl⟩ := (childCell_inr_eq_some_iff core).1 hcell
-  change label.1 ≠ core.adrsToKey (rootAddress (vp := vp))
+  change label.val ≠ core.adrsToKey (rootAddress (vp := vp))
   rw [← hlabel]
   exact hkey _ (Or.inl (by simp only [wotsChainAdrs_setHashAddress_eq]))
 

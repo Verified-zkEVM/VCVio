@@ -40,9 +40,10 @@ original computation cannot return.
   that leaves the inner state unchanged.
 * `QueryImpl.mapStateTBase outer inner`: the handler `inner`, whose base monad is
   `OracleComp spec₁`, with the queries of its base computations answered by `outer`.
-* `QueryImpl.withBadFlag`, `QueryImpl.withBadUpdate`: add a Boolean "bad" flag to the state. The
-  first leaves the flag unchanged; the second sets it when a predicate of the query, the state
-  before it and the answer holds.
+* `QueryImpl.withBadFlag`, `QueryImpl.withBadUpdate`, `QueryImpl.withBadEntry`: add a Boolean
+  "bad" flag to the state. The first leaves the flag unchanged. The second sets it when a
+  predicate of the query, the state before it and the answer holds. The third sets it when a
+  query moves the state from outside a set of states `bad` into it.
 
 ## Main statements
 
@@ -253,6 +254,21 @@ def withBadUpdate {ι : Type u} {spec : OracleSpec.{u, v} ι}
   toFun t :=
     StateT.mk fun | (s, b) => (fun (v, s') => (v, s', b || f t s v)) <$> (impl t).run s
 
+/-- Add a Boolean "bad" flag to the state of `impl` and set it when a query enters the set of
+states `bad`. A query `t` from state `(s, b)` runs `impl` from `s`, and if it returns the answer `v`
+with new state `s'`, the new state is `(s', b || (!bad s && bad s'))`. The flag is set by a step
+from a state outside `bad` to a state in `bad`, and once it is `true` it stays `true`. A step from a
+state in `bad` leaves it unchanged. -/
+@[expose, simps -isSimp]
+def withBadEntry {ι : Type u} {spec : OracleSpec.{u, v} ι}
+    {m : Type v → Type w} [Functor m] {σ : Type v}
+    (impl : QueryImpl spec (StateT σ m)) (bad : σ → Prop) [DecidablePred bad] :
+    QueryImpl spec (StateT (σ × Bool) m) where
+  toFun t :=
+    StateT.mk fun
+      | (s, b) =>
+        (fun (v, s') => (v, s', b || (!decide (bad s) && decide (bad s')))) <$> (impl t).run s
+
 /-- Run-shape of `withBadFlag`: the lifted implementation maps the underlying run by tagging
 each `(value, state)` pair with the unchanged bad flag `b`. -/
 @[simp, grind =] lemma withBadFlag_apply_run {ι : Type u} {spec : OracleSpec.{u, v} ι}
@@ -271,6 +287,16 @@ appending the OR-updated bad flag `b || f t s vs.1`. -/
     (impl.withBadUpdate f t).run (s, b) =
       (fun (vs : spec.Range t × σ) =>
         (vs.1, vs.2, b || f t s vs.1)) <$> (impl t).run s := rfl
+
+/-- Run-shape of `withBadEntry`: the lifted implementation maps the underlying run by
+appending the OR-updated bad flag `b || (!bad s && bad vs.2)`. -/
+@[simp, grind =] lemma withBadEntry_apply_run {ι : Type u} {spec : OracleSpec.{u, v} ι}
+    {m : Type v → Type w} [Functor m] {σ : Type v}
+    (impl : QueryImpl spec (StateT σ m)) (bad : σ → Prop) [DecidablePred bad]
+    (t : spec.Domain) (s : σ) (b : Bool) :
+    (impl.withBadEntry bad t).run (s, b) =
+      (fun (vs : spec.Range t × σ) =>
+        (vs.1, vs.2, b || (!decide (bad s) && decide (bad vs.2)))) <$> (impl t).run s := rfl
 
 end QueryImpl
 

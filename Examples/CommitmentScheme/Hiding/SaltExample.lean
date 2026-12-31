@@ -34,8 +34,7 @@ open scoped ENNReal
     pure (b == c && b' == c)
   totalBound := by
     intro s
-    simp only [bind_assoc, pure_bind, isTotalQueryBound_query_bind_iff]
-    exact ⟨by decide, fun _ => ⟨by decide, fun _ => ⟨by decide, fun _ => by trivial⟩⟩⟩
+    simp [isTotalQueryBound_query_bind_iff]
 
 -- Use the same finite-table sampler as the general hiding theorem.
 attribute [local instance 2000] instSampleableTypePiFintype
@@ -46,8 +45,8 @@ theorem real_accepts :
       (5 : ℝ≥0∞) / 8 := by
   rw [SampleableType.prEvent_uniformSample]
   have h : (univ.filter (fun w : Fin 4 × World Unit (Fin 4) Bool =>
-      reader.real w.1 w.2 = true)).card = 80 := by decide +kernel
-  rw [h, show Fintype.card (Fin 4 × World Unit (Fin 4) Bool) = 128 by decide +kernel]
+      reader.real w.1 w.2 = true)).card = 80 := by decide
+  rw [h, show Fintype.card (Fin 4 × World Unit (Fin 4) Bool) = 128 by simp [World]]
   apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
   norm_num
 
@@ -57,8 +56,8 @@ theorem ideal_accepts :
       (1 : ℝ≥0∞) / 2 := by
   rw [SampleableType.prEvent_uniformSample]
   have h : (univ.filter (fun w : Fin 4 × World Unit (Fin 4) Bool =>
-      reader.ideal w.2 = true)).card = 64 := by decide +kernel
-  rw [h, show Fintype.card (Fin 4 × World Unit (Fin 4) Bool) = 128 by decide +kernel]
+      reader.ideal w.2 = true)).card = 64 := by decide
+  rw [h, show Fintype.card (Fin 4 × World Unit (Fin 4) Bool) = 128 by simp [World]]
   apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
   norm_num
 

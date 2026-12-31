@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 module
 public import VCVio.CryptoFoundations.GroupModel.GenericHardness
+public import VCVio.CryptoFoundations.GroupModel.Game
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Tactic.NormNum.Prime
 
@@ -16,8 +17,14 @@ The discrete-logarithm adversary uses free comparisons with the generator and th
 It needs no group operations and wins with probability exactly `3/5` over the field with five
 elements, below the generic bound `4/5` and above the `1/5` of a blind guess, so the bound's
 collision term cannot be dropped. The non-generic adversary that returns its challenge wins with
-probability `1`, so the bound depends on genericity. The computational Diffie–Hellman adversary
-adds the two challenges; over the field with 101 elements its bound is `12/101`.
+probability `1`, so the bound depends on genericity. Over every field with uniform sampling as a
+module over itself, with the identity encoding, a handle adversary also wins with probability `1`
+using one encoding query of the challenge and no group operation. The computational Diffie–Hellman
+adversary adds the two challenges; over the field with 101 elements its bound is `12/101`.
+
+Over a field with at least `2 ^ 254` elements, at most `2 ^ 64` group operations keep the
+discrete-logarithm bound below `2 ^ (-126)`; once `(q + 3).choose 2` reaches `|F|` the bound is
+at least `1`.
 -/
 
 public section
@@ -77,6 +84,33 @@ theorem dlog_read_challenge :
         (fun _ X => pure X : DiffieHellman.DLogAdversary (ZMod 5) (ZMod 5))}[b = true] = 1 := by
   simp [DiffieHellman.dlogExperiment]
 
+/-- An encoding query is not generic. Take a field `F` with uniform sampling as a module over
+itself, the generator `1` and the identity encoding: the encoding of the challenge handle is the
+challenge `x • 1 = x` itself. A handle adversary with one encoding query and no group operation,
+read as a discrete-logarithm adversary, therefore wins with probability `1` over every such field.
+On the same group, `GroupModel.dlogExperiment_ofGeneric_le` bounds every generic adversary with `q`
+group operations by `((q + 3).choose 2 + 1) / |F|`, which is below `2 ^ (-126)` for `q ≤ 2 ^ 64`
+and `|F| ≥ 2 ^ 254` (`GroupModel.dlog_generic_lt_inv_two_pow_126`). This fails if
+`GroupModel.HandleAdversary.run` stops starting from the table it is given, or if
+`GroupModel.encImpl` stops encoding the entry the handle reads. -/
+theorem dlog_encoding_query {F : Type} [Field F] [DecidableEq F] [SampleableType F] :
+    let Ω := spec F groupSig + (encSpec (fun _ : Unit => F) +
+      (unifSpec + handleSpec (S := Unit) Empty (fun _ => Unit)))
+    let A : HandleAdversary F groupSig (fun _ => F) Unit Empty (fun _ => Unit) F := fun _ => do
+      let x ← Ω.query (.inr (.inl ((), 1)))
+      pure ⟨x, fun _ => []⟩
+    let B : DiffieHellman.DLogAdversary F F := fun g X =>
+      (fun z => z.1.data) <$> A.run (Model.group F) (fun _ => id)
+        (QueryImpl.ofLift unifSpec ProbComp) ⟨fun q => q.data.elim⟩ ⟨(), fun _ => [g, X]⟩
+    (∀ input, IsQueryBoundP (A input) (fun i => isGroupOp i = true) 0) ∧
+      Pr{let b ← DiffieHellman.dlogExperiment (1 : F) B}[b = true] = 1 := by
+  intro Ω A B
+  refine ⟨fun _ => ?_, ?_⟩
+  · rw [OracleComp.isQueryBoundP_def]
+    exact ⟨.inl nofun, fun _ => trivial⟩
+  · have hB (g X : F) : B g X = pure X := rfl
+    simp [DiffieHellman.dlogExperiment, hB]
+
 /-- Adding the two challenges costs one group operation; the generic CDH bound evaluates to
 `12/101` over the field with 101 elements. -/
 theorem cdh_generic_zmod_101 :
@@ -91,5 +125,35 @@ theorem cdh_generic_zmod_101 :
   · norm_num [ZMod.card, Nat.choose]
   · apply (OracleComp.isQueryBoundP_def (spec := genSpec (ZMod 101) groupSig) _ _ _).2
     exact ⟨by decide, fun _ => trivial⟩
+
+/-- At deployed sizes the discrete-logarithm bound is small: over a field with at least
+`2 ^ 254` elements, a generic adversary with at most `2 ^ 64` group operations succeeds with
+probability below `2 ^ (-126)`, since `(2 ^ 64 + 3).choose 2 + 1 = 2 ^ 127 + 5 * 2 ^ 63 + 4` is
+below `2 ^ 128`. This fails if the numerator of the bound of
+`GroupModel.dlogExperiment_ofGeneric_le` at `q = 2 ^ 64` reaches `2 ^ 128`, for example if its
+collision term doubles. -/
+theorem dlog_generic_lt_inv_two_pow_126 {F G : Type} [Field F] [Fintype F] [DecidableEq F]
+    [SampleableType F] [AddCommGroup G] [Module F G] [DecidableEq G]
+    (hF : 2 ^ 254 ≤ Fintype.card F) (g : G) (hg : g ≠ 0)
+    (A : OracleComp (genSpec F groupSig) F) (q : ℕ) (hq : q ≤ 2 ^ 64)
+    (hA : IsQueryBoundP A (fun i => isGroupOp i = true) q) :
+    Pr{let b ← DiffieHellman.dlogExperiment g (DLogAdversary.ofGeneric (G := G) A)}[b = true] <
+      (2 ^ 126 : ℝ≥0∞)⁻¹ := by
+  have hN : (q + 3).choose 2 + 1 < 2 ^ 128 :=
+    (Nat.succ_le_succ (Nat.choose_le_choose 2 (Nat.add_le_add_right hq 3))).trans_lt
+      (by norm_num [Nat.choose_two_right])
+  refine (dlogExperiment_ofGeneric_le g hg A q hA).trans_lt (ENNReal.div_lt_of_lt_mul' ?_)
+  rw [← div_eq_mul_inv, ENNReal.lt_div_iff_mul_lt (by simp) (by simp)]
+  exact_mod_cast (by omega : ((q + 3).choose 2 + 1) * 2 ^ 126 < Fintype.card F)
+
+/-- The boundary of `GroupModel.dlog_generic_lt_inv_two_pow_126`: once `(q + 3).choose 2`
+reaches `|F|`, the expression `((q + 3).choose 2 + 1) / |F|` bounding
+`GroupModel.dlogExperiment_ofGeneric_le` is at least `1`, so the bound says nothing there. It
+checks this boundary case of the bound on its expression. -/
+theorem one_le_dlog_generic_bound {F : Type} [Fintype F] (q : ℕ)
+    (h : Fintype.card F ≤ (q + 3).choose 2) :
+    1 ≤ (((q + 3).choose 2 + 1 : ℕ) : ℝ≥0∞) / Fintype.card F := by
+  rw [ENNReal.le_div_iff_mul_le (by simp) (by simp), one_mul]
+  exact_mod_cast h.trans (Nat.le_succ _)
 
 end GroupModel

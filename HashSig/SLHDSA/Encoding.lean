@@ -104,6 +104,67 @@ big-endian integer, not the remaining bits followed by zeros:
 def base2b (x : List Byte) (b outLen : ℕ) : List ℕ :=
   base2bGo b outLen x 0 0
 
+/-! ### Digits from a short buffer
+
+`base2bGo` keeps every byte it has read in `total`, which grows to the size of the whole input. The
+compiled `base2b` drops the bits that no later digit reads. -/
+
+/-- `base2bGo` for `w = 2 ^ b`, keeping after each digit only the bits that later digits read. -/
+def base2bGoTrim (b w : ℕ) : ℕ → List Byte → ℕ → ℕ → List ℕ
+  | 0, _, _, _ => []
+  | out + 1, inp, total, bits =>
+      let r := base2bFill b inp total bits
+      let bits' := r.2.2 - b
+      ((r.2.1 >>> bits') % w) :: base2bGoTrim b w out r.1 (r.2.1 % (w <<< bits')) bits'
+
+/-- `base2b` with a buffer of a few bits. -/
+def base2bTrim (x : List Byte) (b outLen : ℕ) : List ℕ :=
+  base2bGoTrim b (2 ^ b) outLen x 0 0
+
+/-- Buffers that agree on their low `b + bits` bits read the same bytes, and still agree on their
+low bits once filled. -/
+private theorem base2bFill_congr {b : ℕ} (inp : List Byte) {t t' bits : ℕ}
+    (h : t ≡ t' [MOD 2 ^ (b + bits)]) :
+    ∃ rest u u' n, base2bFill b inp t bits = (rest, u, n) ∧
+      base2bFill b inp t' bits = (rest, u', n) ∧ u ≡ u' [MOD 2 ^ (b + n)] := by
+  induction inp generalizing t t' bits with
+  | nil => exact ⟨_, _, _, _, rfl, rfl, h⟩
+  | cons x xs ih =>
+    simp only [base2bFill]
+    split
+    · exact ⟨_, _, _, _, rfl, rfl, h⟩
+    · refine ih ?_
+      rw [show 2 ^ (b + (bits + 8)) = 2 ^ (b + bits) * 256 by grind]
+      exact (h.mul_right' 256).add_right x.toNat
+
+/-- Buffers that agree on their low `b + bits` bits give the same digits. -/
+private theorem base2bGo_congr {b : ℕ} (out : ℕ) (inp : List Byte) {t t' bits : ℕ}
+    (h : t ≡ t' [MOD 2 ^ (b + bits)]) :
+    base2bGo b out inp t bits = base2bGo b out inp t' bits := by
+  induction out generalizing inp t t' bits with
+  | zero => rfl
+  | succ out ih =>
+    obtain ⟨rest, u, u', n, hu, hu', h⟩ := base2bFill_congr inp h
+    have hdigit : u >>> (n - b) % 2 ^ b = u' >>> (n - b) % 2 ^ b := by
+      have : u % 2 ^ (n - b + b) = u' % 2 ^ (n - b + b) :=
+        h.of_dvd (Nat.pow_dvd_pow 2 (by omega))
+      simp only [Nat.shiftRight_eq_div_pow, ← Nat.mod_mul_right_div_self, ← Nat.pow_add, this]
+    simp only [base2bGo, hu, hu', hdigit]
+    rw [ih rest (h.of_dvd (Nat.pow_dvd_pow 2 (by omega)))]
+
+private theorem base2bGoTrim_eq_base2bGo (b out : ℕ) (inp : List Byte) (t bits : ℕ) :
+    base2bGoTrim b (2 ^ b) out inp t bits = base2bGo b out inp t bits := by
+  induction out generalizing inp t bits with
+  | zero => rfl
+  | succ out ih =>
+    simp only [base2bGoTrim, base2bGo, ih, Nat.shiftLeft_eq, ← Nat.pow_add]
+    exact congrArg _ (base2bGo_congr out _ (Nat.mod_modEq ..))
+
+/-- Calls of `base2b` compile as calls of `base2bTrim`. -/
+@[csimp] theorem base2b_eq_base2bTrim : @base2b = @base2bTrim := by
+  funext x b outLen
+  exact (base2bGoTrim_eq_base2bGo b outLen x 0 0).symm
+
 @[simp] theorem base2b_length (x : List Byte) (b outLen : ℕ) :
     (base2b x b outLen).length = outLen := by
   unfold base2b

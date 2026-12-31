@@ -146,14 +146,8 @@ theorem isQueryBound_adaptTwoPhase {Puzzle Out : Type}
     (h : adv.IsQueryBound Q b) : (E.adaptTwoPhase adv).IsQueryBound Q b := by
   refine ⟨h.1.simulateQ_run_StateT_of_step (E.isQueryBoundP_preprocessImpl) ∅, fun σ puzzle => ?_⟩
   have hrun : IsOnlineQueryBound ((simulateQ E.freeOnlineImpl (adv.online σ.1 puzzle)).run σ.2) b :=
-    IsQueryBound.simulateQ_run_of_step (combine := (· + ·)) (mapBudget := id)
-      (stepBudget := fun t _ => onlineStep t) (h.2 σ.1 puzzle) isOnlineQueryBound_bind
-      (fun t _ s _ => E.isOnlineQueryBound_freeOnlineImpl t s)
-      (fun t b hb => by
-        rcases t with t | xs
-        · simp
-        · simp only [onlineCanQuery_inr] at hb
-          refine Prod.ext ?_ ?_ <;> simp <;> omega) σ.2
+    IsOnlineQueryBound.simulateQ_run_of_step (h.2 σ.1 puzzle)
+      (fun t s => E.isOnlineQueryBound_freeOnlineImpl t s) σ.2
   exact (isQueryBound_map_iff _ _ _ _ _).2 hrun
 
 end FreeSummand

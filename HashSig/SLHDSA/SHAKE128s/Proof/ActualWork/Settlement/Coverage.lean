@@ -54,7 +54,6 @@ open SLHDSA.Security.CanonicalGames SLHDSA.DigestTransport
 open scoped ENNReal
 
 namespace SLHDSA.SHAKE128s.Bridge.SharedExperiment.Native
-set_option maxHeartbeats 900000 in
 -- The descent classifies the same decoded log against the prefill and final merged caches.
 /-- Every uncharged original wire winner supplies all FORS leaves on used native tapes. -/
 theorem fired_of_uncharged_winner (q : Nat)

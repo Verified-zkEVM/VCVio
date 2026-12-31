@@ -117,14 +117,10 @@ theorem TwoPhaseAdversary.isQueryBound_logSide {τ : Type} {free : OracleSpec.{0
   · rw [sideLogPreImpl_run, bind_pure_comp, isQueryBoundP_map_iff, isQueryBoundP_query_iff]
     intro ht
     simp [ht]
-  · refine IsQueryBound.simulateQ_run_of_step (combine := (· + ·)) (mapBudget := id)
-      (stepBudget := fun t _ => onlineStep t) (h.2 σ.1 puzzle) isOnlineQueryBound_bind
-      (fun t _ s _ => ?_)
-      (fun t b hb => by
-        rcases t with n | ts
-        · simp
-        · exact Prod.ext (Nat.add_sub_of_le hb.1) (Nat.add_sub_of_le hb.2)) σ.2
-    rw [sideLogOnImpl_run, bind_pure_comp, isQueryBound_map_iff, isQueryBound_query_iff]
+  · refine IsOnlineQueryBound.simulateQ_run_of_step (h.2 σ.1 puzzle)
+      (fun t s => ?_) σ.2
+    rw [sideLogOnImpl_run, bind_pure_comp, IsOnlineQueryBound, isQueryBound_map_iff,
+      isQueryBound_query_iff]
     rcases t with n | ts <;> simp
 
 /-- **The instrumentation does not change the run.** Forgetting the log, the delay experiment

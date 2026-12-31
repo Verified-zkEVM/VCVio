@@ -94,7 +94,7 @@ theorem variable_distinct :
       (fun s => verify (variableSet h) s.val) <$>
         ($ᵗ {s : Finset (Fin 4) // s.card = 2})}[b = true] = (1 / 4 : ℝ≥0∞) := by
   rw [distinct_pass_eq_hasse, same_mean.2]
-  apply (ENNReal.toReal_eq_toReal_iff' (by norm_num [Nat.choose]; finiteness)
+  apply (ENNReal.toReal_eq_toReal_iff' (by norm_num [Nat.choose])
     (by finiteness)).mp
   norm_num [Nat.choose]
 

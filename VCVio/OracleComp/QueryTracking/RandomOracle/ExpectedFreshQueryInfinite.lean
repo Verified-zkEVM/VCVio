@@ -39,11 +39,9 @@ theorem mem_support_fixedTableLoggedRun_of_randomOracle_finite [DecidableEq D] [
     (hz : z ∈ support (randomOracleLoggedRun oa cache)) :
     ∃ g, z ∈ support (fixedTableLoggedRun oa g cache) := by
   let : MeasurableSpace ((α × QueryLog (ofFn R)) × (ofFn R).QueryCache) := ⊤
-  have hpos := (mem_support_iff_evalDist_singleton_pos _ z).mp hz
-  rw [evalDist_randomOracleLoggedRun_eq_fixedTable_finite] at hpos
-  have hs := (mem_support_iff_evalDist_singleton_pos _ z).mpr hpos
-  simp only [support_bind, Set.mem_iUnion] at hs
-  obtain ⟨g, _, hg⟩ := hs
+  rw [support_eq_of_evalDistEq (.of_evalDist_eq
+    (evalDist_randomOracleLoggedRun_eq_fixedTable_finite oa cache)), mem_support_bind_iff] at hz
+  obtain ⟨g, -, hg⟩ := hz
   exact ⟨completeTable cache g, hg⟩
 
 /-- Every realized cached execution, even on an infinite hash-input domain, has a fixed answer
@@ -59,24 +57,14 @@ theorem mem_support_fixedTableLoggedRun_of_randomOracle [DecidableEq D]
   classical
   let S := possibleRandomOracleKeys oa
   let hS := allQueriesSatisfy_possibleRandomOracleKeys oa
-  let restricted := restrictRandomOracleQueries S oa hS
-  have hr := randomOracleLoggedRun_restrictCache S oa hS cache
-  rw [← hr, support_map] at hz
-  obtain ⟨small, hsmall, heq⟩ := hz
+  rw [← randomOracleLoggedRun_restrictCache S oa hS cache, support_map] at hz
+  obtain ⟨small, hsmall, rfl⟩ := hz
   let : ∀ t : S, Fintype (R t.val) := fun t => Fintype.ofFinite (R t.val)
   let : SampleableType (∀ t : S, R t.val) := SampleableType.piOfFintype _
-  obtain ⟨g, hg⟩ := mem_support_fixedTableLoggedRun_of_randomOracle_finite
-    restricted (restrictCache S cache) small hsmall
-  let full := extendTable S g
-  refine ⟨full, ?_⟩
-  have hf := fixedTableLoggedRun_restrictCache S full oa hS cache
-  rw [← hf, support_map]
-  refine ⟨small, ?_, heq⟩
-  have hext : (fun t : S => full t.val) = g := by
-    funext t
-    exact extendTable_subtype S g t
-  rw [hext]
-  exact hg
+  obtain ⟨g, hg⟩ := mem_support_fixedTableLoggedRun_of_randomOracle_finite _ _ small hsmall
+  refine ⟨extendTable S g, ?_⟩
+  rw [← fixedTableLoggedRun_restrictCache S _ oa hS cache, support_map]
+  exact Set.mem_image_of_mem _ (by simpa using hg)
 
 /-- A cell-resampling bound for every background table bounds bad output by the expected
 weight of the distinct hash keys in the actual cached run. Hash inputs may range over an
@@ -95,33 +83,22 @@ theorem prEvent_randomOracle_le_expectedFreshQueryCharge [DecidableEq D]
   classical
   let S := possibleRandomOracleKeys oa
   let hS := allQueriesSatisfy_possibleRandomOracleKeys oa
-  let small := restrictRandomOracleQueries S oa hS
-  have hrun := randomOracleLoggedRun_restrictCache S oa hS ∅
-  simp only [restrictCache_empty] at hrun
-  rw [← hrun, prEvent_map]
-  rw [← expectedFreshQueryCharge_restrict S oa hS error]
+  rw [← randomOracleLoggedRun_restrictCache S oa hS ∅, prEvent_map, restrictCache_empty,
+    ← expectedFreshQueryCharge_restrict S oa hS error]
   let : ∀ t : S, Fintype (R t.val) := fun t => Fintype.ofFinite (R t.val)
   let : SampleableType (∀ t : S, R t.val) := SampleableType.piOfFintype _
-  apply prEvent_interleavedFreshBad_le_expectedCharge small event
+  refine prEvent_interleavedFreshBad_le_expectedCharge _ event
     (fun t g => bad t.val (extendTable S g)) (fun t : S => error t.val)
-  · intro g z hz hevent
-    let full := extendTable S g
-    have hext : (fun t : S => full t.val) = g := by
-      funext t
-      exact extendTable_subtype S g t
-    have hfixed := fixedTableLoggedRun_restrictCache S full oa hS ∅
-    simp only [restrictCache_empty, hext] at hfixed
-    have hsource : extendLoggedResult S ∅ z ∈ support (fixedTableLoggedRun oa full ∅) := by
-      rw [← hfixed, support_map]
-      exact Set.mem_image_of_mem _ hz
-    obtain ⟨t, ht, hb⟩ := htrace full (extendLoggedResult S ∅ z) hsource hevent
-    change t ∈ freshKeysOfLog (extendLog S z.1.2) at ht
-    rw [freshKeysOfLog_extendLog, Finset.mem_map] at ht
-    obtain ⟨smallt, hsmallt, heq⟩ := ht
-    subst t
-    exact ⟨smallt, hsmallt, hb⟩
-  · intro t g
-    simp_rw [extendTable_update]
+    (fun g z hz hevent => ?_) fun t g => ?_
+  · have hsource : extendLoggedResult S ∅ z ∈
+        support (fixedTableLoggedRun oa (extendTable S g) ∅) := by
+      rw [← fixedTableLoggedRun_restrictCache S _ oa hS ∅, support_map]
+      exact Set.mem_image_of_mem _ (by simpa using hz)
+    obtain ⟨t, ht, hb⟩ := htrace _ _ hsource hevent
+    rw [extendLoggedResult, freshKeysOfLog_extendLog, Finset.mem_map] at ht
+    obtain ⟨t, ht, rfl⟩ := ht
+    exact ⟨t, ht, hb⟩
+  · simp_rw [extendTable_update]
     exact hbad t.val (extendTable S g)
 
 /-- The fresh-key charge of a logged random-oracle run is at most the charge of some completed

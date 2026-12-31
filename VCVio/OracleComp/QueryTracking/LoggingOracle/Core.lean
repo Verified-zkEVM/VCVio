@@ -655,7 +655,7 @@ theorem isTotalQueryBound_run_simulateQ_loggingOracle_iff
     (oa : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ loggingOracle oa).run) n ↔
     IsTotalQueryBound oa n :=
-  isQueryBound_iff_of_map_eq (loggingOracle.fst_map_run_simulateQ oa) _ _
+  isTotalQueryBound_iff_of_map_eq (loggingOracle.fst_map_run_simulateQ oa)
 
 theorem isQueryBoundP_run_simulateQ_loggingOracle_iff
     {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type}
@@ -671,7 +671,7 @@ theorem isTotalQueryBound_run_simulateQ_withLogging_iff
     {α : Type} (mx : OracleComp spec α) (n : ℕ) :
     IsTotalQueryBound ((simulateQ (so.withLogging) mx).run) n ↔
     IsTotalQueryBound (simulateQ so mx) n :=
-  isQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withLogging so mx) _ _
+  isTotalQueryBound_iff_of_map_eq (QueryImpl.fst_map_run_withLogging so mx)
 
 theorem isQueryBoundP_run_simulateQ_withLogging_iff
     {ι : Type} {spec : OracleSpec.{0, 0} ι}

@@ -48,7 +48,7 @@ private def reductionRun {F M G₁ G₂ R V : Type} [Zero F]
 
 private def coefficients {F M G₁ G₂ : Type}
     (out : Explained F M (AGM.Group G₁ G₂)) : List F :=
-  if (out.value.groups false).isEmpty then [] else (out.coefficients false).headD []
+  (out.coefficients false).headD []
 
 /-- Program every hash as `ρ • g₁`, sign with `ρ • X₁`, and divide the represented constant
 by the verification gap. The linear coefficient includes the received public-key point. -/
@@ -153,21 +153,6 @@ private theorem fixedRun_valid {F M G₁ G₂ Gₜ : Type} [Field F]
   rw [← fixedRun_groups, support_map]
   exact ⟨z, hz, rfl⟩
 
-private theorem valid_head {F M G₁ G₂ : Type} [Semiring F]
-    [AddCommMonoid G₁] [Module F G₁] [AddCommMonoid G₂] [Module F G₂]
-    (out : Explained F M (Group G₁ G₂)) (inputs : Groups (Group G₁ G₂))
-    (h : out.Valid inputs) :
-    evaluate (BLS.coefficients out) (inputs false) = (sourceForgery out).2 := by
-  have hv := h false
-  cases hg : out.value.groups false with
-  | nil => simp [BLS.coefficients, sourceForgery, hg, evaluate, List.mapIdx_eq_ofFn]
-  | cons σ rest =>
-      cases hc : out.coefficients false with
-      | nil => simp [hg, hc] at hv
-      | cons c cs =>
-          rw [hg, hc] at hv
-          simpa [BLS.coefficients, sourceForgery, hg, hc] using (List.forall₂_cons.mp hv).1.2
-
 private theorem fixedRun_good_sound {F M G₁ G₂ Gₜ : Type} [Field F]
     [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
     [AddCommGroup Gₜ] [Module F Gₜ]
@@ -181,7 +166,8 @@ private theorem fixedRun_good_sound {F M G₁ G₂ Gₜ : Type} [Field F]
     (sourceForgery z.1).2 = (repr.1 + repr.2 * κ) • g₁ := by
   let f : (F × F) →ₗ[F] G₁ :=
     (LinearMap.fst F F F).smulRight g₁ + (LinearMap.snd F F F).smulRight (κ • g₁)
-  have hv := valid_head z.1 _ (fixedRun_valid A (κ • g₁, κ • g₂) _ _ z hz)
+  have hv := Explained.evaluate_headD z.1 _ (fixedRun_valid A (κ • g₁, κ • g₂) _ _ z hz) false
+  change evaluate (BLS.coefficients z.1) _ = (sourceForgery z.1).2 at hv
   let basis : List (F × F) := [(1, 0), (0, 1)] ++
     z.2.map (fun q => if q.1 then (0, ρ q.2) else (ρ q.2, 0))
   have hb : (received (initialInput g₁ g₂ (κ • g₁, κ • g₂)).groups

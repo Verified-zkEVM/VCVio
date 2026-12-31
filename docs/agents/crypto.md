@@ -14,6 +14,11 @@ structure AsymmEncAlg (m : Type → Type u) [Monad m] (M PK SK C : Type) where
   decrypt : (sk : SK) → (c : C) → m (Option M)
 ```
 
+`TTransform.OW_PCVA_Advantage_le` is the security of the T transform of Fujisaki and Okamoto in the
+random oracle model (HHK17, Theorem 3.1). It bounds the OW-PCVA advantage by the OW-CPA advantage of
+the named reduction `TTransform.owCpaReduction`, the correctness error `deltaCorrect` and the spread
+`gammaSpread`.
+
 ### Symmetric encryption (`SymmEncAlg`)
 
 ```lean
@@ -56,6 +61,19 @@ them before and after the honest key, and a win also requires at most one signin
 period. It takes the scheme's key derivation as an argument. From empty history that condition is
 the single-signer guard `SyncSignatureAlg.AllEpochsFresh` on the request trace
 (`allEpochsFresh_emptyHistory_iff_onePerPeriod`). Synchronized Pointcheval–Sanders (`VCVio/Schemes/SynchronizedPS/`) instantiates it.
+
+### Keyed functions and shared oracles
+
+Use `PRFScheme` for a deterministic function of the secret key and input. The ideal handler
+caches the answer to a repeated input. `PRFScheme.Ambient` also publishes the public part of
+key generation. Its evaluator and adversary see the same sampled table. The ideal candidate
+keeps its own cache. Supply the distribution on tables explicitly.
+
+When both a construction and a primitive are public, use
+[`Indifferentiability.real` and `ideal`](../../VCVio/CryptoFoundations/Indifferentiability.lean).
+The simulator's state persists across requests. Price the simulator's internal calls on the
+ideal side and the construction's on the real side. Pick one runtime for each remaining
+interface, such as `ProbCompRuntime.rom`.
 
 ### Commitment schemes (`CommitmentScheme`)
 
