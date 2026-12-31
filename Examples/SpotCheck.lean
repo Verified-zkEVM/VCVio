@@ -40,6 +40,12 @@ example : ((univ : Finset (Fin 4)).powersetCard 2).card = 6 ∧
 
 local instance : Nonempty {s : Finset (Fin 4) // s.card = 2} := ⟨⟨passing, by decide⟩⟩
 
+/-- A natural-valued history can select the passing set before either sampling procedure. -/
+example (hist : ProbComp ℕ) (good : ℕ → Finset (Fin 4)) :
+    Pr{let h ← hist; let s ← $ᵗ {s : Finset (Fin 4) // s.card = 2}}[verify (good h) s.val = true] ≤
+      Pr{let h ← hist; let xs ← $ᵗ (Fin 2 → Fin 4)}[∀ i, xs i ∈ good h] := by
+  simpa [verify] using SampleableType.prEvent_uniformSample_subset_le_pi_bind hist good 2
+
 /-- A pair of distinct positions succeeds with probability one sixth. -/
 theorem distinct_pair :
     Pr{let s ← $ᵗ {s : Finset (Fin 4) // s.card = 2}}[verify passing s.val = true] =
