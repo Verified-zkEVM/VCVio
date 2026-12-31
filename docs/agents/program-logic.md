@@ -48,7 +48,7 @@ changes `Lean.Order.bot` to `PUnit.unit`.
 On a goal written with the `OracleComp.ProgramLogic.wp` abbreviation, use
 `simp only [wp_bind]` or the equation as a term, such as `(wp_bind oa ob post _).trans_le h`.
 For `rw` or `grw`, unfold the abbreviation first. These tactics look for the head symbol
-`Std.WP.wp`, which `simp only [wp_bind]` already leaves in the goal.
+`Std.WP.WP.wp`, which `simp only [wp_bind]` already leaves in the goal.
 
 `OracleComp.Lower.instWP_eq_expectationWPMonad` identifies this scoped interpretation with
 PolyFun's free-program expectation reading. The default query rule integrates the exact
