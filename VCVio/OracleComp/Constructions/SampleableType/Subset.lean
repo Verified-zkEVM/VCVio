@@ -82,7 +82,7 @@ theorem SampleableType.prEvent_uniformSample_subset_le_pi [SampleableType I]
       Pr{let xs ← $ᵗ (_root_.Fin t → I)}[∀ i, xs i ∈ good] := by
   let _ := Fintype.ofFinite I
   have ht : t ≤ Fintype.card I := by
-    obtain ⟨s, hs⟩ := Classical.choice (inferInstance : Nonempty {s : Finset I // s.card = t})
+    obtain ⟨⟨s, hs⟩⟩ := (inferInstance : Nonempty {s : Finset I // s.card = t})
     exact hs ▸ card_le_univ s
   have hn : (Fintype.card I : ℝ≥0∞) ≠ 0 := by exact_mod_cast Fintype.card_pos.ne'
   have hp : ((Fintype.card I).choose t : ℝ≥0∞) ≠ 0 := by exact_mod_cast (Nat.choose_pos ht).ne'
