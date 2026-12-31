@@ -9,43 +9,24 @@ public import Examples.CommitmentScheme.Hiding.Defs
 public import Examples.CommitmentScheme.Hiding.CountBounds
 public import Examples.CommitmentScheme.Hiding.LoggingBounds
 public import Examples.CommitmentScheme.Hiding.Main
+public import Examples.CommitmentScheme.Hiding.Independent
 
 /-!
-# Hiding security for the random-oracle commitment scheme
+# Hiding for random-oracle commitments
 
-Re-exports the four submodules that together prove the textbook
-hiding bound `measureETVDist real sim ≤ t / |S|` (averaged over the salt
-`s ← $ᵗ S`) for the ROM commitment scheme `Commit(m) = (H(m, s), s)`.
+`hiding_bound_independent` compares the real challenge
+`H(m, s)` with an independent uniform value. The real experiment samples
+the salt internally. The client retains the same table across both phases.
+`HidingAdversary.mixed_real_eq_cached` and `HidingAdversary.ideal_eq_independent`
+connect both cached programs to their uniform-table representations.
 
-The main result is `hiding_bound_finite` in `Hiding.Main`.
+The sharper bound `HidingAdversary.cached_distance_le_marks` counts distinct
+salts in the independent execution. A table permutation preserves the outcome
+when the chosen salt is absent. The same permutation controls the cache-miss
+event in `sum_prEvent_hidingBad_le`.
 
-## Submodule layout
-
-* `Defs` — hiding adversary, the four oracle implementations
-  (`hidingImpl₁` real, `hidingImpl₂` bridge, `hidingImplSim` simulator,
-  `hidingImplCountAll` shared per-salt counter), and basic step-bound
-  lemmas.
-* `CountBounds` — per-salt counter invariants for `hidingImplCountAll`
-  (monotonicity, totals, fresh-salt projections, weakest-precondition
-  bounds).
-* `LoggingBounds` — re-exports `Average` and `QuerySalt`.
-* `LoggingBounds/Average` — averaged hiding experiment definitions
-  (`HidingAvgSpec`, `hidingAvgComp`, `hidingMixed{Real,Sim}`) and the
-  per-salt → averaged passes.
-* `LoggingBounds/QuerySalt` — `Pr[adversary ever queries salt s] ≤ t / |S|`
-  after averaging, via counting-oracle projections and indicator analysis.
-* `Main` — the packaged theorems `hiding_bound_avg` (per-salt sum form)
-  and `hiding_bound_finite` (textbook-facing form).
-
-## Proof technique in one paragraph
-
-Identical-until-bad with the bad event `saltCount(s) ≥ 2`. For each fixed
-salt `s`, the real game `hidingImpl₁ s` and the simulator `hidingImplSim s`
-agree until the adversary makes a second salt-`s` query (the first being
-the mandatory challenge query). The total variation between real and simulator games
-is therefore bounded by `Pr[bad(s)]`. Averaging `Pr[bad(s)]` over `s` and
-using the fact that the adversary makes at most `t` total salt-bearing
-queries gives the `t / |S|` bound. The bound is *intrinsically averaged*:
-the per-salt version is false. -/
+The redirected game `hidingSim` retains the real cache keys. Its output law
+agrees with the real game for each salt by `hidingReal_eq_redirect`.
+-/
 
 @[expose] public section

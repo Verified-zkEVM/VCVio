@@ -112,7 +112,7 @@ answer `true`, which has mass zero, no weight: against `pure false` the coupled 
 example (post : Bool → Bool → ENNReal) :
     eRelWP (pure false : OracleComp weightedSpec Bool)
         (weightedSpec.query 0 : OracleComp weightedSpec Bool) post = post false false := by
-  rw [eRelWP_pure_left, OracleComp.ProgramLogic.wp_liftM_query]
+  simp only [eRelWP_pure_left, OracleComp.ProgramLogic.wp_liftM_query]
   simp [AnswerMeasure.toMeasure, PFunctor.AnswerMeasure.toMeasure]
 
 example (a b : ℝ) (R : ℝ → ℝ → Prop) :

@@ -139,19 +139,10 @@ the handler `h γ`, with `γ` returned unchanged. This is the machine form of
         map_pure]
     | inr q =>
       obtain ⟨t, next⟩ := q
-      calc M.runAgainst (.ofHandlerFamily h) (k + 1) (γ, s)
-          = ProbResponder.IsExecutable.answerComp
-              (R := ProbResponder.ofHandlerFamily h) γ t >>= fun p =>
-              M.runAgainst (.ofHandlerFamily h) k (p.2, next p.1) :=
-            M.runAgainst_succ_of_view_query (.ofHandlerFamily h) hview k γ
-        _ = h γ t >>= fun a =>
-              (fun ob => (ob, γ)) <$> M.runWith (h γ).toHandler k (next a) := by
-            rw [ProbResponder.answerComp_ofQueryImpl]
-            simp only [ProbResponder.ofHandlerFamily, bind_map_left]
-            exact bind_congr fun a => ih (next a)
-        _ = (fun ob => (ob, γ)) <$> M.runWith (h γ).toHandler (k + 1) s := by
-            rw [M.runWith_query_succ (h γ).toHandler k s t next hview, map_bind,
-              QueryImpl.toHandler_apply]
+      rw [M.runAgainst_succ_of_view_query _ hview, ProbResponder.answerComp_ofQueryImpl,
+        M.runWith_query_succ (h γ).toHandler k s t next hview]
+      simp only [ProbResponder.ofHandlerFamily, bind_map_left, map_bind, ih,
+        QueryImpl.toHandler_apply]
 
 /-! ## Interface wrapping: reductions as lenses
 

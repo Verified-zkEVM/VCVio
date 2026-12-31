@@ -380,19 +380,14 @@ theorem isQueryBound_capChallenges {adv : HidingAdversary spec Puzzle M C} {Q : 
     {b : ℕ × ℕ} (h : adv.IsQueryBound Q b) (leak : M → Λ) (qEnc : ℕ) :
     (adv.capChallenges leak qEnc).IsQueryBound Q b := by
   refine ⟨h.1, fun σ puzzle => ?_⟩
-  have key := IsQueryBound.simulateQ_run_of_step (h.2 σ puzzle) (combine := (· + ·))
-    (mapBudget := id) (stepBudget := fun t _ => onlineStep t)
-    (impl := capChallengesImpl leak qEnc) isOnlineQueryBound_bind
-    (fun t b s _ => ?_) (fun t b ht => ?_) 0
+  have key := IsOnlineQueryBound.simulateQ_run_of_step (h.2 σ puzzle)
+    (impl := capChallengesImpl leak qEnc) (fun t s => ?_) 0
   · exact (isQueryBound_map_iff _ _ _ _ _).2 key
   · rcases t with (n | ⟨m₀, m₁⟩) | ts
     · simp [capChallengesImpl_apply, isQueryBound_map_iff]
     · rw [capChallengesImpl, LeftOrRight.run_cap_apply]
       split_ifs <;> simp [isQueryBound_map_iff]
     · simp [capChallengesImpl_apply, isQueryBound_map_iff]
-  · rcases t with n | ts
-    · simp
-    · exact Prod.ext (Nat.add_sub_of_le ht.1) (Nat.add_sub_of_le ht.2)
 
 end HidingAdversary
 

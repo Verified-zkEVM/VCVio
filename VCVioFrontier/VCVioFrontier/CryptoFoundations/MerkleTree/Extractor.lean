@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import PolyFunFrontier.Realizability.Adequacy.Derivation
 public import ToMathlib.Data.IndexedBinaryTree.BinTree
 public import VCVio.CryptoFoundations.MerkleTree.ExtractorCost
+public import VCVio.CryptoFoundations.MerkleTree.Extractability
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import PolyFunFrontier.Realizability.Adequacy.Sigma
 import VCVioFrontier.OracleComp.Realization
@@ -747,6 +748,29 @@ theorem treeAtProg_erasure_runningTime_and_isPPTOn (view : QueryView Query Addre
         simulateQ impl (treeAtProg view x.1.1 x.1.2 x.2.1 x.2.2) :=
   ⟨evalWithAnswerFn_treeAtImpl_treeAtProg view, treeAtProg_isChargeBound p view,
     treeAtProg_isPPTOn view haddress hinput impl hinspect hnode⟩
+
+open OracleComp OracleSpec InductiveMerkleTree MerkleTreeExtractability in
+/-- One machine extracts at every skeleton. The ROM experiment uses precisely this
+function on the commit log, before opening queries can change the cache. -/
+theorem treeAt_isPPTOn_and_rom_bound [DecidableEq Query] [Fintype Y]
+    [UniformAnswerMeasure (Query →ₒ Y)]
+    (model : NodeQueryModel Query Address Y)
+    (haddress : ComputableInPolyTime model.view.address eQ eA)
+    (hinput : ComputableInPolyTime model.view.input eQ (encProd eY eY))
+    {s : Skeleton} (addressKey : SkeletonInternalIndex s → Address)
+    (𝒜 : MerkleTreeExtractability.Adversary Query Y s) (qb : ℕ)
+    (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
+    let extract := treeAt model.view
+    (IsPPTOn (encExtractorInput eQ eA eY) (encLabelledSkeleton (encOption eY))
+      fun x => pure ⟨x.1.1, extract x.1.1 x.1.2 x.2.1 x.2.2⟩) ∧
+    extractabilityExperiment model addressKey 𝒜 =
+      (Query →ₒ Y).withCacheOverlay ∅
+        (extractabilityInnerWith model addressKey 𝒜 (extract s addressKey)) ∧
+    Pr{let z ← extractabilityExperiment model addressKey 𝒜}[OpeningExtractionFailure z] ≤
+      ((max ((2 * s.leafCount - 1) * qb) (qb.choose 2) +
+        (2 * s.leafCount - 1) * s.depth : ℕ) : ENNReal) * (Fintype.card Y : ENNReal)⁻¹ :=
+  ⟨treeAt_isPPTOn model.view haddress hinput, rfl,
+    extractability_rom_bound_coarse model addressKey 𝒜 qb h⟩
 
 end Certificate
 

@@ -54,7 +54,7 @@ example (oa : OracleComp spec α) (f g : Fin 3 → α → ℝ≥0∞) (h : ∀ s
 example [MeasurableSpace α] (oa : OracleComp spec α) (post : α → ℝ≥0∞)
     (hpost : Measurable post) :
     wp oa post = ∫⁻ x, post x ∂𝒟[oa] :=
-  wp_eq_lintegral oa post hpost
+  wp_eq_lintegral oa post hpost _
 
 /-- Support-aware descent exposes exactly the hypothesis needed by the continuation. -/
 example (oa : OracleComp spec α) (f g : α → ℝ≥0∞)
@@ -82,7 +82,7 @@ the support hypothesis. -/
 example {β : Type} (oa : OracleComp spec α) (ob ob' : α → OracleComp spec β) (g : β → ℝ≥0∞)
     (h : ∀ x ∈ support oa, wp (ob x) g ≤ wp (ob' x) g) :
     wp (oa >>= ob) g ≤ wp (oa >>= ob') g := by
-  rw [wp_bind, wp_bind]
+  simp only [wp_bind]
   gcongr with x hx
   exact h x hx
 

@@ -144,20 +144,19 @@ Reading order:
    [`Examples/CommitmentScheme/Extractability.lean`](../../Examples/CommitmentScheme/Extractability.lean)
    exhibits the explicit log-scanning extractor `CMExtract` and proves
    `extractability_bound` (`(t·(t-1) + 2) / (2·|C|)`, for `t ≥ 3`).
-4. **Hiding:** the
-   [`Examples/CommitmentScheme/Hiding/`](../../Examples/CommitmentScheme/Hiding/)
-   subtree builds the identical-until-bad chain. The packaged theorem
-   `hiding_bound_finite` in
-   [`Examples/CommitmentScheme/Hiding/Main.lean`](../../Examples/CommitmentScheme/Hiding/Main.lean)
-   delivers the bound
+4. **Hiding.** [`hiding_bound_independent`](../../Examples/CommitmentScheme/Hiding/Independent.lean)
+   compares `hidingMixedReal` with `HidingAdversary.independent`. In each game, the two
+   adversary phases share one cache. The real game samples a uniform hidden salt and reads the
+   commitment at that salt. The ideal game samples a fresh commitment outside the cache.
+   The total variation distance is at most `t / |S|` for a client making at most `t` queries.
+   The proof first bounds it by the expected fraction of distinct salts read in the ideal
+   game. Repeated reads add no new salts.
 
-```
-measureETVDist (hidingMixedReal A) (hidingMixedSim A)  ≤  t / |S|,
-```
-
-where the salt is sampled inside the experiment and `t` is the adversary's
-total query budget. The bound is intrinsically averaged over the salt: the
-per-salt version is false.
+The redirected game `hidingMixedSim` retains the original cache keys, so it preserves
+the real output law. [The four-salt example](../../Examples/CommitmentScheme/Hiding/SaltExample.lean)
+reads the same key before and after the challenge. Counting distinct salts tightens
+the bound from `1/2` to `1/4`. The comparison succeeds with probability `5/8` in the
+real game and `1/2` with a fresh independent commitment.
 
 The framework machinery exercised: `cachingOracle`, `loggingOracle`,
 `IsTotalQueryBound`, the birthday bound
@@ -191,6 +190,21 @@ The PRF-real faithfulness lemmas in `PRFReductions/Reductions.lean` expose equal
 whole programs. `multipleBad_bad_le_sessionCollisionBound` takes a point-mass bound
 `Pr{let n ← $ᵗ Nonce}[n = nonce]` on the nonce sampler and bounds the measure of the final Boolean
 collision observation.
+
+## Fischlin honest acceptance
+
+For a perfectly complete underlying protocol, use
+[`Fischlin.acceptance_eq_massThrough`](../../VCVio/CryptoFoundations/Fischlin/Score.lean)
+for the exact acceptance probability of the key generation, signing and verification game.
+In the uniform-search model a repetition contributes the minimum of `t` independent
+`b`-bit scores, where `t` is the number of challenges. Subtracting adjacent tail
+probabilities gives its mass function. Multiply the score polynomials for the repetitions
+and sum coefficients through the inclusive cutoff `S`.
+
+[The one-bit example](../../VCVioTest/FischlinScore.lean) has two challenges, two
+repetitions and cutoff one. Each repetition scores one with probability one quarter.
+The only rejecting pair scores one twice, giving rejection probability `1/16`.
+The union bound `completenessError` gives `1/2` at those parameters.
 
 ## Fischlin extraction and log inspections
 

@@ -947,8 +947,7 @@ lemma wp_fresh_challenge_branch_eq
   simp only [hidingImplCountAll, bind_pure_comp, StateT.run_bind, StateT.run_get,
     pure_bind, hnone, hzero, zero_add, StateT.run_monadLift, StateT.run_map,
     StateT.run_set, map_pure, Functor.map_map]
-  rw [OracleComp.ProgramLogic.wp_map]
-  rfl
+  exact OracleComp.ProgramLogic.wp_map _ _ _ _
 
 lemma wp_freshDistinguishIncrement_eq
     {AUX : Type} {t : ℕ}
@@ -988,7 +987,7 @@ lemma wp_freshDistinguishIncrement_eq
                 (qchoose.2.2 s = 0 ∧ qch.2.2 s < z.2.2 s))) = fun _ => 0 := by
       funext qch
       simp only [hzero, false_and, OracleComp.ProgramLogic.propInd_false]
-      exact OracleComp.ProgramLogic.wp_const _ 0
+      exact OracleComp.ProgramLogic.wp_const _ 0 _
     rw [hpost]
     simp [hzero]
 
@@ -1116,17 +1115,10 @@ lemma sum_wp_countPred_le_sum_initialPred_add_sum_wp_countIncrements [Fintype S]
   exact Finset.sum_le_sum fun s _ =>
     wp_countPred_le_initialPred_add_wp_countIncrement oa st₀ s
 
-/-- The simulated hiding game, parametrized by salt `s`.
-
-The adversary runs `hidingOa A s` (which includes the challenge query `(m, s)`)
-through `hidingImplSim`, which redirects ALL salt-`s` cache misses to
-`(default, default)`. This makes the challenge commitment independent of `m`:
-the challenge `query (m, s)` is redirected → returns fresh uniform, independent
-of `m`. The salt counter is discarded by `run'`.
-
-Using `hidingImplSim` allows direct application of the distributional
-identical-until-bad lemma (`measureETVDist_simulateQ_run'_le_prEvent_bad_of_evalDistEq`) to bound
-the distance between `hidingReal` and `hidingSim`. -/
+/-- Play the hiding game with cache misses redirected by `hidingImplSim`.
+A previously read challenge key retains its cached value. The resulting game
+has the real output law for each fixed salt (`hidingReal_eq_redirect`).
+The independent challenge is modeled separately in `Hiding/Independent.lean`. -/
 def hidingSim [Inhabited M] [Inhabited S]
     {AUX : Type} {t : ℕ} (A : HidingAdversary M S C AUX t) (s : S) :
     OracleComp (CMOracle M S C) Bool :=

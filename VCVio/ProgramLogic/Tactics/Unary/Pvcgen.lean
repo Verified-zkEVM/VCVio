@@ -778,7 +778,7 @@ def computeRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := d
                 target.containsConst (· == ``ite) then
               if ← closes (evalTactic (← `(tactic| (
                   try simp only [wp_to_prEvent]
-                  rw [OracleComp.ProgramLogic.wp_ite_zero])))) then
+                  simp only [OracleComp.ProgramLogic.wp_ite_zero])))) then
                 return (true, none)
             evaluated.restore
             if ← closes (do evalTactic (← compare); evalTactic (← cases args); ensureClosed) then

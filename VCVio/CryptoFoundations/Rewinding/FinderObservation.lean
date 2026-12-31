@@ -101,7 +101,7 @@ private theorem collect_eq_search
       | cons x xs =>
         rw [dite_eq_right (by simp [hn])]
         erw [wpFold_liftBind, OpSpec.finderRun_inr]
-        rw [collectChildren_run_step _ _ _ _ xs.length rfl, wp_bind]
+        rw [collectChildren_run_step _ _ _ _ xs.length rfl, wp, wp_bind]
         apply draw_pool hd rfl
         intro i
         simp only [chargedChild, StateT.run_mk, bind_map_left, wp_bind, wpFold_bind']
@@ -116,7 +116,7 @@ private theorem collect_eq_search
             (chargedChild child) q tail).run (count + cost))
             (fun z => post (decide (z.1.length = q)) z.2)
         refine Eq.trans ?_ ((law b more).trans ?_)
-        · refine congrArg _ (funext fun z => ?_)
+        · refine congrArg (wp _ ·) (funext fun z => ?_)
           cases z.1 <;> simp [more, tail]
         · refine congrArg _ (funext fun z => ?_)
           rw [wpFold_map']
@@ -168,13 +168,13 @@ private theorem threshold_eq_findBelow [Nonempty (P.B a)] (hu : ∀ b, ν a {b} 
           (fun z => post (decide (z.1.length = r)) z.2)
       else post false cost
     refine Eq.trans ?_ ((law b more).trans ?_)
-    · refine congrArg _ (funext fun z => ?_)
+    · refine congrArg (wp _ ·) (funext fun z => ?_)
       cases z.1 with
       | none => simp [more, StateT.run_pure]
       | some w =>
         simp only [StateT.run_bind, StateT.run_pure, wp_bind, wp_pure, more,
           Option.isSome_some, ite_true, Nat.zero_add]
-        refine congrArg _ (funext fun t => ?_)
+        refine congrArg (wp _ ·) (funext fun t => ?_)
         split <;> simp_all
     · refine congrArg _ (funext fun z => ?_)
       cases hz : z.1 with
@@ -235,7 +235,7 @@ private theorem finder_askFin [∀ a, SampleableType (P.B a)]
       step (hu _) (k (a 0)) (hk _) done
       (Display.containsMarked_subsetsOfCard_coe_iff k (a 0)) (challengePool (C 0))
       (nodup_challengePool _) (toFinset_challengePool _) post
-    rw [thresholdFinder, runFinder_thresholdFinderWithPools_succ, wp_map]
+    rw [thresholdFinder, runFinder_thresholdFinderWithPools_succ, wp, wp_map]
     refine Eq.trans ?_ (hr.trans ?_)
     · apply wp_congr_of_support
       intro z hz
@@ -293,8 +293,12 @@ theorem thresholdFinder_bounds {n : ℕ} (C : Fin n → Type)
     ProbabilityTheory.isProbabilityMeasure_uniformOn Set.finite_univ Set.univ_nonempty
   have eq := wp_thresholdFinder_eq_findChallenges C μ hu k hk f
   rw [prEvent_eq_wp_indicator, expectedCalls_eq_lintegral_counter,
-    ← wp_eq_lintegral _ (fun n : ℕ => (n : ℝ≥0∞)) (measurable_of_countable _), wp_map,
-    eq (fun b _ => if b then 1 else 0), Function.comp_def, eq (fun _ n => n)]
+    ← wp_eq_lintegral _ (fun n : ℕ => (n : ℝ≥0∞)) (measurable_of_countable _) Lean.Order.bot,
+    wp_map,
+    eq (fun b _ => if b then 1 else 0), Function.comp_def]
+  have cost := eq (fun _ n => n)
+  unfold wp at cost
+  rw [cost]
   exact findChallenges_bounds C μ hu k hk f
 
 end Rewinding

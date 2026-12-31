@@ -38,7 +38,7 @@ An `OracleComp` only describes which queries are made. A handler (`QueryImpl`, r
 
 * `OracleComp.bind_eq_pure_iff`: `oa >>= ob = pure y` exactly when `oa = pure x` and
   `ob x = pure y` for some `x`.
-* `OracleComp.pure_ne_query`: a `pure` computation is never a query.
+* `OracleComp.pure_ne_query`, `OracleComp.query_ne_pure`: a `pure` computation is never a query.
 -/
 
 @[expose] public section
@@ -119,6 +119,14 @@ lemma liftM_ne_pure (q : OracleQuery spec α) (x : α) :
 @[simp, grind .]
 lemma pure_ne_liftM (x : α) (q : OracleQuery spec α) :
     pure x ≠ liftM (n := OracleComp spec) q := PFunctor.FreeM.pure_ne_liftObj q x
+
+/-- The single-query specialization of `pure_ne_liftM` in `query` notation. -/
+lemma pure_ne_query (t : spec.Domain) (u : spec.Range t) :
+    (pure u : OracleComp spec _) ≠ query t := pure_ne_liftM u (spec.query t)
+
+/-- The single-query specialization of `liftM_ne_pure` in `query` notation. -/
+lemma query_ne_pure (t : spec.Domain) (u : spec.Range t) :
+    (query t : OracleComp spec _) ≠ pure u := liftM_ne_pure (spec.query t) u
 
 @[grind =]
 protected lemma liftM_map (q : OracleQuery spec α) (f : α → β) :
@@ -292,10 +300,9 @@ protected def construct {α}
 
 end construct
 
-section noConfusion
+section isPure
 
-variable (x : α) (y : β) (t : spec.Domain) (u : spec.Range t)
-  (oa : β → OracleComp spec α) (ou : spec.Range t → OracleComp spec α)
+variable (x : α) (t : spec.Domain) (ou : spec.Range t → OracleComp spec α)
 
 /-- Returns `true` when the computation is `pure x`, and `false` when it starts with a query. -/
 def isPure {α : Type _} : OracleComp spec α → Bool
@@ -306,19 +313,7 @@ def isPure {α : Type _} : OracleComp spec α → Bool
 @[simp] lemma isPure_query : isPure (query t : OracleComp spec _) = false := rfl
 @[simp] lemma isPure_query_bind : isPure (liftM (OracleSpec.query t) >>= ou) = false := rfl
 
-lemma pure_ne_query :
-    (pure u : OracleComp spec _) ≠ query t := by
-  intro h
-  have h' := congrArg (isPure (spec := spec)) h
-  simp at h'
-lemma query_ne_pure :
-    (query t : OracleComp spec _) ≠ pure u := by
-  exact Ne.symm (pure_ne_query (spec := spec) t u)
-
-lemma pure_eq_query_iff_false : pure u = (query t : OracleComp spec _) ↔ False := by simp
-lemma query_eq_pure_iff_false : (query t : OracleComp spec _) = pure u ↔ False := by simp
-
-end noConfusion
+end isPure
 
 /-- Given a computation `oa : OracleComp spec α`, construct a value `x : α`,
 by assuming each query returns the `default` value given by the `Inhabited` instance. -/

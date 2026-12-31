@@ -100,9 +100,7 @@ theorem prEvent_bind_eq_tsum_prEvent (oa : OracleComp spec α) (g : α → Oracl
 /-- An event is the sum of the singleton masses of the outputs satisfying it. -/
 theorem prEvent_eq_tsum_ite (oa : OracleComp spec α) (p : α → Prop) [DecidablePred p] :
     Pr{let y ← oa}[p y] = ∑' x, if p x then Pr{let y ← oa}[y = x] else 0 := by
-  have h := prEvent_bind_eq_tsum oa pure p
-  rw [bind_pure] at h
-  rw [h]
+  conv_lhs => rw [← bind_pure oa, prEvent_bind_eq_tsum]
   refine tsum_congr fun x ↦ ?_
   rw [prEvent_pure]
   split_ifs <;> simp
@@ -162,10 +160,8 @@ theorem tsum_prEvent_mul_eq_of_ite (m : OracleComp spec α) (f : α → ℝ≥0�
     ← ENNReal.tsum_mul_right, ← ENNReal.tsum_mul_right, ← tsum_add]
   refine tsum_congr fun z => ?_
   by_cases ok : z ∈ support m
-  · rw [two z ok]
-    by_cases h : hit z <;> simp [h]
-  · rw [prEvent_eq_zero_of_not_mem_support m ok]
-    simp
+  · by_cases h : hit z <;> simp [two z ok, h]
+  · simp [prEvent_eq_zero_of_not_mem_support m ok]
 
 /-- A pointwise bound `f ≤ C + g` bounds the weighted sums, the constant counted once. -/
 theorem tsum_prEvent_mul_le_add_of_le (oa : OracleComp spec α) {f g : α → ℝ≥0∞} {C : ℝ≥0∞}
@@ -197,20 +193,14 @@ theorem measureTVDist_bind_left_le_tsum [MeasurableSpace β] (oa : OracleComp sp
     (f g : α → OracleComp spec β) :
     measureTVDist (oa >>= f) (oa >>= g) ≤
       ∑' x, (Pr{let y ← oa}[y = x]).toReal * measureTVDist (f x) (g x) := by
-  have hfin : ∑' x, Pr{let y ← oa}[y = x] * measureETVDist (f x) (g x) ≠ ⊤ := by
-    refine ne_top_of_le_ne_top ENNReal.one_ne_top ?_
-    calc ∑' x, Pr{let y ← oa}[y = x] * measureETVDist (f x) (g x)
-        ≤ ∑' x, Pr{let y ← oa}[y = x] * 1 :=
-          tsum_le_tsum fun x ↦ mul_le_mul' le_rfl (measureETVDist_le_one _ _)
-      _ = 1 := by simp only [mul_one, tsum_prEvent_eq_one]
-  rw [measureTVDist_eq_toReal_measureETVDist]
-  calc (measureETVDist (oa >>= f) (oa >>= g)).toReal
-      ≤ (∑' x, Pr{let y ← oa}[y = x] * measureETVDist (f x) (g x)).toReal :=
-        ENNReal.toReal_mono hfin (measureETVDist_bind_left_le_tsum oa f g)
-    _ = ∑' x, (Pr{let y ← oa}[y = x]).toReal * measureTVDist (f x) (g x) := by
-        rw [ENNReal.tsum_toReal_eq fun x ↦
-          ENNReal.mul_ne_top (prEvent_ne_top _) (measureETVDist_ne_top _ _)]
-        simp only [ENNReal.toReal_mul, measureTVDist_eq_toReal_measureETVDist]
+  have hfin : ∑' x, Pr{let y ← oa}[y = x] * measureETVDist (f x) (g x) ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top <|
+      (tsum_le_tsum fun x ↦ mul_le_of_le_one_right' (measureETVDist_le_one _ _)).trans_eq
+        (tsum_prEvent_eq_one oa)
+  simp only [measureTVDist_eq_toReal_measureETVDist, ← ENNReal.toReal_mul]
+  rw [← ENNReal.tsum_toReal_eq fun x ↦
+    ENNReal.mul_ne_top (prEvent_ne_top _) (measureETVDist_ne_top _ _)]
+  exact ENNReal.toReal_mono hfin (measureETVDist_bind_left_le_tsum oa f g)
 
 /-- A uniform bound on the continuations' total variations bounds the total variation after a
 common prefix. -/
@@ -245,11 +235,9 @@ theorem measureETVDist_bind_left_le_prEvent_of_evalDistEq [MeasurableSpace β]
         measureETVDist_bind_left_le_tsum oa f g
     _ ≤ ∑' x, if bad x then Pr{let y ← oa}[y = x] else 0 := by
         refine tsum_le_tsum fun x ↦ ?_
-        by_cases hx : bad x
-        · simp only [hx, ite_true]
-          exact mul_le_of_le_one_right' (measureETVDist_le_one _ _)
-        · simp only [hx, ite_false]
-          rw [(measureETVDist_eq_zero_iff _ _).2 (h x hx).evalDist_eq, mul_zero]
+        split_ifs with hx
+        · exact mul_le_of_le_one_right' (measureETVDist_le_one _ _)
+        · rw [(measureETVDist_eq_zero_iff _ _).2 (h x hx).evalDist_eq, mul_zero]
     _ = Pr{let x ← oa}[bad x] := (prEvent_eq_tsum_ite oa bad).symm
 
 /-- Continuations that agree in distribution off a bad event of the common prefix are at real
