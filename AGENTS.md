@@ -369,7 +369,10 @@ time, so a failed root can be retried independently.
 
 `HashSig` and `Examples` import the SHAKE-128s proofs, and a standard hosted runner has not
 completed their replay. A manual run with `replay_shake128s=true` adds both jobs. A failure
-in either job does not fail the run.
+in either job does not fail the run. The separate `VCVioFrontier` workflow accepts
+`replay_frontier=true` on a manual run to replay the production root on its own toolchain.
+These optional replays record elapsed seconds, peak resident memory in KiB and exit status
+in the job summary.
 
 `uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py` enforces one rule over every Lean source the
 repository tracks or would track — tracked files plus untracked ones that are not ignored, the
