@@ -8,10 +8,12 @@ public import Examples.CommitmentScheme.Extractability
 public import Examples.CommitmentScheme.Hiding
 public import Examples.CommitmentScheme.Hiding.CountBounds
 public import Examples.CommitmentScheme.Hiding.Defs
+public import Examples.CommitmentScheme.Hiding.Independent
 public import Examples.CommitmentScheme.Hiding.LoggingBounds
 public import Examples.CommitmentScheme.Hiding.LoggingBounds.Average
 public import Examples.CommitmentScheme.Hiding.LoggingBounds.QuerySalt
 public import Examples.CommitmentScheme.Hiding.Main
+public import Examples.CommitmentScheme.Hiding.SaltExample
 public import Examples.CompositionDiagram
 public import Examples.ElGamal.Basic
 public import Examples.ElGamal.Common
@@ -95,6 +97,7 @@ public import Examples.SLHDSA.WeightedPolicy.Certificates
 public import Examples.Schnorr.Basic
 public import Examples.SealedSender.AspectObservation
 public import Examples.SimpleTwoServerPIR
+public import Examples.SpotCheck
 public import Examples.Widgets.Component.RevealLocation
 public import Examples.Widgets.GameHop.Anchor
 public import Examples.Widgets.GameHop.Extract

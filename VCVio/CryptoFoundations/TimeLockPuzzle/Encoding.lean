@@ -85,13 +85,8 @@ theorem isQueryBound_adaptAdversary {Puzzle Key : Type} {adv : Adversary (D →�
     {Q : ℕ} {b : ℕ × ℕ} (h : adv.IsQueryBound Q b) : (E.adaptAdversary adv).IsQueryBound Q b := by
   refine ⟨h.1.simulateQ_run_StateT_of_step (E.isQueryBoundP_preprocessImpl) ∅, fun σ puzzle => ?_⟩
   have hrun : IsOnlineQueryBound ((simulateQ E.onlineImpl (adv.online σ.1 puzzle)).run σ.2) b :=
-    IsQueryBound.simulateQ_run_of_step (combine := (· + ·)) (mapBudget := id)
-      (stepBudget := fun t _ => onlineStep t) (h.2 σ.1 puzzle) isOnlineQueryBound_bind
-      (fun t _ s _ => E.isOnlineQueryBound_onlineImpl t s)
-      (fun t b hb => by
-        rcases t with k | xs
-        · simp
-        · exact Prod.ext (Nat.add_sub_of_le hb.1) (Nat.add_sub_of_le hb.2)) σ.2
+    IsOnlineQueryBound.simulateQ_run_of_step (h.2 σ.1 puzzle)
+      (fun t s => E.isOnlineQueryBound_onlineImpl t s) σ.2
   exact (isQueryBound_map_iff _ _ _ _ _).2 hrun
 
 end adapter

@@ -95,6 +95,7 @@ public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness
 public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Extraction
 public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Induction
 public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Potential
+public import VCVio.CryptoFoundations.Fischlin.Score
 public import VCVio.CryptoFoundations.FujisakiOkamoto
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Composed
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Defs
@@ -305,6 +306,7 @@ public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineInvariant
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseExecution
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhasePolynomial
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Potential
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.ResourceBounds
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.RomRuntime
@@ -328,6 +330,7 @@ public import VCVio.CryptoFoundations.PRF.Asymptotic
 public import VCVio.CryptoFoundations.PRF.DomainTransport
 public import VCVio.CryptoFoundations.PRF.HiddenBit
 public import VCVio.CryptoFoundations.PRF.MultiKey
+public import VCVio.CryptoFoundations.PRF.ObservationTail
 public import VCVio.CryptoFoundations.PRF.Perfect
 public import VCVio.CryptoFoundations.PRF.QuerySimulation
 public import VCVio.CryptoFoundations.PRF.ResponseQueries
@@ -406,6 +409,7 @@ public import VCVio.CryptoFoundations.SyncSignatureAlg.Correctness
 public import VCVio.CryptoFoundations.SyncSignatureAlg.PRFSimulation
 public import VCVio.CryptoFoundations.SyncSignatureAlg.Unforgeability
 public import VCVio.CryptoFoundations.TimeLockPuzzle
+public import VCVio.CryptoFoundations.TimeLockPuzzle.ClassicalAdversary
 public import VCVio.CryptoFoundations.TimeLockPuzzle.Encoding
 public import VCVio.CryptoFoundations.TimeLockPuzzle.Hiding
 public import VCVio.CryptoFoundations.TimeLockPuzzle.Lift
@@ -468,6 +472,7 @@ public import VCVio.Foundations
 public import VCVio.Interaction.UC.AsyncRuntime
 public import VCVio.Interaction.UC.AsyncSecurity
 public import VCVio.Interaction.UC.Computational
+public import VCVio.Interaction.UC.ComputationalIndist
 public import VCVio.Interaction.UC.OracleNetwork
 public import VCVio.Interaction.UC.OracleNetwork.Serial
 public import VCVio.Interaction.UC.OracleNetwork.Transport
@@ -508,7 +513,9 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.GuessIndex
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.Constructions.SampleableType.SchwartzZippel
+public import VCVio.OracleComp.Constructions.SampleableType.Subset
 public import VCVio.OracleComp.Constructions.SampleableType.ZMod
+public import VCVio.OracleComp.Constructions.SpotCheck
 public import VCVio.OracleComp.Constructions.UniformFinMeasure
 public import VCVio.OracleComp.Constructions.UniformPreimage
 public import VCVio.OracleComp.Constructions.UniformSelectMeasure
@@ -540,6 +547,7 @@ public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.ProbComp.IndepProductEvents
 public import VCVio.OracleComp.ProbComp.IndepProductEvents.AdaptedUnion
 public import VCVio.OracleComp.ProbComp.SamplingLaws
+public import VCVio.OracleComp.ProbComp.ScorePolynomial
 public import VCVio.OracleComp.ProbCompLift
 public import VCVio.OracleComp.QueryTracking
 public import VCVio.OracleComp.QueryTracking.AdaptivePrefix
@@ -585,6 +593,7 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Exact.Sequence
 public import VCVio.OracleComp.QueryTracking.QueryBound.FinMOfFn
 public import VCVio.OracleComp.QueryTracking.QueryBound.Hazard
 public import VCVio.OracleComp.QueryTracking.QueryBound.Partition
+public import VCVio.OracleComp.QueryTracking.QueryBound.Scripted
 public import VCVio.OracleComp.QueryTracking.QueryBound.Simulation
 public import VCVio.OracleComp.QueryTracking.QueryBound.StepWeight
 public import VCVio.OracleComp.QueryTracking.QueryBound.Tagged
@@ -661,6 +670,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Observation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBatch
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBind
 public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomial
+public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomialCompute
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Derivations
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.GraphCost
@@ -670,6 +680,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.MixedCap
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Ordinary
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Presence
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.ProjectedHits
+public import VCVio.OracleComp.QueryTracking.RandomOracle.PhasePolynomial
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Presampling
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ProbeEps
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Programming
@@ -683,9 +694,11 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Routing
 public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingLens
 public import VCVio.OracleComp.QueryTracking.RandomOracle.RoutingRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
+public import VCVio.OracleComp.QueryTracking.RandomOracle.SharedRouting
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
 public import VCVio.OracleComp.QueryTracking.RandomOracle.StatefulTable
+public import VCVio.OracleComp.QueryTracking.RandomOracle.StoppedPairs
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TableProjection
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TableSlice
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Tape
@@ -900,6 +913,14 @@ public import VCVio.Quantum.Oracle.Emulated
 public import VCVio.Quantum.Oracle.EmulatedTensor
 public import VCVio.Quantum.Oracle.Encoding
 public import VCVio.Quantum.Oracle.LocalExecution
+public import VCVio.Quantum.Oracle.MaskedChain.Bounds
+public import VCVio.Quantum.Oracle.MaskedChain.Coupling
+public import VCVio.Quantum.Oracle.MaskedChain.Hybrid
+public import VCVio.Quantum.Oracle.MaskedChain.Model
+public import VCVio.Quantum.Oracle.MaskedChain.Preprocessing
+public import VCVio.Quantum.Oracle.MaskedChain.Preprocessing.DropEmpty
+public import VCVio.Quantum.Oracle.MaskedChain.Preprocessing.Model
+public import VCVio.Quantum.Oracle.MaskedChain.RootBounds
 public import VCVio.Quantum.Oracle.Model
 public import VCVio.Quantum.Oracle.OracleDisagreement
 public import VCVio.Quantum.Oracle.Overlay
@@ -984,6 +1005,8 @@ public import VCVio.Schemes.HashAndSign
 public import VCVio.Schemes.KEMDEM
 public import VCVio.Schemes.KEMDEM.Measure
 public import VCVio.Schemes.MacFromPRF
+public import VCVio.Schemes.MaskedChainPuzzle
+public import VCVio.Schemes.MaskedChainPuzzle.Preprocessing
 public import VCVio.Schemes.MerkleDamgard
 public import VCVio.Schemes.OOPS.AGM.Admissibility
 public import VCVio.Schemes.OOPS.AGM.Adversary
@@ -1019,7 +1042,11 @@ public import VCVio.Schemes.PointerChainPuzzle.LeanSealHiding
 public import VCVio.Schemes.PointerChainPuzzle.LeanSealHidingBridge
 public import VCVio.Schemes.PointerChainPuzzle.LeanSealHidingEncoding
 public import VCVio.Schemes.PointerChainPuzzle.Path
+public import VCVio.Schemes.PointerChainPuzzle.QuantumCoupling
+public import VCVio.Schemes.PointerChainPuzzle.QuantumCoupling.Programming
+public import VCVio.Schemes.PointerChainPuzzle.QuantumCoupling.Scheme
 public import VCVio.Schemes.PointerChainPuzzle.QuantumEncoding
+public import VCVio.Schemes.PointerChainPuzzle.RankFrontier
 public import VCVio.Schemes.PointerChainPuzzle.Sequential
 public import VCVio.Schemes.Proximity.Adversary
 public import VCVio.Schemes.Proximity.BadReduction

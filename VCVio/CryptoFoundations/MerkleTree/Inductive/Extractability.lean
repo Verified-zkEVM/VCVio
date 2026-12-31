@@ -141,6 +141,17 @@ theorem extractabilityExperiment_isTotalQueryBound [DecidableEq α]
 def extractabilityROMErrorNumerator (s : Skeleton) (qb : ℕ) : ℕ :=
   MerkleTreeExtractability.extractabilityROMErrorNumerator s qb
 
+/-- The cache-sensitive bound for this commitment strategy. -/
+theorem extractability_rom_bound_of_commitCost [DecidableEq α] [Finite α]
+    [UniformAnswerMeasure (spec α)]
+    {s : Skeleton} (𝒜 : Adversary α s) (qb : ℕ)
+    (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
+    Pr{let z ← extractabilityExperiment 𝒜}[OpeningExtractionFailure z] ≤
+      (MerkleTreeExtractability.commitCost 𝒜.toGeneric qb : ENNReal) *
+    (Nat.card α : ENNReal)⁻¹ := by
+  rw [openingExtractionFailure_eq_generic]
+  exact MerkleTreeExtractability.extractability_rom_bound_of_commitCost _ _ 𝒜.toGeneric qb h
+
 theorem extractability_rom_bound [DecidableEq α] [Fintype α]
     [UniformAnswerMeasure (spec α)]
     {s : Skeleton} (𝒜 : Adversary α s) (qb : ℕ)
