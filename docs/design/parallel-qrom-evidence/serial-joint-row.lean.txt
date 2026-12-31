@@ -1,0 +1,97 @@
+/-
+Copyright (c) 2026 Alexander Hicks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Alexander Hicks
+-/
+
+module
+public import HashSig.SLHDSA.SHAKE128s.Quantum.Canonical.Tables.Availability
+public import HashSig.SLHDSA.SHAKE128s.Proof.CanonicalTarget
+
+/-!
+# Hidden-child guesses and structural marks at a unary SHAKE input
+
+Fix the candidate bytes and the parent value. Vary the child digest and the
+truncated answer at that address independently.
+-/
+
+public section
+
+namespace SLHDSA.SHAKE128s.SerialRow
+
+open CanonicalGraph CanonicalAvailability CanonicalTarget
+
+/-- Guessing the child changes whether this address has a structural target. -/
+theorem target_at_guess (seed : Digest) (cells : Cells) (node : SensitiveNode)
+    (guess secret : Digest) :
+    canonicalTarget seed (Function.update cells node.child secret) (inputOf seed node guess) =
+      if guess = secret then none else some (cells (.structural node.parent)) := by
+  classical
+  have mem : node.child ∈ node.parent.children := by simp [node.children_eq]
+  have distinct : Node.structural node.parent ≠ node.child := by
+    intro h
+    have lower := node.parent.child_rank_lt node.child mem
+    rw [← h] at lower
+    exact (Nat.lt_irrefl _) lower
+  have input := inputOf_eq_canonicalInput seed node (Function.update cells node.child guess)
+  simp only [Function.update_self] at input
+  rw [input]
+  split_ifs with h
+  · subst secret
+    exact canonicalTarget_canonical _ _ _
+  · have dev := canonicalTarget_deviating seed (Function.update cells node.child secret)
+        (Function.update cells node.child guess) node.parent
+        ⟨node.child, mem, by simpa only [Function.update_self] using h⟩
+    simpa only [Function.update_of_ne distinct] using dev
+
+/-- With two independent uniform coordinates, the union has exactly `2N − 1`
+outcomes among the `N²` ordered pairs of digests. The first test is the
+child guess, which incurs a hidden-value charge when the child is unopened. -/
+theorem union_count (seed : Digest) (cells : Cells) (node : SensitiveNode) (guess : Digest) :
+    (∑ secret : Digest, ∑ label : Digest,
+      if guess = secret ∨
+        canonicalTarget seed (Function.update cells node.child secret) (inputOf seed node guess)
+          = some label then 1 else 0) =
+      2 * Fintype.card Digest - 1 := by
+  classical
+  let N := Fintype.card Digest
+  have pos : 0 < N := Fintype.card_pos
+  have row (secret : Digest) :
+      (∑ label : Digest, if guess = secret ∨
+        canonicalTarget seed (Function.update cells node.child secret) (inputOf seed node guess)
+          = some label then 1 else 0) =
+      1 + (if guess = secret then N - 1 else 0) := by
+    by_cases h : guess = secret
+    · have power_pos : 0 < (2 : ℕ) ^ (8 * n) := by positivity
+      simp [h, N]
+      omega
+    · simp [h, target_at_guess]
+  simp_rw [row]
+  rw [Finset.sum_add_distrib]
+  simp [N]
+  omega
+
+/-- On release of a parent, exactly this many ordered tuples of prior truncated
+answers force a change if all the rows must subsequently avoid the parent.
+The count is for distinct addresses with independent uniform answers. -/
+theorem release_incompatible_count {α : Type*} [Fintype α] [DecidableEq α]
+    (parent : α) (k : ℕ) :
+    Fintype.card {f : Fin k → α // ¬ ∀ i, f i ≠ parent} =
+      Fintype.card α ^ k - (Fintype.card α - 1) ^ k := by
+  classical
+  let restrict : {f : Fin k → α // ∀ i, f i ≠ parent} ≃
+      (Fin k → {y : α // y ≠ parent}) :=
+    ⟨fun f i => ⟨f.val i, f.property i⟩, fun f => ⟨fun i => (f i).val, fun i => (f i).property⟩,
+      fun _ => rfl, fun _ => rfl⟩
+  rw [Fintype.card_subtype_compl, Fintype.card_congr restrict]
+  simp only [Fintype.card_pi_const]
+  have avoid : Fintype.card {y : α // y ≠ parent} = Fintype.card α - 1 := by
+    rw [Fintype.card_subtype_compl (fun y : α => y = parent)]
+    simp
+  rw [avoid]
+
+#print axioms release_incompatible_count
+#print axioms target_at_guess
+#print axioms union_count
+
+end SLHDSA.SHAKE128s.SerialRow

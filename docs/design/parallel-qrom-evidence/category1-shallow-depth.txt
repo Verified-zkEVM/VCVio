@@ -1,0 +1,130 @@
+Constants
+  serial J = 4 + (sqrt2 + 2 sqrt eps)^2/(1-eps) = 6.000000
+  FORS charge c_F(kappa=2^-10) = 0.11325;  closed-form 24*Gamma*N = 0.45255
+  serial total (J + c_F)(1 + nu) = 6.1292
+  generic parallel hybrid = 4.0;  Grover half-success 8/pi^2 = 0.8106;  Grover small-angle slope = 1.0
+
+Table 1. Points, rounds and coefficient ceilings (a = 0 and a = projected additive terms)
+price                          lgD   budget     lg W    lg Q   lg R    lg x  c_max a=0  A (lg)  c_max(A) J_max(cF)  serial Ainst lg c_max(Ai)
+Out of place, relative phase    40     NIST  117.000  97.918  29.99  -0.094     0.5337    11.7         0   -0.1132   fails    -13.0    0.5157
+Out of place, relative phase    40 AES_half  116.423  97.342  29.99  -0.671      0.796    10.6         0   -0.1132   fails    -13.3    0.7718
+Out of place, relative phase    40  AES_any  116.108  97.027  29.99  -0.986     0.9903     9.9         0   -0.1132   fails    -13.5    0.9618
+Out of place, relative phase    64     NIST   93.000  73.918  53.99  -0.094     0.5337   -12.1      0.51    0.3968   fails    -15.5    0.5254
+Out of place, relative phase    64 AES_half   92.423  73.342  53.99  -0.671      0.796   -13.2     0.771    0.6577   fails    -16.1    0.7854
+Out of place, relative phase    64  AES_any   92.108  73.027  53.99  -0.986     0.9903   -13.8    0.9644    0.8511   fails    -16.4    0.9782
+Out of place, relative phase    96     NIST   61.000  41.918  41.92 -44.163  9.848e+12   -41.2 9.823e+12 9.823e+12    fits    -41.2 9.823e+12
+Out of place, relative phase    96 AES_half   82.417  63.336  63.34  -1.328      1.256   -16.7     1.242     1.128   fails    -16.7     1.242
+Out of place, relative phase    96  AES_any   82.417  63.336  63.34  -1.328      1.256   -16.7     1.242     1.128   fails    -16.7     1.242
+Out of place, exact Toffoli     40     NIST  117.000  97.417  29.48  -1.099      1.071    10.2         0   -0.1132   fails    -13.3     1.039
+Out of place, exact Toffoli     40 AES_half  116.423  96.841  29.48  -1.676      1.598     9.1         0   -0.1132   fails    -13.6     1.554
+Out of place, exact Toffoli     40  AES_any  116.108  96.526  29.48  -1.991      1.988     8.4         0   -0.1132   fails    -13.8     1.936
+Out of place, exact Toffoli     64     NIST   93.000  73.417  53.48  -1.099      1.071   -13.6     1.041     0.928   fails    -16.5     1.059
+Out of place, exact Toffoli     64 AES_half   92.423  72.841  53.48  -1.676      1.598   -14.6     1.565     1.452   fails    -17.1     1.581
+Out of place, exact Toffoli     64  AES_any   92.108  72.526  53.48  -1.991      1.988   -15.2     1.954      1.84   fails    -17.4     1.969
+Out of place, exact Toffoli     96     NIST   61.000  41.417  41.42 -45.165  1.973e+13   -41.5 1.968e+13 1.968e+13    fits    -41.5 1.968e+13
+Out of place, exact Toffoli     96 AES_half   82.417  62.835  62.83  -2.331      2.515   -17.7     2.493      2.38   fails    -17.7     2.493
+Out of place, exact Toffoli     96  AES_any   82.417  62.835  62.83  -2.331      2.515   -17.7     2.493      2.38   fails    -17.7     2.493
+Song, expanded and cleaned      40     NIST  117.000  96.751  28.03  -3.218      4.652     7.4         0   -0.1132   fails    -13.8      4.53
+Song, expanded and cleaned      40 AES_half  116.423  96.175  28.03  -3.795      6.938     6.3         0   -0.1132   fails    -14.1     6.772
+Song, expanded and cleaned      40  AES_any  116.108  95.859  28.03  -4.110      8.631     5.7         0   -0.1132   fails    -14.2     8.435
+Song, expanded and cleaned      64     NIST   93.000  72.751  52.03  -3.218      4.652   -16.2     4.593      4.48   fails    -18.6     4.619
+Song, expanded and cleaned      64 AES_half   92.423  72.175  52.03  -3.795      6.938   -17.3     6.871     6.758    fits    -19.2     6.895
+Song, expanded and cleaned      64  AES_any   92.108  71.859  52.03  -4.110      8.631   -17.8     8.558     8.445    fits    -19.5     8.581
+Song, expanded and cleaned      96     NIST   61.000  40.751  40.75 -46.498  4.968e+13   -41.8 4.955e+13 4.955e+13    fits    -41.8 4.955e+13
+Song, expanded and cleaned      96 AES_half   82.417  62.169  62.17  -3.663      6.333   -19.1     6.293     6.179    fits    -19.1     6.293
+Song, expanded and cleaned      96  AES_any   82.417  62.169  62.17  -3.663      6.333   -19.1     6.293     6.179    fits    -19.1     6.293
+Amy, compute and uncompute      40     NIST  117.000  91.980  26.69  -9.327        321    -3.4     104.2     104.1    fits    -16.2     316.9
+Amy, compute and uncompute      40 AES_half  116.423  91.403  26.69  -9.903      478.8    -4.6     242.1       242    fits    -16.5     473.1
+Amy, compute and uncompute      40  AES_any  116.108  91.088  26.69 -10.218      595.6    -5.2     350.9     350.7    fits    -16.7     588.9
+Amy, compute and uncompute      64     NIST   93.000  67.980  50.69  -9.327        321   -24.4       320     319.9    fits    -24.6       320
+Amy, compute and uncompute      64 AES_half   92.423  67.403  50.69  -9.903      478.8   -25.0     477.3     477.2    fits    -25.2     477.3
+Amy, compute and uncompute      64  AES_any   92.108  67.088  50.69 -10.218      595.6   -25.4     593.8     593.7    fits    -25.5     593.9
+Amy, compute and uncompute      96     NIST   61.000  35.980  35.98 -56.041  3.706e+16   -44.2 3.697e+16 3.697e+16    fits    -44.2 3.697e+16
+Amy, compute and uncompute      96 AES_half   82.417  57.397  57.40 -13.206       4725   -28.5      4712      4712    fits    -28.5      4712
+Amy, compute and uncompute      96  AES_any   82.417  57.397  57.40 -13.206       4725   -28.5      4712      4712    fits    -28.5      4712
+
+Table 2. Additive (non-RQ) terms in log2, AES_half budget, Song price unless noted.
+  Q-form = per-point live terms and Q^3 kept as R*Q^2 without the per-instance moment.
+price                          lgD  live/pt  live/rd  RQ^2 occ  occ/inst closedOcc  variance    5Q/N     ref
+Out of place, relative phase    40     6.34   -61.01     10.58    -52.42     11.58    -16.08  -28.34  -13.54
+Out of place, relative phase    64   -17.66   -37.01    -13.42    -76.42    -12.42    -16.08  -52.34  -25.54
+Out of place, relative phase    96   -27.66   -27.66    -24.08    -87.08    -23.09    -16.74  -62.34  -30.54
+Out of place, exact Toffoli     40     5.84   -61.52      9.07    -53.93     10.07    -17.09  -28.84  -13.79
+Out of place, exact Toffoli     64   -18.16   -37.52    -14.93    -77.93    -13.93    -17.09  -52.84  -25.79
+Out of place, exact Toffoli     96   -28.17   -28.17    -25.59    -88.59    -24.59    -17.74  -62.84  -30.79
+Song, expanded and cleaned      40     5.17   -62.97      6.29    -56.71      7.29    -19.21  -29.50  -14.12
+Song, expanded and cleaned      64   -18.83   -38.97    -17.71    -80.71    -16.71    -19.21  -53.50  -26.12
+Song, expanded and cleaned      96   -28.83   -28.83    -27.59    -90.59    -26.59    -19.08  -63.51  -31.12
+Amy, compute and uncompute      40     0.40   -64.31     -4.59    -67.59     -3.59    -25.32  -34.28  -16.51
+Amy, compute and uncompute      64   -23.60   -40.31    -28.59    -91.59    -27.59    -25.32  -58.28  -28.51
+Amy, compute and uncompute      96   -33.60   -33.60    -41.90   -104.90    -40.90    -28.62  -68.28  -33.51
+
+Table 3. Serial (Q^2) form at the same budgets: ceiling on c for c*Q^2/N.
+  Out of place, relative phase   lgD= 40 lg(Q^2/N)=  67.837  c_max=1.897e-21
+  Out of place, relative phase   lgD= 64 lg(Q^2/N)=  19.837  c_max=5.339e-07
+  Out of place, relative phase   lgD= 96 lg(Q^2/N)=  -1.328  c_max=1.256e+00
+  Out of place, exact Toffoli    lgD= 40 lg(Q^2/N)=  66.835  c_max=3.799e-21
+  Out of place, exact Toffoli    lgD= 64 lg(Q^2/N)=  18.835  c_max=1.069e-06
+  Out of place, exact Toffoli    lgD= 96 lg(Q^2/N)=  -2.331  c_max=2.515e+00
+  Song, expanded and cleaned     lgD= 40 lg(Q^2/N)=  65.502  c_max=9.568e-21
+  Song, expanded and cleaned     lgD= 64 lg(Q^2/N)=  17.502  c_max=2.693e-06
+  Song, expanded and cleaned     lgD= 96 lg(Q^2/N)=  -3.663  c_max=6.333e+00
+  Amy, compute and uncompute     lgD= 40 lg(Q^2/N)=  55.959  c_max=7.138e-18
+  Amy, compute and uncompute     lgD= 64 lg(Q^2/N)=   7.959  c_max=2.009e-03
+  Amy, compute and uncompute     lgD= 96 lg(Q^2/N)= -13.206  c_max=4.725e+03
+
+Table 4. Headroom of the projected bound with J + c_F = 6.11325, per-round live terms.
+  coef = log2(c_max(A) / (J + c_F)) at the budget; W* = largest budget with the bound below 1/2,
+  recomputing Q, R, x and A at each budget; work = log2(W*/W). Negative values mean the bound fails.
+price                          lgD   budget     lg W     coef     lg W*     work
+Out of place, relative phase    40     NIST  117.000     -inf  110.0985  -6.9015
+Out of place, relative phase    40 AES_half  116.423     -inf  110.0985  -6.3249
+Out of place, relative phase    40  AES_any  116.108     -inf  110.0985  -6.0098
+Out of place, relative phase    64     NIST   93.000  -3.5833   89.4709  -3.5291
+Out of place, relative phase    64 AES_half   92.423  -2.9871   89.4709  -2.9524
+Out of place, relative phase    64  AES_any   92.108  -2.6643   89.4709  -2.6373
+Out of place, relative phase    96     NIST   61.000  40.5473   81.2709  20.2709
+Out of place, relative phase    96 AES_half   82.417  -2.2998   81.2709  -1.1465
+Out of place, relative phase    96  AES_any   82.417  -2.2998   81.2709  -1.1465
+Out of place, exact Toffoli     40     NIST  117.000     -inf  110.8959  -6.1041
+Out of place, exact Toffoli     40 AES_half  116.423     -inf  110.8959  -5.5274
+Out of place, exact Toffoli     40  AES_any  116.108     -inf  110.8959  -5.2123
+Out of place, exact Toffoli     64     NIST   93.000  -2.5536   90.4754  -2.5246
+Out of place, exact Toffoli     64 AES_half   92.423  -1.9654   90.4754  -1.9479
+Out of place, exact Toffoli     64  AES_any   92.108  -1.6457   90.4754  -1.6328
+Out of place, exact Toffoli     96     NIST   61.000  41.5496   81.7720  20.7720
+Out of place, exact Toffoli     96 AES_half   82.417  -1.2939   81.7720  -0.6454
+Out of place, exact Toffoli     96  AES_any   82.417  -1.2939   81.7720  -0.6454
+Song, expanded and cleaned      40     NIST  117.000     -inf  112.3968  -4.6032
+Song, expanded and cleaned      40 AES_half  116.423     -inf  112.3968  -4.0266
+Song, expanded and cleaned      40  AES_any  116.108     -inf  112.3968  -3.7115
+Song, expanded and cleaned      64     NIST   93.000  -0.4125   92.5908  -0.4092
+Song, expanded and cleaned      64 AES_half   92.423   0.1685   92.5908   0.1674
+Song, expanded and cleaned      64  AES_any   92.108   0.4854   92.5908   0.4825
+Song, expanded and cleaned      96     NIST   61.000  42.8820   82.4382  21.4382
+Song, expanded and cleaned      96 AES_half   82.417   0.0417   82.4382   0.0208
+Song, expanded and cleaned      96  AES_any   82.417   0.0417   82.4382   0.0208
+Amy, compute and uncompute      40     NIST  117.000   4.0914  117.9157   0.9157
+Amy, compute and uncompute      40 AES_half  116.423   5.3074  117.9157   1.4923
+Amy, compute and uncompute      40  AES_any  116.108   5.8428  117.9157   1.8074
+Amy, compute and uncompute      64     NIST   93.000   5.7100   98.6942   5.6942
+Amy, compute and uncompute      64 AES_half   92.423   6.2868   98.6942   6.2709
+Amy, compute and uncompute      64  AES_any   92.108   6.6020   98.6942   6.5859
+Amy, compute and uncompute      96     NIST   61.000  52.4251   87.2097  26.2097
+Amy, compute and uncompute      96 AES_half   82.417   9.5901   87.2097   4.7924
+Amy, compute and uncompute      96  AES_any   82.417   9.5901   87.2097   4.7924
+
+Table 5. Attack work relative to each budget (log2 work/budget; negative = attack fits).
+price                          lgD   unique  WOTS_T ph   T WOTS_T full   (columns: vs NIST / vs AES_half)
+Out of place, relative phase    40   -0.27/+0.31   -0.16/+0.42  16   +0.35/+0.92
+Out of place, relative phase    64   -0.27/+0.31   -0.16/+0.42  16   +0.35/+0.92
+Out of place, relative phase    96  +21.73/+0.32  +21.76/+0.34  16  +21.76/+0.35
+Out of place, exact Toffoli     40   +0.73/+1.31   +0.84/+1.42  16   +0.84/+1.42
+Out of place, exact Toffoli     64   +0.73/+1.31   +0.84/+1.42  16   +0.84/+1.42
+Out of place, exact Toffoli     96  +22.23/+0.82  +22.26/+0.84  16  +22.26/+0.84
+Song, expanded and cleaned      40   +2.90/+3.48   +3.00/+3.58  32   +3.00/+3.58
+Song, expanded and cleaned      64   +2.90/+3.48   +3.00/+3.58  32   +3.00/+3.58
+Song, expanded and cleaned      96  +22.90/+1.48  +22.92/+1.50  32  +22.92/+1.50
+Amy, compute and uncompute      40   +8.67/+9.25   +9.26/+9.84 128   +9.26/+9.84
+Amy, compute and uncompute      64   +8.67/+9.25   +9.26/+9.84 128   +9.26/+9.84
+Amy, compute and uncompute      96  +27.67/+6.25  +27.67/+6.26 128  +27.67/+6.26

@@ -1,0 +1,195 @@
+import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Scores.SigningState
+import HashSig.SLHDSA.SHAKE128s.Quantum.Fors.Run.QueryState
+import VCVio.Quantum.Oracle.Compressed.Parallel
+
+/-!
+# Occupancy and an honest FORS read after a batch
+
+The batch operates on one shared compressed database. A fixed unsigned-frame
+mask is used for the preceding queries. The fresh signing read retires its own
+address family and only its actual digest address loses candidate eligibility.
+-/
+
+open Quantum Matrix
+open scoped ENNReal ComplexOrder
+namespace SLHDSA.SHAKE128s.AdaptiveFors
+variable {X Y : Type} [Fintype X] [DecidableEq X] [Fintype Y] [DecidableEq Y]
+  [AddCommGroup Y]
+
+private theorem occupancy_slot (mask : Finset X) {k : ℕ} (i : Fin k)
+    {ρ : Matrix ((Fin k → X × Y) × Database X Y) ((Fin k → X × Y) × Database X Y) ℂ}
+    (pos : ρ.PosSemidef) :
+    let K := occupancyFactor (Y := Y) mask
+    QuantumRuntime.potential K ((((compressedRuntime X Y).step ()).lift
+      (Subsystem.piWithMemory i (QReg.of (X × Y)) (QReg.of (Database X Y)))).branch () ρ) ≤
+        QuantumRuntime.potential K ρ + ENNReal.ofReal ρ.trace.re := by
+  let R := compressedRuntime X Y
+  let A := QReg.of (Fin k → X × Y)
+  let E := QReg.of ({j : Fin k // j ≠ i} → X × Y)
+  let split : A ≃ (qromSpec X Y).In () × E := Equiv.funSplitAt i (X × Y)
+  intro K
+  let Q := R.queryStep () E split
+  let restore := (SubInstrument.relabel split.symm).frame R.D
+  have eq := R.queryStep_bind_relabel_symm (A := A) () E split
+  have obs := congrArg (fun p : SubInstrument (A × R.D) (A × R.D) Unit =>
+    QuantumRuntime.potential K (p.branch () ρ)) eq
+  have frame := QuantumRuntime.tsum_potential_frame_le K (SubInstrument.relabel split.symm)
+    (Q.posSemidef_branch_apply () pos)
+  have bound : QuantumRuntime.potential K (restore.branch () (Q.branch () ρ)) ≤
+      QuantumRuntime.potential K ρ + ENNReal.ofReal ρ.trace.re :=
+    (by simpa [restore] using frame :
+      QuantumRuntime.potential K (restore.branch () (Q.branch () ρ)) ≤
+        QuantumRuntime.potential K (Q.branch () ρ)).trans
+      (occupancyPotential_queryStep_le mask E split pos)
+  apply le_trans (le_of_eq obs.symm)
+  change QuantumRuntime.potential K ((Q.bind fun _ => restore).branch () ρ) ≤ _
+  simpa only [SubInstrument.bind, DSubInstrument.branch_bind_unit, LinearMap.comp_apply] using bound
+
+/-- A width-k compressed batch adds at most k times its incoming trace to the
+expected number of occupied cells in a fixed mask. The slots may be entangled. -/
+theorem occupancy_batch (mask : Finset X) (k : ℕ)
+    {ρ : Matrix ((Fin k → X × Y) × Database X Y) ((Fin k → X × Y) × Database X Y) ℂ}
+    (pos : ρ.PosSemidef) :
+    let K := occupancyFactor (Y := Y) mask
+    QuantumRuntime.potential K (((compressedRuntime X Y).batch.step ((), k)).branch () ρ) ≤
+      QuantumRuntime.potential K ρ + k * ENNReal.ofReal ρ.trace.re := by
+  intro K
+  let slot := fun (i : Fin k) => ((compressedRuntime X Y).step ()).lift
+    (Subsystem.piWithMemory i (QReg.of (X × Y)) (QReg.of (Database X Y)))
+  suffices aux : ∀ (is : List (Fin k)) {σ : Matrix
+      ((Fin k → X × Y) × Database X Y) ((Fin k → X × Y) × Database X Y) ℂ}, σ.PosSemidef →
+      QuantumRuntime.potential K ((SubInstrument.sequenceUnit slot is).branch () σ) ≤
+        QuantumRuntime.potential K σ + is.length * ENNReal.ofReal σ.trace.re by
+    change QuantumRuntime.potential K ((SubInstrument.sequenceUnit slot (List.finRange k)).branch () ρ) ≤ _
+    simpa only [List.length_finRange] using aux (List.finRange k) pos
+  intro is
+  induction is with
+  | nil => intro σ hσ; simp [SubInstrument.pure]
+  | cons i is ih =>
+    intro σ hσ
+    rw [SubInstrument.sequenceUnit_cons, SubInstrument.bind, DSubInstrument.branch_bind_unit,
+      LinearMap.comp_apply]
+    have hstep := occupancy_slot mask i hσ
+    have ht := ENNReal.ofReal_le_ofReal ((slot i).trace_re_branch_apply_le () hσ)
+    calc
+      _ ≤ _ := ih ((slot i).posSemidef_branch_apply () hσ)
+      _ ≤ (QuantumRuntime.potential K σ + ENNReal.ofReal σ.trace.re) +
+          is.length * ENNReal.ofReal σ.trace.re := add_le_add hstep (by gcongr)
+      _ = _ := by simp [Nat.cast_add, add_mul, add_assoc, add_left_comm, add_comm]
+
+/-- The same batch charge holds with an entangled spectator and a caller-chosen
+layout of the query registers. -/
+theorem occupancy_batch_queryStep (mask : Finset X) (k : ℕ) {A : QReg}
+    (E : QReg) (ports : A ≃ (Fin k → X × Y) × E)
+    {ρ : Matrix (A × Database X Y) (A × Database X Y) ℂ} (pos : ρ.PosSemidef) :
+    let K := occupancyFactor (Y := Y) mask
+    QuantumRuntime.potential K ((((compressedRuntime X Y).batch.queryStep ((), k) E ports).branch ()) ρ) ≤
+      QuantumRuntime.potential K ρ + k * ENNReal.ofReal ρ.trace.re := by
+  intro K
+  have eq := QuantumRuntime.potential_queryStep (compressedRuntime X Y).batch K
+    ((), k) E ports () ρ
+  apply eq.le.trans
+  have bound := occupancy_batch mask k (QuantumRuntime.posSemidef_callInput ports pos)
+  dsimp only at bound
+  rw [QuantumRuntime.potential_callInput, QuantumRuntime.trace_callInput] at bound
+  exact bound
+
+open ForsCoverage
+
+private theorem weight_add_occupancy_batch (mask : Finset X) (k : ℕ)
+    (w : Database X Y → ℝ) {rate : ℝ} (hrate : 0 ≤ rate)
+    {ρ : Matrix ((Fin k → X × Y) × Database X Y) ((Fin k → X × Y) × Database X Y) ℂ}
+    (pos : ρ.PosSemidef) :
+    let W := QReg.of (Fin k → X × Y)
+    let post : Matrix ((Fin k → X × Y) × Database X Y) ((Fin k → X × Y) × Database X Y) ℂ :=
+      ((compressedRuntime X Y).batch.step ((), k)).branch () ρ
+    databaseWeight (W := W) (fun db => w db + rate * occupiedCount mask db) post ≤
+      databaseWeight (W := W) w post +
+        rate * (databaseWeight (W := W) (occupiedCount mask) ρ + k * ρ.trace.re) := by
+  intro W post
+  have nonneg (db : Database X Y) : 0 ≤ occupiedCount mask db :=
+    Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
+  have occ := occupancy_batch mask k pos
+  have hr := databaseWeight_nonneg (W := W) _ nonneg pos
+  have ht : 0 ≤ ρ.trace.re := pos.trace_nonneg.1
+  have pop : databaseWeight (W := W) (occupiedCount mask) post ≤
+      databaseWeight (W := W) (occupiedCount mask) ρ + k * ρ.trace.re := by
+    apply (ENNReal.ofReal_le_ofReal_iff (add_nonneg hr (mul_nonneg (by positivity) ht))).mp
+    rw [ENNReal.ofReal_add hr (mul_nonneg (by positivity) ht),
+      ENNReal.ofReal_mul (Nat.cast_nonneg k), ENNReal.ofReal_natCast,
+      ofReal_databaseWeight_eq_potential (W := W) _ nonneg post,
+      ofReal_databaseWeight_eq_potential (W := W) _ nonneg ρ]
+    exact occ
+  have split : databaseWeight (W := W) (fun db => w db + rate * occupiedCount mask db) post =
+      databaseWeight (W := W) w post + rate * databaseWeight (W := W) (occupiedCount mask) post := by
+    simp only [databaseWeight, add_mul, Finset.sum_add_distrib, Finset.mul_sum, mul_assoc]
+  rw [split]
+  exact add_le_add le_rfl (mul_le_mul_of_nonneg_left pop hrate)
+
+/-- After one batch and a fresh uniform signing read, the live candidate charge
+is bounded by the pre-signing candidate score plus the incoming occupancy
+reserve and one slot charge per point. The candidate term uses the batch post. -/
+theorem batch_then_sign_candidate {R : Type} [Fintype R] [Nonempty R]
+    (k : ℕ) (parse : Y → View) (τ : ℝ) (n : ℕ) (d : Disclosures)
+    (eligible mask : Finset X) (addr : R ↪ X) (counted : ∀ r, addr r ∈ mask)
+    {ρ : Matrix ((Fin k → X × Y) × Database X Y) ((Fin k → X × Y) × Database X Y) ℂ}
+    (pos : ρ.PosSemidef) :
+    let W := QReg.of (Fin k → X × Y)
+    let post : Matrix ((Fin k → X × Y) × Database X Y) ((Fin k → X × Y) × Database X Y) ℂ :=
+      ((compressedRuntime X Y).batch.step ((), k)).branch () ρ
+    let rate := 5 / (Fintype.card R : ℝ)
+    freshReadWeight (W := W) addr (fun r y db =>
+      databaseScore parse τ n (disclose d (parse y)) (eligible.erase (addr r)) db +
+        rate * occupiedCount (mask \ Finset.univ.map addr) db) post ≤
+      databaseWeight (W := W) (databaseScore parse τ (n + 1) d eligible) post +
+        rate * (databaseWeight (W := W) (occupiedCount mask) ρ + k * ρ.trace.re) := by
+  intro W post rate
+  let step : SubInstrument (W × Database X Y) (W × Database X Y) Unit :=
+    (compressedRuntime X Y).batch.step ((), k)
+  have h := freshReadWeight_coverage_le (W := W) parse τ n d eligible mask addr counted
+    (step.posSemidef_branch_apply () pos)
+  exact h.trans (weight_add_occupancy_batch mask k _ (div_nonneg (by norm_num) (Nat.cast_nonneg _)) pos)
+
+/-- After a compressed batch, an honest read at a fresh uniform nonce charges
+the scaled backward mean and retires its address family. The occupancy payment
+uses the incoming masked population plus one incoming trace per query slot. -/
+theorem batch_then_sign_mean {R : Type} [Fintype R] [Nonempty R]
+    (k : ℕ) (parse : Y → View) (n : ℕ) (d : Disclosures) (b : ℝ)
+    (hb : 0 < b) (cap : ∀ y, meanCandidatePotential parse n (disclose d (parse y)) ≤ b)
+    (mask : Finset X) (addr : R ↪ X) (counted : ∀ r, addr r ∈ mask)
+    {ρ : Matrix ((Fin k → X × Y) × Database X Y) ((Fin k → X × Y) × Database X Y) ℂ}
+    (pos : ρ.PosSemidef) :
+    let rate := 5 * b / Fintype.card R
+    let post : Matrix ((Fin k → X × Y) × Database X Y) ((Fin k → X × Y) × Database X Y) ℂ :=
+      ((compressedRuntime X Y).batch.step ((), k)).branch () ρ
+    freshReadWeight (W := QReg.of (Fin k → X × Y)) addr (fun _ y db =>
+      scaledCoverageScore b (meanCandidatePotential parse n (disclose d (parse y))) +
+        rate * occupiedCount (mask \ Finset.univ.map addr) db) post ≤
+      scaledCoverageScore b (meanCandidatePotential parse (n + 1) d) * ρ.trace.re +
+        rate * (databaseWeight (W := QReg.of (Fin k → X × Y)) (occupiedCount mask) ρ +
+          k * ρ.trace.re) := by
+  intro rate post
+  let W := QReg.of (Fin k → X × Y)
+  let step : SubInstrument (W × Database X Y) (W × Database X Y) Unit :=
+    (compressedRuntime X Y).batch.step ((), k)
+  have traceEq : post.trace = ρ.trace := by
+    have loss : step.Lossless := QuantumRuntime.lossless_batch_step (compressedRuntime X Y)
+      (lossless_compressedRuntime_step (X := X) (Y := Y)) ((), k)
+    change ((step.branch ()) ρ).trace = ρ.trace
+    simpa only [tsum_fintype, Finset.univ_unique, Finset.sum_singleton,
+      show (default : Unit) = () from rfl] using loss.tsum_trace_eq ρ
+  have sign := freshReadWeight_mean_le (W := W) parse n d b hb cap mask addr counted
+    (step.posSemidef_branch_apply () pos)
+  apply sign.trans
+  let prior := scaledCoverageScore b (meanCandidatePotential parse (n + 1) d)
+  have hrate : 0 ≤ rate := div_nonneg (mul_nonneg (by norm_num) hb.le) (Nat.cast_nonneg _)
+  have bound := weight_add_occupancy_batch mask k (fun _ => prior) hrate pos
+  change databaseWeight (W := W) (fun db => prior + rate * occupiedCount mask db) post ≤ _
+  refine bound.trans_eq ?_
+  rw [databaseWeight_const (W := W) prior post, traceEq]
+
+end SLHDSA.SHAKE128s.AdaptiveFors
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.occupancy_batch
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.batch_then_sign_mean
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.batch_then_sign_candidate
+#print axioms SLHDSA.SHAKE128s.AdaptiveFors.occupancy_batch_queryStep

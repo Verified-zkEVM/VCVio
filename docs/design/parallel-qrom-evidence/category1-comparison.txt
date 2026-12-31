@@ -1,0 +1,69 @@
+NIST classical reference: 2^143 gates (https://csrc.nist.gov/csrc/media/Projects/pqc-dig-sig/documents/call-for-proposals-dig-sig-sept-2022.pdf#page=17)
+Classical at p=1/2: at least 85,070,591,730,234,615,847,396,907,784,232,497,320 direct hashes after allowing s+3929 units of joint work.
+To reach the literal classical reference: g_classical >= 131,073 (log2 17.000).
+At the supplied g_classical, lower bound log2(work) = 143.551.
+Default classical calibration: single Keccak permutation from https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf §3.
+Quantum scenarios: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf §3, https://doi.org/10.1103/PhysRevA.93.022311 Fig. 3, https://doi.org/10.3390/app13063558 Table 3, https://arxiv.org/pdf/1603.09383#page=13 Table 2.
+Each scenario prices one phase step: a fixed-length padded block computed, used and reversed.
+All circuit rows are implementation estimates. Lower prices require a model hypothesis.
+AES comparison: https://arxiv.org/pdf/1910.01700, §2.3, §3.4 and Tables 8 and 13(a).
+
+First total-query cap allowing half success: 3,173,596,598,144,243,101 (log2 61.461)
+Lean's sufficient cap qromHalfSuccessQueryCap: 3,173,500,000,000,000,000
+At Q=0, log2 of the proved envelope: -58.956
+Compare strictly below half success at each full reference budget.
+The joint target uses the larger of the literal NIST and modeled half-success AES budgets.
+The published Table 13 column uses high success and is shown separately.
+Minimum charges are per call to the game's XOR oracle. A phase step makes two calls.
+g_min_both uses the numerical cap. g_min_lean uses Lean's rounded cap.
+AES_half uses power-of-two partition counts. AES_any allows any whole number of
+partitions and matches the continuous calibration c = 8/pi^2 in call units.
+Depth and budget columns use base-2 logarithms. Minimum charge columns count gates.
+log2(D)  NIST_literal  AES_half  AES_any  AES_Table13    g_min_NIST     g_min_AES    g_min_both    g_min_lean
+     40       117.000   116.423  116.108      117.098  52,354,952,601,812,263  35,105,141,094,862,662  52,354,952,601,812,263  52,356,546,233,847,325
+     64        93.000    92.423   92.108       93.098  3,120,598,353  2,092,429,467  3,120,598,353  3,120,693,340
+     96        61.000    82.417   82.417       83.422             1     2,034,952     2,034,952     2,035,014
+
+Projected envelope: 0 + c*R*Q/2^128 with separate occupancy diagnostic.
+Q counts calls to the game's XOR oracle and R counts nonempty batches of them.
+Each call is charged half the phase-step gates and depth.
+c must be strictly below the ceiling, which leaves no room beyond the stated allowance.
+FORS and occupancy columns use base-2 logarithms.
+c_ceiling uses the joint target. c_any uses AES_any alone, for comparison with 8/pi^2.
+Coefficient under test: 1689/100. Positive coefficient gap means the coefficient exceeds the ceiling.
+Scenario                     g_query  d_query  log2(D)  c_ceiling   gap_bits      c_any  FORS_at_Q  occupancy
+Out of place, relative phase  554,766    1,033       40     0.5337      4.984     0.9903     80.662     12.731
+Out of place, relative phase  554,766    1,033       64     0.5337      4.984     0.9903     18.694    -11.269
+Out of place, relative phase  554,766    1,033       96      1.256      3.750      1.256     -2.472    -23.086
+Out of place, exact Toffoli   785,166    1,465       40      1.071      3.979      1.988     79.159     11.225
+Out of place, exact Toffoli   785,166    1,465       64      1.071      3.979      1.988     17.692    -12.775
+Out of place, exact Toffoli   785,166    1,465       96      2.515      2.748      2.515     -3.474    -24.589
+Song, expanded and cleaned   1,245,966    4,009       40      4.652      1.860      8.631     77.161      8.440
+Song, expanded and cleaned   1,245,966    4,009       64      4.652      1.860      8.631     16.359    -15.560
+Song, expanded and cleaned   1,245,966    4,009       96      6.333      1.415      6.333     -4.807    -26.587
+Amy, compute and uncompute   34,031,885   10,129       40        321     -4.248      595.6     62.851     -2.440
+Amy, compute and uncompute   34,031,885   10,129       64        321     -4.248      595.6      6.815    -26.440
+Amy, compute and uncompute   34,031,885   10,129       96       4725     -8.128       4725    -14.350    -40.902
+
+Grover work at half success for a 128-bit search space (https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.205.pdf, Algorithms 5 and 8).
+Attack rows price one phase step per Grover iteration. The proof row uses the per-query charge.
+Unique mark prices the phase step alone, like the AES phase oracle it is compared with.
+WOTS phase columns price the predicate. WOTS full adds diffusion, setup and
+candidate checks, which the AES estimate omits; read it as an upper reference.
+WOTS_1 searches one chain value. WOTS_T searches T chain values of one signature together.
+Deltas are log2(work/AES_half). Negative means cheaper than the modeled AES search.
+unique_any compares the any-partition unique-mark search with AES_any. Power-of-two
+partition counts can move the other columns by up to about half a bit.
+Scenario                     log2(D)  proof_delta  unique_delta  unique_any  WOTS_1_phase  WOTS_T_phase    T  WOTS_T_full
+Out of place, relative phase      40      -35.881         0.310       0.290         1.142         0.420   16        0.924
+Out of place, relative phase      64      -11.881         0.310       0.290         1.142         0.420   16        0.924
+Out of place, relative phase      96       -1.875         0.316       0.316         0.615         0.343   16        0.346
+Out of place, exact Toffoli       40      -35.380         1.311       1.295         2.141         1.417   16        1.419
+Out of place, exact Toffoli       64      -11.380         1.311       1.295         2.141         1.417   16        1.419
+Out of place, exact Toffoli       96       -1.374         0.817       0.817         1.114         0.839   16        0.842
+Song, expanded and cleaned        40      -34.714         3.477       3.413         3.805         3.577   32        3.579
+Song, expanded and cleaned        64      -10.714         3.477       3.413         3.805         3.577   32        3.579
+Song, expanded and cleaned        96       -0.708         1.483       1.483         1.778         1.499   32        1.501
+Amy, compute and uncompute        40      -29.942         9.249       9.521        10.073         9.835  128        9.835
+Amy, compute and uncompute        64       -5.942         9.249       9.521        10.073         9.835  128        9.835
+Amy, compute and uncompute        96        4.064         6.254       6.254         6.547         6.257  128        6.257
