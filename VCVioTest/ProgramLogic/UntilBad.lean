@@ -14,8 +14,9 @@ public import VCVio.OracleComp.SimSemantics.StateT.UntilBad
 # Identical-until-bad canaries
 
 The fundamental lemma needs no measurable structure on the simulation state and applies to
-real-valued outputs with their Borel structure. Agreement and domination until bad of two sums of
-handlers follow from those of the summands.
+real-valued outputs with their Borel structure. The comparison by a sum over positions needs no
+query budget. Agreement and domination until bad of two sums of handlers follow from those of the
+summands.
 -/
 
 public section
@@ -65,6 +66,39 @@ example (σ : Type) (impl₁ impl₂ : QueryImpl unifSpec (StateT σ ProbComp)) 
       q * ε + Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
   measureETVDist_simulateQ_run'_le_queryBoundP_mul_add_prEvent_bad impl₁ impl₂ bad _ h_step
     (fun _ h => absurd trivial h) h_mono₁ oa h_qb s₀
+
+/-- Without a query budget: handlers at distance `ε t s` on each query from a good state keep
+the runs within the sum of `ε` over the positions before a bad state, plus the bad probability. -/
+example (σ : Type) [MeasurableSpace (ℝ × σ)] (impl₁ impl₂ : QueryImpl unifSpec (StateT σ ProbComp))
+    (bad : σ → Prop) [DecidablePred bad] (ε : ℕ → σ → ENNReal) (oa : ProbComp ℝ) (s₀ : σ)
+    (h_step : ∀ t s, ¬bad s →
+      letI : MeasurableSpace (unifSpec.Range t × σ) := ⊤
+      measureETVDist ((impl₁ t).run s) ((impl₂ t).run s) ≤ ε t s)
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2) :
+    measureETVDist ((simulateQ impl₁ oa).run s₀) ((simulateQ impl₂ oa).run s₀) ≤
+      PFunctor.FreeM.cursorSumUntil (OracleComp.ProgramLogic.handlerSpec impl₁) oa
+        (fun _ s => decide (bad s))
+        (fun cursor => PFunctor.FreeM.headCharge ε cursor.residual) (fun _ _ => 0) s₀ +
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
+  measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad impl₁ impl₂ bad ε h_step
+    h_mono₁ oa s₀
+
+/-- Handlers at distance zero from good states: the sum over positions vanishes, and only the
+first handler has to keep bad states bad. -/
+example (σ : Type) [MeasurableSpace (ℝ × σ)] (impl₁ impl₂ : QueryImpl unifSpec (StateT σ ProbComp))
+    (bad : σ → Prop) (oa : ProbComp ℝ) (s₀ : σ)
+    (h_step : ∀ t s, ¬bad s →
+      letI : MeasurableSpace (unifSpec.Range t × σ) := ⊤
+      measureETVDist ((impl₁ t).run s) ((impl₂ t).run s) ≤ 0)
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2) :
+    measureETVDist ((simulateQ impl₁ oa).run s₀) ((simulateQ impl₂ oa).run s₀) ≤
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] := by
+  classical
+  refine (measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad impl₁ impl₂ bad
+    (fun _ _ => 0) h_step h_mono₁ oa s₀).trans_eq ?_
+  rw [PFunctor.FreeM.cursorSumUntil_eq_zero
+    (fun t s => OracleComp.ProgramLogic.handlerSpec_const impl₁ t 0 s) oa _ _ _
+    (fun cursor s => by cases cursor.residual <;> rfl) (fun _ _ => rfl) s₀, zero_add]
 
 /-- A handler that answers `false` and keeps the state. -/
 @[expose] def keep : QueryImpl (Unit →ₒ Bool) (StateT Bool ProbComp) where
