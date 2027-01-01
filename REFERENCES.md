@@ -209,6 +209,7 @@ Used in:
 - `VCVio/CryptoFoundations/VectorCommitment/Hiding.lean`
 - `VCVio/CryptoFoundations/VectorCommitment/PositionBinding.lean`
 - `VCVio/EvalDist/DiscreteTVDist.lean`
+- `VCVio/OracleComp/QueryTracking/RandomOracle/CachePartial/CheckedReplay.lean`
 - `docs/agents/crypto.md`
 
 ### CDHZ25

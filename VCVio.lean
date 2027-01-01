@@ -630,6 +630,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.AnswerRelabel
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Basic
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CacheOverlay
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial
+public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.CheckedReplay
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Cost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.Hint
 public import VCVio.OracleComp.QueryTracking.RandomOracle.CachePartial.ReplayEq
