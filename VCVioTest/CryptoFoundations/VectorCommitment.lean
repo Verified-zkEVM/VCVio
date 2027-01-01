@@ -10,6 +10,7 @@ public import VCVio.CryptoFoundations.VectorCommitment.Hiding
 public import VCVio.CryptoFoundations.VectorCommitment.PositionBinding
 public import VCVio.CryptoFoundations.VectorCommitment.RomCompleteness
 public import VCVio.CryptoFoundations.MerkleTree.Salted.Defs
+public import VCVio.CryptoFoundations.MerkleTree.Salted.PositionBinding
 
 /-!
 # Vector commitment security checks
@@ -30,7 +31,8 @@ opening size, and position binding with advantage zero against every adversary. 
 makes one oracle query unmasks the commitment and has advantage one, so the query budget matters.
 
 The salted Merkle commitment accepts honest openings with probability one under the lazily sampled
-random oracle of the two advantages, and both advantages can be stated for it.
+random oracle of the two advantages. Its position-binding bound is checked at depths `0` and `1`,
+and at one-element labels, where an adversary attains it.
 -/
 
 public section
@@ -495,10 +497,84 @@ example (cache : (X →ₒ Y).QueryCache) (msg : Fin (2 ^ d) → Msg) (Q : Finse
   (SaltedMerkle.perfectlyComplete enc d).perfectlyCompleteForAll.evalDist_rom_completenessExp_eq_one
     msg Q
 
-/-- Position binding can be stated for the salted Merkle commitment. -/
-noncomputable example
-    (adversary : PositionBindingAdversary X Y Msg Y (SaltedMerkle.Pf Y Salt d) (2 ^ d)) : ENNReal :=
-  (SaltedMerkle.scheme enc d).toVectorCommitment.positionBindingAdvantage adversary
+/-! ### Position binding
+
+`SaltedMerkle.positionBindingAdvantage_le` at concrete instances of depths `0` and `1`, and at a
+one-element label type where the bound is attained. -/
+
+/-- At `Y = Fin 8`, depth `0` and an adversary that makes no oracle query, the bound is `1 / 8`:
+the two checks of the one leaf make the only queries. This fails if the denominator of
+`SaltedMerkle.positionBindingAdvantage_le` changes. -/
+example (encFin : MerkleTreeHashing.QueryEncoding X Unit Unit (Msg × Salt) (Fin 8))
+    {adversary :
+      PositionBindingAdversary X (Fin 8) Msg (Fin 8) (SaltedMerkle.Pf (Fin 8) Salt 0) (2 ^ 0)}
+    (h : adversary.MakesAtMostQueries 0) :
+    (SaltedMerkle.scheme encFin 0).toVectorCommitment.positionBindingAdvantage adversary ≤ 1 / 8 :=
+  (SaltedMerkle.positionBindingAdvantage_le encFin 0 h).trans_eq (by norm_num)
+
+/-- At `Y = Fin 64`, depth `1` and an adversary that makes no oracle query, the bound is
+`(2 * (2 * 2)).choose 2 / 64 = 28 / 64`: each check may open both leaves, with two queries per path.
+This fails if the count of charged check queries changes, for example to `2 * (d + 1)` or
+`2 * 2 ^ d`, which both give `6 / 64` at this depth. -/
+example (encFin : MerkleTreeHashing.QueryEncoding X Unit Unit (Msg × Salt) (Fin 64))
+    {adversary :
+      PositionBindingAdversary X (Fin 64) Msg (Fin 64) (SaltedMerkle.Pf (Fin 64) Salt 1) (2 ^ 1)}
+    (h : adversary.MakesAtMostQueries 0) :
+    (SaltedMerkle.scheme encFin 1).toVectorCommitment.positionBindingAdvantage adversary ≤
+      28 / 64 :=
+  (SaltedMerkle.positionBindingAdvantage_le encFin 1 h).trans_eq
+    (by norm_num [show Nat.choose 8 2 = 28 from rfl])
+
+/-- Tagged inputs with one-element labels: node inputs on the left, leaf inputs `(m, γ)` on the
+right. -/
+def unitEnc :
+    MerkleTreeHashing.QueryEncoding ((Unit × Unit) ⊕ (Bool × Unit)) Unit Unit (Bool × Unit)
+      Unit where
+  node _ := Sum.inl
+  leaf _ := Sum.inr
+  node_injective _ := Sum.inl_injective
+  leaf_injective _ := Sum.inr_injective
+
+/-- The empty path at depth `0`, with the one salt. -/
+def unitProof : SaltedMerkle.Pf Unit Unit 0 := fun _ ↦ some ⟨(), List.Vector.nil⟩
+
+/-- Opens position `0` of the root `()` to both `true` and `false` with the empty path. -/
+def unitForger :
+    PositionBindingAdversary ((Unit × Unit) ⊕ (Bool × Unit)) Unit Bool Unit
+      (SaltedMerkle.Pf Unit Unit 0) (2 ^ 0) :=
+  pure ((), (fun _ ↦ some true, unitProof), (fun _ ↦ some false, unitProof))
+
+/-- With one-element labels every recheck accepts, so the forger, which makes no oracle query,
+wins with probability one. This fails if `Check` stops accepting a log whose answers all match. -/
+theorem unitForger_positionBindingAdvantage :
+    (SaltedMerkle.scheme unitEnc 0).toVectorCommitment.positionBindingAdvantage unitForger = 1 := by
+  rw [positionBindingAdvantage_def, ProbCompRuntime.rom_evalDist, ← Set.ofPred_eq_eq_singleton,
+    evalDist_apply_setOf_simulateQ_romImpl_run'_eq_one_iff]
+  intro f _
+  rw [OracleComp.evalDist_apply_setOf_eq_one_iff_forall_mem_support,
+    ← fixedOracleImpl_eq_unifFwdAnswerImpl]
+  have hagree (log : QueryLog ((Unit × Unit) ⊕ (Bool × Unit) →ₒ Unit)) :
+      QueryLog.agreesWith (QueryCache.ofFn fun x ↦ some (f x)) log = true :=
+    (QueryLog.agreesWith_eq_true_iff _ _).2 fun _ _ ↦ rfl
+  intro x hx
+  simpa [positionBindingExperiment, unitForger, PartialVec.Conflict,
+    (SaltedMerkle.nonadaptiveCheck unitEnc 0).simulateQ_check,
+    SaltedMerkle.nonadaptiveCheck_checkOn, SaltedMerkle.checkOn, SaltedMerkle.pairs, unitProof,
+    hagree] using hx
+
+/-- The forger makes no oracle query. -/
+theorem unitForger_makesAtMostQueries_zero : unitForger.MakesAtMostQueries 0 := by
+  simp [PositionBindingAdversary.MakesAtMostQueries, unitForger]
+
+/-- At `Y = Unit`, `d = 0` and `t = 0` the bound is one and the forger attains it: no bound below
+one holds there, so a bound that does not depend on `Nat.card Y` is at least one. This fails if the
+bound drops below one at one-element labels, where it would no longer hold. -/
+example :
+    (SaltedMerkle.scheme unitEnc 0).toVectorCommitment.positionBindingAdvantage unitForger =
+      ((0 + 2 * (2 ^ 0 * (0 + 1))).choose 2 : ENNReal) / Nat.card Unit :=
+  le_antisymm
+    (SaltedMerkle.positionBindingAdvantage_le unitEnc 0 unitForger_makesAtMostQueries_zero)
+    (by rw [unitForger_positionBindingAdvantage]; norm_num)
 
 /-- Two-message hiding can be stated for the salted Merkle commitment. -/
 noncomputable example

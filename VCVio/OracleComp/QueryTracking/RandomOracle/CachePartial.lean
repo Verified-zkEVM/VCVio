@@ -5,6 +5,7 @@ Authors: Alexander Hicks
 -/
 
 module
+public import VCVio.OracleComp.QueryTracking.QueryLogCheck
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 
 /-!
@@ -23,6 +24,10 @@ a run extends the initial one and, read as a partial handler, returns the run's 
 successful reading gives the same output from every larger cache and under every total answer
 function that agrees with the cache. A handler that answers cached queries from the cache, without
 changing its state, runs a computation that the cache settles as `pure` of its output.
+
+Read off a cache, `recheck log` accepts exactly when `agreesWith` accepts. So an accepted
+`recheck` run through a caching oracle, such as the lazily sampled random oracle, leaves a final
+cache that agrees with the log.
 
 The last part concerns the random oracle model handler `OracleSpec.romImpl`, which forwards
 uniform-sampling queries and answers the other queries with the lazy random oracle. A run of it
@@ -50,6 +55,10 @@ adds to the cache only the inputs that the program queries.
 * `OracleComp.simulateQ_toPartialImpl_of_mem_support_run_simulateQ`: the replay for the run of any
   stateful handler, read on any cache from a chosen set at the final state, when these sets shrink
   along each step and every cache in the set after a step stores that step's answer.
+* `OracleSpec.QueryLog.simulateQ_toPartialImpl_recheck_eq_some_true_iff`: read off a cache,
+  `recheck log` accepts exactly when `agreesWith` accepts.
+* `OracleSpec.QueryLog.agreesWith_snd_of_mem_support_run_simulateQ_withCaching_recheck`: an
+  accepted `recheck` run through `so.withCaching` leaves a final cache that agrees with the log.
 * `OracleComp.le_snd_of_mem_support_run_unifFwdImpl_add_withCaching`: the cache of a run that
   also forwards uniform-sampling queries through `unifFwdImpl` only grows.
 * `OracleComp.forall_isSome_of_mem_support_run_simulateQ_romImpl`: if every query of a program
@@ -306,3 +315,49 @@ theorem snd_apply_inl_eq_none_of_mem_support_run_romImpl {K : ι₁ → Prop}
 end Sum
 
 end OracleComp
+
+namespace OracleSpec.QueryLog
+
+section Recheck
+
+variable {ι : Type u} {spec : OracleSpec.{u, 0} ι} [∀ t, DecidableEq (spec.Range t)]
+
+private theorem simulateQ_toPartialImpl_foldlM_recheckStep_eq_some_true_iff
+    (cache : QueryCache spec) (log : QueryLog spec) (acc : Bool) :
+    simulateQ cache.toPartialImpl (log.foldlM recheckStep acc) = some true ↔
+      acc = true ∧ agreesWith cache log = true := by
+  induction log generalizing acc with
+  | nil => simp [agreesWith]
+  | cons p log ih =>
+    rw [List.foldlM_cons, simulateQ_bind]
+    cases h : cache p.1 with
+    | none => simp [recheckStep, h, agreesWith]
+    | some u =>
+      simp only [recheckStep, simulateQ_bind, simulateQ_spec_query,
+        QueryCache.toPartialImpl_apply, h, simulateQ_pure]
+      simp [ih, agreesWith, h, and_assoc]
+
+/-- Read off a cache as a partial oracle, `recheck log` accepts exactly when `agreesWith` accepts:
+every logged query is cached with its logged answer. -/
+theorem simulateQ_toPartialImpl_recheck_eq_some_true_iff (cache : QueryCache spec)
+    (log : QueryLog spec) :
+    simulateQ cache.toPartialImpl (recheck log) = some true ↔ agreesWith cache log = true := by
+  rw [recheck, simulateQ_toPartialImpl_foldlM_recheckStep_eq_some_true_iff]
+  exact and_iff_right rfl
+
+/-- An accepted `recheck log` run through the caching oracle `so.withCaching`, for instance the
+lazily sampled random oracle, leaves a final cache that agrees with the log. -/
+theorem agreesWith_snd_of_mem_support_run_simulateQ_withCaching_recheck {ι₀ : Type}
+    [DecidableEq ι₀] {spec₀ : OracleSpec.{0, 0} ι₀} [∀ t, DecidableEq (spec₀.Range t)]
+    {m : Type → Type v} [Monad m] [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
+    (so : QueryImpl spec₀ m) {log : QueryLog spec₀} {cache : QueryCache spec₀}
+    {z : Bool × QueryCache spec₀}
+    (hz : z ∈ support ((simulateQ so.withCaching (recheck log)).run cache)) (htrue : z.1 = true) :
+    agreesWith z.2 log = true :=
+  (simulateQ_toPartialImpl_recheck_eq_some_true_iff z.2 log).1
+    ((QueryImpl.simulateQ_toPartialImpl_snd_of_mem_support_run_simulateQ_withCaching so _ hz).trans
+      (congrArg some htrue))
+
+end Recheck
+
+end OracleSpec.QueryLog

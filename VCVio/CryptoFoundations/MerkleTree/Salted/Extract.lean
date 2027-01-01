@@ -56,26 +56,6 @@ theorem mem_collisionFree_iff {X Y : Type} {D : Database X Y} :
     exact hne (hD h₁ h₂)
   · exact fun hD x₀ x₁ y h₀ h₁ => cache_lookup_eq_of_noCollision hD h₀ ⟨y, h₁, HEq.rfl⟩
 
-section Parse
-variable [DecidableEq X] [DecidableEq Y] (enc : QueryEncoding X Unit Unit (Msg × Salt) Y)
-
-/-- If a database accepts `(rt, ans, pf)`, every entry of the log of an opened position is an entry
-of the database. -/
-theorem leafLog_sub_of_checkOn {d : ℕ} {rt : Y} {ans : PartialVec (2 ^ d) Msg} {pf : Pf Y Salt d}
-    {D : Database X Y} (h : checkOn enc d D rt ans pf = true) :
-    (∀ ι, (pf ι).isSome = (ans ι).isSome) ∧ ∀ ι a pp, ans ι = some a → pf ι = some pp →
-      ∀ p ∈ leafLog enc rt ι a pp, D p.1 = some p.2 := by
-  change (pairs enc d rt ans pf).elim false (QueryLog.agreesWith (.ofFn D)) = true at h
-  unfold pairs at h
-  split_ifs at h with hpf
-  · rw [Option.elim_some, QueryLog.agreesWith_eq_true_iff] at h
-    refine ⟨hpf, fun ι a pp ha hpp p hp ↦ h p ?_⟩
-    rw [List.mem_dedup, List.mem_flatMap]
-    exact ⟨ι, List.mem_finRange _, by rwa [ha, hpp]⟩
-  · simp at h
-
-end Parse
-
 section Extract
 variable [LinearOrder Y] [Fintype Y] [LinearOrder Msg] [Fintype Msg]
   [LinearOrder Salt] [Fintype Salt]

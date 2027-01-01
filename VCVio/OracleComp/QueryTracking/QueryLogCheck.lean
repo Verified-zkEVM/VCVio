@@ -5,6 +5,7 @@ Authors: Quang Dao
 -/
 
 module
+public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 public import VCVio.OracleComp.QueryTracking.Structures
 
 /-!
@@ -42,6 +43,7 @@ total table of `H` (`QueryLog.agreesWith_ofFn_some`). Removing duplicate entries
   `recheck` evaluated at `H`.
 * `OracleSpec.QueryLog.agreesWith_dedup`, `OracleSpec.QueryLog.evalWithAnswerFn_recheck_dedup`:
   removing duplicate entries does not change either check.
+* `OracleSpec.QueryLog.isQueryBoundP_recheck`: `recheck log` makes at most `log.length` queries.
 
 ## References
 
@@ -170,6 +172,19 @@ theorem evalWithAnswerFn_recheck_dedup [DecidableEq ι] (H : (t : spec.Domain) �
     evalWithAnswerFn (QueryImpl.ofFn H) (recheck log.dedup) =
       evalWithAnswerFn (QueryImpl.ofFn H) (recheck log) := by
   rw [← agreesWith_ofFn_some, ← agreesWith_ofFn_some, agreesWith_dedup]
+
+/-- `recheck log` makes one query per entry: at most `log.length` queries, in particular at most
+`log.length` queries satisfying any predicate `p`. -/
+theorem isQueryBoundP_recheck (log : QueryLog spec) (p : ι → Prop) [DecidablePred p] :
+    IsQueryBoundP (recheck log) p log.length := by
+  suffices h : ∀ acc, IsQueryBoundP (log.foldlM recheckStep acc) p log.length from h true
+  induction log with
+  | nil => exact fun acc ↦ isQueryBoundP_pure p acc 0
+  | cons e log ih =>
+    intro acc
+    rw [List.foldlM_cons, List.length_cons, Nat.add_comm]
+    refine isQueryBoundP_bind ?_ fun b _ ↦ ih b
+    simp [recheckStep]
 
 end recheck
 
