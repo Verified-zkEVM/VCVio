@@ -109,7 +109,8 @@ def base2b (x : List Byte) (b outLen : ℕ) : List ℕ :=
 `base2bGo` keeps every byte it has read in `total`, which grows to the size of the whole input. The
 compiled `base2b` drops the bits that no later digit reads. -/
 
-/-- `base2bGo` for `w = 2 ^ b`, keeping after each digit only the bits that later digits read. -/
+/-- For `w = 2 ^ b`, compute the same digits as `base2bGo` and discard high bits after
+each digit. -/
 def base2bGoTrim (b w : ℕ) : ℕ → List Byte → ℕ → ℕ → List ℕ
   | 0, _, _, _ => []
   | out + 1, inp, total, bits =>
@@ -117,7 +118,7 @@ def base2bGoTrim (b w : ℕ) : ℕ → List Byte → ℕ → ℕ → List ℕ
       let bits' := r.2.2 - b
       ((r.2.1 >>> bits') % w) :: base2bGoTrim b w out r.1 (r.2.1 % (w <<< bits')) bits'
 
-/-- `base2b` with a buffer of a few bits. -/
+/-- Compute the base-`2 ^ b` digits with a buffer that discards consumed high bits. -/
 def base2bTrim (x : List Byte) (b outLen : ℕ) : List ℕ :=
   base2bGoTrim b (2 ^ b) outLen x 0 0
 

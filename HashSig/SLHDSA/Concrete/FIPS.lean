@@ -316,7 +316,7 @@ def sha2Primitives (p : Params) : Primitives p where
 /-- Full 32-byte ADRS serialization used by every SHAKE primitive. -/
 def shakeAddress (address : Adrs) : ByteArray := ByteArray.mk address.toBytes.toArray
 
-/-- `shakeAddress` from the words of the fields. -/
+/-- Encode the SHAKE address directly from its 32-bit words. -/
 def shakeAddressWords (address : Adrs) : ByteArray := ByteArray.mk address.toWordBytes
 
 /-- Calls of `shakeAddress` compile as calls of `shakeAddressWords`. -/

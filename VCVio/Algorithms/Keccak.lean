@@ -13,27 +13,38 @@ import all VCVio.Algorithms.Keccak.SpongeLemmas
 import Mathlib.Tactic.IntervalCases
 
 /-!
-# Pure-Lean Keccak-f[1600], SHAKE, Keccak-256, and SHA-3
+# Keccak-f[1600], SHAKE, Keccak-256 and SHA-3 in Lean
 
-An executable, FFI-free Keccak-f[1600] permutation (FIPS 202) and distinct sponge domains for
-FIPS SHAKE (`0x1f`), FIPS SHA-3 (`0x06`), and the EVM's original Keccak (`0x01`) domains.
-SHAKE128 and SHAKE256 support arbitrary whole-byte output lengths by permuting between squeeze
-blocks. `keccak256` remains the hash used by the separate C13 SLH-DSA variant.
+The hash functions share a permutation and differ in rate, output length and domain.
+SHAKE uses the suffix `0x1f`, SHA-3 uses `0x06` and Ethereum's Keccak-256 uses `0x01`.
+SHAKE permits any whole number of output bytes.
 
-`f1600` is stated on an array of lanes. The `@[csimp]` lemma `f1600_eq_f1600Lanes` proves it
-equal to `f1600Lanes` (`VCVio.Algorithms.Keccak.Lanes`), so the compiler rewrites each call of
-`f1600` in a later definition, including the sponge functions below, into a call of `f1600Lanes`,
-which runs the permutation on 25 unboxed lanes.
+## Main definitions
 
-`absorb` and `squeeze` are stated a byte at a time on the same arrays. `State.sponge`
-(`VCVio.Algorithms.Keccak.Sponge`) is the whole sponge on unboxed lanes. The lemmas
-`squeeze_absorb_eq_sponge` and `squeezeXof_absorb_eq_sponge` prove it equal to them at every rate
-of 1 to 25 whole lanes. One `@[csimp]` lemma for each hash function, such as
-`keccak256_eq_keccak256Lanes`, then rewrites its calls in later definitions.
+* `VCVio.Algorithms.Keccak.f1600` applies Keccak-f[1600] to an array of lanes.
+* `VCVio.Algorithms.Keccak.absorb` pads the input and absorbs it into the state.
+* `VCVio.Algorithms.Keccak.squeeze` reads bytes from one state.
+* `VCVio.Algorithms.Keccak.squeezeXof` permutes the state between output blocks.
+
+## Main statements
+
+For rates of 1 to 25 whole lanes, two theorems relate the byte operations to the lane
+implementation in `VCVio.Algorithms.Keccak.Sponge`.
+
+* `VCVio.Algorithms.Keccak.squeezeXof_absorb_eq_sponge` covers every output length.
+* `VCVio.Algorithms.Keccak.squeeze_absorb_eq_sponge` covers a single read shorter
+  than one rate block.
+
+## Implementation notes
+
+The `@[csimp]` theorem `VCVio.Algorithms.Keccak.f1600_eq_f1600Lanes` lets Lean compile
+the permutation on 25 unboxed lanes. Each hash function has its own compiler theorem
+for the complete sponge.
 
 ## References
 
-- FIPS 202 (Keccak / SHA-3); Ethereum `KECCAK256` (original `0x01` padding)
+- FIPS 202, Sections 3–6 (Keccak, SHA-3 and SHAKE)
+- Ethereum `KECCAK256` (original `0x01` suffix)
 -/
 
 public section
@@ -250,14 +261,12 @@ from both SHA3's `0x06` and Ethereum Keccak's `0x01`. -/
 
 /-! ## The compiled sponge
 
-`absorb` and `squeeze` work a byte at a time on arrays of boxed lanes. `State.sponge`
-(`VCVio.Algorithms.Keccak.Sponge`) computes the same bytes on 25 unboxed lanes, for a rate of `r`
-whole lanes. The `@[csimp]` lemmas below rewrite the calls of the hash functions in every
-definition compiled after them into calls of `State.sponge`. The compiled code of the hash
-functions themselves, and of `absorb` and `squeeze`, still works a byte at a time.
+The proof first shows that both implementations reach the same state after padding
+and absorption. It then compares the bytes that they read from that state.
 
-The proof has two halves. Both sponges absorb the blocks of the padded input, so they reach the
-same state. Both then squeeze the same bytes from it. -/
+The `@[csimp]` rules apply to callers compiled after registration. The definitions
+of `absorb`, `squeeze` and `squeezeXof` still provide a byte-wise reference for tests.
+-/
 
 /-! ### Absorbing -/
 
@@ -418,8 +427,8 @@ private theorem squeezeBlocks_eq_squeezeXof {r rest : ℕ} (hr : r ≤ 25) (hres
 
 /-! ### The whole sponge -/
 
-/-- `State.sponge` at a rate of `r` lanes is `absorb` and then `squeezeXof` at a rate of `8 * r`
-bytes. -/
+/-- For a rate of 1 to 25 lanes, the lane sponge returns the same bytes as absorption
+followed by `squeezeXof` at the corresponding byte rate, for any output length. -/
 theorem squeezeXof_absorb_eq_sponge (input : ByteArray) (pad : UInt8) {r : ℕ} (outLen : ℕ)
     (h0 : 0 < r) (hr : r ≤ 25) :
     squeezeXof (absorb input (8 * r) pad) (8 * r) outLen = State.sponge r pad input outLen := by
@@ -429,8 +438,8 @@ theorem squeezeXof_absorb_eq_sponge (input : ByteArray) (pad : UInt8) {r : ℕ} 
   · rw [squeezeBlocks_eq_squeezeXof hr (Nat.mod_lt _ (by omega)), Nat.div_add_mod']
     exact ByteArray.empty_append.symm
 
-/-- `State.sponge` at a rate of `r` lanes is `absorb` and then one `squeeze`, for an output shorter
-than the rate. -/
+/-- For a rate of 1 to 25 lanes and an output shorter than one rate block, the lane
+sponge agrees with absorption followed by one call to `squeeze`. -/
 theorem squeeze_absorb_eq_sponge (input : ByteArray) (pad : UInt8) {r outLen : ℕ}
     (hr : r ≤ 25) (h : outLen < 8 * r) :
     squeeze (absorb input (8 * r) pad) outLen = State.sponge r pad input outLen := by

@@ -11,26 +11,28 @@ import ToMathlib.Data.Vector.Map
 import VCVio.CryptoFoundations.MerkleTree.Addressed.NatIndexed.Map
 
 /-!
-# Maps of SLH-DSA primitive bundles
+# Changes of representation for SLH-DSA primitives
 
-Two bundles may hold the same seeds and nodes in different types: `n` bytes in one, a few machine
-words in the other. `Primitives.Hom A B` maps the seeds and nodes of `A` to those of `B`, and
-commutes with the hash functions.
+Two bundles can represent the same nodes as byte vectors or as machine words.
+A map between the bundles lets the internal algorithms use either representation.
 
-The scheme then commutes with it:
+## Main definitions
 
-* `Hom.map_keygenInternal`: the image of the keys generated over `A` is the pair of keys generated
-  over `B` from the images of the seeds.
-* `Hom.map_signInternal`: the image of the signature made over `A` is the signature made over `B`
-  with the image of the key.
-* `Hom.verifyInternal_map`: when no two nodes have the same image, a signature verifies over `A`
-  exactly when its image does over `B`.
+* `SLHDSA.Primitives.Hom` maps seeds, message-PRF keys and nodes between two bundles.
+  It preserves the bytes of each node and commutes with the hash functions.
+* `SLHDSA.Primitives.Hom.algorithms` maps the inputs to the second bundle, runs
+  the algorithms there and converts the output nodes back.
 
-`Hom.algorithms` uses this to run the scheme over `A` on the nodes of `B`, and `Hom.algorithms_eq`
-states that the result is the scheme over `A`.
+## Main statements
 
-The other lemmas follow the scheme up from its hash chains. Each says that the map commutes with one
-of its functions.
+* `SLHDSA.Primitives.Hom.map_keygenInternal` shows that mapping the generated keys
+  gives the same pair as generating keys from the mapped seeds.
+* `SLHDSA.Primitives.Hom.map_signInternal` gives the corresponding result for signing
+  with the mapped key and randomizer input.
+* `SLHDSA.Primitives.Hom.verifyInternal_map` shows that verification gives the same
+  verdict when the map on nodes is injective.
+* `SLHDSA.Primitives.Hom.algorithms_eq` proves equality of the algorithm bundles
+  when the conversion back is a left inverse of the map on nodes.
 -/
 
 public section
@@ -66,8 +68,8 @@ end Signatures
 
 /-! ### Maps of bundles -/
 
-/-- A map of primitive bundles: maps of the seeds and nodes that commute with the hash functions,
-and keep the bytes of a node. -/
+/-- A map between primitive bundles that preserves node encodings and commutes with each
+hash function. -/
 structure Primitives.Hom (A B : Primitives p) where
   /-- The map of public seeds. -/
   pkSeed : A.PkSeed → B.PkSeed
@@ -258,8 +260,8 @@ theorem verifyInternal_map [DecidableEq A.Y] [DecidableEq B.Y]
 
 /-! ### Running the scheme over another bundle -/
 
-/-- The three internal algorithms over `A`, run over `B`: the inputs go through `φ`, and `f` takes
-the nodes of the result back. -/
+/-- Run the internal algorithms over `B` with inputs from `A`. The map `φ` converts the inputs,
+and `f` converts the output nodes back to the representation in `A`. -/
 @[inline] def algorithms [DecidableEq B.Y] (f : B.Y → A.Y) :
     GeneralScheme.InternalAlgorithms vp A where
   keygen skSeed skPrf pkSeed :=
@@ -271,7 +273,8 @@ the nodes of the result back. -/
   verify msg sig pk :=
     GeneralScheme.verifyInternal vp B msg (sig.map φ.node) (φ.publicKey pk)
 
-/-- When `f` undoes `φ.node`, running over `B` gives the internal algorithms over `A`. -/
+/-- If `f` is a left inverse of `φ.node`, the converted algorithms agree with the internal
+algorithms over `A` on every input. -/
 theorem algorithms_eq [DecidableEq A.Y] [DecidableEq B.Y] {f : B.Y → A.Y}
     (hf : Function.LeftInverse f φ.node) :
     φ.algorithms f = GeneralScheme.internalAlgorithms vp A := by

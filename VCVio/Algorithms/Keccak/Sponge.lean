@@ -9,19 +9,20 @@ module
 public import VCVio.Algorithms.Keccak.Lanes
 
 /-!
-# The Keccak sponge on 25 named lanes
+# Keccak absorption and squeezing on whole lanes
 
-The sponge of FIPS 202 on `State`, for a rate of `r` whole lanes. The input is absorbed in place,
-one lane of 8 bytes at a time, with one bounds check per block. The final block is padded as it is
-read, without a padded copy of the input. Each output block is written one lane at a time into a
-buffer of its size.
+`VCVio.Algorithms.Keccak.State.sponge` takes a rate in 64-bit lanes, a padding byte,
+an input buffer and an output length in bytes. It pads the last block as it reads it
+and permutes the state between output blocks.
 
-Reads and writes of whole lanes use machine-word indices (`USize`), which compile to plain loads
-and stores. They do not wrap in a buffer of less than `2 ^ 32` bytes, on any platform. A larger
-input is read a byte at a time.
+## Implementation notes
 
-`VCVio.Algorithms.Keccak` proves `State.sponge` equal to its byte-wise sponge at the rates of its
-hash functions, and registers the equations with `@[csimp]`.
+For inputs shorter than `2 ^ 32` bytes, one bounds check per full block suffices
+to read all its lanes with machine-word indices (`USize`). For larger inputs, the
+implementation checks each byte separately. Each output block holds at most 200 bytes.
+
+The compiler theorems in `VCVio.Algorithms.Keccak` relate each hash function to this
+sponge at its specified rate.
 
 ## References
 
@@ -69,8 +70,8 @@ private theorem toNat_add_of_lt {n : ℕ} {i k : USize} (h : i.toNat + 8 ≤ n �
     (b.uget (i + 3) (hi (by simp))) (b.uget (i + 4) (hi (by simp))) (b.uget (i + 5) (hi (by simp)))
     (b.uget (i + 6) (hi (by simp))) (b.uget (i + 7) (hi (by simp)))
 
-/-- The lane of the 8 bytes of `b` from byte `o` on. One bounds check covers them all when they
-lie within `b`. -/
+/-- Read eight bytes from offset `o` in little-endian order. Bytes past the end of `b`
+count as zero. -/
 def laneAt (b : ByteArray) (o : ℕ) : UInt64 :=
   if h : o + 8 ≤ b.size ∧ b.size < 4294967296 then
     laneU b (USize.ofNat o) (by
@@ -105,8 +106,8 @@ def laneAt (b : ByteArray) (o : ℕ) : UInt64 :=
    if h : 23 < r then A.a23 ^^^ f ⟨23, h⟩ else A.a23,
    if h : 24 < r then A.a24 ^^^ f ⟨24, h⟩ else A.a24⟩
 
-/-- The `r` lanes of `b` from byte `off` on, XORed into the first `r` lanes. One bounds check
-covers them all when they lie within `b`. -/
+/-- XOR the block starting at byte `off` into the first `r` lanes. For a complete block
+in a buffer shorter than `2 ^ 32` bytes, one bounds check covers all lanes. -/
 @[inline] def xorBlock (r : ℕ) (b : ByteArray) (off : ℕ) (A : State) : State :=
   if h : off + 8 * r ≤ b.size ∧ b.size < 4294967296 then
     let o := USize.ofNat off
@@ -124,8 +125,8 @@ covers them all when they lie within `b`. -/
   | off, count + 1, A =>
     absorbBlocks r b (off + 8 * r) count (A.xorBlock r b off).keccakF
 
-/-- Byte `j` of the final block, which starts at byte `base` of `b` and has `8 * r` bytes: the
-bytes of `b` while there are any, then `pad`, then zeros, with `0x80` ORed into the last byte. -/
+/-- Byte `j` of the final block of `8 * r` bytes. The block starts at offset `base` in `b`.
+The remaining input bytes precede `pad` and any zeros. The last byte also has bit 7 set. -/
 def padByte (r : ℕ) (pad : UInt8) (b : ByteArray) (base j : ℕ) : UInt8 :=
   let v := if base + j = b.size then pad else byteAt b (base + j)
   if j + 1 = 8 * r then v ||| 0x80 else v
@@ -134,7 +135,8 @@ def padByte (r : ℕ) (pad : UInt8) (b : ByteArray) (base j : ℕ) : UInt8 :=
 def padLaneBytes (r : ℕ) (pad : UInt8) (b : ByteArray) (base i : ℕ) : UInt64 :=
   laneOf (padByte r pad b base) (8 * i)
 
-/-- Lane `i` of the final block. Only the lane in which `b` ends is read a byte at a time. -/
+/-- Lane `i` of the final block. Assemble the lane containing the padding byte from
+individual bytes and read complete input lanes with `laneAt`. -/
 @[inline] def padLane (r : ℕ) (pad : UInt8) (b : ByteArray) (base : ℕ) (i : Fin r) : UInt64 :=
   let o := base + 8 * i
   if b.size < o then if i + 1 = r then 0x8000000000000000 else 0

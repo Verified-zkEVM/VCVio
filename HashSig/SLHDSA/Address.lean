@@ -302,11 +302,12 @@ theorem compressSha2_injective_of_fits {a b : Adrs}
 /-- The full serialization packaged at its exact wire width. -/
 def toVector (a : Adrs) : Bytes 32 := ⟨a.toBytes.toArray, by simp⟩
 
-/-! ### The serialization from machine words
+/-! ### Address serialization with machine words
 
-`toBytes` computes each byte from a power of 256 on natural numbers. The compiled `toVector` cuts
-the fields into 32-bit words instead: the `@[csimp]` lemma `toVector_eq_toVectorWords` proves the
-two equal. -/
+`toBytes` uses powers of 256 to extract individual bytes. The compiler uses
+`toVectorWords` to write the fields as 32-bit words, most significant byte first.
+The theorem `toVector_eq_toVectorWords` proves that the two encodings agree.
+-/
 
 /-- The four bytes of a word appended to `out`, most significant first. -/
 @[inline] def pushWord (out : Array Byte) (w : UInt32) : Array Byte :=
@@ -332,7 +333,7 @@ private theorem pushWord_toUInt32 (out : Array Byte) (x : ℕ) :
     Nat.shiftRight_eq_div_pow]
   omega
 
-/-- Twelve bytes are three words. -/
+/-- The 12-byte tree address consists of three big-endian 32-bit words. -/
 private theorem toBytesBE_twelve (x : ℕ) :
     toBytesBE x 12 = toBytesBE (x >>> 64) 4 ++ toBytesBE (x >>> 32) 4 ++ toBytesBE x 4 := by
   simp [toBytesBE, toByte, natToBytesBE_succ, natToBytesBE_zero, Nat.shiftRight_eq_div_pow,
@@ -349,7 +350,7 @@ private theorem toUInt32_toUInt64_shiftRight (x : ℕ) :
 theorem toArray_toBytes (a : Adrs) : a.toBytes.toArray = a.toWordBytes := by
   simp [toBytes, toWordBytes, toBytesBE_twelve, toUInt32_toUInt64_shiftRight, pushWord_toUInt32]
 
-/-- `toVector` from the words of the fields. -/
+/-- Serialize the address into a 32-byte vector, one word at a time. -/
 def toVectorWords (a : Adrs) : Bytes 32 :=
   ⟨a.toWordBytes, by simp [← toArray_toBytes]⟩
 

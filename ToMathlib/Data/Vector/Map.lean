@@ -10,9 +10,10 @@ public import Mathlib.Data.Nat.Notation
 public import Mathlib.Tactic.TypeStar
 
 /-!
-# `Vector.map` and the ends of a vector
+# Vector maps, insertion and decomposition
 
-`Vector.map` commutes with inserting an element, with the first element and with the tail.
+Mapping a function over a vector commutes with inserting an element, taking the head
+of a nonempty vector and taking the tail.
 -/
 
 public section

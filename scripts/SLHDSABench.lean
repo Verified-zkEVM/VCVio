@@ -11,14 +11,18 @@ import HashSig.SLHDSA.Concrete.Codec
 /-!
 # SLH-DSA and SHAKE256 timings
 
-`lake exe slhdsa_bench SET...` times key generation, signing and verification at the named
-approved parameter sets, and `lake exe slhdsa_bench` at the three fast SHAKE sets. Both first time
-SHAKE256. Each line gives the least time of the runs that fit in one second, and of one run at
-least. The names are those of `openssl speed`:
+Run `lake exe slhdsa_bench` to time SHAKE256 and the internal key generation,
+signing and verification algorithms for the three fast SHAKE sets. To select
+parameter sets, pass their names on the command line.
 
 ```
+lake exe slhdsa_bench SLH-DSA-SHAKE-128f
 openssl speed SLH-DSA-SHAKE-128f
 ```
+
+The Lean benchmark runs each operation at least once and repeats it until at
+least one second has elapsed. It reports the shortest time. Each SHAKE256 run
+hashes 1,000 inputs, and the reported time is the average per input in that run.
 -/
 
 open SLHDSA SLHDSA.Concrete VCVio.Algorithms.Keccak
@@ -54,7 +58,8 @@ def timeShake256 (size : ℕ) : IO Unit := do
     return input
   IO.println s!"SHAKE256, {size} bytes to 32: {ns / 1000} ns"
 
-/-- Times the internal algorithms of `set` on fixed seeds and a message of 32 bytes. -/
+/-- Vary the seeds for key generation, sign 32-byte messages with the last key pair
+and verify the last signature. -/
 def timeScheme (set : FipsParameterSet) : IO Unit := do
   let codec := approvedWireCodec set
   let algorithms := approvedAlgorithms set
@@ -72,6 +77,7 @@ def timeScheme (set : FipsParameterSet) : IO Unit := do
   IO.println s!"{set.name}: keygen {milliseconds keygen}, sign {milliseconds sign}, \
     verify {milliseconds verify}"
 
+/-- Benchmark SHAKE256 and the selected SLH-DSA parameter sets. -/
 public def main (args : List String) : IO Unit := do
   let names := if args.isEmpty then
     ["SLH-DSA-SHAKE-128f", "SLH-DSA-SHAKE-192f", "SLH-DSA-SHAKE-256f"] else args

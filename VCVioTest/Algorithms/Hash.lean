@@ -15,16 +15,17 @@ meta import Lean.Compiler.IR.EmitUtil
 meta import Lean.Elab.Command
 
 /-!
-# Pure hash implementation regressions
+# Regression tests for the pure hash functions
 
-SHA2, HMAC, MGF1, SHA3 and SHAKE known answers exercise padding boundaries,
-absorb and squeeze rate crossings, truncation and rejecting size interfaces.
-Keccak-f[1600] known answers check the permutation on the zero state and on arrays
-that are not 25 lanes long. The compiled hash functions are compared with the byte-wise sponge
-that defines them.
-Run `lake exe algorithm_tests`. The provenance of the vectors in
-`VCVioTest/Algorithms/HashVectors/vectors.json` is recorded there. The Keccak-f[1600],
-SHA3-256 and Keccak-256 vectors are inline and cite their sources beside their assertions.
+Run `lake exe algorithm_tests` to check known answers for SHA-2, HMAC, MGF1, SHA-3
+and SHAKE. The cases cover padding boundaries, multiple input and output blocks,
+truncation and invalid sizes. Keccak-f[1600] tests include the all-zero state and
+arrays of lengths other than 25. The SHA-3, SHAKE and Keccak-256 tests also compare
+the compiled functions with the byte-wise sponge at lane and block boundaries.
+
+The directory `VCVioTest/Algorithms/HashVectors/` records the provenance of the shared
+vectors. The inline Keccak-f[1600], SHA3-256 and Keccak-256 vectors cite their sources
+beside the assertions.
 -/
 
 public section
@@ -35,8 +36,8 @@ open VCVio.Algorithms.Sha2 VCVio.Algorithms.Keccak
 
 /-! ## Compiled SHA-2 calls
 
-The known answers also pass with the reference functions. Check that both digest families
-reach the optimized compressor and serializer after compiler simplification. -/
+The reference functions give the same digests as the optimized functions. Check the
+compiled Lean IR to detect a missing substitution for either compression or serialization. -/
 
 open Lean in
 run_cmd
@@ -341,9 +342,9 @@ def testShake : IO Unit := do
   ensure "SHAKE domain differs from Ethereum Keccak"
     (shake256 ByteArray.empty 32 != keccak256 ByteArray.empty)
 
-/-- The compiled hash functions run `State.sponge`; `absorb`, `squeeze` and `squeezeXof` run the
-byte-wise sponge of their definitions. Inputs and outputs end on both sides of lane and block
-boundaries. A wrong lane, padding byte or block count in the compiled path fails here. -/
+/-- Compare the compiled hashes against byte-wise absorption and squeezing. Input and
+output lengths on either side of lane and rate boundaries exercise padding, partial
+lanes and the transition to the next block. -/
 def testLaneSponge : IO Unit := do
   let digests : List (String × (ByteArray → ByteArray) × ℕ × UInt8 × ℕ) := [
     ("Keccak-256", keccak256, 136, 0x01, 32), ("SHA3-224", sha3Digest224, 144, 0x06, 28),
