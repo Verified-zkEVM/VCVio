@@ -265,6 +265,25 @@ kernel compares two such memberships, it reduces `s` to a constructor (leanprove
 When `s` is computed by recursion over a program, that reduction runs the program. Define such a
 notion as an inductive predicate `P`, and take the set as `{a | P a}`, as `support` does.
 
+### 13c. A constructor equation can miss after `simp` normalizes a bind
+
+CSLib simplifies `FreeM.liftBind i k` to `(FreeM.lift i).bind k` with `liftBind_eq`.
+At matching universes `bind_eq_bind` then gives `FreeM.lift i >>= k`. A proof about
+`OracleComp` in `Type` typically sees the last form. A universe-polymorphic proof
+in PolyFun may see only the first rewrite. Check the expression after `simp?`,
+including implicit types with `set_option pp.explicit true in`.
+
+* For a deliberate constructor step use `rw` or `simp only`. Try `simp [↓lemma]`
+  when a child changes before the parent observation fires.
+* For the public API try the generic bind, map and support equations first.
+  If an observation still misses, derive equations for both normalized forms
+  from one proof in PolyFun. Test an abstract response and a concrete response.
+  Disabling `liftBind_eq` globally would also cut off the route through the bind laws.
+* Test through `OracleComp` with an ordinary import. Keep the path or supply fact
+  generic. Put only the conversion to an oracle observation here. For example,
+  `prEvent_locateAndForkAt` turns equality after mapping a fork into event equality
+  once the caller proves the missing-call case.
+
 ### 14. Hypothesis satisfiability is a proof obligation
 
 A conditional theorem whose hypotheses are jointly uninhabitable is vacuously true, and

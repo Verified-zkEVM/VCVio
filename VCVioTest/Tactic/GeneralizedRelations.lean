@@ -102,7 +102,8 @@ example (f' g' : α → ProbComp β) (p : β → Prop)
     Pr{let y ← mx >>= f'}[p y] ≤ Pr{let y ← mx >>= g'}[p y] := by
   -- gap(gcongr, 2026-09-08): bind probability needs the expectation normal form.
   fail_if_success gcongr
-  simp only [prEvent_eq_wp_propInd, wp_bind] at h ⊢
+  -- `grw` matches head symbols, so `h` and the goal both take the `Std.WP.wp` form.
+  simp only [prEvent_eq_wp_propInd, wp_bind, OracleComp.ProgramLogic.wp] at h ⊢
   grw [h]
   assumption
 

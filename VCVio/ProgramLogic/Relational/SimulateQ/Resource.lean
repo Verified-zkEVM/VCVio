@@ -144,9 +144,9 @@ private lemma prEvent_flag_bind_le {β δ : Type} (mx : OracleComp spec' (β × 
     (k : β × σ × Bool → OracleComp spec' (δ × σ × Bool)) :
     Pr{let z ← mx >>= k}[z.2.2 = true] ≤ Pr{let z ← mx}[z.2.2 = true] +
       wp mx fun z => if z.2.2 then 0 else Pr{let w ← k z}[w.2.2 = true] := by
-  rw [prEvent_eq_wp_indicator (mx >>= k), wp_bind, prEvent_eq_wp_indicator mx, ← wp_add]
+  simp only [prEvent_eq_wp_indicator (mx >>= k), wp_bind, prEvent_eq_wp_indicator mx, ← wp_add]
   refine wp_mono _ fun ⟨v, s, b⟩ => ?_
-  rw [← prEvent_eq_wp_indicator]
+  rw [wp_ite_zero, mul_one]
   cases b <;> simp [prEvent_le_one]
 
 /-- **Bad-entry flag bound, charged per query.**
@@ -252,7 +252,8 @@ theorem wp_ite_flag_eq_tsum [∀ t, Finite (spec'.Range t)]
     (mx : OracleComp spec' (γ × σ × Bool)) (F : γ × σ × Bool → ℝ≥0∞) :
     (wp mx fun z => if z.2.2 then 0 else F z) =
       ∑' z : γ × σ, Pr{let x ← mx}[x = (z.1, z.2, false)] * F (z.1, z.2, false) := by
-  rw [wp_eq_tsum, ← (Equiv.prodAssoc γ σ Bool).tsum_eq, tsum_prod']
+  refine (wp_eq_tsum _ _ _).trans ?_
+  rw [← (Equiv.prodAssoc γ σ Bool).tsum_eq, tsum_prod']
   refine tsum_congr fun z => ?_
   rw [tsum_bool]
   simp

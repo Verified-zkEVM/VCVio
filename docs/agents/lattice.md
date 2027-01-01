@@ -162,18 +162,29 @@ The concrete FIPS implementation supplies `MLDSA.Concrete.concreteNTTRingOps`.
 - `LatticeCrypto/MLKEM/KEM.lean`: top-level checked KEM interface.
 - `LatticeCrypto/MLKEM/Security.lean`: IND-CCA theorem surfaces.
 - `LatticeCrypto/MLKEM/SecurityMLWE.lean`: the decisional Module-LWE problems of K-PKE with CBD
-  noise, `mlkemMLWEKeys` (key generation) and `mlkemMLWEEnc` (encryption), the sampler `cbdVec`,
-  and their supports are contained in the reference supports by
+  noise for any public matrix source (`mlkemMLWEKeysOf`, `mlkemMLWEEncOf`). Their uniform-matrix
+  cases are `mlkemMLWEKeys` (key generation) and `mlkemMLWEEnc` (encryption), and their
+  seed-expanded cases are `mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded`. The file also defines the
+  sampler `cbdVec`. The supports are contained in the reference supports by
   `NoisyLearning.support_distr_subset_support_uniformDistr`; no hardness is proved.
-- `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the ideal K-PKE `idealKPKE` (uniform public matrix, CBD
-  noise, built on the `KPKE` cores), its one-time IND-CPA bound
-  `idealKPKE.IND_CPA_OneTime_Advantage_le` by the `mlkemMLWEKeys` and `mlkemMLWEEnc` advantages
-  of two named reductions, and its `q`-query bound `idealKPKE.IND_CPA_Advantage_le_sum` over the
-  step adversaries. Each complete path of `idealKPKE.keysReductionOpen` makes four queries and
-  each complete path of `idealKPKE.encReductionOpen` makes three. Only the key reduction requests
-  encryption noise. With an empty adversary state type both stop at the second query because
-  `chooseMessages` has no possible answer. Nothing is proved about the seed-expanded FIPS 203
-  K-PKE.
+- `LatticeCrypto/MLKEM/SecurityINDCPA.lean`: the K-PKE `sourcedKPKE` for any public matrix source,
+  with noise sampled directly from CBD, and its uniform-matrix case, the ideal K-PKE `idealKPKE`.
+  Both are built on the `KPKE` cores. The file proves their one-time IND-CPA bounds
+  (`sourcedKPKE.IND_CPA_OneTime_Advantage_le`,
+  `idealKPKE.IND_CPA_OneTime_Advantage_le`) by the Module-LWE advantages of two named reductions,
+  and their `q`-query bounds over the step adversaries. Each complete path of
+  `idealKPKE.keysReductionOpen` makes four queries and each complete path of
+  `idealKPKE.encReductionOpen` makes three. Only the key reduction requests encryption noise. With
+  an empty adversary state type both stop at the second query because `chooseMessages` has no
+  possible answer.
+- `LatticeCrypto/MLKEM/SecurityExpansion.lean`: `KPKE.IND_CPA_OneTime_Advantage_le`, the one-time
+  IND-CPA bound of the seed-expanded FIPS 203 K-PKE, whose noise is also derived from seeds. The
+  bound is twice the sum of four advantages of named reductions of the adversary: two against
+  `mlkemMLWEKeysSeeded` and `mlkemMLWEEncSeeded`, and two against the `ExpansionProblem`s
+  `keygenExpansion` and `encExpansion`.
+- `LatticeCrypto/MLKEM/SecurityPRCPA.lean`: `KPKE.PR_CPA_Advantage_le`, the bound on telling an
+  honest K-PKE encryption of a uniform message from the simulated ciphertext
+  `KPKE.uniformCiphertext`, by the six advantages summed in `KPKE.prCpaBound`.
 - `LatticeCrypto/MLKEM/Concrete/`: executable CBD, encoding, and NTT. `concreteEncoding` uses
   `ByteArray` for every encoded component; the `DecidableEq` instances the generic KEM entry
   points require are stated on its projections (`(concreteEncoding params).EncodedTHat` /

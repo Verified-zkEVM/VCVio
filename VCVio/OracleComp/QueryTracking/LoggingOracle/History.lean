@@ -5,6 +5,7 @@ Authors: Alexander Hicks
 -/
 
 module
+public import PolyFun.PFunctor.Free.Path.Charge
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
 
@@ -65,19 +66,6 @@ namespace QueryImpl
 
 open PFunctor.FreeM
 
-private def bindEquiv {P : PFunctor.{0, 0}} {α β : Type}
-    (body : PFunctor.FreeM P α) (next : α → PFunctor.FreeM P β) :
-    Path (body >>= next) ≃ ((head : Path body) × Path (next (output body head))) := by
-  let suffix := fun head : Path body => next (output body head)
-  let appendEquiv : Path (PFunctor.FreeM.append body suffix) ≃
-      ((head : Path body) × Path (suffix head)) := {
-    toFun := Path.split body suffix
-    invFun := fun h => Path.append body suffix h.1 h.2
-    left_inv := Path.append_split body suffix
-    right_inv := by intro h; exact Path.split_append body suffix h.1 h.2 }
-  exact (Equiv.cast (congrArg (fun p : PFunctor.FreeM P β => Path p)
-    (PFunctor.FreeM.append_output_eq_bind body next).symm)).trans appendEquiv
-
 /-- Along an equation `left = body >>= next`, every path of `left` joins a path of `body` with a
 path of `next` at its output. -/
 private theorem exists_cast_bindEquiv {P : PFunctor.{0, 0}} {α β : Type}
@@ -85,9 +73,9 @@ private theorem exists_cast_bindEquiv {P : PFunctor.{0, 0}} {α β : Type}
     (eqn : left = body >>= next) (path : Path left) :
     ∃ (head : Path body) (tail : Path (next (output body head))),
       (Equiv.cast (congrArg (fun p : PFunctor.FreeM P β => Path p) eqn)).symm
-        ((bindEquiv body next).symm ⟨head, tail⟩) = path := by
+        (Path.joinBind body next head tail) = path := by
   subst eqn
-  exact ⟨_, _, (bindEquiv body next).symm_apply_apply path⟩
+  exact ⟨_, _, Path.joinBind_splitBind body next path⟩
 
 private def pushMap {P : PFunctor.{0, 0}} {α β : Type} (f : α → β) :
     (body : PFunctor.FreeM P α) → Path body → Path (f <$> body)
@@ -196,19 +184,19 @@ def LoggedHistory.fullPath
     let transport := Equiv.cast (congrArg
       (fun p : OracleComp targetSpec ((α × QueryLog sig) × σ) => Path p)
       (ambient_step ambient service request next initial))
-    exact transport.symm ((bindEquiv ((ambient request).run initial)
-      (fun z => loggedRun ambient service (next z.1) z.2)).symm ⟨head, tail.fullPath⟩)
+    exact transport.symm (Path.joinBind ((ambient request).run initial)
+      (fun z => loggedRun ambient service (next z.1) z.2) head tail.fullPath)
   | .service request next initial head tail => by
     change Path (loggedRun ambient service
       (liftM ((spec + sig).query (.inr request)) >>= next) initial)
     let transport := Equiv.cast (congrArg
       (fun p : OracleComp targetSpec ((α × QueryLog sig) × σ) => Path p)
       (service_step ambient service request next initial))
-    exact transport.symm ((bindEquiv ((service request).run initial)
+    exact transport.symm (Path.joinBind ((service request).run initial)
       (fun z => (fun result : (α × QueryLog sig) × σ =>
         ((result.1.1, [⟨request, z.1⟩] ++ result.1.2), result.2)) <$>
-          loggedRun ambient service (next z.1) z.2)).symm
-      ⟨head, pushMap _ _ tail.fullPath⟩)
+          loggedRun ambient service (next z.1) z.2)
+      head (pushMap _ _ tail.fullPath))
 
 /-- Every execution path of the logged run is the full path of some history. The statement is an
 equality of paths, not only of their results. -/
@@ -264,23 +252,6 @@ private theorem output_cast_symm {P : PFunctor.{0, 0}} {a : Type}
   cases eqn
   rfl
 
-private theorem output_append {P : PFunctor.{0, 0}} {a b : Type} :
-    (body : PFunctor.FreeM P a) → (next : Path body → PFunctor.FreeM P b) →
-    (head : Path body) → (tail : Path (next head)) →
-      output (PFunctor.FreeM.append body next) (Path.append body next head tail) =
-        output (next head) tail
-  | .pure _, _, _, _ => rfl
-  | .liftBind _ next, suffix, ⟨answer, head⟩, tail =>
-    output_append (next answer) (fun p => suffix ⟨answer, p⟩) head tail
-
-private theorem output_bindEquiv {P : PFunctor.{0, 0}} {a b : Type}
-    (body : PFunctor.FreeM P a) (next : a → PFunctor.FreeM P b)
-    (head : Path body) (tail : Path (next (output body head))) :
-    output (body >>= next) ((bindEquiv body next).symm ⟨head, tail⟩) =
-      output (next (output body head)) tail :=
-  (output_cast_symm (PFunctor.FreeM.append_output_eq_bind body next).symm _).trans
-    (output_append body (fun p => next (output body p)) head tail)
-
 private theorem output_pushMap {P : PFunctor.{0, 0}} {a b : Type} (f : a → b) :
     (body : PFunctor.FreeM P a) → (path : Path body) →
       output (f <$> body) (pushMap f body path) = f (output body path)
@@ -309,7 +280,7 @@ theorem LoggedHistory.checkpoints_log
       (output _ ((Equiv.cast (congrArg
         (fun p : OracleComp targetSpec ((α × QueryLog sig) × σ) => Path p)
         (ambient_step ambient service request next initial))).symm _)).1.2
-    rw [output_cast_symm (ambient_step ambient service request next initial), output_bindEquiv]
+    erw [output_cast_symm (ambient_step ambient service request next initial), Path.output_joinBind]
     exact tail.checkpoints_log
   | _, _, .service request next initial head tail => by
     change LoggedHistory.Checkpoint.entry
@@ -318,7 +289,7 @@ theorem LoggedHistory.checkpoints_log
       (output _ ((Equiv.cast (congrArg
         (fun p : OracleComp targetSpec ((α × QueryLog sig) × σ) => Path p)
         (service_step ambient service request next initial))).symm _)).1.2
-    rw [output_cast_symm (service_step ambient service request next initial), output_bindEquiv,
+    erw [output_cast_symm (service_step ambient service request next initial), Path.output_joinBind,
       output_pushMap, tail.checkpoints_log]
     rfl
 
