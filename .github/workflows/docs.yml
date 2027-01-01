@@ -63,7 +63,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1
         with:
           auto-config: false
           build: false
@@ -109,7 +109,7 @@ jobs:
             echo "::warning::The site uses over 90% of the 1 GiB GitHub Pages limit"
           fi
       - name: Upload the site
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: docbuild/.lake/build/doc
 

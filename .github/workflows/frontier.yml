@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: bash ../scripts/free-ci-disk-space.sh
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v9
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v9
         with:
           version: "0.13.6"
           enable-cache: false
@@ -53,7 +53,7 @@ jobs:
             VCVioFrontier/.lake/packages
             !VCVioFrontier/.lake/packages/**/*.setup.json
           key: frontier-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('VCVioFrontier/lean-toolchain', 'VCVioFrontier/lake-manifest.json') }}
-      - uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+      - uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1
         with:
           lake-package-directory: VCVioFrontier
           auto-config: false
