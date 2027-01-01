@@ -757,7 +757,6 @@ lemma prEvent_hybridExpAtKey_prog_le_trans_bounded
         exact OracleComp.ProgramLogic.Relational.prEvent_and_not_flag_eq_of_forall_prEvent_eq
           (fun u s' => ghostHybridImpl_agree_good ids M maxAttempts pk sk t s u s') q)
       (ghostHybridImpl_bad_mono ids M maxAttempts true pk sk)
-      (ghostHybridImpl_bad_mono ids M maxAttempts false pk sk)
       (adv.main pk) (s₀, false)
   set Pbad := Pr{let z ← runP}[z.2.2 = true] with hPbad
   -- Ghost-domain invariant along the Trans-side run.

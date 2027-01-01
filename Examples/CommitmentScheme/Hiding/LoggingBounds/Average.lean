@@ -318,7 +318,7 @@ theorem measureETVDist_hidingReal_hidingSim_le_probBad [Inhabited M] [Inhabited 
   exact ProgramLogic.Relational.measureETVDist_simulateQ_run'_le_prEvent_bad_of_evalDistEq
     (hidingImpl₁ s) (hidingImplSim s) hidingBad
     (fun ms st h => hidingImpl_agree_dist s ms st h)
-    (hidingImpl₁_bad_mono s) (hidingImplSim_bad_mono s) (hidingOa A s) (∅, 0)
+    (hidingImpl₁_bad_mono s) (hidingOa A s) (∅, 0)
 
 section Averaging
 

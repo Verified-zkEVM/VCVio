@@ -37,22 +37,20 @@ example (σ : Type) (impl₁ impl₂ : QueryImpl unifSpec (StateT ((ℝ → σ) 
     (h_agree : ∀ t s, ¬s.2 = true → ∀ q : unifSpec.Range t × ((ℝ → σ) × Bool) → Prop,
       Pr{let z ← (impl₁ t).run s}[q z ∧ ¬z.2.2 = true] =
         Pr{let z ← (impl₂ t).run s}[q z ∧ ¬z.2.2 = true])
-    (h_mono₁ : ∀ t s, s.2 = true → ∀ z ∈ support ((impl₁ t).run s), z.2.2 = true)
-    (h_mono₂ : ∀ t s, s.2 = true → ∀ z ∈ support ((impl₂ t).run s), z.2.2 = true) :
+    (h_mono₁ : ∀ t s, s.2 = true → ∀ z ∈ support ((impl₁ t).run s), z.2.2 = true) :
     measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀) ≤
       Pr{let z ← (simulateQ impl₁ oa).run s₀}[z.2.2 = true] :=
   measureETVDist_simulateQ_run'_le_prEvent_bad impl₁ impl₂ (fun s => s.2 = true) h_agree
-    h_mono₁ h_mono₂ oa s₀
+    h_mono₁ oa s₀
 
 /-- Handlers that coincide off bad input states. -/
 example (σ : Type) (impl₁ impl₂ : QueryImpl unifSpec (StateT σ ProbComp)) (bad : σ → Prop)
     (oa : ProbComp ℝ) (s₀ : σ) (h_agree : ∀ t s, ¬bad s → (impl₁ t).run s = (impl₂ t).run s)
-    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
-    (h_mono₂ : ∀ t s, bad s → ∀ z ∈ support ((impl₂ t).run s), bad z.2) :
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2) :
     measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀) ≤
       Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
   measureETVDist_simulateQ_run'_le_prEvent_bad_of_run_eq impl₁ impl₂ bad h_agree
-    h_mono₁ h_mono₂ oa s₀
+    h_mono₁ oa s₀
 
 /-- Handlers within total variation `ε` on every query from a good state keep real-valued outputs
 within `q * ε` plus the bad probability. -/

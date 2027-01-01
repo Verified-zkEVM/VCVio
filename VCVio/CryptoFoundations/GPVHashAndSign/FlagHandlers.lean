@@ -366,8 +366,8 @@ bounded by the run-level collision-flag probability of the flag-instrumented rea
 This is the direct application of the framework identical-until-bad lemma
 `measureETVDist_simulateQ_run_le_prEvent_bad` to the flag-instrumented original handlers
 `gpvRealImplFlag` / `progGameRunImplNoRecFlag`, fed the universal off-bad per-query agreement
-`gpvImplFlag_h_agree_good` and the bad-monotonicity `gpvRealImplFlag_bad_mono` /
-`progGameRunImplNoRecFlag_bad_mono` (the `h_mono` hypotheses). It is used in its output form
+`gpvImplFlag_h_agree_good` and the bad-monotonicity `gpvRealImplFlag_bad_mono` of the real
+handler (the `h_mono₁` hypothesis). It is used in its output form
 `measureETVDist_simulateQ_run'_le_prEvent_bad`: the flag is passive (`gpvRealImplFlag_proj_fst` /
 `progGameRunImplNoRecFlag_proj_fst`), so the outputs of the flagged runs are those of the flagless
 runs, and `realGameRun_eq_run'_implReal` / `progGameRun_eq_run'_implNoRec` identify these with the
@@ -398,8 +398,7 @@ theorem gpv_measureTVDist_orig_run_le_prEvent_flag [MeasurableSpace (M × (Salt 
   exact ENNReal.toReal_mono (prEvent_ne_top _) <|
     measureETVDist_simulateQ_run'_le_prEvent_bad _ _ (fun s => s.2 = true)
       (gpvImplFlag_h_agree psf hr M Salt pk sk domainSample hreg)
-      (gpvRealImplFlag_bad_mono psf hr M Salt pk sk)
-      (progGameRunImplNoRecFlag_bad_mono psf M Salt domainSample pk) (adv.main pk) (∅, false)
+      (gpvRealImplFlag_bad_mono psf hr M Salt pk sk) (adv.main pk) (∅, false)
 
 /-- **Finset of salts already keyed in the random-oracle cache.** The salts `r` for which some
 random-oracle key `(r, m)` is already recorded (`saltKeyed`).  Its cardinality is the size of the
@@ -709,8 +708,7 @@ theorem gpv_measureTVDist_orig_verify_le_collisionBound [Nonempty Salt]
   exact ENNReal.toReal_mono (collisionBound_ne_top Salt qSign qHash) <|
     (measureETVDist_simulateQ_run_le_prEvent_bad _ _ (fun s => s.2 = true)
       (gpvImplFlag_h_agree psf hr M Salt pk sk domainSample hreg)
-      (gpvRealImplFlag_bad_mono psf hr M Salt pk sk)
-      (progGameRunImplNoRecFlag_bad_mono psf M Salt domainSample pk) _ _).trans <|
+      (gpvRealImplFlag_bad_mono psf hr M Salt pk sk) _ _).trans <|
     (prEvent_flag_bind_no_sign_le psf hr M Salt pk sk (adv.main pk) kont ∅ false hkont).trans
       (prEvent_flag_le_collisionBound psf hr M Salt pk sk hQ)
 
@@ -1049,8 +1047,7 @@ theorem gpv_measureTVDist_orig_verify_fresh_le_collisionBound [Nonempty Salt]
   refine ENNReal.toReal_mono (collisionBound_ne_top Salt qSign qHash) <|
     (measureETVDist_simulateQ_run_le_prEvent_bad _ _ (fun s => s.2 = true)
       (gpvImplFlagFresh_h_agree psf hr M Salt pk sk domainSample hreg)
-      (gpvRealImplFlagFresh_bad_mono psf hr M Salt pk sk)
-      (progGameRunImplNoRecFlagFresh_bad_mono psf M Salt domainSample pk) _ _).trans ?_
+      (gpvRealImplFlagFresh_bad_mono psf hr M Salt pk sk) _ _).trans ?_
   -- Project the passive signed-set away; `kont` signs nothing, so it adds no flag mass.
   rw [prEvent_flag_gpvRealImplFlagFresh_eq]
   exact (prEvent_flag_bind_no_sign_le psf hr M Salt pk sk (adv.main pk) kont ∅ false hkont).trans

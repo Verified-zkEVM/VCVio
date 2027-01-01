@@ -163,15 +163,12 @@ example
     (h_agree : ∀ (t : spec.Domain) (s : σ), ¬bad s →
       (impl₁ t).run s = (impl₂ t).run s)
     (h_mono₁ : ∀ (t : spec.Domain) (s : σ), bad s →
-      ∀ x ∈ support ((impl₁ t).run s), bad x.2)
-    (h_mono₂ : ∀ (t : spec.Domain) (s : σ), bad s →
-      ∀ x ∈ support ((impl₂ t).run s), bad x.2) :
+      ∀ x ∈ support ((impl₁ t).run s), bad x.2) :
     measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀)
       ≤ Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] := by
   by_upto bad
   · exact h_agree
   · exact h_mono₁
-  · exact h_mono₂
 
 end ByUpto
 

@@ -47,10 +47,10 @@ All declarations below are in the namespace `OracleComp.ProgramLogic.Relational`
   the bad event. `measureETVDist_simulateQ_run'_le_prEvent_bad_of_relTriple` bounds the total
   variation of the outputs by the probability that the first run ends in a bad state.
 * `measureETVDist_simulateQ_run'_le_prEvent_bad`: identical until bad. If two handlers agree on
-  steps between good states and keep bad states bad, the outputs of the two runs are within the
-  probability of ending in a bad state in total variation. The handlers may differ on the step
-  that enters a bad state. The variants `_of_run_eq` and `_of_evalDistEq` assume the handlers
-  agree from good states as computations or in distribution.
+  steps between good states and the first keeps bad states bad, the outputs of the two runs are
+  within the probability that the first ends in a bad state in total variation. The handlers may
+  differ on the step that enters a bad state. The variants `_of_run_eq` and `_of_evalDistEq`
+  assume the handlers agree from good states as computations or in distribution.
 * `measureETVDist_simulateQ_run'_le_queryBoundP_mul_add_prEvent_bad`: the ε-perturbed version,
   where the handlers may differ by `ε` in total variation on each charged query.
 * `measureETVDist_simulateQ_run'_le_expectedQuerySlack_add_prEvent_bad`: the state-dependent

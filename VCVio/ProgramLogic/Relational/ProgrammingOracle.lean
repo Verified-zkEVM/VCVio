@@ -69,7 +69,7 @@ namespace OracleComp.ProgramLogic.Relational
 variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {ι' : Type} {spec' : OracleSpec ι'}
   {α : Type}
 
-/-! ## Bad-input monotonicity wrappers (`σ × Bool` shape) -/
+/-! ## Bad-input monotonicity (`σ × Bool` shape) -/
 
 private lemma withProgramming_mono_pair
     (so : QueryImpl spec (OracleComp spec')) (policy : ProgrammingPolicy spec)
@@ -78,15 +78,6 @@ private lemma withProgramming_mono_pair
   rcases p with ⟨cache, b⟩
   subst hp
   exact QueryImpl.withProgramming_bad_monotone (so := so) (policy := policy) t cache z hz
-
-private lemma withCachingTrackingPolicy_mono_pair
-    (so : QueryImpl spec (OracleComp spec')) (policy : ProgrammingPolicy spec)
-    (t : spec.Domain) (p : spec.QueryCache × Bool) (hp : p.2 = true)
-    (z) (hz : z ∈ support ((so.withCachingTrackingPolicy policy t).run p)) :
-    z.2.2 = true := by
-  rcases p with ⟨cache, b⟩
-  subst hp
-  exact QueryImpl.withCachingTrackingPolicy_bad_monotone (so := so) (policy := policy) t cache z hz
 
 section measure
 
@@ -155,7 +146,7 @@ theorem measureETVDist_withProgramming_withCachingTrackingPolicy_run_le_prEvent_
       Pr{let z ← (simulateQ (so.withProgramming policy) oa).run (cache, false)}[z.2.2 = true] :=
   measureETVDist_simulateQ_run_le_prEvent_bad _ _ (fun s => s.2 = true)
     (prEvent_withProgramming_and_not_bad_eq so policy) (withProgramming_mono_pair so policy)
-    (withCachingTrackingPolicy_mono_pair so policy) oa (cache, false)
+    oa (cache, false)
 
 /-- The total variation between the output measure of `so.withCaching` and the output measure of
 `so.withProgramming policy` is bounded by the probability that the bad flag of
@@ -175,7 +166,7 @@ theorem measureETVDist_simulateQ_withCaching_withProgramming_le_prEvent_bad [Mea
   rw [← withCachingTrackingPolicy_run'_eq' so policy oa cache false, measureETVDist_comm]
   exact measureETVDist_simulateQ_run'_le_prEvent_bad _ _ (fun s => s.2 = true)
     (prEvent_withProgramming_and_not_bad_eq so policy) (withProgramming_mono_pair so policy)
-    (withCachingTrackingPolicy_mono_pair so policy) oa (cache, false)
+    oa (cache, false)
 
 /-! ## Programming collision bound -/
 
