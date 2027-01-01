@@ -37,7 +37,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -55,7 +55,7 @@ jobs:
         run: uv run --no-project --python 3.12 python scripts/test-check-warning-log.py
 
       - name: Set up Lean environment
-        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1
         with:
           auto-config: false
           build: false
@@ -121,7 +121,7 @@ jobs:
       # but imports no Mathlib, so the `weak.` option is dropped, and the Interop sub-project
       # jobs build only the modules their lakefiles list.
       - name: Check out PolyFun's scripts for the Lean comment scanner
-        uses: Verified-zkEVM/PolyFun/.github/actions/scripts@aa3b8be55c5e297f28e5b9e1f0ea70f982874150 # PolyFun's scripts action
+        uses: Verified-zkEVM/PolyFun/.github/actions/scripts@1ee9822daab9b4fb971e648b686d876b80d19846 # PolyFun's scripts action
 
       - name: Check comment fences
         run: |
@@ -149,7 +149,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -177,7 +177,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -207,7 +207,7 @@ jobs:
           restore-keys: |
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1
         with:
           auto-config: false
           build: false
@@ -268,7 +268,7 @@ jobs:
       # consumer `lean_exe`, so the native targets must degrade gracefully.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -300,7 +300,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1
         with:
           auto-config: false
           build: false
@@ -416,7 +416,7 @@ jobs:
         with:
           submodules: recursive
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -501,7 +501,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - &library-lean
         name: Set up Lean environment
-        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1
         with:
           auto-config: false
           build: false
@@ -755,7 +755,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.6"
           enable-cache: false
@@ -785,7 +785,7 @@ jobs:
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
             vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - name: Set up Lean environment
-        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        uses: leanprover/lean-action@841eaf6e2f0625d0822542fb7d8c2ebde453927c # v1
         with:
           auto-config: false
           build: false
@@ -950,7 +950,7 @@ jobs:
           ROOT: ${{ matrix.root }}
         run: lake build "+$ROOT"
       - name: Replay the library
-        uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@d7756ec4b11fea875f287412cff13c9aa08f514c
+        uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@1ee9822daab9b4fb971e648b686d876b80d19846
         with:
           roots: ${{ matrix.root }}
 
