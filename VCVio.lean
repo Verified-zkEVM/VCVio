@@ -145,6 +145,7 @@ public import VCVio.CryptoFoundations.GroupModel.GenericUber
 public import VCVio.CryptoFoundations.GroupModel.GenericUberDecisional
 public import VCVio.CryptoFoundations.GroupModel.GenericXDH
 public import VCVio.CryptoFoundations.GroupModel.HashToGroup
+public import VCVio.CryptoFoundations.GroupModel.HashToGroup.Basis
 public import VCVio.CryptoFoundations.GroupModel.HashToGroup.Coins
 public import VCVio.CryptoFoundations.GroupModel.HashToGroup.LazyExecution
 public import VCVio.CryptoFoundations.GroupModel.HashToGroup.LazyRelation

@@ -14,7 +14,8 @@ public import VCVio.OracleComp.Constructions.SampleableType.Measure
 
 The cache stores values, while the receipt list records every answer, including repetitions.
 A reduction stores coefficient vectors as values and decodes them into group elements. Only
-the decoded cache and receipts are visible in the perfect-simulation statement.
+the decoded cache and receipts are visible in the perfect-simulation statement. A lookup the game
+makes for itself, `gameLookup`, fills the same cache and records no receipt.
 -/
 
 public section
@@ -67,6 +68,45 @@ theorem oracle_receipts [DecidableEq Label] (decode : C → G) (sample : Label �
     obtain ⟨c, _, rfl⟩ := hz
     simp
 
+/-- A lookup the game makes for itself, in signing or in verification: it samples only on a cache
+miss, fills the cache, and returns the stored value without recording a receipt. -/
+@[expose] def gameLookup [DecidableEq Label] (sample : Label → ProbComp C) (l : Label) :
+    StateT (State Label C) ProbComp C := fun st => do
+  let (c, cache) ← (QueryImpl.withCaching (spec := Label →ₒ C) ⟨sample⟩ l).run st.1
+  pure (c, cache, st.2)
+
+/-- One game-side lookup, exposing the fresh and repeated-input branches. -/
+theorem gameLookup_apply [DecidableEq Label] (sample : Label → ProbComp C) (l : Label)
+    (st : State Label C) :
+    (gameLookup sample l).run st = match st.1 l with
+      | some c => pure (c, st)
+      | none => (fun c => (c, st.1.cacheQuery l c, st.2)) <$> sample l := by
+  change ((QueryImpl.withCaching (spec := Label →ₒ C) ⟨sample⟩ l).run st.1 >>=
+    fun z => pure (z.1, z.2, st.2)) = _
+  cases hc : st.1 l with
+  | some c => rw [QueryImpl.withCaching_run_some _ hc]; simp
+  | none => rw [QueryImpl.withCaching_run_none _ hc]; simp
+
+/-- A game-side lookup leaves the receipts unchanged. -/
+theorem gameLookup_receipts [DecidableEq Label] (sample : Label → ProbComp C) (l : Label)
+    (st : State Label C) (z : C × State Label C)
+    (hz : z ∈ support ((gameLookup sample l).run st)) : z.2.2 = st.2 := by
+  rw [gameLookup_apply] at hz
+  cases hc : st.1 l with
+  | some c => simp only [hc, support_pure, Set.mem_singleton_iff] at hz; subst z; rfl
+  | none =>
+    simp only [hc, support_map, Set.mem_image] at hz
+    obtain ⟨c, _, rfl⟩ := hz
+    rfl
+
+/-- A hash step is the game-side lookup followed by one receipt of the stored value. -/
+theorem oracle_run_eq_gameLookup [DecidableEq Label] (decode : C → G)
+    (sample : Label → ProbComp C) (l : Label) (st : State Label C) :
+    (oracle decode sample l).run st =
+      (fun z => (decode z.1, z.2.1, st.2 ++ [z.1])) <$> (gameLookup sample l).run st := by
+  rw [oracle_apply, gameLookup_apply]
+  cases st.1 l <;> simp
+
 /-- A hash reply carries one group input and no plain data. -/
 @[expose] def reply (g : G) : Message Unit (fun _ : Unit => G) := ⟨(), fun _ => [g]⟩
 
@@ -112,6 +152,20 @@ theorem oracle_mapState [DecidableEq Label] (f : C → D) (decode : D → G)
   | none =>
     simpa [oracle_apply, mapState, hc, Function.comp_def, map_cacheQuery] using (h l).map (fun d =>
         (decode d, (mapState f st).1.cacheQuery l d, (mapState f st).2 ++ [d]))
+
+/-- Interpreting each fresh sample in distribution interprets each game-side lookup, including
+its returned value, its retained cache and its unchanged receipts. -/
+theorem gameLookup_mapState [DecidableEq Label] (f : C → D)
+    (sample : Label → ProbComp C) (target : Label → ProbComp D)
+    (h : ∀ l, f <$> sample l =ᵈ target l) (l : Label) (st : State Label C) :
+    Prod.map f (mapState f) <$> (gameLookup sample l).run st =ᵈ
+      (gameLookup target l).run (mapState f st) := by
+  cases hc : st.1 l with
+  | some c =>
+    simp [gameLookup_apply, mapState, hc]
+  | none =>
+    simpa [gameLookup_apply, mapState, hc, Function.comp_def, map_cacheQuery] using
+      (h l).map (fun d => (d, (mapState f st).1.cacheQuery l d, (mapState f st).2))
 
 /-- Perfect simulation for arbitrary adaptive hash computations, retaining all visible state. -/
 theorem simulateQ_oracle_mapState [DecidableEq Label] (f : C → D) (decode : D → G)
@@ -159,6 +213,19 @@ theorem handle_apply [DecidableEq Label] [Zero G]
       let g ← oracle decode sample q.data
       pure (⟨(), fun s => [(tbl s).length]⟩, fun s => tbl s ++ [g])) := by
   simp [StateT.run, handle, liftGame, game, lookupMessage, reply, pushGroups, map_eq_bind_pure_comp]
+
+/-- Mapping the table values of a handle hash step gives the step that decodes through the map. -/
+theorem map_run_handle [DecidableEq Label] [Zero G] {W : Type} [Zero W] (φ : G → W)
+    (decode : C → G) (sample : Label → ProbComp C)
+    (q : Message Label (fun _ : Unit => Handle)) (tbl : Tbl (fun _ : Unit => G)) :
+    Prod.map id (mapTbl fun _ => φ) <$> (handle decode sample q).run tbl =
+      (handle (φ ∘ decode) sample q).run (mapTbl (fun _ => φ) tbl) := by
+  have hmap (g : G) : mapTbl (fun _ => φ) (fun s => tbl s ++ [g]) =
+      fun s => (tbl s).map φ ++ [φ g] := funext fun s => by simp [mapTbl]
+  rw [handle_apply, handle_apply]
+  refine StateT.ext fun st => ?_
+  simp only [StateT.run_map, StateT.run_bind, oracle_apply]
+  cases st.1 q.data <;> simp [mapTbl, Prod.map, hmap]
 
 /-! ## Explained programs -/
 
