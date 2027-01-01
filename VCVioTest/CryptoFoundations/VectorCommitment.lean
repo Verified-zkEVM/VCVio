@@ -23,6 +23,12 @@ one. A check that compares the claimed values with a commitment in the clear is 
 with advantage zero. The constant scheme satisfies `SimulationHiding` with error zero by a
 simulator that makes no oracle queries, and hence `TwoMessageHiding` with error zero.
 
+An adversary that flips a coin, a uniform bit (`$ᵗ Bool`), and opens no position or
+position `0` depending on it opens no fixed number of positions, so no fixed-size notion covers it.
+The bound for adversary-chosen opening sizes applies to it: at the constant scheme its advantage is
+at most `2 * ∑ q ∈ Finset.range 2, 0 = 0`. At the transparent scheme its advantage is `1 / 2`, the
+sum of the advantages `1 / 2` and `0` of the adversaries playing it at opening sizes `0` and `1`.
+
 The one-time pad over the oracle is a scheme that uses the random oracle and is both binding and
 hiding at small error: it commits to the message bit masked with the oracle's answer at `()`. It is
 two-message hiding with error zero against adversaries that make no oracle queries, whatever the
@@ -210,6 +216,149 @@ theorem one_half_le_of_transparent_simulationHidingWith
     _ = ε * 2 + (μ {false} + μ {true}) := by ring
     _ ≤ ε * 2 + 1 := add_le_add le_rfl hsum
   exact ENNReal.div_le_of_le_mul ((ENNReal.add_le_add_iff_right ENNReal.one_ne_top).mp h2)
+
+/-! ## Adversary-chosen opening sizes
+
+`coinReader read` chooses its opening size from a coin. These tests check that no fixed opening
+size covers it, that the bound for adversary-chosen opening sizes applies to it, and the exact
+advantages of the split at the transparent scheme. -/
+
+/-- Flips a coin, opens no position on `true` and position `0` on `false`, chooses two different
+messages, and outputs `read` of the commitment. -/
+def coinReader {Cm : Type} (read : Cm → Bool) :
+    TwoMessageHidingAdversary Unit Unit Bool Cm Unit 1 where
+  State := Unit
+  choose := liftM ($ᵗ Bool : ProbComp Bool) >>= fun r ↦
+    pure (fun _ ↦ false, fun _ ↦ true, if r then ∅ else {0}, ())
+  distinguish _ cm _ := pure (read cm)
+
+/-! These tests check that `coinReader` makes no oracle query and opens no fixed number of
+positions, so that `TwoMessageHiding` at no opening size applies to it. The first fails if the coin
+reader starts querying the oracle, the second if the coin stops deciding the opening size. -/
+
+/-- The coin readers make no oracle queries: coins are free. -/
+theorem coinReader_makesAtMostQueries_zero {Cm : Type} (read : Cm → Bool) :
+    (coinReader read).MakesAtMostQueries 0 := by
+  intro cm pf
+  simp only [coinReader, bind_assoc, pure_bind]
+  exact isQueryBoundP_bind_zero _ _
+    (IsQueryBoundP.of_imp (by rintro (_ | _) <;> simp) (isQueryBoundP_liftM_isRight _))
+    fun _ ↦ isQueryBoundP_pure _ _ _
+
+/-- The coin readers open no fixed number of positions. -/
+theorem not_coinReader_opensExactly {Cm : Type} (read : Cm → Bool) (q : ℕ) :
+    ¬ (coinReader read).OpensExactly q := by
+  intro h
+  have hsupp (r : Bool) : (fun _ ↦ false, fun _ ↦ true, if r then ∅ else {0}, ()) ∈
+      support (coinReader read).choose := by
+    simp only [coinReader, bind_pure_comp, MonadAttach.support_map]
+    rw [← OracleComp.liftComp_eq_liftM, OracleComp.support_liftComp, support_uniformSample]
+    exact ⟨r, Set.mem_univ _, rfl⟩
+  have h₀ := h _ (hsupp true)
+  have h₁ := h _ (hsupp false)
+  simp at h₀ h₁
+  omega
+
+/-! This test checks that `SimulationHiding.twoMessageHidingAdvantage_le_two_mul_sum` bounds an
+adversary that chooses its opening size, here by `2 * ∑ q ∈ Finset.range 2, 0 = 0` at the constant
+scheme. It fails if the bound needs a fixed opening size. -/
+
+/-- At the constant scheme, the bound for adversary-chosen opening sizes gives the coin reader
+advantage zero. -/
+example : constant.twoMessageHidingAdvantage (coinReader fun _ ↦ true) = 0 := by
+  simpa using constant_simulationHiding.twoMessageHidingAdvantage_le_two_mul_sum
+    (coinReader_makesAtMostQueries_zero _)
+
+/-! These tests compute the advantages of the coin reader and of the adversaries playing it at
+opening sizes `0` and `1` at the transparent scheme: `1 / 2`, `1 / 2` and `0`, so the split
+`twoMessageHidingAdvantage_le_sum_restrictOpeningSize` holds with equality here. They fail if
+`restrictOpeningSize` stops playing the coin reader at the size the coin reader chose (the advantage
+at size `0` drops to `0`), or if it gives advantage at a size the coin reader did not choose (the
+sum exceeds `1 / 2`). -/
+
+/-- Against the lazily sampled random oracle, a coin masked by `b` returns `true` with probability
+`1 / 2` when `b` is `true` and `0` otherwise. -/
+theorem rom_evalDist_liftM_uniformSample_bind_and (b : Bool) :
+    (ProbCompRuntime.rom (Unit →ₒ Unit)).evalDist
+      (liftM ($ᵗ Bool : ProbComp Bool) >>= fun r ↦ pure (r && b)) {true} =
+        if b then 2⁻¹ else 0 := by
+  rw [ProbCompRuntime.rom_evalDist_bind_liftM,
+    MeasureTheory.Measure.bind_apply (measurableSet_singleton true)
+      Measurable.of_discrete.aemeasurable,
+    MeasureTheory.lintegral_fintype, Fintype.sum_bool]
+  cases b <;> simp [ProbCompRuntime.rom_evalDist]
+
+/-- The coin reader's two messages agree on the empty set of positions. -/
+theorem restrict_false_empty_eq_restrict_true :
+    PartialVec.restrict (fun _ : Fin 1 ↦ false) ∅ = PartialVec.restrict (fun _ ↦ true) ∅ :=
+  funext fun i ↦ by simp
+
+/-- The coin reader's two messages disagree on position `0`. -/
+theorem restrict_false_singleton_ne_restrict_true :
+    PartialVec.restrict (fun _ : Fin 1 ↦ false) {0} ≠ PartialVec.restrict (fun _ ↦ true) {0} :=
+  fun h ↦ by simpa using congrFun h 0
+
+/-- In world `b` the coin reader returns the coin masked by `b` at the transparent scheme. -/
+theorem transparent_twoMessageHidingExperiment_coinReader (b : Bool) :
+    transparent.twoMessageHidingExperiment (coinReader fun cm ↦ cm 0) b =
+      liftM ($ᵗ Bool : ProbComp Bool) >>= fun r ↦ pure (r && b) := by
+  simp only [twoMessageHidingExperiment, coinReader, bind_assoc, pure_bind]
+  refine bind_congr fun r ↦ ?_
+  cases r <;> cases b <;>
+    simp [transparent, restrict_false_empty_eq_restrict_true,
+      restrict_false_singleton_ne_restrict_true]
+
+/-- The adversary playing the coin reader at opening size `0` has the same experiment. -/
+theorem transparent_twoMessageHidingExperiment_restrictOpeningSize_zero (b : Bool) :
+    transparent.twoMessageHidingExperiment ((coinReader fun cm ↦ cm 0).restrictOpeningSize 0) b =
+      liftM ($ᵗ Bool : ProbComp Bool) >>= fun r ↦ pure (r && b) := by
+  simp only [twoMessageHidingExperiment, TwoMessageHidingAdversary.restrictOpeningSize, coinReader,
+    bind_assoc, pure_bind]
+  refine bind_congr fun r ↦ ?_
+  cases r <;> cases b <;>
+    simp [transparent, restrict_false_empty_eq_restrict_true]
+
+/-- The adversary playing the coin reader at opening size `1` always returns `false`. -/
+theorem transparent_twoMessageHidingExperiment_restrictOpeningSize_one (b : Bool) :
+    transparent.twoMessageHidingExperiment ((coinReader fun cm ↦ cm 0).restrictOpeningSize 1) b =
+      liftM ($ᵗ Bool : ProbComp Bool) >>= fun _ ↦ pure false := by
+  simp only [twoMessageHidingExperiment, TwoMessageHidingAdversary.restrictOpeningSize, coinReader,
+    bind_assoc, pure_bind]
+  refine bind_congr fun r ↦ ?_
+  cases r <;> cases b <;>
+    simp [transparent, restrict_false_singleton_ne_restrict_true]
+
+/-- The coin reader has advantage `1 / 2` at the transparent scheme. -/
+theorem transparent_twoMessageHidingAdvantage_coinReader :
+    transparent.twoMessageHidingAdvantage (coinReader fun cm ↦ cm 0) = 2⁻¹ := by
+  rw [twoMessageHidingAdvantage_eq, transparent_twoMessageHidingExperiment_coinReader,
+    transparent_twoMessageHidingExperiment_coinReader, rom_evalDist_liftM_uniformSample_bind_and,
+    rom_evalDist_liftM_uniformSample_bind_and]
+  simp
+
+/-- The adversary playing the coin reader at opening size `0` has advantage `1 / 2`. -/
+theorem transparent_twoMessageHidingAdvantage_restrictOpeningSize_zero :
+    transparent.twoMessageHidingAdvantage ((coinReader fun cm ↦ cm 0).restrictOpeningSize 0) =
+      2⁻¹ := by
+  rw [twoMessageHidingAdvantage_eq, transparent_twoMessageHidingExperiment_restrictOpeningSize_zero,
+    transparent_twoMessageHidingExperiment_restrictOpeningSize_zero,
+    rom_evalDist_liftM_uniformSample_bind_and, rom_evalDist_liftM_uniformSample_bind_and]
+  simp
+
+/-- The adversary playing the coin reader at opening size `1` has advantage zero. -/
+theorem transparent_twoMessageHidingAdvantage_restrictOpeningSize_one :
+    transparent.twoMessageHidingAdvantage ((coinReader fun cm ↦ cm 0).restrictOpeningSize 1) =
+      0 := by
+  rw [twoMessageHidingAdvantage_eq, transparent_twoMessageHidingExperiment_restrictOpeningSize_one,
+    transparent_twoMessageHidingExperiment_restrictOpeningSize_one, ENNReal.absDiff_self]
+
+/-- The split holds with equality for the coin reader at the transparent scheme. -/
+example : transparent.twoMessageHidingAdvantage (coinReader fun cm ↦ cm 0) =
+    ∑ q ∈ Finset.range 2,
+      transparent.twoMessageHidingAdvantage ((coinReader fun cm ↦ cm 0).restrictOpeningSize q) := by
+  simp [Finset.sum_range_succ, transparent_twoMessageHidingAdvantage_coinReader,
+    transparent_twoMessageHidingAdvantage_restrictOpeningSize_zero,
+    transparent_twoMessageHidingAdvantage_restrictOpeningSize_one]
 
 /-! ## Position binding -/
 
