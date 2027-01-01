@@ -23,7 +23,7 @@ EUROCRYPT 2020, https://eprint.iacr.org/2019/877. The additive terms match
 that source's resource-indexed supremum is instantiated here by an explicit reduction.
 Both implementations sample nonces from the full field and hash `(message, commitment)`.
 The theorem covers every algebraic adversary: requests and forgeries of any shape are read at
-their first commitment, as the erasure reads them. Bijective scalar multiplication by `g` and a
+their first commitment, as the erasure reads them. Injective scalar multiplication by `g` and a
 group sampler supply the hypotheses of VCVio's signing-simulation theorem.
 -/
 
@@ -39,7 +39,7 @@ adversaries, with explicit signing and hash budgets and a named discrete-log red
 theorem unforgeableAdvantage_le_of_algebraic {F G M : Type}
     [Field F] [SampleableType F] [Fintype F] [DecidableEq F]
     [AddCommGroup G] [Module F G] [DecidableEq G] [SampleableType G] [DecidableEq M]
-    (g : G) (hg : Function.Bijective (fun x : F => x • g))
+    (g : G) (hg : Function.Injective (fun x : F => x • g))
     (A : AlgebraicAdversary F G M) (qS qH : ℕ)
     (hS : ∀ pk, IsQueryBoundP (A.main (AGM.initial g pk))
       (fun q => AGM.signRequest q = true) qS)
@@ -52,7 +52,7 @@ theorem unforgeableAdvantage_le_of_algebraic {F G M : Type}
         (qS : ℝ≥0∞) * (qS + qH) / Fintype.card F := by
   have hs := unforgeableAdvantage_le_simulatedCma g hg A qS qH hS hH
   rw [AGM.simulatedCma_eq_run] at hs
-  have he := AGM.Reduction.run_success_le_dlogExperiment g hg.1 A qH hH
+  have he := AGM.Reduction.run_success_le_dlogExperiment g hg A qH hH
   simp only [prEvent_norm] at hs
   simp only [div_eq_mul_inv]
   exact hs.trans (add_le_add he le_rfl)

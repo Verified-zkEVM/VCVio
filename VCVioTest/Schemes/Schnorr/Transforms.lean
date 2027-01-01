@@ -17,7 +17,8 @@ public import VCVio.CryptoFoundations.FiatShamir.Sigma.ReprogramExtraction
 # Bounded Schnorr consumers of Fiat–Shamir and Fischlin guarantees
 
 A three-challenge protocol over the field of order seven exercises both concrete extractors
-and their query guarantees. The small field supplies algebraic regression cases.
+and their query guarantees. The small field supplies algebraic regression cases, among them a
+base point that does not generate its group.
 -/
 
 public section
@@ -166,6 +167,28 @@ example (Q : ℕ) (hQ : FiatShamir.nmaHashQueryBound (M := Unit) (oa := prover 3
   FiatShamir.reprogramExtractor_success_two toySigma _ Unit (pure 0)
     (Schnorr.restrictedSigma_speciallySound (ZMod 7) (ZMod 7) 1 _ toy_embedding) prover 3 () Q hQ
 
+/-! ## A base point that does not generate the group -/
+
+/-- The base point `(1, 0)` has seven multiples in a group of forty-nine elements. -/
+theorem smul_base_injective :
+    Function.Injective (· • ((1, 0) : ZMod 7 × ZMod 7) : ZMod 7 → ZMod 7 × ZMod 7) :=
+  fun a b h => by simpa using congrArg Prod.fst h
+
+example : ¬ Function.Surjective
+    (· • ((1, 0) : ZMod 7 × ZMod 7) : ZMod 7 → ZMod 7 × ZMod 7) := fun h => by
+  obtain ⟨z, hz⟩ := h (0, 1)
+  simpa using congrArg Prod.snd hz
+
+/-- The signature bound needs distinct multiples of the base point, not a generator. -/
+example (M : Type) [DecidableEq M]
+    (adv : SignatureAlg.UnforgeableAdversary
+      (Schnorr.signature (ZMod 7) (ZMod 7 × ZMod 7) (1, 0) M))
+    (qS qH : ℕ)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound (M := M) (Commit := ZMod 7 × ZMod 7)
+      (Chal := ZMod 7) (S' := (ZMod 7 × ZMod 7) × ZMod 7) (oa := adv.main pk) qS qH) :=
+  Schnorr.signature_euf_cma_sqrt (ZMod 7) (ZMod 7 × ZMod 7) (1, 0) smul_base_injective
+    M adv qS qH hQ
+
 end SchnorrTransformsTest
 
 /-! ## The solved bound keeps the verifier query and signing loss -/
@@ -180,7 +203,7 @@ variable (G : Type) [AddCommGroup G] [Module F G] [DecidableEq G]
 variable [DecidableEq F] [SampleableType G]
 
 recall signature_euf_cma_sqrt [Fintype F] (g : G)
-    (hg : Function.Bijective (· • g : F → G))
+    (hg : Function.Injective (· • g : F → G))
     (M : Type) [DecidableEq M]
     (adv : SignatureAlg.UnforgeableAdversary (signature F G g M))
     (qS qH : ℕ)
