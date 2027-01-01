@@ -44,7 +44,7 @@ private lemma natCard_exists_coeff_eq_zero_mul_le :
       Nat.card {fHat : Tq // polyBackend.coeff fHat.coeffs t = 0} * modulus ≤ Nat.card Tq :=
     fun t => by
       let g : {fHat : Tq // polyBackend.coeff fHat.coeffs t = 0} × Coeff → Tq := fun x =>
-        ⟨polyBackend.build (Function.update (polyBackend.coeff x.1.1.coeffs) t x.2)⟩
+        ⟨polyBackend.build (Function.update (polyBackend.coeff x.1.val.coeffs) t x.2)⟩
       have hg : Function.Injective g := by
         rintro ⟨⟨f, hf⟩, c⟩ ⟨⟨f', hf'⟩, c'⟩ hx
         have hx' : ∀ j, Function.update (polyBackend.coeff f.coeffs) t c j =
@@ -65,9 +65,9 @@ private lemma natCard_exists_coeff_eq_zero_mul_le :
       rwa [Nat.card_prod, Nat.card_zmod] at this
   let g : {fHat : Tq // ∃ t, polyBackend.coeff fHat.coeffs t = 0} →
       Σ t : Fin ringDegree, {fHat : Tq // polyBackend.coeff fHat.coeffs t = 0} :=
-    fun x => ⟨x.2.choose, x.1, x.2.choose_spec⟩
+    fun x => ⟨x.property.choose, x.val, x.property.choose_spec⟩
   have hg : Function.Injective g := fun x y hxy =>
-    Subtype.ext (congrArg (fun s => s.2.1) hxy)
+    Subtype.ext (congrArg (fun s => s.2.val) hxy)
   calc Nat.card {fHat : Tq // ∃ t, polyBackend.coeff fHat.coeffs t = 0} * modulus
       ≤ (∑ t : Fin ringDegree,
           Nat.card {fHat : Tq // polyBackend.coeff fHat.coeffs t = 0}) * modulus :=
@@ -96,7 +96,7 @@ theorem prEvent_uniformSample_not_exists_isUnit_le (k l : ℕ) :
   let S := Finset.univ.filter fun A : TqMatrix k l =>
     ¬ ∃ i j, IsUnit (Concrete.concreteNTTRingOps.fromHat ((A.get i).get j))
   let g : S → (Fin k → Fin l → Z) := fun A i j =>
-    ⟨(A.1.get i).get j, hbad _ fun hu => (Finset.mem_filter.mp A.2).2 ⟨i, j, hu⟩⟩
+    ⟨(A.val.get i).get j, hbad _ fun hu => (Finset.mem_filter.mp A.property).2 ⟨i, j, hu⟩⟩
   have hg : Function.Injective g := by
     rintro ⟨A, hA⟩ ⟨B, hB⟩ hAB
     apply Subtype.ext

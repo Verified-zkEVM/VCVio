@@ -42,23 +42,23 @@ theorem fixed_toMeasure (t : Unit) : OracleSpec.AnswerMeasure.toMeasure (spec :=
 
 example (post : Bool → ENNReal) :
     wp (fixedSpec.query () : OracleComp fixedSpec Bool) post = post true := by
-  rw [wp_query]
+  simp only [wp_query]
   simp
 
 example (post : ℝ → ENNReal) :
     wp ((fun b ↦ if b then (-3 : ℝ) else 1) <$>
       (fixedSpec.query () : OracleComp fixedSpec Bool)) post =
       post (-3) := by
-  rw [wp_map, wp_query]
+  simp only [wp_map, wp_query]
   simp
 
 example (mx : OracleComp fixedSpec ℝ) (post : ℝ → ENNReal) (hpost : Measurable post) :
-    wp mx post = ∫⁻ x, post x ∂𝒟[mx] := wp_eq_lintegral mx post hpost
+    wp mx post = ∫⁻ x, post x ∂𝒟[mx] := wp_eq_lintegral mx post hpost _
 
 /-- Finite answer partitions leave arbitrary hidden output types unmeasured. -/
 example (mx : OracleComp fixedSpec (ℕ → ℕ)) (post : (ℕ → ℕ) → ENNReal) :
     wp mx post = ∑' x, Pr{let y ← mx}[y = x] * post x :=
-  wp_eq_tsum mx post
+  wp_eq_tsum mx post _
 
 /-- A handler that increments an unobserved function state at each query. -/
 @[expose]
@@ -66,6 +66,15 @@ def countingImpl : QueryImpl fixedSpec (StateT (ℕ → ℕ) (OracleComp fixedSp
   toFun t := do
     modify (fun counts n ↦ counts n + 1)
     query t
+
+/-- The payoff sees the incremented state even when the answer is ignored. -/
+example (counts : ℕ → ℕ) (i : ℕ) (epost : EStack⟨⟩) :
+    Std.WP.wp ((simulateQ countingImpl (fixedSpec.query () : OracleComp fixedSpec Bool)).run counts)
+      (fun z ↦ z.2 i) epost = ↑(counts i + 1) := by
+  simp only [wp_simulateQ_run]
+  change Std.WP.wp ((countingImpl ()).run counts) (fun z ↦ z.2 i) epost = _
+  simp only [countingImpl, StateT.run_bind, StateT.run_modify, pure_bind,
+    HasQuery.instOfMonadLift_query, StateT.run_monadLift, wp_bind, wp_pure, wp_const]
 
 example {α : Type} (mx : OracleComp fixedSpec α) (counts : ℕ → ℕ) (post : α → ENNReal) :
     wp ((simulateQ countingImpl mx).run' counts) post = wp mx post := by

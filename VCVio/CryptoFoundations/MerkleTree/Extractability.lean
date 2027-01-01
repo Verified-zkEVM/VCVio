@@ -11,7 +11,8 @@ public import VCVio.CryptoFoundations.MerkleTree.ExtractorCost
 public import VCVio.CryptoFoundations.MerkleTree.Addressed.QueryBound
 public import VCVio.OracleComp.QueryTracking.Collision
 public import ToMathlib.Data.IndexedBinaryTree.Lemmas
-import VCVio.OracleComp.QueryTracking.AdaptivePrefix
+public import VCVio.OracleComp.QueryTracking.AdaptivePrefix
+public import VCVio.OracleComp.QueryTracking.RandomizedPrefix
 import VCVio.OracleComp.QueryTracking.Unpredictability
 
 /-!
@@ -60,9 +61,10 @@ This is no weaker than the source after aligning models: the source hashes salte
 `extractability_rom_bound_quadratic` also assumes `2T·d ≤ q`; the source condition `q ≥ 4L(d+1)`
 implies both hypotheses, so the pair is weaker than that single condition.
 
-The theorem supports arbitrary full binary skeletons but only one opening and deterministic
-`OracleComp` adversaries. Batch extraction, randomized adversaries, total-extractor/runtime claims,
-and heterogeneous-super-oracle projection are separate work.
+Both phases may interleave private draws with hash calls
+(`RandomizedAdversary.rom_bound`). The bound charges all adversarial hash calls, including
+cache hits, and adds the verifier depth separately. The commitment fold retains the actual
+cache and averages private choices (`RandomizedAdversary.rom_bound_of_cost`).
 
 `Query` and `Y` remain in `Type` because the inherited birthday primitive is stated for
 `OracleSpec.{0,0}`. Pure `Address` is universe-polymorphic; any concrete address embedded into the
@@ -151,8 +153,8 @@ private lemma verifyOpening_isTotalQueryBound_skeleton_depth [DecidableEq Y]
     (AddressedMerkleTree.isTotalQueryBound_getPutativeRootAddressedM_skeleton_depth
       (fun position left right =>
         liftM ((Query →ₒ Y).query (model.mkQuery (addressKey position) (left, right))))
-      idx leaf proof (fun _ _ _ => ⟨Nat.zero_lt_one, fun _ => trivial⟩))
-    fun _ => trivial
+      idx leaf proof (fun _ _ _ => (isTotalQueryBound_query_iff _ _).2 Nat.one_pos))
+    fun _ => isTotalQueryBound_pure _ _
 
 /-- **The commit log is no longer than the query bound.** On every run of the committing phase
 of an adversary with two-phase total query bound `qb`, the log that the extractor reads has at
@@ -227,18 +229,28 @@ adversary, snapshots that phase's query log for the extractor, runs the opening 
 and finally verifies the opening. Random-function consistency is supplied separately by
 `extractabilityExperiment`.
 -/
-def extractabilityInner (model : NodeQueryModel Query Address Y) {s : Skeleton}
-    (addressKey : SkeletonInternalIndex s → Address) (𝒜 : Adversary Query Y s) :
+def extractabilityInnerWith (model : NodeQueryModel Query Address Y) {s : Skeleton}
+    (addressKey : SkeletonInternalIndex s → Address) (𝒜 : Adversary Query Y s)
+    (extract : MerkleTreeExtractor.QueryLog Query Y → Y → FullData (Option Y) s) :
     OracleComp (Query →ₒ Y) (Y × 𝒜.AuxState ×
         ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth ×
          FullData (Option Y) s × List.Vector (Option Y) idx.depth × Bool)) :=
   do
     let ((root, aux), queryLog) ← 𝒜.commit.withQueryLog
-    let extractedTree := MerkleTreeExtractor.tree model.view s addressKey queryLog root
+    let extractedTree := extract queryLog root
     let ⟨idx, leaf, proof⟩ ← 𝒜.opening aux
     let extractedOpening := MerkleTreeExtractor.opening extractedTree idx
     let verified ← verifyOpening model addressKey idx leaf root proof
     return (root, aux, ⟨idx, leaf, proof, extractedTree, extractedOpening.proof, verified⟩)
+
+/-- The extractor sees the committing phase's log, before the opening queries. -/
+def extractabilityInner (model : NodeQueryModel Query Address Y) {s : Skeleton}
+    (addressKey : SkeletonInternalIndex s → Address) (𝒜 : Adversary Query Y s) :
+    OracleComp (Query →ₒ Y) (Y × 𝒜.AuxState ×
+        ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth ×
+         FullData (Option Y) s × List.Vector (Option Y) idx.depth × Bool)) :=
+  extractabilityInnerWith model addressKey 𝒜 (MerkleTreeExtractor.tree model.view s addressKey)
+
 
 /-- The opening-and-verification suffix after fixing a logged commit outcome. This is the
 actual cached continuation used in the ROM proof; it does not resample or reset the oracle. -/
@@ -268,20 +280,11 @@ private def extractabilityRunFrom [DecidableEq Query] (model : NodeQueryModel Qu
     (fun x queryLog => extractabilityRest model addressKey 𝒜 x.1 x.2 queryLog)
       commit cache log
 
-/-- Exact stopping-time contribution after `commitMisses` further fresh commit inputs:
-collision hazard against the `cached` previous keys, birthday collisions among the new cache
-entries, and the remaining opening/verifier fresh-target hazard. Cache hits consume the
-remaining total-query budget without increasing `commitMisses`. -/
-private def extractabilityEnergy
-    (treeTargetCount depth remaining cached commitMisses : ℕ) : ℕ :=
-  adaptivePrefixEnergy (fun keyCount => min treeTargetCount (2 * keyCount + 1))
-    depth remaining cached commitMisses
-
-/-- Finite maximum over every possible number of further fresh commit inputs/cache misses. -/
-private def extractabilityExactPotential
-  (treeTargetCount depth remaining cached : ℕ) : ℕ :=
-  adaptivePrefixPotential (fun keyCount => min treeTargetCount (2 * keyCount + 1))
-    depth remaining cached
+/-- The commit tree determines the remaining opening budget and the cache at each
+stopping point. A tree with `k` recorded inputs has at most `2 * k + 1` targets. -/
+noncomputable def commitCost [DecidableEq Query] [Finite Y] {s : Skeleton}
+    (𝒜 : Adversary Query Y s) (qb : ℕ) : ℕ :=
+  adaptivePrefixCost (fun k => min (2 * s.leafCount - 1) (2 * k + 1)) s.depth 𝒜.commit qb 0 ∅
 
 private lemma extractabilityInner_eq_commit_bind_rest
     (model : NodeQueryModel Query Address Y) {s : Skeleton}
@@ -289,7 +292,7 @@ private lemma extractabilityInner_eq_commit_bind_rest
     extractabilityInner model addressKey 𝒜 =
       𝒜.commit.withQueryLog >>= fun x =>
         extractabilityRest model addressKey 𝒜 x.1.1 x.1.2 x.2 := by
-  simp [extractabilityInner, extractabilityRest]
+  simp [extractabilityInner, extractabilityInnerWith, extractabilityRest]
 
 /--
 The extraction-failure event on an `extractabilityInner` transcript: verification passes
@@ -336,7 +339,8 @@ private lemma extractabilityInner_eq_bind_verifyOpening
                  generateProof
                    (MerkleTreeExtractor.tree model.view s addressKey queryLog root) idx,
                  verified⟩) := by
-  simp only [extractabilityInner, MerkleTreeExtractor.opening_proof, bind_assoc, pure_bind]
+  simp only [extractabilityInner, extractabilityInnerWith, MerkleTreeExtractor.opening_proof,
+    bind_assoc, pure_bind]
 
 /--
 If the adversary `𝒜` has two-phase total query bound `qb`, then the full extractability
@@ -353,12 +357,11 @@ theorem extractabilityInner_isTotalQueryBound
     IsTotalQueryBound (extractabilityInner model addressKey 𝒜) (qb + s.depth) := by
   rw [extractabilityInner_eq_bind_verifyOpening]
   exact isTotalQueryBound_bind (n₁ := qb) (n₂ := s.depth)
-    ((isQueryBound_iff_of_map_eq (extractabilityInner_logged_prefix_map_unit_eq 𝒜)
-      (fun _ b => 0 < b) (fun _ b => b - 1)).mpr h)
+    ((isTotalQueryBound_iff_of_map_eq (extractabilityInner_logged_prefix_map_unit_eq 𝒜)).mpr h)
     fun (⟨⟨root, _aux⟩, _queryLog⟩, ⟨idx, leaf, proof⟩) =>
       isTotalQueryBound_bind (n₁ := s.depth) (n₂ := 0)
         (verifyOpening_isTotalQueryBound_skeleton_depth model addressKey idx leaf root proof)
-        fun _ => trivial
+        fun _ => isTotalQueryBound_pure _ _
 
 /-- The shared-cache random-oracle experiment makes at most as many underlying fresh
 queries as `extractabilityInner`. Cache hits skip the underlying query, so the implication
@@ -369,10 +372,10 @@ theorem extractabilityExperiment_isTotalQueryBound [DecidableEq Query]
     (𝒜 : Adversary Query Y s) (qb : ℕ)
     (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
     IsTotalQueryBound (extractabilityExperiment model addressKey 𝒜) (qb + s.depth) := by
-  apply (isQueryBound_map_iff _ _ (qb + s.depth) _ _).mpr
+  apply (isTotalQueryBound_map_iff _ _ (qb + s.depth)).mpr
   exact IsTotalQueryBound.simulateQ_run_withCaching (QueryImpl.ofLift _ _)
     (extractabilityInner_isTotalQueryBound model addressKey 𝒜 qb h)
-    (fun t => (isQueryBound_query_iff t 1 _ _).mpr Nat.one_pos) ∅
+    (fun t => (isTotalQueryBound_query_iff t 1).mpr Nat.one_pos) ∅
 
 /-- Pointwise deterministic reduction for the cached suffix: once the commit cache is
 collision-free, a winning opening must add a fresh cache entry whose answer is one of the
@@ -447,7 +450,7 @@ private lemma extractability_rest_noCollision_le_of_opening_bound [DecidableEq Q
       hopening fun ⟨idx, leaf, proof⟩ =>
         isTotalQueryBound_bind (n₁ := s.depth) (n₂ := 0)
           (verifyOpening_isTotalQueryBound_skeleton_depth model addressKey idx leaf root proof)
-          fun _ => trivial
+          fun _ => isTotalQueryBound_pure _ _
   calc
     Pr{let z ← (simulateQ (Query →ₒ Y).cachingOracle
         (extractabilityRest model addressKey 𝒜 root aux log)).run
@@ -477,7 +480,7 @@ of the still-running commit computation. A cache hit consumes one unit of the re
 combined adversary budget; a miss additionally pays for the at most `cached` responses that
 would create a collision. When the commit stops, the suffix theorem pays for at most
 `targetCount * (remaining + depth)` fresh-target opportunities. -/
-private lemma extractabilityRunFrom_le_potential [DecidableEq Query]
+private lemma extractabilityRunFrom_le_cost [DecidableEq Query]
     [Finite Y]
     [UniformAnswerMeasure (Query →ₒ Y)]
     (model : NodeQueryModel Query Address Y) {s : Skeleton}
@@ -495,10 +498,11 @@ private lemma extractabilityRunFrom_le_potential [DecidableEq Query]
       ∃ entry ∈ log, entry.1 = input ∧ entry.2 = value) :
     Pr{let z ← extractabilityRunFrom model addressKey 𝒜 commit cache
            log}[OpeningExtractionFailure z.1] ≤
-      (extractabilityExactPotential (2 * s.leafCount - 1) s.depth remaining cached : ENNReal) *
+      (adaptivePrefixCost (fun k => min (2 * s.leafCount - 1) (2 * k + 1))
+        s.depth commit remaining cached cache : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
   let targetCount := fun keyCount => min (2 * s.leafCount - 1) (2 * keyCount + 1)
-  have hgeneric := prEvent_adaptivePrefixRunFrom_le
+  have hgeneric := prEvent_adaptivePrefixRunFrom_le_cost
     (suffix := fun x queryLog =>
       extractabilityRest model addressKey 𝒜 x.1 x.2 queryLog)
     (continuation := fun x => 𝒜.opening x.2 >>= fun _ => pure ())
@@ -511,8 +515,8 @@ private lemma extractabilityRunFrom_le_potential [DecidableEq Query]
           have hmapped : IsTotalQueryBound
               ((fun _ => ()) <$> 𝒜.opening x.2) terminalRemaining := by
             simpa using hopening
-          exact (isQueryBound_map_iff (𝒜.opening x.2) (fun _ => ())
-            terminalRemaining _ _).mp hmapped
+          exact (isTotalQueryBound_map_iff (𝒜.opening x.2) (fun _ => ())
+            terminalRemaining).mp hmapped
         have htargets :
             (extractedTargets model s addressKey terminalLog x.1).toFinset.card ≤
               targetCount terminalCached := by
@@ -536,12 +540,12 @@ private lemma extractabilityRunFrom_le_potential [DecidableEq Query]
           model addressKey 𝒜 terminalRemaining (targetCount terminalCached)
           (root := x.1) (aux := x.2)
           hopening' hlogCache' hcacheLog' htargets hno')
-  simpa only [extractabilityRunFrom, extractabilityExactPotential, targetCount]
+  simpa only [extractabilityRunFrom, targetCount]
     using hgeneric
 
-/-- Initialize the stopping-time induction at the empty cache and empty log, then transport
-the combined caching/logging semantics back to `extractabilityExperiment`. -/
-private lemma extractability_win_le_stopping_bound [DecidableEq Query]
+/-- Extraction failure is bounded by the cost of the actual commitment program
+divided by the number of answers. Repeated calls follow the cached reply. -/
+theorem extractability_rom_bound_of_commitCost [DecidableEq Query]
     [Finite Y]
     [UniformAnswerMeasure (Query →ₒ Y)]
     (model : NodeQueryModel Query Address Y) {s : Skeleton}
@@ -549,13 +553,13 @@ private lemma extractability_win_le_stopping_bound [DecidableEq Query]
     (𝒜 : Adversary Query Y s) (qb : ℕ)
     (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
     Pr{let z ← extractabilityExperiment model addressKey 𝒜}[OpeningExtractionFailure z] ≤
-      (extractabilityExactPotential (2 * s.leafCount - 1) s.depth qb 0 : ENNReal) *
+      (commitCost 𝒜 qb : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
   have hmain : Pr{let z ← extractabilityRunFrom model addressKey 𝒜 𝒜.commit ∅
                       []}[OpeningExtractionFailure z.1] ≤
-      (extractabilityExactPotential (2 * s.leafCount - 1) s.depth qb 0 : ENNReal) *
+      (commitCost 𝒜 qb : ENNReal) *
         (Nat.card Y : ENNReal)⁻¹ := by
-    apply extractabilityRunFrom_le_potential model addressKey 𝒜 𝒜.commit qb 0 h ∅ []
+    apply extractabilityRunFrom_le_cost model addressKey 𝒜 𝒜.commit qb 0 h ∅ []
     · intro hcollision
       obtain ⟨_, _, _, _, _, hcached, _, _⟩ := hcollision
       simp at hcached
@@ -598,11 +602,15 @@ theorem extractability_rom_bound [DecidableEq Query]
     Pr{let z ← extractabilityExperiment model addressKey 𝒜}[OpeningExtractionFailure z] ≤
       (extractabilityROMErrorNumerator s qb : ENNReal) *
         (Fintype.card Y : ENNReal)⁻¹ := by
-  have hbound := extractability_win_le_stopping_bound model addressKey 𝒜 qb h
-  have hcard : Nat.card Y = Fintype.card Y := Nat.card_eq_fintype_card
-  simpa only [extractabilityExactPotential, extractabilityEnergy,
-    adaptivePrefixPotential, adaptivePrefixEnergy,
-    extractabilityROMErrorNumerator, Nat.mul_zero, Nat.zero_add, hcard] using hbound
+  refine (extractability_rom_bound_of_commitCost model addressKey 𝒜 qb h).trans ?_
+  rw [Nat.card_eq_fintype_card]
+  apply mul_le_mul_left
+  apply Nat.cast_le.mpr
+  simpa only [commitCost, adaptivePrefixPotential, adaptivePrefixEnergy,
+    extractabilityROMErrorNumerator,
+    Nat.mul_zero, Nat.zero_add] using
+    (adaptivePrefixCost_le (fun k => min (2 * s.leafCount - 1) (2 * k + 1)) s.depth
+      𝒜.commit qb 0 ∅)
 
 /-- **Merkle extractability: running time and failure bound.** Fix a price for each step of the
 transcript extractor (`MerkleTreeExtractor.TreeAtPrices`). For a two-phase adversary with total
@@ -792,6 +800,106 @@ theorem extractability_rom_bound_quadratic [DecidableEq Query]
     _ ≤ (qb : ENNReal) ^ 2 / (2 * Fintype.card Y) := by
       apply ENNReal.div_le_div_right
       exact_mod_cast hnat
+
+/-! ## Interleaved private draws -/
+
+open OracleComp.RandomizedPrefix
+
+/-- A single opening with private draws permitted in both phases. -/
+structure RandomizedAdversary (D Y : Type) (s : Skeleton) where
+  /-- State passed privately from the commitment to the opening. -/
+  Aux : Type
+  /-- Choose the root and the opening state. -/
+  commit : Program D Y (Y × Aux)
+  /-- Produce a leaf claim and its authentication path. -/
+  opening : Aux → Program D Y ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth)
+
+namespace RandomizedAdversary
+
+variable {s : Skeleton} (model : NodeQueryModel Query Address Y)
+  (addressKey : SkeletonInternalIndex s → Address) (A : RandomizedAdversary Query Y s)
+
+/-- Only hash calls in commitment and opening count against the shared budget. -/
+def Bounded (q : ℕ) : Prop :=
+  IsQueryBoundP (A.commit >>= fun x => A.opening x.2) (·.isRight) q
+
+/-- Extract from the frozen commitment log and verify the supplied leaf claim. -/
+def verify (x : Y × A.Aux) (log : Log Query Y)
+    (claim : (idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth) :
+    OracleComp (Query →ₒ Y) (Y × A.Aux ×
+      ((idx : SkeletonLeafIndex s) × Y × List.Vector Y idx.depth ×
+        FullData (Option Y) s × List.Vector (Option Y) idx.depth × Bool)) := do
+  let tree := MerkleTreeExtractor.tree model.view s addressKey log x.1
+  let ⟨idx, leaf, proof⟩ := claim
+  let opened := MerkleTreeExtractor.opening tree idx
+  let accepted ← verifyOpening model addressKey idx leaf x.1 proof
+  return (x.1, x.2, ⟨idx, leaf, proof, tree, opened.proof, accepted⟩)
+
+/-- Freeze the extraction tree before the opening adversary runs. -/
+def inner :=
+  logged A.commit (fun x log => logged (A.opening x.2)
+    (fun claim _ => liftComp (verify model addressKey A x log claim) (Spec Query Y)) []) []
+
+/-- Maximum number of target labels for this shape and number of cached inputs. -/
+def count (s : Skeleton) (j : ℕ) := min (2 * s.leafCount - 1) (2 * j + 1)
+
+variable [DecidableEq Query]
+
+/-- The numerator determined by the commitment tree, starting at the empty table. -/
+noncomputable def numerator (q : ℕ) : ENNReal :=
+  cost (fun j _ => j) A.commit
+    (fun _ m j _ _ => (count s j * (m + s.depth) : ℕ)) q 0 ∅ []
+
+variable [SampleableType Y]
+
+/-- Cache-sensitive extraction for an adversary using private randomness in either phase. -/
+theorem rom_bound_of_cost (q : ℕ) (hq : A.Bounded q) :
+    Pr{let z ← RandomizedPrefix.run (inner model addressKey A) ∅}[OpeningExtractionFailure z] ≤
+      A.numerator q * (Nat.card Y : ENNReal)⁻¹ := by
+  let : UniformAnswerMeasure (Query →ₒ Y) := .ofFiniteNonempty _
+  have safe := safe_of_targets (D := Query) (Y := Y) (fun _ => True) (fun _ => ∅)
+    (fun _ => 0) (by simp) (by simp) (by simp)
+  refine bounds_logged safe (fun _ => True) OpeningExtractionFailure A.commit
+    (fun x log => logged (A.opening x.2)
+      (fun claim _ => liftComp (verify model addressKey A x log claim) (Spec Query Y)) [])
+    (fun x _ => A.opening x.2)
+    (fun _ m j _ _ => (count s j * (m + s.depth) : ℕ)) ?_ q 0 ∅ []
+    ⟨coherent_empty, trivial⟩ (by rw [logged_const]; exact hq) (by simp)
+  rintro x m j cache log ⟨hc, -⟩ hm _
+  refine run_logged_le_of_deterministic (A.opening x.2)
+    (fun claim _ => verify model addressKey A x log claim) OpeningExtractionFailure
+    cache m hm ?_
+  intro d hd _
+  let det : Adversary Query Y s := ⟨A.Aux, pure x, fun _ => d⟩
+  have htargets : (extractedTargets model s addressKey log x.1).toFinset.card ≤ count s j := by
+    obtain ⟨keys, hcard, hkeys⟩ := hc.keys
+    exact le_min ((List.toFinset_card_le _).trans
+      (extractedTargets_length_le model s addressKey log x.1))
+      ((extractedTargets_toFinset_card_le_cacheKeys model s addressKey log
+        x.1 keys hc.agrees hkeys).trans (by omega))
+  have hlog : (d.withQueryLog >>= fun r => verify model addressKey A x log r.1) =
+      extractabilityRest model addressKey det x.1 x.2 log := by
+    exact loggingOracle.run_simulateQ_bind_fst d (verify model addressKey A x log)
+  rw [hlog]
+  exact extractability_rest_noCollision_le_of_opening_bound model addressKey det m
+    (count s j) hd hc.agrees hc.covered htargets hc.noCollision
+
+/-- The uniform envelope is unchanged under interleaving. -/
+theorem rom_bound (q : ℕ) (hq : A.Bounded q) :
+    Pr{let z ← RandomizedPrefix.run (inner model addressKey A) ∅}[OpeningExtractionFailure z] ≤
+      (extractabilityROMErrorNumerator s q : ENNReal) * (Nat.card Y : ENNReal)⁻¹ := by
+  refine (rom_bound_of_cost model addressKey A q hq).trans (mul_le_mul' ?_ le_rfl)
+  have h := cost_le (fun j _ => j) (adaptivePrefixPotential (count s) s.depth)
+    (fun m j _ => adaptivePrefixPotential_hit_le _ _ m j)
+    (fun m j _ hm => adaptivePrefixPotential_miss_le _ _ m j hm)
+    A.commit (fun x _ => A.opening x.2)
+    (fun _ m j _ _ => (count s j * (m + s.depth) : ℕ))
+    (fun _ m j _ _ => Nat.cast_le.mpr (adaptivePrefixPotential_terminal_le _ _ m j))
+    q 0 ∅ [] (by rw [logged_const]; exact hq)
+  simpa only [numerator, count, adaptivePrefixPotential, adaptivePrefixEnergy, Nat.mul_zero,
+    Nat.zero_add, extractabilityROMErrorNumerator] using h
+
+end RandomizedAdversary
 
 end ExtractabilityGame
 

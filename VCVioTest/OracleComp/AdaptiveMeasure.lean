@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineBound
+public import VCVio.OracleComp.QueryTracking.RandomizedPrefix
 public import PolyFun.PFunctor.Free.Measure.EvalDist
 public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
 public import Mathlib.MeasureTheory.Measure.Prod
@@ -61,5 +62,50 @@ noncomputable local instance : (ℕ →ₒ Bool).toPFunctor.AnswerMeasure :=
 example (t : ℕ) : 𝒟[(liftM ((ℕ →ₒ Bool).query t) : OracleComp (ℕ →ₒ Bool) Bool)] =
     ProbabilityTheory.uniformOn Set.univ := by
   exact PFunctor.FreeM.evalDist_lift (P := (ℕ →ₒ Bool).toPFunctor) t
+
+/-! ## A cache-sensitive prefix bound -/
+
+abbrev cells := Bool →ₒ Fin 8
+
+/-- Two calls, either to the same key or to two distinct keys. -/
+def twoReads (i : Bool) : OracleComp cells Unit := do
+  let _ ← PFunctor.FreeM.lift (P := cells.toPFunctor) false
+  let _ ← PFunctor.FreeM.lift (P := cells.toPFunctor) i
+  pure ()
+
+-- Only the second miss has a previous answer to collide with.
+example : adaptivePrefixCost (fun _ => 0) 0 (twoReads false) 2 0 ∅ = 0 := by
+  simp [twoReads, adaptivePrefixCost, PFunctor.FreeM.wpFold_bind,
+    PFunctor.FreeM.wpFold_lift, adaptivePrefixStep]
+
+example : adaptivePrefixCost (fun _ => 0) 0 (twoReads true) 2 0 ∅ = 1 := by
+  let : Fintype (Fin 8) := Fintype.ofFinite _
+  simp [twoReads, adaptivePrefixCost, PFunctor.FreeM.wpFold_bind,
+    PFunctor.FreeM.wpFold_lift, adaptivePrefixStep, Finset.sup_const Finset.univ_nonempty]
+
+example : adaptivePrefixPotential (fun _ => 0) 0 2 0 = 1 := by decide +kernel
+
+-- A two-leaf tree has three nodes and a verifier path of length one.
+private def targets (k : ℕ) := min 3 (2 * k + 1)
+
+example : adaptivePrefixCost targets 1 (twoReads false) 2 0 ∅ = 3 := by
+  let : Fintype (Fin 8) := Fintype.ofFinite _
+  simp [targets, twoReads, adaptivePrefixCost, PFunctor.FreeM.wpFold_bind,
+    PFunctor.FreeM.wpFold_lift, adaptivePrefixStep, Finset.sup_const Finset.univ_nonempty]
+
+example : adaptivePrefixCost targets 1 (twoReads true) 2 0 ∅ = 4 := by
+  let : Fintype (Fin 8) := Fintype.ofFinite _
+  simp [targets, twoReads, adaptivePrefixCost, PFunctor.FreeM.wpFold_bind,
+    PFunctor.FreeM.wpFold_lift, adaptivePrefixStep, Finset.sup_const Finset.univ_nonempty]
+
+example : adaptivePrefixPotential targets 1 2 0 = 6 := by decide +kernel
+
+open OracleComp.RandomizedPrefix
+
+-- A zero hash budget still admits private draws.
+example : IsQueryBoundP (liftM ((Spec Bool (Fin 8)).query (.inl 1)) >>=
+    fun _ => pure () : Program Bool (Fin 8) Unit) (·.isRight) 0 := by
+  rw [isQueryBoundP_query_bind_iff]
+  exact ⟨by simp, fun _ => isQueryBoundP_pure ..⟩
 
 end VCVioTest.AdaptiveMeasure

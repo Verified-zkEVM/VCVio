@@ -47,6 +47,8 @@ caller updates on hits and misses. `QueryImpl.withCachingTraceAppend` (in
 
 * `QueryImpl.withCaching_run_some`, `QueryImpl.withCaching_run_none`: one step of
   `so.withCaching` on a cache hit and on a cache miss.
+* `QueryImpl.withCaching_run_of_mem_support`: after a step on `t`, a second step on `t` is
+  answered from the cache and returns the same answer and cache.
 * `QueryImpl.withCaching_run_eq_cacheQuery`: every possible outcome of one step records its
   answer at the queried input and leaves every other cache entry unchanged.
 * `cachingOracle.simulateQ_run_simulateQ`: answering the misses of `cachingOracle` with a handler
@@ -267,6 +269,14 @@ lemma withCaching_run_caches [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m
     obtain ⟨v, _, rfl⟩ := hz
     exact QueryCache.cacheQuery_self cache₀ t v
 
+/-- A second `withCaching` step on `t` is answered from the cache: from the final cache of any
+possible outcome `z` of a step on `t`, a step on `t` returns `z` without calling `so`. -/
+lemma withCaching_run_of_mem_support [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
+    (so : QueryImpl spec m) {t : spec.Domain} {cache₀ : QueryCache spec}
+    {z : spec.Range t × QueryCache spec} (hz : z ∈ support ((so.withCaching t).run cache₀)) :
+    (so.withCaching t).run z.2 = pure z :=
+  withCaching_run_some so (withCaching_run_caches so t cache₀ z hz)
+
 /-- Every possible outcome of a `withCaching` step on `t` records its answer at `t` and leaves
 every other entry of the cache unchanged. -/
 lemma withCaching_run_eq_cacheQuery [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
@@ -429,10 +439,10 @@ lemma isTotalQueryBound_run_withCaching
   cases hcache : cache t with
   | none =>
       rw [withCaching_run_none _ hcache]
-      exact (OracleComp.isQueryBound_map_iff _ _ _ _ _).mpr h
+      exact (OracleComp.isTotalQueryBound_map_iff _ _ _).mpr h
   | some u =>
       rw [withCaching_run_some _ hcache]
-      trivial
+      exact OracleComp.isTotalQueryBound_pure _ _
 
 lemma isPerIndexQueryBound_run_withCaching
     (so : QueryImpl spec (OracleComp spec)) (t : spec.Domain) {qb : ι → ℕ}
@@ -444,7 +454,7 @@ lemma isPerIndexQueryBound_run_withCaching
       exact (OracleComp.isPerIndexQueryBound_map_iff _ _ _).mpr h
   | some u =>
       rw [withCaching_run_some _ hcache]
-      trivial
+      exact OracleComp.isPerIndexQueryBound_pure _ _
 
 end QueryBound
 
@@ -568,7 +578,7 @@ theorem isTotalQueryBound_run_simulateQ {ι₀ : Type} [DecidableEq ι₀]
     (h : OracleComp.IsTotalQueryBound oa n) (cache : spec₀.QueryCache) :
     OracleComp.IsTotalQueryBound ((simulateQ spec₀.cachingOracle oa).run cache) n :=
   OracleComp.IsTotalQueryBound.simulateQ_run_withCaching (QueryImpl.id' spec₀) h
-    (fun t => (OracleComp.isQueryBound_query_iff t 1 _ _).mpr Nat.one_pos) cache
+    (fun t => (OracleComp.isTotalQueryBound_query_iff t 1).mpr Nat.one_pos) cache
 
 /-- If `oa` makes at most `n` queries satisfying `p`, then
 `(simulateQ spec₀.cachingOracle oa).run cache` makes at most `n` queries satisfying `p`. -/

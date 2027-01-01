@@ -14,8 +14,14 @@ A zero charge allows calls. For a restriction on requests use `p.CallsIn` or
 
 * `IsQueryBoundP` specializes the prefix bound to an indicator. Use
   `isQueryBoundP_query_bind_iff` for a step and `isQueryBoundP_pure` for a return.
-  `isTotalQueryBound_iff_isChargeBound` and `isPerIndexQueryBound_iff_isChargeBound` expose
-  unit and coordinate charges. Use the step rules instead of projecting fields of a proof.
+  `IsTotalQueryBound` uses the constant unit charge. `IsPerIndexQueryBound` uses
+  `QueryCount.single`. Their `_pure`, `_query_iff`, `_query_bind_iff` and `_map_iff` lemmas handle
+  returns, single queries, steps and projections, and a bare `simp` or `grind` uses them. For
+  example, `rw [isTotalQueryBound_query_bind_iff] at h` gives a positive remaining budget and a
+  bound on each continuation.
+* `countingOracle.mem_support_simulate_zero_iff_path` gives one completed path witnessing both the
+  output and all recorded counts. Prefix bounds imply bounds on every such path. The
+  converse needs inhabited replies, since an unanswered call has no completed path.
 * `PFunctor.FreeM.isChargeBound_prod_iff` and `isChargeBound_pi_iff` split a budget.
   Combine proofs with `.add`, `.nsmul` or, importing `PolyFun.PFunctor.Handler.Demand`,
   `.price`. Overlapping predicates charge both coordinates. See
@@ -73,12 +79,49 @@ boundary. The suffix starts with all entries added by the prefix.
 multi-checkpoint Merkle recurrences. Both identities hold for each run, even
 when later queries depend on earlier replies.
 
+For an actual program and starting cache, `adaptivePrefixCost` folds over the prefix.
+A hit follows the stored reply. A miss pays the current cache size and takes the maximum
+over replies with the new cell filled. Thus two reads of one key from an empty cache can
+cost zero collision pairs even when the uniform potential allows one.
+`measure_adaptivePrefixRunFrom_le_cost` bounds the event using this fold.
+`adaptivePrefixCost_le` applies PolyFun's `wpFold_const_le` to recover the uniform potential.
+
 `measure_adaptivePrefixRunFrom_le` proves this bound for any lawful measure semantics with
 uniform query measures and a measurable terminal event. Its proof uses a bad-event decomposition
 of a Lebesgue integral. `prEvent_adaptivePrefixRunFrom_le` reads it for `Pr{…}` events under
 uniform oracle answer measures. The online-target counterpart is
 `MerkleTreeMultiExtractability.measure_onlineAdaptivePrefixRunFrom_logged_le`; its target set
 is evaluated on the pre-query log.
+
+For the probability bound at a particular cache, use
+`prEvent_adaptivePrefixRunFrom_le_cost`. In the Merkle game,
+`extractability_rom_bound_of_commitCost` takes its numerator from the actual
+commitment program. The uniform bound then follows by applying `adaptivePrefixCost_le`.
+
+### Private draws between hash calls
+
+`OracleComp.RandomizedPrefix.Program D Y X` lets the program draw from
+`unifSpec` between requests to a shared random function from `D` to `Y`.
+Use `IsQueryBoundP p (·.isRight) q` for the hash budget. Every hash call
+spends one unit, including a cache hit. A private draw spends none.
+`run_logged` identifies the accumulated history with the ordered log from
+`randomOracleLoggedRun`, including duplicates.
+
+`bounds_logged` uses PolyFun's `wpFold_rel` to compare execution, accounting
+and a numerical bound on the same prefix. The cost fold averages private draws,
+follows a hit and charges a fresh call before taking the supremum over replies.
+Its terminal condition can charge the honest verifier separately.
+`exists_deterministic` selects a hash-only program for one starting cache, log,
+continuation and event. It preserves the budget and restricts the support while
+upper-bounding that event. The selected program may depend on the event.
+
+`MerkleTreeMultiExtractability.MoveAdversary` freezes all the roots returned
+by a move at the same log. A move can emit no roots or stop early.
+`Bounded` bounds the actual nodes, checkpoints and verifier work of each
+supported output. `rom_bound_closed` uses those bounds and one adversarial
+hash budget through opening. For stateful auxiliary calls, bound
+`AuxiliaryAdversary.inline` after expansion. See `Examples/MerkleCheckpoints.lean`
+for a draw after a frozen root and an auxiliary call that reads one key twice.
 
 `OracleComp.runWithLoggedOracle impl oa` runs a program over `spec + spec'` and logs only the
 queries to `spec'`. `LoggingOracle/Run.lean` gives its equations on `pure`, `bind`, `map`, single
@@ -149,6 +192,29 @@ agree on `P`, `QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatis
 same results, and so does
 `OracleSpec.fst_map_run_simulateQ_romImpl_eq_of_allQueriesSatisfy` in the random oracle model.
 
+A `QuerySeed` supplies answers in the sense of `PFunctor.Supply`. The program equality
+`seededOracle.run_simulateQ_seededOracle` identifies the entire stateful result with
+`runOr`, including the unused answers. Project with `run'_simulateQ_seededOracle` for the
+output alone. On exhaustion the oracle makes a fresh query. For a nonempty prefix
+`simp` uses `QuerySeed.pop_prependValues_cons` to keep its tail.
+For countable answers, `evalDist_sample_bind_run'_seededOracle`
+identifies eager sampling of a list of positions with answering on demand.
+`sq_prEvent_le_prEvent_seeded_pair` applies the two-run bound to a cut supply.
+
+## Transferring a bound between clients
+
+Import `VCVio.OracleComp.QueryTracking.QueryBound.Scripted` for clients whose left summand
+draws private replies and whose right summand is public. A row gives a reply at every public
+input. `scriptedRun` consumes one row per public call, even at a repeated input. Private
+requests use their sampler and leave the rows intact. An empty script uses the fallback.
+
+Compare the joint law of the output, accumulated charge and remaining rows for every finite
+script. The clients can have different private interfaces and different charges.
+`isChargeBound_of_scriptedRun_eq` transfers a prefix budget when the receiving client's private
+samplers have full support. With a zero-weight reply, use
+`isChargeBoundUnder_of_scriptedRun_eq` to bound the branches the private samplers can reach.
+An output law alone loses the cost of a request whose reply the client discards.
+
 ## Universes
 
 `IsChargeBound` and `WorstCaseCostBound` take the query index, the responses, the program result and
@@ -183,6 +249,7 @@ queries in a `QueryCount ι` keep the index in the response universe. See the
 | `VCVio/OracleComp/QueryTracking/DeterminedCost.lean` | Deterministic executions and singleton-response complete-path costs |
 | `VCVio/OracleComp/QueryTracking/RunLog.lean` | The query log of a run with fixed answers |
 | `VCVio/OracleComp/QueryTracking/MeasuredProgram.lean` | PolyFun's measured programs as oracle computations: `queryImpl`, `withAddCost` runs and `WorstCaseCostBound` |
+| `VCVio/OracleComp/QueryTracking/RandomizedPrefix.lean` | Logged bounds for private draws interleaved with hash calls |
 | `VCVio/OracleComp/QueryTracking/AdaptivePrefix.lean` | Shared-ROM stopping-time bounds for an adaptive prefix followed by a transcript-dependent suffix |
 | `VCVio/CryptoFoundations/SignatureAlg/CountedExperiment/Meter.lean` | Passive query meters on counted signing experiments, under any stateful handler. When the policy is phase-independent and does not charge signing attempts, the meter adds the full recorded cost. Otherwise it adds the image of that cost under an additive projection that is phase-independent on ambient queries and zero on attempt charges. An `IsQueryBoundP` cap on the plain experiment bounds a projection to `ℕ`. That projection charges at most one for each query satisfying the cap's predicate and nothing for any other |
 | `ToMathlib/Control/WriterT.lean` | Pathwise and output-indexed cost predicates for `AddWriterT` |
@@ -269,6 +336,88 @@ client without private randomness.
 `OracleComp.IsPotentialStep.passthrough_add` carries a potential argument for a stateful handler
 to the handler that also forwards uniform draws.
 
+The polynomial `occupiedPolynomialFrom p c` gives the distribution of new reads.
+It counts `newQueryKeys c` on paths of the logged run. The path type is finite
+even for byte strings, and the starting cache and return type may be infinite.
+The first derivative at one is the unit-price expected new-key charge.
+From the empty cache, `prEvent_romImpl_collision_le_hasseDeriv_of_card` divides
+the second Hasse derivative at one by the lower bound on reply counts.
+For finite tables, `occupiedPolynomial_eq_countWith` gives the same polynomial
+by weighting final caches with their probabilities.
+
+Use `occupiedPolynomialFrom p c` to count the new cells populated by `p` from
+cache `c`. A return contributes one. A hit uses the stored reply, while a miss
+contributes a factor of `X` when all replies give the same continuation polynomial
+in the updated cache. A test on a private draw gives a weighted sum of the two branches
+by `occupiedPolynomialFrom_branch`.
+
+At a bind, use `coeff_occupiedPolynomialFrom_bind` for an arbitrary continuation.
+If the suffix has a common polynomial **from the cache it receives** at every
+reachable prefix result, use `occupiedPolynomialFrom_bind_of_constant` to multiply.
+Then `hasseDeriv_two_occupiedPolynomialFrom_bind_of_constant` adds the expected
+pairs within each phase and the product of their mean increments. In the
+[three-call example](../../VCVioTest/OccupiedPolynomial.lean) the first phase
+reads one cell and the second reads both. The cost polynomial is `X²`.
+A private coin choosing this program or no reads gives `(1 + X²) / 2` and
+a collision bound of one sixteenth for eight replies.
+
+### Correlated phases
+
+`phaseCounts p f` records the distinct increments before and after the cache
+handoff. `PhaseCounts.joint` uses a separate variable for each phase.
+`phaseCounts_diagonal` recovers the one-variable polynomial. In
+`PhaseCounts.pairs` the mixed derivative gives the expected product of the
+increments. For example, the [shared read](../../VCVioTest/PhasePolynomial.lean)
+makes the costs (1,0) or (2,1) with equal probability. The expected product
+is 1, while the product of the means is 3/4.
+
+In Merkle multi-extractability, `Adversary.prefixCounts` splits the actual
+`prefixProgram` between the commitment rounds and terminal production of the
+opening claims. `prefix_collision_le` bounds collisions in the adversarial
+prefix only. Honest verification is outside this count.
+
+### Computing the coefficients of a small program
+
+With executable samplers, `occupiedLawFrom p c` gives a rational distribution with
+finite support even when the initial cache has infinitely many entries. Count
+distinct queried keys absent from `c`. The raw array may repeat a count, so use
+`(occupiedLawFrom p c).prob n` for its total weight.
+Use `occupiedMomentFrom` for the binomial moments
+and `occupiedTailRatFrom p c q` for the probability of **more than** `q` distinct
+new reads. The proofs identify these quantities with the Hasse derivatives at
+one and the sum of coefficients above the budget.
+
+For a finite key type, `occupiedCoeffsFrom p c` runs
+the lazy random oracle from cache `c` and enumerates its remaining uniform draws
+with `FinRatPMF.finRatImpl`. The list starts at degree zero and includes every
+degree through the size of the key type. Use `occupiedPolynomialFrom_eq_ofCoeffList`
+to recover the polynomial. For large programs, use the symbolic laws above.
+Enumerating the branches can take exponential time.
+
+In the [stopping example](../../VCVioTest/OccupiedPolynomial.lean), the reader
+skips the third key if the first two replies match. With eight possible replies,
+`occupiedCoeffsFrom stopAtMatch ∅` gives `[0, 0, 1 / 8, 7 / 8]`. The expected
+number of pairs falls from 3 to 11/4. The proof of the collision bound is one line.
+
+```lean
+  prEvent_romImpl_collision_le_of_occupiedMoment stopAtMatch 11 32 (by decide +kernel)
+```
+
+A separate check of the final caches gives collision probability 11/32 for both
+readers. Stopping makes the bound exact because the skipped read would occur
+only after a collision.
+
+### Exact collision probabilities
+
+For one common finite reply type, `prEvent_romImpl_collision_eq_stopped`
+uses the second Hasse derivative of `stoppedPolynomial`. The log scan includes
+the first colliding address, then ignores subsequent reads. The client itself
+can keep running. For the [reader that always queries three keys](../../VCVioTest/OccupiedPolynomial.lean),
+the ordinary pair count is 3 and the stopped expectation is 11/4. Dividing by
+eight gives the exact probability 11/32.
+Use `prEvent_romImpl_collision_eq_of_stoppedMoment` to check this with rational
+arithmetic, even for an infinite address type.
+
 ## Association-list cache representation
 
 `ListCache.lean` supplies `QueryImpl.ListCache.handler` for an executable association-list
@@ -324,6 +473,13 @@ has the same probability under both tables, for any program (`AgreeOnRestriction
 Reading more than `q` keys then has the same probability under both (`overflow`), and this
 probability bounds the total variation distance of every view of the run.
 
+For an occasional extra read, use
+`PRFScheme.prfAdvantage_le_occupiedTail`. It bounds advantage by the sum of
+the ideal coefficients above the restriction budget. Compute this sum by
+`occupiedTailFrom_eq_rat` on small programs. The
+[parity reader](../../VCVioTest/ObservationTail.lean) uses three keys on half
+its runs. Its bound is 1/2 and its actual advantage is 1/4.
+
 To compute with a fixed table, use the head-step equations in
 [`RandomOracle/TableProjection.lean`](../../VCVio/OracleComp/QueryTracking/RandomOracle/TableProjection.lean).
 `fst_map_fixedTableLoggedRun` drops the final cache, and `fst_fst_map_fixedTableLoggedRun` drops the
@@ -347,6 +503,26 @@ give the same bound for adaptive programs. In
 [`VCVioTest/BoundedObservation.lean`](../../VCVioTest/BoundedObservation.lean) every fixed pair of
 cells has total variation distance at most `1/4` from uniform, and a program that chooses its second
 cell from the first answer reaches `1/2`.
+
+### Sharing physical replies
+
+`OracleComp.RandomOracleRouting.sharedLens` sends logical request `a` to
+`address a` and extracts `field a` from the reply. To check a layout, consider all
+projections **together** at each physical address.
+`OracleComp.RandomOracleRouting.balanced_iff_agreeOnRestrictions` proves that the
+per-address permutation test is necessary and sufficient under finite uniform sampling.
+`OracleComp.RandomOracleRouting.Balanced.evalDistEq_run'_shared` then compares the
+client outputs under the two lazy oracles, each started with an empty cache.
+The physical and logical logs can differ.
+
+For small finite tables, rewrite by
+`OracleComp.RandomOracleRouting.balanced_iff_card_filter_eq` and use `decide`.
+This counts how many physical replies realize each assignment at each address.
+Two names for a single bit pass the test at one key and fail at two.
+The same projection at separate addresses passes at two keys.
+As a third example, a pair of bits and their parity
+can serve any two distinct logical reads from one cell. All three reads reveal the parity
+constraint.
 
 ## Input Routing and Domain Separation
 

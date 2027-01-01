@@ -85,8 +85,7 @@ theorem simulateQ_swapRight {m : Type → Type} [Monad m] [LawfulMonad m]
     simulateQ ((ha + hc) + hb) p.swapRight = simulateQ ((ha + hb) + hc) p := by
   apply QueryImpl.simulateQ_simulateQ_eq_of_apply
   intro q
-  rcases q with (q | q) | q <;>
-    simp [QueryImpl.swapRight_apply]
+  rcases q with (q | q) | q <;> simp [QueryImpl.swapRight_apply]
 
 /-- Embed a computation without querying the additional middle oracle. -/
 @[expose] def insertMiddle (p : OracleComp (a + b) α) : OracleComp ((a + c) + b) α :=

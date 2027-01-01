@@ -212,17 +212,17 @@ theorem eRelWP_bind_le
   have hS : S.Countable :=
     ((PFunctor.FreeM.support_finite oa).prod (PFunctor.FreeM.support_finite ob)).countable
   have hcS : ∀ᵐ z ∂c.joint, z ∈ S := ae_mem_support_prod c
-  have hne (z : S) : Nonempty (Measure.Coupling 𝒟[fa z.1.1] 𝒟[fb z.1.2]) := by
-    have : IsProbabilityMeasure 𝒟[fa z.1.1] := ⟨evalDist_apply_univ_eq_one _⟩
-    have : IsProbabilityMeasure 𝒟[fb z.1.2] := ⟨evalDist_apply_univ_eq_one _⟩
+  have hne (z : S) : Nonempty (Measure.Coupling 𝒟[fa z.val.1] 𝒟[fb z.val.2]) := by
+    have : IsProbabilityMeasure 𝒟[fa z.val.1] := ⟨evalDist_apply_univ_eq_one _⟩
+    have : IsProbabilityMeasure 𝒟[fb z.val.2] := ⟨evalDist_apply_univ_eq_one _⟩
     exact ⟨Measure.Coupling.prod _ _⟩
   change ∫⁻ z, eRelWP (fa z.1) (fb z.2) post ∂c.joint ≤ _
   rw [lintegral_eq_tsum_of_ae_mem_countable hS hcS]
-  calc ∑' z : S, eRelWP (fa z.1.1) (fb z.1.2) post * c.joint {(z : α × β)}
-      = ∑' z : S, ⨆ d : Measure.Coupling 𝒟[fa z.1.1] 𝒟[fb z.1.2],
+  calc ∑' z : S, eRelWP (fa z.val.1) (fb z.val.2) post * c.joint {(z : α × β)}
+      = ∑' z : S, ⨆ d : Measure.Coupling 𝒟[fa z.val.1] 𝒟[fb z.val.2],
           (∫⁻ w, post w.1 w.2 ∂d.joint) * c.joint {(z : α × β)} :=
         tsum_congr fun z => ENNReal.iSup_mul ..
-    _ ≤ ⨆ D : ∀ z : S, Measure.Coupling 𝒟[fa z.1.1] 𝒟[fb z.1.2],
+    _ ≤ ⨆ D : ∀ z : S, Measure.Coupling 𝒟[fa z.val.1] 𝒟[fb z.val.2],
           ∑' z : S, (∫⁻ w, post w.1 w.2 ∂(D z).joint) * c.joint {(z : α × β)} :=
         ENNReal_tsum_iSup_le _
     _ ≤ eRelWP (oa >>= fa) (ob >>= fb) post := iSup_le fun D => ?_
@@ -243,7 +243,7 @@ theorem eRelWP_bind_le
   refine le_trans (le_of_eq ?_) (le_eRelWP_of_isCoupling post C)
   change _ = ∫⁻ w, post w.1 w.2 ∂(c.joint.bind j)
   rw [Measure.lintegral_bind hj hpost, lintegral_eq_tsum_of_ae_mem_countable hS hcS]
-  exact tsum_congr fun z => by simp only [j, dite_eq_left z.2]
+  exact tsum_congr fun z => by simp only [j, dite_eq_left z.property]
 
 /-- A quantitative cut for bind. The prefix must meet the lower bound for `cut`, and for
 each pair of prefix outputs the continuations must meet the bound specified by `cut`. -/
@@ -377,8 +377,8 @@ private theorem lintegral_coupling_pure_left (a : α) (y : OracleComp spec₂ β
     _ = ∫⁻ b, post a b ∂c.joint.map Prod.snd :=
         (lintegral_map Measurable.of_discrete measurable_snd).symm
     _ = wp y (post a) := by
-        rw [show c.joint.map Prod.snd = 𝒟[y] from c.isCoupling.snd_eq,
-          wp_eq_lintegral y (post a) Measurable.of_discrete]
+        rw [show c.joint.map Prod.snd = 𝒟[y] from c.isCoupling.snd_eq]
+        exact (wp_eq_lintegral y (post a) Measurable.of_discrete _).symm
 
 /-- A pure first computation collapses the coupled expectation to the unary expectation of the
 second computation. -/
@@ -500,7 +500,7 @@ theorem eRelWP_uniformSample_bij_ge
   have hgraph : Measurable fun a : α => (a, f a) := Measurable.of_discrete
   refine le_trans (le_of_eq ?_)
     (le_eRelWP_of_isCoupling post ⟨_, isCoupling_uniformSample_graph hf⟩)
-  rw [wp_eq_lintegral _ _ Measurable.of_discrete]
+  refine (wp_eq_lintegral _ _ Measurable.of_discrete _).trans ?_
   change _ = ∫⁻ z, post z.1 z.2 ∂(𝒟[($ᵗ α : ProbComp α)].map fun a => (a, f a))
   rw [lintegral_map (measurable_of_countable fun z : α × α => post z.1 z.2) hgraph]
 
@@ -538,7 +538,7 @@ theorem eRelWP_query_bij_ge (t : spec₁.Domain)
   have hgraph : Measurable fun a : spec₁.Range t => (a, f a) := Measurable.of_discrete
   refine le_trans (le_of_eq ?_)
     (le_eRelWP_of_isCoupling post ⟨_, isCoupling_query_graph t hf⟩)
-  rw [wp_eq_lintegral _ _ Measurable.of_discrete]
+  refine (wp_eq_lintegral _ _ Measurable.of_discrete _).trans ?_
   change _ = ∫⁻ z, post z.1 z.2 ∂(𝒟[(liftM (query t) : OracleComp spec₁ (spec₁.Range t))].map
     fun a => (a, f a))
   rw [lintegral_map (measurable_of_countable fun z : spec₁.Range t × spec₁.Range t =>

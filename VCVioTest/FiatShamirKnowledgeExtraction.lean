@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.CryptoFoundations.FiatShamir.Sigma.ExtractionCost
+public import VCVio.CryptoFoundations.FiatShamir.Sigma.LoggedExtraction
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.ReprogramExtraction
 meta import VCVio.CryptoFoundations.FiatShamir.Sigma.ReprogramExtraction
 
@@ -114,6 +114,53 @@ example :
   simpa only [Nat.cast_zero] using knowledgeExtractor_success protocol relation Unit
     (by intro x pc c₁ c₂ p₁ p₂ hne hv₁ hv₂ w hw; rfl)
     noQuery () () 0 noQuery_bound
+
+/-! ## Replaying the managed oracle from a log -/
+
+example : IsQueryBoundP
+    (loggedNmaForkExtract protocol relation Unit
+      (proverWithFinalQuery protocol relation Unit adaptive ()) 1 ()) (· = .inr ()) 4 :=
+  loggedKnowledgeExtractor_challenge_bound protocol relation Unit adaptive () () 1 adaptive_bound
+
+example : loggedKnowledgeExtractor protocol relation Unit noQuery () 0 =
+    knowledgeExtractor protocol relation Unit noQuery () 0 :=
+  loggedKnowledgeExtractor_eq_knowledgeExtractor protocol relation Unit noQuery () 0
+
+attribute [local implicit_reducible] nmaForkBudget
+
+/-- Script the live challenges and inspect both projected leaves and any unused answers. -/
+private noncomputable def runLogged (xs : List Bool) :=
+  let x := Fork.runTrace protocol relation Unit
+    (proverWithFinalQuery protocol relation Unit adaptive ()) ()
+  let s : (Fork.wrappedSpec Bool).toPFunctor.Supply := fun
+    | .inl _ => []
+    | .inr () => xs
+  (PFunctor.Supply.run (loggedFork (extractionView Unit 1 <$> x)
+    (nmaForkBudget 1) (.inr ()) ExtractionView.selected) s).map fun r =>
+    (r.1.map fun (a, b) => (a.selected, b.selected, a.target, b.target, a.challenge, b.challenge),
+     r.2 (.inr ()))
+
+-- A fresh final query selects the second miss. Replay consumes no live answer for the first.
+example : runLogged [true, false, true] =
+    some (some (some 1, some 1, ((), true), ((), true), some false, some true), []) := by
+  simp only [runLogged, loggedFork_eq_forkByTrace]
+  rfl
+
+-- A cache hit selects the first miss. On replay the changed commitment needs another query.
+example : runLogged [false, true] = none := by
+  simp only [runLogged, loggedFork_eq_forkByTrace]
+  rfl
+
+example : runLogged [false, true, false] = some (none, []) := by
+  simp only [runLogged, loggedFork_eq_forkByTrace]
+  rfl
+
+-- The collision path also runs the second prover to completion.
+example : runLogged [false, false, true] = some (none, [true]) := by
+  simp only [runLogged, loggedFork_eq_forkByTrace]
+  rfl
+
+/-! ## Reprogramming -/
 
 /-- The outcomes of the reprogramming search, in the order of its coins: the commitment and the
 transcripts found, and the number of prover runs. -/

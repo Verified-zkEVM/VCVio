@@ -56,7 +56,6 @@ public section
 
 open OracleSpec
 
-
 open scoped OracleSpec.PrimitiveQuery
 
 namespace OracleQuery

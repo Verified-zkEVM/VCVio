@@ -41,8 +41,15 @@ lower-priority fallback. The interpretation uses core `Std.WP.WP.wp` directly, a
 Under `open scoped OracleComp.Lower`, `OracleComp.ProgramLogic.wp_eq_wpFold` computes the
 same expectation one call at a time, integrating each continuation under the configured answer
 measure. It applies to an arbitrary postcondition and needs no measurable space on results.
-The uniform-draw and constant-postcondition equations accept any empty exception postcondition,
-including the unit value that core normalization leaves in verification conditions.
+The equations in `Unary/HoareTriple.lean`, `Unary/SimulateQ.lean` and `Unary/WP/LowerSpecs.lean`
+compute `Std.WP.wp oa post epost` for any `epost : EStack⟨⟩`. They still match after `simp`
+changes `Lean.Order.bot` to `PUnit.unit`.
+
+On a goal written with the `OracleComp.ProgramLogic.wp` abbreviation, use
+`simp only [wp_bind]` or the equation as a term, such as `(wp_bind oa ob post _).trans_le h`.
+For `rw` or `grw`, unfold the abbreviation first. These tactics look for the head symbol
+`Std.WP.WP.wp`, which `simp only [wp_bind]` already leaves in the goal.
+
 `OracleComp.Lower.instWP_eq_expectationWPMonad` identifies this scoped interpretation with
 PolyFun's free-program expectation reading. The default query rule integrates the exact
 postcondition, while `OracleComp.Lower.Pointwise` lets `vcgen` descend through each answer.
@@ -232,14 +239,19 @@ only when it mentions `simulateQ`.
    would: it introduces the output, named after the program's bound variable, and its support
    hypothesis, inaccessible; splits the result of an `OptionT` or `ExceptT` program by its
    constructors; and runs `vcgen` again. A specification passed as an argument, such as
-   `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The finish
-   closes the conditions it can. When the first call in a bind has a head and arity in the simp
-   index, `pvcgen` tries the finishing `simp` first. Primitive queries still go to core.
-   An equation about a one-message protocol run can require an instance on a reducible
-   protocol specification that `vcgen` would unfold.
-   On other support goals it tries this simplification only if the support route leaves
-   conditions. If both attempts fail the conditions remain. A simplification success replays
-   with `pvcgen compute`. Explicit `pvcgen support` runs the support route alone.
+   `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The code
+   after a conditional is proved once (`vcgen +jp`), under the disjunction of the branches that
+   reach it: `n` conditionals in sequence leave one condition with `n` disjunctions, not `2ⁿ`
+   conditions. Core `vcgen` shares that code only for a precondition `⊤`, which every support goal
+   has and a probability goal does not, so the other routes still step each branch to the end. The
+   finish closes the conditions it can, and `grind` those that remain: it splits the disjunctions
+   as it needs them, and instantiates hypotheses about the support of a sub-program.
+   When the first call in a bind has a head and arity in the simp index, `pvcgen` tries the
+   finishing `simp` before all of this. Primitive queries still go to core. An equation about a
+   one-message protocol run can require an instance on a reducible protocol specification that
+   `vcgen` would unfold. On other support goals it tries this simplification only if the support
+   route leaves conditions. If both attempts fail, the conditions remain. A simplification success
+   replays with `pvcgen compute`. Explicit `pvcgen support` runs the support route alone.
 2. `triple`: core `vcgen` with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`, on the goal as
    stated. Core steps binds, conditionals, matchers and transformer layers, and uses the triples
    in the local context as rules. A `List.foldlM` loop without an invariant tries the goal's
@@ -955,7 +967,7 @@ stage degrade gracefully.
 
 ### Core WP and the symbolic rewriter boundary
 
-Lean v4.36 provides lattice-generic `Std.WP.WPMonad`, `Triple`, transformer
+Lean v4.37 provides lattice-generic `Std.WP.WPMonad`, `Triple`, transformer
 instances, and `vcgen`. The unary carriers in `Unary/WP/` consume these directly:
 
 - `open scoped OracleComp.Lower` selects expectation in `ℝ≥0∞` for `OracleComp spec`

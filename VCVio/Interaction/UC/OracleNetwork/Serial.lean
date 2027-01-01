@@ -49,7 +49,8 @@ theorem map_serialObservation (impl : QueryImpl spec (StateT S m))
     (service : S) :
     (fun out => (out.1.1, out.2)) <$> serialObservation impl.toHandler n program service =
       (fun out => (some out.1, out.2)) <$> (simulateQ impl program).run service := by
-  rw [serialObservation_eq_loggedRun impl.toHandler n program hbound service,
+  rw [serialObservation_eq_loggedRun impl.toHandler n program
+      ((OracleComp.isTotalQueryBound_iff_isRollBound _ _).mp hbound) service,
     ← map_loggedRun impl () program service]
   simp only [Functor.map_map]
 

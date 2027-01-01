@@ -369,7 +369,11 @@ time, so a failed root can be retried independently.
 
 `HashSig` and `Examples` import the SHAKE-128s proofs, and a standard hosted runner has not
 completed their replay. A manual run with `replay_shake128s=true` adds both jobs. A failure
-in either job does not fail the run.
+in either job does not fail the run. On a manual run of the
+[VCVioFrontier workflow](.github/workflows/frontier.yml), set `replay_frontier=true` to
+replay the production root on its own toolchain.
+These optional replays record elapsed seconds, peak resident memory in KiB and exit status
+in the job summary.
 
 `uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py` enforces one rule over every Lean source the
 repository tracks or would track — tracked files plus untracked ones that are not ignored, the
@@ -466,7 +470,7 @@ with the occurrences of each in the current tree.
 After adding new `.lean` files: `./scripts/update-lib.sh` (CI's `scripts/check-imports.sh`
 fails when a regenerated umbrella would differ from the committed one).
 
-Lean toolchain and Mathlib must stay in sync (both currently `v4.36.0`); the bump procedure
+Lean toolchain and Mathlib must stay in sync (both currently `v4.37.0`); the bump procedure
 is in `CONTRIBUTING.md`. Mathlib's file-length linter is enabled at 1500 lines. Split
 files by responsibility before crossing that limit; retain an import façade when an existing
 module path forms part of the public API.

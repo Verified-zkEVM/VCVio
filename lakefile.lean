@@ -77,7 +77,7 @@ requirement authoritative over their inherited pins and makes
 -/
 require PolyFun from git
   "https://github.com/Verified-zkEVM/PolyFun" @
-  "3004f89bb4682631965929f1669e3ed772aabcf3"
+  "e257e755c55ed4b9bdd9ee9fe8455960c79744af"
 
 /-
 The Mathlib-only quantum foundation (matrix maps, instruments, registers,
@@ -85,9 +85,9 @@ observation, pure states and oracle unitaries), shared with CatCrypt-core.
 -/
 require QuantumFoundations from git
   "https://github.com/lean-crypto-foundations/QuantumFoundations" @
-  "5ecbeec205ce3e9e4a5b7cb900c181884856ba19"
+  "30465c1778273a4f1786dbed05f07006a2ad2a1c"
 
-require "leanprover-community" / "mathlib" @ git "v4.36.0"
+require "leanprover-community" / "mathlib" @ git "v4.37.0"
 
 /-- Main library. -/
 @[default_target] lean_lib VCVio
@@ -399,8 +399,8 @@ collide. -/
 lean_lib HashSigTest where
   globs := #[.submodules `HashSigTest]
 
-/-- Pure hash regressions, the leanSeal known-answer tests and the ideal K-PKE round trip at
-ML-KEM-512, without native backends. -/
+/-- Pure hash regressions, the leanSeal known-answer tests, the ideal K-PKE round trip at
+ML-KEM-512 and the pure ML-DSA-44 verification known answers, without native backends. -/
 lean_exe algorithm_tests where
   srcDir := "scripts"
   root := `AlgorithmTests
@@ -552,6 +552,11 @@ lean_exe slhdsa_wots_tests where
 lean_exe slhdsa_wots_integration_tests where
   srcDir := "scripts"
   root := `SLHDSAWotsIntegrationTests
+
+/-- Timings of SHAKE256 and of the SLH-DSA internal algorithms. Not a test. -/
+lean_exe slhdsa_bench where
+  srcDir := "scripts"
+  root := `SLHDSABench
 
 /-- Bounded XMSS construction, address-domain, and selected concrete-profile exercise. -/
 lean_exe slhdsa_xmss_tests where

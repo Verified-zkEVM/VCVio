@@ -76,6 +76,14 @@ def toyAdv : SignatureAlg.UnforgeableAdversary (toySig n) where
     let σ ← (advSpec n).query (.inr false)
     pure (true, σ)
 
+/-- Compiling the reduction with the programmed cache. -/
+def toyManagedNma : SignatureAlg.ManagedRoNmaAdversary (toySig n) :=
+  simulatedNmaAdv (toyIds n) toyHr Bool 1 (toySim n) (toyAdv n)
+
+/-- Compiling the projection that discards the cache. -/
+def toyEufNma : SignatureAlg.EufNmaAdversary (toySig n) :=
+  simulatedEufNmaAdv (toyIds n) toyHr Bool 1 (toySim n) (toyAdv n)
+
 /-! ## The hypotheses of `euf_cma_to_nma` -/
 
 /-- `toySim` is a perfect simulator, so HVZK holds with `ζ_zk = 0`. -/

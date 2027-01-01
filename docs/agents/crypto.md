@@ -62,6 +62,19 @@ period. It takes the scheme's key derivation as an argument. From empty history 
 the single-signer guard `SyncSignatureAlg.AllEpochsFresh` on the request trace
 (`allEpochsFresh_emptyHistory_iff_onePerPeriod`). Synchronized Pointcheval–Sanders (`VCVio/Schemes/SynchronizedPS/`) instantiates it.
 
+### Keyed functions and shared oracles
+
+Use `PRFScheme` for a deterministic function of the secret key and input. The ideal handler
+caches the answer to a repeated input. `PRFScheme.Ambient` also publishes the public part of
+key generation. Its evaluator and adversary see the same sampled table. The ideal candidate
+keeps its own cache. Supply the distribution on tables explicitly.
+
+When both a construction and a primitive are public, use
+[`Indifferentiability.real` and `ideal`](../../VCVio/CryptoFoundations/Indifferentiability.lean).
+The simulator's state persists across requests. Price the simulator's internal calls on the
+ideal side and the construction's on the real side. Pick one runtime for each remaining
+interface, such as `ProbCompRuntime.rom`.
+
 ### Commitment schemes (`CommitmentScheme`)
 
 ```lean
@@ -325,6 +338,16 @@ seeded and context-fork success bounds as `Pr{…}` bounds on the
 replay bound to the managed random-oracle trace, with the measure instances of
 `wrappedSpec` taken as hypotheses so each caller fixes its own discrete answer
 spaces.
+
+[Logged extraction](../../VCVio/CryptoFoundations/FiatShamir/Sigma/LoggedExtraction.lean)
+uses two records for different purposes. The managed oracle's miss log determines
+the selected occurrence. Each leaf retains that index, the target, the response and
+the target's live cache entry. The outer query log supplies every pre-cut answer
+when the prover runs again. `loggedFork_extractionView_success` gives the common
+target and two verified responses to distinct challenges. The projected extractor
+agrees as a program with `knowledgeExtractor`. The same lower bound and the
+`2 * (Q + 1)` bound on fresh challenges follow. This counts oracle calls and
+makes no running-time or memory claim. See [replay](forking.md#what-a-replay-must-retain).
 
 The stateful Fiat–Shamir chain in `FiatShamir/Sigma/Stateful/Chain.lean` classifies each
 logged handler step with the private `ForkStateStep` relation before proving invariants.
