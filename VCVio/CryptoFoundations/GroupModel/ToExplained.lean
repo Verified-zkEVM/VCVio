@@ -26,6 +26,10 @@ of a message is not explained: an adversary may place there anything it computed
 group elements obtained from encoding queries when the data type contains them. Games must
 therefore read the adversary's group outputs only from `groups`.
 
+The encoding oracle preserves `Explains` (`encImpl_tracking_preservesInv`), and forgetting
+representations commutes with a tracking run that has the encoding oracle
+(`run_encImpl_tracking_map_snd`).
+
 ## References
 
 * G. Fuchsbauer, E. Kiltz, J. Loss, *The Algebraic Group Model and its Applications*,
@@ -289,6 +293,51 @@ theorem initial_projection [Zero F] [One F] (xs : Groups G) :
     mapTbl (fun _ => Prod.snd) (trackInputs (F := F) xs) = xs := by
   funext s
   exact List.ext_getElem (by simp [mapTbl, trackInputs]) (by simp [mapTbl, trackInputs])
+
+/-- Encoding queries preserve explanations: they leave the table unchanged. The handler may run in
+any lawful monad whose support is lawful. -/
+theorem encImpl_tracking_preservesInv [CommSemiring F]
+    [∀ s, AddCommMonoid (G s)] [∀ s, Module F (G s)]
+    {m : Type → Type} [Monad m] [LawfulMonad m] [MonadAttach m] [LawfulMonadAttach m]
+    (enc : (s : S) → Coeffs F × G s → E s) («given» : S → List Handle) :
+    QueryImpl.PreservesInv (encImpl (m := m) enc) (Explains (F := F) «given») := by
+  intro q tbl ht z hz
+  simp only [MonadAttach.mem_support] at hz
+  rw [encImpl_apply] at hz
+  obtain rfl := LawfulMonadAttach.eq_of_canReturn_pure hz
+  exact ht
+
+/-- Forgetting representations commutes with a tracking run with the encoding oracle, when the
+game handlers commute with forgetting representations. The tracking run encodes the element of
+each entry. -/
+theorem run_encImpl_tracking_map_snd [CommSemiring F] [DecidableEq S]
+    [∀ s, AddCommMonoid (G s)] [∀ s, Module F (G s)] [∀ s, DecidableEq (G s)]
+    (M : Model F (discreteSig S) G) (enc : (s : S) → G s → E s)
+    {N : Type → Type} [Monad N] [LawfulMonad N] {ι : Type} {Γ : OracleSpec ι}
+    (game₁ : QueryImpl Γ (StateT (Tbl fun s => Coeffs F × G s) N))
+    (game₂ : QueryImpl Γ (StateT (Tbl G) N))
+    (hgame : ∀ t tbl, Prod.map id (mapTbl fun _ => Prod.snd) <$> (game₁ t).run tbl =
+      (game₂ t).run (mapTbl (fun _ => Prod.snd) tbl))
+    {α : Type} (oa : OracleComp (spec F (discreteSig S) + (encSpec E + Γ)) α)
+    (tbl : Tbl fun s => Coeffs F × G s) :
+    Prod.map id (mapTbl fun _ => Prod.snd) <$>
+        GroupModel.run (tracking M) (fun _ => Prod.snd)
+          (encImpl (m := N) (fun s (v : Coeffs F × G s) => enc s v.2) + game₁) oa tbl =
+      GroupModel.run M (fun _ => id) (encImpl (m := N) enc + game₂) oa
+        (mapTbl (fun _ => Prod.snd) tbl) := by
+  let φ : (tracking M).Hom M := Model.Hom.snd (free.discrete F S) M
+  have hsnd : (fun s => ⇑(φ.toFun s)) = (fun _ => Prod.snd) :=
+    funext₂ fun _ _ => Model.Hom.snd_apply _ _ _ _
+  have h := run_map φ (fun _ => id)
+    (encImpl (m := N) (fun s (v : Coeffs F × G s) => enc s v.2) + game₁)
+    (encImpl (m := N) enc + game₂) ?_ oa tbl
+  · simpa only [hsnd, Function.comp_def, id_eq] using h
+  · rintro (q | t) tbl'
+    · simp only [QueryImpl.add_apply_inl]
+      exact encImpl_map φ (fun s (v : Coeffs F × G s) => enc s v.2) enc
+        (fun s => funext fun v =>
+          congrArg (enc s) (Model.Hom.snd_apply (free.discrete F S) M s v)) q tbl'
+    · simpa only [QueryImpl.add_apply_inr, hsnd] using hgame t tbl'
 
 /-- Receiving empty lists at every sort leaves the tracking state unchanged. -/
 theorem receive_empty [Zero F] [One F] [DecidableEq S] (st : Tracked F G) :
