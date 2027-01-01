@@ -21,7 +21,8 @@ range in its sort reads as zero (`lookup`), so bounds that count table entries c
 uniform sampling that leaves the table unchanged. `Tbl.Extends` is the prefix order on tables.
 Every group reply extends the table (`impl_extends`), and so does every generic run
 (`runGen_extends`) and every run whose game extends it (`run_extends`); the lookup lemmas say
-which values the order preserves.
+which values the order preserves. `Sig.Hom.lens` renames the queries of a computation along a map
+of signatures, through `OracleComp.mapLens`.
 -/
 
 public section
@@ -140,6 +141,26 @@ abbrev genSpec (F : Type) (σ : Sig S) := spec F σ + unifSpec
     [∀ s, DecidableEq (U s)] (M : Model F σ V) (obs : (s : S) → V s → U s) {α : Type}
     (oa : OracleComp (genSpec F σ) α) (tbl : Tbl V) : ProbComp (α × Tbl V) :=
   run M obs ((QueryImpl.ofLift unifSpec ProbComp).liftTarget (StateT (Tbl V) ProbComp)) oa tbl
+
+/-- Renaming the queries of a computation along a map of signatures `f`, as a lens: a group query
+asks the same operation at the image sort or the image structure map, with the same answer, and a
+query to `Γ` passes through. `oa.mapLens (f.lens F Γ)` is the renamed computation. -/
+@[expose] def Sig.Hom.lens (F : Type) {T : Type} {τ : Sig T} (f : σ.Hom τ) {ι : Type}
+    (Γ : OracleSpec ι) : PFunctor.Lens (spec F σ + Γ).toPFunctor (spec F τ + Γ).toPFunctor :=
+  PFunctor.Lens.sumMap
+    (⟨fun
+      | .add s a b => .add (f.sort s) a b
+      | .smul s c a => .smul (f.sort s) c a
+      | .eq s a b => .eq (f.sort s) a b
+      | .lin o a => .lin (f.lin o) a
+      | .bil o a b => .bil (f.bil o) a b,
+    fun
+      | .add .. => id
+      | .smul .. => id
+      | .eq .. => id
+      | .lin .. => id
+      | .bil .. => id⟩ : PFunctor.Lens (spec F σ).toPFunctor (spec F τ).toPFunctor)
+    (PFunctor.Lens.id Γ.toPFunctor)
 
 end Handler
 

@@ -14,7 +14,8 @@ public import Mathlib.Data.ZMod.Basic
 The discrete program combines inputs and uses an invalid handle. An equality query on equal
 values with different representations checks that equality reads only the value projection, and
 a table with a circular explanation fails `Explains`. Pairing checks exercise the target outer
-product and the target linear part.
+product and the target linear part. A one-group program run at one sort of a pairing model
+computes what it computes in the one-group model.
 -/
 
 public section
@@ -319,5 +320,43 @@ example : evReprT pairing [2] [3] [] (lookup pairingTracked.2 .gₜ 1).1 = 5 := 
 example : evReprT pairing [] [] [5] ((Pi.single 0 1 : Coeffs F), 0) = 5 := by
   rw [evReprT_apply, evRepr_apply]
   simp
+
+/-! ## One-group programs at a sort of a pairing model
+
+A one-group program renamed to the sort `g₂` of the real pairing model returns the outputs and the
+`g₂` table it returns in the one-group model on the `g₂` table (`runGen_mapLens_group`), and the
+tables of `g₁` and `gₜ` stay as they were (`runGen_mapLens_apply_of_notMem_range`). The first
+evaluation fails if the renamed run stops reducing through an ordinary import (`Sig.Hom.lens` and
+`Sig.Hom.discrete` are exposed) or if a renamed query reads another sort's table; the second
+records the one-group values it is compared with. -/
+
+/-- The real pairing model over the field with seven elements, pairing by multiplication. -/
+def mulPairing : Model (ZMod 7) pairingSig (PFam (ZMod 7) (ZMod 7) (ZMod 7)) :=
+  pairingReal (LinearMap.mul (ZMod 7) (ZMod 7))
+
+/-- Initial tables of the real pairing model. -/
+def mulPairingTable : Tbl (PFam (ZMod 7) (ZMod 7) (ZMod 7))
+  | .g₁ => ([5] : List (ZMod 7))
+  | .g₂ => ([1, 2] : List (ZMod 7))
+  | .gₜ => ([4] : List (ZMod 7))
+
+/-- An addition, a scaling and an equality query in one group. -/
+def oneGroupProgram : OracleComp (genSpec (ZMod 7) groupSig) (Handle × Handle × Bool) := do
+  let a ← (genSpec (ZMod 7) groupSig).query (.inl (.add () 0 1))
+  let b ← (genSpec (ZMod 7) groupSig).query (.inl (.smul () 3 a))
+  let e ← (genSpec (ZMod 7) groupSig).query (.inl (.eq () b 1))
+  pure (a, b, e)
+
+example : Prod.map id (fun tbl => (tbl .g₁, tbl .g₂, tbl .gₜ)) <$>
+    runGen mulPairing (fun _ => id)
+      (oneGroupProgram.mapLens
+        ((Sig.Hom.discrete (fun _ => PSort.g₂) pairingSig).lens (ZMod 7) unifSpec))
+      mulPairingTable =
+    pure ((2, 3, true),
+      (([5] : List (ZMod 7)), ([1, 2, 3, 2] : List (ZMod 7)), ([4] : List (ZMod 7)))) := rfl
+
+example : Prod.map id (fun tbl => tbl ()) <$>
+    runGen (Model.group (ZMod 7)) (fun _ => id) oneGroupProgram (fun _ => [1, 2]) =
+    pure ((2, 3, true), [1, 2, 3, 2]) := rfl
 
 end GroupModelTest
