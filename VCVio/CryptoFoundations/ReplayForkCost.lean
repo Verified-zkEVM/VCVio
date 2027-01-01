@@ -12,9 +12,9 @@ public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 /-!
 # Query bounds for the actual replay fork
 
-The first path executes the original program once. A selected occurrence executes only its
-residual a second time. Predicate-targeted query bounds cover both executions, including
-rejected forks, without charging pure cursor operations as oracle calls.
+The first run executes the entire program. If the selected query occurs, the second run
+starts just before that query and shares all earlier answers. Predicate-targeted query
+bounds cover both runs, including rejected forks. Pure cursor operations cost no queries.
 -/
 
 public section
@@ -43,23 +43,27 @@ theorem isQueryBoundP_withPath (main : OracleComp spec α) (N : ℕ) :
     IsQueryBoundP (withPath main) p N ↔ IsQueryBoundP main p N :=
   isQueryBoundP_iff_of_map_eq (PFunctor.FreeM.map_output_withPath main)
 
-private theorem occurrence_residual_bound {main : OracleComp spec α} {target : ι} {n N : ℕ}
-    (occ : Occurrence target main n) (h : IsQueryBoundP main p N) :
-    IsQueryBoundP (OracleComp.queryBind target occ.resume) p N := by
-  induction occ generalizing N with
-  | here next => exact h
-  | stepSame answer tail ih =>
+private theorem residual_bound {main residual : OracleComp spec α} {N : ℕ}
+    (spine : Spine main residual) (h : IsQueryBoundP main p N) :
+    IsQueryBoundP residual p N := by
+  induction spine generalizing N with
+  | root _ => exact h
+  | down answer tail ih =>
     have hh := (queryBind_bound p _ _ N).mp h
     exact (ih (hh.2 answer)).mono (by split <;> omega)
-  | stepOther hne answer tail ih =>
-    have hh := (queryBind_bound p _ _ N).mp h
-    exact (ih (hh.2 answer)).mono (by split <;> omega)
+
+/-- What is left at any cursor uses no more queries than the original program. -/
+theorem isQueryBoundP_cursor_residual {main : OracleComp spec α} {N : ℕ}
+    (cursor : Cursor main) (h : IsQueryBoundP main p N) :
+    IsQueryBoundP (cursor.residual : OracleComp spec α) p N :=
+  residual_bound p cursor.spine h
 
 /-- Completing any retained occurrence uses no more queries than the original program. -/
 theorem isQueryBoundP_occurrence_complete {main : OracleComp spec α} {target : ι} {n N : ℕ}
     (occ : Occurrence target main n) (h : IsQueryBoundP main p N) :
     IsQueryBoundP occ.complete p N := by
-  have hr := occurrence_residual_bound p occ h
+  have hr := isQueryBoundP_cursor_residual p occ.toCursor h
+  change IsQueryBoundP (OracleComp.queryBind target occ.resume) p N at hr
   change IsQueryBoundP (OracleComp.queryBind target _) p N
   rw [queryBind_bound] at hr ⊢
   refine ⟨hr.1, fun answer => ?_⟩
@@ -73,18 +77,15 @@ theorem isQueryBoundP_contextFork [DecidableEq ι] [∀ t, DecidableEq (spec.Ran
     (select : α → Option (Fin (qb target + 1))) (N : ℕ)
     (h : IsQueryBoundP main p N) :
     IsQueryBoundP (contextFork main qb target select) p (N + N) := by
-  unfold contextFork contextForkWitness filterMapLocateAndForkSelected
-    locateAndForkSelected locateAndForkBy
-  simp only [free_map_bound]
+  rw [contextFork_eq_forkBy]
+  rw [free_map_bound]
+  unfold contextForkPaths
   apply isQueryBoundP_bind ((isQueryBoundP_withPath p main N).mpr h)
   intro path _
   cases select (PFunctor.FreeM.output main path) with
   | none => simp
   | some k =>
-    cases hloc : locateAt? target main path k.val with
-    | none => simp [hloc]
-    | some located =>
-      simp only [hloc, free_map_bound, Located.fork_eq_map_complete]
-      exact isQueryBoundP_occurrence_complete p located.occurrence h
+    simp only [free_map_bound, Path.Pointed.rerun]
+    exact (isQueryBoundP_withPath p _ N).mpr (isQueryBoundP_cursor_residual p _ h)
 
 end OracleComp

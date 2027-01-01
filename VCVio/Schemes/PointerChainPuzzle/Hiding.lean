@@ -259,10 +259,9 @@ theorem isQueryBound_privateAdversary
     {Q : ℕ} {b' : ℕ × ℕ} (h : adv.IsQueryBound Q b') (b : Bool) :
     (privateAdversary prf codec encodePuzzle adv b).IsQueryBound Q b' := by
   refine ⟨h.1, fun σ puzzle => ?_⟩
-  have key := IsQueryBound.simulateQ_run_of_step (h.2 σ puzzle) (combine := (· + ·))
-    (mapBudget := id) (stepBudget := fun t _ => onlineStep t)
+  have key := IsOnlineQueryBound.simulateQ_run_of_step (h.2 σ puzzle)
     (impl := privateImpl prf codec encodePuzzle puzzle b)
-    (fun h₁ h₂ => isOnlineQueryBound_bind h₁ h₂) (fun t b s _ => ?_) (fun t b ht => ?_) ∅
+    (fun t s => ?_) ∅
   · simpa [privateAdversary, StateT.run'_eq, IsOnlineQueryBound, isQueryBound_map_iff] using key
   · rcases t with (k | ⟨m₀, m₁⟩) | ts
     · simp only [privateImpl, add_apply_inl, onlineStep_inl]
@@ -275,10 +274,6 @@ theorem isQueryBound_privateAdversary
       · simp only [hm, ↓reduceIte, StateT.run_pure]
         exact isOnlineQueryBound_pure _ _
     · simp [privateImpl]
-  · rcases t with k | ts
-    · simp
-    · simp only [onlineCanQuery_inr] at ht
-      refine Prod.ext ?_ ?_ <;> simp <;> omega
 
 variable (m) in
 /-- **The hybrid `G₁`.** The delay experiment for any output (`TimeLockPuzzle.guessExperiment`) of

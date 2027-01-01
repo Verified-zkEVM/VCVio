@@ -54,11 +54,9 @@ lemma reachableWhen_pure (o : QueryImpl spec Set) (x : α) :
 
 @[simp]
 lemma reachableWhen_liftM (o : QueryImpl spec Set) (q : OracleQuery spec α) :
-    reachableWhen o (liftM q : OracleComp spec α) = q.cont '' o q.input := by
-  change (PFunctor.FreeM.liftObj q).reachableUnder
-    (fun (t : spec.Domain) (u : spec.Range t) ↦ u ∈ o t) = q.cont '' o q.input
-  exact (PFunctor.FreeM.reachableUnder_liftObj (P := spec.toPFunctor)
-    (fun (t : spec.Domain) (u : spec.Range t) ↦ u ∈ o t) q)
+    reachableWhen o (liftM q : OracleComp spec α) = q.cont '' o q.input :=
+  PFunctor.FreeM.reachableUnder_liftObj (P := spec.toPFunctor)
+    (fun (t : spec.Domain) (u : spec.Range t) ↦ u ∈ o t) q
 
 lemma reachableWhen_query (o : QueryImpl spec Set) (t : spec.Domain) :
     reachableWhen o (query t : OracleComp spec _) = o t := by
@@ -67,9 +65,8 @@ lemma reachableWhen_query (o : QueryImpl spec Set) (t : spec.Domain) :
 @[simp]
 lemma reachableWhen_bind (o : QueryImpl spec Set) (oa : OracleComp spec α)
     (ob : α → OracleComp spec β) :
-    reachableWhen o (oa >>= ob) =
-      ⋃ x ∈ reachableWhen o oa, reachableWhen o (ob x) := by
-  exact PFunctor.FreeM.reachableUnder_bind _ oa ob
+    reachableWhen o (oa >>= ob) = ⋃ x ∈ reachableWhen o oa, reachableWhen o (ob x) :=
+  PFunctor.FreeM.reachableUnder_bind _ oa ob
 
 lemma reachableWhen_query_bind (o : QueryImpl spec Set) (t : spec.Domain)
     (next : spec.Range t → OracleComp spec α) :
@@ -80,8 +77,8 @@ lemma reachableWhen_query_bind (o : QueryImpl spec Set) (t : spec.Domain)
 @[gcongr only]
 lemma reachableWhen_mono {o₁ o₂ : QueryImpl spec Set}
     (h : ∀ q, o₁ q ⊆ o₂ q) (oa : OracleComp spec α) :
-    reachableWhen o₁ oa ⊆ reachableWhen o₂ oa := by
-  exact PFunctor.FreeM.reachableUnder_mono (fun q u hu ↦ h q hu) oa
+    reachableWhen o₁ oa ⊆ reachableWhen o₂ oa :=
+  PFunctor.FreeM.reachableUnder_mono (fun q _ hu ↦ h q hu) oa
 
 /-- When every answer is allowed, the reachable outputs are the support. -/
 theorem reachableWhen_univ_eq_support (oa : OracleComp spec α) :

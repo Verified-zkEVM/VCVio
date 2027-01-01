@@ -220,6 +220,23 @@ theorem signature_euf_cma [Fintype F] (g : G)
     (FiatShamir.cmaReduction (Schnorr.sigma F G g) (dlogGenerable F g) M
       (Schnorr.simTranscript F G g) adv qH)))
 
+/-- Solving the replay inequality for the forger's advantage separates the signing
+simulation loss, the challenge collision term, and the square-root loss. -/
+theorem signature_euf_cma_sqrt [Fintype F] (g : G)
+    (hg : Function.Bijective (· • g : F → G))
+    (M : Type) [DecidableEq M]
+    (adv : SignatureAlg.UnforgeableAdversary (signature F G g M))
+    (qS qH : ℕ)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound (M := M) (Commit := G) (Chal := F)
+      (S' := G × F) (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (FiatShamir.runtime (Commit := G) (Chal := F) M) adv ≤
+      (qH + 1 : ENNReal) * FiatShamir.challengeSpaceInv F +
+        ((qH + 1 : ENNReal) *
+          Pr{let x ← dlogExperiment g (dlogReduction F G g M adv qH)}[x = true]) ^ (1 / 2 : ℝ) +
+      ((qS : ENNReal) * (qS + qH) * ((Fintype.card F : ℝ≥0∞)⁻¹)) := by
+  exact tsub_le_iff_right.mp (ENNReal.le_mul_add_rpow_of_mul_tsub_le
+    (by simp) (by finiteness) (signature_euf_cma F G g hg M adv qS qH hQ))
+
 #guard_msgs (drop info) in
 #print axioms signature_euf_cma
 

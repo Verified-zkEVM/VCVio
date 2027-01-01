@@ -68,7 +68,7 @@ instance (core : CorePrimitives p) [SampleableType core.Y] [SampleableType (Byte
 namespace PublicHash
 
 /-- Issue an explicit `F` query. -/
-def f (core : CorePrimitives p) {m : Type → Type*} [HasQuery (publicHashSpec core) m]
+@[inline] def f (core : CorePrimitives p) {m : Type → Type*} [HasQuery (publicHashSpec core) m]
     (pkSeed : core.PkSeed) (adrs : Adrs) (x : core.Y) : m core.Y :=
   query (spec := publicHashSpec core)
     (PublicHashQuery.thash pkSeed (core.adrsToKey adrs) [x])
@@ -92,7 +92,7 @@ def hmsg (core : CorePrimitives p) {m : Type → Type*} [HasQuery (publicHashSpe
   query (spec := publicHashSpec core) (PublicHashQuery.hmsg r pkSeed pkRoot msg)
 
 /-- Deterministically interpret the public-hash syntax using the functions in `Primitives`. -/
-@[simps -isSimp]
+@[simps -isSimp, inline]
 def impl (prims : Primitives p) : QueryImpl (publicHashSpec prims.core) Id where
   toFun
   | .thash pkSeed encodedAdrs xs => prims.Thash pkSeed encodedAdrs xs

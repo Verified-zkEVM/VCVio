@@ -16,12 +16,12 @@ Generic protocol theory lives in PolyFun:
   environment actions, and leakage scaffolding: `PolyFun.Interaction.Open.*`
 - Reactive processes, networks, and their execution: `PolyFun.Interaction.Execution.*`
 
-For conceptual background, read [PolyFun's interaction guide](https://github.com/Verified-zkEVM/PolyFun/blob/7f64d8b21a0e52d5f84b1a9477e9e65e44edf429/docs/guides/interaction.md) and the module docstrings in
+For conceptual background, read [PolyFun's interaction guide](https://github.com/Verified-zkEVM/PolyFun/blob/e257e755c55ed4b9bdd9ee9fe8455960c79744af/docs/guides/interaction.md) and the module docstrings in
 the PolyFun dependency. VCVio should only document how those generic APIs are instantiated with
 probabilistic semantics, oracle computations, and crypto examples.
 
-The manifest pins PolyFun main at `7f64d8b21a0e52d5f84b1a9477e9e65e44edf429`, which includes
-the #314–#328 naming stack. Repin the dependency and this guide link together.
+The `PolyFun` entry in [the manifest](../../lake-manifest.json) gives the exact revision used
+by the root package.
 
 ## VCV-Specific Layers
 
@@ -30,6 +30,7 @@ VCVio provides the computational and runtime interpretation of PolyFun's generic
 | File | Purpose |
 |------|---------|
 | `VCVio/Interaction/UC/Computational.lean` | Computational observation layer for UC-style emulation using subprobability measures and total variation distance. |
+| `VCVio/Interaction/UC/ComputationalIndist.lean` | Computational emulation as PolyFun's graded `Indist`, with its closure instances, and the observation of closed systems through oracle computations, where emulation is a family of eRHL triples. |
 | `VCVio/Interaction/UC/ProportionalScheduler.lean` | Mass-aware `ProbComp` scheduler whose output distribution is invariant under swap and reassociation. |
 | `VCVio/Interaction/UC/Runtime.lean` | Synchronous runtime semantics for closed open processes, including `processSemantics`, `processSemanticsProbComp`, and `processSemanticsOracle`. |
 | `VCVio/Interaction/UC/AsyncRuntime.lean` | Asynchronous runtime semantics with process ticks and environment events. |
@@ -101,6 +102,8 @@ Use `VCVio/Interaction/UC/Computational.lean` for the distributional observation
 
 ```lean
 import VCVio.Interaction.UC.Computational
+-- For graded composition and the eRHL equivalence
+import VCVio.Interaction.UC.ComputationalIndist
 ```
 
 Important definitions:
@@ -115,6 +118,13 @@ Important definitions:
 - `AsympObservedCompEmulates` requires the advantage sequence itself to be `negligible`.
 - `ObservedCompUCSecure` is the simulator-based security wrapper.
 - `Execution T` is the distributional experiment consumed by paper-level `Standard.UCSecure`.
+- `ObservedCompEmulates.indist sem` (in `ComputationalIndist.lean`) is `ObservedCompEmulates sem`
+  as PolyFun's `Interaction.Open.Indist T ℝ≥0∞`, graded by the advantage bound. It is closed under
+  boundary maps given `OpenTheory.IsLawfulPlug`, and under `par` and `wire` given
+  `OpenTheory.HasPlugFactorization`, so the generic `Indist` theorems apply.
+- `Semantics.ofOracleComp run` observes closed systems through `run : T.Closed → OracleComp spec
+  Result`. With finite answer types, `ObservedCompEmulates.ofOracleComp_iff_approxRelTriple` says
+  that emulation up to `ε` is an `ApproxRelTriple ε` for equality for every environment.
 
 The generic equivalence-style UC judgments live in PolyFun.
 The VCVio layer gives them a crypto-facing distributional interpretation.

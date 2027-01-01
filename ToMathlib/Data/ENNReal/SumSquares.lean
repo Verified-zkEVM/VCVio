@@ -5,6 +5,7 @@ Authors: Quang Dao
 -/
 module
 
+public import ToCslib.MeasureTheory.Integral.Lebesgue.Square
 public import ToMathlib.MeasureTheory.Integral.Quadratic
 public import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 
@@ -44,13 +45,11 @@ lemma sq_sum_le_card_mul_sum_sq {ι' : Type*}
     (sq_lintegral_le_lintegral_sq_mul (μ := ∑ i ∈ s, Measure.dirac i)
       (f := f) Measurable.of_discrete.aemeasurable)
 
-/-- Divided Cauchy-Schwarz: `(∑ i, f i)² / card ≤ ∑ i, (f i)²`. Derived from
-`sq_sum_le_card_mul_sum_sq` by dividing both sides by `s.card`. Holds unconditionally in
-`ℝ≥0∞`: when `s = ∅` the left-hand side reduces to `0 / 0 = 0`. -/
+/-- Divided Cauchy–Schwarz on a finite set, including the empty sum. -/
 lemma sq_sum_div_card_le_sum_sq {ι' : Type*}
     (s : Finset ι') (f : ι' → ℝ≥0∞) :
     (∑ i ∈ s, f i) ^ 2 / (s.card : ℝ≥0∞) ≤ ∑ i ∈ s, f i ^ 2 :=
-  ENNReal.div_le_of_le_mul' (sq_sum_le_card_mul_sum_sq s f)
+  ENNReal.sq_sum_div_card_le s f
 
 /-- The finite aggregation step common to forking lemmas: divided
 Cauchy--Schwarz controls the square term, while the collision penalty

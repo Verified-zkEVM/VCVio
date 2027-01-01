@@ -949,8 +949,7 @@ jobs:
         env:
           ROOT: ${{ matrix.root }}
         run: lake build "+$ROOT"
-      - &replay-run
-        name: Replay the library
+      - name: Replay the library
         uses: Verified-zkEVM/PolyFun/.github/actions/kernel-replay@d7756ec4b11fea875f287412cff13c9aa08f514c
         with:
           roots: ${{ matrix.root }}
@@ -988,4 +987,10 @@ jobs:
           sudo mkswap "$swap_file"
           sudo swapon "$swap_file"
           free -h
-      - *replay-run
+      - name: Measure fresh kernel replay
+        env:
+          ROOT: ${{ matrix.root }}
+        run: |
+          /usr/bin/time -a -o "$GITHUB_STEP_SUMMARY" \
+            -f "$ROOT replay took %e s, peak RSS %M KiB, exit %x" \
+            lake env leanchecker --fresh "$ROOT"
