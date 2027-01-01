@@ -23,43 +23,43 @@ open IncomparableEncoding GXMSS VCVio.Algorithms
 variable {Key PP T X H M R Response : Type} {h w v : ℕ}
 
 /-- The retry queries for attempts `0, ..., budget - 1`, in order. -/
-@[expose] def retryCoordinates (budget : ℕ) (pp : PP) (epoch : Fin (2 ^ h)) (message : M) :
-    List (Query PP M h v) :=
-  List.ofFn fun attempt : Fin budget => Query.retry pp epoch message attempt.val
+@[expose] def retryCoordinates (budget : ℕ) (epoch : Fin (2 ^ h)) (message : M) :
+    List (Query M h v) :=
+  List.ofFn fun attempt : Fin budget => Query.retry epoch message attempt.val
 
 /-- The ordered randomizers for attempts `0, ..., budget - 1`. -/
-@[expose] def retryRandomizers (budget : ℕ) (evaluate : Evaluator Key PP M Response h v)
-    (interpretation : Interpretation PP H R Response)
-    (key : Key) (pp : PP) (epoch : Fin (2 ^ h)) (message : M) : List R :=
+@[expose] def retryRandomizers (budget : ℕ) (evaluate : Evaluator Key M Response h v)
+    (interpretation : Interpretation H R Response)
+    (key : Key) (epoch : Fin (2 ^ h)) (message : M) : List R :=
   List.ofFn fun attempt : Fin budget =>
-    interpretation.retryRandomizer (evaluate key (.retry pp epoch message attempt.val))
+    interpretation.retryRandomizer (evaluate key (.retry epoch message attempt.val))
 
 /-- There are `budget` derived randomizers. -/
-theorem retryRandomizers_length (budget : ℕ) (evaluate : Evaluator Key PP M Response h v)
-    (interpretation : Interpretation PP H R Response)
-    (key : Key) (pp : PP) (epoch : Fin (2 ^ h)) (message : M) :
-    (retryRandomizers budget evaluate interpretation key pp epoch message).length = budget :=
+theorem retryRandomizers_length (budget : ℕ) (evaluate : Evaluator Key M Response h v)
+    (interpretation : Interpretation H R Response)
+    (key : Key) (epoch : Fin (2 ^ h)) (message : M) :
+    (retryRandomizers budget evaluate interpretation key epoch message).length = budget :=
   List.length_ofFn
 
 /-- The derived randomizers are the responses at `retryCoordinates`, in order. -/
-theorem retryRandomizers_eq_map (budget : ℕ) (evaluate : Evaluator Key PP M Response h v)
-    (interpretation : Interpretation PP H R Response)
-    (key : Key) (pp : PP) (epoch : Fin (2 ^ h)) (message : M) :
-    retryRandomizers budget evaluate interpretation key pp epoch message =
-      (retryCoordinates budget pp epoch message).map
+theorem retryRandomizers_eq_map (budget : ℕ) (evaluate : Evaluator Key M Response h v)
+    (interpretation : Interpretation H R Response)
+    (key : Key) (epoch : Fin (2 ^ h)) (message : M) :
+    retryRandomizers budget evaluate interpretation key epoch message =
+      (retryCoordinates budget epoch message).map
         (fun query => interpretation.retryRandomizer (evaluate key query)) := by
   simp [retryRandomizers, retryCoordinates, List.map_ofFn, Function.comp_def]
 
 /-- The randomizer at position `attempt` is the response to the retry query of that attempt. -/
-theorem retryRandomizers_get (budget : ℕ) (evaluate : Evaluator Key PP M Response h v)
-    (interpretation : Interpretation PP H R Response)
-    (key : Key) (pp : PP) (epoch : Fin (2 ^ h)) (message : M)
+theorem retryRandomizers_get (budget : ℕ) (evaluate : Evaluator Key M Response h v)
+    (interpretation : Interpretation H R Response)
+    (key : Key) (epoch : Fin (2 ^ h)) (message : M)
     (attempt : Fin budget) :
-    (retryRandomizers budget evaluate interpretation key pp epoch message).get
+    (retryRandomizers budget evaluate interpretation key epoch message).get
         (Fin.cast
-          (retryRandomizers_length budget evaluate interpretation key pp epoch message).symm
+          (retryRandomizers_length budget evaluate interpretation key epoch message).symm
           attempt) =
-      interpretation.retryRandomizer (evaluate key (.retry pp epoch message attempt.val)) := by
+      interpretation.retryRandomizer (evaluate key (.retry epoch message attempt.val)) := by
   simp [retryRandomizers, Fin.cast]
 
 /-- First-success search of the encoding over a list of randomizers: try them in order and return

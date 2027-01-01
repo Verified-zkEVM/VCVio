@@ -5,9 +5,10 @@ security bounds of Drake, Khovratovich, Kudinov and Wagner,
 [*Hash-Based Multi-Signatures for Post-Quantum Ethereum*](https://eprint.iacr.org/2025/055).
 The security development uses the interval scheme first. Complete-tree bounds
 specialize it to the full range. Remark 7 of the paper proposes deriving the secret
-key with a PRF. The Lean variant also derives the public seed and retry randomizers
-from the same key as the chain starts. The interval variant also derives
-a digest for each maximal inactive subtree.
+key with a PRF. The Lean variant also derives the retry randomizers from the same key
+as the chain starts and, as the paper and leanSig do, samples the public seed
+independently of that key. The interval variant also derives a digest for each maximal
+inactive subtree.
 
 ## Construction and correctness
 
@@ -112,8 +113,9 @@ encoding collisions to message-hash collisions is in
 ## Shared-response PRF derivation
 
 [`PRFDerived/Query.lean`](../../HashSig/GXMSS/PRFDerived/Query.lean) owns the
-complete public-seed, chain-start and retry query families. The interval adds
-a filler family. The generic simulation in
+complete chain-start and retry query families. The interval adds a filler family.
+The public seed is not a query: key generation and the reductions draw it from the
+hash's `seedGen`. The generic simulation in
 [`PRF/QuerySimulation.lean`](../../VCVio/CryptoFoundations/PRF/QuerySimulation.lean)
 stores each complete response before projection. Repeated coordinates reuse
 that response. Projections of the same response need not be independent.
@@ -121,26 +123,28 @@ The scheme samples its actual `prf.keygen`.
 
 [`Security/Interval/PRFDerivedUnforgeability.lean`](../../HashSig/GXMSS/Security/Interval/PRFDerivedUnforgeability.lean)
 adds one native PRF advantage to the interval bound. Its used-frontier theorem requires
-the actual public-seed distribution, uniform chain starts and uniform retry randomizers.
+uniform chain starts and uniform retry randomizers.
 It requires uniform filler digests when the interval has a frontier node.
-The four-law corollary applies a global filler law to any interval. The function-query cap
-is `1 + L*v + F + min(qs,L)*K`, where `F` is the frontier cardinality. Only the
+The three-law corollary applies a global filler law to any interval. The function-query cap
+is `L*v + F + min(qs,L)*K`, where `F` is the frontier cardinality. Only the
 first signing request at an active epoch makes function queries. Its eager retry suffixes
 are charged even after an earlier success. This counts function calls,
 including repeats, rather than distinct cache misses or running time.
 
 [`Security/PRFDerivedUnforgeability.lean`](../../HashSig/GXMSS/Security/PRFDerivedUnforgeability.lean)
-proves the complete endpoint on its original three-family domain. The actual
+proves the complete endpoint on its complete-tree domain. The actual
 full-range interaction never queries a filler coordinate. This supports the
-three-law idealization and function-query cap `1 + N*v + min(qs,N)*K` without a filler
-law or a security assumption about an arbitrary extended PRF.
+two-law idealization and function-query cap `N*v + min(qs,N)*K` without a filler
+law or a security assumption about an arbitrary extended PRF. The retraction to the
+complete-tree domain sends a filler input to a retry input at a default message, so
+the complete-tree distinguisher and its theorems take `[Inhabited M]`.
 [`PRF/DomainTransport.lean`](../../VCVio/CryptoFoundations/PRF/DomainTransport.lean)
 preserves the actual key sampler and the query budget. At every input in the
 image of the injection, the ideal cache contains the same complete response.
 [`Security/Interval/PRFDerivedFullRange.lean`](../../HashSig/GXMSS/Security/Interval/PRFDerivedFullRange.lean)
 contains `fullRangeRealCorrespondence`, `fullRangeIdealCorrespondence`,
 `fullRangeStrongExperiment`, `fullRangeDisplayedBound` and
-`fullRangeStrongReductionBound`. The final bound uses three projection laws;
+`fullRangeStrongReductionBound`. The final bound uses two projection laws;
 its `_of_two_codewords` corollary supplies the paper-facing encoding premise.
 
 ## Applications and scope
@@ -157,9 +161,9 @@ returns true with probability one third in its real game and one half in its ide
 The complete signing reduction observes the same two probabilities through strong freshness,
 giving it PRF advantage one sixth.
 Its full-range filler projection fails the global filler law, while the
-three-law theorem still applies. The
+two-law theorem still applies. The
 [singleton-code test](../../HashSigTest/GXMSS/PRFCompleteSingleton.lean) also records
-the seed, chain start and both retry inputs in order when the first retry succeeds.
+the chain start and both retry inputs in order when the first retry succeeds.
 
 Generic encodings, retry, chains, checksums, Merkle adapters and oracle
 simulation belong below `HashSig` in VCVio or ToMathlib. GXMSS construction and
