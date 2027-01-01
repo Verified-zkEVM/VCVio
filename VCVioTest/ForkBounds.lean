@@ -189,6 +189,22 @@ example {α : Type} (main : OracleComp (Unit →ₒ Bool) α) (qb : Unit → ℕ
   have h : (1 : ℝ≥0∞) / 4 ≤ 3 / 4 := by gcongr; norm_num
   cases b <;> simp_all [biased]
 
+/-- Two independent answers to an always selected request match with probability
+five eighths. The maximum point mass alone gives three quarters. -/
+example : Pr{let r ← (OracleComp.contextForkViewCollision
+    (liftM ((Unit →ₒ Bool).query ()) : OracleComp (Unit →ₒ Bool) Bool)
+    (fun _ => 0) () (fun _ => some 0) 0)}[r = some 0] = 5 / 8 := by
+  refine (OracleComp.prEvent_contextForkViewCollision_eq_replyAgreement
+    (liftM ((Unit →ₒ Bool).query ()) : OracleComp (Unit →ₒ Bool) Bool)
+    (fun _ => 0) () (fun _ => some 0) (by rintro path s h; cases h; rfl) 0).trans ?_
+  unfold PFunctor.FreeM.replyAgreement
+  change (∫⁻ b, biased {b} * (1 : ℝ≥0∞) ^ 2 ∂biased) = _
+  suffices (3 / 4 : ℝ≥0∞) * (3 / 4) + 1 / 4 * (1 / 4) = 5 / 8 by
+    simpa [biased, lintegral_add_measure, lintegral_smul_measure, lintegral_dirac] using this
+  apply (ENNReal.toReal_eq_toReal_iff' (by finiteness) (by finiteness)).mp
+  rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+  norm_num [ENNReal.toReal_mul, ENNReal.toReal_div]
+
 /-- Selecting the first call of a program that returns immediately rejects the fork. -/
 example : OracleComp.contextFork (pure true : OracleComp (Unit →ₒ Bool) Bool)
     (fun _ => 0) () (fun _ => some 0) = pure none := by

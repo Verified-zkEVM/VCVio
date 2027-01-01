@@ -132,6 +132,13 @@ a missing call. `contextFork_success_paths` retains the common cursor. The addit
 bound `sum_sq_prEvent_le_contextFork` needs only a cap on the mass of each answer at that
 call. For uniform answers the cap is the reciprocal of the answer count.
 
+For an arbitrary answer law, `sum_sq_prEvent_le_contextFork_add_viewCollision`
+retains the probability that the two answers agree and both outputs select that
+occurrence. `prEvent_contextForkViewCollision_eq_replyAgreement` identifies each
+such probability with PolyFun's `replyAgreement`. Reachability excludes pairs
+of leaves from the event. With one always-selected query of bias three quarters,
+the agreement probability is five eighths, below the cap of three quarters.
+
 For Fiat–Shamir, `runTrace_target_eq_of_mem_contextFork` pulls the fork back through the
 final verification map. At the challenge cursor, the simulator has already chosen the cache
 miss. Its two completions agree on the log through that miss, hence on the selected target.
