@@ -40,6 +40,9 @@ All declarations below are in the namespace `OracleComp.ProgramLogic.Relational`
   distance between the two runs, on output-state pairs, is at most the expected slack plus the
   probability that the first run ends in a bad state.
 * `measureETVDist_simulateQ_run'_le_expectedQuerySlack_add_prEvent_bad`: the same on outputs.
+* `cursorSumUntil_le_expectedQuerySlack`: the sum of the slack over the positions a run passes
+  before its bad flag is set is at most `expectedQuerySlack`. The two statements above follow
+  from it and `measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad`.
 * `expectedQuerySlack_const_le_queryBudget_mul`: a constant slack `ε` and at most `qS` charged
   queries give expected slack at most `qS * ε`.
 * `expectedQuerySlack_resource_le`, `expectedQuerySlack_expected_resource_le`,
@@ -281,6 +284,46 @@ theorem expectedQuerySlack_eq_of_inv
 
 /-! ### Identical until bad, up to the expected query slack -/
 
+/-- The sum, over the positions a run passes before its bad flag is set, of the slack of each
+charged query is at most `expectedQuerySlack`, whose recursion also tracks the budget of charged
+queries. -/
+theorem cursorSumUntil_le_expectedQuerySlack
+    (impl : QueryImpl spec (StateT (σ × Bool) (OracleComp spec')))
+    (S : ι → Prop) [DecidablePred S] (ε : σ → ℝ≥0∞) :
+    (oa : PFunctor.FreeM spec.toPFunctor α) → (qS : ℕ) →
+    PFunctor.FreeM.IsRollBound oa qS (fun t qb => ¬S t ∨ 0 < qb)
+      (fun t qb => if S t then qb - 1 else qb) → (p : σ × Bool) →
+    PFunctor.FreeM.cursorSumUntil (handlerSpec impl) oa (fun _ p => p.2)
+      (fun cursor => PFunctor.FreeM.headCharge (fun t p => if S t then ε p.1 else 0)
+        cursor.residual) (fun _ _ => 0) p ≤
+      expectedQuerySlack impl S ε oa qS p
+  | .pure _, _, _, (_, false) => le_rfl
+  | .pure _, _, _, (_, true) => le_rfl
+  | .liftBind _ _, _, _, (_, true) => le_rfl
+  | .liftBind t next, qS, h_qb, (s, false) => by
+    obtain ⟨h_can, h_cont⟩ := (PFunctor.FreeM.isRollBound_liftBind_iff t next qS _ _).1 h_qb
+    rw [PFunctor.FreeM.cursorSumUntil_liftBind_of_not_stop _ _ _ rfl, handlerSpec_apply]
+    change _ ≤ expectedQuerySlackStep impl S ε t
+      (fun u => expectedQuerySlack impl S ε (next u)) qS (s, false)
+    by_cases hS : S t
+    · rw [expectedQuerySlackStep_costly_pos _ _ _ _ _ _ _ hS (h_can.resolve_left (not_not.2 hS))]
+      refine add_le_add ?_ (wp_mono _ fun z => ?_)
+      · change (if S t then ε s else 0) ≤ ε s
+        simp only [hS, ↓reduceIte, le_refl]
+      · have h := h_cont z.1
+        simp only [hS, ↓reduceIte] at h
+        exact cursorSumUntil_le_expectedQuerySlack impl S ε (next z.1) (qS - 1) h z.2
+    · rw [expectedQuerySlackStep_free _ _ _ _ _ _ _ hS]
+      have h0 : PFunctor.FreeM.headCharge (fun t (p : σ × Bool) => if S t then ε p.1 else 0)
+          (PFunctor.FreeM.liftBind t next : PFunctor.FreeM spec.toPFunctor α) (s, false) = 0 := by
+        change (if S t then ε s else 0) = 0
+        simp only [hS, ↓reduceIte]
+      rw [PFunctor.FreeM.Cursor.residual_root, h0, zero_add]
+      refine wp_mono _ fun z => ?_
+      have h := h_cont z.1
+      simp only [hS, ↓reduceIte] at h
+      exact cursorSumUntil_le_expectedQuerySlack impl S ε (next z.1) qS h z.2
+
 /-- **State-dependent ε-perturbed identical until bad**, on answer-state pairs.
 
 The handlers may differ in total variation by `querySlack s` on each charged query answered from
@@ -305,61 +348,17 @@ theorem measureETVDist_simulateQ_run_le_expectedQuerySlack_add_prEvent_bad
     measureETVDist ((simulateQ impl₁ oa).run p) ((simulateQ impl₂ oa).run p) ≤
       expectedQuerySlack impl₁ chargedQuery querySlack oa queryBudget p +
         Pr{let z ← (simulateQ impl₁ oa).run p}[z.2.2 = true] := by
-  induction oa using OracleComp.inductionOn generalizing queryBudget p with
-  | pure a => simp
-  | query_bind t k ih =>
-    rcases p with ⟨s, b⟩
-    cases b with
-    | true =>
-      rw [prEvent_eq_one_of_forall_mem_support _ _ fun z hz =>
-        forall_mem_support_simulateQ_run_of_bad impl₁ (fun p : σ × Bool => p.2 = true)
-          h_mono₁ _ rfl z hz]
-      exact (measureETVDist_le_one _ _).trans le_add_self
-    | false =>
-      rw [isQueryBoundP_query_bind_iff] at h_qb
-      obtain ⟨h_can, h_cont⟩ := h_qb
-      rw [expectedQuerySlack_query_bind]
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind]
-      let : MeasurableSpace (spec.Range t × σ × Bool) := ⊤
-      set q' := if chargedQuery t then queryBudget - 1 else queryBudget
-      have hswap : measureETVDist ((impl₁ t).run (s, false) >>= fun us =>
-            (simulateQ impl₂ (k us.1)).run us.2)
-          ((impl₂ t).run (s, false) >>= fun us => (simulateQ impl₂ (k us.1)).run us.2) ≤
-          if chargedQuery t then querySlack s else 0 := by
-        refine (measureETVDist_bind_le _ _ _ Measurable.of_discrete).trans ?_
-        split_ifs with hS
-        · exact h_step_charged t hS s
-        · rw [h_step_uncharged t hS s, measureETVDist_self]
-      have hcont : measureETVDist ((impl₁ t).run (s, false) >>= fun us =>
-            (simulateQ impl₁ (k us.1)).run us.2)
-          ((impl₁ t).run (s, false) >>= fun us => (simulateQ impl₂ (k us.1)).run us.2) ≤
-          (wp ((impl₁ t).run (s, false)) fun us =>
-              expectedQuerySlack impl₁ chargedQuery querySlack (k us.1) q' us.2) +
-            Pr{let z ← ((impl₁ t).run (s, false) >>= fun us =>
-              (simulateQ impl₁ (k us.1)).run us.2)}[z.2.2 = true] := by
-        refine (measureETVDist_bind_bind_le_lintegral _ _ _ Measurable.of_discrete
-          Measurable.of_discrete (fun us =>
-            expectedQuerySlack impl₁ chargedQuery querySlack (k us.1) q' us.2 +
-              Pr{let z ← (simulateQ impl₁ (k us.1)).run us.2}[z.2.2 = true])
-          (Filter.Eventually.of_forall fun us => ih us.1 (h_cont us.1) us.2)).trans_eq ?_
-        rw [lintegral_add_left Measurable.of_discrete, prEvent_bind_eq_lintegral_of_discrete]
-        exact congrArg (· + _) (wp_eq_lintegral _ _ Measurable.of_discrete _).symm
-      calc _ ≤ _ := measureETVDist_triangle _ _ _
-        _ ≤ ((wp ((impl₁ t).run (s, false)) fun us =>
-                expectedQuerySlack impl₁ chargedQuery querySlack (k us.1) q' us.2) +
-              Pr{let z ← ((impl₁ t).run (s, false) >>= fun us =>
-                (simulateQ impl₁ (k us.1)).run us.2)}[z.2.2 = true]) +
-              if chargedQuery t then querySlack s else 0 :=
-            add_le_add hcont hswap
-        _ = _ := by
-          split_ifs with hS
-          · have hpos : 0 < queryBudget := h_can.resolve_left (not_not.2 hS)
-            rw [expectedQuerySlackStep_costly_pos _ _ _ _ _ _ _ hS hpos]
-            simp only [q', hS, ↓reduceIte]
-            ring
-          · rw [expectedQuerySlackStep_free _ _ _ _ _ _ _ hS]
-            simp only [q', hS, ↓reduceIte, add_zero]
+  refine (measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad impl₁ impl₂
+    (fun p => p.2 = true) (fun t p => if chargedQuery t then querySlack p.1 else 0)
+    (fun t p hp => ?_) h_mono₁ oa p).trans (add_le_add_left ?_ _)
+  · obtain ⟨s, b⟩ := p
+    obtain rfl : b = false := by simpa using hp
+    split_ifs with hS
+    · exact h_step_charged t hS s
+    · simp only [h_step_uncharged t hS s, measureETVDist_self, le_refl]
+  · have h := cursorSumUntil_le_expectedQuerySlack impl₁ chargedQuery querySlack oa queryBudget
+      ((isQueryBoundP_def chargedQuery oa queryBudget).1 h_qb) p
+    simpa using h
 
 /-- **State-dependent ε-perturbed identical until bad**, on outputs. -/
 theorem measureETVDist_simulateQ_run'_le_expectedQuerySlack_add_prEvent_bad

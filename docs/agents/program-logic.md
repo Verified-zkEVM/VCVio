@@ -781,6 +781,17 @@ The handlers need only agree on good-to-good steps, so they may disagree on the 
 a bad flag; `_of_run_eq` and `_of_evalDistEq` take agreement off bad input states instead. No
 measurable structure is needed on the state.
 
+When the handlers also differ on good steps, use
+`measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad`. If they are within total
+variation `ε t s` on each query `t` from each good state `s`, the runs are within `Pr[bad]` plus
+the expected sum of `ε` over the queries the first run answers before its state turns bad. The
+sum is `PFunctor.FreeM.cursorSumUntil` of the first handler's rule `handlerSpec impl₁`, a sum
+over the positions of the computation, and needs no query budget. Two bounds on it are packaged:
+`measureETVDist_simulateQ_run'_le_queryBoundP_mul_add_prEvent_bad` gives `qS * ε` for a fixed `ε`
+on at most `qS` charged queries, and
+`measureETVDist_simulateQ_run'_le_expectedQuerySlack_add_prEvent_bad` gives `expectedQuerySlack`
+for a slack that depends on the state (`cursorSumUntil_le_expectedQuerySlack`).
+
 ### eRHL (quantitative relational logic)
 
 With `open scoped OracleComp.ProgramLogic OracleComp.Rel.Quantitative`, the triple
