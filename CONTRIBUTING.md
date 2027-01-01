@@ -154,11 +154,11 @@ successful duplicate does not clear a cancelled run. Use `gh run rerun RUN_ID` f
 workflow and `gh run rerun RUN_ID --failed` after diagnosing retryable failures. Wait for the
 reruns to finish before enqueuing.
 
-The merge queue checks the merged result with `Build Project` and `Check Agent Documentation`.
-`Build Project` builds once and runs the gates that read the build: the warning budget, the
-axiom and init sweeps, the cited names, the environment linters and `lake test`. The other
-checks are skipped in the queue. They ran on the pull request and run again on `main` after the
-merge, so a failure among them on the pull request is not caught later.
+The merge queue checks the merged result with `Build Project` alone. It builds once and runs the
+gates that read the build: the warning budget, the axiom and init sweeps, the cited names, the
+environment linters and `lake test`. The queue skips the other checks. They ran on the pull
+request and run again on `main` after the merge, so the pull request's own runs are the last
+look at them before the merge.
 
 The hosted Linux build, cache-promotion and downstream jobs run `scripts/free-ci-disk-space.sh`
 before restoring caches. It removes unused .NET and Android SDKs and reports disk usage; it does not

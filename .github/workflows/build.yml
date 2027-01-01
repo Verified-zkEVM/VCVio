@@ -882,8 +882,12 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p "$RUNNER_TEMP/merge-queue-build"
-          tar --use-compress-program='zstd -T0' --exclude='*.setup.json' \
-            -cf "$RUNNER_TEMP/merge-queue-build/build.tar.zst" .lake/build
+          # A partial archive must not take the disk space that the report steps below need.
+          if ! tar --use-compress-program='zstd -T0' --exclude='*.setup.json' \
+            -cf "$RUNNER_TEMP/merge-queue-build/build.tar.zst" .lake/build; then
+            rm -rf "$RUNNER_TEMP/merge-queue-build"
+            exit 1
+          fi
       - name: Upload the build for `main`
         if: github.event_name == 'merge_group' && steps.pack.outcome == 'success'
         continue-on-error: true

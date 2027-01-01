@@ -286,8 +286,9 @@ only shrinks against the merge base.
 After the environment linters, `Build Project` runs Shake over the default targets with the
 checkout first on the source search path. It keeps public imports and imports that another
 import or a parent module implies. The advisory summary lists proposed removals and their paired
-replacements, and flags incomplete scans. A pull request gets a warning for each proposed removal in a file it changes, with the
-replacement when available. Mark an import that must stay with `-- shake: keep`.
+replacements, and flags incomplete scans. A pull request gets a warning for each proposed removal
+in a file it changes, with the replacement when available. Mark an import that must stay with
+`-- shake: keep`.
 `--test` adds `lake test` (the three test libraries, the smoke, oracle-cost, pure algorithm
 and SLH-DSA test executables), `--ffi` adds the native ML-KEM / ML-DSA / Falcon
 executables to `--test`, and `--axioms` adds the axiom sweep. `--acvp` downloads the pinned NIST
@@ -311,9 +312,9 @@ dependency bump. On nightly runs and manual runs with `clean_build`, `Build Proj
 restoring `.lake/build`. The kernel replay jobs still restore both caches. They wait for
 `Build Project` and run `lake build` for each root before replay.
 
-The merge queue checks the merged result with `Build Project` and `Check Agent Documentation`.
-`Build Project` compiles once and runs every gate that reads the build, the environment linters
-included. The other jobs run on the pull request and again on `main`; the queue skips them.
+The merge queue checks the merged result with `Build Project` alone: it compiles once and runs
+every gate that reads the build, the environment linters included. The other jobs run on the
+pull request and again on `main`; the queue skips them.
 
 Lake rebuilds a module when the content hash of its source or imports changes. It replays stored
 messages for the other modules, so the warning budgets still see every warning. A budget counts

@@ -9,8 +9,8 @@ name: Interop TCB Isolation
 #
 # Runs on every PR and on pushes to `main`. The check is fast
 # and parses source with Lean; it does not build the project or fetch Lake dependencies.
-# The merge queue runs `Build Project` and the agent-docs check only. The job here is skipped
-# in the queue, which reports success to branch protection.
+# The merge queue runs `Build Project` alone. The job here is skipped in the queue, which
+# reports success to branch protection; the run on `main` checks the merged result.
 
 on:
   push:
