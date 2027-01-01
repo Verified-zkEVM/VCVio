@@ -14,6 +14,7 @@ it selects in its FORS instance.
 |---|---|
 | `slhDsa_qrom_sufCma_le` | The main bound for any direct cap and a signing cap of at most $2^{64}$. Its `forsCoverageBound` term uses the mean coverage for the signing cap. |
 | `slhDsa_qrom_sufCma_le_closed` | The numerical form. It bounds the FORS mean by the uniform moment estimate. |
+| `slhDsa_qrom_sufCma_le_closed_kappa` | The numerical form with the FORS term scored by the concave score $(1+\kappa)u-\kappa u^2$, $\kappa\in(0,1]$. The leading FORS coefficient is $6(1+\kappa)^2$; at $\kappa=1$ it is the closed form above. |
 | `slhDsa_qrom_sufCma_27` | The strict $2^{-27}$ benchmark. |
 
 The numerical value of the closed formula at the benchmark is about $2^{-27.92}$.

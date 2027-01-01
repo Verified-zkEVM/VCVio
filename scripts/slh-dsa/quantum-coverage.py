@@ -63,15 +63,24 @@ def fraction_upper(value):
     return hi.divide(D(value.numerator), D(value.denominator))
 
 
-def closed_bound(query_count, signatures):
-    """Evaluate the FORS and total upper bounds in slhDsa_qrom_sufCma_le_closed."""
+def closed_bound(query_count, signatures, kappa=Fraction(1)):
+    """Evaluate the FORS and total upper bounds in slhDsa_qrom_sufCma_le_closed_kappa.
+
+    At the default concavity kappa = 1 this is slhDsa_qrom_sufCma_le_closed.
+    """
+    assert 0 < kappa <= 1
     denominator = D(2**128)
     q = D(query_count)
+    # kappaReserve kappa = 1 + (1 + kappa)^2 / kappa; the guard charge keeps the factor 5.
+    kappa_reserve = fraction_upper(1 + (1 + kappa)**2 / kappa)
+    spread = fraction_upper(1 + kappa)
+    live_reserve = hi.divide(hi.multiply(kappa_reserve, q), denominator)
     reserve = hi.divide(hi.multiply(D(5), q), denominator)
     gamma = hi.divide(D(poisson_moment(14, 2)), D(2**168))
-    aux = hi.add(hi.multiply(D(2), gamma), hi.divide(hi.multiply(D(5), q), D(2**219)))
-    rate = hi.add(hi.multiply(q, sqrt_upper(D(12))), D(1))
-    live_root = hi.add(sqrt_upper(reserve), hi.multiply(rate, sqrt_upper(aux)))
+    aux = hi.add(hi.multiply(spread, gamma),
+                 hi.divide(hi.multiply(kappa_reserve, q), D(2**219)))
+    rate = hi.add(hi.multiply(q, sqrt_upper(hi.multiply(D(6), spread))), D(1))
+    live_root = hi.add(sqrt_upper(live_reserve), hi.multiply(rate, sqrt_upper(aux)))
     guard = hi.add(hi.divide(D(2), D(2**60)), reserve)
     fors = hi.add(hi.multiply(live_root, live_root), guard)
 
@@ -86,11 +95,11 @@ def closed_bound(query_count, signatures):
     return fors, hi.add(hi.multiply(joint, joint), setup)
 
 
-def print_frontier(signatures):
+def print_frontier(signatures, kappa):
     print("hash_calls  FORS_bits  total_bits")
     for lg_q in (32, 36, 40, 44, 48, 52, 56, 60, 64):
         q = 2**lg_q
-        fors, total = closed_bound(q, signatures)
+        fors, total = closed_bound(q, signatures, kappa)
         print(q, f"{bits(min(D(1), fors)):.3f}", f"{bits(min(D(1), total)):.3f}")
 
 
@@ -113,6 +122,8 @@ if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--queries", type=int, default=2**48, help="direct hash query cap")
     parser.add_argument("--signatures", type=int, default=2**64, help="classical signing cap")
+    parser.add_argument("--kappa", type=Fraction, default=Fraction(1),
+                        help="FORS score concavity in (0, 1], for example 1/4096")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--frontier", action="store_true",
                       help="evaluate the proved closed form at several query caps")
@@ -121,6 +132,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.queries < 0 or not 0 <= args.signatures <= 2**64:
         parser.error("require nonnegative queries and 0 <= signatures <= 2^64")
+    if not 0 < args.kappa <= 1:
+        parser.error("require 0 < kappa <= 1")
     assert coverage(0) == (0, 0)
     assert coverage(1) == (lo.divide(D(1), D(2**231)),) * 2
     # Independently condition on how many of two challenges hit the target instance.
@@ -136,12 +149,14 @@ if __name__ == "__main__":
     if args.shrincs:
         print_shrincs()
     elif args.frontier:
-        print_frontier(args.signatures)
+        print_frontier(args.signatures, args.kappa)
     else:
         _, gamma = coverage(args.signatures)
-        fors, total = closed_bound(args.queries, args.signatures)
+        fors, total = closed_bound(args.queries, args.signatures, args.kappa)
         print(f"Direct hash calls: {args.queries}")
         print(f"Classical signing requests: {args.signatures}")
+        if args.kappa != 1:
+            print(f"FORS score concavity: {args.kappa}")
         if gamma > 0:
             print(f"Independent-disclosure coverage: 2^-{bits(gamma):.5f}")
         else:
