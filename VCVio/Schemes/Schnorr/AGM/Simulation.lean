@@ -45,7 +45,7 @@ Fiat-Shamir signing simulation and the standard programming-collision loss. -/
 theorem unforgeableAdvantage_le_simulatedCma {F G M : Type}
     [Field F] [SampleableType F] [Fintype F]
     [AddCommGroup G] [Module F G] [DecidableEq G] [SampleableType G] [DecidableEq M]
-    (g : G) (hg : Function.Bijective (fun x : F => x • g))
+    (g : G) (hg : Function.Injective (fun x : F => x • g))
     (A : AlgebraicAdversary F G M) (qS qH : ℕ)
     (hS : ∀ pk, IsQueryBoundP (A.main (AGM.initial g pk))
       (fun q => AGM.signRequest q = true) qS)

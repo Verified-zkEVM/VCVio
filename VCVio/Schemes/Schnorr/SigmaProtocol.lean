@@ -47,8 +47,8 @@ verification is `g^z = R · pk^c`.
 |                                      |     `(z₁ - z₂) · (c₁ - c₂)⁻¹`
 | `sigma_hvzk`                         | perfect HVZK (`ζ_zk = 0`)
 | `sigma_simCommitPredictability`      | simulator commit-predictability
-|                                      |     `β = 1/\|F\|` (needs the bijection
-|                                      |     `· • g : F → G`)
+|                                      |     `β = 1/\|F\|` (needs `· • g : F → G`
+|                                      |     injective)
 | `sigma_simChalUniformGivenCommit`    | simulator's challenge is conditionally
 |                                      |     uniform given the commit
 
@@ -161,10 +161,10 @@ HVZK) to bound the probability that the signing-simulator collides with the
 random oracle when programming a hash entry. They concern the shape of the
 *simulator transcript distribution*, not the σ-protocol itself. -/
 
-/-- **Simulator commit-predictability for Schnorr.** With the standard bijection
-hypothesis `hg : Function.Bijective (· • g : F → G)` (`F` acts simply transitively on
-`G`, so `g` generates the group), the simulator's commit marginal is uniform over `G`,
-giving predictability bound `β = 1/|F|` (equivalently `1/|G|`).
+/-- **Simulator commit-predictability for Schnorr.** When distinct scalars give distinct
+multiples of `g` (`hg : Function.Injective (· • g : F → G)`, which over a field says
+`g ≠ 0`), the simulator's commit takes any one value with probability at most
+`β = 1/|F|`. The group `G` may be larger than the subgroup that `g` generates.
 
 This is the `β` parameter consumed by `FiatShamir.euf_cma_bound`: it controls the
 `qS · (qS + qH) · β` collision term in the CMA-to-NMA reduction, where each
@@ -172,23 +172,21 @@ simulator-programmed hash entry collides with the adversary's view with probabil
 at most `β`.
 
 Proof: for any fixed challenge `c`, the response map `z ↦ z • g - c • pk : F → G` is
-a bijection (composition of `· • g` with translation), so `(z • g - c • pk)` is uniform
-on `G` when `z ← $ᵗ F` and hits any specific commitment with probability
-`1/|G| = 1/|F|`. The bound survives averaging over `c ← $ᵗ F`. -/
+injective (`· • g` followed by a translation), so at most one `z` gives a specific
+commitment, and `z ← $ᵗ F` hits it with probability at most `1/|F|`. The bound survives
+averaging over `c ← $ᵗ F`. -/
 theorem sigma_simCommitPredictability [Fintype F] (g : G)
-    (hg : Function.Bijective (· • g : F → G)) :
+    (hg : Function.Injective (· • g : F → G)) :
     (sigma F G g).simCommitPredictability (simTranscript F G g)
       ((Fintype.card F : ℝ≥0∞)⁻¹) := by
-  classical
-  let : Fintype G := Fintype.ofBijective _ hg
   intro pk c₀
   have h_inner : ∀ c : F,
-      Pr{let z ← $ᵗ F}[z • g - c • pk = c₀] = (Fintype.card F : ℝ≥0∞)⁻¹ := fun c => by
-    rw [Fintype.card_of_bijective hg, ← SampleableType.prEvent_uniformSample_eq_singleton c₀]
-    exact SampleableType.prEvent_uniformSample_comp_of_bijective
-      ((Equiv.subRight (c • pk)).bijective.comp hg) (· = c₀)
+      Pr{let z ← $ᵗ F}[z • g - c • pk = c₀] ≤ (Fintype.card F : ℝ≥0∞)⁻¹ := fun c => by
+    rw [← Nat.card_eq_fintype_card]
+    exact SampleableType.prEvent_uniformSample_apply_eq_le
+      ((sub_left_injective (b := c • pk)).comp hg) c₀
   refine prEvent_bind_le_of_forall_le ($ᵗ F) _ (fun t : G × F × F => t.1 = c₀) fun c => ?_
-  simpa only [prEvent_norm] using (h_inner c).le
+  simpa only [prEvent_norm] using h_inner c
 
 /-- **Simulator-challenge uniformity given commit, for Schnorr.** For any commit value
 `c₀ : G` and challenge value `ch₀ : F`, the simulator's joint marginal on

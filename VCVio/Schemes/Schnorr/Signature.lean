@@ -29,9 +29,7 @@ scheme:
 
 ## Construction
 
-Given `Module F G`, a generator `g : G`, and a bijection
-`hg : Function.Bijective (· • g : F → G)` (i.e. `F` acts simply transitively on
-`G` via `g`):
+Given `Module F G` and a base point `g : G`:
 
 * **Key generation**: sample `sk ← $ᵗ F`, output `(pk, sk) = (sk • g, sk)`.
 * **Sign**: commit `R = r • g`, hash `c = H(m, R)`, respond `z = r + c · sk`.
@@ -58,9 +56,13 @@ reduction `B : DLogAdversary F G` such that
 
 This is the Pointcheval-Stern bound with quantitative HVZK plugged in at
 `ζ_zk = 0` (Schnorr has perfect HVZK) and the simulator's commit-predictability
-plugged in at `β = 1/|F|` (the Schnorr simulator's commitment is uniform on
-`G` whenever `F` acts simply transitively on `G` via `g`, since
-`Fintype.card G = Fintype.card F`).
+plugged in at `β = 1/|F|` (for a fixed challenge the Schnorr simulator's
+commitment is an injective image of a uniform scalar).
+
+The security theorems assume `hg : Function.Injective (· • g : F → G)`: distinct
+scalars give distinct multiples of `g`, which over a field says `g ≠ 0`. The
+group `G` may be larger than the subgroup that `g` generates, as for a base
+point of prime order on a curve with a cofactor.
 
 The denominator `qH + 1` is the textbook Pointcheval-Stern denominator for a
 source adversary with `qH` random-oracle queries. The reduction wraps the
@@ -110,8 +112,9 @@ The Schnorr-specific inputs are exactly:
 * `Schnorr.sigma_speciallySound`        — the `(z₁ - z₂) · (c₁ - c₂)⁻¹`
                                           extractor;
 * `Schnorr.sigma_hvzk`                  — perfect HVZK (`ζ_zk = 0`);
-* `Schnorr.sigma_simCommitPredictability` — the simulator's commit is uniform
-                                          on `G`, giving `β = 1/|F|`.
+* `Schnorr.sigma_simCommitPredictability` — the simulator's commit is an
+                                          injective image of a uniform scalar,
+                                          giving `β = 1/|F|`.
 -/
 
 @[expose] public section
@@ -142,15 +145,15 @@ theorem signature_complete [SampleableType G] (g : G) (M : Type) :
   FiatShamir.perfectlyCorrect _ _ M (Schnorr.sigma_complete F G g)
 
 /-- The DLog hard-relation experiment (`hardRelationExperiment` for `dlogGenerable`)
-and the textbook DLog experiment (`dlogExperiment`) are the same probability, given
-the bijection `· • g : F → G`. The factor of `g` ignored by the lifted
+and the textbook DLog experiment (`dlogExperiment`) are the same probability when
+`· • g : F → G` is injective. The factor of `g` ignored by the lifted
 `fun _ pk => red pk` reduction is harmless because `dlogExperiment` re-supplies it. -/
 private theorem hardRelationExperiment_dlogGenerable_eq_dlogExperiment [DecidableEq F]
-    (g : G) (hg : Function.Bijective (· • g : F → G))
+    (g : G) (hg : Function.Injective (· • g : F → G))
     (red : G → ProbComp F) :
     Pr{let x ← hardRelationExperiment (dlogGenerable F g) red}[x = true] =
     Pr{let x ← dlogExperiment g (fun _ pk => red pk)}[x = true] := by
-  simp [hardRelationExperiment, dlogGenerable, dlogExperiment, prEvent_norm, hg.1.eq_iff]
+  simp [hardRelationExperiment, dlogGenerable, dlogExperiment, prEvent_norm, hg.eq_iff]
 
 variable [DecidableEq F] [SampleableType G]
 
@@ -187,14 +190,14 @@ Three Schnorr-specific facts feed in:
 * `Schnorr.sigma_speciallySound` — extractor `(z₁ - z₂) · (c₁ - c₂)⁻¹`;
 * `Schnorr.sigma_hvzk` — perfect HVZK, so the per-query simulation loss
   `ζ_zk` vanishes;
-* `Schnorr.sigma_simCommitPredictability` — the simulator's commit marginal
-  is uniform on `G` whenever `F` acts simply transitively via `g`, giving
-  the commit-collision bound `β = 1/|F|`.
+* `Schnorr.sigma_simCommitPredictability` — for a fixed challenge the
+  simulator's commit is an injective image of a uniform scalar, giving the
+  commit-collision bound `β = 1/|F|`.
 
 The result is delivered in the textbook DLog form `dlogExperiment g (dlogReduction F G g M adv qH)`
 via the conversion `hardRelationExperiment_dlogGenerable_eq_dlogExperiment`. -/
 theorem signature_euf_cma [Fintype F] (g : G)
-    (hg : Function.Bijective (· • g : F → G))
+    (hg : Function.Injective (· • g : F → G))
     (M : Type) [DecidableEq M]
     (adv : SignatureAlg.UnforgeableAdversary (signature F G g M))
     (qS qH : ℕ)
@@ -223,7 +226,7 @@ theorem signature_euf_cma [Fintype F] (g : G)
 /-- Solving the replay inequality for the forger's advantage separates the signing
 simulation loss, the challenge collision term, and the square-root loss. -/
 theorem signature_euf_cma_sqrt [Fintype F] (g : G)
-    (hg : Function.Bijective (· • g : F → G))
+    (hg : Function.Injective (· • g : F → G))
     (M : Type) [DecidableEq M]
     (adv : SignatureAlg.UnforgeableAdversary (signature F G g M))
     (qS qH : ℕ)

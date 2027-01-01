@@ -159,8 +159,8 @@ least `97 / 101`. -/
 theorem one_le_prEvent_agmReduction_add :
     1 ≤ Pr{let b ← (DiffieHellman.dlogExperiment (1 : K)
       (Schnorr.agmReduction 1 oneHashOneSign))}[b = true] + 4 / 101 := by
-  have hg : Function.Bijective (fun x : K => x • (1 : K)) :=
-    ⟨fun a b hab => by simpa using hab, fun b => ⟨b, by simp⟩⟩
+  have hg : Function.Injective (fun x : K => x • (1 : K)) :=
+    fun a b hab => by simpa using hab
   have h := Schnorr.unforgeableAdvantage_le_of_algebraic (1 : K) hg oneHashOneSign 1 1
     oneHashOneSign_sign_bound oneHashOneSign_hash_bound
   rw [unforgeableAdvantage_oneHashOneSign] at h
