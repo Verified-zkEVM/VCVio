@@ -413,9 +413,9 @@ macro_rules
 two handlers `impl₁` and `impl₂` with state type `σ` and a predicate `bad : σ → Prop`. The goal
 must have the form
 `measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀) ≤
-Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2]`. It leaves three goals: the two handlers
-answer every query in the same way from a state that is not bad, and for each handler, every
-possible result of a query from a bad state has a bad state. -/
+Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2]`. It leaves two goals: the two handlers
+answer every query in the same way from a state that is not bad, and every possible result of a
+query that `impl₁` answers from a bad state has a bad state. -/
 syntax "by_upto" term : tactic
 
 elab_rules : tactic

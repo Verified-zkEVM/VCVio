@@ -772,14 +772,14 @@ into half as large a bound on the real distance from one half.
 measureETVDist_simulateQ_run'_le_prEvent_bad :
   (∀ t s, ¬bad s → ∀ q, Pr{let z ← (impl₁ t).run s}[q z ∧ ¬bad z.2] =
     Pr{let z ← (impl₂ t).run s}[q z ∧ ¬bad z.2]) →
-  (bad monotone for impl₁ and impl₂) →
+  (bad monotone for impl₁) →
   measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀)
     ≤ Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2]
 ```
 
 The handlers need only agree on good-to-good steps, so they may disagree on the step that sets
-a bad flag; `_of_run_eq` and `_of_evalDistEq` take agreement off bad input states instead. No
-measurable structure is needed on the state.
+a bad flag; `_of_run_eq` and `_of_evalDistEq` take agreement off bad input states instead. Only
+the first handler has to keep bad states bad. No measurable structure is needed on the state.
 
 When the handlers also differ on good steps, use
 `measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad`. If they are within total

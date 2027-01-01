@@ -26,7 +26,9 @@ predicate `bad` on the shared state type marks the bad states. Suppose the handl
 
 Then the two runs of any computation from the same starting state give every event the same
 probability jointly with a good final state. Their outputs are within total variation distance
-`Pr[bad]`, the probability that the first run ends in a bad state.
+`Pr[bad]`, the probability that the first run ends in a bad state. For the distance it is enough
+that `impl₁` keeps bad states bad: from a good state both handlers enter a bad state with the
+same probability, and the first then stays there.
 
 The handlers must agree only on good-to-good steps. They may differ on the step that enters a
 bad state, as when the step that sets a bad flag also answers differently. Agreement from every
@@ -175,68 +177,6 @@ theorem prEvent_and_not_flag_eq_of_forall_prEvent_eq [∀ t, Finite (spec'.Range
   | false => rw [h]
   | true => simp
 
-/-- Two simulations whose handlers agree on good-to-good steps and keep bad states bad have
-output-state pairs within the probability of ending in a bad state in total variation. -/
-theorem measureETVDist_simulateQ_run_le_prEvent_bad [MeasurableSpace (α × σ)]
-    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
-    (h_agree : ∀ t s, ¬bad s → ∀ q : spec.Range t × σ → Prop,
-      Pr{let z ← (impl₁ t).run s}[q z ∧ ¬bad z.2] =
-        Pr{let z ← (impl₂ t).run s}[q z ∧ ¬bad z.2])
-    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
-    (h_mono₂ : ∀ t s, bad s → ∀ z ∈ support ((impl₂ t).run s), bad z.2)
-    (oa : OracleComp spec α) (s₀ : σ) :
-    measureETVDist ((simulateQ impl₁ oa).run s₀) ((simulateQ impl₂ oa).run s₀) ≤
-      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] := by
-  simpa only [id_map] using measureETVDist_map_le_prEvent_of_agree ((simulateQ impl₁ oa).run s₀)
-    ((simulateQ impl₂ oa).run s₀) id (fun z => bad z.2)
-    (prEvent_simulateQ_run_and_not_bad_eq impl₁ impl₂ bad h_agree h_mono₁ h_mono₂ oa s₀)
-    (prEvent_simulateQ_run_bad_eq impl₁ impl₂ bad h_agree h_mono₁ h_mono₂ oa s₀).ge
-
-/-- **Identical until bad.** Suppose `impl₁` and `impl₂` give every event the same probability
-on steps between good states, and keep bad states bad. Then for every computation `oa` and
-starting state `s₀`, the outputs of the two runs are within total variation distance the
-probability that the first run ends in a bad state.
-
-Both handlers must keep bad states bad: otherwise one could enter a bad state, diverge, and
-return to a good state, giving different outputs with no final bad mass. -/
-theorem measureETVDist_simulateQ_run'_le_prEvent_bad [MeasurableSpace α]
-    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
-    (h_agree : ∀ t s, ¬bad s → ∀ q : spec.Range t × σ → Prop,
-      Pr{let z ← (impl₁ t).run s}[q z ∧ ¬bad z.2] =
-        Pr{let z ← (impl₂ t).run s}[q z ∧ ¬bad z.2])
-    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
-    (h_mono₂ : ∀ t s, bad s → ∀ z ∈ support ((impl₂ t).run s), bad z.2)
-    (oa : OracleComp spec α) (s₀ : σ) :
-    measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀) ≤
-      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
-  measureETVDist_map_le_prEvent_of_agree _ _ Prod.fst (fun z => bad z.2)
-    (prEvent_simulateQ_run_and_not_bad_eq impl₁ impl₂ bad h_agree h_mono₁ h_mono₂ oa s₀)
-    (prEvent_simulateQ_run_bad_eq impl₁ impl₂ bad h_agree h_mono₁ h_mono₂ oa s₀).ge
-
-/-- **Identical until bad** for handlers whose runs coincide off bad input states. -/
-theorem measureETVDist_simulateQ_run'_le_prEvent_bad_of_run_eq [MeasurableSpace α]
-    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
-    (h_agree : ∀ t s, ¬bad s → (impl₁ t).run s = (impl₂ t).run s)
-    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
-    (h_mono₂ : ∀ t s, bad s → ∀ z ∈ support ((impl₂ t).run s), bad z.2)
-    (oa : OracleComp spec α) (s₀ : σ) :
-    measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀) ≤
-      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
-  measureETVDist_simulateQ_run'_le_prEvent_bad impl₁ impl₂ bad
-    (fun t s hs q => by rw [h_agree t s hs]) h_mono₁ h_mono₂ oa s₀
-
-/-- **Identical until bad** for handlers equal in distribution off bad input states. -/
-theorem measureETVDist_simulateQ_run'_le_prEvent_bad_of_evalDistEq [MeasurableSpace α]
-    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
-    (h_agree : ∀ t s, ¬bad s → (impl₁ t).run s =ᵈ (impl₂ t).run s)
-    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
-    (h_mono₂ : ∀ t s, bad s → ∀ z ∈ support ((impl₂ t).run s), bad z.2)
-    (oa : OracleComp spec α) (s₀ : σ) :
-    measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀) ≤
-      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
-  measureETVDist_simulateQ_run'_le_prEvent_bad impl₁ impl₂ bad
-    (fun t s hs _ => (h_agree t s hs).prEvent_eq _) h_mono₁ h_mono₂ oa s₀
-
 /-! ## Two handlers up to a bad state, as a sum over positions
 
 Read one computation by the rules of two handlers (`handlerSpec`). PolyFun's comparison of two
@@ -358,6 +298,105 @@ theorem measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad [Measurab
     (fun t s hs k hk => (wp_le_wp_add_of_measureETVDist_le _ _ (h_step t s hs) k hk).trans
       (add_le_add_left (wp_mono _ fun z => by split_ifs <;> [exact hk z; exact le_rfl]) _))
     h_mono₁ oa s₀
+
+/-! ## Identical until bad
+
+Handlers that give every event the same probability on steps between good states differ by nothing
+at any position before a bad state, so the sum over positions vanishes. -/
+
+/-- Two computations that give every event the same probability away from `bad` give the same
+expectation to a postcondition that is one on `bad`. -/
+private theorem wp_ite_eq_of_prEvent_and_not_eq {X : Type} (m₁ m₂ : OracleComp spec' X)
+    (bad : X → Prop) [DecidablePred bad]
+    (h : ∀ q : X → Prop, Pr{let z ← m₁}[q z ∧ ¬bad z] = Pr{let z ← m₂}[q z ∧ ¬bad z])
+    (k : X → ℝ≥0∞) :
+    wp m₁ (fun z => if bad z then 1 else k z) = wp m₂ (fun z => if bad z then 1 else k z) := by
+  let : MeasurableSpace X := ⊤
+  have hres : (𝒟[m₁]).restrict {z | ¬bad z} = (𝒟[m₂]).restrict {z | ¬bad z} := by
+    refine Measure.ext fun B _ => ?_
+    rw [Measure.restrict_apply MeasurableSet.of_discrete,
+      Measure.restrict_apply MeasurableSet.of_discrete]
+    have h₁ := prEvent_eq_evalDist m₁ (fun z => z ∈ B ∧ ¬bad z) Measurable.of_discrete
+    have h₂ := prEvent_eq_evalDist m₂ (fun z => z ∈ B ∧ ¬bad z) Measurable.of_discrete
+    exact h₁.symm.trans ((h (· ∈ B)).trans h₂)
+  have hval : ∀ m : OracleComp spec' X, wp m (fun z => if bad z then 1 else k z) =
+      ∫⁻ z, (if bad z then 1 else k z) ∂(𝒟[m]).restrict {z | ¬bad z} +
+        (1 - (𝒟[m]).restrict {z | ¬bad z} Set.univ) := by
+    intro m
+    unfold wp
+    rw [wp_eq_lintegral _ _ Measurable.of_discrete,
+      ← lintegral_add_compl _ (MeasurableSet.of_discrete : MeasurableSet {z | ¬bad z})]
+    congr 1
+    rw [setLIntegral_congr_fun (g := fun _ => 1) MeasurableSet.of_discrete
+        (fun z hz => ite_eq_left (not_not.1 hz)),
+      setLIntegral_one, prob_compl_eq_one_sub MeasurableSet.of_discrete,
+      Measure.restrict_apply_univ]
+  rw [hval m₁, hval m₂, hres]
+
+/-- Two simulations whose handlers agree on good-to-good steps, the first of which keeps bad
+states bad, have output-state pairs within the probability that the first ends in a bad state, in
+total variation. This is the comparison up to a bad state with no slack. -/
+theorem measureETVDist_simulateQ_run_le_prEvent_bad [MeasurableSpace (α × σ)]
+    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
+    (h_agree : ∀ t s, ¬bad s → ∀ q : spec.Range t × σ → Prop,
+      Pr{let z ← (impl₁ t).run s}[q z ∧ ¬bad z.2] =
+        Pr{let z ← (impl₂ t).run s}[q z ∧ ¬bad z.2])
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
+    (oa : OracleComp spec α) (s₀ : σ) :
+    measureETVDist ((simulateQ impl₁ oa).run s₀) ((simulateQ impl₂ oa).run s₀) ≤
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] := by
+  classical
+  refine (measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad_of_wp_le impl₁ impl₂
+    bad (fun _ _ => 0) (fun t s hs k hk => ?_) h_mono₁ oa s₀).trans_eq ?_
+  · rw [add_zero, wp_ite_eq_of_prEvent_and_not_eq _ _ (fun z : spec.Range t × σ => bad z.2)
+      (h_agree t s hs)]
+    exact wp_mono _ fun z => by split_ifs <;> [exact hk z; exact le_rfl]
+  · rw [PFunctor.FreeM.cursorSumUntil_eq_zero (fun t s => handlerSpec_const impl₁ t 0 s) oa _ _ _
+      (fun cursor s => by cases cursor.residual <;> rfl) (fun _ _ => rfl) s₀, zero_add]
+
+/-- **Identical until bad.** Suppose `impl₁` and `impl₂` give every event the same probability
+on steps between good states, and `impl₁` keeps bad states bad. Then for every computation `oa`
+and starting state `s₀`, the outputs of the two runs are within total variation distance the
+probability that the first run ends in a bad state.
+
+The second handler may leave a bad state. From a good state the two handlers enter a bad state
+with the same probability, and the first then stays bad, so the bound already counts every run on
+which they can differ. The first handler must keep bad states bad: otherwise it could enter a bad
+state, diverge from the second, and return to a good state with no final bad mass. -/
+theorem measureETVDist_simulateQ_run'_le_prEvent_bad [MeasurableSpace α]
+    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
+    (h_agree : ∀ t s, ¬bad s → ∀ q : spec.Range t × σ → Prop,
+      Pr{let z ← (impl₁ t).run s}[q z ∧ ¬bad z.2] =
+        Pr{let z ← (impl₂ t).run s}[q z ∧ ¬bad z.2])
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
+    (oa : OracleComp spec α) (s₀ : σ) :
+    measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀) ≤
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] := by
+  let : MeasurableSpace (α × σ) := ⊤
+  exact (measureETVDist_map_le _ _ Prod.fst Measurable.of_discrete).trans
+    (measureETVDist_simulateQ_run_le_prEvent_bad impl₁ impl₂ bad h_agree h_mono₁ oa s₀)
+
+/-- **Identical until bad** for handlers whose runs coincide off bad input states. -/
+theorem measureETVDist_simulateQ_run'_le_prEvent_bad_of_run_eq [MeasurableSpace α]
+    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
+    (h_agree : ∀ t s, ¬bad s → (impl₁ t).run s = (impl₂ t).run s)
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
+    (oa : OracleComp spec α) (s₀ : σ) :
+    measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀) ≤
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
+  measureETVDist_simulateQ_run'_le_prEvent_bad impl₁ impl₂ bad
+    (fun t s hs q => by rw [h_agree t s hs]) h_mono₁ oa s₀
+
+/-- **Identical until bad** for handlers equal in distribution off bad input states. -/
+theorem measureETVDist_simulateQ_run'_le_prEvent_bad_of_evalDistEq [MeasurableSpace α]
+    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
+    (h_agree : ∀ t s, ¬bad s → (impl₁ t).run s =ᵈ (impl₂ t).run s)
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
+    (oa : OracleComp spec α) (s₀ : σ) :
+    measureETVDist ((simulateQ impl₁ oa).run' s₀) ((simulateQ impl₂ oa).run' s₀) ≤
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
+  measureETVDist_simulateQ_run'_le_prEvent_bad impl₁ impl₂ bad
+    (fun t s hs _ => (h_agree t s hs).prEvent_eq _) h_mono₁ oa s₀
 
 /-! ## ε-perturbed identical until bad
 
