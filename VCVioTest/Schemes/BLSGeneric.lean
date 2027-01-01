@@ -20,6 +20,12 @@ query budgets and exact forgetful translation. The scalar-recovery fixture insta
 independent generic DLog bound numerically over the field with 101 elements. Over the field
 with 191 elements, an adversary making no queries meets the unconditional BLS bound at
 `175/191`, below one, so the bound says something once the field exceeds `4Q² + 12Q + 15`.
+
+Over a field with at least `2 ^ 254` elements, when every element of `G₁` is a multiple of `g₁`
+and the pairing of `g₁` and `g₂` is nonzero, at most `2 ^ 64` group operations, `2 ^ 64` hash
+queries and `2 ^ 64` signing queries keep the BLS advantage below `2 ^ (-117)`. The same holds at
+`ZMod r` for the order `r` of the BLS12-381 scalar field, with the primality of `r` as a
+hypothesis.
 -/
 
 public section
@@ -193,5 +199,97 @@ theorem idle_generic_bound :
       0 0 0 (by simp [idle]) (by simp [idle]) (by simp [idle])
 
 end Idle
+
+/-- At deployed sizes the unconditional BLS bound is small: over a field with at least
+`2 ^ 254` elements, a generic Type 3 forger with at most `2 ^ 64` group operations, `2 ^ 64` hash
+queries and `2 ^ 64` signing queries has ROM advantage below `2 ^ (-117)`. The hypotheses are
+those of `BLS.unforgeableAdvantage_le_generic`: every element of `G₁` is a multiple of `g₁`, and
+the pairing of `g₁` and `g₂` is nonzero. Here `Q = 5 + q + 3 * qH + 4 * qS ≤ 2 ^ 67 + 5`, so
+`4 * Q ^ 2 + 12 * Q + 15 ≤ 2 ^ 136 + 52 * 2 ^ 67 + 175 < 2 ^ 137`. At `|F| = 2 ^ 254` and full
+budgets the bound's expression exceeds `2 ^ (-118)`. The budgets of `2 ^ 64` are a choice of this
+test. The BLS12-381 scalar field has prime order `r` with `2 ^ 254 < r < 2 ^ 255`, and
+`BLSGenericTest.bls12381_generic_lt_inv_two_pow_117` applies this theorem at `ZMod r`. This fails
+if the numerator of the bound of `BLS.unforgeableAdvantage_le_generic` at these budgets reaches
+`2 ^ 137`, for example if its constant `4` doubles, or if the weights of `q`, `qH` and `qS` in
+`Q`, which sum to `8`, sum to `12` or more. -/
+theorem bls_generic_lt_inv_two_pow_117 {F M G₁ G₂ Gₜ : Type}
+    [Field F] [Fintype F] [SampleableType F]
+    [AddCommGroup G₁] [Module F G₁] [SampleableType G₁]
+    [AddCommGroup G₂] [Module F G₂]
+    [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ] [DecidableEq M]
+    [DecidableEq G₁] [DecidableEq G₂]
+    (hF : 2 ^ 254 ≤ Fintype.card F) (A : BLS.Generic.Adversary F M)
+    (e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂)
+    (hg₁ : Function.Surjective (· • g₁ : F → G₁)) (he : e g₁ g₂ ≠ 0)
+    (q qH qS : ℕ) (hq₀ : q ≤ 2 ^ 64) (hqH₀ : qH ≤ 2 ^ 64) (hqS₀ : qS ≤ 2 ^ 64)
+    (hq : IsQueryBoundP (A BLS.Generic.reductionInput) (fun i => isGroupOp i = true) q)
+    (hqH : IsQueryBoundP (A BLS.Generic.reductionInput) BLS.Generic.IsHashQuery qH)
+    (hqS : IsQueryBoundP (A BLS.Generic.reductionInput) BLS.Generic.IsSignQuery qS) :
+    SignatureAlg.unforgeableAdvantage (ProbCompRuntime.rom (M →ₒ G₁))
+      (A.toUnforgeableAdversary e g₁ g₂) < (2 ^ 117 : ℝ≥0∞)⁻¹ := by
+  have hQ : 5 + q + 3 * qH + 4 * qS ≤ 2 ^ 67 + 5 := by omega
+  have hN : 4 * (5 + q + 3 * qH + 4 * qS) ^ 2 + 12 * (5 + q + 3 * qH + 4 * qS) + 15 < 2 ^ 137 :=
+    (Nat.add_le_add_right (Nat.add_le_add (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left hQ 2))
+      (Nat.mul_le_mul_left 12 hQ)) 15).trans_lt (by norm_num)
+  refine (BLS.unforgeableAdvantage_le_generic A e g₁ g₂ hg₁ he q qH qS hq hqH hqS).trans_lt
+    (ENNReal.div_lt_of_lt_mul' ?_)
+  rw [← div_eq_mul_inv, ENNReal.lt_div_iff_mul_lt (by simp) (by simp)]
+  exact_mod_cast (by omega : (4 * (5 + q + 3 * qH + 4 * qS) ^ 2 +
+    12 * (5 + q + 3 * qH + 4 * qS) + 15) * 2 ^ 117 < Fintype.card F)
+
+section BLS12381
+
+/-- The order `r` of the BLS12-381 scalar field,
+`0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001`. -/
+abbrev bls12381Order : ℕ :=
+  52435875175126190479447740508185965837690552500527637822603658699938581184513
+
+/-- Sampling uses the direct finite representation without enumerating a field at load time. -/
+local instance sampleFieldBLS12381 : SampleableType (ZMod bls12381Order) :=
+  inferInstanceAs (SampleableType (Fin bls12381Order))
+
+/-- `BLSGenericTest.bls_generic_lt_inv_two_pow_117` at the BLS12-381 scalar field `ZMod r`, with
+`r = BLSGenericTest.bls12381Order`: a generic Type 3 forger with at most `2 ^ 64` group
+operations, `2 ^ 64` hash queries and `2 ^ 64` signing queries has ROM advantage below
+`2 ^ (-117)`. The primality of `r` is a hypothesis, `hr`, not proved here. The field structure
+of `ZMod r` comes from it. The other hypotheses are those of
+`BLS.unforgeableAdvantage_le_generic`: every element of `G₁` is a multiple of `g₁`, and the
+pairing of `g₁` and `g₂` is nonzero. The field size hypothesis `2 ^ 254 ≤ r` is discharged by
+`ZMod.card` and `norm_num`. This fails if `BLSGenericTest.bls12381Order` is below `2 ^ 254`, or
+if `ZMod r` stops getting its field instance from `Fact (Nat.Prime r)`. -/
+theorem bls12381_generic_lt_inv_two_pow_117 (hr : Nat.Prime bls12381Order)
+    {M G₁ G₂ Gₜ : Type}
+    [AddCommGroup G₁] [Module (ZMod bls12381Order) G₁] [SampleableType G₁]
+    [AddCommGroup G₂] [Module (ZMod bls12381Order) G₂]
+    [AddCommGroup Gₜ] [Module (ZMod bls12381Order) Gₜ] [DecidableEq Gₜ] [DecidableEq M]
+    [DecidableEq G₁] [DecidableEq G₂]
+    (A : BLS.Generic.Adversary (ZMod bls12381Order) M)
+    (e : G₁ →ₗ[ZMod bls12381Order] G₂ →ₗ[ZMod bls12381Order] Gₜ) (g₁ : G₁) (g₂ : G₂)
+    (hg₁ : Function.Surjective (· • g₁ : ZMod bls12381Order → G₁)) (he : e g₁ g₂ ≠ 0)
+    (q qH qS : ℕ) (hq₀ : q ≤ 2 ^ 64) (hqH₀ : qH ≤ 2 ^ 64) (hqS₀ : qS ≤ 2 ^ 64)
+    (hq : IsQueryBoundP (A BLS.Generic.reductionInput) (fun i => isGroupOp i = true) q)
+    (hqH : IsQueryBoundP (A BLS.Generic.reductionInput) BLS.Generic.IsHashQuery qH)
+    (hqS : IsQueryBoundP (A BLS.Generic.reductionInput) BLS.Generic.IsSignQuery qS) :
+    letI : Fact (Nat.Prime bls12381Order) := ⟨hr⟩
+    SignatureAlg.unforgeableAdvantage (ProbCompRuntime.rom (M →ₒ G₁))
+      (A.toUnforgeableAdversary e g₁ g₂) < (2 ^ 117 : ℝ≥0∞)⁻¹ := by
+  let : Fact (Nat.Prime bls12381Order) := ⟨hr⟩
+  exact bls_generic_lt_inv_two_pow_117 (by rw [ZMod.card]; norm_num) A e g₁ g₂ hg₁ he q qH qS
+    hq₀ hqH₀ hqS₀ hq hqH hqS
+
+end BLS12381
+
+/-- The boundary of `BLSGenericTest.bls_generic_lt_inv_two_pow_117`: with
+`Q = 5 + q + 3 * qH + 4 * qS`, once `|F|` is at most `4 * Q ^ 2 + 12 * Q + 15`, the expression
+`(4 * Q ^ 2 + 12 * Q + 15) / |F|` bounding `BLS.unforgeableAdvantage_le_generic` is at least
+`1`, so the bound says nothing there. It checks this boundary case of the bound on its
+expression. -/
+theorem one_le_bls_generic_bound {F : Type} [Fintype F] (q qH qS : ℕ)
+    (h : Fintype.card F ≤
+      4 * (5 + q + 3 * qH + 4 * qS) ^ 2 + 12 * (5 + q + 3 * qH + 4 * qS) + 15) :
+    1 ≤ ((4 * (5 + q + 3 * qH + 4 * qS) ^ 2 +
+      12 * (5 + q + 3 * qH + 4 * qS) + 15 : ℕ) : ℝ≥0∞) / Fintype.card F := by
+  rw [ENNReal.le_div_iff_mul_le (by simp) (by simp), one_mul]
+  exact_mod_cast h
 
 end BLSGenericTest
