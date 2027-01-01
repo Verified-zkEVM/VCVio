@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineBound
+public import VCVio.OracleComp.QueryTracking.RandomizedPrefix
 public import PolyFun.PFunctor.Free.Measure.EvalDist
 public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
 public import Mathlib.MeasureTheory.Measure.Prod
@@ -98,5 +99,13 @@ example : adaptivePrefixCost targets 1 (twoReads true) 2 0 ∅ = 4 := by
     PFunctor.FreeM.wpFold_lift, adaptivePrefixStep, Finset.sup_const Finset.univ_nonempty]
 
 example : adaptivePrefixPotential targets 1 2 0 = 6 := by decide +kernel
+
+open OracleComp.RandomizedPrefix
+
+-- A zero hash budget still admits private draws.
+example : IsQueryBoundP (liftM ((Spec Bool (Fin 8)).query (.inl 1)) >>=
+    fun _ => pure () : Program Bool (Fin 8) Unit) (·.isRight) 0 := by
+  rw [isQueryBoundP_query_bind_iff]
+  exact ⟨by simp, fun _ => isQueryBoundP_pure ..⟩
 
 end VCVioTest.AdaptiveMeasure

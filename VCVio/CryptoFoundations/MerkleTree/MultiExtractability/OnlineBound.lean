@@ -126,37 +126,8 @@ private theorem evalDist_query_cacheHasCollision_or_mem_le
     𝒟[(liftM ((Query →ₒ Y).query query) : OracleComp (Query →ₒ Y) Y)]
         {response | CacheHasCollision (cache.cacheQuery query response) ∨ response ∈ target} ≤
       ((cached + target.card : ℕ) : ENNReal) * (Nat.card Y : ENNReal)⁻¹ := by
-  classical
-  let : Fintype Y := Fintype.ofFinite Y
-  obtain ⟨keys, hkeysCard, hkeysMem⟩ := hcacheBound
-  rw [hquery, ProbabilityTheory.uniformOn_univ_apply_setOf]
-  have hcollision := (OracleComp.card_responses_creating_cacheCollision_le
-    (t := query) hno hkeysMem).trans hkeysCard
-  have horCard :
-      (Finset.univ.filter fun response : Y =>
-        CacheHasCollision (cache.cacheQuery query response) ∨ response ∈ target).card ≤
-        cached + target.card := by
-    calc
-      _ ≤ (Finset.univ.filter fun response : Y =>
-              CacheHasCollision (cache.cacheQuery query response)).card +
-            (Finset.univ.filter fun response : Y => response ∈ target).card := by
-          refine (Finset.card_mono (b :=
-              (Finset.univ.filter fun response : Y =>
-                CacheHasCollision (cache.cacheQuery query response)) ∪
-              (Finset.univ.filter fun response : Y => response ∈ target)) ?_).trans
-            (Finset.card_union_le _ _)
-          intro response hresponse
-          simpa using hresponse
-      _ ≤ cached + target.card := by
-          exact Nat.add_le_add hcollision (by
-            have heq : (Finset.univ.filter fun response : Y =>
-                response ∈ target) = target := by ext; simp
-            exact le_of_eq (congrArg Finset.card heq))
-  calc
-    _ ≤ ((cached + target.card : ℕ) : ENNReal) / Fintype.card Y :=
-      ENNReal.div_le_div_right (by exact_mod_cast horCard) _
-    _ = _ := by
-      rw [← Nat.card_eq_fintype_card, ENNReal.div_eq_inv_mul, mul_comm]
+  rw [hquery]
+  exact uniformOn_cacheHasCollision_or_mem_le query hno hcacheBound target
 
 /-- **Online predictable-target adaptive-prefix bound.**
 

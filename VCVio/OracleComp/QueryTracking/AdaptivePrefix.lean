@@ -146,21 +146,21 @@ private lemma adaptivePrefixEnergy_miss_eq
   unfold adaptivePrefixEnergy
   simp only [cachePairs_succ, Nat.add_assoc, Nat.sub_sub, Nat.add_comm 1 prefixMisses]
 
-private lemma adaptivePrefixPotential_terminal_le
+lemma adaptivePrefixPotential_terminal_le
     (targetCount : ℕ → ℕ) (overhead remaining cached : ℕ) :
     targetCount cached * (remaining + overhead) ≤
       adaptivePrefixPotential targetCount overhead remaining cached := by
   rw [← adaptivePrefixEnergy_zero]
   exact Finset.le_sup (by simp)
 
-private lemma adaptivePrefixPotential_hit_le
+lemma adaptivePrefixPotential_hit_le
     (targetCount : ℕ → ℕ) (overhead remaining cached : ℕ) :
     adaptivePrefixPotential targetCount overhead (remaining - 1) cached ≤
       adaptivePrefixPotential targetCount overhead remaining cached :=
   (Finset.sup_mono_fun fun _ _ => adaptivePrefixEnergy_hit_le ..).trans
     (Finset.sup_mono (Finset.range_mono (by omega)))
 
-private lemma adaptivePrefixPotential_miss_le
+lemma adaptivePrefixPotential_miss_le
     (targetCount : ℕ → ℕ) (overhead remaining cached : ℕ) (hremaining : 0 < remaining) :
     cached + adaptivePrefixPotential targetCount overhead (remaining - 1) (cached + 1) ≤
       adaptivePrefixPotential targetCount overhead remaining cached := by
@@ -482,5 +482,49 @@ theorem prEvent_adaptivePrefixRunFrom_le
     hlogCache hcacheLog hterminal).trans ?_
   gcongr
   exact adaptivePrefixCost_le ..
+
+/-- A uniform fresh reply can collide with an occupied key or hit a target
+chosen from the history before the draw. -/
+theorem uniformOn_cacheHasCollision_or_mem_le {Query : Type}
+    [DecidableEq Query] [Finite Y] [MeasurableSpace Y] [DiscreteMeasurableSpace Y]
+    (query : Query)
+    {cache : (Query →ₒ Y).QueryCache} (hno : ¬ CacheHasCollision cache) {cached : ℕ}
+    (hcacheBound : ∃ keys : Finset Query, keys.card ≤ cached ∧
+      ∀ input, cache input ≠ none → input ∈ keys)
+    (target : Finset Y) :
+    ProbabilityTheory.uniformOn Set.univ
+        {response : Y | CacheHasCollision (cache.cacheQuery query response) ∨ response ∈ target} ≤
+      ((cached + target.card : ℕ) : ENNReal) * (Nat.card Y : ENNReal)⁻¹ := by
+  classical
+  let : Fintype Y := Fintype.ofFinite Y
+  obtain ⟨keys, hkeysCard, hkeysMem⟩ := hcacheBound
+  rw [ProbabilityTheory.uniformOn_univ_apply_setOf]
+  have hcollision := (OracleComp.card_responses_creating_cacheCollision_le
+    (t := query) hno hkeysMem).trans hkeysCard
+  have horCard :
+      (Finset.univ.filter fun response : Y =>
+        CacheHasCollision (cache.cacheQuery query response) ∨ response ∈ target).card ≤
+        cached + target.card := by
+    calc
+      _ ≤ (Finset.univ.filter fun response : Y =>
+              CacheHasCollision (cache.cacheQuery query response)).card +
+            (Finset.univ.filter fun response : Y => response ∈ target).card := by
+          refine (Finset.card_mono (b :=
+              (Finset.univ.filter fun response : Y =>
+                CacheHasCollision (cache.cacheQuery query response)) ∪
+              (Finset.univ.filter fun response : Y => response ∈ target)) ?_).trans
+            (Finset.card_union_le _ _)
+          intro response hresponse
+          simpa using hresponse
+      _ ≤ cached + target.card := by
+          exact Nat.add_le_add hcollision (by
+            have heq : (Finset.univ.filter fun response : Y =>
+                response ∈ target) = target := by ext; simp
+            exact le_of_eq (congrArg Finset.card heq))
+  calc
+    _ ≤ ((cached + target.card : ℕ) : ENNReal) / Fintype.card Y :=
+      ENNReal.div_le_div_right (by exact_mod_cast horCard) _
+    _ = _ := by
+      rw [← Nat.card_eq_fintype_card, ENNReal.div_eq_inv_mul, mul_comm]
 
 end OracleComp

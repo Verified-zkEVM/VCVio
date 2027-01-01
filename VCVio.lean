@@ -298,11 +298,14 @@ public import VCVio.CryptoFoundations.MerkleTree.Inductive.QueryBound
 public import VCVio.CryptoFoundations.MerkleTree.Inductive.Uniqueness
 public import VCVio.CryptoFoundations.MerkleTree.Instability
 public import VCVio.CryptoFoundations.MerkleTree.LabelledPath
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Auxiliary
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.DelayedObservation
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Endgame
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Evolution
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Game
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.InitializedBound
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.MoveBound
+public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.Moves
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineBound
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.OnlineInvariant
 public import VCVio.CryptoFoundations.MerkleTree.MultiExtractability.PhaseBound
@@ -715,6 +718,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal.Programming
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Undisclosed
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Wiring
 public import VCVio.OracleComp.QueryTracking.RandomOracle.WiseIndependence
+public import VCVio.OracleComp.QueryTracking.RandomizedPrefix
 public import VCVio.OracleComp.QueryTracking.ResourceProfile
 public import VCVio.OracleComp.QueryTracking.RunLog
 public import VCVio.OracleComp.QueryTracking.SeededOracle

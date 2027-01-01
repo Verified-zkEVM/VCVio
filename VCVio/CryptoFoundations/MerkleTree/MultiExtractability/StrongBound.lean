@@ -507,6 +507,45 @@ theorem Adversary.isAdversaryPrefixQueryBound_of_schedule
     exact isTotalQueryBound_bind (n₁ := terminalQueryBound) (n₂ := 0)
       (hopening privateState extractorState) fun _ => isTotalQueryBound_pure _ _
 
+/-- A terminal opening can start from any stable checkpoint history consistent with
+the incoming table. The verifier allowance is independent of the opening budget. -/
+theorem Adversary.prEvent_terminalExecution_le
+    [DecidableEq Query] [DecidableEq Address] [DecidableEq Y]
+    [Finite Y]
+    [UniformAnswerMeasure (Query →ₒ Y)]
+    (model : MerkleTreeExtractability.NodeQueryModel Query Address Y)
+    {config : Configuration Cfg Address}
+    (adversary : Adversary Cfg Query Address Y config)
+    (nodeBudget checkpointCount verifierOverhead terminalRemaining terminalCached : ℕ)
+    (privateState : adversary.committer.State)
+    (state : ExtractorState Cfg Query Address Y config)
+    (cache : (Query →ₒ Y).QueryCache) (log : (Query →ₒ Y).QueryLog)
+    (hopening : IsTotalQueryBound (adversary.opening privateState state) terminalRemaining)
+    (hverifier : adversary.HasVerifierQueryBound verifierOverhead)
+    (hstateLog : state.cumulativeLog = log)
+    (hno : ¬ CacheHasCollision cache)
+    (hcacheBound : ∃ keys : Finset Query, keys.card ≤ terminalCached ∧
+      ∀ input, cache input ≠ none → input ∈ keys)
+    (hlogCache : ∀ entry ∈ log, cache entry.1 = some entry.2)
+    (hcacheLog : ∀ input value, cache input = some value →
+      ∃ entry ∈ log, entry.1 = input ∧ entry.2 = value)
+    (hstable : state.StableAt model.view log)
+    (hnodeBudget : state.totalNodeBudget ≤ nodeBudget)
+    (hcheckpointCount : state.checkpoints.length ≤ checkpointCount) :
+    Pr{let z ← (simulateQ (Query →ₒ Y).cachingOracle (adversary.terminalExecution model
+           privateState state)).run
+             cache}[Transcript.HasAnyCheckpointExtractionDisagreement model z.1] ≤
+      (multiCheckpointErrorNumerator nodeBudget checkpointCount verifierOverhead
+        terminalRemaining terminalCached : ENNReal) *
+          (Nat.card Y : ENNReal)⁻¹ := by
+  exact adversary.prEvent_terminalExecution_le_of_freshTarget model nodeBudget
+    checkpointCount verifierOverhead terminalRemaining terminalCached privateState state cache log
+    (adversary.terminalExecution_isTotalQueryBound_of_opening model privateState state
+      terminalRemaining verifierOverhead hopening hverifier)
+    (adversary.terminalFreshTargetProperty_of_openingEvidence model
+      (adversary.terminalOpeningEvidenceProperty model))
+    hstateLog hno hcacheBound hlogCache hcacheLog hstable hnodeBudget hcheckpointCount
+
 /-- **Strongest executable multi-extractability theorem (one global adversarial budget).**
 
 The single `queryBound` covers every adaptive commitment phase and terminal opening production
@@ -544,13 +583,9 @@ theorem anyCheckpointDisagreement_rom_bound_of_prefixQueryBound
           simpa [Adversary.openingAccountingFinish, map_eq_bind_pure_comp] using hopening
         exact (isTotalQueryBound_map_iff (adversary.opening privateState state) (fun _ => ())
           terminalRemaining).mp hmapped
-      exact adversary.prEvent_terminalExecution_le_of_freshTarget model nodeBudget
-        checkpointCount verifierOverhead terminalRemaining terminalCached privateState state cache
-        log
-        (adversary.terminalExecution_isTotalQueryBound_of_opening model privateState state
-          terminalRemaining verifierOverhead hopening' hverifier)
-        (adversary.terminalFreshTargetProperty_of_openingEvidence model
-          (adversary.terminalOpeningEvidenceProperty model))
+      exact adversary.prEvent_terminalExecution_le model nodeBudget checkpointCount
+        verifierOverhead terminalRemaining terminalCached privateState state cache log
+        hopening' hverifier
         hstateLog hno hcacheBound hlogCache hcacheLog hstable hnodeBudget hcheckpointCount)
     rounds queryBound
     (by
