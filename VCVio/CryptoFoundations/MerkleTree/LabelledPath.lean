@@ -16,6 +16,8 @@ public import ToMathlib.Data.IndexedBinaryTree.Perfect
 A labelled opening supplies both the path label and its sibling at every step from the root.
 Every expected hash answer is therefore determined before any query is made. The same typed
 leaf indices govern reading the opening and forming its checks.
+On a table in which an answer determines its input, two labelled paths to one leaf under one root
+whose checks all hold are equal, with the same leaf input (`eq_of_pathLog_mem`).
 -/
 
 public section
@@ -128,6 +130,39 @@ theorem pathLog_subset_treeLog (node : Y × Y → X) {s : Skeleton} (t : FullDat
       have := ih _ (fun j => inputs (.ofRight j)) a tail ht hleaf
       simp only [pathLog, treeLog, ha, hb, List.Vector.head_cons, List.Vector.tail_cons]
       grind
+
+/-- **Labelled paths are unique on a table without collisions.** If `node` is injective and in the
+partial table `D` an answer determines its input, then two labelled paths to the same leaf under
+the same root, all of whose checks hold in `D`, are the same path with the same leaf input. -/
+theorem eq_of_pathLog_mem {node : Y × Y → X} (hnode : Function.Injective node)
+    {D : X → Option Y} (hD : ∀ ⦃x₀ x₁ : X⦄ ⦃y : Y⦄, D x₀ = some y → D x₁ = some y → x₀ = x₁)
+    {s : Skeleton} (i : SkeletonLeafIndex s) {root : Y} {leaf₁ leaf₂ : X}
+    {p₁ p₂ : List.Vector (Y × Y) i.depth}
+    (h₁ : ∀ q ∈ pathLog node leaf₁ i root p₁, D q.1 = some q.2)
+    (h₂ : ∀ q ∈ pathLog node leaf₂ i root p₂, D q.1 = some q.2) :
+    leaf₁ = leaf₂ ∧ p₁ = p₂ := by
+  induction i generalizing root with
+  | ofLeaf =>
+      exact ⟨hD (h₁ ⟨leaf₁, root⟩ (by simp [pathLog])) (h₂ ⟨leaf₂, root⟩ (by simp [pathLog])),
+        Subsingleton.elim (α := List.Vector (Y × Y) 0) p₁ p₂⟩
+  | ofLeft i ih =>
+      have hhead : p₁.head = p₂.head :=
+        hnode (hD (h₁ ⟨node p₁.head, root⟩ (by simp [pathLog]))
+          (h₂ ⟨node p₂.head, root⟩ (by simp [pathLog])))
+      obtain ⟨hleaf, htail⟩ := ih (root := p₁.head.1) (p₁ := p₁.tail) (p₂ := p₂.tail)
+        (fun q hq ↦ h₁ q (by simp [pathLog, hq]))
+        (fun q hq ↦ h₂ q (by simp [pathLog, ← hhead, hq]))
+      refine ⟨hleaf, ?_⟩
+      rw [← List.Vector.cons_head_tail p₁, ← List.Vector.cons_head_tail p₂, hhead, htail]
+  | ofRight i ih =>
+      have hhead : p₁.head = p₂.head := Prod.swap_injective
+        (hnode (hD (h₁ ⟨node p₁.head.swap, root⟩ (by simp [pathLog]))
+          (h₂ ⟨node p₂.head.swap, root⟩ (by simp [pathLog]))))
+      obtain ⟨hleaf, htail⟩ := ih (root := p₁.head.1) (p₁ := p₁.tail) (p₂ := p₂.tail)
+        (fun q hq ↦ h₁ q (by simp [pathLog, hq]))
+        (fun q hq ↦ h₂ q (by simp [pathLog, ← hhead, hq]))
+      refine ⟨hleaf, ?_⟩
+      rw [← List.Vector.cons_head_tail p₁, ← List.Vector.cons_head_tail p₂, hhead, htail]
 
 /-- In a consistent partial tree, a present child has a present sibling and parent, and their
 labels satisfy the node relation. -/

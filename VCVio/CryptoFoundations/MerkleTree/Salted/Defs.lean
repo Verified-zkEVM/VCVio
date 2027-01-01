@@ -154,6 +154,20 @@ theorem length_pairs_le (rt : Y) (ans : PartialVec (2 ^ d) Msg) (pf : Pf Y Salt 
   rw [← List.ofFn_eq_map, List.sum_ofFn, ← Finset.sum_filter, Finset.sum_const, smul_eq_mul]
   rfl
 
+/-- If the table check accepts against a cache `C`, the proof has an entry exactly at the answered
+positions, and every entry of the log of an answered position is cached in `C`. -/
+theorem leafLog_sub_of_checkOn {rt : Y} {ans : PartialVec (2 ^ d) Msg} {pf : Pf Y Salt d}
+    {C : (X →ₒ Y).QueryCache} (h : checkOn enc d C rt ans pf = true) :
+    (∀ ι, (pf ι).isSome = (ans ι).isSome) ∧ ∀ ι a pp, ans ι = some a → pf ι = some pp →
+      ∀ p ∈ leafLog enc rt ι a pp, C p.1 = some p.2 := by
+  unfold checkOn pairs at h
+  split_ifs at h with hpf
+  · rw [Option.elim_some, QueryLog.agreesWith_eq_true_iff] at h
+    refine ⟨hpf, fun ι a pp ha hpp p hp ↦ h p ?_⟩
+    rw [List.mem_dedup, List.mem_flatMap]
+    exact ⟨ι, List.mem_finRange _, by rwa [ha, hpp]⟩
+  · simp at h
+
 end Check
 
 /-- Root, node, and answered-leaf equations of a partial trapdoor. -/
