@@ -92,7 +92,7 @@ random-oracle model. Since `simulatedNmaAdv` erases the forgery's verification p
 the returned cache (`withCacheOverlay_verify_eq_of_miss`), the managed-RO NMA
 experiment of `simulatedNmaAdv` coincides with the plain EUF-NMA experiment of this
 adversary. -/
-noncomputable def simulatedEufNmaAdv :
+def simulatedEufNmaAdv :
     SignatureAlg.EufNmaAdversary
       (FiatShamirWithAbort.inROM ids hr M maxAttempts) where
   main pk := Prod.fst <$> (simulatedNmaAdv ids hr M maxAttempts sim adv).main pk

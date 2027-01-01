@@ -357,7 +357,7 @@ forwarding uniform queries, answering live hash queries through a managed cache,
 answering signing queries with the simulator loop of `simSignBody` (programming the
 accepted transcript's challenge into the managed cache). Returns the forgery together
 with the managed cache, in the interface of `SignatureAlg.ManagedRoNmaAdversary`. -/
-@[expose] noncomputable def simulatedNmaAdv :
+@[expose] def simulatedNmaAdv :
     SignatureAlg.ManagedRoNmaAdversary
       (FiatShamirWithAbort.inROM ids hr M maxAttempts) where
   main pk :=
