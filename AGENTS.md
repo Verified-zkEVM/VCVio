@@ -283,11 +283,12 @@ proof oleans. Findings must exactly match `scripts/nolints.json`: obsolete entri
 findings fail. After fixing findings, `lake lint -- --prune-baseline` safely removes obsolete
 entries across all six checked libraries and refuses additions. PR CI also checks that the baseline
 only shrinks against the merge base.
-The `Lint` job then runs Shake over the default targets with the checkout first on the source
-search path. It keeps public imports and imports that another import or a parent module implies.
-The advisory summary lists proposed removals and their paired replacements, and flags incomplete
-scans. A pull request gets a warning for each proposed removal in a file it changes, with the
-replacement when available. Mark an import that must stay with `-- shake: keep`.
+After the environment linters, `Build Project` runs Shake over the default targets with the
+checkout first on the source search path. It keeps public imports and imports that another
+import or a parent module implies. The advisory summary lists proposed removals and their paired
+replacements, and flags incomplete scans. A pull request gets a warning for each proposed removal
+in a file it changes, with the replacement when available. Mark an import that must stay with
+`-- shake: keep`.
 `--test` adds `lake test` (the three test libraries, the smoke, oracle-cost, pure algorithm
 and SLH-DSA test executables), `--ffi` adds the native ML-KEM / ML-DSA / Falcon
 executables to `--test`, and `--axioms` adds the axiom sweep. `--acvp` downloads the pinned NIST
@@ -303,11 +304,17 @@ Test libraries and test executables are not part of the timed build; CI only
 times the smoke module separately with `lake env lean VCVioTest/Smoke.lean`.
 
 CI caches dependencies in `.lake/packages`, keyed by `lean-toolchain` and `lake-manifest.json`,
-and the project's own build in `.lake/build`. Only `Build Project` on `main` saves these caches.
-On nightly runs and manual runs with `clean_build`, `Build Project` skips restoring `.lake/build`.
-`Lint` and the kernel replay jobs still restore both caches. `Lint` builds changed modules
-alongside `Build Project`. The replay jobs wait for `Build Project` and run `lake build` for
-each root before replay.
+and the project's own build in `.lake/build`. Only runs on `main` save these caches. A
+merge-queue run of `Build Project` uploads its build, and when the entry merges
+`Promote Merge-Queue Build` saves that build as the cache, so `main` does not compile the commit
+again. `Build Project` builds on `main` only when there is nothing to promote, such as after a
+dependency bump. On nightly runs and manual runs with `clean_build`, `Build Project` skips
+restoring `.lake/build`. The kernel replay jobs still restore both caches. They wait for
+`Build Project` and run `lake build` for each root before replay.
+
+The merge queue checks the merged result with `Build Project` alone: it compiles once and runs
+every gate that reads the build, the environment linters included. The other jobs run on the
+pull request and again on `main`; the queue skips them.
 
 Lake rebuilds a module when the content hash of its source or imports changes. It replays stored
 messages for the other modules, so the warning budgets still see every warning. A budget counts
@@ -350,8 +357,9 @@ default libraries with the same `--check`. The `VCVioAxiomSweepTestFixtures` lib
 synthetic taint for the tool's own tests and is deliberately excluded from every
 aggregate. Pull-request and merge-queue runs skip the tool's self-test, and the init sweep's,
 unless `scripts/`, the toolchain, the manifest, the lakefile or the build workflow changed: their
-fixtures depend on nothing else, so the result is the one the last `main` run recorded. `main`,
-the nightly and manual runs always run them; the sweeps themselves run everywhere.
+fixtures depend on nothing else, so the result is the one the last nightly run recorded. The
+nightly and manual runs always run them, as does a build on `main`; the sweeps themselves run
+everywhere.
 
 The sweep cannot see a declaration added with `debug.skipKernelTC` set, or through
 `addDeclWithoutChecking` or `addDeclCore`: the kernel never checked it, and it depends on no

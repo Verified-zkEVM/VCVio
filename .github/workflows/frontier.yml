@@ -17,8 +17,6 @@ on:
       - '.github/workflows/frontier.yml'
   pull_request:
     paths: *frontier-paths
-  merge_group:
-    types: [checks_requested]
   workflow_dispatch:
     inputs:
       replay_frontier:

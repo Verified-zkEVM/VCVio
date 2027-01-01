@@ -9,6 +9,8 @@ name: Interop TCB Isolation
 #
 # Runs on every PR and on pushes to `main`. The check is fast
 # and parses source with Lean; it does not build the project or fetch Lake dependencies.
+# The merge queue runs `Build Project` alone. The job here is skipped in the queue, which
+# reports success to branch protection; the run on `main` checks the merged result.
 
 on:
   push:
@@ -25,6 +27,7 @@ concurrency:
 jobs:
   isolation:
     name: Check Interop TCB Isolation
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
