@@ -105,6 +105,7 @@ lemma toSymmEncAlg_decrypt (scheme : DetSymmEncAlg M K C) (k : K) (c : C) :
     scheme.toSymmEncAlg.decrypt k c = pure (scheme.decrypt k c) := rfl
 
 /-- Perfect correctness: under every key, decryption inverts encryption. -/
+@[expose]
 def PerfectlyCorrect (scheme : DetSymmEncAlg M K C) : Prop :=
   ∀ (k : K) (msg : M), scheme.decrypt k (scheme.encrypt k msg) = some msg
 

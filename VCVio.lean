@@ -1007,6 +1007,7 @@ public import VCVio.Schemes.BLS.Oracle
 public import VCVio.Schemes.BLS.Programming
 public import VCVio.Schemes.BLS.Reduction
 public import VCVio.Schemes.BLS.Security
+public import VCVio.Schemes.CBC
 public import VCVio.Schemes.EncryptThenMac
 public import VCVio.Schemes.HashAndMac
 public import VCVio.Schemes.HashAndSign
