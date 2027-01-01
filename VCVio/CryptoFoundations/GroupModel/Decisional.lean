@@ -15,6 +15,16 @@ import Mathlib.Data.List.GetD
 Equally shaped symbolic tables with the same linear relations give identical exact runs.
 The hidden-point runs differ by at most the sum of their two polynomial collision bounds,
 jointly with the hidden point and the returned value.
+
+A difference between the kernels is an attack under one more hypothesis. Suppose that a
+representation `r` evaluates to zero on one table and to a polynomial `W` on the other. The
+generic computation `reprZeroTest` builds the entry that `r` describes and tests it against zero.
+Its advantage is at least `1 - ε` for every bound `ε` on the probability that `W` vanishes at
+the hidden point (`sub_le_prEvent_runGen_reprZeroTest_sub`). For uniform points and a nonzero `W`
+of total degree at most `d` it is at least `1 - d / |F|`, which is vacuous when `|F| ≤ d`. Over
+a field with at least `2 ^ 254` elements and for `W` of total degree at most `2 ^ 32` it is at
+least `1 - 2 ^ (-222)`. Every handle the computation scales reads a given entry when `r i = 0` for
+`N ≤ i` and each table holds at least `N` entries in sort `s`.
 -/
 
 public section
@@ -214,5 +224,207 @@ theorem measureETVDist_runGen_sameKernel_uniform_le [Field F] [DecidableEq F]
   have : Finite ι := .of_injective _ (Pi.single_left_injective (one_ne_zero (α := F)))
   exact measureETVDist_runGen_sameKernel_le ($ᵗ (ι → F)) prEvent_eval_eq_zero_univ_le_div
     prEvent_eval_eq_zero_univ_le_div oa hq T₀ T₁ hd₀ hd₁ h
+
+/-! ## The attack half -/
+
+/-- Add `r i • i`, the entry of handle `i` scaled by `r i`, to the entry of handle `acc` in sort
+`s` for each handle `i < n` with `r i ≠ 0`, and return the handle of the sum. A generic
+computation at `discreteSig S`. Each nonzero coefficient costs one `smul` and one `add` query,
+and zero coefficients cost nothing. Every query appends to the table of `s`, so the handle `i`
+reads the given entry `i` only if that table held more than `i` entries before the first
+append. -/
+@[expose] def addRepr [Zero F] [DecidableEq F] (s : S) (r : Coeffs F) :
+    ℕ → Handle → OracleComp (genSpec F (discreteSig S)) Handle
+  | 0, acc => pure acc
+  | n + 1, acc => do
+      let a ← addRepr s r n acc
+      if r n = 0 then pure a else do
+        let t ← OracleComp.lift ((genSpec F (discreteSig S)).query (.inl (.smul s (r n) n)))
+        OracleComp.lift ((genSpec F (discreteSig S)).query (.inl (.add s a t)))
+
+/-- The distinguisher of the attack half, a generic computation at `discreteSig S`. In sort `s`
+it appends a zero entry `z` with `smul s 0 0`, adds `∑ i < N, r i • i` to `z` with `addRepr`,
+and returns the answer of the equality test between the sum and `z`. -/
+@[expose] def reprZeroTest [Zero F] [DecidableEq F] (s : S) (r : Coeffs F) (N : ℕ) :
+    OracleComp (genSpec F (discreteSig S)) Bool := do
+  let z ← OracleComp.lift ((genSpec F (discreteSig S)).query (.inl (.smul s 0 0)))
+  let a ← addRepr s r N z
+  OracleComp.lift ((genSpec F (discreteSig S)).query (.inl (.eq s a z)))
+
+/-- A run of `addRepr s r n acc` adds `∑ i < n, r i • i` to the entry `acc`, when `acc` and every
+handle below `n` are in range of the table it starts from. -/
+private theorem runGen_addRepr [CommSemiring F] [DecidableEq F] [DecidableEq S] {V U : S → Type}
+    [∀ s, AddCommMonoid (V s)] [∀ s, Module F (V s)] [∀ s, DecidableEq (U s)]
+    (M : Model F (discreteSig S) V) (obs : (s : S) → V s → U s) (s : S) (r : Coeffs F)
+    (acc : Handle) (tbl : Tbl V) (hacc : acc < (tbl s).length) (n : ℕ)
+    (hn : n ≤ (tbl s).length) :
+    ∃ a tbl', runGen M obs (addRepr s r n acc) tbl = pure (a, tbl') ∧ tbl s <+: tbl' s ∧
+      a < (tbl' s).length ∧
+      lookup tbl' s a = lookup tbl s acc + ∑ i ∈ Finset.range n, r i • lookup tbl s i := by
+  induction n with
+  | zero => exact ⟨acc, tbl, rfl, List.prefix_refl _, hacc, by simp⟩
+  | succ n ih =>
+    obtain ⟨a, tbl₁, hrun, hp, ha, hv⟩ := ih (Nat.le_of_succ_le hn)
+    have hn₁ : lookup tbl₁ s n = lookup tbl s n := lookup_eq_of_prefix s hp n hn
+    by_cases hr : r n = 0
+    · refine ⟨a, tbl₁, ?_, hp, ha, ?_⟩
+      · simp only [addRepr, runGen_bind, hrun, pure_bind, hr, ↓reduceIte, runGen_pure]
+      · rw [hv, Finset.sum_range_succ, hr, zero_smul, add_zero]
+    · have h₂ := lookup_append_old tbl₁ s (r n • lookup tbl₁ s n) s a ha
+      have h₃ := lookup_append_fresh tbl₁ s (r n • lookup tbl₁ s n)
+      have hp₂ := extends_append tbl₁ s (r n • lookup tbl₁ s n) s
+      refine ⟨(append tbl₁ s (r n • lookup tbl₁ s n) s).length,
+        append (append tbl₁ s (r n • lookup tbl₁ s n)) s
+        (lookup (append tbl₁ s (r n • lookup tbl₁ s n)) s a +
+          lookup (append tbl₁ s (r n • lookup tbl₁ s n)) s (tbl₁ s).length), ?_,
+        hp.trans (hp₂.trans (extends_append _ s _ s)), by simp [append], ?_⟩
+      · simp only [addRepr, runGen_bind, hrun, pure_bind, hr, ↓reduceIte]
+        erw [runGen_smul, pure_bind, runGen_add]
+      · rw [lookup_append_fresh, h₂, h₃, hv, hn₁, Finset.sum_range_succ, add_assoc]
+
+/-- On every model and observation at `discreteSig S`, `reprZeroTest s r N` returns whether the
+entry `evRepr (tbl s) r` that `r` describes has the observation of zero. The hypotheses make every
+handle `i < N` that the program scales read the given entry `i`: `r i = 0` for `N ≤ i`, and the
+table of `s` holds at least `N` entries. -/
+theorem fst_map_runGen_reprZeroTest [CommSemiring F] [DecidableEq F] [DecidableEq S]
+    {V U : S → Type} [∀ s, AddCommMonoid (V s)] [∀ s, Module F (V s)] [∀ s, DecidableEq (U s)]
+    (M : Model F (discreteSig S) V) (obs : (s : S) → V s → U s) (s : S) (r : Coeffs F) {N : ℕ}
+    (hr : ∀ i, N ≤ i → r i = 0) (tbl : Tbl V) (hN : N ≤ (tbl s).length) :
+    Prod.fst <$> runGen M obs (reprZeroTest s r N) tbl =
+      pure (decide (obs s (evRepr (tbl s) r) = obs s 0)) := by
+  have hp₁ := extends_append tbl s ((0 : F) • lookup tbl s 0) s
+  have hz : (tbl s).length < (append tbl s ((0 : F) • lookup tbl s 0) s).length := by
+    simp [append]
+  obtain ⟨a, tbl', hrun, hp, -, hv⟩ :=
+    runGen_addRepr M obs s r _ _ hz N (hN.trans hp₁.length_le)
+  have hz' : lookup tbl' s (tbl s).length = 0 := by
+    rw [lookup_eq_of_prefix s hp _ hz, lookup_append_fresh, zero_smul]
+  have hsum : lookup tbl' s a = evRepr (tbl s) r := by
+    rw [hv, lookup_append_fresh, zero_smul, zero_add, evRepr_apply]
+    refine (Finset.sum_congr rfl fun i hi => ?_).trans
+      (Finset.sum_subset (fun i hi => Finset.mem_range.mpr
+        ((Finset.mem_range.mp hi).trans_le hN)) fun i _ hi => ?_)
+    · exact congrArg (r i • ·)
+        (lookup_append_old _ _ _ _ _ ((Finset.mem_range.mp hi).trans_le hN))
+    · rw [hr i (by simpa using hi), zero_smul]
+  have heq : runGen M obs
+      (OracleComp.lift ((genSpec F (discreteSig S)).query (.inl (.eq s a (tbl s).length)))) tbl' =
+      pure (decide (obs s (lookup tbl' s a) = obs s (lookup tbl' s (tbl s).length)), tbl') := rfl
+  unfold reprZeroTest
+  erw [runGen_bind, runGen_smul, pure_bind, runGen_bind, hrun, pure_bind, heq, map_pure, hsum, hz']
+
+/-- On symbolic tables, with the hidden point `x ← xs`, `reprZeroTest s r N` returns `true` with
+the probability that the polynomial `evRepr (T s) r` vanishes at `x`. In particular it returns
+`true` with probability one when `evRepr (T s) r = 0`. The hypotheses are those of
+`fst_map_runGen_reprZeroTest`: `r i = 0` for `N ≤ i`, and `T s` has at least `N` entries. -/
+theorem prEvent_runGen_reprZeroTest_eq [CommSemiring F] [DecidableEq F] [DecidableEq S]
+    (xs : ProbComp (ι → F)) (s : S) (r : Coeffs F) {N : ℕ} (hr : ∀ i, N ≤ i → r i = 0)
+    (T : Tbl (fun _ : S => MvPolynomial ι F)) (hN : N ≤ (T s).length) :
+    Pr{let x ← xs; let z ← (runGen (symbolic F (discreteSig S) ι)
+        (fun _ p => MvPolynomial.eval x p) (reprZeroTest s r N) T)}[z.1 = true] =
+      Pr{let x ← xs}[MvPolynomial.eval x (evRepr (T s) r) = 0] := by
+  refine (prEvent_bind_congr_of_forall xs
+    (fun x => runGen (symbolic F (discreteSig S) ι) (fun _ p => MvPolynomial.eval x p)
+      (reprZeroTest s r N) T)
+    (fun _ => (pure () : ProbComp Unit)) (fun _ z => z.1 = true)
+    (fun x _ => MvPolynomial.eval x (evRepr (T s) r) = 0) fun x => ?_).trans (by simp)
+  have h := fst_map_runGen_reprZeroTest (symbolic F (discreteSig S) ι)
+    (fun _ p => MvPolynomial.eval x p) s r hr T hN
+  simp only [map_zero] at h
+  refine (prEvent_map (runGen (symbolic F (discreteSig S) ι) (fun _ p => MvPolynomial.eval x p)
+    (reprZeroTest s r N) T) Prod.fst (fun b => b = true)).symm.trans ?_
+  rw [h]
+  simp
+
+/-- The attack half of the decisional master theorem (T7), at `discreteSig S` (no structure
+maps). The distinguisher is the generic computation `reprZeroTest s r N`, and the problem is
+generic: tell the symbolic table `T₀` from `T₁` at a hidden point `x ← xs`. Suppose that `r`
+evaluates to zero on `T₀` and that the polynomial `W = evRepr (T₁ s) r` vanishes at `x` with
+probability at most `ε`. Then the advantage of the distinguisher is at least `1 - ε`.
+
+A root bound as in `measureETVDist_runGen_sameKernel_le` gives `ε` for every nonzero `W` of
+total degree at most `d`, and at `d = deg W` this is the bound `1 − ε (deg W)` of the attack
+half. The distinguisher receives `r` and does not find it. It makes at most `2 * k + 1` group
+operations, where `k` counts the nonzero `r i` with `i < N` (`isQueryBoundP_reprZeroTest`). The
+hypotheses `hr` (`r i = 0` for `N ≤ i`), `hN₀` and `hN₁` (both tables hold at least `N` entries in
+sort `s`) make every handle it scales read a given entry. The bound is vacuous when `1 ≤ ε`. -/
+theorem sub_le_prEvent_runGen_reprZeroTest_sub [CommSemiring F] [DecidableEq F] [DecidableEq S]
+    (xs : ProbComp (ι → F)) (s : S) (r : Coeffs F) {N : ℕ} {ε : ℝ≥0∞}
+    (hr : ∀ i, N ≤ i → r i = 0) (T₀ T₁ : Tbl (fun _ : S => MvPolynomial ι F))
+    (hN₀ : N ≤ (T₀ s).length) (hN₁ : N ≤ (T₁ s).length) (h₀ : evRepr (T₀ s) r = 0)
+    (hε : Pr{let x ← xs}[MvPolynomial.eval x (evRepr (T₁ s) r) = 0] ≤ ε) :
+    1 - ε ≤
+      Pr{let x ← xs; let z ← (runGen (symbolic F (discreteSig S) ι)
+        (fun _ p => MvPolynomial.eval x p) (reprZeroTest s r N) T₀)}[z.1 = true] -
+      Pr{let x ← xs; let z ← (runGen (symbolic F (discreteSig S) ι)
+        (fun _ p => MvPolynomial.eval x p) (reprZeroTest s r N) T₁)}[z.1 = true] := by
+  have h₁ : Pr{let x ← xs}[MvPolynomial.eval x (0 : MvPolynomial ι F) = 0] = 1 := by simp
+  rw [prEvent_runGen_reprZeroTest_eq xs s r hr T₀ hN₀,
+    prEvent_runGen_reprZeroTest_eq xs s r hr T₁ hN₁, h₀, h₁]
+  exact tsub_le_tsub_left hε 1
+
+/-- The attack half for uniform hidden points over a finite integral domain, at `discreteSig S`
+(no structure maps). The distinguisher is the generic computation `reprZeroTest s r N`, and the
+problem is generic. If `r` evaluates to zero on `T₀` and to a nonzero polynomial of total degree
+at most `d` on `T₁`, then its advantage is at least `1 - d / |F|` (Schwartz–Zippel,
+`prEvent_eval_eq_zero_univ_le_div`). The hypotheses `hr` (`r i = 0` for `N ≤ i`), `hN₀` and `hN₁`
+(both tables hold at least `N` entries in sort `s`) are those of
+`sub_le_prEvent_runGen_reprZeroTest_sub`. The bound is vacuous when `|F| ≤ d`. Over a field with
+`p` elements, `X ^ p - X` is nonzero, of total degree `p`, and vanishes at every point, and there
+the bound is `0`. -/
+theorem sub_div_le_prEvent_runGen_reprZeroTest_sub_uniform [CommRing F] [IsDomain F]
+    [DecidableEq F] [Fintype F] [SampleableType (ι → F)] [DecidableEq S]
+    (s : S) (r : Coeffs F) {N d : ℕ} (hr : ∀ i, N ≤ i → r i = 0)
+    (T₀ T₁ : Tbl (fun _ : S => MvPolynomial ι F))
+    (hN₀ : N ≤ (T₀ s).length) (hN₁ : N ≤ (T₁ s).length) (h₀ : evRepr (T₀ s) r = 0)
+    (hW : evRepr (T₁ s) r ≠ 0) (hd : (evRepr (T₁ s) r).totalDegree ≤ d) :
+    1 - (d : ℝ≥0∞) / Fintype.card F ≤
+      Pr{let x ← $ᵗ (ι → F); let z ← (runGen (symbolic F (discreteSig S) ι)
+        (fun _ p => MvPolynomial.eval x p) (reprZeroTest s r N) T₀)}[z.1 = true] -
+      Pr{let x ← $ᵗ (ι → F); let z ← (runGen (symbolic F (discreteSig S) ι)
+        (fun _ p => MvPolynomial.eval x p) (reprZeroTest s r N) T₁)}[z.1 = true] := by
+  classical
+  have : Finite ι := .of_injective _ (Pi.single_left_injective (one_ne_zero (α := F)))
+  exact sub_le_prEvent_runGen_reprZeroTest_sub _ s r hr T₀ T₁ hN₀ hN₁ h₀
+    (prEvent_eval_eq_zero_univ_le_div _ hW hd)
+
+/-- `addRepr s r n acc` makes two group operations for each nonzero `r i` with `i < n`. -/
+private theorem isQueryBoundP_addRepr [Zero F] [DecidableEq F] (s : S) (r : Coeffs F)
+    (n : ℕ) (acc : Handle) :
+    IsQueryBoundP (addRepr s r n acc) (fun i => isGroupOp i = true)
+      (∑ i ∈ Finset.range n, if r i = 0 then 0 else 2) := by
+  induction n with
+  | zero => simp [addRepr]
+  | succ n ih =>
+    rw [Finset.sum_range_succ]
+    by_cases hr : r n = 0
+    · exact isQueryBoundP_bind_le (m := 0) ih (fun a _ => by simp [hr]) (by simp [hr])
+    · refine isQueryBoundP_bind_le (m := 2) ih (fun a _ => ?_) (by simp [hr])
+      simp only [hr, ↓reduceIte, OracleComp.lift]
+      erw [isQueryBoundP_query_bind_iff]
+      refine ⟨by simp [isGroupOp], fun t => ?_⟩
+      erw [isQueryBoundP_query_iff]
+      simp [isGroupOp]
+
+/-- On every path `reprZeroTest s r N` makes at most `2 * k + 1` group operations, where `k`
+counts the nonzero `r i` with `i < N`: one `smul` for the zero entry, and one `smul` and one
+`add` for each nonzero coefficient. These are all the group operations it queries, and its
+equality test is free. The zero entry is a fresh handle, so the test does not depend on which
+handles are out of range. -/
+theorem isQueryBoundP_reprZeroTest [Zero F] [DecidableEq F] (s : S) (r : Coeffs F) (N : ℕ) :
+    IsQueryBoundP (reprZeroTest s r N) (fun i => isGroupOp i = true)
+      (2 * {i ∈ Finset.range N | r i ≠ 0}.card + 1) := by
+  have hk : (∑ i ∈ Finset.range N, if r i = 0 then 0 else 2) + 0 =
+      2 * {i ∈ Finset.range N | r i ≠ 0}.card := by
+    rw [add_zero, Finset.card_filter, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun i _ => by by_cases h : r i = 0 <;> simp [h]
+  rw [add_comm]
+  refine isQueryBoundP_bind_le (n := 1) ?_ (fun z _ => isQueryBoundP_bind_le
+    (isQueryBoundP_addRepr s r N z) (fun a _ => ?_) hk.le) le_rfl
+  · erw [isQueryBoundP_query_iff]
+    simp [isGroupOp]
+  · erw [isQueryBoundP_query_iff]
+    simp [isGroupOp]
+    rfl
 
 end GroupModel

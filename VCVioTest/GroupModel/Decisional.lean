@@ -19,6 +19,11 @@ separates the hidden-point runs by more than the decisional bound would allow, s
 clause cannot be dropped. Zero padding preserves the vanishing condition but is observable
 through the fresh handle returned by a group operation, so its length clause cannot be dropped
 either.
+
+The attack half tests the relation `h₁ - h₂` of the repeated-variable tables against zero, with
+advantage at least `16/17` (`hᵢ` is the representation of handle `i`). Over the field with three
+elements the tables `[0, 0]` and `[0, X₀ ^ 3 - X₀]` have different kernels, and the same test of
+`h₁` has advantage `0` on them.
 -/
 
 public section
@@ -177,5 +182,89 @@ theorem empty_zero_uniform_separation :
     have h := prEvent_le_prEvent_add_measureETVDist left right
       (fun w => w.2 = 0) Measurable.of_discrete
     simpa [left, right] using h
+
+/-! The attack half. These tests check that the hypotheses of
+`sub_div_le_prEvent_runGen_reprZeroTest_sub_uniform` and `prEvent_runGen_reprZeroTest_eq` hold at
+concrete tables and that the theorems give the stated values. They fail if a theorem gains a
+hypothesis that these instances do not satisfy, or if its bound or exact value changes. -/
+
+/-- The attack half at the tables of `kernel_clause_separation`. Over the field with 17 elements,
+`[1, X₀, X₀]` and `[1, X₀, X₁]` differ in the relation `h₁ - h₂` (`hᵢ` the representation of
+handle `i`), which evaluates to zero on the
+first table and to `X₀ - X₁` on the second. The test of `h₁ - h₂` against zero has advantage at
+least `16/17`, the value that `kernel_clause_separation` gives for one free equality test. -/
+theorem kernel_clause_attack :
+    let T₀ : Tbl (fun _ : Unit => MvPolynomial (Fin 2) (ZMod 17)) := fun _ => [1, X 0, X 0]
+    let T₁ : Tbl (fun _ : Unit => MvPolynomial (Fin 2) (ZMod 17)) := fun _ => [1, X 0, X 1]
+    let r : Coeffs (ZMod 17) := Pi.single 1 1 - Pi.single 2 1
+    (16 / 17 : ℝ≥0∞) ≤
+      Pr{let x ← $ᵗ (Fin 2 → ZMod 17); let z ← (runGen (symbolic (ZMod 17) (discreteSig Unit)
+        (Fin 2)) (fun _ p => MvPolynomial.eval x p) (reprZeroTest () r 3) T₀)}[z.1 = true] -
+      Pr{let x ← $ᵗ (Fin 2 → ZMod 17); let z ← (runGen (symbolic (ZMod 17) (discreteSig Unit)
+        (Fin 2)) (fun _ p => MvPolynomial.eval x p) (reprZeroTest () r 3) T₁)}[z.1 = true] := by
+  intro T₀ T₁ r
+  let : Fact (Nat.Prime 17) := ⟨by norm_num⟩
+  have hr : ∀ i, 3 ≤ i → r i = 0 := fun i hi => by
+    simp [r, (Nat.lt_of_lt_of_le (by norm_num : 1 < 3) hi).ne',
+      (Nat.lt_of_lt_of_le (by norm_num : 2 < 3) hi).ne']
+  have h₀ : evRepr (T₀ ()) r = 0 := by
+    simp [T₀, r, evRepr_apply, Finset.sum_range_succ, Pi.single_apply]
+  have h₁ : evRepr (T₁ ()) r = X 0 - X 1 := by
+    simp [T₁, r, evRepr_apply, Finset.sum_range_succ, Pi.single_apply, sub_eq_add_neg]
+  have hW : evRepr (T₁ ()) r ≠ 0 := by
+    rw [h₁]
+    exact sub_ne_zero.mpr ((MvPolynomial.X_injective (σ := Fin 2) (R := ZMod 17)).ne (by decide))
+  have hd : (evRepr (T₁ ()) r).totalDegree ≤ 1 := by
+    rw [h₁]
+    exact (MvPolynomial.totalDegree_sub _ _).trans (by simp)
+  have hb := sub_div_le_prEvent_runGen_reprZeroTest_sub_uniform () r hr T₀ T₁
+    (by simp [T₀]) (by simp [T₁]) h₀ hW hd
+  refine le_of_eq_of_le ?_ hb
+  simp only [ZMod.card, Nat.cast_one, Nat.cast_ofNat]
+  refine ENNReal.eq_sub_of_add_eq (by norm_num) ?_
+  rw [ENNReal.div_add_div_same]
+  norm_num
+  exact ENNReal.div_self (by norm_num) (by norm_num)
+
+/-- The distinguisher of the attack half gains nothing from a formal difference between the
+kernels alone (#846: such a difference is not an attack). Over the field with three elements,
+`x ^ 3 = x` for every `x`, so the tables `[0, 0]` and `[0, X₀ ^ 3 - X₀]` have different relation
+kernels and the same values at every point. The relation `h₁` evaluates to
+zero on the first table and to `W = X₀ ^ 3 - X₀ ≠ 0`, of total degree three, on the second. The
+test of `h₁` against zero returns `true` with probability one on both tables, so its advantage
+is `0`. This is the boundary case of `sub_div_le_prEvent_runGen_reprZeroTest_sub_uniform`, whose
+bound `1 - 3 / 3` is `0` too. It does not show that every distinguisher fails on these tables. -/
+theorem formal_difference_reprZeroTest_no_advantage :
+    let T₀ : Tbl (fun _ : Unit => MvPolynomial (Fin 1) (ZMod 3)) := fun _ => [0, 0]
+    let T₁ : Tbl (fun _ : Unit => MvPolynomial (Fin 1) (ZMod 3)) := fun _ => [0, X 0 ^ 3 - X 0]
+    let r : Coeffs (ZMod 3) := Pi.single 1 1
+    evRepr (T₀ ()) r = 0 ∧ evRepr (T₁ ()) r ≠ 0 ∧ (evRepr (T₁ ()) r).totalDegree ≤ 3 ∧
+      Pr{let x ← $ᵗ (Fin 1 → ZMod 3); let z ← (runGen (symbolic (ZMod 3) (discreteSig Unit)
+        (Fin 1)) (fun _ p => MvPolynomial.eval x p) (reprZeroTest () r 2) T₀)}[z.1 = true] = 1 ∧
+      Pr{let x ← $ᵗ (Fin 1 → ZMod 3); let z ← (runGen (symbolic (ZMod 3) (discreteSig Unit)
+        (Fin 1)) (fun _ p => MvPolynomial.eval x p) (reprZeroTest () r 2) T₁)}[z.1 = true] = 1 ∧
+      (1 : ℝ≥0∞) - ((3 : ℕ) : ℝ≥0∞) / Fintype.card (ZMod 3) = 0 := by
+  intro T₀ T₁ r
+  let : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+  have hr : ∀ i, 2 ≤ i → r i = 0 := fun i hi => by
+    simp [r, (Nat.lt_of_lt_of_le (by norm_num : 1 < 2) hi).ne']
+  have h₀ : evRepr (T₀ ()) r = 0 := by
+    simp [T₀, evRepr_apply, Finset.sum_range_succ]
+  have h₁ : evRepr (T₁ ()) r = X 0 ^ 3 - X 0 := by
+    simp [T₁, r, evRepr_apply, Pi.single_apply]
+  refine ⟨h₀, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [h₁]
+    intro h
+    have h3 := congrArg MvPolynomial.totalDegree (sub_eq_zero.mp h)
+    simp [MvPolynomial.totalDegree_X_pow] at h3
+  · rw [h₁]
+    exact (MvPolynomial.totalDegree_sub _ _).trans (by simp [MvPolynomial.totalDegree_X_pow])
+  · rw [prEvent_runGen_reprZeroTest_eq _ () r hr T₀ (by simp [T₀]), h₀]
+    exact prEvent_eq_one_of_forall_mem_support _ _ fun x _ => by simp
+  · have hx : ∀ y : ZMod 3, y ^ 3 = y := by decide
+    rw [prEvent_runGen_reprZeroTest_eq _ () r hr T₁ (by simp [T₁]), h₁]
+    exact prEvent_eq_one_of_forall_mem_support _ _ fun x _ => by simp [hx]
+  · simp only [ZMod.card, Nat.cast_ofNat]
+    rw [ENNReal.div_self (by norm_num) (by norm_num), tsub_self]
 
 end GroupModel
