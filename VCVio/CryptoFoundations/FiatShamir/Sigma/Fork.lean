@@ -886,34 +886,34 @@ lemma runTrace_target_eq_of_mem_contextFork
   simpa only [List.getElem?_take_of_lt (Nat.lt_succ_self _)] using!
     congrArg (fun l => l[s.val]?) heq
 
-/-- Managed-RO replay-fork convenience theorem at a fixed public key, stated at the
-`OracleComp (unifSpec + (Unit →ₒ Chal))` level.
+/-- The success probability of the managed-oracle replay at a fixed public key.
+The reach hypothesis identifies the selected miss with a wrapped challenge request. -/
+theorem replaySuccessBound
+    [DecidableEq M] [DecidableEq Commit]
+    [DecidableEq Chal] [SampleableType Chal] [Fintype Chal]
+    [UniformAnswerMeasure (wrappedSpec Chal)]
+    (nmaAdv : SignatureAlg.ManagedRoNmaAdversary
+      (FiatShamir.inROM σ hr M))
+    (qH : ℕ) (pk : Stmt)
+    (hreach : CfReachable (runTrace σ hr M nmaAdv pk)
+      (fun j : ℕ ⊕ Unit => match j with | .inl _ => 0 | .inr () => qH) (Sum.inr ())
+      (forkPoint Commit Chal Resp M qH)) :
+    let wrappedMain := runTrace σ hr M nmaAdv pk
+    let cf := forkPoint Commit Chal Resp M qH
+    let qb : ℕ ⊕ Unit → ℕ := fun j => match j with | .inl _ => 0 | .inr () => qH
+    let acc := Pr{let x ← wrappedMain}[(cf x).isSome]
+    acc * (acc / (qH + 1 : ENNReal) - challengeSpaceInv Chal) ≤
+      Pr{let r ← contextFork wrappedMain qb (Sum.inr ()) cf}[r.isSome] := by
+  intro wrappedMain cf qb acc
+  have hH_inv : (Fintype.card ((wrappedSpec Chal).Range (Sum.inr ())) : ENNReal)⁻¹ =
+      challengeSpaceInv Chal := rfl
+  simpa only [acc, prEvent_isSome_eq_sum, show qb (Sum.inr ()) = qH from rfl, hH_inv,
+    Nat.cast_add, Nat.cast_one] using
+    le_prEvent_isSome_contextFork wrappedMain qb (Sum.inr ()) cf hreach.toPathCfReachable
 
-Packages the replay-forking quantitative bound with the distinct-answer and
-postcondition-transfer facts for the wrapped managed random-oracle trace experiment.
-
-**On the level of the statement.** We state the bound at the `OracleComp` level rather than
-lifting through `simulateQ` to `ProbComp`. Each caller (e.g. `euf_nma_bound`) can bridge to
-`ProbComp` in one line using `uniformSampleImpl.evalDist_simulateQ` when needed, keeping this
-lemma focused on the forking-lemma content.
-
-**On the target-equality conjunct.** A maximally-informative version would also conclude
-`x₁.target = x₂.target` (i.e. message-commit pair coincidence at the fork point), matching
-Firsov-Janku's `forking_lemma_ro`. In the Lean formalization this conjunct is consumed by the
-downstream reduction `euf_nma_bound` to align the cached challenges `ω_i = x_i.roCache target`.
-It follows from the occurrence's intrinsic common-prefix decomposition plus a correspondence
-between the adversary's internal `queryLog` and the outer `QueryLog`. It is extracted through
-the caller-provided `P_out` transfer predicate: the caller may choose `P_out`
-so that `P_out x log` pins `x.target` to a deterministic function of `(log, cf x)`, and then
-derive target-equality from the distinct-answer disagreement on the outer log.
-
-**On the `hreach` hypothesis.** `CfReachable` ensures that whenever `forkPoint` selects an
-index `s` for a trace `x`, the outer `QueryLog` actually has an `i = Sum.inr ()` query at
-position `↑s`. For the FiatShamir setting this follows from the correspondence between the
-trace's internal `queryLog : List (M × Commit)` and the outer `QueryLog` of `Sum.inr ()`
-queries: each cache miss in `roImpl` appends to both simultaneously, so a logical index `s`
-into the trace's list corresponds to the same physical position in the outer log. Callers
-discharge `hreach` by establishing this correspondence at the level of `runTrace`. -/
+/-- The same success bound with a postcondition on both completed runs and
+a certificate that their selected challenge replies differ. For equality of the
+targets see `runTrace_target_eq_of_mem_contextFork`. -/
 theorem replayForkingBound
     [DecidableEq M] [DecidableEq Commit]
     [DecidableEq Chal] [SampleableType Chal] [Fintype Chal]
@@ -945,17 +945,12 @@ theorem replayForkingBound
             P_out x₁ log₁ ∧
             P_out x₂ log₂] := by
   intro wrappedMain cf qb acc
-  have hH_inv : (Fintype.card ((wrappedSpec Chal).Range (Sum.inr ())) : ENNReal)⁻¹ =
-      challengeSpaceInv Chal := rfl
-  refine (?_ : _ ≤ Pr{let r ← contextFork wrappedMain qb (Sum.inr ()) cf}[r.isSome]).trans
+  refine (replaySuccessBound σ hr M nmaAdv qH pk hreach).trans
     (prEvent_mono_of_support _ _ _ fun r hr hisSome => ?_)
-  · simpa only [acc, prEvent_isSome_eq_sum, show qb (Sum.inr ()) = qH from rfl, hH_inv,
-      Nat.cast_add, Nat.cast_one] using
-      le_prEvent_isSome_contextFork wrappedMain qb (Sum.inr ()) cf hreach.toPathCfReachable
-  · obtain ⟨⟨x₁, x₂⟩, rfl⟩ := Option.isSome_iff_exists.mp hisSome
-    obtain ⟨log₁, log₂, s, hcf₁, hcf₂, hP₁, hP₂, hneq⟩ :=
-      contextFork_propertyTransfer wrappedMain qb (Sum.inr ()) cf P_out hP hr
-    exact ⟨x₁, x₂, s, log₁, log₂, rfl, hcf₁, hcf₂, hneq, hP₁, hP₂⟩
+  obtain ⟨⟨x₁, x₂⟩, rfl⟩ := Option.isSome_iff_exists.mp hisSome
+  obtain ⟨log₁, log₂, s, hcf₁, hcf₂, hP₁, hP₂, hneq⟩ :=
+    contextFork_propertyTransfer wrappedMain qb (Sum.inr ()) cf P_out hP hr
+  exact ⟨x₁, x₂, s, log₁, log₂, rfl, hcf₁, hcf₂, hneq, hP₁, hP₂⟩
 
 end Fork
 

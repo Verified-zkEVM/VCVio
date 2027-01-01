@@ -82,7 +82,9 @@ theorem knowledgeExtractor_challenge_bound [DecidableEq Chal]
   have hf := isQueryBoundP_contextFork (· = .inr ()) _ (nmaForkBudget Q) (.inr ())
     (Fork.forkPoint _ _ _ M Q) (Q + 1) (proverWithFinalQuery_trace_bound σ hr M prover pk msg Q hQ)
   have hb (pair) : IsQueryBoundP (nmaForkExtractBranch (M := M) σ pair) (· = .inr ()) 0 := by
-    unfold nmaForkExtractBranch
+    rcases pair with _ | ⟨x, y⟩
+    · exact lifted_randomness_bound _
+    simp only [nmaForkExtractBranch, extractFromReplies]
     repeat' first | exact lifted_randomness_bound _ | split
   simpa [nmaForkExtract, two_mul] using isQueryBoundP_bind hf (fun pair _ => hb pair)
 
