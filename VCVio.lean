@@ -327,6 +327,7 @@ public import VCVio.CryptoFoundations.MerkleTree.Salted.Defs
 public import VCVio.CryptoFoundations.MerkleTree.Salted.Extract
 public import VCVio.CryptoFoundations.MerkleTree.Salted.Extraction
 public import VCVio.CryptoFoundations.MerkleTree.Salted.HalfPreimage
+public import VCVio.CryptoFoundations.MerkleTree.Salted.Hiding
 public import VCVio.CryptoFoundations.MerkleTree.Salted.Instability
 public import VCVio.CryptoFoundations.PRF
 public import VCVio.CryptoFoundations.PRF.Ambient

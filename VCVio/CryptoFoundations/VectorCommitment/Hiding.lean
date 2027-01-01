@@ -33,6 +33,12 @@ the sum of the simulation advantages of the two named adversaries `adversary.toS
 the opening size of the two-message adversary, so a simulation error `ε` gives the two-message
 adversary advantage at most `2 ε`.
 
+Conversely, two-message hiding gives simulation hiding at the same error against the simulator
+`VectorCommitment.fillSimulator`, which commits honestly to the given values with `default` at the
+other positions: its simulation advantage against an adversary is the two-message advantage of
+`adversary.toTwoMessage`, whose second message is the first with `default` off the chosen
+positions (`simulationHidingAdvantage_fillSimulator_eq`).
+
 Every experiment runs against the lazily sampled random oracle `ProbCompRuntime.rom (X →ₒ Y)`,
 shared by the adversary's two stages, the scheme and the simulator. In the experiments the adversary
 chooses `Q`, including its size, after seeing its own oracle answers and before the commitment.
@@ -81,6 +87,10 @@ one is constructed.
 * `VectorCommitment.TwoMessageHidingAdversary.OpensExactly` and
   `VectorCommitment.SimulationHidingAdversary.OpensExactly`: the number of opened positions.
 * `VectorCommitment.HidingSimulator.MakesAtMostQueries`: an oracle-query budget for a simulator.
+* `VectorCommitment.fillSimulator`: the honest commitment to the given values, filled with
+  `default`, and its opening.
+* `VectorCommitment.SimulationHidingAdversary.toTwoMessage`: the two-message adversary whose worlds
+  are the real world and the ideal world against `VectorCommitment.fillSimulator`.
 * `VectorCommitment.TwoMessageHiding` and `VectorCommitment.SimulationHidingWith`: the advantage
   bounds over every adversary within a query budget and an opening size, the latter for a given
   simulator.
@@ -101,6 +111,9 @@ one is constructed.
 * `VectorCommitment.SimulationHidingWith.twoMessageHiding` and
   `VectorCommitment.SimulationHiding.twoMessageHiding`: simulation hiding at error `ε` gives
   two-message hiding at error `2 ε`.
+* `VectorCommitment.simulationHidingAdvantage_fillSimulator_eq` and
+  `VectorCommitment.TwoMessageHiding.simulationHidingWith`: two-message hiding at error `ε` gives
+  simulation hiding at error `ε` against `VectorCommitment.fillSimulator`.
 
 ## References
 
@@ -173,6 +186,16 @@ theorem twoMessageHidingAdvantage_eq [DecidableEq X] [SampleableType Y] [Decidab
 values at those positions alone. It may query the random oracle but not program it. -/
 abbrev HidingSimulator (X : Type) (Y : Type) (Msg : Type) (Cm Pf : Type) (ℓ : ℕ) :=
   Finset (Fin ℓ) → PartialVec ℓ Msg → OracleComp (unifSpec + (X →ₒ Y)) (Cm × Pf)
+
+/-- The simulator that commits honestly to the given values, with `default` at every position
+where no value is given, and opens the given positions with the trapdoor of that commitment. It
+runs the scheme's own algorithms and queries the random oracle only through them. -/
+@[expose]
+def fillSimulator [Inhabited Msg] (vc : VectorCommitment X Y Msg Cm Td Pf ℓ) :
+    HidingSimulator X Y Msg Cm Pf ℓ := fun Q ans => do
+  let (cm, td) ← vc.commit fun i => (ans i).getD default
+  let pf ← liftComp (vc.opening Q td) (unifSpec + (X →ₒ Y))
+  return (cm, pf)
 
 /-- An adversary against simulation hiding: `choose` returns a message, a set of positions and a
 state, and `distinguish` sees the state, a commitment and an opening proof. -/
@@ -413,5 +436,77 @@ theorem SimulationHiding.twoMessageHiding [DecidableEq X] [SampleableType Y] [De
     (h : vc.SimulationHiding s ζ) (t q : ℕ) : vc.TwoMessageHiding t q (2 * ζ q t) :=
   let ⟨_, _, hS⟩ := h
   (hS t q).twoMessageHiding
+
+/-! ## Two-message hiding gives simulation hiding for the fill simulator -/
+
+/-- The two-message adversary whose first message is the chosen message and whose second message
+agrees with it on the chosen positions and is `default` elsewhere. World `false` of its experiment
+is the real world of simulation hiding and world `true` is the ideal world against
+`VectorCommitment.fillSimulator`. -/
+@[expose]
+def SimulationHidingAdversary.toTwoMessage [Inhabited Msg]
+    (adversary : SimulationHidingAdversary X Y Msg Cm Pf ℓ) :
+    TwoMessageHidingAdversary X Y Msg Cm Pf ℓ where
+  State := adversary.State
+  choose := do
+    let (m, Q, st) ← adversary.choose
+    return (m, fun i => (PartialVec.restrict m Q i).getD default, Q, st)
+  distinguish := adversary.distinguish
+
+/-- The message filled with `default` off the chosen positions agrees with the chosen message on
+them. -/
+private theorem restrict_getD_restrict [Inhabited Msg] (m : Fin ℓ → Msg) (Q : Finset (Fin ℓ)) :
+    PartialVec.restrict (fun i => (PartialVec.restrict m Q i).getD default) Q =
+      PartialVec.restrict m Q := by
+  funext i
+  by_cases hi : i ∈ Q <;> simp [PartialVec.restrict_apply, hi]
+
+/-- The simulation-hiding advantage against `VectorCommitment.fillSimulator` is the two-message
+hiding advantage of `SimulationHidingAdversary.toTwoMessage`. -/
+theorem simulationHidingAdvantage_fillSimulator_eq [DecidableEq X] [SampleableType Y]
+    [DecidableEq Msg] [Inhabited Msg] (vc : VectorCommitment X Y Msg Cm Td Pf ℓ)
+    (adversary : SimulationHidingAdversary X Y Msg Cm Pf ℓ) :
+    vc.simulationHidingAdvantage vc.fillSimulator adversary =
+      vc.twoMessageHidingAdvantage adversary.toTwoMessage := by
+  have hreal : vc.twoMessageHidingExperiment adversary.toTwoMessage false =
+      vc.simulationHidingRealExperiment adversary := by
+    simp only [twoMessageHidingExperiment, simulationHidingRealExperiment,
+      SimulationHidingAdversary.toTwoMessage, bind_assoc, pure_bind, restrict_getD_restrict]
+    simp
+  have hideal : vc.twoMessageHidingExperiment adversary.toTwoMessage true =
+      simulationHidingIdealExperiment vc.fillSimulator adversary := by
+    simp only [twoMessageHidingExperiment, simulationHidingIdealExperiment, fillSimulator,
+      SimulationHidingAdversary.toTwoMessage, bind_assoc, pure_bind, restrict_getD_restrict]
+    simp
+  rw [simulationHidingAdvantage, twoMessageHidingAdvantage, hreal, hideal, Measure.boolDist_comm]
+
+/-- `SimulationHidingAdversary.toTwoMessage` makes the queries of the simulation-hiding adversary:
+it adds only pure steps. -/
+theorem SimulationHidingAdversary.makesAtMostQueries_toTwoMessage [Inhabited Msg]
+    {adversary : SimulationHidingAdversary X Y Msg Cm Pf ℓ} {t : ℕ}
+    (h : adversary.MakesAtMostQueries t) : adversary.toTwoMessage.MakesAtMostQueries t := by
+  intro cm pf
+  simpa [TwoMessageHidingAdversary.MakesAtMostQueries, toTwoMessage] using h cm pf
+
+/-- `SimulationHidingAdversary.toTwoMessage` opens the positions the simulation-hiding adversary
+chose. -/
+theorem SimulationHidingAdversary.opensExactly_toTwoMessage [Inhabited Msg]
+    {adversary : SimulationHidingAdversary X Y Msg Cm Pf ℓ} {q : ℕ}
+    (h : adversary.OpensExactly q) : adversary.toTwoMessage.OpensExactly q := by
+  intro c hc
+  simp only [toTwoMessage, bind_pure_comp, MonadAttach.support_map] at hc
+  obtain ⟨c', hc', rfl⟩ := hc
+  exact h c' hc'
+
+/-- **Two-message hiding gives simulation hiding** against `VectorCommitment.fillSimulator`, at the
+same error, query budget and opening size. With `SimulationHidingWith.twoMessageHiding`, for a
+message type with a default value (`[Inhabited Msg]`), two-message hiding and simulation hiding
+against `VectorCommitment.fillSimulator` are equivalent up to a factor `2` in the error. -/
+theorem TwoMessageHiding.simulationHidingWith [DecidableEq X] [SampleableType Y] [DecidableEq Msg]
+    [Inhabited Msg] {vc : VectorCommitment X Y Msg Cm Td Pf ℓ} {t q : ℕ} {ε : ENNReal}
+    (h : vc.TwoMessageHiding t q ε) : vc.SimulationHidingWith vc.fillSimulator t q ε :=
+  fun adversary ht hq ↦ (simulationHidingAdvantage_fillSimulator_eq vc adversary).trans_le <|
+    h _ (SimulationHidingAdversary.makesAtMostQueries_toTwoMessage ht)
+      (SimulationHidingAdversary.opensExactly_toTwoMessage hq)
 
 end VectorCommitment

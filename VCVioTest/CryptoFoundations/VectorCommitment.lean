@@ -10,6 +10,7 @@ public import VCVio.CryptoFoundations.VectorCommitment.Hiding
 public import VCVio.CryptoFoundations.VectorCommitment.PositionBinding
 public import VCVio.CryptoFoundations.VectorCommitment.RomCompleteness
 public import VCVio.CryptoFoundations.MerkleTree.Salted.Defs
+public import VCVio.CryptoFoundations.MerkleTree.Salted.Hiding
 
 /-!
 # Vector commitment security checks
@@ -30,7 +31,10 @@ opening size, and position binding with advantage zero against every adversary. 
 makes one oracle query unmasks the commitment and has advantage one, so the query budget matters.
 
 The salted Merkle commitment accepts honest openings with probability one under the lazily sampled
-random oracle of the two advantages, and both advantages can be stated for it.
+random oracle of the two advantages. Its two-message and simulation-hiding bounds are evaluated at
+a concrete depth and salt space, at the boundary values of the error, and at one salt, where an
+adversary reading the label of a hidden leaf shows that the error must depend on the number of
+salts.
 -/
 
 public section
@@ -500,12 +504,178 @@ noncomputable example
     (adversary : PositionBindingAdversary X Y Msg Y (SaltedMerkle.Pf Y Salt d) (2 ^ d)) : ENNReal :=
   (SaltedMerkle.scheme enc d).toVectorCommitment.positionBindingAdvantage adversary
 
-/-- Two-message hiding can be stated for the salted Merkle commitment. -/
-noncomputable example
-    (adversary : TwoMessageHidingAdversary X Y Msg Y (SaltedMerkle.Pf Y Salt d) (2 ^ d)) :
-    ENNReal :=
-  (SaltedMerkle.scheme enc d).toVectorCommitment.twoMessageHidingAdvantage adversary
-
 end SaltedMerkle
+
+/-! ## Simulation hiding of the salted Merkle commitment
+
+`SaltedMerkle.twoMessageHiding` bounds the two-message advantage, and
+`SaltedMerkle.simulationHidingWith` the advantage against `VectorCommitment.fillSimulator`, by
+`SaltedMerkle.hidingError`. The tests evaluate the error at a concrete depth and salt space and
+chain the theorems to that number, check the boundary values of the error, show with one salt that
+an adversary reading the label of a hidden leaf has advantage `1 / 2` while the bound is `2`, and
+derive simulation hiding of `pad` from its two-message hiding. -/
+
+section SaltedMerkleHiding
+
+open SaltedMerkle
+
+/-- Tagged inputs with salts in `Fin 1024`: node inputs on the left, leaf inputs `(m, γ)` on the
+right. -/
+def hidingEnc :
+    MerkleTreeHashing.QueryEncoding ((Bool × Bool) ⊕ (Bool × Fin 1024)) Unit Unit
+      (Bool × Fin 1024) Bool where
+  node _ := Sum.inl
+  leaf _ := Sum.inr
+  node_injective _ := Sum.inl_injective
+  leaf_injective _ := Sum.inr_injective
+
+/-- At depth `1` with `1024` salts, one opened position and two adversary queries, the error is
+`2 * 1 * (2 + 2 * 2 - 2) / 1024 = 1 / 128`. This fails if the formula of `hidingError` changes. -/
+theorem hidingError_one : hidingError 1 1024 1 2 = 1 / 128 := by
+  rw [hidingError, ENNReal.div_eq_div_iff (by norm_num) (by norm_num) (by norm_num) (by norm_num)]
+  norm_num
+
+/-- The theorems at the concrete scheme, stated as the hypotheses a downstream proof uses: every
+two-message adversary and every simulation-hiding adversary making two oracle queries and opening
+one of the two positions has advantage at most `1 / 128`, the latter against the fill simulator.
+These fail if a theorem gains a hypothesis or its error changes, or if a statement stops
+elaborating at the tagged encoding. -/
+example : (scheme hidingEnc 1).toVectorCommitment.TwoMessageHiding 2 1 (1 / 128) := by
+  simpa [hidingError_one] using twoMessageHiding hidingEnc 1 2 1
+
+example : (scheme hidingEnc 1).toVectorCommitment.SimulationHidingWith
+    (scheme hidingEnc 1).toVectorCommitment.fillSimulator 2 1 (1 / 128) := by
+  simpa [hidingError_one] using simulationHidingWith hidingEnc 1 2 1
+
+/-- `SaltedMerkle.simulationHiding`, read through
+`VectorCommitment.SimulationHiding.twoMessageHiding` at query budget `2` and opening size `1`,
+gives two-message hiding at `2 * (1 / 128) = 1 / 64`. This fails if the error of
+`simulationHiding` changes, or if it stops taking the opening size before the query budget, as
+`SimulationHiding` does: with the two exchanged, the error there would be
+`2 * hidingError 1 1024 2 1 = 0`. -/
+example : (scheme hidingEnc 1).toVectorCommitment.TwoMessageHiding 2 1 (1 / 64) := by
+  have h := (simulationHiding hidingEnc 1).twoMessageHiding 2 1
+  rwa [Nat.card_fin, hidingError_one, mul_one_div, show (2 : ENNReal) / 128 = 1 / 64 by
+    rw [ENNReal.div_eq_div_iff (by norm_num) (by norm_num) (by norm_num) (by norm_num)]
+    norm_num] at h
+
+/-- Boundary values: the error is zero when every position is opened, the two worlds then being
+equal, and zero at depth `0` with nothing opened and no adversary query. These fail if the count
+of hidden positions or of charged queries in `hidingError` changes. -/
+example (d saltCard t : ℕ) : hidingError d saltCard (2 ^ d) t = 0 := by
+  simp [hidingError]
+
+example (saltCard : ℕ) : hidingError 0 saltCard 0 0 = 0 := by
+  simp [hidingError]
+
+/-- Tagged inputs with one salt. -/
+def oneSaltEnc :
+    MerkleTreeHashing.QueryEncoding ((Bool × Bool) ⊕ (Bool × Unit)) Unit Unit (Bool × Unit)
+      Bool where
+  node _ := Sum.inl
+  leaf _ := Sum.inr
+  node_injective _ := Sum.inl_injective
+  leaf_injective _ := Sum.inr_injective
+
+/-- Chooses `true` at the one position, opens nothing, queries the leaf input of `true` with the
+one salt and compares the answer with the commitment. -/
+def leafReader :
+    SimulationHidingAdversary ((Bool × Bool) ⊕ (Bool × Unit)) Bool Bool Bool
+      (SaltedMerkle.Pf Bool Unit 0) (2 ^ 0) where
+  State := Unit
+  choose := pure (fun _ ↦ true, ∅, ())
+  distinguish _ cm _ := do
+    let r ← (unifSpec + (((Bool × Bool) ⊕ (Bool × Unit)) →ₒ Bool)).query (.inr (.inr (true, ())))
+    pure (decide (cm = r))
+
+/-- The leaf reader makes one oracle query and opens no position. -/
+theorem leafReader_makesAtMostQueries_one : leafReader.MakesAtMostQueries 1 := by
+  intro cm pf
+  simp [leafReader]
+
+theorem leafReader_opensExactly_zero : leafReader.OpensExactly 0 := by
+  intro c hc
+  simp only [leafReader, support_pure] at hc
+  subst hc
+  rfl
+
+/-- With one salt the label of a leaf is a function of its message: the leaf reader recognises
+the real commitment to `true` with probability one and the simulated commitment to `default` with
+probability `1 / 2`, so its advantage is `1 / 2`. -/
+theorem simulationHidingAdvantage_leafReader :
+    (scheme oneSaltEnc 0).toVectorCommitment.simulationHidingAdvantage
+      (scheme oneSaltEnc 0).toVectorCommitment.fillSimulator leafReader = 1 / 2 := by
+  have hhalf : Pr{let r₁ ← ($ᵗ Bool : ProbComp Bool); let r₂ ← ($ᵗ Bool : ProbComp Bool)}[
+      r₁ = r₂] = 2⁻¹ := by
+    have h := prEvent_bind_eq_of_forall_eq ($ᵗ Bool : ProbComp Bool) (prEvent_true_eq_one _)
+      (fun r₁ ↦ (r₁, ·) <$> ($ᵗ Bool : ProbComp Bool)) (fun y ↦ y.1 = y.2) (ε := 2⁻¹)
+      fun r₁ ↦ by simp [SampleableType.prEvent_uniformSample_eq_singleton']
+    simpa using h
+  have hreal : (ProbCompRuntime.rom (((Bool × Bool) ⊕ (Bool × Unit)) →ₒ Bool)).evalDist
+      ((scheme oneSaltEnc 0).toVectorCommitment.simulationHidingRealExperiment leafReader)
+      {true} = 1 := by
+    have h : Pr{let _ ← ($ᵗ (Fin 1 → Unit) : ProbComp _); let _ ← ($ᵗ Bool : ProbComp Bool)}[
+        True] = 1 := by
+      rw [OracleComp.prEvent_bind_const]
+      exact prEvent_true_eq_one _
+    rw [ProbCompRuntime.rom_evalDist_singleton]
+    simp only [simulationHidingRealExperiment, Nat.pow_zero, leafReader, add_apply_inr,
+      DetVectorCommitment.toVectorCommitment, scheme, liftComp_eq_liftM, commitTree,
+      BinaryTree.Skeleton.perfect_zero, oneSaltEnc, AddressedMerkleTree.buildMerkleTreeAddressedM,
+      bind_pure_comp, Functor.map_map, BinaryTree.FullData.getRootValue_leaf,
+      BinaryTree.FullData.map_leaf, liftM_map, liftM_liftM_query, OracleQuery.input_query,
+      OracleQuery.cont_query, id_map, liftM_pure, pure_bind, bind_assoc, bind_map_left,
+      simulateQ_bind, roSim.simulateQ_liftM_spec_query, QueryImpl.withCaching_apply,
+      uniformSampleImpl_apply, simulateQ_map, simulateQ_query, QueryImpl.add_apply_inr, map_bind,
+      StateT.run_bind, simulateQ_romImpl_liftM_run, StateT.run_get, StateT.run_map,
+      QueryCache.empty_apply, StateT.run_monadLift, monadLift_self, StateT.run_modifyGet,
+      QueryCache.cacheQuery_self, StateT.run_pure, map_pure, decide_true]
+    exact h
+  have hideal : (ProbCompRuntime.rom (((Bool × Bool) ⊕ (Bool × Unit)) →ₒ Bool)).evalDist
+      (simulationHidingIdealExperiment (scheme oneSaltEnc 0).toVectorCommitment.fillSimulator
+        leafReader) {true} = 1 / 2 := by
+    have h : Pr{let _ ← ($ᵗ (Fin 1 → Unit) : ProbComp _)
+                let r₁ ← ($ᵗ Bool : ProbComp Bool)
+                let r₂ ← ($ᵗ Bool : ProbComp Bool)}[r₁ = r₂] = 2⁻¹ := by
+      rw [OracleComp.prEvent_bind_const]
+      exact hhalf
+    rw [ProbCompRuntime.rom_evalDist_singleton]
+    simp only [simulationHidingIdealExperiment, Nat.pow_zero, leafReader, add_apply_inr,
+      fillSimulator, DetVectorCommitment.toVectorCommitment, scheme, liftComp_eq_liftM, commitTree,
+      BinaryTree.Skeleton.perfect_zero, oneSaltEnc, AddressedMerkleTree.buildMerkleTreeAddressedM,
+      bind_pure_comp, Functor.map_map, BinaryTree.FullData.getRootValue_leaf,
+      BinaryTree.FullData.map_leaf, liftM_map, liftM_liftM_query, OracleQuery.input_query,
+      OracleQuery.cont_query, id_map, PartialVec.restrict_apply, Bool.default_bool, liftM_pure,
+      map_pure, map_bind, bind_assoc, bind_map_left, pure_bind, Finset.notMem_empty, ↓dreduceIte,
+      Option.getD_none, simulateQ_bind, roSim.simulateQ_liftM_spec_query,
+      QueryImpl.withCaching_apply, uniformSampleImpl_apply, simulateQ_map, simulateQ_query,
+      QueryImpl.add_apply_inr, StateT.run_bind, simulateQ_romImpl_liftM_run, StateT.run_get,
+      StateT.run_map, QueryCache.empty_apply, StateT.run_monadLift, monadLift_self,
+      StateT.run_modifyGet, ne_eq, Sum.inr.injEq, Prod.mk.injEq, Bool.true_eq_false, and_true,
+      not_false_eq_true, QueryCache.cacheQuery_of_ne, decide_eq_true_eq, one_div]
+    exact h
+  have h0 : (2⁻¹ : ENNReal) - 1 = 0 := tsub_eq_zero_of_le (ENNReal.inv_le_one.2 one_le_two)
+  rw [simulationHidingAdvantage_eq, hreal, hideal, ENNReal.absDiff_eq_max, one_div,
+    ENNReal.one_sub_inv_two, h0, max_eq_left zero_le]
+
+/-- There the bound is `2`, which says nothing, while the advantage is `1 / 2`: with one salt no
+bound below `1 / 2` holds, so the error must depend on the number of salts. The first example fails
+if the formula of `hidingError` changes; the second applies the theorem to `leafReader`, which
+meets its query budget and opening size, and fails if the theorem gains a hypothesis. -/
+example : hidingError 0 (Nat.card Unit) 0 1 = 2 := by
+  norm_num [hidingError]
+
+example : (1 : ENNReal) / 2 ≤ hidingError 0 (Nat.card Unit) 0 1 :=
+  simulationHidingAdvantage_leafReader ▸ simulationHidingWith oneSaltEnc 0 1 0 leafReader
+    leafReader_makesAtMostQueries_one leafReader_opensExactly_zero
+
+/-- Two-message hiding of `pad` at error `0` gives simulation hiding of `pad` at error `0` against
+`VectorCommitment.fillSimulator`, by `VectorCommitment.TwoMessageHiding.simulationHidingWith`.
+This fails if the bridge loses its error or gains a hypothesis, or if `fillSimulator` stops
+elaborating at a scheme whose commitment queries the random oracle. -/
+example (q : ℕ) : pad.SimulationHidingWith pad.fillSimulator 0 q 0 :=
+  (pad_twoMessageHiding q).simulationHidingWith
+
+end SaltedMerkleHiding
 
 end VectorCommitmentTest

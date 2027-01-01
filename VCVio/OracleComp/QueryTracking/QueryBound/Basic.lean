@@ -417,6 +417,37 @@ theorem IsQueryBoundP.bind_mono_right {oa : OracleComp spec α} {f g : α → Or
     exact ⟨h.1, fun u ↦ ih u (h.2 u) fun x hx ↦
       hfg x ((mem_support_bind_iff _ _ _).2 ⟨u, by simp, hx⟩)⟩
 
+/-- A middle step inserted between the two stages of a program adds its budget: if
+`oa >>= fun x ↦ f x y` makes at most `n` `p`-queries for every `y`, and `mid x` makes at most `m`
+of them at every possible output `x` of `oa`, then `oa >>= fun x ↦ mid x >>= f x` makes at most
+`n + m` of them. The second stage is bounded at every `y` because the middle step chooses it;
+`γ` is nonempty so that the first stage alone is bounded by `n`. -/
+theorem IsQueryBoundP.bind_bind_of_forall {γ : Type u} [Nonempty γ] {oa : OracleComp spec α}
+    {mid : α → OracleComp spec γ} {f : α → γ → OracleComp spec β} {n m : ℕ}
+    (h : ∀ y, IsQueryBoundP (oa >>= fun x ↦ f x y) p n)
+    (hmid : ∀ x ∈ support oa, IsQueryBoundP (mid x) p m) :
+    IsQueryBoundP (oa >>= fun x ↦ mid x >>= f x) p (n + m) := by
+  induction oa using OracleComp.inductionOn generalizing n with
+  | pure a =>
+    simp only [pure_bind] at h ⊢
+    rw [Nat.add_comm]
+    exact isQueryBoundP_bind (hmid a (by simp)) fun y _ ↦ h y
+  | query_bind t k ih =>
+    obtain ⟨y₀⟩ := ‹Nonempty γ›
+    have h' (y : γ) := by
+      have hy := h y
+      rw [bind_assoc, isQueryBoundP_query_bind_iff] at hy
+      exact hy
+    rw [bind_assoc, isQueryBoundP_query_bind_iff]
+    refine ⟨(h' y₀).1.imp id fun hn ↦ Nat.lt_add_right m hn, fun u ↦ ?_⟩
+    have hu := ih u (fun y ↦ (h' y).2 u)
+      fun x hx ↦ hmid x ((mem_support_bind_iff _ _ _).2 ⟨u, by simp, hx⟩)
+    by_cases hp : p t
+    · have hn : 0 < n := (h' y₀).1.resolve_left (not_not.2 hp)
+      simp only [hp, ↓reduceIte] at hu ⊢
+      exact hu.mono (by omega)
+    · simpa [hp] using hu
+
 /-- A probabilistic computation lifted to `unifSpec + hs` makes no query to `hs`. -/
 theorem isQueryBoundP_liftM_isRight {ι : Type} {hs : OracleSpec ι} {α : Type} (oa : ProbComp α) :
     IsQueryBoundP (liftM oa : OracleComp (unifSpec + hs) α) (fun t => t.isRight) 0 := by

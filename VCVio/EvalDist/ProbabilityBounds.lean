@@ -268,6 +268,22 @@ theorem absDiff_prEvent_le_absDiff_prEvent_and_not_add (mx : m α) (p q r : α �
   rw [ENNReal.absDiff_comm]
   exact key q p
 
+/-- The probabilities of an event `p` of `mx` and an event `q` of `my` are at most `δ` apart when
+`p` exceeds `q`, and `¬ p` exceeds `¬ q`, by at most `δ`, and `my` keeps no more mass than `mx`. -/
+theorem absDiff_prEvent_le_of_le_add {β : Type} (mx : m α) (my : m β) (p : α → Prop)
+    (q : β → Prop) {δ : ℝ≥0∞} (hmass : Pr{let _ ← my}[True] ≤ Pr{let _ ← mx}[True])
+    (h : Pr{let x ← mx}[p x] ≤ Pr{let y ← my}[q y] + δ)
+    (hnot : Pr{let x ← mx}[¬p x] ≤ Pr{let y ← my}[¬q y] + δ) :
+    ENNReal.absDiff Pr{let x ← mx}[p x] Pr{let y ← my}[q y] ≤ δ := by
+  refine ENNReal.absDiff_le_iff.2 ⟨h, ENNReal.le_of_add_le_add_right (a := Pr{let y ← my}[¬q y])
+    (ne_top_of_le_ne_top ENNReal.one_ne_top (prEvent_le_one _)) ?_⟩
+  rw [prEvent_add_prEvent_not_eq_prEvent_true]
+  calc Pr{let _ ← my}[True] ≤ Pr{let _ ← mx}[True] := hmass
+    _ = Pr{let x ← mx}[p x] + Pr{let x ← mx}[¬p x] :=
+      (prEvent_add_prEvent_not_eq_prEvent_true mx p).symm
+    _ ≤ Pr{let x ← mx}[p x] + (Pr{let y ← my}[¬q y] + δ) := add_le_add le_rfl hnot
+    _ = _ := by ring
+
 /-- An event that never holds after two steps has probability zero. -/
 @[simp]
 theorem prEvent_bind_bind_false {β : Type} (mx : m α) (my : α → m β) :

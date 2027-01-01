@@ -93,10 +93,11 @@ merged cache, or an encoded point in the final public cache, in the ideal game
   fixed-secret bounds, charging the flag probability of the flagged ideal game.
 - `SecretEncoding.agreeUntilBad_coupledImpl_flaggedIdealImpl`: the coupled real game and the
   flagged ideal game agree until the flag.
-- `SecretEncoding.deriveImpl_comp_withDerivationsLift` and
+- `SecretEncoding.deriveImpl_comp_withDerivationsLift`,
+  `SecretEncoding.simulateQ_deriveImpl_withDerivationsLift` and
   `SecretEncoding.simulateQ_deriveImpl_liftM`: `E.deriveImpl s` undoes the lift of sampling and
-  public queries into the derivation world (`OracleSpec.withDerivationsLift`) and the lift of a
-  probabilistic computation.
+  public queries into the derivation world (`OracleSpec.withDerivationsLift`), of a program making
+  them, and of a probabilistic computation.
 - `OracleComp.isQueryBoundP_liftM_withDerivations`: a lifted probabilistic computation makes no
   query of a budget whose predicate no uniform-sampling query satisfies.
 - `SecretEncoding.map_run_simulateQ_coupledImpl` and
@@ -122,6 +123,12 @@ abbrev withDerivations : OracleSpec ((ℕ ⊕ ι) ⊕ X) := unifSpec + pub + (X 
 @[expose, simps] def withDerivationsLift :
     QueryImpl (unifSpec + pub) (OracleComp (pub.withDerivations X R)) where
   toFun t := (pub.withDerivations X R).query (.inl t)
+
+/-- Whether a query of `pub.withDerivations X R` is a public query, not a uniform draw or a
+derivation. -/
+@[expose] def isPublicQuery : (pub.withDerivations X R).Domain → Bool
+  | .inl (.inr _) => true
+  | _ => false
 
 end OracleSpec
 
@@ -233,6 +240,13 @@ theorem simulateQ_deriveImpl_liftM (s : S) {α : Type} (oa : ProbComp α) :
       (liftM oa : OracleComp (unifSpec + pub) α) := by
   rw [QueryImpl.simulateQ_liftM_eq_of_query _ ⟨fun t => liftM (unifSpec.query t)⟩ fun _ => rfl]
   rfl
+
+/-- Answering a program lifted into the derivation world through `E.deriveImpl s` gives the program
+back: it makes no derivation query. -/
+theorem simulateQ_deriveImpl_withDerivationsLift (s : S) {α : Type}
+    (oa : OracleComp (unifSpec + pub) α) :
+    simulateQ (E.deriveImpl s) (simulateQ (pub.withDerivationsLift X R) oa) = oa := by
+  rw [← QueryImpl.simulateQ_compose, E.deriveImpl_comp_withDerivationsLift, simulateQ_id']
 
 variable [DecidableEq ι]
 
@@ -527,6 +541,22 @@ theorem run_simulateQ_idealImpl_liftM {α : Type} (oa : ProbComp α) (st : Split
   rw [QueryImpl.simulateQ_liftM_eq_of_query _
     ((QueryImpl.id' unifSpec).liftTarget (StateT (SplitCache pub X R) ProbComp)) fun _ => rfl,
     simulateQ_liftTarget, simulateQ_id', StateT.run_liftM, bind_pure_comp]
+
+/-- A program lifted into the derivation world runs in the ideal game as in the random oracle
+model, and leaves the derivation table unchanged. -/
+theorem run_simulateQ_idealImpl_withDerivationsLift {α : Type}
+    (oa : OracleComp (unifSpec + pub) α) (C : pub.QueryCache) (T : (X →ₒ R).QueryCache) :
+    (simulateQ (idealImpl pub X R) (simulateQ (pub.withDerivationsLift X R) oa)).run (C, T) =
+      (fun z ↦ (z.1, (z.2, T))) <$> (simulateQ pub.romImpl oa).run C := by
+  rw [← QueryImpl.simulateQ_compose]
+  have h := map_run_simulateQ_eq_of_query_map_eq pub.romImpl
+    (idealImpl pub X R ∘ₛ pub.withDerivationsLift X R) (fun C ↦ (C, T)) (fun t C ↦ ?_) oa C
+  · rw [← h]
+    rfl
+  · rcases t with n | t
+    · simp [idealImpl, unifFwdImpl]
+    · simp [idealImpl]
+      rfl
 
 /-- From empty states, the flag of the flagged ideal game is raised exactly when the final public
 cache holds a point encoded under `s`. -/
