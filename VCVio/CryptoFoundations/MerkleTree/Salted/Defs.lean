@@ -84,6 +84,13 @@ def opening (d : ℕ) (Q : Finset (Fin (2 ^ d))) (td : Td Y Salt d) : Pf Y Salt 
       fun p => ⟨salt, ⟨p.toList, by simp⟩⟩
   else none
 
+/-- The opening of `Q` reads the salts of the trapdoor only at `Q`. -/
+theorem opening_congr_salts (Q : Finset (Fin (2 ^ d))) {salts salts' : Fin (2 ^ d) → Option Salt}
+    (T : FullData (Option Y) (Skeleton.perfect d)) (h : ∀ i ∈ Q, salts i = salts' i) :
+    opening d Q (salts, T) = opening d Q (salts', T) := by
+  funext i
+  by_cases hi : i ∈ Q <;> simp [opening, hi, h i]
+
 /-- The query log of an opened leaf: the leaf check followed by the prescribed node checks in
 root-to-leaf order. Rotating the depth-many node entries places the final leaf entry first. -/
 @[expose]

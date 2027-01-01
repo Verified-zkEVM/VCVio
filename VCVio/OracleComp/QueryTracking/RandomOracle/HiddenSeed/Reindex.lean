@@ -30,6 +30,15 @@ variable {I X Y R : Type} (pub : OracleSpec I) (e : X ≃ Y)
   | .inl t => liftM ((pub.withDerivations Y R).query (.inl t))
   | .inr x => liftM ((pub.withDerivations Y R).query (.inr (e x)))
 
+/-- Reindexing leaves a program lifted into the derivation world unchanged: it makes no derivation
+query. -/
+theorem simulateQ_reindexQueries_withDerivationsLift {α : Type}
+    (oa : OracleComp (unifSpec + pub) α) :
+    simulateQ (reindexQueries pub e (R := R)) (simulateQ (pub.withDerivationsLift X R) oa) =
+      simulateQ (pub.withDerivationsLift Y R) oa := by
+  rw [← QueryImpl.simulateQ_compose]
+  congr 1
+
 /-- The public cache stays intact and the private table follows the inverse bijection. -/
 @[expose] def reindexState (s : SplitCache pub X R) : SplitCache pub Y R :=
   (s.1, .ofFn (fun y => s.2 (e.symm y)))

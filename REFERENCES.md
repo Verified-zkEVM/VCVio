@@ -205,6 +205,7 @@ Pinned source (commit 305fa3d9):
 Used in:
 - `VCVio/CryptoFoundations/MerkleTree/Extractability.lean`
 - `VCVio/CryptoFoundations/MerkleTree/Inductive/Batch/Defs.lean`
+- `VCVio/CryptoFoundations/MerkleTree/Salted/Hiding.lean`
 - `VCVio/CryptoFoundations/VectorCommitment/Basic.lean`
 - `VCVio/CryptoFoundations/VectorCommitment/Hiding.lean`
 - `VCVio/CryptoFoundations/VectorCommitment/PositionBinding.lean`
