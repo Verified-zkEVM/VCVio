@@ -38,7 +38,7 @@ namespace LatticeCryptoTest.FalconBinary64Coset
 
 /-- A depth-`k` tree with zero `ℓ` and unit leaves; `LandsOnLattice` does not read the tree. -/
 noncomputable def unitTree : (k : ℕ) → FalconTree k
-  | 0 => .leaf 1
+  | 0 => .leaf 1 1 0 0
   | k + 1 => .node 0 (unitTree k) (unitTree k)
 
 /-! ## The lattice-point condition at the corners of the regime -/
