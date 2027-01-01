@@ -167,3 +167,29 @@ example (Q : ℕ) (hQ : FiatShamir.nmaHashQueryBound (M := Unit) (oa := prover 3
     (Schnorr.restrictedSigma_speciallySound (ZMod 7) (ZMod 7) 1 _ toy_embedding) prover 3 () Q hQ
 
 end SchnorrTransformsTest
+
+/-! ## The solved bound keeps the verifier query and signing loss -/
+
+namespace Schnorr
+
+open OracleComp OracleSpec DiffieHellman
+open scoped ENNReal
+
+variable (F : Type) [Field F] [SampleableType F]
+variable (G : Type) [AddCommGroup G] [Module F G] [DecidableEq G]
+variable [DecidableEq F] [SampleableType G]
+
+recall signature_euf_cma_sqrt [Fintype F] (g : G)
+    (hg : Function.Bijective (· • g : F → G))
+    (M : Type) [DecidableEq M]
+    (adv : SignatureAlg.UnforgeableAdversary (signature F G g M))
+    (qS qH : ℕ)
+    (hQ : ∀ pk, FiatShamir.signHashQueryBound (M := M) (Commit := G) (Chal := F)
+      (S' := G × F) (oa := adv.main pk) qS qH) :
+    SignatureAlg.unforgeableAdvantage (FiatShamir.runtime (Commit := G) (Chal := F) M) adv ≤
+      (qH + 1 : ENNReal) * FiatShamir.challengeSpaceInv F +
+        ((qH + 1 : ENNReal) *
+          Pr{let x ← dlogExperiment g (dlogReduction F G g M adv qH)}[x = true]) ^ (1 / 2 : ℝ) +
+      ((qS : ENNReal) * (qS + qH) * ((Fintype.card F : ℝ≥0∞)⁻¹))
+
+end Schnorr
