@@ -22,14 +22,20 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Runs on `main` save the build cache that later runs start from, so a newer push waits for the
-  # running one instead of cancelling it.
+  # A newer push to a pull request cancels the run in progress. Runs on `main` neither cancel nor
+  # wait for one another: each saves the build cache under a key of its own, restores take the
+  # newest, and a run waiting its turn would delay the cache that pull requests start from.
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.run_id || 'latest' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# The merge queue runs `Build Project` alone from this workflow. That job compiles the merged
+# change and runs every gate that reads the oleans. The other jobs ran on the pull request and run
+# again on `main` when the change lands; in the queue their `if:` skips them. A job skipped that
+# way reports success, so a check that branch protection requires still reports in the queue.
 jobs:
   check_imported:
     name: Check Library File Imports
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -143,6 +149,7 @@ jobs:
 
   interop_subprojects:
     name: List Interop Sub-projects
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     outputs:
       subprojects: ${{ steps.list.outputs.subprojects }}
@@ -164,6 +171,7 @@ jobs:
   interop:
     name: Interop ${{ matrix.subproject }}
     needs: interop_subprojects
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -258,6 +266,7 @@ jobs:
 
   downstream_stub_link:
     name: Downstream Consumer Build (no submodules)
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     env:
       CLEAN_BUILD: ${{ github.event_name == 'schedule' || inputs.clean_build == true }}
@@ -398,8 +407,87 @@ jobs:
           uv run --no-project --python 3.12 python ./scripts/check-warning-log.py \
             "$RUNNER_TEMP/consumer-build.log" --label 'warnings in a downstream build' --github
 
+  # A push to `main` delivers a commit that a merge-queue run of `Build Project` has already
+  # built, tested and uploaded. This job saves that build as `main`'s build cache, so `main` does
+  # not compile the commit a second time and later runs start from it within minutes of the
+  # merge. When there is nothing to promote (no upload, or a dependency bump, whose dependency
+  # cache only a build can save) it reports `promoted=false` and `Build Project` builds and saves
+  # the caches itself. No step here fails the job.
+  promote:
+    name: Promote Merge-Queue Build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      promoted: ${{ steps.save.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Look up the dependency cache
+        id: deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            !.lake/packages/**/*.setup.json
+          key: lake-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
+          lookup-only: true
+      # Only a `merge_group` run of this workflow at this commit is a source. The artifact is
+      # fetched from that run by its id, never by name alone: a pull request's run can upload an
+      # artifact of any name.
+      - name: Find the merge-queue run of this commit
+        id: find
+        if: steps.deps.outputs.cache-hit == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs" \
+            -f head_sha="$GITHUB_SHA" -f event=merge_group -f per_page=1 \
+            --jq '.workflow_runs[0].id // empty')"
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "Merge-queue run of $GITHUB_SHA: ${run_id:-none}"
+      - name: Free unused hosted-runner SDKs
+        if: steps.find.outputs.run-id != ''
+        continue-on-error: true
+        run: bash scripts/free-ci-disk-space.sh
+      - name: Download the merge-queue build
+        id: download
+        if: steps.find.outputs.run-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: merge-queue-build
+          path: ${{ runner.temp }}/merge-queue-build
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Unpack the build
+        id: unpack
+        if: steps.download.outcome == 'success'
+        continue-on-error: true
+        run: |
+          tar --use-compress-program=unzstd -xf "$RUNNER_TEMP/merge-queue-build/build.tar.zst"
+          rm -rf "$RUNNER_TEMP/merge-queue-build"
+          test -d .lake/build/lib
+      # The key `Build Project` saves under, so every restore finds this build the same way.
+      - name: Save build cache
+        id: save
+        if: steps.unpack.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/build
+            !.lake/build/**/*.setup.json
+          key: vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}
+
   build:
     name: Build Project
+    needs: promote
+    # `promote` is skipped on every event but a push to `main`, so the condition carries its own
+    # status check: without one, a skipped dependency would skip this job too.
+    if: ${{ !cancelled() && needs.promote.outputs.promoted != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -447,9 +535,9 @@ jobs:
       # The axiom-sweep and init-sweep self-tests show that those gates can still fail. Their
       # fixtures import only Mathlib and themselves, so the result depends on nothing but the
       # tools and fixtures under `scripts/`, the toolchain, the manifest, the lakefile and this
-      # workflow. Pull-request and merge-queue runs skip them unless one of those changed; `main`,
-      # the nightly and manual runs always run them. (The documentation name checker's self-test
-      # cites library declarations, so it always runs.)
+      # workflow. Pull-request and merge-queue runs skip them unless one of those changed; the
+      # nightly and manual runs always run them, as does a build on `main`. (The documentation
+      # name checker's self-test cites library declarations, so it always runs.)
       - name: Decide whether the tool self-tests run
         id: tool-tests
         env:
@@ -580,237 +668,33 @@ jobs:
         run: bash scripts/test-docnames.sh
       - name: Check documentation names
         run: uv run --no-project --python 3.12 python scripts/check-doc-names.py --resolve
-      # `lake test` runs the `test` script from `lakefile.lean`: one `lake build` of the three test
-      # libraries (every module reachable from `VCVioTest.lean`, the Lean-only lattice helpers
-      # and vectors, the SLH-DSA canaries) and every test executable, then the smoke test and the
-      # SLH-DSA test executables. The native ML-KEM / ML-DSA / Falcon executables are behind `-- --ffi` and
-      # stay on the nightly FFI workflow. Kept out of the timed build commands on purpose: the
-      # library-build row times exactly the non-test libraries.
-      - name: Test
-        shell: bash  # explicit bash gives pipefail; the default `bash -e {0}` does not
-        run: lake test 2>&1 | tee "$BUILD_TIMING_LOG_DIR/test_build.log"
-      # The test libraries are the tactic gate: a warning there (an unused tactic, a
-      # redundant `grind` parameter, a deprecated name) is a gate entry going stale, so
-      # it fails the job like a proof-library warning does. The log also carries the
-      # test executables under `scripts/`, the native targets and the replayed logs of
-      # the dependencies, and their warnings count too. A `sorry` counts only in the test
-      # libraries, which the axiom sweep does not read.
-      - name: Check test warning budget
-        run: |
-          log="$BUILD_TIMING_LOG_DIR/test_build.log"
-          status=0
-          uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$log" \
-            --exclude-substring 'declaration uses `sorry`' \
-            --label 'non-sorry warnings in lake test' \
-            --github || status=1
-          uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$log" \
-            --path-prefix VCVioTest/ \
-            --path-prefix VCVioTest.lean \
-            --path-prefix LatticeCryptoTest/ \
-            --path-prefix LatticeCryptoTest.lean \
-            --path-prefix HashSigTest/ \
-            --label 'test-library warnings' \
-            --github || status=1
-          exit "$status"
-      # The same ratchet over the test libraries, which only exist as oleans once `lake
-      # test` has built them — the incident this gate exists for would have been just as
-      # expensive written in a test library. `VCVioTest` and `LatticeCryptoTest` have
-      # umbrella modules and are swept; `HashSigTest` is a `submodules` glob with no
-      # umbrella and thirteen roots that each define `main`, so it is not, and
-      # `scripts/InitSweep.lean` records precisely what that leaves uncovered.
-      - name: Init sweep (test libraries)
-        run: lake exe initsweep --check --root VCVioTest --root LatticeCryptoTest
-      - name: Record module times
-        run: |
-          uv run --no-project --python 3.12 python scripts/module_times.py update .lake/build/vcvio-module-times.json \
-            --commit "$GITHUB_SHA" \
-            "$BUILD_TIMING_LOG_DIR/library_build.log" "$BUILD_TIMING_LOG_DIR/test_build.log"
-      # Only `main` writes caches. Pull request and merge-queue runs restore them and discard their
-      # own build, so untrusted code never publishes an artifact another run loads, and their builds
-      # do not evict the `main` caches from the repository's 10 GB budget.
-      - name: Save dependency cache
-        if: github.ref == 'refs/heads/main' && steps.deps-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .lake/packages
-            !.lake/packages/**/*.setup.json
-          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
-      # Keyed by run as well as commit, so a nightly clean build of an already-cached commit still
-      # lands; restores take the newest match.
-      - name: Save build cache
-        if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .lake/build
-            !.lake/build/**/*.setup.json
-          key: vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}
-      - name: Prepare timing artifact
-        if: always()
-        run: |
-          rm -rf "$BUILD_TIMING_ARTIFACT_DIR"
-          mkdir -p "$BUILD_TIMING_ARTIFACT_DIR"
-          if [ -f "$BUILD_TIMING_RESULTS" ]; then
-            cp "$BUILD_TIMING_RESULTS" "$BUILD_TIMING_ARTIFACT_DIR/results.jsonl"
-          fi
-          for log in library_build test_build; do
-            if [ -f "$BUILD_TIMING_LOG_DIR/$log.log" ]; then
-              cp "$BUILD_TIMING_LOG_DIR/$log.log" "$BUILD_TIMING_ARTIFACT_DIR/$log.log"
-            fi
-          done
-          if [ -f "$MODULE_TIMES_BASE" ]; then
-            cp "$MODULE_TIMES_BASE" "$BUILD_TIMING_ARTIFACT_DIR/module-times-base.json"
-          fi
-          if [ -f .lake/build/vcvio-module-times.json ]; then
-            cp .lake/build/vcvio-module-times.json "$BUILD_TIMING_ARTIFACT_DIR/module-times.json"
-          fi
-      - name: Upload timing artifact
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ env.BUILD_TIMING_ARTIFACT_NAME }}
-          path: ${{ env.BUILD_TIMING_ARTIFACT_DIR }}
-          if-no-files-found: warn
-          retention-days: 30
-      # The declarations a pull request adds and removes: the diff of the checked-out merge commit
-      # against its first parent, the base branch. The checkout is shallow, so the parent is read
-      # from the commit object and fetched. The report only informs: a failure here leaves it out
-      # and does not fail the job.
-      - name: Report declaration changes
-        if: always() && github.event_name == 'pull_request'
-        continue-on-error: true
-        run: |
-          base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
-          git cat-file -e "${base}^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$base"
-          uv run --no-project --python 3.12 python scripts/declarations-diff.py --limit 100 \
-            "$base" HEAD > "$DECLARATIONS_REPORT.tmp"
-          mv "$DECLARATIONS_REPORT.tmp" "$DECLARATIONS_REPORT"
-      # One report, in the job summary and, on pull requests, in a single PR comment edited in
-      # place: the declaration changes, then the build timing. The per-module baseline is the
-      # module table restored with the build cache, so no other run's artifact is needed.
-      - name: Render the CI report
-        if: always()
+      # Batteries' environment linters over the proof libraries (the lint driver in
+      # `lakefile.lean`), against the exact baseline `scripts/nolints.json`. They read the oleans
+      # that the build above produced, one library per process, so the peak is one imported
+      # environment at a time. They run before `lake test`, while the runner holds no test
+      # libraries or executables.
+      # The checkout is shallow, and two steps read the first parent of the checked-out commit:
+      # the base branch under a pull request's merge commit, the previous queue entry or `main`
+      # under a merge group. The baseline may only shrink against it, and the unused-import
+      # report below takes the changed files from it. One more level of history provides it.
+      - name: Fetch the first parent
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: git fetch --no-tags --no-recurse-submodules --depth=2 origin "$GITHUB_SHA"
+      - name: Lint each library and check exact baseline
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT: ${{ github.event_name }}
         run: |
-          mkdir -p "$CI_REPORT_DIR"
-          BUILD_TIMING_LOG_DIR="$BUILD_TIMING_ARTIFACT_DIR" bash scripts/build_timing_report.sh \
-            render "$BUILD_TIMING_ARTIFACT_DIR/results.jsonl" > "$BUILD_TIMING_REPORT"
-          {
-            if [ -s "$DECLARATIONS_REPORT" ]; then
-              cat "$DECLARATIONS_REPORT"
-              echo
-            fi
-            cat "$BUILD_TIMING_REPORT"
-          } > "$CI_REPORT_DIR/report.md"
-          cat "$CI_REPORT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
-          cp "$BUILD_TIMING_REPORT" "$CI_REPORT_DIR/timing.md"
-          if [ -n "$PR_NUMBER" ]; then
-            echo "$PR_NUMBER" > "$CI_REPORT_DIR/pr-number"
-          fi
-      # A pull request from a fork runs this job with a read-only token, so the next step cannot
-      # comment on it; `ci-report-comment.yml` posts its report from this artifact once the
-      # workflow finishes. Every pull request uploads it, so `gh run download <run> -n ci-report`
-      # reads the report of any of them.
-      - name: Upload the CI report
-        if: always() && github.event_name == 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ci-report
-          path: ${{ env.CI_REPORT_DIR }}
-          if-no-files-found: warn
-          retention-days: 30
-          # A re-run of this job replaces the report of the earlier attempt.
-          overwrite: true
-      - name: Upsert the CI report comment
-        if: >-
-          always() &&
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const path = require('path');
-            const report = require(path.join(process.env.GITHUB_WORKSPACE, 'scripts/ci-report-comment.js'));
-            const dir = process.env.CI_REPORT_DIR;
-            const { owner, repo } = context.repo;
-            const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`;
-            const body = report.commentBody(
-              report.readReportFile(dir, 'report.md'), report.readReportFile(dir, 'timing.md'), run);
-            await report.upsertComment(github, { owner, repo, issue_number: context.issue.number, body });
-
-  # Batteries' environment linters over the proof libraries (the lint driver in `lakefile.lean`)
-  # import one whole environment per library; run inside `Build Project` they pushed the hosted
-  # runner into a shutdown, so they get their own runner. The job restores the same caches as
-  # `Build Project` and builds the changed modules itself, so it runs alongside that job instead
-  # of waiting for it.
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      # Full history for the baseline's merge base, but the submodules only at their pinned
-      # commits: actions/checkout would clone their full history too.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: "0.13.6"
-          enable-cache: false
-      - name: Check out submodules
-        run: git submodule update --init --recursive --depth 1
-      - name: Free unused hosted-runner SDKs
-        run: bash scripts/free-ci-disk-space.sh
-      # Paths and keys must match the saves in `Build Project` exactly, or the restore misses.
-      - name: Restore dependency cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .lake/packages
-            !.lake/packages/**/*.setup.json
-          key: lake-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}
-          restore-keys: |
-            lake-deps-${{ runner.os }}-${{ runner.arch }}-
-      - &library-build-cache
-        name: Restore build cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .lake/build
-            !.lake/build/**/*.setup.json
-          key: vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
-          restore-keys: |
-            vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
-            vcvio-build-${{ runner.os }}-${{ runner.arch }}-
-      - name: Set up Lean environment
-        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
-        with:
-          auto-config: false
-          build: false
-          test: false
-          lint: false
-          use-github-cache: false
-          use-mathlib-cache: false
-      - name: Fetch Mathlib cache
-        run: lake exe cache get
-      - name: Test lint orchestration
-        run: uv run --no-project --python 3.12 python scripts/test-lint.py
-      # Without `--no-build` the driver runs `lake build` on the proof libraries first.
-      - name: Build and lint each library, and check exact baseline
-        env:
-          LINT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
-        run: |
-          args=(--env-only)
-          if [[ -n "$LINT_BASE_REF" ]]; then
-            args+=(--base-ref "$LINT_BASE_REF")
+          args=(--env-only --no-build)
+          if [[ "$EVENT" == pull_request || "$EVENT" == merge_group ]]; then
+            args+=(--base-ref "$(git rev-parse 'HEAD^1')")
           fi
           lake lint -- "${args[@]}"
-      # Shake checks the default targets that the lint driver just built. It keeps public imports
-      # and imports that another import or a parent module implies. The summary lists proposed
-      # removals and their paired replacements. Pull requests get warnings on changed files.
+      # Shake checks the default targets that this job built. It keeps public imports and imports
+      # that another import or a parent module implies. The summary lists proposed removals and
+      # their paired replacements. Pull requests get warnings on changed files. The report is
+      # advisory and a merge-queue run has no reader for it, so the queue skips it.
       - name: Report unused imports (advisory)
+        if: github.event_name != 'merge_group'
         continue-on-error: true
         env:
           EVENT: ${{ github.event_name }}
@@ -921,12 +805,209 @@ jobs:
 
           raise SystemExit(int(incomplete))
           PY
+      # `lake test` runs the `test` script from `lakefile.lean`: one `lake build` of the three test
+      # libraries (every module reachable from `VCVioTest.lean`, the Lean-only lattice helpers
+      # and vectors, the SLH-DSA canaries) and every test executable, then the smoke test and the
+      # SLH-DSA test executables. The native ML-KEM / ML-DSA / Falcon executables are behind `-- --ffi` and
+      # stay on the nightly FFI workflow. Kept out of the timed build commands on purpose: the
+      # library-build row times exactly the non-test libraries.
+      - name: Test
+        shell: bash  # explicit bash gives pipefail; the default `bash -e {0}` does not
+        run: lake test 2>&1 | tee "$BUILD_TIMING_LOG_DIR/test_build.log"
+      # The test libraries are the tactic gate: a warning there (an unused tactic, a
+      # redundant `grind` parameter, a deprecated name) is a gate entry going stale, so
+      # it fails the job like a proof-library warning does. The log also carries the
+      # test executables under `scripts/`, the native targets and the replayed logs of
+      # the dependencies, and their warnings count too. A `sorry` counts only in the test
+      # libraries, which the axiom sweep does not read.
+      - name: Check test warning budget
+        run: |
+          log="$BUILD_TIMING_LOG_DIR/test_build.log"
+          status=0
+          uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$log" \
+            --exclude-substring 'declaration uses `sorry`' \
+            --label 'non-sorry warnings in lake test' \
+            --github || status=1
+          uv run --no-project --python 3.12 python ./scripts/check-warning-log.py "$log" \
+            --path-prefix VCVioTest/ \
+            --path-prefix VCVioTest.lean \
+            --path-prefix LatticeCryptoTest/ \
+            --path-prefix LatticeCryptoTest.lean \
+            --path-prefix HashSigTest/ \
+            --label 'test-library warnings' \
+            --github || status=1
+          exit "$status"
+      # The same ratchet over the test libraries, which only exist as oleans once `lake
+      # test` has built them — the incident this gate exists for would have been just as
+      # expensive written in a test library. `VCVioTest` and `LatticeCryptoTest` have
+      # umbrella modules and are swept; `HashSigTest` is a `submodules` glob with no
+      # umbrella and thirteen roots that each define `main`, so it is not, and
+      # `scripts/InitSweep.lean` records precisely what that leaves uncovered.
+      - name: Init sweep (test libraries)
+        run: lake exe initsweep --check --root VCVioTest --root LatticeCryptoTest
+      - name: Record module times
+        run: |
+          uv run --no-project --python 3.12 python scripts/module_times.py update .lake/build/vcvio-module-times.json \
+            --commit "$GITHUB_SHA" \
+            "$BUILD_TIMING_LOG_DIR/library_build.log" "$BUILD_TIMING_LOG_DIR/test_build.log"
+      # Only `main` writes caches. Pull request runs restore them and discard their own build, so
+      # untrusted code never publishes an artifact another run loads, and their builds do not
+      # evict the `main` caches from the repository's 10 GB budget. A merge-queue run's build
+      # becomes a cache only through `Promote Merge-Queue Build`, once its commit is on `main`.
+      - name: Save dependency cache
+        if: github.ref == 'refs/heads/main' && steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/packages
+            !.lake/packages/**/*.setup.json
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
+      # Keyed by run as well as commit, so a nightly clean build of an already-cached commit still
+      # lands; restores take the newest match.
+      - name: Save build cache
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/build
+            !.lake/build/**/*.setup.json
+          key: vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}-${{ github.run_id }}
+      # A merge group's commit is the one `main` receives when the entry merges. Every gate above
+      # has passed on it, so this run hands its build to `Promote Merge-Queue Build`. The hand-over
+      # only saves `main` a build: if it fails, the entry still merges and `main` builds as
+      # before. One archive keeps file modes and times; the artifact store would not.
+      - name: Pack the build for `main`
+        id: pack
+        if: github.event_name == 'merge_group'
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/merge-queue-build"
+          tar --use-compress-program='zstd -T0' --exclude='*.setup.json' \
+            -cf "$RUNNER_TEMP/merge-queue-build/build.tar.zst" .lake/build
+      - name: Upload the build for `main`
+        if: github.event_name == 'merge_group' && steps.pack.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: merge-queue-build
+          path: ${{ runner.temp }}/merge-queue-build/build.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+          # A re-run of this job replaces the build of the earlier attempt.
+          overwrite: true
+      - name: Prepare timing artifact
+        if: always()
+        run: |
+          rm -rf "$BUILD_TIMING_ARTIFACT_DIR"
+          mkdir -p "$BUILD_TIMING_ARTIFACT_DIR"
+          if [ -f "$BUILD_TIMING_RESULTS" ]; then
+            cp "$BUILD_TIMING_RESULTS" "$BUILD_TIMING_ARTIFACT_DIR/results.jsonl"
+          fi
+          for log in library_build test_build; do
+            if [ -f "$BUILD_TIMING_LOG_DIR/$log.log" ]; then
+              cp "$BUILD_TIMING_LOG_DIR/$log.log" "$BUILD_TIMING_ARTIFACT_DIR/$log.log"
+            fi
+          done
+          if [ -f "$MODULE_TIMES_BASE" ]; then
+            cp "$MODULE_TIMES_BASE" "$BUILD_TIMING_ARTIFACT_DIR/module-times-base.json"
+          fi
+          if [ -f .lake/build/vcvio-module-times.json ]; then
+            cp .lake/build/vcvio-module-times.json "$BUILD_TIMING_ARTIFACT_DIR/module-times.json"
+          fi
+      - name: Upload timing artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.BUILD_TIMING_ARTIFACT_NAME }}
+          path: ${{ env.BUILD_TIMING_ARTIFACT_DIR }}
+          if-no-files-found: warn
+          retention-days: 30
+      # The declarations a pull request adds and removes: the diff of the checked-out merge commit
+      # against its first parent, the base branch. The checkout is shallow, so the parent is read
+      # from the commit object and fetched. The report only informs: a failure here leaves it out
+      # and does not fail the job.
+      - name: Report declaration changes
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        run: |
+          base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          git cat-file -e "${base}^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$base"
+          uv run --no-project --python 3.12 python scripts/declarations-diff.py --limit 100 \
+            "$base" HEAD > "$DECLARATIONS_REPORT.tmp"
+          mv "$DECLARATIONS_REPORT.tmp" "$DECLARATIONS_REPORT"
+      # One report, in the job summary and, on pull requests, in a single PR comment edited in
+      # place: the declaration changes, then the build timing. The per-module baseline is the
+      # module table restored with the build cache, so no other run's artifact is needed.
+      - name: Render the CI report
+        if: always()
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p "$CI_REPORT_DIR"
+          BUILD_TIMING_LOG_DIR="$BUILD_TIMING_ARTIFACT_DIR" bash scripts/build_timing_report.sh \
+            render "$BUILD_TIMING_ARTIFACT_DIR/results.jsonl" > "$BUILD_TIMING_REPORT"
+          {
+            if [ -s "$DECLARATIONS_REPORT" ]; then
+              cat "$DECLARATIONS_REPORT"
+              echo
+            fi
+            cat "$BUILD_TIMING_REPORT"
+          } > "$CI_REPORT_DIR/report.md"
+          cat "$CI_REPORT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+          cp "$BUILD_TIMING_REPORT" "$CI_REPORT_DIR/timing.md"
+          if [ -n "$PR_NUMBER" ]; then
+            echo "$PR_NUMBER" > "$CI_REPORT_DIR/pr-number"
+          fi
+      # A pull request from a fork runs this job with a read-only token, so the next step cannot
+      # comment on it; `ci-report-comment.yml` posts its report from this artifact once the
+      # workflow finishes. Every pull request uploads it, so `gh run download <run> -n ci-report`
+      # reads the report of any of them.
+      - name: Upload the CI report
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report
+          path: ${{ env.CI_REPORT_DIR }}
+          if-no-files-found: warn
+          retention-days: 30
+          # A re-run of this job replaces the report of the earlier attempt.
+          overwrite: true
+      - name: Upsert the CI report comment
+        if: >-
+          always() &&
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const path = require('path');
+            const report = require(path.join(process.env.GITHUB_WORKSPACE, 'scripts/ci-report-comment.js'));
+            const dir = process.env.CI_REPORT_DIR;
+            const { owner, repo } = context.repo;
+            const run = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const body = report.commentBody(
+              report.readReportFile(dir, 'report.md'), report.readReportFile(dir, 'timing.md'), run);
+            await report.upsertComment(github, { owner, repo, issue_number: context.issue.number, body });
+
+  # Branch protection requires a check named `Lint`. The environment linters run in `Build
+  # Project`, so this job is always skipped, which reports success. Remove it once branch
+  # protection no longer lists `Lint`.
+  lint:
+    name: Lint
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "The environment linters run in Build Project."
 
   # The four roots that replay on a hosted runner. A static name keeps the checks list readable
   # when the job is skipped: GitHub appends the matrix value itself.
   kernel_replay:
     name: Kernel replay
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # `build` runs behind the skipped `promote`; see the note on its own condition.
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -939,7 +1020,18 @@ jobs:
       - *library-checkout
       - *library-disk
       - *library-deps
-      - *library-build-cache
+      # Path and keys must match the save in `Build Project` exactly, or the restore misses.
+      - &library-build-cache
+        name: Restore build cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake/build
+            !.lake/build/**/*.setup.json
+          key: vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-${{ github.sha }}
+          restore-keys: |
+            vcvio-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lake-manifest.json') }}-
+            vcvio-build-${{ runner.os }}-${{ runner.arch }}-
       - *library-lean
       - *library-mathlib
       # Scheduled main builds save their oleans before these jobs start. A manual run on
@@ -960,7 +1052,9 @@ jobs:
   # attempt to fit them.
   kernel_replay_shake128s:
     name: Kernel replay, SHAKE-128s closures
-    if: github.event_name == 'workflow_dispatch' && inputs.replay_shake128s
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && inputs.replay_shake128s }}
     needs: build
     runs-on: ubuntu-latest
     continue-on-error: true
