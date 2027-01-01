@@ -195,6 +195,11 @@ theorem finite_range (t : spec.Domain) : Finite (spec.Range t) := by
   rw [AnswerMeasure.toMeasure_eq_uniformOn t] at h
   exact Set.finite_univ_iff.mp (finite_of_uniformOn_ne_zero h)
 
+/-- Each uniform answer type is countable. Use this explicitly at a countable fold. -/
+theorem countable_range (t : spec.Domain) : Countable (spec.Range t) := by
+  have := finite_range t
+  infer_instance
+
 /-- A uniform answer measure is a probability measure only on a nonempty answer type.
 
 Not an instance, for the reason given at `finite_range`. -/
