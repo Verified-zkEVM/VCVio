@@ -5,13 +5,16 @@ Authors: Quang Dao
 -/
 
 module
-public import PolyFun.PFunctor.Free.Cursor.Fork
+public import PolyFun.PFunctor.Free.Cursor.Calls
+public import PolyFun.PFunctor.Free.Measure.Fork
+public import PolyFun.PFunctor.Supply.Replay
 public import ToMathlib.Data.ENNReal.SumSquares
 public import VCVio.OracleComp.Constructions.Fork.Basic
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.QueryTracking.Structures
 
 import VCVio.OracleComp.EvalDist.Measure
+import VCVio.ProgramLogic.Unary.HoareTriple
 
 /-!
 # Replay-Based Forking
@@ -20,7 +23,10 @@ This file proves a replay-style forking lemma using PolyFun's typed execution
 paths and occurrence contexts. A first path selects an oracle occurrence; the
 same context is then completed independently a second time. The shared prefix
 and both suffixes are intrinsic in `PFunctor.FreeM.Cursor.ForkView`, leaving the
-VCVio layer responsible only for probability and collision estimates.
+VCVio layer responsible for the selector and the application of the probability bound.
+`contextFork_eq_forkBy` identifies this implementation with a stopping-rule fork even
+when the selected call is absent. `sum_sq_prEvent_le_contextFork` uses the maximum mass
+of a single answer at the selected query.
 
 The accompanying `QueryLog` view is an erasure interface for applications such
 as Fiat--Shamir that state postconditions over transcripts.
@@ -110,31 +116,15 @@ lemma replayPathResult_mem_support_replayFirstRun
     (main : OracleComp spec α) (path : PFunctor.FreeM.Path main)
     (hpath : path ∈ support (replayFirstPath main)) :
     replayPathResult main path ∈ support (replayFirstRun main) := by
-  rw [← map_replayPathResult_replayFirstPath]
-  exact (support_map (replayPathResult main) (replayFirstPath main)).symm ▸
-    Set.mem_image_of_mem _ hpath
+  rw [← map_replayPathResult_replayFirstPath, PFunctor.FreeM.support_map]
+  exact Set.mem_image_of_mem _ hpath
 
 /-- Every well-typed path through an oracle computation is supported. Oracle
 queries have universal symbolic support, so a `Path` already contains all the
 evidence needed to select its successive branches. -/
 lemma mem_support_replayFirstPath (main : OracleComp spec α) (path : PFunctor.FreeM.Path main) :
     path ∈ support (replayFirstPath main) := by
-  induction main with
-  | pure x =>
-      cases path
-      change PUnit.unit ∈ support (pure PUnit.unit : OracleComp spec PUnit)
-      simp
-  | queryBind t next ih =>
-      rcases path with ⟨answer, tail⟩
-      change (⟨answer, tail⟩ : PFunctor.FreeM.Path (OracleComp.queryBind t next)) ∈
-        support ((spec.query t : OracleComp spec _) >>= fun u =>
-          (((fun inner : PFunctor.FreeM.Path (next u) =>
-              (⟨u, inner⟩ : PFunctor.FreeM.Path (OracleComp.queryBind t next))) <$>
-            replayFirstPath (next u)) : OracleComp spec _))
-      rw [mem_support_bind_iff]
-      refine ⟨answer, by simp, ?_⟩
-      rw [support_map]
-      exact Set.mem_image_of_mem _ (ih answer tail)
+  exact PFunctor.FreeM.mem_support_withPath main path
 
 /-- Forgetting the path produced by the intrinsic first run recovers the
 original oracle computation. -/
@@ -181,11 +171,9 @@ theorem CfReachable.toPathCfReachable [DecidableEq ι] {main : OracleComp spec �
     PathCfReachable main qb i cf := by
   intro path s hcf
   rw [PFunctor.FreeM.Cursor.locateAt?_isSome_iff_lt_occurrences,
-    ← PFunctor.TraceList.getAt?_isSome_iff_lt_occurrences]
-  have h := hreach (replayPathResult_mem_support_replayFirstRun main path
-    (mem_support_replayFirstPath main path)) s (by simpa [replayPathResult] using hcf)
-  rw [QueryLog.getQueryValue?_eq_getAt?] at h
-  exact h
+    ← PFunctor.TraceList.getAt?_isSome_iff_lt_occurrences, ← QueryLog.getQueryValue?_eq_getAt?]
+  exact hreach (replayPathResult_mem_support_replayFirstRun main path
+    (mem_support_replayFirstPath main path)) s hcf
 
 /-! ## Intrinsic quantitative games -/
 
@@ -214,13 +202,6 @@ def classifyForkView [∀ t, DecidableEq (spec.Range t)] (main : OracleComp spec
       view.firstAnswer ≠ view.secondAnswer ∧
         cf (PFunctor.FreeM.output main view.firstPath) = some s ∧
         cf (PFunctor.FreeM.output main view.secondPath) = some s := by
-  grind [classifyForkView]
-
-private theorem classifyForkView_component_iff [∀ t, DecidableEq (spec.Range t)]
-    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι) (cf : α → Option (Fin (qb i + 1)))
-    (s : Fin (qb i + 1)) (view : PFunctor.FreeM.Cursor.ForkView i main s) :
-    (classifyForkView main qb i cf s view).map (cf ∘ Prod.fst) = some (some s) ↔
-      (classifyForkView main qb i cf s view).isSome := by
   grind [classifyForkView]
 
 /-- Semantic result of a dynamically selected fork.  The selecting ordinal,
@@ -283,26 +264,17 @@ private theorem map_contextForkWitness_outputs_eq_contextForkByClassify [Decidab
     PFunctor.FreeM.map
         (Option.map PFunctor.FreeM.Cursor.SelectedForkView.outputs)
         (contextForkWitness main qb i cf) = contextForkByClassify main qb i cf := by
-  unfold contextForkWitness contextForkByClassify
-  rw [PFunctor.FreeM.Cursor.filterMapLocateAndForkSelected_eq_filterMapLocateAndForkBy]
-  unfold PFunctor.FreeM.Cursor.filterMapLocateAndForkBy
-  rw [← PFunctor.FreeM.comp_map,
-    PFunctor.FreeM.Cursor.map_locateAndForkBy,
-    PFunctor.FreeM.Cursor.map_locateAndForkBy]
-  apply congrArg (PFunctor.FreeM.bind (PFunctor.FreeM.withPath main))
-  funext path
-  rcases hcf : cf (PFunctor.FreeM.output main path) with _ | s
+  refine Eq.trans ?_
+    (PFunctor.FreeM.Cursor.filterMapLocateAndForkSelected_eq_filterMapLocateAndForkBy
+      (P := spec.toPFunctor) i main cf Fin.val
+      (fun w => classifyForkView main qb i cf w.label w.view))
+  unfold contextForkWitness PFunctor.FreeM.Cursor.filterMapLocateAndForkSelected
+  rw [← PFunctor.FreeM.comp_map]
+  refine congrArg (fun f => PFunctor.FreeM.map f _) (funext ?_)
+  rintro (_ | ⟨s, view⟩)
   · rfl
-  · rcases hlocate : PFunctor.FreeM.Cursor.locateAt?
-        (P := spec.toPFunctor) i main path s with _ | located
-    · simp [hlocate]
-    · simp only [hlocate]
-      apply congrArg (fun f => PFunctor.FreeM.map f located.fork)
-      funext view
-      simp only [Function.comp_apply, Option.join, Option.map]
-      unfold acceptContextForkWitness classifyForkView
-      split <;> split <;> simp_all
-      grind
+  · simp only [Function.comp_apply, Option.bind_some, acceptContextForkWitness, classifyForkView]
+    split_ifs <;> simp_all
 
 /-- Canonical dynamically selected fork. The first execution chooses an
 ordinal through `cf`; PolyFun locates that occurrence and independently
@@ -336,18 +308,81 @@ theorem contextFork_eq_bind_withPath [DecidableEq ι] [∀ t, DecidableEq (spec.
             | none => pure none
             | some located =>
                 PFunctor.FreeM.map (classifyForkView main qb i cf s) located.fork := by
-  rw [contextFork_eq_contextForkByClassify, contextForkByClassify]
-  unfold PFunctor.FreeM.Cursor.filterMapLocateAndForkBy
-  rw [PFunctor.FreeM.Cursor.map_locateAndForkBy]
-  apply congrArg (PFunctor.FreeM.bind (PFunctor.FreeM.withPath main))
-  funext path
+  rw [contextFork_eq_contextForkByClassify]
+  refine (PFunctor.FreeM.Cursor.map_locateAndForkBy i main cf Fin.val _ Option.join).trans
+    (congrArg _ (funext fun path => ?_))
   rcases cf (PFunctor.FreeM.output main path) with _ | s
   · rfl
   · dsimp only
-    rcases PFunctor.FreeM.Cursor.locateAt? (P := spec.toPFunctor) i main path s.val with
-      _ | located
-    · rfl
-    · rfl
+    cases PFunctor.FreeM.Cursor.locateAt? (P := spec.toPFunctor) i main path s.val <;> rfl
+
+/-- Run `main`, select the index `s` of a query with input `i` from the output, and run what is
+left before that query once more. The result is the index and the two paths, or `none` when the
+output selects no index. -/
+def contextForkPaths [DecidableEq ι] (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1))) :
+    OracleComp spec (Option (Fin (qb i + 1) × PFunctor.FreeM.Path.Forked main)) :=
+  PFunctor.FreeM.bind (PFunctor.FreeM.withPath main) fun path =>
+    match cf (PFunctor.FreeM.output main path) with
+    | none => pure none
+    | some s =>
+      PFunctor.FreeM.map (fun r => some (s, r))
+        (PFunctor.FreeM.Path.cutAtCallOf (P := spec.toPFunctor) (· = i) main s path).rerun
+
+/-- The counter in the executable cut implements the numbered stopping rule. -/
+theorem contextForkPaths_eq_forkBy [DecidableEq ι] (main : OracleComp spec α)
+    (qb : ι → ℕ) (i : ι) (cf : α → Option (Fin (qb i + 1))) :
+    contextForkPaths main qb i cf =
+      PFunctor.FreeM.forkBy main cf fun s =>
+        PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s := by
+  simp only [contextForkPaths, PFunctor.FreeM.Path.cutAtCallOf_eq_cut_atCall,
+    PFunctor.FreeM.forkBy]
+  apply congrArg (PFunctor.FreeM.bind (PFunctor.FreeM.withPath main))
+  funext path
+  cases cf (PFunctor.FreeM.output main path) <;> rfl
+
+/-- The success classifier of the fork. It returns the two outputs when the two runs receive
+different answers at the forked query and the second output selects the same index. -/
+def classifyFork [∀ t, DecidableEq (spec.Range t)] (main : OracleComp spec α) (qb : ι → ℕ)
+    (i : ι) (cf : α → Option (Fin (qb i + 1)))
+    (r : Fin (qb i + 1) × PFunctor.FreeM.Path.Forked main) : Option (α × α) :=
+  PFunctor.FreeM.selectedPair main cf r
+
+@[simp, grind =]
+theorem classifyFork_isSome [∀ t, DecidableEq (spec.Range t)] (main : OracleComp spec α)
+    (qb : ι → ℕ) (i : ι) (cf : α → Option (Fin (qb i + 1)))
+    (r : Fin (qb i + 1) × PFunctor.FreeM.Path.Forked main) :
+    (classifyFork main qb i cf r).isSome ↔
+      r.2.Diverges ∧ cf (PFunctor.FreeM.output main r.2.snd) = some r.1 := by
+  simp [classifyFork, PFunctor.FreeM.selectedPair]
+
+open PFunctor.FreeM in
+/-- The indexed implementation computes the stopping-rule fork. If a selected call is
+absent the cut reaches a leaf, so the two paths cannot diverge. -/
+theorem contextFork_eq_forkBy [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1))) :
+    contextFork main qb i cf =
+      PFunctor.FreeM.map (fun result => result.bind (classifyFork main qb i cf))
+        (contextForkPaths main qb i cf) := by
+  rw [contextFork_eq_bind_withPath, contextForkPaths_eq_forkBy, forkBy, PFunctor.FreeM.map_bind]
+  apply congrArg (PFunctor.FreeM.bind (PFunctor.FreeM.withPath main))
+  funext path
+  cases hc : cf (output main path) with
+  | none => rfl
+  | some s =>
+    rw [← PFunctor.FreeM.comp_map, Cursor.map_rerun_cut_atCall _ _ _ _ _ none (by
+      intro _ r _ h
+      simp [classifyFork, PFunctor.FreeM.selectedPair, h])]
+    dsimp only
+    cases Cursor.locateAt? (P := spec.toPFunctor) i main path s with
+    | none => rfl
+    | some loc =>
+      dsimp only
+      rw [Cursor.Located.fork_eq_map_complete, ← PFunctor.FreeM.comp_map, ← PFunctor.FreeM.comp_map]
+      apply congrArg (fun f => PFunctor.FreeM.map f loc.occurrence.complete)
+      funext second
+      simp [classifyFork, PFunctor.FreeM.selectedPair, classifyForkView, loc.path_eq, hc, ite_and]
 
 /-- Every supported rich witness carries a supported second completion and
 the pure success conditions checked by the contextual fork. -/
@@ -364,22 +399,14 @@ theorem contextForkWitness_success [DecidableEq ι] [∀ t, DecidableEq (spec.Ra
     PFunctor.FreeM.Cursor.filterMapLocateAndForkSelected_eq_filterMapLocateAndForkBy,
     PFunctor.FreeM.Cursor.filterMapLocateAndForkBy_eq_bind_complete] at h
   obtain ⟨path, _, h⟩ := mem_support_bind_peel _ _ h
-  rcases hcf : cf (PFunctor.FreeM.output main path) with _ | s
-  · simp only [hcf] at h
-    cases eq_of_mem_support_pure none h
-  rcases hlocated : PFunctor.FreeM.Cursor.locateAt?
-      (P := spec.toPFunctor) i main path s with _ | located
-  · simp only [hcf, hlocated] at h
-    cases eq_of_mem_support_pure none h
-  simp only [hcf, hlocated] at h
+  split at h
+  · cases eq_of_mem_support_pure _ h
+  split at h
+  · cases eq_of_mem_support_pure _ h
   obtain ⟨second, hsecond, hresult⟩ := mem_support_map_peel _ _ h
-  by_cases haccept : (classifyForkView main qb i cf s
-      { occurrence := located.occurrence, first := located.completion, second := second }).isSome
-  · rw [acceptContextForkWitness, ite_eq_left haccept, Option.some.injEq] at hresult
-    subst hresult
-    exact ⟨hsecond, (classifyForkView_isSome main qb i cf s _).mp haccept⟩
-  · rw [acceptContextForkWitness, ite_eq_right haccept] at hresult
-    cases hresult
+  unfold acceptContextForkWitness at hresult
+  split at hresult <;> cases hresult
+  exact ⟨hsecond, (classifyForkView_isSome main qb i cf _ _).mp ‹_›⟩
 
 /-- Successful contextual forks expose the selected path, its certified
 occurrence, and the independently sampled second completion. -/
@@ -397,24 +424,31 @@ theorem contextFork_success [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
       cf (PFunctor.FreeM.output main second.path) = some s ∧
       x₁ = PFunctor.FreeM.output main path ∧
       x₂ = PFunctor.FreeM.output main second.path := by
-  rw [contextFork] at h
-  have hmap : some (x₁, x₂) ∈
-      (Option.map PFunctor.FreeM.Cursor.SelectedForkView.outputs) ''
-        support (contextForkWitness main qb i cf) := by
-    exact (congrArg (some (x₁, x₂) ∈ ·)
-      (PFunctor.FreeM.support_map
-        (Option.map PFunctor.FreeM.Cursor.SelectedForkView.outputs)
-        (contextForkWitness main qb i cf))).mp h
-  obtain ⟨result, hresult, houtputs⟩ := hmap
+  rw [contextFork, PFunctor.FreeM.support_map] at h
+  obtain ⟨result, hresult, houtputs⟩ := h
   rcases result with _ | witness
   · simp at houtputs
-  · simp only [Option.map, Option.some.injEq] at houtputs
-    obtain ⟨hsecond, hne, hcf₁, hcf₂⟩ :=
-      contextForkWitness_success main qb i cf hresult
-    exact ⟨witness.view.firstPath, witness.label,
-      .ofCompletion witness.view.first, witness.view.second,
-      mem_support_replayFirstPath main witness.view.firstPath, hcf₁, hsecond, hne,
-      hcf₂, (congrArg Prod.fst houtputs).symm, (congrArg Prod.snd houtputs).symm⟩
+  · simp only [Option.map_some, contextForkWitness_outputs, Option.some.injEq,
+      Prod.mk.injEq] at houtputs
+    obtain ⟨rfl, rfl⟩ := houtputs
+    obtain ⟨hsecond, hne, hcf₁, hcf₂⟩ := contextForkWitness_success main qb i cf hresult
+    exact ⟨witness.view.firstPath, witness.label, .ofCompletion witness.view.first,
+      witness.view.second, mem_support_replayFirstPath main _, hcf₁, hsecond, hne, hcf₂, rfl, rfl⟩
+
+/-- A successful fork retains the shared cursor and both paths through its residual. -/
+theorem contextFork_success_paths [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1))) {x₁ x₂ : α}
+    (h : some (x₁, x₂) ∈ support (contextFork main qb i cf)) :
+    ∃ (s : Fin (qb i + 1)) (f : PFunctor.FreeM.Path.Forked main),
+      PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s f.1 = true ∧
+      f.Diverges ∧ cf x₁ = some s ∧ cf x₂ = some s ∧
+      x₁ = PFunctor.FreeM.output main f.fst ∧ x₂ = PFunctor.FreeM.output main f.snd := by
+  obtain ⟨path, s, loc, second, _, hcf, _, hne, hcf', rfl, rfl⟩ :=
+    contextFork_success main qb i cf h
+  let v : PFunctor.FreeM.Cursor.ForkView i main s := ⟨loc.occurrence, loc.completion, second⟩
+  refine ⟨s, v.toForked, loc.occurrence.atCall_toCursor, hne, hcf, hcf', ?_, rfl⟩
+  exact congrArg (PFunctor.FreeM.output main) loc.path_eq.symm
 
 /-- Transfer first-run log invariants through a successful contextual fork.
 The differing selected entries follow directly from the two completions of
@@ -430,21 +464,14 @@ theorem contextFork_propertyTransfer [DecidableEq ι] [∀ t, DecidableEq (spec.
       P_out x₁ log₁ ∧ P_out x₂ log₂ ∧
       QueryLog.getQueryValue? log₁ i s ≠
         QueryLog.getQueryValue? log₂ i s := by
-  obtain ⟨path, s, located, second, hpath, hcf₁, _hsecond,
-      hne, hcf₂, hx₁, hx₂⟩ := contextFork_success main qb i cf h
-  let log₁ : QueryLog spec := (PFunctor.FreeM.Path.trace main path).toList
-  let log₂ : QueryLog spec := (PFunctor.FreeM.Path.trace main second.path).toList
-  have hlookup₁ : QueryLog.getQueryValue? log₁ i s = some located.completion.answer := by
-    simpa [log₁] using congrArg (PFunctor.FreeM.Path.trace main) located.path_eq ▸
-      getQueryValue?_completion_path_eq_answer located.occurrence located.completion
-  refine ⟨log₁, log₂, s, hx₁ ▸ hcf₁, hx₂ ▸ hcf₂, hP ?_, hP ?_, ?_⟩
-  · simpa [log₁, replayPathResult, hx₁] using
-      replayPathResult_mem_support_replayFirstRun main path hpath
-  · simpa [log₂, replayPathResult, hx₂] using
-      replayPathResult_mem_support_replayFirstRun main second.path
-        (mem_support_replayFirstPath main second.path)
-  · rw [hlookup₁, getQueryValue?_completion_path_eq_answer located.occurrence second]
-    exact fun heq => hne (Option.some.inj heq)
+  obtain ⟨_, s, ⟨occurrence, first, rfl⟩, second, hpath, hcf₁, -, hne, hcf₂, rfl, rfl⟩ :=
+    contextFork_success main qb i cf h
+  refine ⟨_, _, s, hcf₁, hcf₂,
+    hP (replayPathResult_mem_support_replayFirstRun main first.path hpath),
+    hP (replayPathResult_mem_support_replayFirstRun main second.path
+      (mem_support_replayFirstPath main _)), ?_⟩
+  rw [getQueryValue?_completion_path_eq_answer, getQueryValue?_completion_path_eq_answer]
+  exact fun heq => hne (Option.some.inj heq)
 
 /-- The fixed-index guarded context experiment. It succeeds exactly when both
 outputs select `s` and the two focused oracle answers differ. -/
@@ -509,64 +536,6 @@ def contextForkCollision [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
 
 section eventBounds
 
-/-- An event of a mapped raw polynomial program is the pulled-back event. -/
-private theorem prEvent_ofFreeM_map [OracleSpec.AnswerMeasure spec] {β γ : Type}
-    (mx : spec.toPFunctor.FreeM β) (f : β → γ) (p : γ → Prop) :
-    Pr{let r ← OracleComp.ofFreeM (PFunctor.FreeM.map f mx)}[p r] =
-      Pr{let x ← OracleComp.ofFreeM mx}[p (f x)] :=
-  prEvent_map (OracleComp.ofFreeM mx) f p
-
-/-- An event of a raw polynomial `pure` is its indicator. -/
-private theorem prEvent_ofFreeM_pure [OracleSpec.AnswerMeasure spec] {β : Type} (x : β)
-    (p : β → Prop) [Decidable (p x)] :
-    Pr{let r ← OracleComp.ofFreeM (pure x : spec.toPFunctor.FreeM β)}[p r] =
-      if p x then 1 else 0 :=
-  prEvent_pure (m := OracleComp spec) x p
-
-/-- Raw polynomial binds with pointwise equal continuation events have equal events. -/
-private theorem prEvent_ofFreeM_bind_congr [OracleSpec.AnswerMeasure spec] {β γ δ : Type}
-    (mx : spec.toPFunctor.FreeM β) (f : β → spec.toPFunctor.FreeM γ)
-    (g : β → spec.toPFunctor.FreeM δ) (p : γ → Prop) (q : δ → Prop)
-    (h : ∀ x, Pr{let r ← OracleComp.ofFreeM (f x)}[p r] =
-      Pr{let r ← OracleComp.ofFreeM (g x)}[q r]) :
-    Pr{let r ← OracleComp.ofFreeM (PFunctor.FreeM.bind mx f)}[p r] =
-      Pr{let r ← OracleComp.ofFreeM (PFunctor.FreeM.bind mx g)}[q r] :=
-  prEvent_bind_congr (OracleComp.ofFreeM mx) (fun x => OracleComp.ofFreeM (f x))
-    (fun x => OracleComp.ofFreeM (g x)) p q h
-
-/-- A classified fork whose first completion does not select `s` never succeeds. -/
-private theorem prEvent_classifyForkView_isSome_eq_zero_of_first_ne
-    [∀ t, DecidableEq (spec.Range t)] [OracleSpec.AnswerMeasure spec]
-    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
-    (cf : α → Option (Fin (qb i + 1))) (s : Fin (qb i + 1))
-    {path : PFunctor.FreeM.Path main}
-    (located : PFunctor.FreeM.Cursor.Located i main path s)
-    (hfirst : cf (PFunctor.FreeM.output main located.completion.path) ≠ some s) :
-    Pr{let result ← OracleComp.ofFreeM (PFunctor.FreeM.map
-        (fun second => classifyForkView main qb i cf s {
-          occurrence := located.occurrence
-          first := located.completion
-          second := second }) located.occurrence.complete)}[result.isSome] = 0 :=
-  (prEvent_map (OracleComp.ofFreeM located.occurrence.complete) _ _).trans
-    (prEvent_eq_zero_of_forall_not _ _ fun second h => by
-      simp [PFunctor.FreeM.Cursor.ForkView.firstPath, hfirst] at h)
-
-/-- A classified fork for index `t` never reports the component of a different index `s`. -/
-private theorem prEvent_classifyForkView_component_eq_zero_of_ne
-    [∀ t, DecidableEq (spec.Range t)] [OracleSpec.AnswerMeasure spec]
-    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
-    (cf : α → Option (Fin (qb i + 1))) (t s : Fin (qb i + 1))
-    {path : PFunctor.FreeM.Path main}
-    (located : PFunctor.FreeM.Cursor.Located i main path t) (hne : t ≠ s) :
-    Pr{let result ← OracleComp.ofFreeM (PFunctor.FreeM.map
-        (fun second => classifyForkView main qb i cf t {
-          occurrence := located.occurrence
-          first := located.completion
-          second := second }) located.occurrence.complete)}[
-        result.map (cf ∘ Prod.fst) = some (some s)] = 0 :=
-  (prEvent_map (OracleComp.ofFreeM located.occurrence.complete) _ _).trans
-    (prEvent_eq_zero_of_forall_not _ _ fun second h => by grind [classifyForkView])
-
 /-- The pair of `cf`-classifications observed from the two completions of the fixed
 occurrence at index `i` and position `s`: the `contextForkView`-family specialization of
 `observedForkPair` over which the replay-forking squaring and partition bounds are stated. -/
@@ -596,31 +565,41 @@ theorem prEvent_contextForkPair_le_guarded_add_collision [DecidableEq ι]
       Pr{let r ← guardedContextFork main qb i cf s}[r.isSome] +
         Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] := by
   let source := contextForkView main i s
-  let pairGood : Option (PFunctor.FreeM.Cursor.ForkView i main (s : Nat)) → Prop
-    | none => False
-    | some view =>
-        cf (PFunctor.FreeM.output main view.firstPath) = some s ∧
-        cf (PFunctor.FreeM.output main view.secondPath) = some s
-  let guardGood : Option (PFunctor.FreeM.Cursor.ForkView i main (s : Nat)) → Prop :=
-    fun view? => (view?.bind (classifyForkView main qb i cf s)).isSome
-  let collisionGood : Option (PFunctor.FreeM.Cursor.ForkView i main (s : Nat)) → Prop :=
-    fun view? => collideForkView main qb i cf s view? = some s
-  have hpoint : ∀ view?, pairGood view? → guardGood view? ∨ collisionGood view? := by
-    rintro (_ | view) <;> simp only [pairGood] <;> grind [classifyForkView, collideForkView]
-  have hpair : Pr{let r ← contextForkPair main qb i cf s}[r = some (some s, some s)] =
-      Pr{let v ← source}[pairGood v] := by
-    rw [contextForkPair, observedForkPair, prEvent_map]
-    exact prEvent_congr _ _ _ fun view? => by rcases view? with _ | view <;> simp [pairGood]
-  have hguard : Pr{let v ← source}[guardGood v] =
-      Pr{let r ← guardedContextFork main qb i cf s}[r.isSome] :=
-    (prEvent_map source (fun view? => view?.bind (classifyForkView main qb i cf s))
-      (fun r => r.isSome)).symm
-  have hcollision : Pr{let v ← source}[collisionGood v] =
-      Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] :=
-    (prEvent_map source (collideForkView main qb i cf s) (· = some s)).symm
-  rw [hpair, ← hguard, ← hcollision]
-  exact (prEvent_mono source _ _ fun view? => hpoint view?).trans
-    (prEvent_or_le source guardGood collisionGood)
+  have hguard : Pr{let r ← guardedContextFork main qb i cf s}[r.isSome] =
+      Pr{let v ← source}[(v.bind (classifyForkView main qb i cf s)).isSome] :=
+    prEvent_map source _ _
+  have hcollision : Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] =
+      Pr{let v ← source}[collideForkView main qb i cf s v = some s] :=
+    prEvent_map source _ _
+  rw [contextForkPair, observedForkPair, prEvent_map, hguard, hcollision]
+  refine (prEvent_mono source _ _ ?_).trans (prEvent_or_le source _ _)
+  rintro (_ | view) <;> grind [classifyForkView, collideForkView]
+
+/-- A cap on each answer mass bounds the collision probability, even when the
+distribution depends on the query. -/
+theorem prEvent_contextForkCollision_le_mul [DecidableEq ι]
+    [∀ t, DecidableEq (spec.Range t)] [OracleSpec.AnswerMeasure spec]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι) {c : ℝ≥0∞}
+    (hc : ∀ b, AnswerMeasure.toMeasure (spec := spec) i {b} ≤ c)
+    (cf : α → Option (Fin (qb i + 1))) (s : Fin (qb i + 1)) :
+    Pr{let r ← contextForkCollision main qb i cf s}[r = some s] ≤
+      Pr{let x ← main}[cf x = some s] * c := by
+  have hpaths : (PFunctor.FreeM.output main <$> PFunctor.FreeM.withPath main :
+      OracleComp spec α) = main := PFunctor.FreeM.map_output_withPath main
+  conv_rhs => rw [← hpaths, prEvent_map]
+  refine prEvent_bind_le_prEvent_mul_of_forall_le _ _ _ _ (fun path hcf => ?_)
+    (fun path hcf => ?_) <;> unfold contextForkCollisionCont
+  case refine_2 => split <;> simp [hcf]
+  split
+  · simp
+  rename_i loc _
+  let : MeasurableSpace (spec.Range i) := ⊤
+  refine (prEvent_bind_mono_of_forall_le _ _ (fun b => pure b) _
+    (fun b => loc.completion.answer = b) fun b => ?_).trans ?_
+  · by_cases he : loc.completion.answer = b <;> simp [he, hcf]
+  · rw [bind_pure, prEvent_eq_evalDist_of_discrete, evalDist_liftM_query,
+      MeasureTheory.trim_eq_self]
+    simpa [Set.ofPred_eq_eq_singleton] using hc loc.completion.answer
 
 /-- A fresh focused answer collides with the first completion's answer with
 probability at most the inverse answer-space cardinality. -/
@@ -631,29 +610,9 @@ theorem prEvent_contextForkCollision_le_main_div [DecidableEq ι]
     (cf : α → Option (Fin (qb i + 1))) (s : Fin (qb i + 1)) :
     Pr{let r ← contextForkCollision main qb i cf s}[r = some s] ≤
       Pr{let x ← main}[cf x = some s] / Fintype.card (spec.Range i) := by
-  have hpaths : (PFunctor.FreeM.output main <$> PFunctor.FreeM.withPath main :
-      OracleComp spec α) = main := PFunctor.FreeM.map_output_withPath main
-  conv_rhs => rw [← hpaths, prEvent_map, div_eq_mul_inv]
-  refine prEvent_bind_le_prEvent_mul_of_forall_le _ _ _ _ (fun path hcf => ?_)
-    (fun path hcf => ?_)
-  · simp only [contextForkCollisionCont]
-    rcases PFunctor.FreeM.Cursor.locateAt? (P := spec.toPFunctor) i main path s
-      with _ | located
-    · simp
-    · refine (prEvent_bind_mono_of_forall_le _ _ (fun second => pure second) _
-        (fun second => located.completion.answer = second) fun second => ?_).trans ?_
-      · by_cases heq : located.completion.answer = second <;> simp [hcf, heq]
-      · rw [bind_pure, prEvent_liftM_query_eq_card_div]
-        simp [Finset.filter_eq]
-  · simp only [contextForkCollisionCont]
-    rcases PFunctor.FreeM.Cursor.locateAt? (P := spec.toPFunctor) i main path s
-      with _ | located
-    · simp
-    · refine prEvent_eq_zero_of_forall_mem_support _ _ fun r hr => ?_
-      obtain ⟨second, -, hr⟩ := (mem_support_bind_iff _ _ _).mp hr
-      simp only [hcf, and_false, ite_false, support_pure, Set.mem_singleton_iff] at hr
-      subst hr
-      simp
+  rw [div_eq_mul_inv]
+  exact prEvent_contextForkCollision_le_mul main qb i
+    (fun b => (AnswerMeasure.IsUniformAt.toMeasure_singleton i b).le) cf s
 
 /-- Requiring the colliding second completion to finish successfully can only
 decrease the path-first equal-answer collision probability. -/
@@ -663,62 +622,34 @@ theorem prEvent_contextForkViewCollision_le_collision [DecidableEq ι]
     (cf : α → Option (Fin (qb i + 1))) (s : Fin (qb i + 1)) :
     Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] ≤
       Pr{let r ← contextForkCollision main qb i cf s}[r = some s] := by
-  let paths : OracleComp spec (PFunctor.FreeM.Path main) := PFunctor.FreeM.withPath main
-  let viewCollision : PFunctor.FreeM.Path main →
-      OracleComp spec (Option (Fin (qb i + 1))) := fun path =>
-    match PFunctor.FreeM.Cursor.locateAt? (P := spec.toPFunctor) i main path s with
-    | none => pure none
-    | some located =>
-        PFunctor.FreeM.bind
-          (PFunctor.FreeM.lift (P := spec.toPFunctor) i) fun secondAnswer =>
-            (fun secondSuffix =>
-              collideForkView main qb i cf s (some {
-                occurrence := located.occurrence
-                first := located.completion
-                second := ⟨secondAnswer, secondSuffix⟩ })) <$>
-              PFunctor.FreeM.withPath (located.occurrence.resume secondAnswer)
-  have hsource : contextForkViewCollision main qb i cf s =
-      paths >>= viewCollision := by
-    unfold contextForkViewCollision contextForkView
-    rw [PFunctor.FreeM.Cursor.map_locateAndForkAt]
-    apply congrArg (fun k => paths >>= k)
-    funext path
-    simp only [viewCollision]
-    rcases PFunctor.FreeM.Cursor.locateAt?
-        (P := spec.toPFunctor) i main path s with _ | located
-    · rfl
-    · simp [PFunctor.FreeM.Cursor.Located.fork]
-  rw [hsource, contextForkCollision]
+  unfold contextForkViewCollision contextForkView contextForkCollision
+  rw [PFunctor.FreeM.Cursor.map_locateAndForkAt]
+  change Pr{let r ← ofFreeM (PFunctor.FreeM.bind _ _)}[r = some s] ≤ _
+  rw [ofFreeM_bind]
   refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun path => ?_
-  simp only [viewCollision, contextForkCollisionCont]
-  rcases hlocated : PFunctor.FreeM.Cursor.locateAt?
-      (P := spec.toPFunctor) i main path s with _ | located
-  · exact le_rfl
-  · let continuation : spec.Range i → OracleComp spec (Option (Fin (qb i + 1))) :=
-      fun secondAnswer =>
-        (fun secondSuffix =>
-          collideForkView main qb i cf s (some {
-            occurrence := located.occurrence
-            first := located.completion
-            second := ⟨secondAnswer, secondSuffix⟩ })) <$>
-          PFunctor.FreeM.withPath (located.occurrence.resume secondAnswer)
-    change Pr{let r ← ((liftM (query i) : OracleComp spec (spec.Range i)) >>= continuation)}[
-      r = some s] ≤ _
-    refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun secondAnswer => ?_
-    rw [prEvent_map]
-    by_cases heq : located.completion.answer = secondAnswer
-    · by_cases hcf : cf (PFunctor.FreeM.output main path) = some s
-      · simp only [heq, hcf, and_self, ite_true]
-        rw [prEvent_pure]
-        simp only [ite_true]
-        exact prEvent_le_one _
-      · have hfirst : cf (PFunctor.FreeM.output main located.completion.path) ≠ some s := by
-          rw [located.path_eq]; exact hcf
-        refine (le_of_eq (prEvent_eq_zero_of_forall_not _ _ fun _ h => ?_)).trans zero_le
-        simp [collideForkView, PFunctor.FreeM.Cursor.ForkView.firstPath, hfirst] at h
-    · refine (le_of_eq (prEvent_eq_zero_of_forall_not _ _ fun _ h => ?_)).trans zero_le
-      simp [collideForkView, PFunctor.FreeM.Cursor.ForkView.firstAnswer,
-        PFunctor.FreeM.Cursor.ForkView.secondAnswer, heq] at h
+  unfold contextForkCollisionCont
+  cases hl : PFunctor.FreeM.Cursor.locateAt? (P := spec.toPFunctor) i main path s with
+  | none => exact le_rfl
+  | some loc =>
+    rw [ofFreeM_map, prEvent_map, PFunctor.FreeM.Cursor.Located.fork_eq_map_complete,
+      ofFreeM_map, prEvent_map]
+    refine (prEvent_mono _ _ (fun c => loc.completion.answer = c.answer ∧
+      cf (PFunctor.FreeM.output main path) = some s) ?_).trans_eq ?_
+    · intro c
+      simp only [Function.comp_apply, collideForkView, PFunctor.FreeM.Cursor.ForkView.firstPath,
+        PFunctor.FreeM.Cursor.ForkView.firstAnswer, PFunctor.FreeM.Cursor.ForkView.secondAnswer,
+        loc.path_eq]
+      split <;> simp_all
+    · refine (prEvent_answer_completeOccurrence loc.occurrence
+        (fun b => loc.completion.answer = b ∧ cf (PFunctor.FreeM.output main path) = some s)).trans
+          ?_
+      dsimp only
+      change Pr{let b ← (liftM (query i) : OracleComp spec (spec.Range i))}[
+        loc.completion.answer = b ∧ cf (PFunctor.FreeM.output main path) = some s] = _
+      conv_lhs => rw [← bind_pure (liftM (query i) : OracleComp spec (spec.Range i))]
+      apply prEvent_bind_congr
+      intro b
+      split <;> simp_all
 
 /-- The successful equal-answer branch of the intrinsic context experiment is
 bounded by one uniform-answer collision against the original success event. -/
@@ -756,65 +687,178 @@ theorem prEvent_guardedContextFork_eq_contextFork_component [DecidableEq ι]
     (cf : α → Option (Fin (qb i + 1))) (s : Fin (qb i + 1)) :
     Pr{let r ← guardedContextFork main qb i cf s}[r.isSome] =
       Pr{let r ← contextFork main qb i cf}[r.map (cf ∘ Prod.fst) = some (some s)] := by
-  rw [contextFork_eq_contextForkByClassify]
-  unfold guardedContextFork contextForkByClassify
-  rw [PFunctor.FreeM.Cursor.filterMapLocateAndForkAt_eq_bind_complete,
-    PFunctor.FreeM.Cursor.filterMapLocateAndForkBy_eq_bind_complete]
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  let stop := fun t : Fin (qb i + 1) => PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor)
+    (program := main) i t
+  let accept := fun r : PFunctor.FreeM.Path.Forked main =>
+    r.Diverges ∧ cf (PFunctor.FreeM.output main r.snd) = some s
+  let hit := fun r : PFunctor.FreeM.Path.Forked main =>
+    cf (PFunctor.FreeM.output main r.fst) = some s ∧ accept r
+  have hfixed : Pr{let r ← guardedContextFork main qb i cf s}[r.isSome] =
+      Pr{let r ← ofFreeM (PFunctor.FreeM.forkUntil main (stop s))}[hit r] := by
+    rw [← prEvent_locateAndForkAt main i s hit (fun _ _ _ _ hd h => hd h.2.1)]
+    unfold guardedContextFork PFunctor.FreeM.Cursor.filterMapLocateAndForkAt
+    change Pr{let r ← ofFreeM (PFunctor.FreeM.map (β := Option (α × α)) _ _)}[r.isSome] = _
+    rw [ofFreeM_map, prEvent_map]
+    apply prEvent_congr
+    rintro (_ | v)
+    · simp
+    · simp only [Option.bind_some, classifyForkView_isSome, Option.elim, hit, accept]
+      exact and_left_comm
+  rw [hfixed, contextFork_eq_forkBy, contextForkPaths_eq_forkBy]
+  change _ = Pr{let r ← ofFreeM (PFunctor.FreeM.map (β := Option (α × α)) _ _)}[
+    r.map (cf ∘ Prod.fst) = some (some s)]
+  rw [ofFreeM_map, prEvent_map]
+  let chosen := fun result : Option (Fin (qb i + 1) × PFunctor.FreeM.Path.Forked main) =>
+    result.elim False fun r => r.1 = s ∧ accept r.2
+  rw [prEvent_congr_of_support _ _ chosen (by
+    rintro (_ | ⟨t, r⟩) hr
+    · simp [chosen]
+    have ht := ((PFunctor.FreeM.some_mem_support_forkBy_iff main cf stop t r).mp hr).1
+    simp only [chosen, Option.bind_some, Option.elim, classifyFork,
+      PFunctor.FreeM.selectedPair, accept]
+    split <;> simp [ht] <;> grind only)]
   classical
-  refine prEvent_ofFreeM_bind_congr _ _ _ _ _ fun path => ?_
-  rcases hcf : cf (PFunctor.FreeM.output main path) with _ | t
-  · dsimp only
-    rcases hloc : PFunctor.FreeM.Cursor.locateAt?
-        (P := spec.toPFunctor) i main path s with _ | located
-    · dsimp only
-      simp only [prEvent_ofFreeM_pure]
-      simp
-    · have hfirst :
-          cf (PFunctor.FreeM.output main located.completion.path) = none := by
-        simpa only [located.path_eq] using hcf
-      dsimp only
-      rw [prEvent_classifyForkView_isSome_eq_zero_of_first_ne
-        main qb i cf s located (by simp [hfirst])]
-      simp only [prEvent_ofFreeM_pure]
-      simp
-  · by_cases hts : t = s
-    · subst t
-      dsimp only
-      rcases hloc : PFunctor.FreeM.Cursor.locateAt?
-          (P := spec.toPFunctor) i main path s with _ | located
-      · dsimp only
-        simp only [prEvent_ofFreeM_pure]
-        simp
-      · dsimp only
-        rw [prEvent_ofFreeM_map, prEvent_ofFreeM_map]
-        exact prEvent_congr _ _ _ fun second => (classifyForkView_component_iff main qb i cf s {
-            occurrence := located.occurrence
-            first := located.completion
-            second := second }).symm
-    · dsimp only
-      trans (0 : ℝ≥0∞)
-      · rcases hlocFixed : PFunctor.FreeM.Cursor.locateAt?
-            (P := spec.toPFunctor) i main path s with _ | locatedFixed
-        · dsimp only
-          simp only [prEvent_ofFreeM_pure]
-          simp
-        · have hfirstNe :
-              cf (PFunctor.FreeM.output main locatedFixed.completion.path) ≠ some s := by
-            simp only [locatedFixed.path_eq, hcf]
-            grind
-          exact prEvent_classifyForkView_isSome_eq_zero_of_first_ne
-            main qb i cf s locatedFixed hfirstNe
-      · rcases hlocDynamic : PFunctor.FreeM.Cursor.locateAt?
-            (P := spec.toPFunctor) i main path t with _ | locatedDynamic
-        · dsimp only
-          simp only [prEvent_ofFreeM_pure]
-          simp
-        · exact (prEvent_classifyForkView_component_eq_zero_of_ne
-            main qb i cf t s locatedDynamic hts).symm
+  rw [prEvent_eq_wpFold_lintegral, prEvent_eq_wpFold_lintegral]
+  refine Eq.trans ?_ ((PFunctor.FreeM.wpFold_lintegral_forkBy_eq_forkUntil
+    (P := spec.toPFunctor) (fun a => AnswerMeasure.toMeasure (spec := spec) a) main cf stop s
+    (fun r => if accept r then 1 else 0)).symm.trans ?_)
+  · refine congrArg _ (funext fun r => ?_)
+    simp [hit, ite_and]
+  · refine congrArg _ (funext fun r => ?_)
+    rcases r with _ | ⟨t, r⟩
+    · simp [chosen]
+    · by_cases h : t = s <;> simp [chosen, h]
 
-/-- Direct probability bound for the canonical semantic context fork. The
-program manipulation is discharged by PolyFun; this theorem contains only
-the finite selector aggregation and the usual Cauchy--Schwarz estimate. -/
+open PFunctor.FreeM in
+/-- At a reachable selector the equal-answer event on the two completed paths has
+exactly the weight assigned to the diagonal by the stopping rule. -/
+theorem prEvent_contextForkViewCollision_eq_replyAgreement [DecidableEq ι]
+    [∀ t, DecidableEq (spec.Range t)] [OracleSpec.AnswerMeasure spec]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1)))
+    (hreach : PathCfReachable main qb i cf) (s : Fin (qb i + 1)) :
+    Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] =
+      @replyAgreement spec.toPFunctor α (fun _ => ⊤) OracleSpec.AnswerMeasure.toMeasure
+        main (Cursor.atCall i s) (fun x => if cf x = some s then 1 else 0) := by
+  classical
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  let good := fun x => cf x = some s
+  let agree := fun r : Path.Forked main => head? r.1.residual ≠ none ∧ ¬r.Diverges ∧
+    good (output main r.fst) ∧ good (output main r.snd)
+  have miss : ∀ path, Cursor.locateAt? (P := spec.toPFunctor) i main path s = none →
+      ∀ r : Path.Forked main, r.fst = path → ¬r.Diverges → ¬agree r := by
+    rintro path h r hr _ ⟨_, _, h₁, _⟩
+    rw [hr] at h₁
+    simpa [h] using hreach path s h₁
+  have event : Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] =
+      Pr{let v ← contextForkView main i s}[v.elim False fun w => agree w.toForked] := by
+    refine (prEvent_map (contextForkView main i s) (collideForkView main qb i cf s)
+      (· = some s)).trans ?_
+    apply prEvent_congr
+    rintro (_ | view)
+    · simp [collideForkView]
+    · have hh : head? view.toForked.1.residual ≠ none := Option.some_ne_none i
+      simp [agree, good, hh, collideForkView]
+  rw [event, contextForkView, prEvent_locateAndForkAt main i s agree miss,
+    prEvent_eq_wpFold_lintegral, replyAgreement_eq_wpFold_forkUntil]
+  refine congrArg _ (funext fun r => ?_)
+  by_cases h₁ : cf (output main r.fst) = some s <;>
+    by_cases h₂ : cf (output main r.snd) = some s <;> simp [agree, good, h₁, h₂, Set.indicator]
+
+/-- The unequal-reply contribution at occurrence `n`, integrated over the shared prefix. -/
+noncomputable def replayValue [DecidableEq ι] [OracleSpec.AnswerMeasure spec]
+    (x : OracleComp spec α) (a : ι) (n : ℕ)
+    (accept : α → ℝ≥0∞) : ℝ≥0∞ :=
+  letI : ∀ i, MeasurableSpace (spec.toPFunctor.B i) := fun _ => ⊤
+  let ν := fun i => OracleSpec.AnswerMeasure.toMeasure (spec := spec) i
+  PFunctor.FreeM.replyDivergence (P := spec.toPFunctor) ν x
+    (PFunctor.FreeM.Cursor.atCall a n) accept
+
+/-- Exact success on the original program. Neither uniform replies nor a
+separate reachability premise are needed. -/
+theorem contextFork_fold [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
+    [OracleSpec.AnswerMeasure spec] (x : OracleComp spec α) (qb : ι → ℕ) (a : ι)
+    (choose : α → Option (Fin (qb a + 1))) :
+    Pr{let r ← contextFork x qb a choose}[r.isSome] =
+      ∑ i : Fin (qb a + 1), replayValue x a i (fun y => if choose y = some i then 1 else 0) := by
+  let : ∀ i, MeasurableSpace (spec.toPFunctor.B i) := fun _ => ⊤
+  have : ∀ i, DiscreteMeasurableSpace (spec.toPFunctor.B i) := fun _ => ⟨fun _ => trivial⟩
+  rw [contextFork_eq_forkBy x qb a choose]
+  change Pr{let r ← (fun result => result.bind (classifyFork x qb a choose)) <$>
+    contextForkPaths x qb a choose}[r.isSome] = _
+  rw [prEvent_map, contextForkPaths_eq_forkBy, prEvent_eq_wpFold_lintegral]
+  refine Eq.trans ?_ (PFunctor.FreeM.wpFold_lintegral_forkBy_diverges (P := spec.toPFunctor)
+    (fun i => OracleSpec.AnswerMeasure.toMeasure (spec := spec) i) x choose
+    (fun i => PFunctor.FreeM.Cursor.atCall a i))
+  refine congrArg _ (funext fun result => ?_)
+  cases result <;> simp [Set.indicator]
+
+open PFunctor.FreeM in
+private theorem PathCfReachable.head_ne_none [DecidableEq ι]
+    {main : OracleComp spec α} {qb : ι → ℕ} {i : ι} {cf : α → Option (Fin (qb i + 1))}
+    (hreach : PathCfReachable main qb i cf) (s : Fin (qb i + 1)) (path : Path main)
+    (hs : cf (output main path) = some s) :
+    head? (Path.cut main (Cursor.atCall i s) path).1.residual ≠ none :=
+  (Path.head?_residual_cut_atCall_ne_none_iff i s main path).2
+    ((Cursor.locateAt?_isSome_iff_lt_occurrences i main path s).1 (hreach path s hs))
+
+/-- Retain exactly those equal-answer forks whose two outputs both select the
+focused occurrence. No uniformity or upper bound on individual answer masses is needed. -/
+theorem sum_sq_prEvent_le_contextFork_add_viewCollision [DecidableEq ι]
+    [∀ t, DecidableEq (spec.Range t)] [OracleSpec.AnswerMeasure spec]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1)))
+    (hreach : PathCfReachable main qb i cf) :
+    ∑ s, Pr{let x ← main}[cf x = some s] ^ 2 ≤
+      Pr{let r ← contextFork main qb i cf}[r.isSome] +
+        ∑ s, Pr{let r ← contextForkViewCollision main qb i cf s}[r = some s] := by
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  have key := PFunctor.FreeM.forking_bound_with_agreement (P := spec.toPFunctor)
+    (fun a => OracleSpec.AnswerMeasure.toMeasure (spec := spec) a) main cf
+    (fun s => PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s)
+    hreach.head_ne_none
+  rw [PFunctor.FreeM.wpFold_lintegral_forkBy_diverges] at key
+  rw [contextFork_fold]
+  simp only [prEvent_contextForkViewCollision_eq_replyAgreement main qb i cf hreach,
+    prEvent_eq_wpFold_lintegral]
+  exact key
+
+/-- **The additive forking bound.** If every run whose output selects `s` makes more than `s`
+queries with input `i`, then the sum over `s` of the squared probability that the output selects
+`s` is at most the probability that the fork succeeds plus the probability that the output
+selects an index, multiplied by the largest allowed answer mass `c`. -/
+theorem sum_sq_prEvent_le_contextFork [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
+    [OracleSpec.AnswerMeasure spec]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    {c : ℝ≥0∞} (hc : ∀ b, OracleSpec.AnswerMeasure.toMeasure (spec := spec) i {b} ≤ c)
+    (cf : α → Option (Fin (qb i + 1)))
+    (hreach : PathCfReachable main qb i cf) :
+    ∑ s, Pr{let x ← main}[cf x = some s] ^ 2 ≤
+      Pr{let r ← contextFork main qb i cf}[r.isSome] +
+        c * ∑ s, Pr{let x ← main}[cf x = some s] := by
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  have key := PFunctor.FreeM.forking_bound (P := spec.toPFunctor)
+    (fun a => OracleSpec.AnswerMeasure.toMeasure (spec := spec) a) main cf
+    (fun s => PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s)
+    (c := c)
+    (fun s cursor hstop a ha b => by
+      rw [PFunctor.FreeM.Cursor.head?_residual_of_atCall hstop] at ha
+      cases ha
+      exact hc b)
+    hreach.head_ne_none
+  rw [PFunctor.FreeM.wpFold_lintegral_forkBy_diverges] at key
+  rw [contextFork_fold]
+  simp only [prEvent_eq_wpFold_lintegral]
+  exact key
+
+/-- Direct probability bound for the canonical context fork. With `acc` the probability that the
+output selects an index, `q` the number of indices and `h` the number of answers, the fork
+succeeds with probability at least `acc * (acc / q - 1 / h)`. -/
 theorem le_prEvent_isSome_contextFork [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
     [OracleSpec.AnswerMeasure spec]
     (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
@@ -830,20 +874,17 @@ theorem le_prEvent_isSome_contextFork [DecidableEq ι] [∀ t, DecidableEq (spec
   set h : ℝ≥0∞ := ↑(Fintype.card (spec.Range i))
   have hsum : (∑ s, ps s) ≠ ⊤ :=
     ne_top_of_le_ne_top one_ne_top (sum_prEvent_eq_some_le_one main cf)
-  have hcard : ((Finset.univ : Finset (Fin (qb i + 1))).card : ℝ≥0∞) =
-      ((qb i + 1 : ℕ) : ℝ≥0∞) := by simp
-  calc
-    (∑ s, ps s) * ((∑ s, ps s) / ((qb i + 1 : ℕ) : ℝ≥0∞) - h⁻¹)
-        ≤ ∑ s, (ps s ^ 2 - ps s / h) := by
-          have hbound := ENNReal.mul_tsub_inv_le_sum_sq_sub_div univ ps h hsum
-          rwa [hcard] at hbound
-    _ ≤ ∑ s, Pr{let r ← guardedContextFork main qb i cf s}[r.isSome] :=
-          Finset.sum_le_sum fun s _ =>
-            sq_sub_div_le_prEvent_guardedContextFork main qb i cf hreach s
-    _ = ∑ s, Pr{let r ← contextFork main qb i cf}[r.map (cf ∘ Prod.fst) = some (some s)] :=
-          Finset.sum_congr rfl fun s _ =>
-            prEvent_guardedContextFork_eq_contextFork_component main qb i cf s
-    _ ≤ _ := sum_prEvent_option_map_eq_some_le_isSome _ _
+  have hcs : (∑ s, ps s) * ((∑ s, ps s) / ((qb i + 1 : ℕ) : ℝ≥0∞)) ≤ ∑ s, ps s ^ 2 := by
+    have := ENNReal.sq_sum_div_card_le_sum_sq Finset.univ ps
+    rwa [Finset.card_univ, Fintype.card_fin, sq, mul_div_assoc] at this
+  calc (∑ s, ps s) * ((∑ s, ps s) / ((qb i + 1 : ℕ) : ℝ≥0∞) - h⁻¹)
+      = (∑ s, ps s) * ((∑ s, ps s) / ((qb i + 1 : ℕ) : ℝ≥0∞)) - (∑ s, ps s) * h⁻¹ :=
+        ENNReal.mul_sub fun _ _ => hsum
+    _ ≤ ∑ s, ps s ^ 2 - h⁻¹ * ∑ s, ps s := by
+        rw [mul_comm (∑ s, ps s) h⁻¹]
+        exact tsub_le_tsub_right hcs _
+    _ ≤ _ := tsub_le_iff_right.2 (sum_sq_prEvent_le_contextFork main qb i
+      (fun b => (OracleSpec.AnswerMeasure.IsUniformAt.toMeasure_singleton i b).le) cf hreach)
 
 end eventBounds
 

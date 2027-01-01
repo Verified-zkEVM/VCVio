@@ -26,6 +26,15 @@ frozen across the reruns. It has three layers:
 | Bounds against reruns | `Rewinding.ResetPolicy.finder_bounds_honest` | [`FinderBridge.lean`](../../VCVio/CryptoFoundations/Rewinding/FinderBridge.lean) |
 | Transcript recovery | `Rewinding.recover`, `Rewinding.ResetPolicy.recover_bounds_honest` | [`Extraction.lean`](../../VCVio/CryptoFoundations/Rewinding/Extraction.lean) |
 | Query cost | `Rewinding.ResetPolicy.chargedAttempt`, `Rewinding.ResetPolicy.recover_bounds_honest_charged` | [`Cost.lean`](../../VCVio/CryptoFoundations/Rewinding/Cost.lean), [`Extraction.lean`](../../VCVio/CryptoFoundations/Rewinding/Extraction.lean) |
+| Tape and oracle tables | `Rewinding.TapeOracle.policy`, `Rewinding.TapeOracle.run_eager`, `Rewinding.TapeOracle.prEvent_run_eq_tables`, `Rewinding.TapeOracle.reprogram` | [`TapeOracle.lean`](../../VCVio/CryptoFoundations/Rewinding/TapeOracle.lean) |
+| Sampling game | `Rewinding.samplingGame`, `Rewinding.samplingGame_success_le`, `Rewinding.hitMass_le` | [`SamplingGame.lean`](../../VCVio/CryptoFoundations/Rewinding/SamplingGame.lean) |
+| Subextractor | `Rewinding.subextractor`, `Rewinding.subextractor_success`, `Rewinding.TableTree.Accepting.trunk` | [`Subextractor.lean`](../../VCVio/CryptoFoundations/Rewinding/Subextractor.lean) |
+| Lazy subextractor | `Rewinding.lazySubextractorTree`, `Rewinding.lazySubextractorTree_success`, `Rewinding.lazySubextractorTree_sound_trunk` | [`SubextractorOracle.lean`](../../VCVio/CryptoFoundations/Rewinding/SubextractorOracle.lean) |
+
+`Rewinding.lazySubextractorTree` reads the runs it collects and returns a tree of them; it is not
+a `Rewinding.IsFinder`, which sees only verdicts. Reprogramming one random-oracle answer between
+reruns (`Rewinding.TapeOracle.reprogram`) happens outside `Rewinding.ResetPolicy`;
+`FiatShamir.reprogramTranscripts` uses it.
 
 ## Reset policies
 
@@ -84,6 +93,26 @@ that round is what the threshold round of Attema–Cramer–Kohl runs after draw
 from the pool (`Rewinding.thresholdChildren_eq_blockChildren`). The two finders choose the centre
 differently, the block finder uniformly over the challenges and the threshold finder by index into
 a pool, and no theorem yet relates their laws.
+
+### Finite challenge vectors
+
+[`SelectedTree`](../../VCVio/CryptoFoundations/Rewinding/SelectedTree.lean) reads a sequence of
+challenges as a PolyFun program. `findChallenges` runs `FreeM.findWith` with the existing
+duplicate-free `challengePool` and carries a proof of acceptance at each selected leaf.
+A selected node stores a set of children. The executable `thresholdFinder` records them in
+draw order. Use `isSome_bind_assembleChildren` when support guarantees the required
+length. It preserves the Boolean observation under any postcondition on success and
+cost. For the draws, `simp` gives the size and underlying set of `challengePool`.
+`List.Nodup.getEquiv` identifies the positions with the remaining challenges.
+
+For positive thresholds,
+[`FinderObservation`](../../VCVio/CryptoFoundations/Rewinding/FinderObservation.lean)
+proves that both finders have the same joint distribution of success and complete-run count.
+`wp_thresholdFinder_eq_findChallenges` covers any nonnegative postcondition on these two
+observations. In particular, it counts failed attempts. The success and cost fields of
+`isTreeFinder_thresholdFinder` follow from `findChallenges_bounds` via this equality.
+Soundness still concerns the ordered tree. The separate `expectedCalls_thresholdFinderWithPools`
+covers arbitrary pools and zero thresholds, where the ordered finder can skip a round entirely.
 
 ## Bounds against frozen reruns
 

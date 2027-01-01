@@ -14,6 +14,14 @@ Machine-checked cryptographic proofs in Lean, built on Mathlib.
 
 `AGENTS.md` is the canonical guide. `CLAUDE.md` is a symlink to this file.
 
+## Choosing a query budget
+
+Use a charge `c : spec.Domain → ω` for both proofs and instrumentation. Start with
+`p.IsChargeBound c B` for a prefix budget, and `QueryImpl.withAddCost` to record a run.
+An unanswered call spends prefix budget and yields no completed path. For predicate counts,
+stateful budgets and expected costs see [query tracking](docs/agents/query-tracking.md).
+A query bound alone says nothing about [polynomial time](docs/design/computational-complexity.md).
+
 ## Attribution, Headers, And Docstrings
 
 Follow [`CONTRIBUTING.md`](CONTRIBUTING.md) for the repo's explicit attribution policy.
@@ -88,7 +96,7 @@ build boundaries and the staged consolidation.
   `Interop/Aeneas` carries Rust code extracted by hax and Aeneas. **Strict TCB isolation**: nothing
   in core VCVio depends on it. See `Interop/README.md` and `docs/agents/interop.md`.
 - `csrc/`: C FFI shims used for differential testing against native ML-DSA, ML-KEM, and Falcon code.
-- `third_party/`: native backends as git submodules; when they are not checked out (fresh clones, Lake dependency checkouts), the native `extern_lib` targets build as empty stub archives.
+- `third_party/`: native backends as git submodules; when they are not checked out (fresh clones, Lake dependency checkouts), the native `extern_lib` targets build as empty stub archives, logged at `info` level, and building a native test executable stops with an error that names the missing submodules.
 
 ## Placement policy
 
@@ -195,19 +203,13 @@ Security notions, experiments, games, and advantages follow
   `VCVio/OracleComp/StatefulOracle/Basic.lean`, `VCVio/OracleComp/StatefulOracle/Stages.lean`.
 - `QueryImpl` instrumentation primitives (`preInsert` / `postInsert` and their bridge lemmas): `VCVio/OracleComp/SimSemantics/QueryImpl/Constructions/Core.lean`. Prefer these (or their downstream wrappers `withTraceBefore` / `withTrace` / `withCost` / `withLogging`) when wrapping a `QueryImpl` with a per-query side effect, so the generic theory in that file applies.
 - DLog / CDH / DDH via HHS: `VCVio/CryptoFoundations/HardnessAssumptions/DiffieHellman.lean`
-- Cost model / polynomial time: `VCVio/OracleComp/QueryTracking/CostModel.lean`
+- Completed paths and instrumented cost: `VCVio/OracleComp/QueryTracking/CostModel.lean`
 - Query cost / weighted expected cost: `VCVio/OracleComp/QueryTracking/QueryCost.lean`, `VCVio/OracleComp/QueryTracking/WriterCost.lean`
-- Quantitative realizability, syntactic resource traces, and generic polynomial resource
-  certificates:
-  `PolyFun/Realizability/Quantitative.lean`,
-  `PolyFun/Realizability/Quantitative/Resource.lean`
-- Strict backend-relative oracle PPT crypto facade:
+- Polynomial runs of oracle programs, and their rules for binds, calls, branches and loops:
+  `PolyFun/Realizability/PolyRun.lean`, `PolyFun/Realizability/Silent.lean`
+- Polynomial runs of families indexed by a security parameter:
   `VCVio/CryptoFoundations/Asymptotics/ComputationalComplexity.lean`
-- Proof-bearing oracle-handler closure seam:
-  `VCVio/CryptoFoundations/Asymptotics/OracleClosure.lean`
-- Conservative PPT certificate lookup:
-  `VCVio/CryptoFoundations/Asymptotics/ComplexityTactics.lean`
-- Syntactic ElGamal complexity canary:
+- Query counts of the open ElGamal reduction:
   `Examples/ElGamal/ComputationalComplexity.lean`
 - Asymptotic security games: `VCVio/CryptoFoundations/Asymptotics/Security.lean`
 - Negligible function algebra: `VCVio/CryptoFoundations/Asymptotics/Negligible.lean`
@@ -300,17 +302,25 @@ Each `Interop/` sub-project builds separately, in its own CI job.
 Test libraries and test executables are not part of the timed build; CI only
 times the smoke module separately with `lake env lean VCVioTest/Smoke.lean`.
 
-CI keeps two caches: `.lake/packages`, keyed by `lean-toolchain` and `lake-manifest.json`, and
-the project's own `.lake/build`, which every `main` run saves and every run restores. Only `main`
-saves, so pull-request code never publishes a cache another run loads. The `Lint` job restores the
-same caches and builds the changed modules itself, so it runs alongside `Build Project`. Lake
-rebuilds a module when the content hash of its source or imports
-changes, so a restored build only saves work; it never changes a verdict. Lake replays the stored
-messages of modules it does not rebuild, so the warning budgets still see every warning. When a
-budget fails in CI, `scripts/check-warning-log.py --github` emits an error annotation for each
-warning. The job summary includes up to 50 warning lines within a 512 KiB UTF-8 limit and counts
-any omitted lines. The
-nightly scheduled run, and a manual run with `clean_build`, skips the build cache.
+CI caches dependencies in `.lake/packages`, keyed by `lean-toolchain` and `lake-manifest.json`,
+and the project's own build in `.lake/build`. Only `Build Project` on `main` saves these caches.
+On nightly runs and manual runs with `clean_build`, `Build Project` skips restoring `.lake/build`.
+`Lint` and the kernel replay jobs still restore both caches. `Lint` builds changed modules
+alongside `Build Project`. The replay jobs wait for `Build Project` and run `lake build` for
+each root before replay.
+
+Lake rebuilds a module when the content hash of its source or imports changes. It replays stored
+messages for the other modules, so the warning budgets still see every warning. A budget counts
+every warning that Lake logs, wherever it comes from: the libraries, the lakefile, a native target
+or a dependency. It does not see a C compiler's warnings, which Lake logs as information. A `sorry`
+outside the test libraries is left to the axiom sweep. The `Interop/` sub-project jobs and the
+downstream consumer build have budgets of their own, and only an `Interop/` sub-project's
+`warning-allowlist.txt` accepts a warning, one that a tool it pins emits. The nested VCVioFrontier
+package's libraries set `warningAsError` instead: the VCVio and PolyFun modules it compiles on
+cslib-frontier's toolchain may warn there with no fix that builds on both toolchains. When a budget
+fails in CI, `scripts/check-warning-log.py --github` emits an error annotation for each warning. The
+job summary includes up to 50 warning lines within a 512 KiB UTF-8 limit and counts any omitted
+lines.
 
 Because an incremental build's wall time depends on what the change invalidated, the timing report
 compares modules instead: `scripts/module_times.py` keeps the latest `Built <module> (<time>)` for
@@ -350,6 +360,21 @@ checker, which rejects these routes in every Lean file the repository tracks, ou
 Setting the option to `false` is allowed. The check reads source text, so it cannot see code that
 builds the option name at run time.
 
+Scheduled and manually dispatched builds also run `lake env leanchecker --fresh` on `ToMathlib`,
+`VCVio`, `LatticeCrypto` and `Extern`. The checker reads the built oleans of each root and its
+imports and replays their declarations in a fresh kernel environment. Replay can catch errors
+that the axiom sweep misses when a declaration bypasses the kernel during compilation. Lean
+skips constants marked `unsafe` or `partial`. Each root has its own job, summary and elapsed
+time, so a failed root can be retried independently.
+
+`HashSig` and `Examples` import the SHAKE-128s proofs, and a standard hosted runner has not
+completed their replay. A manual run with `replay_shake128s=true` adds both jobs. A failure
+in either job does not fail the run. On a manual run of the
+[VCVioFrontier workflow](.github/workflows/frontier.yml), set `replay_frontier=true` to
+replay the production root on its own toolchain.
+These optional replays record elapsed seconds, peak resident memory in KiB and exit status
+in the job summary.
+
 `uv run --no-project --python 3.12 python ./scripts/check-comment-fences.py` enforces one rule over every Lean source the
 repository tracks or would track — tracked files plus untracked ones that are not ignored, the
 vendored `third_party/` tree excluded and the lakefile included: a block comment that begins
@@ -365,13 +390,13 @@ and `/-!` forms of this shape — but it is silent on the `/--` form, because a 
 part of the command it documents, so the command starts at the `/--`, at column 0. So this gate
 is the only thing that sees the doc-comment form anywhere; over the six proof and three test
 libraries it deliberately repeats for the other forms what the whitespace linter already says;
-and in three further places it is the only check that can *fail* on any form of the shape, for
-three different reasons. `lakefile.lean` is elaborated by Lake from `import Lake`, with no
-Mathlib linter registered. `Interop/` is not a default target, and its sub-project jobs do not
-gate on warnings. `scripts/`
+and in two further places it is the only check that can *fail* on any form of the shape, for
+two different reasons. `lakefile.lean` is elaborated by Lake from `import Lake`, with no
+Mathlib linter registered. `scripts/`
 is built on every pull request, but nothing there imports Mathlib, so the `weak.` option is
 silently dropped and the linter is never registered — one Mathlib import in one axiom-sweep
-fixture would flip that. A block comment that
+fixture would flip that. In `Interop/` the linter runs and each sub-project's job fails on its
+warnings, but only for the modules that the sub-project's lakefile lists. A block comment that
 opens part-way into a line is untouched however many lines it spans — that is an annotation
 inside an expression, a field or a tactic block, and wrapped field docstrings of that shape are
 common here. The rule is positional, so it also rejects five shapes that hide nothing: a
@@ -445,7 +470,7 @@ with the occurrences of each in the current tree.
 After adding new `.lean` files: `./scripts/update-lib.sh` (CI's `scripts/check-imports.sh`
 fails when a regenerated umbrella would differ from the committed one).
 
-Lean toolchain and Mathlib must stay in sync (both currently `v4.36.0`); the bump procedure
+Lean toolchain and Mathlib must stay in sync (both currently `v4.37.0`); the bump procedure
 is in `CONTRIBUTING.md`. Mathlib's file-length linter is enabled at 1500 lines. Split
 files by responsibility before crossing that limit; retain an import façade when an existing
 module path forms part of the public API.
@@ -459,7 +484,7 @@ Before working in a specific area, read the relevant guide in `docs/agents/`:
 - **LatticeCrypto layout and workflows**: [`docs/agents/lattice.md`](docs/agents/lattice.md)
 - **OracleComp / SubSpec / SimSemantics**: [`docs/agents/oracle-comp.md`](docs/agents/oracle-comp.md)
 - **Query tracking / weighted cost / expected runtime**: [`docs/agents/query-tracking.md`](docs/agents/query-tracking.md)
-- **Honest computational-complexity design and implementation status**:
+- **Polynomial time: the definition, how to prove it, and what it rules out**:
   [`docs/design/computational-complexity.md`](docs/design/computational-complexity.md)
 - **SLH-DSA algorithms, security theorems and validation**: [FIPS 205 source guide](docs/agents/slh-dsa.md)
 - **Probability reasoning (EvalDist, ProbComp)**: [`docs/agents/probability.md`](docs/agents/probability.md)

@@ -355,6 +355,13 @@ branch, key and secret jointly with the leaf. The scalar-generation specializati
 trivial private register of a fixed-function runtime; the underlying instrument factorization
 preserves private memory for general runtimes.
 
+For a classical delay adversary, `TimeLockPuzzle.TwoPhaseAdversary.toQuantum` retains the
+classical preprocessing result and passes it to the online program. A preprocessing cap of
+`Q` and online caps of `r` rounds and `q` points give quantum caps of `Q` preprocessing rounds
+and points, `r` online rounds, `q` online points, and width at most `q`.
+`TimeLockPuzzle.qromDelayAdvantage_toQuantum` proves equality of the recovery probabilities
+under one shared random oracle.
+
 ### 14. Auxiliary-input security remains separate
 
 Auxiliary-input security allows an unbounded preprocessing computation on the oracle and
@@ -383,7 +390,7 @@ and key hash. leanSeal §4.4 states that its
 exact-encoding theorem is classical. Its §4.4 cites the idealized quantum puzzle of
 [Afshar et al.](https://eprint.iacr.org/2023/932), and §8.3 item 4 asks to extend that analysis
 to truncated links, the accumulator and the commitment. The finite-window, round-bounded
-quantum recovery theorem in §17 supplies those components with the stated deadline scope.
+quantum recovery theorem in §19 supplies those components with the stated deadline scope.
 
 The delay proof uses the raw finite-window oracle, its injective honest-input encoding
 `hashInputWindow_injective`, and fixed-oracle agreement of the honest generator and solver
@@ -432,7 +439,94 @@ types and the premise that honest inputs fit. This covers each fixed byte window
 simulate arbitrary-length extra oracle queries. A coherent embedding between different windows
 remains a separate transport lemma.
 
-### 16. Rank-ordered programming coupling
+### 16. Idealized endpoint-only sequentiality
+
+`Oracle/MaskedChain/Model.lean` defines the no-preprocessing recovery experiment. One uniform
+function `H : G → G` supplies both the public masks and all online quantum answers. A challenge
+samples `q + 2` independent uniform vertices in a finite abelian group `G` and publishes the
+initial vertex and `q + 1` masks `H(xᵢ) + xᵢ₊₁`. The adversary outputs only a candidate endpoint.
+Its local interpretation, initial substate and public-puzzle-indexed program family are fixed
+before the function and challenge are sampled.
+
+`Quantum.MaskedChain.recoveryAdvantage_le_root` bounds success for `q` adaptive online
+rounds of width at most `k` by `min 1 (rootRecoveryBound G q k)`. Writing `N = |G|`, its
+uncapped bound is
+`choose(q+1,2)/N + (N^(-1/2) + 2 * ∑ h < q, sqrt(k*(q-h)/N))²`.
+The vertex-collision term stays outside the square. For `k,q ≥ 1`, the result has order
+`kq³/N`; the explicit guessing term is retained at zero queries. Repeated inputs, zero-width
+rounds and mixed or subnormalized initial states are allowed.
+
+The classical coupling retains the full hidden tuple while replacing oracle-derived masks
+with independent public masks. Programmed inputs use their earliest occurrence on a collision;
+agreement is required only outside the explicitly charged collision event. Numbered-call
+hybrids then change one answering step at a time. Resampling future vertices keeps the earlier
+execution unchanged, supplying the independence needed by the averaged reprogramming estimate.
+Weighted Minkowski for square-root sums averages each root comparison, first over fresh suffixes
+and then over reached prefixes. This bounds the root of average success before accumulating
+the round errors; it does not reverse the Jensen inequality for the concave square root.
+Every comparison keeps the endpoint-dependent event joint with the challenger data. The final
+reference execution is independent of the endpoint.
+
+The generic table resampling, coordinate and collision facts live in
+`ToMathlib/MeasureTheory/Measure/UniformTable/Bounds.lean`; the masked-chain coupling and quantum
+hybrids are in `Oracle/MaskedChain/`. `RootBounds.lean` derives the root-accumulated
+endpoint theorem using the [Afshar et al. §5](https://eprint.iacr.org/2023/932) hybrid
+structure. Their detailed Definition 5.1 and Theorem 5.3, printed p. 24, concern full-tuple
+recovery and give order `sqrt(kq³/N)`. Their Lemma 5.5 and informal Theorem 1.3 already bound
+the endpoint event. The different bookkeeping here accumulates root probabilities before
+squaring, giving order `kq³/N` for positive `k,q`, with a smaller asymptotic expression when
+`kq³ < N`. The endpoint event itself is not a new extension; no best-known or novelty claim
+is made.
+The CFHL compressed-oracle framework is a separate proof track.
+
+`Schemes/MaskedChainPuzzle.lean` gives the named honest idealized puzzle. Its generator samples
+the full hidden tuple and makes one round of `q + 1` point queries; its solver traverses the
+`q + 1` links with one point per sequential round. Correctness holds for every fixed function
+and tuple. `MaskedChainPuzzle.qromDelayAdvantage_eq_recoveryAdvantage` connects the actual
+two-phase experiment, using the no-preprocessing adversary adapter, to the endpoint game with
+one function and jointly retained hidden tuple. `MaskedChainPuzzle.qromDelayAdvantage_le_root`
+therefore gives the root-accumulated bound for that named scheme. This establishes the idealized
+no-preprocessing application. The extension below handles query-bounded preprocessing.
+
+### 17. Query-bounded preprocessing
+
+`Oracle/MaskedChain/Preprocessing.lean` combines online and preprocessing root errors before
+squaring. Let `A_on = N^(-1/2) + 2 * ∑ h < q, sqrt(k*(q-h)/N)` and
+`β = choose(q+1,2)/N`, where `N = |G|`. Then `preprocessedRecoveryAdvantage_le_root` proves
+
+```
+min 1 (β + (A_on + 2 * sqrt(rpre * Qpre * (q+1) / N))²).
+```
+
+$r_{\mathrm{pre}}$ bounds preprocessing rounds and $Q_{\mathrm{pre}}$ bounds preprocessing points.
+The model leaves retained classical and quantum memory unrestricted. The joint mask-first coupling includes
+the complete two-phase experiment. Comparing preprocessing under the patched oracle with a
+base oracle whose preprocessing prefix is independent of the vertex and mask coins gives
+incidence `(q+1)/N` for the programmed input cells. The challenge-dependent online execution
+becomes a common oracle-free local observation. Conditioning on the base oracle permits an
+oracle-dependent preprocessing state in the conditional online argument. This query-bounded
+theorem requires no salting or presampling.
+
+`preprocessedRecoveryAdvantage_le_root_min` uses `min rpre Qpre` instead of `rpre`. Its proof
+removes empty preprocessing rounds: a width-zero call consumes a round but no points, so an
+arbitrary round bound need not be at most the point bound. Removing these calls preserves the
+entire run and yields at most $Q_{\mathrm{pre}}$ remaining rounds without a separate round
+assumption.
+
+The reusable prerequisites are a full two-phase classical-generator law, a multi-round
+common-finisher comparison with prefix query weights independent of its oracle-free suffix,
+and trace-homogeneous online bounds that sum over all preprocessing branches. The latter count
+each branch's raw probability mass, so the online error is charged once. The birthday term is
+also charged once, by the outer classical coupling.
+
+`Schemes/MaskedChainPuzzle/Preprocessing.lean` transfers these bounds to the named scheme's
+actual three-phase experiment. `MaskedChainPuzzle.qromDelaySecure_root` establishes the
+root-accumulated security predicate for every budget-admitted two-phase adversary when the
+online round bound is at most `q`, using `min rpre Qpre`. The preprocessing state can depend
+on the sampled oracle, and no adversary adapter restricts that theorem's scope. The online
+point budget remains an admissibility condition; the online error uses rounds and width.
+
+### 18. Rank-ordered programming coupling
 
 `PointerChainPuzzle.LeanSeal.programPath` programs a complete raw oracle using one independent
 32-byte response for each path node. The typed path labels take the mask prefix and retain
@@ -459,18 +553,17 @@ unconditionally. Conditioning those words on collision-freedom would invalidate 
 argument needed by a quantum hybrid over the programmed game.
 
 `qromDelayAdvantage_quantumWindowScheme_le_programmed` transfers this bound to the actual
-quantum scheme experiment. In its programmed game, both
-preprocessing and online execution use the same completed programmed oracle; the actual
-retained preprocessing register and classical state persist. No query budget or losslessness
-assumption is needed for this comparison. Replacing preprocessing by a run against the base
-oracle has a separate query-dependent cost in the preprocessing theorem below; that cost is
-not hidden in the collision term.
+quantum scheme experiment. In its programmed game, both preprocessing and online execution
+use the same completed programmed oracle; the actual retained preprocessing register and
+classical state persist. No query budget or losslessness assumption is needed for this
+comparison. The preprocessing theorem below accounts separately for the cost of running
+preprocessing against the base oracle.
 
 The collision allowance is independent of the finite byte-window length. The adversary still
 has the explicit window scope and structured public puzzles. The resource-bounded quantum
 analysis of that programmed game gives the recovery theorem below.
 
-### 17. Finite-window rank security with preprocessing
+### 19. Finite-window rank security with preprocessing
 
 `PointerChainPuzzle.LeanSeal.qromDelayAdvantage_quantumWindowScheme_le_of_preprocessing`
 bounds recovery in the actual three-phase experiment. Write `S = |Bytes 32|`, `L = |Bytes b|`,
@@ -541,9 +634,9 @@ preprocessing with bounded classical or quantum advice is also separate. The CFH
 compressed oracles and their changing-property prerequisites are independent of this direct
 hybrid proof.
 
-### 18. Concrete finite-window query estimates
+### 20. Concrete finite-window query estimates
 
-These examples evaluate the exact construction's proved bound in §17, with `S = 2^256`,
+These examples evaluate the exact construction's proved bound in §19, with `S = 2^256`,
 `A = 2^128`, `L = 2^(8b)`, `P = n*(m+3)+1`, and
 `r = keyRound n m - 1 = n*(m+2)`. Each has `n ≥ 2`, so both online incidence terms apply.
 They use the preprocessing premise `rpre * Qpre ≤ 2^100`, evaluated at its upper endpoint.

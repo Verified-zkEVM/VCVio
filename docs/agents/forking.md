@@ -113,12 +113,10 @@ pool.
 
 ## Quadratic forks: seeded vs replay
 
-The distinction is what gets pre-sampled. Seeding is uniform — it pre-samples *every* oracle family
-within the budget, which is clean when the adversary talks only to the forked oracle and awkward
-when it also consumes ambient randomness. Replay pre-samples only the forked family and answers
-ambient randomness live, which is the shape of a Fiat–Shamir EUF-CMA adversary (hash queries are
-the forked family; signing queries are ambient randomness through the simulator). Hence the
-Fiat–Shamir consumer in
+Seeding draws a list of answers for each requested family. Replay runs the program
+once, selects a call from its output, and completes the residual at that call a second time.
+All queries before the cut are shared. Queries from the cut onward, including ambient
+randomness, run again. The Fiat–Shamir consumer in
 [`VCVio/CryptoFoundations/FiatShamir/Sigma/Fork.lean`](../../VCVio/CryptoFoundations/FiatShamir/Sigma/Fork.lean)
 uses replay. A Hoare-triple wrapper for the seeded form is in
 [`VCVio/ProgramLogic/SeededFork.lean`](../../VCVio/ProgramLogic/SeededFork.lean).
@@ -127,6 +125,61 @@ Replay's shared prefix is intrinsic: `PFunctor.FreeM.Cursor.ForkView` bundles on
 context with two completions, so the prefix cannot drift — it is a field of the type both
 completions are indexed by. Its one side condition, `PathCfReachable`, says that whenever the
 selector fires it names a query the run actually made.
+
+The executable locator counts down to the chosen call. `contextFork_eq_forkBy` identifies
+the entire classified program with PolyFun's stopping-rule fork, including the case of
+a missing call. `contextFork_success_paths` retains the common cursor. The additive
+bound `sum_sq_prEvent_le_contextFork` needs only a cap on the mass of each answer at that
+call. For uniform answers the cap is the reciprocal of the answer count.
+
+For an arbitrary answer law, `sum_sq_prEvent_le_contextFork_add_viewCollision`
+retains the probability that the two answers agree and both outputs select that
+occurrence. `prEvent_contextForkViewCollision_eq_replyAgreement` identifies each
+such probability with PolyFun's `replyAgreement`. Reachability excludes pairs
+of leaves from the event. With one always-selected query of bias three quarters,
+the agreement probability is five eighths, below the cap of three quarters.
+
+For Fiat–Shamir, `runTrace_target_eq_of_mem_contextFork` pulls the fork back through the
+final verification map. At the challenge cursor, the simulator has already chosen the cache
+miss. Its two completions agree on the log through that miss, hence on the selected target.
+For callers starting with two logs, `runTrace_queryLog_take_eq` recovers a cursor from
+their shared prefix.
+
+For fixed indices, `map_locateAndForkAt_eq_forkUntil` transports observations that
+reject an absent call. The pair event has this property by reachability. The guarded
+event has it unconditionally because a terminal fork cannot diverge.
+`wpFold_lintegral_forkBy_eq_forkUntil` then identifies its probability with the
+corresponding component of the dynamically selected fork.
+
+### What a replay must retain
+
+[`loggedFork`](../../VCVio/CryptoFoundations/ReplayFork/Logged.lean) logs the first run.
+When the selector names a call, it puts every answer strictly before that occurrence into
+per-position queues. It then runs the same program from the root. Logging sits inside
+`seededOracle`, so the second log includes supplied answers. The selected request and the
+remaining suffix use live calls. A missing selection or occurrence ends the experiment
+after one run. A collision still executes the whole suffix.
+
+`loggedFork_eq_contextFork` proves equality of oracle computations through PolyFun's
+`forkByTrace_eq_forkBy`. It preserves support and live query bounds before choosing an
+answer law. `contextFork_map` projects both outputs when the selector factors through the
+projection.
+
+In [the core replay API](../../VCVio/CryptoFoundations/ReplayFork.lean),
+`classifyFork` applies PolyFun's `selectedPair`. The identity `contextFork_fold`
+computes success under any answer measure as a sum of `replayValue` terms. Each
+multiplies conditional continuation values at different replies under a shared
+prefix. A missing occurrence contributes zero. Both the equal-answer and atom-cap
+bounds use this identity. Only the bounds require selector reachability.
+
+The [three-bit regression](../../VCVioTest/Forking/ReplaySeparation.lean) makes one
+private draw, one public challenge and one more private draw. Its public output is the
+challenge and the selection bit. Selecting on the first private bit or on the last one
+gives the same output law for every stateless interpretation. With fair bits the two
+fresh replay probabilities are 1/4 and 1/8. Reusing the private tape gives 1/4 in both
+cases. The regression proves that even the full one-run interpretation together
+with that fixed-tape probability cannot determine fresh success. The full typed
+request trace includes the private draws and distinguishes their order.
 
 ## Coordinate-wise forking
 

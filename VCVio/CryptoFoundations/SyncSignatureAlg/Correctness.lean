@@ -51,11 +51,7 @@ theorem Complete.mono {alg : SyncSignatureAlg m M PK SK S E}
 theorem complete_zero_iff (alg : SyncSignatureAlg m M PK SK S E)
     (runtime : ProbCompRuntime m) :
     alg.Complete runtime 0 ↔ ∀ ep msg, alg.jointSuccessMass runtime ep msg = 1 := by
-  constructor
-  · intro h ep msg
-    exact le_antisymm (alg.jointSuccessMass_le_one runtime ep msg) (by simpa using h ep msg)
-  · intro h ep msg
-    simpa using (h ep msg).ge
+  simp only [Complete, tsub_zero, (alg.jointSuccessMass_le_one runtime _ _).ge_iff_eq]
 
 /-- In the canonical discrete runtime, generated keys are exactly reachable keys. -/
 theorem generated_probComp_iff_mem_support (alg : SyncSignatureAlg ProbComp M PK SK S E)
@@ -71,19 +67,12 @@ theorem successMass_probComp_eq_of_sign_eq_map {α : Type}
     (oa : ProbComp (Option α)) (f : α → S) (hsign : alg.sign ks.2 ep msg = Option.map f <$> oa)
     (hverify : ∀ a, some a ∈ support oa → alg.verify ks.1 ep msg (f a) = true) :
     alg.successMass ProbCompRuntime.probComp ks ep msg = 𝒟[Option.isNone <$> oa] {false} := by
-  let _ : MeasurableSpace (Option α) := ⊤
-  let _ : DiscreteMeasurableSpace (Option α) := ⟨fun _ => trivial⟩
   rw [successMass, hsign, Functor.map_map, ProbCompRuntime.probComp_evalDist,
-    evalDist_map _ Measurable.of_discrete, evalDist_map _ Measurable.of_discrete,
-    Measure.map_apply Measurable.of_discrete (measurableSet_singleton true),
-    Measure.map_apply Measurable.of_discrete (measurableSet_singleton false)]
-  apply measure_congr
-  apply evalDist.ae_of_forall_mem_support
-  · exact MeasurableSet.of_discrete
-  intro o ho
+    ← prEvent_eq_evalDist_singleton, ← prEvent_eq_evalDist_singleton, prEvent_map, prEvent_map]
+  refine prEvent_congr_of_support _ _ _ fun o ho => ?_
   cases o with
-  | none => simp [accepts]
-  | some a => simp [accepts, hverify a ho]
+  | none => simp
+  | some a => simp [hverify a ho]
 
 /-- Canonical joint acceptance integrates the fixed-key acceptance probabilities. -/
 theorem jointSuccessMass_probComp_eq_lintegral
@@ -103,12 +92,9 @@ theorem jointSuccessMass_probComp_ge_of_perKey
     (h : ∀ ks, alg.Generated ProbCompRuntime.probComp ks →
       bound ≤ alg.successMass ProbCompRuntime.probComp ks ep msg) :
     bound ≤ alg.jointSuccessMass ProbCompRuntime.probComp ep msg := by
-  let : MeasurableSpace (PK × SK) := ⊤
-  rw [jointSuccessMass_probComp_eq_lintegral]
-  calc
-    bound = ∫⁻ _ : PK × SK, bound ∂𝒟[alg.keygen] := by simp
-    _ ≤ _ := lintegral_mono_ae <| ae_evalDist_of_forall_mem_support alg.keygen
-      fun ks hks => h ks ((alg.generated_probComp_iff_mem_support ks).2 hks)
+  rw [jointSuccessMass, correctnessExperiment, ProbCompRuntime.probComp_evalDist]
+  exact le_evalDist_bind_apply_of_support _ _ (measurableSet_singleton true) fun ks hks =>
+    h ks ((alg.generated_probComp_iff_mem_support ks).2 hks)
 
 /-- Per-key correctness implies joint correctness in the canonical discrete runtime. -/
 theorem CompletePerKey.complete {alg : SyncSignatureAlg ProbComp M PK SK S E} {δ : ℝ≥0∞}

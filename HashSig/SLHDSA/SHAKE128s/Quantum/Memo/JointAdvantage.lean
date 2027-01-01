@@ -285,7 +285,7 @@ private theorem fullVerifierMass_le_noHit_add (a : Adversary B E (PublicKeyCore 
 private theorem meanFullVerifierMass_le_noHit (a : Adversary B E (PublicKeyCore FIPS205.core))
     (D : Finset Bytes) :
     meanIndependentMemoMass D (separatedFullVerifierMass a) ≤
-      meanPrefixSeparatedFullVerifierNoHitWinMass a D + (3929 / 2 ^ 128 : ℝ≥0∞) := by
+      meanPrefixSeparatedFullVerifierNoHitWinMass a D + (Bridge.verifierCap / 2 ^ 128 : ℝ≥0∞) := by
   classical
   refine le_trans ?_ (add_le_add le_rfl (meanIndependentMemoMass_verifierHit_le a D))
   unfold meanPrefixSeparatedFullVerifierNoHitWinMass meanIndependentMemoMass
@@ -307,7 +307,7 @@ theorem advantage_le_jointFullVerifierNoHitWinMass (a : Adversary B E (PublicKey
     (D : Finset Bytes) (hc : canonicalDomain ⊆ D) (ha : analysisDomain FIPS205.scheme a ⊆ D)
     (q s : ℕ) (cap : ∀ pk, (a.main pk).Within q s) :
     advantage a ≤
-      ((meanPrefixSeparatedFullVerifierNoHitWinMass a D + 3929 / 2 ^ 128 +
+      ((meanPrefixSeparatedFullVerifierNoHitWinMass a D + (Bridge.verifierCap : ℝ≥0∞) / 2 ^ 128 +
           ((s : ℝ≥0∞) + 1) / 2 ^ 128) ^ (2⁻¹ : ℝ) + 2 * (q : ℝ≥0∞) / 2 ^ 64) ^ (2 : ℕ) +
         (1 / ((2 ^ 128 : ℕ) : ℝ≥0∞) + 1 / ((2 ^ 165 : ℕ) : ℝ≥0∞)) := by
   classical
@@ -327,7 +327,7 @@ theorem advantage_le_jointFullVerifierNoHitWinMass (a : Adversary B E (PublicKey
     good = (good ^ (2⁻¹ : ℝ)) ^ (2 : ℕ) := by
       rw [← ENNReal.rpow_natCast, Nat.cast_ofNat, rpow_inv_two_rpow_two]
     _ ≤ _ := by
-      apply pow_le_pow_left' _ 2
+      apply pow_le_pow_left _ 2
       refine root.trans (add_le_add ?_ le_rfl)
       exact ENNReal.rpow_le_rpow (add_le_add (meanFullVerifierMass_le_noHit a D) le_rfl)
         (by norm_num)

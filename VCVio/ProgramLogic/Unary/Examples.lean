@@ -26,7 +26,7 @@ variable {α β : Type}
 
 example (x : α) (post : α → ℝ≥0∞) :
     wp (pure x : OracleComp spec α) post = post x :=
-  wp_pure (spec := spec) x post
+  wp_pure (spec := spec) x post _
 
 example (pre : ℝ≥0∞) (oa : OracleComp spec α) (ob : α → OracleComp spec β)
     (cut : α → ℝ≥0∞) (post : β → ℝ≥0∞)
@@ -38,7 +38,7 @@ example (pre : ℝ≥0∞) (oa : OracleComp spec α) (ob : α → OracleComp spe
 example (t : spec.Domain) (post : spec.Range t → ℝ≥0∞) :
     wp (query t : OracleComp spec (spec.Range t)) post =
       ∫⁻ u, post u ∂OracleSpec.AnswerMeasure.toMeasure t :=
-  wp_query (spec := spec) t post
+  wp_query (spec := spec) t post _
 
 end OracleComp.ProgramLogic
 

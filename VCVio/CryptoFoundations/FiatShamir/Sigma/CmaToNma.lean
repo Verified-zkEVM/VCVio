@@ -6,6 +6,7 @@ Authors: Quang Dao
 
 module
 
+public import PolyFun.PFunctor.Handler.Stateful.CountMat
 public import VCVio.CryptoFoundations.FiatShamir.Sigma
 public import VCVio.CryptoFoundations.FiatShamir.Sigma.Fork
 public import VCVio.CryptoFoundations.FiatShamir.QueryBounds
@@ -150,70 +151,80 @@ def simulatedNmaAdv
       (Resp := Resp) simTranscript pk)
     (adv.main pk)).run ∅⟩
 
-private theorem simulatedNmaFwd_run_hashQueryBound
+theorem simulatedNmaFwd_run_hashQueryBound
     (t : (fsRoSpec M Commit Chal).Domain) (s : (fsRoSpec M Commit Chal).QueryCache) :
     nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
       (oa := (simulatedNmaFwd (M := M) (Commit := Commit) (Chal := Chal) t).run s)
       (match t with | .inl _ => 0 | .inr _ => 1) := by
-  cases t with
-  | inl n =>
-      simpa [simulatedNmaFwd, QueryImpl.liftTarget_apply, HasQuery.toQueryImpl_apply] using
-        nmaHashQueryBound_bind (M := M) (Commit := Commit) (Chal := Chal)
-          ((nmaHashQueryBound_query_iff (M := M) (Commit := Commit) (Chal := Chal)
-            (.inl n) 0).2 trivial)
-          fun u => show nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
-            (oa := pure (u, s)) 0 from trivial
-  | inr mc =>
-      simpa [simulatedNmaFwd, QueryImpl.liftTarget_apply, HasQuery.toQueryImpl_apply] using
-        nmaHashQueryBound_bind (M := M) (Commit := Commit) (Chal := Chal)
-          ((nmaHashQueryBound_query_iff (M := M) (Commit := Commit) (Chal := Chal)
-            (.inr mc) 1).2 (Nat.succ_pos 0))
-          fun u => show nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
-            (oa := pure (u, s)) 0 from trivial
+  cases t <;> simp [simulatedNmaFwd, nmaHashQueryBound, isQueryBoundP_map_iff]
 
-private theorem simulatedNmaRoSim_run_hashQueryBound
+theorem simulatedNmaRoSim_run_hashQueryBound
     [DecidableEq M] [DecidableEq Commit]
     (mc : M × Commit) (s : (fsRoSpec M Commit Chal).QueryCache) :
     nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
       (oa := (simulatedNmaRoSim (M := M) (Commit := Commit) (Chal := Chal) mc).run s) 1 := by
-  cases hs : s (.inr mc) with
-  | some v =>
-      change Chal at v
-      simp only [simulatedNmaRoSim_apply, StateT.run_bind, StateT.run_get, pure_bind, hs]
-      rw [StateT.run_pure]
-      trivial
-  | none =>
-      simp only [simulatedNmaRoSim_apply, StateT.run_bind, StateT.run_get, pure_bind, hs]
-      change nmaHashQueryBound (M := M)
-        ((simulatedNmaFwd (M := M) (Commit := Commit) (Chal := Chal) (.inr mc)).run s >>=
-          fun p : Chal × (fsRoSpec M Commit Chal).QueryCache =>
-            pure (p.1, p.2.cacheQuery (.inr mc) p.1)) 1
-      simpa [nmaHashQueryBound, isQueryBoundP_map_iff] using
-        simulatedNmaFwd_run_hashQueryBound (M := M) (.inr mc) s
+  have h := simulatedNmaFwd_run_hashQueryBound (M := M) (.inr mc) s
+  cases hs : s (.inr mc) <;> simp_all [nmaHashQueryBound, isQueryBoundP_map_iff]
 
-private theorem simulatedNmaSigSim_run_hashQueryBound
+theorem simulatedNmaSigSim_run_hashQueryBound
     [DecidableEq M] [DecidableEq Commit]
     (simTranscript : Stmt → ProbComp (Commit × Chal × Resp)) (pk : Stmt)
     (msg : M) (s : (fsRoSpec M Commit Chal).QueryCache) :
     nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
       (oa := (simulatedNmaSigSim (M := M) (Commit := Commit) (Chal := Chal)
         (Resp := Resp) simTranscript pk msg).run s) 0 := by
-  simpa [simulatedNmaSigSim_apply, nmaHashQueryBound] using
-    (OracleComp.isQueryBoundP_map_iff
-      (oa := (simulateQ (simulatedNmaUnifSim (M := M) (Commit := Commit) (Chal := Chal))
-        (simTranscript pk)).run s)
-      (f := fun a : (Commit × Chal × Resp) × (fsRoSpec M Commit Chal).QueryCache =>
-        match a.2 (.inr (msg, a.1.1)) with
-        | some _ => ((a.1.1, a.1.2.2), a.2)
-        | none => ((a.1.1, a.1.2.2),
-            QueryCache.cacheQuery a.2 (.inr (msg, a.1.1)) a.1.2.1))
-      (n := 0)).2
-      (OracleComp.IsQueryBoundP.simulateQ_run_of_step (p := fun _ : ℕ => False)
-        (OracleComp.isQueryBoundP_false _ _) (fun _ h _ => h.elim)
-        (fun n _ s' => by
-          simpa [simulatedNmaUnifSim_apply, nmaHashQueryBound] using
-            simulatedNmaFwd_run_hashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
-              (.inl n) s') s)
+  simp only [simulatedNmaSigSim_apply, nmaHashQueryBound, StateT.run_bind, StateT.run_modifyGet,
+    bind_pure_comp, isQueryBoundP_map_iff]
+  refine (isQueryBoundP_false _ _).simulateQ_run_of_step (fun _ h _ => h.elim) (fun n _ s' => ?_) s
+  exact simulatedNmaFwd_run_hashQueryBound M (.inl n) s'
+
+/-- The two CMA resources in order, signing (`false`) and hashing (`true`). -/
+def signHashCharge (t : (ℕ ⊕ M × Commit) ⊕ M) (i : Bool) : ℕ :=
+  if i then (if t matches .inl (.inr _) then 1 else 0)
+  else (if t matches .inr _ then 1 else 0)
+
+/-- The live random oracle is the only counted resource of the NMA game. -/
+def liveHashCharge (t : ℕ ⊕ M × Commit) (_ : Unit) : ℕ :=
+  if t matches .inr _ then 1 else 0
+
+/-- A signing query programs the cache for free. Each hash query costs at most one live
+call, even on a cache miss. The certificate applies from every initial cache. -/
+def simulatedNmaCounted [DecidableEq M] [DecidableEq Commit]
+    (simTranscript : Stmt → ProbComp (Commit × Chal × Resp)) (pk : Stmt) :
+    PFunctor.Handler.Stateful.Counted (cmaOracleSpec M Commit Chal Resp).toPFunctor
+      (fsRoSpec M Commit Chal).toPFunctor (fsRoSpec M Commit Chal).QueryCache
+      (signHashCharge M) (liveHashCharge M) := by
+  refine .ofNatDemand (simulatedNmaImpl M simTranscript pk).toHandler
+    (fun i _ => if i then 1 else 0) ?_
+  intro t s
+  apply PFunctor.FreeM.isChargeBound_pi_iff.mpr
+  intro j
+  simp only [Fintype.sum_bool, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
+    Bool.false_eq_true, ↓reduceIte, Nat.cast_one, Nat.cast_zero, mul_one, mul_zero, add_zero]
+  rcases t with (n | mc) | m
+  · exact simulatedNmaFwd_run_hashQueryBound M (.inl n) s
+  · exact simulatedNmaRoSim_run_hashQueryBound M mc s
+  · exact simulatedNmaSigSim_run_hashQueryBound M simTranscript pk m s
+
+/-- Vector transport for the managed simulator on any source program and initial cache. -/
+theorem simulatedNmaImpl_hashQueryBound [DecidableEq M] [DecidableEq Commit]
+    (simTranscript : Stmt → ProbComp (Commit × Chal × Resp)) (pk : Stmt)
+    {α : Type} (oa : OracleComp (cmaOracleSpec M Commit Chal Resp) α)
+    {qS qH : ℕ} (hQ : signHashQueryBound M oa qS qH) (s : (fsRoSpec M Commit Chal).QueryCache) :
+    nmaHashQueryBound M ((simulateQ (simulatedNmaImpl M simTranscript pk) oa).run s) qH := by
+  have h : PFunctor.FreeM.IsChargeBound oa (signHashCharge M)
+      (fun i => if i then qH else qS) := by
+    apply PFunctor.FreeM.isChargeBound_pi_iff.mpr
+    rintro (_ | _)
+    · exact hQ.1
+    · exact hQ.2
+  have hr := (simulatedNmaCounted M simTranscript pk).isChargeBound_run h s
+  have hh := PFunctor.FreeM.isChargeBound_pi_iff.mp hr ()
+  simp only [Matrix.vecMul, dotProduct, Matrix.of_apply, Fintype.sum_bool,
+    simulatedNmaCounted, PFunctor.Handler.Stateful.Counted.ofNatDemand,
+    PFunctor.Lens.demand, PFunctor.Lens.countMat_ofCountMat,
+    Bool.false_eq_true, ↓reduceIte, Nat.cast_one, Nat.cast_zero, mul_one, mul_zero, add_zero] at hh
+  exact hh
 
 /-- Hash-query bound for `simulatedNmaAdv`: if the CMA adversary makes at most
 `qS` signing-oracle queries and `qH` random-oracle queries, the NMA reduction
@@ -231,19 +242,6 @@ theorem simulatedNmaAdv_hashQueryBound
       (oa := (simulatedNmaAdv (σ := σ) (hr := hr) (M := M)
         (simTranscript := simTranscript) (adv := adv)).main pk) qH := by
   intro pk
-  change nmaHashQueryBound (M := M) (Commit := Commit) (Chal := Chal)
-    (oa := (simulateQ (simulatedNmaImpl (M := M) (Commit := Commit) (Chal := Chal)
-      (Resp := Resp) simTranscript pk) (adv.main pk)).run ∅) qH
-  unfold nmaHashQueryBound simulatedNmaImpl
-  refine OracleComp.IsQueryBoundP.simulateQ_run_add_inl_of_step
-    (fun _ => Bool.false_ne_true) (hQ pk).2 ?_ ?_ ?_ ∅
-  · rintro (_ | mc) hp s'
-    · simp at hp
-    · exact simulatedNmaRoSim_run_hashQueryBound (M := M) mc s'
-  · rintro (n | _) hnp s'
-    · exact simulatedNmaFwd_run_hashQueryBound (M := M) (.inl n) s'
-    · simp at hnp
-  · intro msg s'
-    exact simulatedNmaSigSim_run_hashQueryBound (M := M) (Resp := Resp) simTranscript pk msg s'
+  exact simulatedNmaImpl_hashQueryBound M simTranscript pk (adv.main pk) (hQ pk) ∅
 
 end FiatShamir

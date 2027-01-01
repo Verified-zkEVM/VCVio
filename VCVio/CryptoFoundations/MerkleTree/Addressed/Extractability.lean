@@ -38,8 +38,8 @@ def queryModel :
     MerkleTreeExtractability.NodeQueryModel (NodeQuery Address Y) Address Y where
   view := Extractor.queryView
   mkQuery address input := ⟨address, input⟩
-  address_mkQuery := by intros; rfl
-  input_mkQuery := by intros; rfl
+  address_mkQuery _ _ := rfl
+  input_mkQuery _ _ := rfl
 
 /-- Addressed extractability syntax before choosing random-oracle semantics. -/
 def inner [DecidableEq Address] [DecidableEq Y] {s : Skeleton}
@@ -61,9 +61,8 @@ theorem rom_bound [DecidableEq Address] [DecidableEq Y] [Fintype Y]
     (h : 𝒜.IsTwoPhaseTotalQueryBound qb) :
     Pr{let z ← experiment addressKey 𝒜}[MerkleTreeExtractability.OpeningExtractionFailure z] ≤
       (MerkleTreeExtractability.extractabilityROMErrorNumerator s qb : ENNReal) *
-        (Fintype.card Y : ENNReal)⁻¹ := by
-  simpa [experiment] using
-    MerkleTreeExtractability.extractability_rom_bound queryModel addressKey 𝒜 qb h
+        (Fintype.card Y : ENNReal)⁻¹ :=
+  MerkleTreeExtractability.extractability_rom_bound queryModel addressKey 𝒜 qb h
 
 /-- Unconditional two-endpoint relaxation of `rom_bound`. -/
 theorem rom_bound_coarse [DecidableEq Address] [DecidableEq Y] [Fintype Y]
@@ -74,9 +73,8 @@ theorem rom_bound_coarse [DecidableEq Address] [DecidableEq Y] [Fintype Y]
     Pr{let z ← experiment addressKey 𝒜}[MerkleTreeExtractability.OpeningExtractionFailure z] ≤
       ((max ((2 * s.leafCount - 1) * qb) (qb.choose 2) +
         (2 * s.leafCount - 1) * s.depth : ℕ) : ENNReal) *
-        (Fintype.card Y : ENNReal)⁻¹ := by
-  simpa [experiment] using
-    MerkleTreeExtractability.extractability_rom_bound_coarse queryModel addressKey 𝒜 qb h
+        (Fintype.card Y : ENNReal)⁻¹ :=
+  MerkleTreeExtractability.extractability_rom_bound_coarse queryModel addressKey 𝒜 qb h
 
 /-- Birthday-dominant specialization once the total query budget is large enough. -/
 theorem rom_bound_birthday_dominates
@@ -88,10 +86,9 @@ theorem rom_bound_birthday_dominates
     (hqb : 2 * (2 * s.leafCount - 1) + 1 ≤ qb) :
     Pr{let z ← experiment addressKey 𝒜}[MerkleTreeExtractability.OpeningExtractionFailure z] ≤
       ((qb.choose 2 + (2 * s.leafCount - 1) * s.depth : ℕ) : ENNReal) *
-        (Fintype.card Y : ENNReal)⁻¹ := by
-  simpa [experiment] using
-    MerkleTreeExtractability.extractability_rom_bound_birthday_dominates
-      queryModel addressKey 𝒜 qb h hqb
+        (Fintype.card Y : ENNReal)⁻¹ :=
+  MerkleTreeExtractability.extractability_rom_bound_birthday_dominates
+    queryModel addressKey 𝒜 qb h hqb
 
 /-- Textbook-shaped quadratic corollary under explicit dominance hypotheses. -/
 theorem rom_bound_quadratic
@@ -103,9 +100,8 @@ theorem rom_bound_quadratic
     (hdominance : 2 * (2 * s.leafCount - 1) + 1 ≤ qb)
     (hdepth : 2 * (2 * s.leafCount - 1) * s.depth ≤ qb) :
     Pr{let z ← experiment addressKey 𝒜}[MerkleTreeExtractability.OpeningExtractionFailure z] ≤
-      (qb : ENNReal) ^ 2 / (2 * Fintype.card Y) := by
-  simpa [experiment] using
-    MerkleTreeExtractability.extractability_rom_bound_quadratic
-      queryModel addressKey 𝒜 qb h hdominance hdepth
+      (qb : ENNReal) ^ 2 / (2 * Fintype.card Y) :=
+  MerkleTreeExtractability.extractability_rom_bound_quadratic
+    queryModel addressKey 𝒜 qb h hdominance hdepth
 
 end AddressedMerkleTree.Extractability

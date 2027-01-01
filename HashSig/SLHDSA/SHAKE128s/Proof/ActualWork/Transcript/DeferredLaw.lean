@@ -401,7 +401,7 @@ private theorem padding_map_answerEquiv (n : Nat) :
     List.map Bridge.answerEquiv <$> DigestTape.padding n =ᵈ
       AnswerTape.tapeList FIPS205.Answer n := by
   induction n with
-  | zero => simp [DigestTape.padding, AnswerTape.tapeList_zero]
+  | zero => simp [DigestTape.padding_zero, AnswerTape.tapeList_zero]
   | succ n ih =>
     calc
       List.map Bridge.answerEquiv <$> DigestTape.padding (n + 1)
@@ -409,7 +409,7 @@ private theorem padding_map_answerEquiv (n : Nat) :
               let value ← Bridge.answerEquiv <$> ($ᵗ HashOutput : ProbComp HashOutput)
               let rest ← List.map Bridge.answerEquiv <$> DigestTape.padding n
               pure (value :: rest)) := by
-            simp only [DigestTape.padding, map_bind, map_pure, bind_map_left,
+            simp only [DigestTape.padding_succ, map_bind, map_pure, bind_map_left,
               List.map_cons]
       _ =ᵈ (do
               let value ← ($ᵗ FIPS205.Answer : ProbComp FIPS205.Answer)

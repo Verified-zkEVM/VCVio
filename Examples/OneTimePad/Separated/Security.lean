@@ -92,7 +92,7 @@ theorem oneTimePad_experiment_simulation (width : ℕ)
   · intro message
     let e : BitVec width ≃ BitVec width :=
       ⟨fun key => key ^^^ message, fun key => key ^^^ message,
-        fun key => by simp [BitVec.xor_assoc], fun key => by simp [BitVec.xor_assoc]⟩
+        fun key => by simp, fun key => by simp⟩
     simpa only [bind_pure, ← map_eq_pure_bind, Reactive.oneTimePad, e, Equiv.coe_fn_mk] using
       (evalDist_bind_uniform_equiv ($ᵗ BitVec width) SampleableType.evalDist_uniformSample e
         (fun ciphertext => (pure ciphertext : ProbComp (BitVec width)))).symm

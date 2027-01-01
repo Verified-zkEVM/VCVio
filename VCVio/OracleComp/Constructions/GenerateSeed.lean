@@ -192,7 +192,7 @@ lemma tail_length_of_mem_support_generateSeed
 
 @[simp] lemma finSupport_generateSeed_ne_empty [DecidableEq (QuerySeed spec)] :
     finSupport (generateSeed spec qc js) ≠ ∅ := by
-  rw [← Finset.nonempty_iff_ne_empty, ← Finset.coe_nonempty, coe_finSupport]
+  rw [Finset.ne_empty_iff_nonempty, ← Finset.coe_nonempty, coe_finSupport]
   exact OracleComp.support_nonempty _
 
 /-- Factor the probability of sampling a fixed `seed` for `j :: js` into the probability of its

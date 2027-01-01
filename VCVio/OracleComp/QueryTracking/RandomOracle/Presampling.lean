@@ -8,6 +8,7 @@ module
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Traversal
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 import VCVio.OracleComp.EvalDist.Measure
+import VCVio.EvalDist.ProbabilityBounds
 
 /-!
 # Value distributions under random-oracle presampling
@@ -17,6 +18,9 @@ Discarding the prefix preserves a fixed subsequent client's complete returned-va
 when inputs collide, coordinates repeat or its cache is populated. This observes neither the
 final cache nor prefix work or trace. A separate virtual fresh-entry overwrite law requires
 that the overwritten coordinate is missing from the initial cache.
+
+For a query after the prefix, `prEvent_and_query_of_fresh` factors an event on the
+prefix output and an event on the answer when every possible final cache lacks the query.
 -/
 
 public section
@@ -24,6 +28,25 @@ public section
 open OracleComp OracleSpec OracleComp.RandomOracleTraversal
 
 namespace OracleComp.RandomOraclePresampling
+
+/-- If a query is absent from every possible final cache of a prefix, its answer is a
+fresh uniform draw independent of the prefix output. The initial cache may be populated. -/
+theorem prEvent_and_query_of_fresh {ι α : Type} [DecidableEq ι] {spec : OracleSpec ι}
+    [∀ t, SampleableType (spec.Range t)] (oa : OracleComp spec α) (cache : spec.QueryCache)
+    (t : spec.Domain) (p : α → Prop) (q : spec.Range t → Prop)
+    (h : ∀ z ∈ support ((simulateQ spec.randomOracle oa).run cache), z.2 t = none) :
+    Pr{let z ← (simulateQ spec.randomOracle
+      (do let x ← oa; let u ← query (spec := spec) t; pure (x, u))).run' cache}[p z.1 ∧ q z.2] =
+      Pr{let x ← (simulateQ spec.randomOracle oa).run' cache}[p x] *
+        Pr{let u ← $ᵗ (spec.Range t)}[q u] := by
+  simp only [simulateQ_bind, simulateQ_pure, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
+    prEvent_map, map_bind, map_pure]
+  simp only [bind_pure_comp]
+  refine prEvent_bind_and_eq_mul_of_support ((simulateQ spec.randomOracle oa).run cache)
+    (fun z => (simulateQ spec.randomOracle (query (spec := spec) t)).run z.2)
+    (fun z => p z.1) (fun _ a => q a.1) ?_
+  intro z hz
+  simp only [simulateQ_HasQuery_query, randomOracle.run_eq, h z hz, prEvent_norm]
 
 /-- Presampling one fresh answer preserves the complete returned value distribution. -/
 theorem evalDist_prepend_fresh {ι Input Output α : Type} {privateSpec : OracleSpec.{0, 0} ι}

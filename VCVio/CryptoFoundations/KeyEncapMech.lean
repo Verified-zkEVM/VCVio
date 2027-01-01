@@ -180,32 +180,17 @@ def IND_CPA_Adversary.toIND_CCA {kem : KEMScheme (OracleComp spec) K PK SK C}
     (HasQuery.toQueryImpl (spec := spec) (m := OracleComp (spec + (C →ₒ Option K))))
     (adversary.postChallenge st cStar kStar)
 
-/-- The one-stage IND-CPA game is exactly the IND-CCA game instantiated with the trivial
-CPA-to-CCA embedding (`toIND_CCA`) that never uses the decryption oracle. -/
+/-- The IND-CPA game is exactly the IND-CCA game instantiated with the trivial CPA-to-CCA
+embedding (`toIND_CCA`) that never uses the decapsulation oracle. -/
 theorem IND_CPA_Game_eq_IND_CCA_Game_toIND_CCA
     {kem : KEMScheme (OracleComp spec) K PK SK C}
     (runtime : ProbCompRuntime (OracleComp spec))
     (adversary : kem.IND_CPA_Adversary) :
     kem.IND_CPA_Game runtime adversary = kem.IND_CCA_Game runtime adversary.toIND_CCA := by
-  have h : ∀ (impl₂ : QueryImpl (C →ₒ Option K) (OracleComp spec))
-      {α : Type} (oa : OracleComp spec α),
-      simulateQ (QueryImpl.add spec.passthrough impl₂)
-        (simulateQ (HasQuery.toQueryImpl (spec := spec)
-          (m := OracleComp (spec + (C →ₒ Option K)))) oa) = oa := by
-    intro impl₂ α oa
-    rw [← QueryImpl.simulateQ_compose]
-    have : QueryImpl.add spec.passthrough impl₂ ∘ₛ
-        HasQuery.toQueryImpl (spec := spec) (m := OracleComp (spec + (C →ₒ Option K))) =
-          QueryImpl.id' spec := by
-      rw [QueryImpl.add_eq_hAdd]
-      ext t
-      simp [QueryImpl.compose]
-      simpa using
-        (QueryImpl.simulateQ_add_liftM_query_left
-          ((QueryImpl.id' spec).liftTarget (OracleComp spec)) impl₂ t)
-    rw [this, simulateQ_id']
-  simp only [IND_CPA_Game, IND_CCA_Game, IND_CPA_Adversary.toIND_CCA,
-    IND_CCA_preChallengeImpl, IND_CCA_postChallengeImpl, IND_CCA_oracleSpec, h]
+  simp only [IND_CPA_Game, IND_CCA_Game, IND_CPA_Adversary.toIND_CCA, IND_CCA_preChallengeImpl,
+    IND_CCA_postChallengeImpl, IND_CCA_oracleSpec, QueryImpl.add_eq_hAdd,
+    QueryImpl.simulateQ_add_simulateQ_toQueryImpl_left]
+  simp
 
 end IND_CCA
 

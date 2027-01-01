@@ -156,8 +156,8 @@ private lemma prEvent_add_mul_prEvent_eq_wp {α : Type} (oa : ProbComp α) (A B 
     [DecidablePred A] [DecidablePred B] (ε : ℝ≥0∞) :
     Pr{let x ← oa}[A x] + ε * Pr{let x ← oa}[B x] =
       ProgramLogic.wp oa (fun x => (if A x then 1 else 0) + ε * (if B x then 1 else 0)) := by
-  rw [ProgramLogic.wp_add, ProgramLogic.wp_mul_const, ← ProgramLogic.prEvent_eq_wp_indicator,
-    ← ProgramLogic.prEvent_eq_wp_indicator]
+  rw [ProgramLogic.prEvent_eq_wp_indicator, ProgramLogic.prEvent_eq_wp_indicator]
+  simp only [ProgramLogic.wp_add, ProgramLogic.wp_mul_const]
 
 /-- One `authRFLookup tag nonce` step at the point `t₀` itself, starting from `responses t₀ = none`
 (so it is a genuine cache miss), draws a single fresh uniform digest into `t₀`: the probability that
@@ -324,14 +324,15 @@ private lemma prEvent_authRFQueryImpl_step_core [Fintype TagId] [SampleableType 
         (fun p : TagTranscript Nonce Digest × AuthIdealState TagId Nonce Digest =>
           (if p.2.responses t₀ = some v₀ then 1 else 0) +
             maxDigestProb * (if p.2.responses t₀ = none then 1 else 0)) ≤ maxDigestProb := by
-      rw [hrun, ProgramLogic.wp_bind]
-      refine ProgramLogic.wp_le_const_of_support _ fun nonce _ => ?_
+      rw [hrun]
+      refine (ProgramLogic.wp_bind _ _ _ _).trans_le
+        (ProgramLogic.wp_le_const_of_support _ fun nonce _ => ?_)
       by_cases hk : (tag, nonce) = t₀
       · -- The tag step draws the fresh digest at `t₀` itself.
         subst hk
         simp only [hnone, ProgramLogic.wp_bind, ProgramLogic.wp_pure, QueryCache.cacheQuery_self,
           Option.some_inj, reduceCtorEq, ite_false, mul_zero, add_zero]
-        rw [← ProgramLogic.prEvent_eq_wp_indicator]
+        simp only [← ProgramLogic.prEvent_eq_wp_indicator]
         exact hmax v₀
       · -- Any other point leaves `t₀` unfilled.
         have hne : t₀ ≠ (tag, nonce) := fun h => hk h.symm
@@ -599,7 +600,7 @@ lemma authRFReaderStep_forge_le [Fintype TagId] [SampleableType Nonce] [Decidabl
   · obtain ⟨hho, hrf⟩ := authRFLookup_mapM_logs_eq (TagId := TagId) (Nonce := Nonce)
       (Digest := Digest) transcript.nonce (Finset.univ : Finset TagId).toList st mp hmp
     rw [hho, hrf, hforged, Finset.empty_union] at hne
-    obtain ⟨x, hx⟩ := Finset.nonempty_iff_ne_empty.mpr hne
+    obtain ⟨x, hx⟩ := Finset.ne_empty_iff_nonempty.mp hne
     obtain ⟨tag, htag, rfl⟩ := Finset.mem_image.mp hx
     exact ⟨tag, Finset.mem_univ tag, htag⟩
   refine le_trans (prEvent_exists_finset_le (Finset.univ : Finset TagId) lookups

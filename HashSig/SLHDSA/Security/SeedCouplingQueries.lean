@@ -65,7 +65,7 @@ theorem isDerivablePublicQuery_enc (e : core.SkSeed ≃ core.Y) (pkSeed : core.P
     (s : core.SkSeed × core.SkPrf) (x : DeriveQuery core) :
     IsDerivablePublicQuery core pkSeed (.inl (.inr ((secretEncoding core e pkSeed).enc s x))) := by
   rcases x with k | ⟨o, msg⟩
-  · exact ⟨rfl, k.2⟩
+  · exact ⟨rfl, k.property⟩
   · trivial
 
 /-! ## The secret-free scheme and its experiment -/

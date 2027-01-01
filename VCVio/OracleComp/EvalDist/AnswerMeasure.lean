@@ -138,6 +138,17 @@ class AnswerMeasure.IsUniformAt (spec : OracleSpec.{u, v} ι) [AnswerMeasure spe
   /-- The answer measure of query `t` is uniform. -/
   toMeasure_eq_uniformOn : AnswerMeasure.toMeasure t = @uniformOn (spec.Range t) ⊤ Set.univ
 
+/-- A uniform answer measure on a finite type gives each answer the inverse cardinality. -/
+theorem AnswerMeasure.IsUniformAt.toMeasure_singleton
+    [AnswerMeasure spec] (i : spec.Domain)
+    [AnswerMeasure.IsUniformAt spec i] [Fintype (spec.Range i)] (b : spec.Range i) :
+    AnswerMeasure.toMeasure (spec := spec) i {b} =
+      (Fintype.card (spec.Range i) : ℝ≥0∞)⁻¹ := by
+  let : MeasurableSpace (spec.Range i) := ⊤
+  have : Nonempty (spec.Range i) := ⟨b⟩
+  rw [AnswerMeasure.IsUniformAt.toMeasure_eq_uniformOn,
+    ProbabilityTheory.uniformOn_univ_apply_singleton]
+
 /-- A uniform specification is uniform at each query. -/
 instance UniformAnswerMeasure.isUniformAt [UniformAnswerMeasure spec] (t : spec.Domain) :
     AnswerMeasure.IsUniformAt spec t :=
@@ -184,6 +195,11 @@ theorem finite_range (t : spec.Domain) : Finite (spec.Range t) := by
   rw [AnswerMeasure.toMeasure_eq_uniformOn t] at h
   exact Set.finite_univ_iff.mp (finite_of_uniformOn_ne_zero h)
 
+/-- Each uniform answer type is countable. Use this explicitly at a countable fold. -/
+theorem countable_range (t : spec.Domain) : Countable (spec.Range t) := by
+  have := finite_range t
+  infer_instance
+
 /-- A uniform answer measure is a probability measure only on a nonempty answer type.
 
 Not an instance, for the reason given at `finite_range`. -/
@@ -196,17 +212,14 @@ theorem toMeasure_singleton_pos (t : spec.Domain) (u : spec.Range t) :
     0 < AnswerMeasure.toMeasure (spec := spec) t {u} := by
   let : MeasurableSpace (spec.Range t) := ⊤
   have := finite_range t
-  rw [AnswerMeasure.toMeasure_eq_uniformOn t]
-  refine pos_iff_ne_zero.mpr fun h => ?_
-  rw [uniformOn_eq_zero_iff Set.finite_univ] at h
-  simp at h
+  rw [AnswerMeasure.toMeasure_eq_uniformOn t, pos_iff_ne_zero, ne_eq,
+    uniformOn_eq_zero_iff Set.finite_univ]
+  simp
 
 /-- On a finite answer type, each answer has probability the inverse cardinality. -/
 theorem toMeasure_singleton (t : spec.Domain) [Fintype (spec.Range t)] (u : spec.Range t) :
-    AnswerMeasure.toMeasure (spec := spec) t {u} = (Fintype.card (spec.Range t) : ℝ≥0∞)⁻¹ := by
-  let : MeasurableSpace (spec.Range t) := ⊤
-  have := nonempty_range t
-  rw [AnswerMeasure.toMeasure_eq_uniformOn t, uniformOn_univ_apply_singleton]
+    AnswerMeasure.toMeasure (spec := spec) t {u} = (Fintype.card (spec.Range t) : ℝ≥0∞)⁻¹ :=
+  AnswerMeasure.IsUniformAt.toMeasure_singleton t u
 
 /-- A uniform answer measure, restricted to any measurable structure on the answers, is the
 uniform measure of that structure. -/
@@ -279,8 +292,8 @@ the measurable structure on the answers. -/
 theorem evalDist_liftM_query [OracleSpec.AnswerMeasure spec] (t : spec.Domain)
     {_ : MeasurableSpace (spec.Range t)} :
     𝒟[(liftM (OracleSpec.query t) : OracleComp spec (spec.Range t))] =
-      @Measure.trim _ _ ⊤ (OracleSpec.AnswerMeasure.toMeasure t) le_top := by
-  exact @PFunctor.FreeM.evalDist_lift_of_le spec.toPFunctor (fun _ ↦ ⊤) _ t _ le_top
+      @Measure.trim _ _ ⊤ (OracleSpec.AnswerMeasure.toMeasure t) le_top :=
+  @PFunctor.FreeM.evalDist_lift_of_le spec.toPFunctor (fun _ ↦ ⊤) _ t _ le_top
 
 /-- The output measure of `query t` is the answer measure of `t`. The answer measure lives on
 the discrete σ-algebra `⊤`; the lemma holds for any measurable structure on `spec.Range t` and
@@ -347,13 +360,8 @@ theorem evalDist_bind_const
     [OracleSpec.AnswerMeasure spec] {α β : Type v} [MeasurableSpace β]
     (mx : OracleComp spec α) (my : OracleComp spec β) :
     𝒟[mx >>= fun _ => my] = 𝒟[my] := by
-  induction mx using OracleComp.inductionOn with
-  | pure a => simp
-  | query_bind t next ih =>
-    let : MeasurableSpace (spec.Range t) := ⊤
-    rw [bind_assoc, evalDist_bind_of_discrete]
-    simp_rw [ih]
-    rw [Measure.bind_const, evalDist_apply_univ_eq_one, one_smul]
+  let : MeasurableSpace α := ⊤
+  rw [_root_.evalDist_bind_const, evalDist_apply_univ_eq_one, one_smul]
 
 /-- Mapping an oracle computation to the constant `b` gives the Dirac measure at `b`, since
 the computation has total mass one. The discarded result type needs no measurable-space
@@ -363,7 +371,6 @@ theorem evalDist_map_const
     [OracleSpec.AnswerMeasure spec] {α β : Type v} [MeasurableSpace β]
     (mx : OracleComp spec α) (b : β) :
     𝒟[(fun _ : α ↦ b) <$> mx] = Measure.dirac b := by
-  rw [map_eq_bind_pure_comp]
-  simp only [Function.comp_def, evalDist_bind_const, evalDist_pure]
+  simp only [map_eq_bind_pure_comp, Function.comp_def, evalDist_bind_const, evalDist_pure]
 
 end OracleComp

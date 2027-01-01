@@ -7,6 +7,7 @@ Authors: Devon Tuma
 module
 public import VCVio.OracleComp.Support
 public import VCVio.OracleComp.SimSemantics.SimulateQ
+public import VCVio.OracleComp.SimSemantics.SimulateQ.Support
 public import ToMathlib.Control.WriterT
 public import ToMathlib.Control.StateT
 public import ToMathlib.Control.WriterT.State
@@ -39,6 +40,9 @@ compose.
 
 ## Main statements
 
+* `OracleComp.mem_support_of_mem_support_simulateQ_writerT_run` (monoid logs),
+  `OracleComp.mem_support_of_mem_support_simulateQ_writerT_run_append` (append logs): the output of
+  a writer run is in the support of the original computation.
 * `OracleComp.fst_map_writerT_run_simulateQ`: if, once its log is dropped, each query of a
   handler in `WriterT ω (OracleComp spec)` is the query itself, then dropping the log of a run
   gives back the original computation.
@@ -114,6 +118,39 @@ end QueryImpl
 
 namespace OracleComp
 
+variable {ι : Type*} {spec : OracleSpec ι} {α ω : Type w}
+
+/-- If `z` is in the support of a writer run of `oa` with a monoid log, its output `z.1` is in the
+support of `oa`. The statement forgets the log and does not bound it. For a log that is appended,
+such as a `QueryLog`, use `mem_support_of_mem_support_simulateQ_writerT_run_append`. -/
+theorem mem_support_of_mem_support_simulateQ_writerT_run
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [LawfulMonadAttach n]
+    [Monoid ω] (impl : QueryImpl spec (WriterT ω n)) (oa : OracleComp spec α)
+    {z : α × ω} (hz : z ∈ support (simulateQ impl oa).run) : z.1 ∈ support oa :=
+  support_simulateQ_subset impl oa (MonadAttach.mem_support_of_run_writerT hz)
+
+/-- If `z` is in the support of a writer run of `oa` with an appended log, such as a list or a
+`QueryLog`, its output `z.1` is in the support of `oa`. For a monoid log use
+`mem_support_of_mem_support_simulateQ_writerT_run`. -/
+theorem mem_support_of_mem_support_simulateQ_writerT_run_append
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [LawfulMonadAttach n]
+    [EmptyCollection ω] [Append ω] [LawfulAppend ω]
+    (impl : QueryImpl spec (WriterT ω n)) (oa : OracleComp spec α)
+    {z : α × ω} (hz : z ∈ support (simulateQ impl oa).run) : z.1 ∈ support oa := by
+  induction oa using OracleComp.inductionOn generalizing z with
+  | pure x =>
+    rw [simulateQ_pure, WriterT.run_pure'] at hz
+    simp [← LawfulMonadAttach.eq_of_canReturn_pure hz]
+  | query_bind t k ih =>
+    rw [simulateQ_bind, simulateQ_spec_query, WriterT.run_bind'] at hz
+    obtain ⟨y, -, hy⟩ := LawfulMonadAttach.canReturn_bind_imp' hz
+    obtain ⟨y', hy', rfl⟩ := LawfulMonadAttach.canReturn_map_imp' hy
+    exact (mem_support_bind_iff _ _ _).2 ⟨y.1, mem_support_query t y.1, (ih y.1 (z := y') hy' :)⟩
+
+end OracleComp
+
+namespace OracleComp
+
 variable {ι : Type u} {spec : OracleSpec ι} {α : Type u} {ω : Type u} [Monoid ω]
 
 /-- Let `so` be a writer handler whose answer to each query `t`, once the log is dropped, is the
@@ -165,9 +202,7 @@ theorem simulateQ_WriterT_compose {ι₁ ι₂ : Type*} {spec₁ : OracleSpec ι
     simulateQ impl (simulateQ red oa).run = (simulateQ game oa).run := by
   induction oa using OracleComp.inductionOn with
   | pure x => simp
-  | query_bind t f ih =>
-    simp only [simulateQ_bind, WriterT.run_bind', simulateQ_spec_query, bridge t, simulateQ_map]
-    exact bind_congr fun p => by rw [ih p.1]
+  | query_bind t f ih => simp [bridge, ih]
 
 end OracleComp
 
@@ -186,8 +221,7 @@ theorem simulateQ_writerT_run_compose {ι₁ ι₂ : Type} {spec₁ : OracleSpec
   induction oa using OracleComp.inductionOn with
   | pure x => simp
   | query_bind t f ih =>
-    simp only [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query, bridge t, simulateQ_map]
-    exact bind_congr fun p => by rw [ih p.1]
+    simp only [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query, bridge, simulateQ_map, ih]
 
 /-- Two-stage simulation with a monoid log over a state: if a handler `red` into
 `WriterT ω (StateT σ (OracleComp spec₂))` followed by `impl` agrees with `game` on every query
@@ -203,9 +237,7 @@ theorem simulateQ_writerT_stateT_run_compose {ι₁ ι₂ : Type} {spec₁ : Ora
   | pure x => simp
   | query_bind t f ih =>
     simp only [simulateQ_bind, WriterT.run_bind, simulateQ_spec_query, StateT.run_bind,
-      StateT.run_map, bridge t, simulateQ_map]
-    exact bind_congr fun p => by rw [ih p.1.1 p.2]
-
+      StateT.run_map, bridge, simulateQ_map, ih]
 
 /-- Moving the log into the state commutes with simulation: applying `WriterT.appendToState`
 to the run of `program` with a handler in `WriterT ω (StateT σ m)` is the same as running
@@ -237,11 +269,7 @@ theorem simulateQ_flattenStateTWriterT_run (impl : QueryImpl spec (StateT σ (Wr
   induction oa using OracleComp.inductionOn generalizing s w₀ with
   | pure x => simp
   | query_bind t k ih =>
-    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run_bind, WriterT.run_bind',
-      map_bind, QueryImpl.flattenStateTWriterT_apply, StateT.run_mk, bind_map_left]
-    refine bind_congr fun z => ?_
-    rw [ih z.1.1 z.1.2 (w₀ ++ z.2)]
-    simp [Functor.map_map, LawfulAppend.append_assoc]
+    simp [QueryImpl.flattenStateTWriterT_apply, ih, LawfulAppend.append_assoc]
 
 /-- The run of a handler over `StateT σ (WriterT ω m)` from the empty log, read off the run of its
 flattened handler. -/

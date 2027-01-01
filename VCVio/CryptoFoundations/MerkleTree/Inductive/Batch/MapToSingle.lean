@@ -37,31 +37,11 @@ theorem selectedValueAt_selectedValues_toLeafData {s : Skeleton}
       tree.get idx.toNodeIndex := by
   induction idx with
   | ofLeaf =>
-      cases tree with
-      | leaf value =>
-          cases selector with
-          | leaf selected =>
-              cases selected with
-              | false => simp at hidx
-              | true => rfl
-  | ofLeft idx ih =>
-      cases tree with
-      | internal root left right =>
-          cases selector with
-          | internal leftSelector rightSelector =>
-              change selectedValueAt
-                (selectedValues left.toLeafData leftSelector) idx _ =
-                  left.get idx.toNodeIndex
-              convert ih left leftSelector (by simpa using hidx) using 1
-  | ofRight idx ih =>
-      cases tree with
-      | internal root left right =>
-          cases selector with
-          | internal leftSelector rightSelector =>
-              change selectedValueAt
-                (selectedValues right.toLeafData rightSelector) idx _ =
-                  right.get idx.toNodeIndex
-              convert ih right rightSelector (by simpa using hidx) using 1
+      cases tree
+      obtain ⟨_ | _⟩ := selector
+      · simp at hidx
+      · rfl
+  | ofLeft idx ih | ofRight idx ih => cases tree; cases selector; exact ih _ _ _
 
 /-- Reading a selected value commutes with pointwise mapping. -/
 @[simp]
@@ -69,25 +49,9 @@ theorem selectedValueAt_map (f : α → β) {s : Skeleton} {sel : LeafData Bool 
     (values : SelectedValues α sel) (idx : SkeletonLeafIndex s)
     (hidx : sel.get idx = true) :
     selectedValueAt (values.map f) idx hidx = f (selectedValueAt values idx hidx) := by
-  induction idx with
-  | ofLeaf =>
-      cases sel with
-      | leaf b =>
-          cases b with
-          | true => rfl
-          | false => exact (by simp at hidx)
-  | ofLeft idx ih =>
-      cases sel with
-      | internal l r =>
-          change selectedValueAt (SelectedValues.map f values.1) idx _ =
-            f (selectedValueAt values.1 idx _)
-          convert ih values.1 (by simpa using hidx) using 1
-  | ofRight idx ih =>
-      cases sel with
-      | internal l r =>
-          change selectedValueAt (SelectedValues.map f values.2) idx _ =
-            f (selectedValueAt values.2 idx _)
-          convert ih values.2 (by simpa using hidx) using 1
+  fun_induction selectedValueAt with
+  | case1 => rfl
+  | case2 | case3 => simpa [selectedValueAt]
 
 /-- Expanding a mapped pruned proof at a selected leaf is the pointwise map of the original
 single authentication path, provided the value map preserves the binary hash operation. -/
@@ -98,43 +62,9 @@ theorem batchToSingleProof_map
     (proof : BatchProof α sel) (idx : SkeletonLeafIndex s) (hidx : sel.get idx = true) :
     batchToSingleProof hashβ (values.map f) (proof.map f) idx hidx =
       (batchToSingleProof hashα values proof idx hidx).map f := by
-  induction proof with
-  | leaf =>
-      cases idx
-      rfl
-  | internalBoth pl pr ihl ihr =>
-      cases idx with
-      | ofLeft idx =>
-          simp only [SelectedValues.map, BatchProof.map, batchToSingleProof,
-            List.Vector.map_cons]
-          apply congrArg₂ List.Vector.cons
-          · exact getPutativeBatchRootWithHash_map f hashα hashβ hhash values.2 pr
-          · convert ihl values.1 idx (by simpa using hidx) using 1
-      | ofRight idx =>
-          simp only [SelectedValues.map, BatchProof.map, batchToSingleProof,
-            List.Vector.map_cons]
-          apply congrArg₂ List.Vector.cons
-          · exact getPutativeBatchRootWithHash_map f hashα hashβ hhash values.1 pl
-          · convert ihr values.2 idx (by simpa using hidx) using 1
-  | pruneRight hr rightRoot pl ih =>
-      cases idx with
-      | ofLeft idx =>
-          simp only [SelectedValues.map, BatchProof.map, batchToSingleProof,
-            List.Vector.map_cons]
-          apply congrArg₂ List.Vector.cons
-          · rfl
-          · convert ih values.1 idx (by simpa using hidx) using 1
-      | ofRight idx =>
-          exact absurd (LeafData.anySelected_of_get idx (by simpa using hidx)) (by simp [hr])
-  | pruneLeft hl leftRoot pr ih =>
-      cases idx with
-      | ofRight idx =>
-          simp only [SelectedValues.map, BatchProof.map, batchToSingleProof,
-            List.Vector.map_cons]
-          apply congrArg₂ List.Vector.cons
-          · rfl
-          · convert ih values.2 idx (by simpa using hidx) using 1
-      | ofLeft idx =>
-          exact absurd (LeafData.anySelected_of_get idx (by simpa using hidx)) (by simp [hl])
+  have hroot := @getPutativeBatchRootWithHash_map _ _ f hashα hashβ hhash
+  fun_induction batchToSingleProof with
+  | case1 => rfl
+  | _ => simp only [List.Vector.map_cons, ← hroot]; exact congrArg _ ‹_›
 
 end InductiveMerkleTree

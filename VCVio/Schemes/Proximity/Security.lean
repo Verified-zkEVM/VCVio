@@ -37,22 +37,6 @@ end Proximity.AGM
 
 namespace Proximity
 
-/-- The joint scalar-table execution: the secret key, a uniform table on the cover, and the
-adversary's run against the tables. -/
-private noncomputable def tableRun {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
-    [Field F] [SampleableType F] [DecidableEq Slot]
-    [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-    [AddCommGroup Gₜ] [Module F Gₜ]
-    {e : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ} {g₁ : G₁} {g₂ : G₂}
-    (A : AlgebraicAdversary F Slot G₁ G₂ dimension e g₁ g₂)
-    (S : Finset (Index Slot dimension)) :
-    ProbComp (F × (S → F) × AGM.Trace F Slot G₁ G₂ dimension) := do
-  let κ ← ($ᵗ F : ProbComp F)
-  let ρ ← $ᵗ (S → F)
-  let z ← weightedFixedRun (fun i => extendTable S 0 ρ i • g₁)
-    (fun m => weightedValue (extendTable S 0 ρ) (terms m) • (κ • g₁)) (A.rawMain (κ • g₂))
-  return (κ, ρ, z)
-
 /-- In the joint scalar-table execution, fresh verifying forgeries outside the affine-collision
 event are bounded by the two named (1,1)-DLog reductions and one field-sized term. -/
 private theorem prEvent_fresh_verify_le {F Slot G₁ G₂ Gₜ : Type} {dimension : ℕ}
@@ -201,18 +185,10 @@ theorem unforgeableAdvantage_le_of_algebraic {F Slot G₁ G₂ Gₜ : Type} {dim
     ⟨smul_left_injective F fun h0 => he (by simp [h0]), hg₁⟩
   obtain ⟨S, hS⟩ := AGM.exists_base_cover A
   rw [AGM.unforgeableAdvantage_eq_table A hbij S hS]
-  have h := prEvent_mono_of_support (tableRun A S)
-    (fun w => w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
-      Admissible w.2.2.1.value.data (weightedSignedMessages w.2.2.2) ∧
-      e (AGM.forgery w.2.2.1).2 g₂ =
-        e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂))
-    (fun w => w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
-      e (AGM.forgery w.2.2.1).2 g₂ =
-        e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂) ∧
-      ¬ AGM.FreshAffineCollision w.2.2.1 w.2.2.2)
-    (fun w _ h => ⟨h.1, h.2.2, AGM.not_freshAffineCollision_of_admissible w.2.2.1 w.2.2.2 h.2.1⟩)
-  simp only [tableRun, prEvent_norm] at h
-  exact h.trans (prEvent_fresh_verify_le A he S hS)
+  refine le_trans ?_ (prEvent_fresh_verify_le A he S hS)
+  exact prEvent_bind_mono_of_support _ _ _ fun κ _ => prEvent_bind_mono_of_support _ _ _ fun ρ _ =>
+    prEvent_mono _ _ _ fun z h =>
+      ⟨h.1, h.2.2, AGM.not_freshAffineCollision_of_admissible z.1 z.2 h.2.1⟩
 
 /-- The plain EUF-CMA game, where a slot may be signed many times: the bound adds the probability
 of a fresh affine collision, a forgery that is the represented affine combination of signed
@@ -237,26 +213,18 @@ theorem signatureAlg_unforgeableAdvantage_le_add_affineCollision
   obtain ⟨S, hS⟩ := AGM.exists_base_cover A
   rw [AGM.signatureAlg_unforgeableAdvantage_eq_table A hbij S hS, affineCollisionExperiment,
     AGM.eventExperiment_eq_table _ A hbij S hS]
-  have h₁ := prEvent_mono_of_support (tableRun A S)
+  have h := prEvent_le_prEvent_add_prEvent_and_not (do
+      let κ ← ($ᵗ F : ProbComp F)
+      let ρ ← $ᵗ (S → F)
+      let z ← AGM.view A (extendTable S 0 ρ) κ
+      return (κ, ρ, z))
     (fun w => w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
       e (AGM.forgery w.2.2.1).2 g₂ =
         e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂))
-    (fun w => (w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
-      e (AGM.forgery w.2.2.1).2 g₂ =
-        e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂) ∧
-      ¬ AGM.FreshAffineCollision w.2.2.1 w.2.2.2) ∨ AGM.FreshAffineCollision w.2.2.1 w.2.2.2)
-    (fun w _ h => by
-      by_cases hc : AGM.FreshAffineCollision w.2.2.1 w.2.2.2
-      · exact Or.inr hc
-      · exact Or.inl ⟨h.1, h.2, hc⟩)
-  have h₂ := prEvent_or_le (tableRun A S)
-    (fun w => w.2.2.1.value.data ∉ weightedSignedMessages w.2.2.2 ∧
-      e (AGM.forgery w.2.2.1).2 g₂ =
-        e (weightedValue (extendTable S 0 w.2.1) (terms w.2.2.1.value.data) • g₁) (w.1 • g₂) ∧
-      ¬ AGM.FreshAffineCollision w.2.2.1 w.2.2.2)
     (fun w => AGM.FreshAffineCollision w.2.2.1 w.2.2.2)
-  simp only [tableRun, prEvent_norm] at h₁ h₂
-  exact h₁.trans (h₂.trans (add_le_add (prEvent_fresh_verify_le A he S hS) le_rfl))
+  simp only [AGM.view, prEvent_norm, and_assoc] at h
+  rw [add_comm]
+  exact h.trans (add_le_add le_rfl (prEvent_fresh_verify_le A he S hS))
 
 /-- The same bound with the collision term restricted to runs within explicit hash and signing
 budgets; under `A.QueryBound qh qs` the restriction does not change the term
@@ -300,11 +268,7 @@ theorem signatureAlg_unforgeableAdvantage_le_add_freshCollision
   obtain ⟨S, hS⟩ := AGM.exists_base_cover A
   rw [affineCollisionExperiment, freshCollisionExperiment,
     AGM.eventExperiment_eq_table _ A hbij S hS, AGM.eventExperiment_eq_table _ A hbij S hS]
-  have h := prEvent_mono_of_support (tableRun A S)
-    (fun w => AGM.FreshAffineCollision w.2.2.1 w.2.2.2)
-    (fun w => AGM.FreshCollision w.2.2.1 w.2.2.2)
-    (fun _ _ h => AGM.FreshAffineCollision.freshCollision h)
-  simp only [tableRun, prEvent_norm] at h
-  exact h
+  exact prEvent_bind_mono_of_support _ _ _ fun κ _ => prEvent_bind_mono_of_support _ _ _ fun ρ _ =>
+    prEvent_mono _ _ _ fun z => AGM.FreshAffineCollision.freshCollision
 
 end Proximity

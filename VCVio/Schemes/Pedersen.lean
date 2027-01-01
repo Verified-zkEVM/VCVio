@@ -59,24 +59,17 @@ variable {g : G}
 
 theorem correct [SampleableType F] [DecidableEq G] :
     (pedersenCommit (F := F) g).PerfectlyCorrect := by
-  intro pp _hpp m cd hmem
-  have hmem' : cd ∈ support (do
-      let d ← ($ᵗ F); pure ((d : F) • g + m • pp, d)) := hmem
-  simp only [support_bind, support_pure, Set.mem_iUnion,
-             Set.mem_singleton_iff] at hmem'
-  obtain ⟨d', -, rfl, rfl⟩ := hmem'
-  change decide ((d' : F) • g + m • pp = d' • g + m • pp) = true
-  simp
+  intro pp _ m cd h
+  simp only [pedersenCommit, support_bind, support_pure, Set.mem_iUnion,
+    Set.mem_singleton_iff] at h
+  obtain ⟨d, _, rfl⟩ := h
+  simp [pedersenCommit]
 
 /-! ## Perfect hiding -/
 
 private lemma commit_fst_bijective (hg : Function.Bijective (· • g : F → G))
-    (pp : G) (m : F) : Function.Bijective (fun d : F => d • g + m • pp) := by
-  change Function.Bijective ((· + m • pp) ∘ (· • g : F → G))
-  exact Function.Bijective.comp
-    ⟨fun a b h => add_right_cancel h,
-     fun y => ⟨y - m • pp, sub_add_cancel y (m • pp)⟩⟩
-    hg
+    (pp : G) (m : F) : Function.Bijective (fun d : F => d • g + m • pp) :=
+  (Equiv.addRight (m • pp)).bijective.comp hg
 
 /-- Rewrite the commitment distribution as a mapped uniform sample. -/
 private lemma commit_fst_eq_map [SampleableType F] [DecidableEq G] (pp : G) (m : F) :
@@ -96,8 +89,6 @@ theorem perfectlyHiding [SampleableType F] [SampleableType G] [DecidableEq G]
   let : MeasurableSpace F := ⊤
   let : MeasurableSpace G := ⊤
   have : Finite G := Finite.of_surjective _ hg.2
-  have : Nonempty F := ⟨0⟩
-  have : Nonempty G := ⟨0⟩
   have huniform (m : F) (pp : G) :
       𝒟[(fun d : F => d • g + m • pp) <$> ($ᵗ F)] = 𝒟[$ᵗ G] := by
     simpa only [map_eq_bind_pure_comp, Function.comp_def, bind_pure] using
@@ -126,35 +117,10 @@ private lemma extractedLog_eq_dlog (hg : Function.Bijective (· • g : F → G)
     (h₁ : d₁ • g + m₁ • (x • g) = c)
     (h₂ : d₂ • g + m₂ • (x • g) = c) :
     (d₁ - d₂) / (m₂ - m₁) = x := by
-  have hmul : d₁ - d₂ = (m₂ - m₁) * x := by
-    have hcoeff : d₁ + m₁ * x = d₂ + m₂ * x := by
-      apply hg.1
-      calc
-        (d₁ + m₁ * x) • g = d₁ • g + m₁ • (x • g) := by rw [add_smul, mul_smul]
-        _ = c := h₁
-        _ = d₂ • g + m₂ • (x • g) := h₂.symm
-        _ = (d₂ + m₂ * x) • g := by rw [add_smul, mul_smul]
-    have hcoeff' := congrArg (fun t : F => t - d₂ - m₁ * x) hcoeff
-    ring_nf at hcoeff' ⊢
-    exact hcoeff'
-  have hneq : m₂ - m₁ ≠ 0 := sub_ne_zero.mpr hm.symm
-  calc
-    (d₁ - d₂) / (m₂ - m₁)
-        = ((m₂ - m₁) * x) / (m₂ - m₁) := by rw [hmul]
-    _ = x := by
-      field_simp [hneq]
-
-private lemma bindingWin_implies_dlogWin [DecidableEq F] [DecidableEq G]
-    (hg : Function.Bijective (· • g : F → G))
-    {x m₁ d₁ m₂ d₂ : F} {c : G}
-    (hwin : m₁ ≠ m₂ ∧ d₁ • g + m₁ • (x • g) = c ∧ d₂ • g + m₂ • (x • g) = c) :
-    (if decide (m₁ ≠ m₂ ∧ d₁ • g + m₁ • (x • g) = c ∧ d₂ • g + m₂ • (x • g) = c) then
-      (d₁ - d₂) / (m₂ - m₁)
-    else 0) = x := by
-  rcases hwin with ⟨hm, h₁, h₂⟩
-  have hdec : decide (m₁ ≠ m₂ ∧ d₁ • g + m₁ • (x • g) = c ∧ d₂ • g + m₂ • (x • g) = c) = true := by
-    simp [hm, h₁, h₂]
-  simp [hdec, extractedLog_eq_dlog hg hm h₁ h₂]
+  have hcoeff : d₁ + m₁ * x = d₂ + m₂ * x :=
+    hg.1 (by simpa only [add_smul, mul_smul] using h₁.trans h₂.symm)
+  rw [div_eq_iff (sub_ne_zero.mpr hm.symm)]
+  linear_combination hcoeff
 
 /-- Computational binding: a successful Pedersen binding adversary yields a
 successful DLog solver. Specifically, `Pr[binding wins] ≤ Pr[DLog wins]`. -/
@@ -163,34 +129,12 @@ theorem binding_le_dlog [DecidableEq F] [SampleableType F] [DecidableEq G]
     (binder : BindingAdversary G F G F) :
     𝒟[(pedersenCommit g).bindingExperiment binder] {true} ≤
     𝒟[dlogExperiment g (dlogReduction binder)] {true} := by
-  let base : ProbComp (F × (G × F × F × F × F)) := do
-    let x ← $ᵗ F
-    let out ← binder (x • g)
-    return (x, out)
-  let bindingWin : F × (G × F × F × F × F) → Prop := fun
-    | (x, (c, m₁, d₁, m₂, d₂)) =>
-        m₁ ≠ m₂ ∧ d₁ • g + m₁ • (x • g) = c ∧ d₂ • g + m₂ • (x • g) = c
-  let dlogWin : F × (G × F × F × F × F) → Prop := fun
-    | (x, (c, m₁, d₁, m₂, d₂)) =>
-        (if decide (m₁ ≠ m₂ ∧ d₁ • g + m₁ • (x • g) = c ∧ d₂ • g + m₂ • (x • g) = c) then
-          (d₁ - d₂) / (m₂ - m₁)
-        else 0) = x
-  have hbinding :
-      𝒟[(pedersenCommit g).bindingExperiment binder] {true} = Pr{let z ← base}[bindingWin z] := by
-    rw [show (pedersenCommit g).bindingExperiment binder =
-        (fun z => decide (bindingWin z)) <$> base by
-      simp [CommitmentScheme.bindingExperiment, pedersenCommit, base, bindingWin, Bool.and_assoc],
-      ← prEvent_eq_evalDist_singleton _ true, prEvent_map]
-    simp only [decide_eq_true_eq]
-  have hdlog :
-      𝒟[dlogExperiment g (dlogReduction binder)] {true} = Pr{let z ← base}[dlogWin z] := by
-    rw [show dlogExperiment g (dlogReduction binder) = (fun z => decide (dlogWin z)) <$> base by
-      simp [DiffieHellman.dlogExperiment, dlogReduction, base, dlogWin],
-      ← prEvent_eq_evalDist_singleton _ true, prEvent_map]
-    simp only [decide_eq_true_eq]
-  rw [hbinding, hdlog]
-  exact prEvent_mono _ _ _ fun z hwin => by
-    rcases z with ⟨x, ⟨c, m₁, d₁, m₂, d₂⟩⟩
-    simpa [bindingWin, dlogWin] using bindingWin_implies_dlogWin (g := g) hg hwin
+  rw [← prEvent_eq_evalDist_singleton, ← prEvent_eq_evalDist_singleton]
+  simp only [CommitmentScheme.bindingExperiment, pedersenCommit, dlogExperiment, dlogReduction,
+    prEvent_norm]
+  refine prEvent_bind_mono_of_support _ _ _ fun x _ => prEvent_mono _ _ _ ?_
+  rintro ⟨c, m₁, d₁, m₂, d₂⟩ hwin
+  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc] at hwin ⊢
+  rw [ite_eq_left hwin, extractedLog_eq_dlog hg hwin.1 hwin.2.1 hwin.2.2]
 
 end pedersenCommit

@@ -17,7 +17,8 @@ For ML-DSA-65 and ML-DSA-87, the challenge bound `‖SampleInBall(c̃)‖₁ ≤
 product strictly smaller than `γ₂` for every challenge.
 
 The abstract primitive interface takes the challenge's `ℓ₁` bound as a premise. The concrete
-sampler satisfies this premise by `MLDSA.Concrete.sampleInBall_l1Norm` in `Extern.MLDSA.Sampling`.
+sampler satisfies this premise over any SHAKE backend, by
+`MLDSA.Concrete.Shake.sampleInBall_l1Norm`.
 -/
 
 public section

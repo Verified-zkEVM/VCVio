@@ -14,6 +14,11 @@ structure AsymmEncAlg (m : Type → Type u) [Monad m] (M PK SK C : Type) where
   decrypt : (sk : SK) → (c : C) → m (Option M)
 ```
 
+`TTransform.OW_PCVA_Advantage_le` is the security of the T transform of Fujisaki and Okamoto in the
+random oracle model (HHK17, Theorem 3.1). It bounds the OW-PCVA advantage by the OW-CPA advantage of
+the named reduction `TTransform.owCpaReduction`, the correctness error `deltaCorrect` and the spread
+`gammaSpread`.
+
 ### Symmetric encryption (`SymmEncAlg`)
 
 ```lean
@@ -56,6 +61,19 @@ them before and after the honest key, and a win also requires at most one signin
 period. It takes the scheme's key derivation as an argument. From empty history that condition is
 the single-signer guard `SyncSignatureAlg.AllEpochsFresh` on the request trace
 (`allEpochsFresh_emptyHistory_iff_onePerPeriod`). Synchronized Pointcheval–Sanders (`VCVio/Schemes/SynchronizedPS/`) instantiates it.
+
+### Keyed functions and shared oracles
+
+Use `PRFScheme` for a deterministic function of the secret key and input. The ideal handler
+caches the answer to a repeated input. `PRFScheme.Ambient` also publishes the public part of
+key generation. Its evaluator and adversary see the same sampled table. The ideal candidate
+keeps its own cache. Supply the distribution on tables explicitly.
+
+When both a construction and a primitive are public, use
+[`Indifferentiability.real` and `ideal`](../../VCVio/CryptoFoundations/Indifferentiability.lean).
+The simulator's state persists across requests. Price the simulator's internal calls on the
+ideal side and the construction's on the real side. Pick one runtime for each remaining
+interface, such as `ProbCompRuntime.rom`.
 
 ### Commitment schemes (`CommitmentScheme`)
 
@@ -150,6 +168,20 @@ Fiat-Shamir with Aborts transform.
 - `SymmEncAlg`, `AsymmEncAlg`, `SignatureAlg`, `ChallengeVerifyProtocol` and `SigmaProtocol` are
   plain structures over an abstract monad `m`, taken as their first argument.
 - Instantiate them with `ProbComp`, `OracleComp spec`, `OptionT (OracleComp spec)`, or another monad at the security surface that needs those effects.
+- For signatures, check the type of the experiment before choosing a monad. The ordinary transcript
+  takes `SignatureAlg (OracleComp spec)`. An algorithm in `OptionT (OracleComp spec)` needs
+  an explicit interpretation of failure before it can enter this game.
+- To let the client continue after rejection, use `SigningView` with an `Option` reply.
+  A missing reply, aborting the computation, and returning a fallback signature produce
+  different experiments. State which requests count for freshness and for the budget.
+- For private evolving signing state see `SignatureAlg.statefulTranscriptExperiment`, built on
+  `SignatureAlg.runWithStatefulSigner`, which also returns the final state for a later phase.
+  `statefulTranscriptExperiment_const` recovers ordinary signing. Apply the ordinary or strong
+  win predicate to the transcript. Both use the log of replies.
+  Use `isChargeBound_runWithStatefulSigner` with `Sum.elim c price` to charge the client's
+  ambient requests at `c` and each signing request at `price msg`. Prove the price covers
+  signing from every state. The transcript theorem `isChargeBound_statefulTranscriptExperiment`
+  adds the key generation and verification budgets.
 - Probability and failure semantics are supplied by the surrounding experiment or semantic class, not by parent classes on the algorithm structure.
 
 ### Instantiation pattern
@@ -229,6 +261,13 @@ so programs the oracle at the cached points. `romImpl` is reducibly
 `unifFwdImpl hashSpec + hashSpec.randomOracle`, so the `roSim` lemmas, stated for
 `unifFwdImpl hashSpec + ro` with a general hash handler `ro`, apply to it.
 
+A computation `oa : OracleComp hashSpec α` that uses only the hash oracle can also run against
+`hashSpec.cachingOracle` under uniform answer measures, as in games written with
+`OracleSpec.withCacheOverlay`. `OracleSpec.simulateQ_romImpl_liftComp_run_evalDistEq` shows that
+lifting `oa` into `unifSpec + hashSpec` and running it under `romImpl` gives the same joint law of
+output and final cache, from any initial cache. `ProbCompRuntime.rom_evalDist_liftComp` restates
+this for the runtime, so a bound proved for the cache overlay holds in `ProbCompRuntime.rom`.
+
 ### KEM–DEM hybrid composition
 
 `VCVio.Schemes.KEMDEM.Measure` defines the preparation, encapsulation, and final
@@ -270,6 +309,26 @@ hypotheses. `IND_CPA_OneTime_Advantage_le_oneTimeRealOrRandomAdvantage_add` boun
 left-or-right advantage by the sum of two real-or-random advantages and takes the runtime
 coherence hypotheses of the KEM–DEM adapter.
 
+### Independent PRF instances
+
+Import `VCVio.CryptoFoundations.PRF.MultiKey` for a reader that queries pairs of names and
+inputs. The handler `PRFScheme.firstUseImpl` draws a key when the reader first uses a name and
+keeps it for later calls. `firstUseReal` runs it from the empty state, and `firstUseAdvantage`
+compares that run with `prfIdealExperiment`. All three unfold, so a game of your own can be
+rewritten into them. Names and inputs can range over infinite types. Use `UsesNames A n` for a cap
+on distinct names at every prefix. It follows from a public-call budget by
+`usesNames_of_isQueryBoundP`, or from a finite set of permitted names by `usesNames_of_set`.
+
+`firstUse_advantage_le_sum` uses one `firstUseStep` per position in order of first use.
+For example, the sequence of names 7, 4, 7 uses two positions and makes three calls. Step zero
+forwards both calls to name 7. `firstUseStep_bound` preserves the original candidate-call cap.
+`firstUse_advantage_le_mul` takes a common bound on these particular reductions.
+Check their running time separately before making an asymptotic claim.
+
+For a finite family, `PRFScheme.multiKey` draws every key in advance. `prfAdvantage_multiKey`
+says that its advantage equals `firstUseAdvantage`, so rewrite with it and apply the bounds above.
+The loss is then the number of names used, or the size of the family through `usesNames_card`.
+
 ### Forking bounds and measure semantics
 
 `VCVio/CryptoFoundations/SeededFork.lean` and `ReplayFork.lean` prove the
@@ -279,6 +338,16 @@ seeded and context-fork success bounds as `Pr{…}` bounds on the
 replay bound to the managed random-oracle trace, with the measure instances of
 `wrappedSpec` taken as hypotheses so each caller fixes its own discrete answer
 spaces.
+
+[Logged extraction](../../VCVio/CryptoFoundations/FiatShamir/Sigma/LoggedExtraction.lean)
+uses two records for different purposes. The managed oracle's miss log determines
+the selected occurrence. Each leaf retains that index, the target, the response and
+the target's live cache entry. The outer query log supplies every pre-cut answer
+when the prover runs again. `loggedFork_extractionView_success` gives the common
+target and two verified responses to distinct challenges. The projected extractor
+agrees as a program with `knowledgeExtractor`. The same lower bound and the
+`2 * (Q + 1)` bound on fresh challenges follow. This counts oracle calls and
+makes no running-time or memory claim. See [replay](forking.md#what-a-replay-must-retain).
 
 The stateful Fiat–Shamir chain in `FiatShamir/Sigma/Stateful/Chain.lean` classifies each
 logged handler step with the private `ForkStateStep` relation before proving invariants.
@@ -496,22 +565,19 @@ The tight and polynomial-loss reductions have cost-aware forms,
 (`Asymptotics/ReductionCost.lean`). They take a `ReductionWithCost`, whose cost transform must
 map the source efficiency class into the target one (`CostClassMap`).
 
-## Cost Model
+## Query charges
 
-Defined in `VCVio/OracleComp/QueryTracking/CostModel.lean`. Uses `AddWriterT ω` for
-additive cost accumulation through `simulateQ`.
-
-```lean
-structure CostModel (spec : OracleSpec ι) (ω : Type) [AddCommMonoid ω] where
-  queryCost : spec.Domain → ω
-```
+Pass `c : spec.Domain → ω` to the structural budget and the instrumented run.
+See [query tracking](query-tracking.md) for simulation rules and the progress assumption
+needed to turn a completed-path bound into a prefix bound.
 
 | Definition | Purpose |
 |------------|---------|
-| `costDist oa cm` | Joint distribution `(output, totalCost)` |
-| `expectedCost oa cm val` | `E[val(cost)]` via `wp` |
-| `WorstCaseCostBound oa cm bound` | All paths have cost `≤ bound` |
-| `ExpectedCostBound oa cm val bound` | Expected valued cost `≤ bound` |
+| `oa.IsChargeBound c B` | Every prefix costs at most `B` |
+| `WorstCaseCostBound oa c B` | Every completed path costs at most `B` |
+| `costDist oa c` | Joint program returning the output and accumulated charge |
+| `expectedCost oa c val` | Expected value of the charge |
+| `ExpectedCostBound oa c val B` | Expected value is at most `B` |
 
 Key results: `fst_map_costDist` (instrumentation is transparent),
 `prEvent_costDist_gt_le_expectedCost_div` (Markov's inequality).

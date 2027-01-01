@@ -102,7 +102,8 @@ interpretation.
 | Lemma | Use |
 |-------|-----|
 | `bind_eq_pure_iff` | `oa >>= ob = pure y ↔ ∃ x, oa = pure x ∧ ob x = pure y` |
-| `pure_ne_query` | `pure x ≠ query t >>= f` |
+| `pure_ne_query`, `query_ne_pure` | `pure u ≠ query t` and `query t ≠ pure u` |
+| `pure_ne_liftM`, `liftM_ne_pure` | `pure x ≠ liftM q` and `liftM q ≠ pure x` for a single query `q` |
 
 ### `query` resolution: `HasQuery.query` (monadic) vs `spec.query` (primitive)
 
@@ -385,8 +386,10 @@ structural and observation theory applies without duplicating wrapper-specific p
 | `withTraceBefore` (response-independent monoid trace) | `QueryTracking/Tracing/Core.lean` | `preInsert` |
 | `withTrace` (response-dependent monoid trace) | `QueryTracking/Tracing/Core.lean` | `postInsert` |
 | `withTraceAppendBefore` / `withTraceAppend` (`Append`-flavoured) | `QueryTracking/Tracing/Core.lean` | `preInsert` / `postInsert` |
-| `withCost`, `withCounting` | `QueryTracking/CountingOracle/Core.lean` | `withTraceBefore` |
-| `withAddCost`, `withUnitCost` | `QueryTracking/WriterCost.lean` | `withCost` |
+| `withCost` | `QueryTracking/CountingOracle/Core.lean` | `withTraceBefore` |
+| `withAddCost` | `QueryTracking/CountingOracle/Core.lean` | `withCost` |
+| `withCounting` | `QueryTracking/CountingOracle/Core.lean` | `withAddCost` with a unit vector |
+| `withUnitCost` | `QueryTracking/WriterCost.lean` | `withAddCost` with a constant one |
 | `withLogging` | `QueryTracking/LoggingOracle/Core.lean` | `withTraceAppend` |
 | `appendInputLog` (StateT input log) | `QueryTracking/LoggingOracle/Core.lean` | `preInsert` |
 

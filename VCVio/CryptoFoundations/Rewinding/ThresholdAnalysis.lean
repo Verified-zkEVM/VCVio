@@ -56,29 +56,15 @@ theorem runFinder_thresholdFinderWithPools_succ (n : ℕ) (C : Fin (n + 1) → T
               runFinder (thresholdFinderWithPools n (fun i => C i.succ)
                 (fun i => k i.succ) (fun i => pools i.succ)) (fun q => f (Fin.cons c q))))
           (k 0) (pools 0)).run 0 := by
-  rw [runFinder, simulateQ_counted_thresholdFinderWithPools, thresholdProgram]
-  have hchild : (fun c => do
-      let t ← thresholdProgram (fun j => StateT.lift (ProbComp.uniformFin j)) n
-        (fun i => C i.succ) (fun i => k i.succ) (fun i => pools i.succ)
-        (fun q => counted f (Fin.cons c q))
-      pure (t.map (fun t => (c, t)))) =
-      chargedChild (fun c =>
-        (fun z => (z.1.map (fun t => (c, t)), z.2)) <$>
-          runFinder (thresholdFinderWithPools n (fun i => C i.succ)
-            (fun i => k i.succ) (fun i => pools i.succ)) (fun q => f (Fin.cons c q))) := by
-    funext c
-    apply StateT.ext
-    intro count
-    change ((do
-      let t ← thresholdProgram (fun j => StateT.lift (ProbComp.uniformFin j)) n
-        (fun i => C i.succ) (fun i => k i.succ) (fun i => pools i.succ)
-        (counted (fun q => f (Fin.cons c q)))
-      pure (t.map (fun t => (c, t)))) : StateT ℕ ProbComp _).run count = _
-    rw [StateT.run_bind, thresholdProgram_counted_run]
-    simp only [chargedChild, StateT.run_mk, StateT.run_pure,
-      bind_pure_comp, Functor.map_map]
-  rw [hchild]
-  simp only [bind_pure_comp, StateT.run_map]
+  rw [runFinder, simulateQ_counted_thresholdFinderWithPools, thresholdProgram, bind_pure_comp,
+    StateT.run_map]
+  congr 3
+  funext c
+  refine StateT.ext fun count => ?_
+  rw [StateT.run_bind]
+  refine (congrArg (· >>= _) (thresholdProgram_counted_run n (fun i => C i.succ)
+    (fun i => k i.succ) (fun i => pools i.succ) (fun q => f (Fin.cons c q)) count)).trans ?_
+  simp [chargedChild]
 
 /-- Successful stateful threshold attempts return exactly the requested number of children. -/
 theorem length_thresholdChildren_run {C W : Type}
@@ -87,37 +73,34 @@ theorem length_thresholdChildren_run {C W : Type}
     (hz : z ∈ support
       ((thresholdChildren (fun j => StateT.lift (sample j)) child k pool).run count))
     (ws : List W) (hws : z.1 = some ws) : ws.length = k := by
-  cases k with
-  | zero =>
-    simp only [thresholdChildren, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst z
-    simpa using hws.symm
-  | succ r =>
-    cases pool with
-    | nil =>
-      simp only [thresholdChildren, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-      subst z
-      simp at hws
-    | cons c cs =>
-      simp only [thresholdChildren, StateT.run_bind, StateT.run_lift,
-        mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hz
-      obtain ⟨i, _, v, _, hz⟩ := hz
-      cases hv : v.1 with
-      | none =>
-        simp only [hv, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-        subst z
-        simp at hws
-      | some w =>
-        simp only [hv, StateT.run_bind, StateT.run_pure, mem_support_bind_iff,
-          support_pure, Set.mem_singleton_iff] at hz
-        obtain ⟨tail, _, hz⟩ := hz
-        subst z
-        split at hws
-        next h =>
-          simp only [Option.some.injEq] at hws
-          subst ws
-          simpa using h
-        next h => simp at hws
+  rcases k with _ | r
+  · simp_all [thresholdChildren]
+  rcases pool with _ | ⟨c, cs⟩
+  · simp_all [thresholdChildren]
+  simp only [thresholdChildren, StateT.run_bind, StateT.run_lift, mem_support_bind_iff] at hz
+  obtain ⟨i, -, ⟨_ | w, s⟩, -, hz⟩ := hz
+  · simp_all
+  · simp only [StateT.run_bind, StateT.run_pure, mem_support_bind_iff, support_pure,
+      Set.mem_singleton_iff] at hz
+    obtain ⟨tail, -, rfl⟩ := hz
+    grind
+
+/-- Assembly succeeds precisely when the list has the required length. -/
+@[simp, grind =]
+theorem isSome_assembleChildren {n : ℕ} {C : Fin (n + 1) → Type} {k : Fin (n + 1) → ℕ}
+    (ws : List (C 0 × VecTree (fun i : Fin n => C i.succ) (fun i => k i.succ))) :
+    (assembleChildren (C := C) (k := k) ws).isSome ↔ ws.length = k 0 := by
+  unfold assembleChildren
+  split <;> simp_all
+
+/-- A successful attempt of the required length survives assembly. -/
+theorem isSome_bind_assembleChildren {n : ℕ} {C : Fin (n + 1) → Type} {k : Fin (n + 1) → ℕ}
+    (o : Option (List (C 0 × VecTree (fun i : Fin n => C i.succ) (fun i => k i.succ))))
+    (hlen : ∀ ws, o = some ws → ws.length = k 0) :
+    (o.bind (assembleChildren (C := C) (k := k))).isSome = o.isSome := by
+  cases o with
+  | none => rfl
+  | some ws => simp [hlen ws rfl]
 
 /-- Assembling a correctly sized child list preserves whether an attempt succeeded. -/
 theorem prEvent_assembleChildren {n : ℕ} {C : Fin (n + 1) → Type}
@@ -130,22 +113,20 @@ theorem prEvent_assembleChildren {n : ℕ} {C : Fin (n + 1) → Type}
   rw [prEvent_map]
   apply prEvent_congr_of_support
   intro z hz
-  cases h : z.1 with
-  | none => simp
-  | some ws => simp [assembleChildren, hlen z hz ws h]
+  rw [isSome_bind_assembleChildren z.1 (hlen z hz)]
 
 /-- The executable challenge pool lists exactly the finite challenge set. -/
+@[simp, grind =]
 theorem toFinset_challengePool (C : Type) [SampleableType C] [DecidableEq C] [Fintype C] :
-    (challengePool C).toFinset = Finset.univ := by
-  ext c
-  simp only [List.mem_toFinset, Finset.mem_univ, iff_true]
-  exact mem_challengePool c
+    (challengePool C).toFinset = Finset.univ :=
+  Finset.eq_univ_of_forall fun c => List.mem_toFinset.mpr (mem_challengePool c)
 
 /-- The executable challenge pool has the cardinality of its challenge type. -/
+@[simp, grind =]
 theorem length_challengePool (C : Type) [SampleableType C] [DecidableEq C] [Fintype C] :
     (challengePool C).length = Fintype.card C := by
-  rw [← List.toFinset_card_of_nodup (nodup_challengePool C), toFinset_challengePool]
-  rfl
+  rw [← List.toFinset_card_of_nodup (nodup_challengePool C), toFinset_challengePool,
+    Finset.card_univ]
 
 /-- Summing over the executable challenge pool is the finite sum over all challenges. -/
 theorem sum_challengePool {C M : Type} [SampleableType C] [DecidableEq C] [Fintype C]

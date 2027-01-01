@@ -206,7 +206,7 @@ theorem norm_ket0_le_one : ‖ket0‖ ≤ 1 := by
 /-- The Hadamard gate sends `|0⟩` to `|+⟩`. -/
 theorem hadamard_applyVec_ket0 : hadamard •ᵥ ket0 = toLp 2 ![amp, amp] := by
   ext i
-  fin_cases i <;> simp [hadamard, ket0, Matrix.mulVec, dotProduct, Fin.sum_univ_two]
+  fin_cases i <;> simp [hadamard, ket0, Matrix.mulVec, dotProduct]
 
 /-- The Hadamard gate followed by the computational-basis measurement. -/
 noncomputable def hadamardThenMeasure : SubInstrument (Fin 2) (Fin 2) (Fin 2) :=
