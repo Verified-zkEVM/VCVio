@@ -674,8 +674,10 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies.Cost
 public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies.Registration
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Observation
+public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationApprox
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBatch
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBind
+public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationConditional
 public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomial
 public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomialCompute
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue

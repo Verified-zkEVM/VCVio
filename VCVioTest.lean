@@ -157,6 +157,7 @@ public import VCVioTest.ModuleAPI.Heap
 public import VCVioTest.ModuleAPI.QueryImpl
 public import VCVioTest.MonadProbability
 public import VCVioTest.ObservationBind
+public import VCVioTest.ObservationConditionalApprox
 public import VCVioTest.ObservationTail
 public import VCVioTest.OccupiedPolynomial
 public import VCVioTest.OptionalAnswer
