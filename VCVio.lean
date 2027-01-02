@@ -28,8 +28,11 @@ public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.Oracle
 public import VCVio.CryptoFoundations.AsymmEncAlg.PRCPA
 public import VCVio.CryptoFoundations.Asymptotics.ComputationalComplexity
 public import VCVio.CryptoFoundations.Asymptotics.Negligible
+public import VCVio.CryptoFoundations.Asymptotics.PolyHybrid
+public import VCVio.CryptoFoundations.Asymptotics.ReductionCertificates
 public import VCVio.CryptoFoundations.Asymptotics.ReductionCost
 public import VCVio.CryptoFoundations.Asymptotics.Security
+public import VCVio.CryptoFoundations.Asymptotics.StatefulClosure
 public import VCVio.CryptoFoundations.ChallengeVerifyProtocol.Basic
 public import VCVio.CryptoFoundations.CommitmentScheme
 public import VCVio.CryptoFoundations.CoordinateFork
