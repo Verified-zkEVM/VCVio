@@ -399,6 +399,7 @@ public import VCVioTest.Smoke
 public import VCVioTest.StateSeparating.Measure
 public import VCVioTest.StateTLift
 public import VCVioTest.StatefulOracle
+public import VCVioTest.StrictPPTCertificates
 public import VCVioTest.Subextractor
 public import VCVioTest.SyncSignatureAlg
 public import VCVioTest.Tactic.Expectation
